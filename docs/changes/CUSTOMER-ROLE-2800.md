@@ -33,7 +33,7 @@ server refuses to give the role for less than the whole installation.
 | Deleting a customer or an account | `energy.manage`, `water.manage` |
 | Automatic issue of an account | the same; an account that issues by itself already can be edited and can be stopped, and one that was stopped goes on with drafts |
 | Tariffs, VAT, the calendar, the billing settings | the same; the form of an account gets the names of the tariffs |
-| Meters, readings, manual readings | the same; the form of an account gets the names of the meters, and the check of its formula says whether it can be computed, without what was counted (`preview` null) |
+| Meters, readings, manual readings | the same; the form of an account gets the names of the meters, and the check of its formula says whether it can be computed, without what was counted (`preview` null). One value is shown: the last reading of each meter of the place chosen for a customer, where an account is opened over them |
 | Residents: registering a new one (at both doors of a new customer), telephones, files, payments, messages, inquiries, structure | the `tenants.*` permissions |
 | Settings, roles, users, cameras, recordings, doors | not touched |
 
@@ -101,24 +101,32 @@ ask with `customer_rights.need` / `has` (or `Reach.needs` / `holds` inside the c
 
 ## 5. Tests
 
-State of 2026-12-23, 13:20. The head with the gates of the routes (the commit after `219328df5`) was not run yet.
+State of 2026-12-23, evening. Three heads: `b78ccdc97` (the screens and the scripts), `60b958ace` (the last change of a permission) and `a51fef79b` (texts, the guide and the test of
+the text). Each row says at which of them it was run.
 
 | What | Where | Result |
 |---|---|---|
-| `test_customer_role_2800.py` at `219328df5` (with 2.79.0 merged in) | server, by the independent reviewer | 39 passed, 4 failed. Two of the failures are the gates of the routes, corrected in the next commit; two were a mistake in the test, corrected there too |
-| customers, turnover, doors, corrections, removing a floor, at `219328df5` | server, by the independent reviewer | 374 passed |
-| `tsc -p tsconfig.json`, before the last changes of the screens (the switch of the customers, the form of a water account) | workstation | passed |
+| `gen_wire_types.py --check`, `i18n_missing_keys.mjs`, `tsc -p tsconfig.json`, `tsc -p tsconfig.tests.json`, eslint on the changed screens, `vite build` | server, `b78ccdc97` | passed |
+| unit specs of the pages, the customers, electricity, water, the meters, the menu and the translations | server, `b78ccdc97` | 382 passed |
+| `customer-role-2800.spec.ts`: Hebrew and English, desktop, tablet and phone | server, `b78ccdc97` | 30 passed |
+| the pages, the permissions and the contracts, 53 files | server, by the independent reviewer, `b78ccdc97` | 1,954 passed, 1 skipped |
+| `test_customer_role_2800.py` 43, `test_customer_role_pages_2800.py` 9, `test_customer_page_access_2800.py` 7, `test_customers_speed_2790.py` 17, `test_page_routes_2770.py` 27, `test_page_access_2770.py` 94 | workstation, `60b958ace` | 197 passed, 1 skipped |
+| the customers, the roles, the pages, the reviewer's own tests of the role and the permissions of the residents, 34 files | server, by the independent reviewer, `60b958ace` | 1,047 passed, 2 skipped, 1 failed (1) |
+| the bills, electricity and water, 22 files | server, by the independent reviewer, `60b958ace` | 442 passed, 1 skipped |
+| the permissions, the contracts and the residents, 71 files | server, by the independent reviewer, `60b958ace` | 1,327 passed, 1 failed (2) |
+| the permissions, the contracts and the residents, the other 25 files | server, by the independent reviewer, `a51fef79b` | 772 passed, 1 skipped |
+| `test_customer_role_2800.py` 43, `test_customer_role_pages_2800.py` 9, `test_docs_settings_2550.py` 12 | server, by the independent reviewer, `a51fef79b` | 64 passed |
+| `test_get_routes_read_conn.py` | server, by the independent reviewer, `a51fef79b` | 849 passed (3) |
 
-NOT_RUN at the head:
+1. `test_tenants_android_2690.py::test_no_key_or_package_is_tracked` asks git which files are tracked, and the reviewer's copy is not a git repository.
+2. `test_tenants_board_2690.py::test_no_other_server_module_reads_the_site_kind` was corrected in 2.79.0 (`c6c8ab271`, a change of the test alone), which is not in the base of this branch.
+3. An earlier run at `60b958ace` had 242 failures, all of them `database or disk is full`: the temporary storage of the server was full. Not a result of the code.
 
-- `python -m pytest tests/test_customer_role_2800.py`, and the neighbours: `test_custom_roles.py`, `test_rbac*.py`, `test_page_routes_2770.py`, `test_page_access_2770*.py`,
-  `test_energy_billing_api.py`, `test_water_billing_s3.py`, `test_energy_tou_billing.py`, `test_wire_drift_2550.py`, `test_wire_route_coverage_2460.py`,
-  `test_wire_ratchet_2480.py`, `test_error_contract_inventory_2490.py`, the demo mode and the i18n tests of the backend
-- `python scripts/gen_wire_types.py --check`
-- `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` and `-p tsconfig.tests.json`
-- `npx playwright test tests/unit-page-catalogue-2770.spec.ts -c playwright.unit.config.ts` and the unit specs of the page gate and the customer card
-- `node node_modules/vite/bin/vite.js build`, then `npx playwright test tests/customer-role-2800.spec.ts --workers=1`
-- `node scripts/i18n_missing_keys.mjs`
+The independent reviewer read `60b958ace` and `a51fef79b` in full and approved the merge at `a51fef79b`. The reviewer's own tests of the role ran at `60b958ace` only; the one
+difference in the code of the server after it is the text of the role in `rbac_text.py`. The commit after `a51fef79b` changes documents only; `test_docs_settings_2550.py` was run on it on the
+workstation, 12 passed.
+
+NOT_RUN at `60b958ace` and later: the front end (nothing in it changed after `b78ccdc97`). NOT_RUN at all: a real installation, and the full gate, which runs on the merged train.
 
 ## 6. For the register
 
