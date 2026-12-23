@@ -88,8 +88,6 @@ export const en = {
   'מצב': 'Status',
 
   // elec-account-page.ts: one account (status, history, bills)
-  'היסטוריה': 'History',
-  'חיובים': 'Bills',
   '→ חשבונות': '← Accounts',
   'הפקת חיוב': 'Create bill',
   'עריכה': 'Edit',
