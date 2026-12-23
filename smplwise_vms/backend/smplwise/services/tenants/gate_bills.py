@@ -6,9 +6,9 @@ The rule, in one place (`stays`), read again from the database on every request:
 * the session's own live card is marked "receives bills" (`sees_bills`) at a customer that has a billing customer;
 * only the days this person belonged to the customer count, whatever the mark still says: his card is of a place the customer held, from the
   later of the customer's entry to it and his own first day there (the payments tab's rule: "lives from", else the day the card was made),
-  until the earliest of the customer's exit, the one written on the card and the mark's own last day (`bills_until`). A place nobody dated opens nothing, and a day on which the
-  customer held another place too, that is not of this person's card, opens nothing. In the week after the card's number changed, only days
-  after the change;
+  until the earliest of the customer's exit, the one written on the card and the mark's own last day (`bills_until`). A place nobody dated
+  opens nothing, and a day on which the customer held another place too, that is not of this person's card, opens nothing. In the week
+  after the card's number changed, only days after the change;
 * a new number on the card ends its mark (`card_hook`, in the transaction of the change): whoever keeps the bills marks it again;
 * whoever has none of that, an id of somebody else and an id nobody has get the uniform 404, the same bytes.
 
