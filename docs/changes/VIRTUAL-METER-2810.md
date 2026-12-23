@@ -1,0 +1,282 @@
+# VIRTUAL-METER-2810 - a virtual meter: any sum of meters, with a name (the server)
+
+Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.79.0 (`274dab673`). Migration `0269` (provisional: 0266 to 0268 are of 2.80).
+
+## State and next step
+- **State:** the contract. The routes answer 501 `not_ready` until the code of this row; the models and the examples below are what the screen builds on. After this
+  commit the contract changes only by additions.
+- **Next step:** the code, with a test that fails before it.
+
+## What it is
+A name, a place (a building or a floor), the meters that are added and the meters that are subtracted. The owner approved the pictures of `VIRTUAL-METER-2800` on 2026-12-23,
+and every open question goes by its recommendation:
+
+| Question | What is built |
+| --- | --- |
+| A meter is added to the floor or to the type later. What happens to "all the shops"? | the system asks: `new_meters` |
+| Does a changed definition change the charts of the past? | yes, and `formula_changed_at` says when it was changed |
+| Virtual meters for water | after the electricity, not here |
+| An alert on a virtual meter | not in the first version |
+
+It is the formula of an account (`services/energy_formula.py`) with a name of its own. The tree (`services/meter_tree.py`) serves the warning about a meter that is counted twice
+and the offers, and no number is computed from it.
+
+## The contract
+
+Models: `smplwise/wire/energy_virtual.py`; TypeScript: `frontend/src/api/generated/wire-consumption.ts`. All paths are below `/api/v1`. The examples are checked against
+the models by `tests/test_virtual_meters_2810.py`.
+
+| Method | Path | Permission | What it answers |
+| --- | --- | --- | --- |
+| GET | `/energy/virtual-meters?building=&meter_id=` | energy.view | all of them, each with its load now, today, yesterday until this hour and this month, and who is missing |
+| POST | `/energy/virtual-meters` | energy.manage | makes one: 201 with the virtual meter |
+| GET | `/energy/virtual-meters/offers?building=` | energy.manage | the sums the building offers by itself |
+| POST | `/energy/virtual-meters/check` | energy.manage | what it would show and what would be counted twice; nothing is saved |
+| GET | `/energy/virtual-meters/lines?hours=24\|48&building=` | energy.view | the load of each by quarter hour |
+| GET | `/energy/virtual-meters/{id}` | energy.view | one, with every meter inside it and its formula for an account |
+| PATCH | `/energy/virtual-meters/{id}` | energy.manage | the name, the place, the meters, or the answer about new meters |
+| DELETE | `/energy/virtual-meters/{id}?revision=` | energy.manage | 204 |
+| GET | `/energy/virtual-meters/{id}/history?key=&range=&from=&to=&by=` | energy.view | the line of its load, or its energy by the hour or the day |
+
+### Rules for every answer
+- **It is always virtual.** It is in no answer of any other route: not in `GET /energy/meters`, `/energy/control`, `/energy/control/lines`, `/energy/totals`, `/energy/meter-tree` or the
+  monthly report. So it is in no sum of the building, not in the count of the meters that report and not in the diagram. A screen that shows it beside meters takes it from here and
+  marks it "וירטואלי"; it must not add it to anything.
+- Its id begins with `vm-`, so an address or a comparison can tell it from a meter. The routes of the meters answer 404 for it.
+- It has no counter, no phases, no voltage and no alerts, and there is no key for them.
+- **A meter that is missing is never 0 and never left out in silence.** `counted` of `of`, and everybody who is not counted is in `missing`, by name, with the reason and since when.
+- `value: null` = nothing is known of any meter that is added. The screen shows a dash. The value can be below zero (a main meter less units that measured more): it is shown as it is.
+- `actual` = the way the number is wrong: `higher` (a meter that is added is missing, so the true number is higher), `lower` (one that is subtracted is missing), `unknown` (both), null
+  (nobody is missing, or there is no value).
+- A virtual meter that holds a meter of a floor this person was denied is not there for them: not in the list, 404 by its id. Nobody learns of a meter from a sum. Like every route of the
+  meters, these need the permission on the whole installation; a person with a permission on one floor alone gets 403, as in `GET /energy/meters`.
+- `building` narrows as in `GET /energy/meters` (a site with several buildings), and then the answer carries `building_filter`. A virtual meter without a place is shown under every building.
+
+### Who is missing
+| `reason` | What it means | `since` |
+| --- | --- | --- |
+| `paused` | somebody paused the meter | its last report |
+| `not_reporting` | it ceased to report (the setting "a meter does not report after") | its last report |
+| `late` | the load only: its reading is delayed, which is no fault yet | the reading |
+| `never_read` | it never reported | null |
+| `not_measured` | the load only: it has a counter and does not measure power | null |
+| `no_reading` | it reports, but nothing is known of this time | null |
+| `removed` | it was taken out of use, or is not there any more (`name` can be null) | when it was taken out |
+| `connected_later` | it was connected on a later day than the first of the meters, after this time began (or after it was over) | when it was connected |
+
+`part: true` = what the meter did measure in this time is in `value`; only the rest is missing. A meter that went silent at 10:00 is in today's number until 10:00, is not in `counted`, and
+stands in `missing` with `part: true` and `since` 10:00. In `now` `part` is always false.
+
+`connected_later` is held against the first of the meters: in an installation whose meters were all connected on the 12th nobody is missing from the month.
+
+### `GET /energy/virtual-meters`
+
+By name. `new_meters` is empty for a person without `energy.manage`. `most` = how many an installation can have.
+
+```json list
+{"can_manage": true, "most": 200, "items": [
+  {"id": "vm-0a1b2c3d4e5f6071", "name": "All the shops",
+   "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": "f0", "floor_name": "Ground"},
+   "add": ["m1", "m2", "m3"], "subtract": [], "plain": true,
+   "now": {"value": 11.42, "counted": 2, "of": 3, "actual": "higher", "read_at": "2026-12-24T08:55:10Z",
+           "missing": [{"meter_id": "m3", "name": "Shop 3", "side": "add", "reason": "not_reporting", "since": "2026-12-24T07:40:00Z", "part": false}]},
+   "today": {"value": 61.8, "counted": 2, "of": 3, "actual": "higher",
+             "missing": [{"meter_id": "m3", "name": "Shop 3", "side": "add", "reason": "not_reporting", "since": "2026-12-24T07:40:00Z", "part": true}]},
+   "yesterday": {"value": 64.1, "counted": 3, "of": 3, "actual": null, "missing": []},
+   "month": {"value": 1903.4, "counted": 2, "of": 3, "actual": "higher",
+             "missing": [{"meter_id": "m3", "name": "Shop 3", "side": "add", "reason": "not_reporting", "since": "2026-12-24T07:40:00Z", "part": true}]},
+   "new_meters": [{"meter_id": "m9", "name": "Shop 9", "side": "add"}],
+   "revision": 2, "created_at": "2026-12-20T09:00:00Z", "updated_at": "2026-12-21T10:30:00Z", "formula_changed_at": "2026-12-21T10:30:00Z"}]}
+```
+
+`meter_id` = only those that hold this meter. The dialog that removes a meter asks it to say in which sums the meter is; `add` or `subtract` tells the side.
+
+### `POST /energy/virtual-meters`
+
+```json create-body
+{"name": "All the shops", "place": {"building_id": "b1", "floor_id": "f0"}, "add": ["m1", "m2", "m3"], "subtract": [], "source": {"kind": "unit_type", "ref": "b1:shop"}}
+```
+
+- `place`: null, or left out = no place; `floor_id` null = the whole building.
+- The meters are either `add` with `subtract` (may be left out), or `formula` as an account has it: `{"formula": {"ast": <account.formula.ast>}}` (or `{"text": "[A] - [B]"}`). That is "show
+  as a virtual meter" of an account. A formula that multiplies a meter gives `plain: false`.
+- `source`: the offer it was made from, when it was. With it the system asks about new meters later.
+
+Answers 201 with the virtual meter as `GET /energy/virtual-meters/{id}` has it.
+
+### `GET /energy/virtual-meters/{id}`
+
+Everything of the list, and:
+
+- `terms`: every meter inside it with what it measures itself. `now_reason` says why `now_kw` is null.
+- `overlaps`: a meter that is counted twice, with the meter above it. To take it out the screen sends the lists without `meter_id`.
+- `formula`: for the formula editor of an account. **Choosing a virtual meter there copies `formula.ast` into the account** (`formula: {"ast": ...}` of the account routes, as today). The
+  account holds meters and not the virtual meter, so a later change or a delete of the virtual meter changes no account. `refused` says why an account cannot take it.
+
+```json one
+{"id": "vm-0a1b2c3d4e5f6071", "name": "Main less the units", "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": null, "floor_name": null},
+ "add": ["m-main"], "subtract": ["m1", "m2"], "plain": true,
+ "now": {"value": 4.1, "counted": 2, "of": 3, "actual": "lower", "read_at": "2026-12-24T08:55:10Z",
+         "missing": [{"meter_id": "m2", "name": "Shop 2", "side": "subtract", "reason": "paused", "since": "2026-12-23T18:00:00Z", "part": false}]},
+ "today": {"value": 40.2, "counted": 2, "of": 3, "actual": "lower",
+           "missing": [{"meter_id": "m2", "name": "Shop 2", "side": "subtract", "reason": "paused", "since": "2026-12-23T18:00:00Z", "part": false}]},
+ "yesterday": {"value": 38.0, "counted": 3, "of": 3, "actual": null, "missing": []},
+ "month": {"value": 912.5, "counted": 2, "of": 3, "actual": "lower",
+           "missing": [{"meter_id": "m2", "name": "Shop 2", "side": "subtract", "reason": "paused", "since": "2026-12-23T18:00:00Z", "part": true}]},
+ "new_meters": [], "revision": 1, "created_at": "2026-12-20T09:00:00Z", "updated_at": "2026-12-20T09:00:00Z", "formula_changed_at": null,
+ "can_manage": true,
+ "terms": [
+   {"meter_id": "m-main", "name": "Main meter", "side": "add", "factor": "1", "state": "reporting", "now_kw": 15.2, "now_reason": null, "today_kwh": 120.4, "month_kwh": 2904.1},
+   {"meter_id": "m1", "name": "Shop 1", "side": "subtract", "factor": "1", "state": "reporting", "now_kw": 11.1, "now_reason": null, "today_kwh": 80.2, "month_kwh": 1701.3},
+   {"meter_id": "m2", "name": "Shop 2", "side": "subtract", "factor": "1", "state": "paused", "now_kw": null, "now_reason": "paused", "today_kwh": null, "month_kwh": 290.3}],
+ "overlaps": [],
+ "formula": {"ast": {"op": "-", "args": [{"op": "-", "args": [{"m": "m-main"}, {"m": "m1"}]}, {"m": "m2"}]}, "sentence_he": "מונה ראשי פחות חנות 1 פחות חנות 2",
+             "meter_ids": ["m-main", "m1", "m2"], "refused": null},
+ "source": {"kind": "main_minus_units", "ref": "m-main"}, "created_by_name": "Example person", "formula_changed_by_name": null}
+```
+
+`side` comes from the sign of the whole multiplier: a formula `[A] - 30% x [B]` has B on `subtract` with `factor` "0.3".
+
+### `PATCH /energy/virtual-meters/{id}`
+
+`revision` always; any of `name`, `place` (null = no place), the meters as in the create, `leave_out`. What is not sent stays. `add` or `subtract` name **both** lists together: a list that is
+left out is empty. A meter that is in it already and was removed since may stay in it.
+
+```json patch-body
+{"revision": 2, "add": ["m1", "m2", "m3", "m9"], "subtract": []}
+```
+
+`leave_out` = the new meters the answer was "no" about; the system does not ask about them again:
+
+```json leave-out-body
+{"revision": 2, "leave_out": ["m9"]}
+```
+
+A meter that a person took out is not a new one, and the system does not ask about it.
+
+### `POST /energy/virtual-meters/check`
+
+The body has the meters as in the create, and `id` when an existing one is being changed. The refusals are those of the save.
+
+```json check-body
+{"id": null, "add": ["m-board", "m1"], "subtract": []}
+```
+
+```json check
+{"now": {"value": 26.5, "counted": 2, "of": 2, "actual": null, "read_at": "2026-12-24T08:55:10Z", "missing": []},
+ "today": {"value": 160.4, "counted": 2, "of": 2, "actual": null, "missing": []},
+ "yesterday": {"value": 158.8, "counted": 2, "of": 2, "actual": null, "missing": []},
+ "month": {"value": 4001.0, "counted": 2, "of": 2, "actual": null, "missing": []},
+ "plain": true,
+ "overlaps": [{"meter_id": "m1", "name": "Shop 1", "side": "add", "above_id": "m-board", "above_name": "Shops board", "sure": true}]}
+```
+
+`overlaps` is a warning and refuses nothing. The nearest meter above it that is in the sum decides: on the same side the meter is counted twice, on the other side it is right (a board less a
+meter under it). `sure: false` = the diagram does not have the meter, and it stands behind a main meter of its building.
+
+### `GET /energy/virtual-meters/offers`
+
+```json offers
+{"items": [
+  {"kind": "unit_type", "ref": "b1:shop", "label": {"he": "חנויות", "en": "Shops", "ar": "متاجر", "ru": "Магазины"}, "name": null,
+   "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": "f0", "floor_name": "Ground"}, "add": ["m1", "m2", "m3"], "subtract": [],
+   "made_as": "vm-0a1b2c3d4e5f6071"},
+  {"kind": "floor", "ref": "f3", "label": null, "name": "Floor 3",
+   "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": "f3", "floor_name": "Floor 3"}, "add": ["m31", "m32"], "subtract": [], "made_as": null},
+  {"kind": "main_minus_units", "ref": "m-main", "label": null, "name": "Main meter",
+   "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": null, "floor_name": null}, "add": ["m-main"], "subtract": ["m1", "m2", "m3", "m31", "m32"],
+   "made_as": null}]}
+```
+
+- `unit_type`: the units of one type, by the types of the installation, the ones the administrator added too. `label` is the plural in every
+  language of the product; the screen writes "כל ה" + the word, or "all the ...". Only for a person who may see the units of the building (`tenants.view`). On a site with several buildings
+  there is one for each building.
+- `floor`: every meter that was placed on the floor and feeds no other, the shared ones (a lift, the stairs) too. A board is not in it: the meters under it are.
+- `main_minus_units`: a main meter less the units behind it.
+- `ref` is sent back as it is in `source`; the screen reads nothing from it.
+- An offer has at least two meters, and never one that is counted twice. A dialog leaves out those with `made_as`.
+
+### `GET /energy/virtual-meters/lines`
+
+As `GET /energy/control/lines`, with the same `start` and step, so the two can stand in one list. `missing[i]` = how many meters were not read in that quarter hour.
+
+```json lines
+{"start": 1797859800, "step_seconds": 900, "unit": "kW", "reason": null, "items": [
+  {"virtual_meter_id": "vm-0a1b2c3d4e5f6071", "of": 3, "values": [12.1, 11.9, 8.4, null], "missing": [0, 0, 1, 0]}]}
+```
+
+A virtual meter none of whose meters was read in these hours has no line. `reason`: `none` = there are no virtual meters, `no_history` = there is no line. The quarter hour that runs now is null, with `missing` 0, until everybody who was read in the one
+before it was read in it too: it is not a fault.
+
+### `GET /energy/virtual-meters/{id}/history`
+
+`key=power` (default): the mean load, kW, from the measurements. `key=energy`: what was used, kWh, from the counters. `range` = `hour`, `day` (default), `week`, `month` up to now, or `from` and
+`to` (ISO UTC).
+
+| `key` | Length | Step |
+| --- | --- | --- |
+| `power` | up to 3 hours | 5 minutes: at each, the last reading of every meter that is not older than 20 minutes |
+| `power` | longer | as `GET /energy/control/history`: 15 minutes up to 2 days, an hour up to 10, 6 hours up to 45, then a day |
+| `energy` | `by=hour` (up to 10 days) | an hour |
+| `energy` | `by=day` (up to 400 days) | a local day |
+
+Without `by` the energy of up to 2 days is by the hour, and of longer by the day; `range=hour` has no energy (422). For the last 14 days ask `key=energy&by=day&from=&to=`. From 15 minutes up the steps
+of the load are those of `GET /energy/control/history` for the same time, so a virtual meter and a meter can stand in one comparison.
+
+`gaps` = the times in which somebody was missing; the screen tints them and names `meters[who]`. A meter of which nothing is known in the whole time is in `meters` with `whole: true` and in no gap. Before the
+first time anything is known there are no gaps. The whole past is computed by the formula of today.
+
+```json history
+{"virtual_meter_id": "vm-0a1b2c3d4e5f6071", "key": "power", "unit": "kW", "start": 1797856200, "end": 1797859801, "step_seconds": 900, "kept_from": 1790166600,
+ "t": [1797856200, 1797857100, 1797858000, 1797858900], "v": [12.1, 11.9, 8.4, 8.5], "min": {"t": 1797858000, "v": 8.4}, "max": {"t": 1797856200, "v": 12.1}, "mean": 10.225,
+ "total": null, "of": 3, "meters": [{"meter_id": "m3", "name": "Shop 3", "side": "add", "whole": false}], "gaps": [{"start": 1797858000, "end": 1797859800, "who": [0]}], "reason": null}
+```
+
+```json history
+{"virtual_meter_id": "vm-0a1b2c3d4e5f6071", "key": "energy", "unit": "kWh", "start": 1797717600, "end": 1797859801, "step_seconds": 86400, "kept_from": null,
+ "t": [1797717600, 1797804000], "v": [64.1, 61.8], "min": {"t": 1797804000, "v": 61.8}, "max": {"t": 1797717600, "v": 64.1}, "mean": null, "total": 125.9, "of": 3,
+ "meters": [], "gaps": [], "reason": null}
+```
+
+`reason`: `not_measured` = none of its meters measures power, `no_history` = nothing is known of this time. Then `t` and `v` are empty.
+
+### Refusals
+
+The Hebrew is the text of the answer, the English is what an English user gets. `details.meter_ids` where a meter is named, `details.fields` where a field is.
+
+| Status | `code` | Hebrew | English |
+| --- | --- | --- | --- |
+| 404 | `not_found` | המונה הווירטואלי לא נמצא. | The virtual meter was not found. |
+| 409 | `revision_conflict` (`details.current_revision`) | המונה הווירטואלי השתנה בינתיים. רעננו ונסו שוב. | The virtual meter changed in the meantime. Refresh and try again. |
+| 409 | `virtual_name_taken` (`fields: ["name"]`) | קיים כבר מונה בשם הזה. בחרו שם אחר. | There is already a meter with this name. Choose another name. |
+| 409 | `virtual_too_many` | הגעתם למספר המונים הווירטואליים המרבי (200). מחקו אחד כדי להוסיף. | You have reached the most virtual meters there can be (200). Delete one to add another. |
+| 422 | `virtual_nothing_added` (`fields: ["add"]`) | בחרו לפחות מונה אחד שמתחבר. | Choose at least one meter to add. |
+| 422 | `virtual_one_meter` (`fields: ["add"]`) | מונה וירטואלי הוא סכום של מונים. בחרו לפחות שני מונים. | A virtual meter is a sum of meters. Choose at least two. |
+| 422 | `virtual_both_sides` (`meter_ids`) | אותו מונה גם מתחבר וגם מוחסר. השאירו אותו בצד אחד בלבד. | The same meter is both added and subtracted. Leave it on one side only. |
+| 422 | `virtual_meter_missing` (`meter_ids`) | אחד המונים כבר לא קיים. רעננו ונסו שוב. | One of the meters is no longer there. Refresh and try again. |
+| 422 | `virtual_offer_gone` (`fields: ["source"]`) | ההצעה כבר לא מתאימה לבניין. רעננו ובחרו שוב. | This offer no longer fits the building. Refresh and choose again. |
+| 422 | `formula_invalid` | as the account formula | as the account formula |
+| 422 | `place_missing` (`fields`) | המקום שנבחר לא נמצא. רעננו ובחרו שוב. | The chosen place was not found. |
+| 422 | `range_too_large` | טווח הזמן ארוך מדי לרזולוציה הזו. | as today |
+| 422 | `validation` (`fields`) | as today | as today |
+| 403 | `forbidden` | as today | as today |
+
+### Pages
+`page_routes.json`: `#/infra/electricity/meters`, `#/infra/electricity/control`, `#/infra/electricity/accounts`. A page of its own for a virtual meter is not in the catalogue; if the screen adds an address, the
+row of the screen adds it to `page_catalogue.json` and here.
+
+### An example of the texts for a screen
+`counted` and `of`: "נספרו 7 מתוך 8". `missing` + `actual`: "חנות 3 לא מדווחת מאז 07:40. בפועל המספר גבוה יותר". `part`: "מה שנמדד עד אז נכלל".
+
+## After `pilot/METERS-RATIO-2790` is merged (2.80)
+Read at `2b901cd75d`. It changes how a counter is turned into energy, below the calls this row uses, so nothing here computes a ratio. What has to be done at the merge:
+
+1. `db.GUARDED_MIGRATIONS`: both add a number at the end of the one line. Keep both ("0266" and the number of this row).
+2. `services/energy_backup.MAIN_TABLES`: both add a table to the one list. Keep both.
+3. The number of the migration: 0269, or the first free one. The file is `CREATE TABLE IF NOT EXISTS`, so a rename is safe on a database that ran it under the old number.
+4. `EnergyProvider`: this row calls `consumption_live_many`, `hours`, `daily_rows` and `statuses`. Their signatures are the same there; their numbers follow a corrected ratio, and so does every virtual meter.
+   It must not call `_calibrated_by`, `segments` or `physical_at`, whose meaning changes there.
+5. `ELECTRICITY_INTERFACES.md`, `error_text_en.json` and `wire-consumption.ts`: additions side by side; the last one is generated again (`python scripts/gen_wire_types.py`).
+6. `tests/test_customer_restore_2790.py` and the lists of tables per version: both add a table.
+
+The history of the load (`measure.db`) is what was measured at the time in both, so a corrected ratio changes the energy of the past and not the load of the past, for a meter and for a virtual meter alike.
