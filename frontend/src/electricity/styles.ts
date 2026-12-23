@@ -33,6 +33,9 @@ export const elecCss = css`
        inner button stretches to this height */
     min-block-size: var(--elec-key-md);
   }
+  sw-chip-choice {
+    --sw-chipc-h: var(--elec-key-md);
+  }
   :host([data-skin='bubble']) {
     --elec-touch: var(--sw-touch-desktop);
   }
