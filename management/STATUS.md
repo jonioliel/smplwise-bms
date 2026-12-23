@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T06:01:58.108623+00:00
+Generated: 2026-12-23T06:06:55.414476+00:00
 
-Tasks: 1170 | Requirements: 1286 | Tests: 1303 | Screens: 32
+Tasks: 1171 | Requirements: 1287 | Tests: 1304 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 558
+- REVIEW: 559
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 201
+- V2: 202
 - V3: 3
 
 ## Blockers
@@ -1225,3 +1225,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-SETTINGS-2790](tasks/METER-SETTINGS-2790.md) | V2 | REVIEW | One time until a meter is not reporting, a time of its own for a meter, and how long the electricity data is kept with what a shorter time deletes | METER-CONTROL-2780, METER-CONTROL-SERVER-2780, HISTORY-SIZE-2790 |
 | [ANNOUNCE-TARGET-2790](tasks/ANNOUNCE-TARGET-2790.md) | V2 | REVIEW | What a person chose does not change under the finger, and a door question says which door | — |
 | [METERS-A11Y-EXTREME-2790](tasks/METERS-A11Y-EXTREME-2790.md) | V2 | REVIEW | Meter control with the numbers of real installations: power given back, many floors, big meters on a phone and a tablet | METER-CONTROL-2780 |
+| [TURNOVER-SEAL-2790](tasks/TURNOVER-SEAL-2790.md) | V2 | REVIEW | Every day of a meter is billed to one customer, also around a turnover | CUSTOMER-TURNOVER-2780 |

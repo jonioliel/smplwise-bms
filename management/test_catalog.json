@@ -33405,7 +33405,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py smplwise_vms/backend/tests/test_turnover_seal_2790.py"
+      "python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -33685,6 +33685,30 @@
       "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meters-a11y-extreme-2790.spec.ts"
     ],
     "expected": "All 10 tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TURNOVER-SEAL-2790-1",
+    "requirement_ids": [
+      "R-TURNOVER-SEAL-2790-1"
+    ],
+    "task_ids": [
+      "TURNOVER-SEAL-2790"
+    ],
+    "title": "Every day of a meter is billed to one customer, in electricity and in water, by hand and by the automatic run",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_turnover_seal_2790.py"
+    ],
+    "expected": "All tests pass",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-23 with the 2.79 train.",
     "commit": null,

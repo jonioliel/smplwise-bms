@@ -48655,7 +48655,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "A preview that writes nothing; saved whole or not at all; the final bill is a draft a person issues; issued bills never change; days between two customers are on no bill; Neither customer reads a bill, a request, consumption or a document of the other; whoever holds one side of the permissions only is refused without a detail; One undo as long as no bill was issued; nothing changes while customers.enabled is off; No day is billed to two customers: a draft is checked again when it is issued, a draft over days after the last day stops the turnover, and days without a bill are said before the save"
+      "A preview that writes nothing; saved whole or not at all; the final bill is a draft a person issues; issued bills never change; days between two customers are on no bill; Neither customer reads a bill, a request, consumption or a document of the other; whoever holds one side of the permissions only is refused without a detail; One undo as long as no bill was issued; nothing changes while customers.enabled is off"
     ],
     "requirement_ids": [
       "R-CUSTOMER-TURNOVER-2780-1"
@@ -49175,6 +49175,47 @@
     "evidence": [
       "docs/changes/METERS-A11Y-EXTREME-2790.md",
       "docs/design/evidence/METERS-A11Y-EXTREME-2790/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TURNOVER-SEAL-2790",
+    "title": "Every day of a meter is billed to one customer, also around a turnover",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-TURNOVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every day of a meter is billed to one customer; A draft over days after the last day stops a turnover until a person deletes it; Days without a bill are said before a turnover is saved"
+    ],
+    "requirement_ids": [
+      "R-TURNOVER-SEAL-2790-1"
+    ],
+    "test_ids": [
+      "AT-TURNOVER-SEAL-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/account_span.py",
+      "docs/changes/CUSTOMER-TURNOVER-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/CUSTOMER-TURNOVER-2780.md"
     ],
     "owner": null,
     "commit": null,
