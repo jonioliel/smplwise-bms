@@ -123,10 +123,10 @@ export class CustomerCardView extends CustomerScreen {
   private add(label: string, event: string) {
     return this.can.places ? html`<button type="button" class="pill mini" data-add=${event} @click=${() => this.say(event)}><sw-icon name="plus" size="14"></sw-icon>${label}</button>` : nothing;
   }
-  /** The day he came in was typed wrong. On a wide card, and beside the hint of a turnover, the title row has no room for words: the icon alone. */
+  /** The day he came in was typed wrong. On a wide card, and on a tablet beside the hint of a turnover, the title row has no room for words: the icon alone. */
   private entryKey(c: Customer) {
     const label = tr('תיקון תאריך כניסה');
-    return this.can.entry && c.holdings.length ? html`<button type="button" class="pill mini" data-entry-key title=${label} aria-label=${label} @click=${() => this.say('card-entry')}><sw-icon name="calendar" size="14"></sw-icon>${this.layout === 'wide' || this.can.turnover === 'unit' ? nothing : tr('תאריך כניסה')}</button>` : nothing;
+    return this.can.entry && c.holdings.length ? html`<button type="button" class="pill mini" data-entry-key title=${label} aria-label=${label} @click=${() => this.say('card-entry')}><sw-icon name="calendar" size="14"></sw-icon>${this.layout === 'wide' || (this.layout === 'mid' && this.can.turnover === 'unit') ? nothing : tr('תאריך כניסה')}</button>` : nothing;
   }
   /** A row of a list, leading to the screen it comes from when it has one. */
   private row(href: string | undefined, inside: TemplateResult, tone = '') {

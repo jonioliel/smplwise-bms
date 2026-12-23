@@ -51,6 +51,7 @@ export class CustomerCardChanges extends LitElement {
   static styles = [residentsCss, css`
     :host { display: contents; }
     .body { display: flex; flex-direction: column; gap: var(--sw-s-3); }
+    .acts { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 4), 1fr)); gap: var(--sw-s-3); }
     .err { color: var(--sw-danger-text); margin: 0; }
     .well { flex-wrap: wrap; }

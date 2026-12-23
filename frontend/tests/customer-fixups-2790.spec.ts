@@ -114,6 +114,7 @@ for (const lang of ['he', 'en'] as const) {
       });
       await gotoApp(page, at('/infra/electricity/customers/e-c2'));
       const card = page.locator('customer-card-view');
+      await expect(card.locator('[data-apart]')).toBeVisible();
       await shot(page, 'apart-key', lang);
       await card.locator('[data-apart]').click();
       const box = page.locator('customer-card-corrections [data-correct="apart"]');
