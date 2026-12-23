@@ -92,3 +92,49 @@ def test_the_report_of_unplaced_mains_follows_the_setting(site):  # noqa: F811
     assert (e["total_kwh"], e["virtual_kwh"], e["prev_total_kwh"], e["change_pct"]) == (None, 8990.0, None, None)
     notes = building_report.energy_notes(e, "en")
     assert "not known which feeds which" in notes and "Virtual meter" in notes and "no reading for the whole" not in notes
+
+
+# ---------------------------------------------------------------- until somebody chooses, a number that stands is said to the letter as in 2.79
+
+ALL, LATE = ("2026-11-01", "2026-12-31"), ("2026-12-10", "2026-12-31")
+SEVERAL = "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. "
+HAS_NONE = "למונה הראשי אין נתון לכל התקופה הזאת, "
+STANDS = {
+    # name: ({meter: (its span, Wh a day)}, the total, the sentences under it); a meter whose name begins with "ראשי" is marked as main
+    "no main meter": ({"דירה א": (ALL, 180_000), "דירה ב": (ALL, 110_000)}, 8990.0, []),
+    "one main meter": ({"ראשי": (ALL, 300_000), "דירה א": (ALL, 180_000), "דירה ב": (ALL, 110_000)}, 9300.0,
+                       ["המונה הראשי מדד 9,300.0 קוט״ש. סכום היחידות 8,990.0 קוט״ש. ההפרש 310.0 קוט״ש."]),
+    "several main meters": ({"ראשי א": (ALL, 300_000), "ראשי ב": (ALL, 200_000), "דירה א": (ALL, 180_000)}, 5580.0, [SEVERAL + "לכן הסכום הוא של היחידות."]),
+    "several, one of them silent": ({"ראשי א": (ALL, 300_000), "ראשי ב": (None, 0), "דירה א": (ALL, 180_000)}, 5580.0,
+                                    [SEVERAL + "לכן הסכום הוא של היחידות.", HAS_NONE + "ולכן הסכום הוא של היחידות.", "בסכום חסר מונה אחד בלי נתון."]),
+    "several, and no unit has a number": ({"ראשי א": (ALL, 300_000), "ראשי ב": (ALL, 200_000), "דירה א": (None, 0)}, None, [SEVERAL + "לכן אין סכום לבניין."]),
+}
+
+
+def meters_of(site, meters: dict) -> EveryDay:  # noqa: F811
+    ids = {name: add_meter(site, name) for name in meters}
+    mark(site, *(i for name, i in ids.items() if name.startswith("ראשי")))
+    return EveryDay(*((ids[name], *span, wh) for name, (span, wh) in meters.items() if span))
+
+
+@pytest.mark.parametrize("name", list(STANDS))
+def test_until_somebody_chooses_the_report_is_the_one_of_2_79(site, name):  # noqa: F811
+    meters, total, said = STANDS[name]
+    e = monthly(site, meters_of(site, meters))
+    assert (e["total_kwh"], [k for k in e if "virtual" in k]) == (total, [])
+    notes = building_report.energy_notes(e, "he").replace("</p>", "").split('<p class="sub">')[1:]
+    assert notes == said
+    for lang in ("he", "en"):
+        for page in (building_report.section_html("energy", e, lang), building_report_layout.body_of("energy", e, lang), str(building_report.summary({"energy": e}, lang))):
+            assert "וירטואלי" not in page and "irtual" not in page
+
+
+def test_a_dash_that_was_chosen_does_not_say_that_the_total_is_the_units(site):  # noqa: F811
+    days = meters_of(site, STANDS["several, one of them silent"][0])
+    with site.connection() as conn:
+        set_setting(conn, "energy.unplaced_mains", "dash")
+    e = monthly(site, days)
+    notes = building_report.energy_notes(e, "he")
+    assert e["total_kwh"] is None and "לכן אין מספר מדוד לבניין" in notes and "מונה וירטואלי: סכום היחידות 5,580.0" in notes and "ולכן הסכום הוא" not in notes and "לכן הסכום הוא" not in notes
+    notes = building_report.energy_notes(e, "en")
+    assert "So there is no measured number for the building." in notes and "so the total is" not in notes.lower()
