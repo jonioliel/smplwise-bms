@@ -13,6 +13,7 @@ from pathlib import Path
 
 import bill_ratio_story_2790 as brs
 import pytest
+import test_meter_totals_2790 as totals
 from bill_ratio_story_2790 import E, _z, account, draft, issue, ok, page, set_ratio, tariffs
 from conftest import as_user, bind
 from fastapi.testclient import TestClient
@@ -148,6 +149,37 @@ def test_the_consumption_follows_the_corrected_ratio_from_its_date_everywhere(fe
         assert page["range"]["total"] == pytest.approx(kwh, abs=0.05) and sum(x["total"] or 0 for x in page["points"]) == pytest.approx(kwh, abs=0.2), by
     hours = draft(f["c"], account(f["c"], "hours", "[feeder]", f["tou"]), "2026-10-01", "2026-10-31")
     assert hours["kwh"] == "2200.00", "also where the energy is split by the hour"
+
+
+def test_every_screen_shows_the_same_number_after_a_correction(w, monkeypatch):  # noqa: F811
+    """The list of the meters, the control page, the sums the meters page and the home page read, the card, and the monthly report. A main meter and
+    the three behind it were connected without the ratio of their transformers, 40, and are corrected from the second day on."""
+    world = totals.World(w, monkeypatch)
+    totals.house(world)
+    face = {1: 0.5, 2: 0.3, 3: 0.15, 4: 0.025}  # kWh an hour on the faces
+    for n, kwh in face.items():
+        world.put(n, total_power=str(kwh * 1000))
+    totals.run(world, 30, face)
+    for n in face:
+        fix({"c": w["c"], "mid": world.meter[n]}, "2026-12-23", 40)
+    totals.run(world, 2, face)  # and they go on counting
+    listed, page, asked = world.get(f"{E}/meters"), world.control()["summary"], world.get(f"{E}/totals")
+    t = asked | {"main": world.meter[1], "behind": [world.meter[n] for n in (2, 3, 4)]}
+    assert page["totals"] == {k: asked[k] for k in page["totals"]} and (page["power_kw"], page["today_kwh"]) == (20.0, 455.0)
+    # 9.25 hours of the first day as they were counted, 22.75 of the second times 40
+    want = {"today": (22.75 * 20, 22.75 * 19), "month": (22.75 * 20 + 9.25 * 0.5, 22.75 * 19 + 9.25 * 0.475)}
+    for part, (whole, units) in want.items():
+        rows = {m["id"]: m[f"{part}_kwh"] for m in listed["items"]}
+        assert (t[part]["of"], t[part]["total"], t[part]["units"]) == ("main", pytest.approx(whole, abs=0.0011), pytest.approx(units, abs=0.0021)), part
+        assert (rows[t["main"]], sum(rows[i] for i in t["behind"])) == (pytest.approx(whole, abs=0.0011), pytest.approx(units, abs=0.0021)), part
+    month = totals.report(world)
+    assert (month["total_kwh"], month["totals"]["units"]) == (round(want["month"][0], 1), pytest.approx(want["month"][1], abs=0.0021))
+    first, last = "2026-12-21T22:00:00Z", "2026-12-23T22:00:00Z"
+    for by, slack in (("day", 0.003), ("hour", 0.03)):
+        span = world.get(f"{E}/totals", **{"from": first, "to": last, "by": by})
+        assert span["range"]["total"] == pytest.approx(want["month"][0], abs=slack) == sum(x["total"] or 0 for x in span["points"]), by
+    line = world.get(f"{E}/meters/{world.meter[1]}/series", **{"from": first, "to": last, "step": "1d"})["items"]
+    assert sum(i["kwh"] or 0 for i in line) == pytest.approx(want["month"][0], abs=0.02)
 
 
 def test_the_reports_read_the_corrected_consumption(feeder):

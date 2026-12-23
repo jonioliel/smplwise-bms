@@ -836,6 +836,21 @@ export interface EnergyPreviewMeter {
   kwh: string;
 }
 
+/** The same, of the time that was asked for. */
+export interface EnergyRangeTotal {
+  total: number | null;
+  of: "main" | "units" | null;
+  main: number | null;
+  units: number | null;
+  gap: number | null;
+  missing: number;
+  units_missing: number;
+  behind: number;
+  late?: boolean;
+  start: string;
+  end: string;
+}
+
 /** An issued bill the meter is in; `from` and `to` are its first and its last day. */
 export interface EnergyRatioBill {
   id: string;
@@ -914,21 +929,6 @@ export interface EnergyRatioSaved {
   preview: EnergyRatioPreview;
   meter?: EnergyMeter;
   drafts?: EnergyRatioDrafts;
-}
-
-/** The same, of the time that was asked for. */
-export interface EnergyRangeTotal {
-  total: number | null;
-  of: "main" | "units" | null;
-  main: number | null;
-  units: number | null;
-  gap: number | null;
-  missing: number;
-  units_missing: number;
-  behind: number;
-  late?: boolean;
-  start: string;
-  end: string;
 }
 
 export interface EnergyReading {

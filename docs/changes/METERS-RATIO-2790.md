@@ -1,7 +1,7 @@
 # METERS-RATIO-2790 - the transformer ratio of a meter: one word, a correction from a date, and what is written on the meter
 
 Row `METERS-RATIO-2790`, version 2.79. Branch `pilot/METERS-RATIO-2790`, cut from `pilot/TRAIN-2780` (`85b1fbf5e`) with
-`pilot/METER-RESTORE-KEEP-2790` and `pilot/TRAIN-2790` (`837c24234`, with `METER-TOTALS-2790` and `ELEC-ONE-PLACE-2790`) merged. Migration `0265` (guarded). It follows `METERS-EASY-CONNECT-2780`.
+`pilot/METER-RESTORE-KEEP-2790` and `pilot/TRAIN-2790` (`74023d9c7`, with `METER-TOTALS-2790` and `ELEC-ONE-PLACE-2790`) merged. Migration `0265` (guarded). It follows `METERS-EASY-CONNECT-2780`.
 
 2.78 multiplies the readings of a meter behind a current transformer, but a ratio that was typed wrong could only be put right by a false replacement of the
 meter, the replacement did not ask for the ratio of the new meter, and a bill printed only the energy, which cannot be compared with the meter on the wall.
