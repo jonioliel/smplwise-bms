@@ -154,7 +154,9 @@ export interface TurnoverOpens {
 /**
  * A resident card of one of the two customers in this place. `action`: disconnect (the card is removed and its phones are signed out) /
  * leave_unit (only this unit is taken from a card whose home is elsewhere) / start (its first day becomes the first day of the customer) /
- * stay (nothing changes).
+ * stay (nothing changes). `passes`, for a card that enters and is on the card of who leaves today: moves (from the one customer to the
+ * other) / both (it stays on both, because somebody let it see the bills of who leaves, and it sees them up to the last day). `notes` has the
+ * sentences.
  */
 export interface TurnoverPerson {
   card_id: string;
@@ -164,6 +166,7 @@ export interface TurnoverPerson {
   unit_name: UnitName | null;
   side: "entering" | "leaving";
   action: "disconnect" | "leave_unit" | "start" | "stay";
+  passes: "both" | "moves" | null;
 }
 
 /** The unit, or the whole floor (`unit_id` null). */
@@ -183,7 +186,7 @@ export interface TurnoverPlace {
  * What the action would do. Nothing was written. `plan` goes back with the action: when anything of this changed in between, the action
  * is refused (409 `turnover_changed`) and the person looks again.
  * `blockers`: the action is refused as long as one is there. `missing`: it needs `accept_missing: true`. `permanent`: what an undo does
- * not bring back.
+ * not bring back. `notes`: only to be read; nothing is asked.
  */
 export interface TurnoverPreview {
   plan: string;
@@ -200,6 +203,7 @@ export interface TurnoverPreview {
   blockers: TurnoverIssue[];
   missing: TurnoverIssue[];
   permanent: TurnoverIssue[];
+  notes: TurnoverIssue[];
 }
 
 /**
