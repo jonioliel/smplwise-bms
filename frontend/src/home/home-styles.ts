@@ -333,6 +333,8 @@ a.st-pill::after, button.st-pill::after {content: ""; position: absolute; inset:
 .call-side {display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 40px 36px; min-inline-size: 0; background: var(--hs-surface);}
 .call-side h1 {font-size: 36px; overflow-wrap: anywhere;}
 .call-acts {display: grid; gap: 12px; margin-block-start: 22px;}
+/* ANNOUNCE-TARGET-2790: which door is never cut - a long name goes to a second line */
+.call-acts .hbtn[data-call-door] {white-space: normal; line-height: 1.2; overflow-wrap: anywhere;}
 .ring-line, .ok-line {display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--f-body); color: var(--hs-accent-text);}
 .ok-line {color: var(--hs-live-text);}
 @keyframes hs-ring { 0%, 36%, 100% { transform: rotate(0); } 6%, 18% { transform: rotate(-14deg); } 12%, 24% { transform: rotate(14deg); } 30% { transform: rotate(-6deg); } }
