@@ -347,13 +347,6 @@ export const elecCss = css`
     resize: vertical;
     min-block-size: 70px;
   }
-  /* the reason of issuing anyway: one line on a phone, where the dialog needs its height for what it says */
-  @media (max-width: 767px) {
-    textarea[data-issue-reason] {
-      block-size: 44px;
-      min-block-size: 44px;
-    }
-  }
   input:focus,
   select:focus,
   textarea:focus {
@@ -1278,6 +1271,11 @@ export const elecCss = css`
     }
   }
   @media (max-width: 767px) {
+    /* the reason of issuing anyway: one line, because the dialog needs its height for what it says */
+    textarea[data-issue-reason] {
+      block-size: var(--elec-touch);
+      min-block-size: var(--elec-touch);
+    }
     .page {
       padding: 12px 14px 20px;
       gap: 12px;
