@@ -90,7 +90,8 @@ export class NewNumberBills extends LitElement {
       this.busy = false;
     }
     await this.updateComplete;
-    this.renderRoot.querySelector<HTMLElement>('button, .row')?.focus(); // the pressed button went: the keyboard stays at the row
+    // the pressed button went: the keyboard goes on from the one that came instead of it, or from the row
+    (this.renderRoot.querySelector<HTMLElement>('button') ?? this.renderRoot.querySelector<HTMLElement>('.row'))?.focus();
   }
 
   render() {
