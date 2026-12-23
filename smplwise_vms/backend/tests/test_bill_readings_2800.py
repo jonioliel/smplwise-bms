@@ -25,7 +25,7 @@ from test_water_billing_s3 import TZ, account, app, local  # noqa: F401 - `app` 
 from test_water_billing_s3 import setup_billing as water_world
 
 DAY10 = utc(2026, 9, 10, 9)
-NOTHING = {"billed": [], "readings": [], "small": [], "unchecked_until": None, "revision": None, "reason_required": False}
+NOTHING = {"billed": [], "readings": [], "small": [], "removed": [], "unchecked_until": None, "revision": None, "reason_required": False}
 HELD = utc(2026, 9, 30, 18)
 
 
@@ -41,7 +41,7 @@ def test_a_counted_jump_is_said_with_its_day_and_amount_and_the_issue_stops_once
     seen = _days(w, d)
     assert seen["billed"] == [] and seen["revision"]
     assert seen["readings"] == [{"meter": {"id": "m1", "name": "לוח ראשי"}, "kind": "jump", "at": "2026-09-10T09:00:00Z", "day": "2026-09-10",
-                                 "last_day": "2026-09-10", "amount": "412.50", "count": 1, "pace": None}]
+                                 "last_day": "2026-09-10", "amount": "412.50", "count": 1, "pace": None, "take_off": None, "partly": False}]  # the fake says no parts
     r = _issue(w, d)
     assert r.status_code == 409 and r.json()["code"] == "issue_needs_confirmation" and r.json()["details"]["readings"] == seen["readings"]
     assert _issue(w, d, seen["revision"], reason="נבדק מול המונה").status_code == 200
