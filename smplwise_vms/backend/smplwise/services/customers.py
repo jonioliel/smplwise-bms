@@ -211,9 +211,9 @@ def holdings(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]
 
 
 def has_people(conn: sqlite3.Connection, customer_id: str) -> bool:
-    """Whether somebody of him is registered as a resident today."""
-    return conn.execute("SELECT 1 FROM customer_contacts k JOIN tenant_cards t ON t.id = k.card_id WHERE k.customer_id = ? AND t.removed_at IS NULL LIMIT 1",
-                        (customer_id,)).fetchone() is not None
+    """Whether somebody of him is registered as a resident today, while the residents are in use."""
+    return tenants_settings.module_on(conn) and conn.execute(
+        "SELECT 1 FROM customer_contacts k JOIN tenant_cards t ON t.id = k.card_id WHERE k.customer_id = ? AND t.removed_at IS NULL LIMIT 1", (customer_id,)).fetchone() is not None
 
 
 def is_gone(conn: sqlite3.Connection, c: Mapping[str, Any]) -> bool:

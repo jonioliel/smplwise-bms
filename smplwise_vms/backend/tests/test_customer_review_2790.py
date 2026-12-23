@@ -194,7 +194,7 @@ def test_two_units_of_two_customers_are_not_merged(g):  # noqa: F811
     inbar = bill(g, "Inbar Print", place=at(g, "a7", starts_on=SINCE))["customer"]["id"]
     base = saved(g), g.rows("SELECT * FROM customer_holdings"), g.rows("SELECT * FROM tenant_units")
     r = merge(g, "a7", "a6", expect=409)
-    assert r["code"] == "tenants_merge_customers" and "Ofek Studio" in r["message"] and "Inbar Print" in r["message"]
+    assert r["code"] == "tenants_merge_customers" and "Ofek Studio" in r["user_message"] and "Inbar Print" in r["user_message"]
     assert (saved(g), g.rows("SELECT * FROM customer_holdings"), g.rows("SELECT * FROM tenant_units")) == base
     now = card(g, inbar)
     ask(g, "PATCH", f"{URL}/{inbar}/holdings/{now['holdings'][0]['id']}", {"revision": now["revision"], "ends_on": YESTERDAY})
@@ -223,7 +223,7 @@ def test_a_unit_with_a_customer_is_removed_only_after_a_yes_that_names_him(g):  
     own = bill(g, "Ofek Studio", place=at(g, "a7", starts_on=SINCE))["customer"]["id"]
     base = card(g, own), g.rows("SELECT * FROM tenant_units")
     r = drop(g, "a7", expect=409)
-    assert r["code"] == "tenants_unit_held" and r["details"]["customers"] == ["Ofek Studio"] and "Ofek Studio" in r["message"]
+    assert r["code"] == "tenants_unit_held" and r["details"]["customers"] == ["Ofek Studio"] and "Ofek Studio" in r["user_message"]
     assert (card(g, own), g.rows("SELECT * FROM tenant_units")) == base
     drop(g, "a7", customer_leaves="true")
     assert days(g, own) == [("7", SINCE, YESTERDAY)] and listed(g)["Ofek Studio"]["places"] == []

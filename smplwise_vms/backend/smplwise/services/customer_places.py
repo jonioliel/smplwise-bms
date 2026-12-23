@@ -19,7 +19,6 @@ from typing import Any
 from ..audit import audit
 from ..db import new_id, now_iso
 from . import customers
-from .tenants import settings_doc
 from .tenants.activity import Actor
 
 _NOT_OVER = "(h.ends_on IS NULL OR h.ends_on >= :today)"
@@ -134,7 +133,7 @@ def billing_removed(conn: sqlite3.Connection, bills: Mapping[str, Any]) -> int:
     row = conn.execute("SELECT id FROM customers WHERE energy_customer_id = ?", (bills["id"],)).fetchone()
     if row is None:
         return 0
-    if settings_doc.module_on(conn) and customers.has_people(conn, row["id"]):
+    if customers.has_people(conn, row["id"]):
         conn.execute("UPDATE energy_customers SET phone = ?, email = ? WHERE id = ?", (bills["phone"], bills["email"], bills["id"]))
         customers._touch(conn, row["id"])
         return 0
