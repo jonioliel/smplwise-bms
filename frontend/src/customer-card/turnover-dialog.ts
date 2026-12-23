@@ -566,17 +566,20 @@ export class CustomerTurnoverDialog extends LitElement {
     if (!v) return nothing;
     const tight = this.layout !== 'phone' && v.blockers.length + v.missing.length > 0 && (this.low || v.blockers.length > 0);
     const missing = missingOf(v);
+    const told = textsOf(v.notes);
+    const full = tight || (this.layout === 'mid' && missing.length > 0); // what is said and what is missing share one screen that does not scroll
     const out = this.page('out', v.accounts, 2);
     const next = accountsOfNext(v);
     const into = this.page('in', next, 2);
     const opens = next.some((a) => a.opens);
-    const folk = (side: TurnoverPerson['side']) => this.page(side, v.people.filter((p) => p.side === side), tight ? 1 : 2);
+    const folk = (side: TurnoverPerson['side']) => this.page(side, v.people.filter((p) => p.side === side), tight || (full && told.length) ? 1 : 2);
     const [gone, come] = [folk('leaving'), folk('entering')];
     const stops = this.page('stops', v.blockers, 1);
     const lacks = this.page('lacks', missing, this.layout === 'mid' && missing.length > 2 ? 1 : 2);
     const counted = v.accounts.flatMap((a) => (a.empty?.quantity && Number(a.empty.quantity) > 0 ? [amount(a.empty.quantity, a.empty.unit)] : [])).join(', ');
     const permanent = textsOf(v.permanent);
-    const notes = this.page('notes', textsOf(v.notes), tight || (this.layout === 'mid' && missing.length) ? 1 : 2);
+    const first = full && permanent.length > 0;
+    const notes = full ? this.page('notes', [permanent.join(' '), ...told].filter(Boolean), 1) : this.page('notes', told, 2); // what is not undone comes first
     return html`${this.told()}${this.line({ ends_on: v.ends_on, starts_on: v.starts_on, out: v.customer.name, into: v.next?.name ?? '', days: v.empty?.days ?? 0, counted: counted ? tr('{amount}, בלי חיוב', { amount: counted }) : '' })}
       ${v.blockers.length ? html`<div class="before" role="group" aria-label=${tr('מה עוצר את ההחלפה')}>${stops.rows.map((b) => this.blocker(b))}${this.pager('stops', stops)}</div>` : nothing}
       <div class="two"><section class="col" aria-label=${tr('הלקוח היוצא')}><div class="hd"><h3>${tr('חשבון סופי')}</h3><span class="tag warn">${tr('טיוטה')}</span><span class="sp"></span>${this.pager('out', out)}</div>
@@ -586,8 +589,8 @@ export class CustomerTurnoverDialog extends LitElement {
           ${into.rows.length ? html`<p class="dim">${opens ? tr('אותם מונים ואותו מחיר, מקריאת יום הכניסה.') : tr('אותם מונים. לא נפתח חשבון שני.')}</p><div class="list">${into.rows.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v.next ? tr('לא נפתח חשבון חדש.') : tr('אין לקוח בא, ולכן לא נפתח חשבון חדש.')}</p>`}
           ${come.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('entering', come)}</div><div class="list">${come.rows.map((p) => this.person(p))}</div>` : nothing}</section></div>
       ${permanent.length || missing.length || notes.rows.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')} tabindex="-1" data-before>
-        ${permanent.length ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
-        ${notes.rows.length ? html`<div class="note-box calm" data-notes><sw-icon name="users" size="16"></sw-icon><span>${notes.rows.join(' ')}</span>${this.pager('notes', notes)}</div>` : nothing}
+        ${permanent.length && !full ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
+        ${notes.rows.length ? html`<div class="note-box calm" data-notes ?data-permanent=${first && notes.page === 1}><sw-icon name=${first && notes.page === 1 ? 'info' : 'users'} size="16"></sw-icon><span>${notes.rows.join(' ')}</span>${this.pager('notes', notes)}</div>` : nothing}
         ${lacks.rows.map((m) => this.lack(m))}
         ${missing.length ? html`<div class="row"><sw-checkbox data-accept label=${tr('ראיתי מה חסר, ואפשר להמשיך כך')} .checked=${this.accepted} ?disabled=${!!this.busy || v.blockers.length > 0} @change=${(e: CustomEvent<{ checked: boolean }>) => (this.accepted = e.detail.checked)}></sw-checkbox><span class="sp"></span>${this.pager('lacks', lacks)}</div>` : nothing}</div>` : nothing}`;
   }

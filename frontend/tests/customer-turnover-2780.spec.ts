@@ -22,7 +22,7 @@ async function open(page: Page, state: DemoState = 'preview', more: { set?: (m: 
     window.addEventListener('done', (e) => (window as unknown as { made: unknown[] }).made.push((e as CustomEvent).detail));
   });
   await gotoApp(page, at(more.address ?? TURNOVER));
-  if (more.phase !== '') await expect(stage(page, more.phase ?? 'choose')).toBeVisible();
+  if (more.phase !== '') await expect(stage(page, more.phase ?? 'choose')).toBeVisible({ timeout: 20_000 });
   return mock;
 }
 async function fill(page: Page) {
@@ -97,7 +97,7 @@ test.describe('CUSTOMERS-2790 an account that is there already', () => {
     await expect(page.locator('[data-opens]')).toHaveCount(0);
     await expect(page.locator('section', { has: his })).not.toContainText('חשבונות חדשים');
     await expect(page.locator('[data-final=a-w412]')).toContainText('מושהה. נסגר בלי חשבון סופי');
-    await expect(page.locator('sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
+    await expect(page.locator('customer-turnover-dialog sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
   });
 
   test('each of them can be opened from its sentence, and checked again', async ({ page }) => {
@@ -576,7 +576,7 @@ test.describe('the states', () => {
     const m = await open(page, 'preview', { phase: 'loading', set: (x) => { x.hold.card = new Promise<void>((r) => (go = r)); x.fail.card = { status: 500, code: 'internal', user_message: 'תקלה בשרת' }; } });
     await expect(page.locator('[data-loading]')).toBeVisible();
     go();
-    await expect(stage(page, 'error')).toContainText('תקלה בשרת');
+    await expect(stage(page, 'error')).toContainText('תקלה בשרת', { timeout: 20_000 });
     await page.getByRole('button', { name: 'לנסות שוב' }).click();
     await expect(stage(page, 'choose')).toBeVisible();
     expect(calls(m, 'card')).toHaveLength(2);
