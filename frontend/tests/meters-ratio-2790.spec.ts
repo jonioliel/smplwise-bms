@@ -160,7 +160,9 @@ test.describe('the place of a water meter', () => {
   test('the card, the list, the tree, the search, the usage and the alerts say the place, as electricity does', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await installWaterMock(page, { places: { w2: place('14'), w5: place(null) } });
+    const ready = (what: string) => page.locator(`[data-water="${what}"][data-state="ready"]`).waitFor(); // the first page of the module is slow on a busy machine
     await page.goto(waterUrl('/infra/water/meters'));
+    await ready('meters');
     const row = (id: string) => page.locator(`water-meters-page [data-meter="${id}"]:visible`).first();
     await expect(row('w2')).toContainText('משרד 14');
     await expect(row('w2')).toContainText('קומה 2');
@@ -173,8 +175,10 @@ test.describe('the place of a water meter', () => {
     await expect(page.locator('water-meter-card [data-meter-spot]')).toHaveText('משרדים צפון · קומה 1');
     await expect(page.locator('water-meter-card [data-meter-area]')).toHaveCount(0);
     await page.goto(waterUrl('/infra/water/usage'));
+    await ready('usage');
     await expect(page.locator('[data-water="usage"][data-state="ready"]')).toContainText('משרד 14');
     await page.goto(waterUrl('/infra/water/alerts'));
+    await ready('alerts');
     await expect(page.locator('[data-water="alerts"][data-state="ready"]')).toContainText('משרד 14');
   });
 });

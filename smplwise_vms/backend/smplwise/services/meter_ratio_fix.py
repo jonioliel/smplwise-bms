@@ -118,7 +118,7 @@ def _preview(conn: sqlite3.Connection, p: EnergyProvider, q: EnergyProvider, met
         was, will = (x.consumption(meter["id"], lo, hi).wh or 0 for x in (p, q))
         months.append({"month": f"{a:%Y-%m}", "before_kwh": _kwh(was), "after_kwh": _kwh(will)})
         a = nxt
-    before, after = (round(sum(m[k] for m in months), 3) for k in ("before_kwh", "after_kwh"))
+    before, after = (round(sum((m[k] for m in months), 0.0), 3) for k in ("before_kwh", "after_kwh"))
     last = p.store.cursor_info([meter["id"]]).get(meter["id"])
     reading = None
     if last is not None and last.last_ts is not None and last.last_value_wh is not None:

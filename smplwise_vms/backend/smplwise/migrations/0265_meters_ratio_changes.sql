@@ -8,6 +8,9 @@
 --                                replaces a corrected one is counted on the scale of the one before it (NULL = `ratio`).
 --   energy_meter_calibrations.ratio   the ratio at effective_from when the calibration was saved, for a meter whose ratio had been corrected: its
 --                                offset is energy at that ratio. NULL = the ratio the life began with.
+-- Rollback: once a ratio was corrected, only by restoring the backup taken before the upgrade. The older version would go on multiplying the counter by
+-- the ratio of now, on a counter life that is counted with the ratio it began with, and would take the difference for consumption. As long as no
+-- ratio was corrected, leave the table and the columns: the older version ignores them and counts as before.
 CREATE TABLE IF NOT EXISTS energy_meter_ratio_changes (
   id              TEXT PRIMARY KEY,
   meter_id        TEXT NOT NULL REFERENCES energy_meters(id) ON DELETE CASCADE,
