@@ -141,6 +141,25 @@ for (const look of LOOKS) {
     }
   });
 
+  test(`on: with a drop-down in the settings the parts of a card are one, ${name}`, async ({ page }) => {
+    test.skip(test.info().project.name !== 'tablet', 'the card has a row of parts on a tablet');
+    await bills(page, look[0]);
+    await page.route('**/api/v1/settings', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ settings: { 'ui.design': 'a', 'ui.tabs_mode': 'dropdown', 'ui.dd_style': 'capsule' }, can_edit: true }) }));
+    await gotoApp(page, at('/infra/electricity/customers/e-c1', look[1]));
+    const card = page.locator('customer-card-view');
+    const parts = card.locator('sw-tabs[data-parts="customers.card"]');
+    await expect(parts).toBeVisible({ timeout: 20_000 });
+    await expect(parts.getByRole('tab')).toHaveCount(0);
+    await parts.locator('[aria-haspopup="listbox"]').click();
+    const all = page.getByRole('option');
+    await expect(all).toHaveCount(3);
+    await shot(page, '01d-card-dropdown', look);
+    await all.nth(1).click();
+    await expect(card.locator('[data-part="bills"]')).toBeVisible();
+    await expect(card.locator('[data-part="units"]')).toHaveCount(0);
+    await whole(page, card);
+  });
+
   test(`on: removing a customer from his card goes back to the list, ${name}`, async ({ page }) => {
     const mock = await bills(page, look[0]);
     await gotoApp(page, at('/infra/electricity/customers/e-c2?edit=1', look[1]));
