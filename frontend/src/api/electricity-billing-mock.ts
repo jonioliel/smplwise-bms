@@ -66,7 +66,7 @@ const canonicalFields = (details: Record<string, unknown>): Record<string, unkno
   const map = f as Record<string, string>;
   return { ...details, fields: Object.keys(map), problems: Object.entries(map).map(([field, message]) => ({ field, code: 'invalid', message })) };
 };
-const PAY_FIELDS = ['payee', 'bank', 'branch', 'account', 'link'] as const;
+const PAY_FIELDS = ['payee', 'bank', 'branch', 'account', 'link', 'text'] as const;
 const err = (status: number, code: string, user_message: string, details: Record<string, unknown> = {}): ApiError =>
   new ApiError(status, { code, user_message, retryable: false, correlation_id: '', details: canonicalFields(details) });
 

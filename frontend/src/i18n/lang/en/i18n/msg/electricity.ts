@@ -578,7 +578,7 @@ export const en = {
   'טלפון לבירורים': 'Phone for questions',
   'קישור לתשלום': 'Payment link',
   'הסבר חופשי': 'In your own words',
-  'כשמשנים את חשבון הבנק או את קישור התשלום': 'When the bank account or the payment link is changed',
+  'כשמשנים את פרטי התשלום': 'When the payment details are changed',
   'חלון אישור': 'Ask to confirm',
   'חלון אישור והודעה למנהל הראשי': 'Ask to confirm and notify the main administrator',
   'רישום ביומן בלבד': 'Only record in the log',

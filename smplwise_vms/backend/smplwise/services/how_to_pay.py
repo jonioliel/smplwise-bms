@@ -2,8 +2,8 @@
 section of the billing settings (services/energy_billing.py), for the whole installation. It is today's text and no part of a bill: never
 sealed, never printed, and sent only beside a bill that is to pay (services/resident_bills.detail).
 
-PAY-DETAILS-CONFIRM-2800: a change of where to pay (`WHERE`: the bank account, the payment link) is saved only with a confirmation of exactly
-that change, unless the setting `pay_confirm` (`CONFIRMS`) says that it is only logged."""
+PAY-DETAILS-CONFIRM-2800: a change of where to pay (`WHERE`: the bank account, the payment link, and the free words, in which an account number
+can stand too) is saved only with a confirmation of exactly that change, unless the setting `pay_confirm` (`CONFIRMS`) says that it is only logged."""
 from __future__ import annotations
 
 import hashlib
@@ -18,7 +18,7 @@ from .tenants.model import FieldInvalid, clean_text, https_link
 
 LIMITS = {"text": 500, "payee": 100, "bank": 60, "branch": 20, "account": 40, "link": 200, "phone": 40}
 DEFAULT: dict[str, Any] = {**dict.fromkeys(LIMITS, ""), "updated_at": None, "updated_by": None}
-WHERE = ("payee", "bank", "branch", "account", "link")
+WHERE = ("payee", "bank", "branch", "account", "link", "text")  # all but the telephone, in the order of the form
 CONFIRMS = ("ask", "ask_and_tell", "log")  # asked (the default); asked, and the main administrator is told; only logged
 TAIL = 3  # digits of an account number that the log tells, of one twice as long at least
 
@@ -28,6 +28,12 @@ register("how_to_pay", {
                    "The link must be one full https address, without spaces and without a user name and a password."),
     "needs_confirm": ("שינוי של פרטי התשלום צריך אישור.", "A change of the payment details needs a confirmation."),
 })
+
+
+def stored(section: Any) -> dict[str, Any]:
+    """The section as it is used: what is no text (an archive that was changed by hand) is nothing, and can be written again."""
+    texts = {k: v for k, v in section.items() if k in DEFAULT and isinstance(v, str)} if isinstance(section, Mapping) else {}
+    return {**DEFAULT, **texts}
 
 
 def changed(now: Mapping[str, Any], patch: Mapping[str, Any], by: str, at: str) -> dict[str, Any]:
