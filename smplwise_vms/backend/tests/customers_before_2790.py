@@ -1,6 +1,9 @@
 """CUSTOMERS-SPEED-2790: how the customers, their form and the water meters were read before the row, copied as it was: every customer, resident
 and meter was asked about one by one. `as_it_was` puts these functions in place of the product's, so a test asks one route twice and compares
-the two answers byte for byte. Only names of the product that did not change are taken from it."""
+the two answers byte for byte. Only names of the product that did not change are taken from it.
+
+Where a later row changed the answer itself, the copy gives the new one, and says beside it which rule changed and why ("Rule:"). The rules are
+in docs/changes/CUSTOMER-REVIEW-2790.md, and each has a test of its own that does not use this file."""
 from __future__ import annotations
 
 import datetime as dt
@@ -41,8 +44,10 @@ svc = cs
 
 
 def _in_lists(reach: Reach, c: Mapping[str, Any]) -> bool:
-    """CUSTOMER-REVIEW-2790: a removed number whose residents are not in use is in no list; the rule is in tests/test_customer_review_2790.py."""
+    """Rule 1.1 (CUSTOMER-REVIEW-2790): removing the billing customer ends his stays, so he is in no list, in no part of a place and not in the
+    question "is it the same customer?", unless residents who live there keep him. Before the rule he stayed in all of them."""
     return reach.sees(c) and not reach.gone(c)
+
 
 # ---------------------------------------------------------------- services/customers.py
 def sees(self, c: Mapping[str, Any]) -> bool:
@@ -232,7 +237,9 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
         shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
         more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
         add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
-            True, partial(_held_now, reach, c["id"]))  # CUSTOMER-REVIEW-2790: also one whose number was removed
+            True, partial(_held_now, reach, c["id"]))
+        # `can_link`, rule 1.1 (CUSTOMER-REVIEW-2790): who is still shown after his number was removed is chosen also at the door of the bills, and
+        # has the number he had, so his old bills stay his. Before the rule he could be chosen only at the door of the residents
     if reach.bills_view:
         for e in conn.execute("SELECT * FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers c "
                               "WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
@@ -277,7 +284,9 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
                 take.append(row)
         tariffs, tariff_id = _tariffs(reach.conn, medium)
         out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id,
-                    "by_hand": doors._over_already(places[0]["starts_on"], cs._today(reach.conn)) if take else None})  # CUSTOMER-REVIEW-2790: a field of its own
+                    "by_hand": doors._over_already(places[0]["starts_on"], cs._today(reach.conn)) if take else None})
+        # `by_hand`, rule 1.6 (CUSTOMER-REVIEW-2790): the form says which days are over already, because the automatic run makes no bill for them.
+        # A new field; the others are as they were
     return out
 
 
@@ -427,7 +436,9 @@ def _daily_many(store: Any, ids: Iterable[str], start: Any, end: Any) -> dict[st
 
 
 def _hours(store: Any, ids: Iterable[str], start: int, end: int) -> dict[str, dict[int, int]]:
-    """As the route read the hours of the total, each meter by itself."""
+    """The hours of the total, read as the route read them. Rule 1.7 (CUSTOMER-REVIEW-2790): each meter by itself, because the chart of the electricity
+    needs the main meter apart from the units (METER-TOTALS-2790) and there is one such function; the route of the water adds them up. What the
+    route answers did not change."""
     out: dict[str, dict[int, int]] = {}
     for m in ids:
         sums = out.setdefault(m, {})
