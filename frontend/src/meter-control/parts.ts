@@ -75,8 +75,8 @@ export function whyNot(r: Reading, key: ValueKey): string {
   return r.last === null ? why : `${why}. ${mt('lastWas', { v: `${show(key, r.last)} ${unitOf(key)}`.trim() })}`;
 }
 
-/** A share of the load above it; a small load is not "0%". */
-export const share = (v: number | null, top: number | null): string => (v === null || !top ? '–' : v > 0 && v / top < 0.005 ? '<1%' : `${Math.round((v / top) * 100)}%`);
+/** A share of the load above it; a small load is not "0%", and of a building that gives power back there is no share. */
+export const share = (v: number | null, top: number | null): string => (v === null || !top || top < 0 ? '–' : v > 0 && v / top < 0.005 ? '<1%' : `${Math.round((v / top) * 100)}%`);
 
 /** One value: a fresh 0 is a quiet 0; a late one stands as it was read, with its hour beside it; a missing one is a dash that says why. */
 export function val(r: Reading, key: ValueKey, unit = false): TemplateResult {
@@ -122,9 +122,10 @@ export const alertWhy = (a: MeterAlert): string => (a.kind === 'never' ? mt('lim
 export function spark(points: readonly Pt[], w = 96, h = 22): TemplateResult {
   const vals = points.flatMap((p) => (p.v === null ? [] : [p.v]));
   const max = Math.max(...vals, 0);
-  if (!vals.length || max <= 0) return html`<svg width=${w} height=${h} aria-hidden="true" style="display:block"><line x1="0" x2=${w} y1=${h - 2} y2=${h - 2} stroke="var(--sw-border-strong)" stroke-width="1.5" stroke-dasharray=${vals.length ? '' : '2 3'}></line></svg>`;
+  const min = Math.min(...vals, 0);
+  if (max - min <= 0) return html`<svg width=${w} height=${h} aria-hidden="true" style="display:block"><line x1="0" x2=${w} y1=${h - 2} y2=${h - 2} stroke="var(--sw-border-strong)" stroke-width="1.5" stroke-dasharray=${vals.length ? '' : '2 3'}></line></svg>`;
   const X = (i: number) => (i / (points.length - 1)) * w;
-  const Y = (v: number) => h - 2 - (v / max) * (h - 4);
+  const Y = (v: number) => h - 2 - ((v - min) / (max - min)) * (h - 4);
   let d = '';
   let open = false;
   points.forEach((p, i) => {

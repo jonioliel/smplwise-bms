@@ -427,7 +427,8 @@ export class McMeterNow extends LitElement {
     const q = shown(m, 'reactive_power') ?? 0;
     const s = shown(m, 'apparent_power') ?? 1;
     const W = 160;
-    const x = (p / s) * W + 14;
+    // power that is given back has the same triangle; its number says the minus
+    const x = (Math.abs(p) / s) * W + 14;
     // a small reactive part keeps its true angle: the drawing is to scale
     const h = (Math.abs(q) / s) * W;
     const up = q >= 0;
