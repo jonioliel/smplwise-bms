@@ -21671,5 +21671,37 @@
     "test_ids": [
       "AT-TURNOVER-LOCK-REASON-2790-1"
     ]
+  },
+  {
+    "id": "R-METER-PLACE-EMPTY-2790-1",
+    "title": "An empty list of places of a meter says why and leads to the sites or the floors, with one click back",
+    "statement": "Without a floor the dialog and the wizard say why and, for who may add one, open the right screen; With floors and without units they say where units are added, or that the module is off; One click leads back to the open meter, and the wizard keeps what was typed; Nothing scrolls on a desktop, a tablet and a phone, in Hebrew and in English",
+    "task_ids": [
+      "METER-PLACE-EMPTY-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-PLACE-EMPTY-2790-1"
+    ]
+  },
+  {
+    "id": "R-BILL-NUMBER-RESTORE-2790-1",
+    "title": "A bill number that was used is not given again after a restore to a new installation, across electricity and water",
+    "statement": "Every kind of bill looks for a used number in the list and in the bills of every kind; A void bill keeps its number, and the water module may be off; Without a restore every bill gets the number it got before; The backup guide says which numbers a new installation cannot know",
+    "task_ids": [
+      "BILL-NUMBER-RESTORE-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-NUMBER-RESTORE-2790-1"
+    ]
   }
 ]

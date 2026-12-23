@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T08:28:22.847999+00:00
+Generated: 2026-12-23T08:50:55.427138+00:00
 
-Tasks: 1174 | Requirements: 1290 | Tests: 1307 | Screens: 32
+Tasks: 1176 | Requirements: 1292 | Tests: 1309 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 562
+- REVIEW: 564
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 205
+- V2: 207
 - V3: 3
 
 ## Blockers
@@ -1229,3 +1229,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FLAKY-TENANTS-2790](tasks/FLAKY-TENANTS-2790.md) | V2 | REVIEW | The building screen and the file import fit a new window size before it is painted; the tests measure it once the page was told of it | FLAKY-LOAD-2790, TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
 | [METERS-RATIO-WORD-2790](tasks/METERS-RATIO-WORD-2790.md) | V2 | REVIEW | The transformer ratio of a meter has one name on every screen | METERS-EASY-CONNECT-2780 |
 | [TURNOVER-LOCK-REASON-2790](tasks/TURNOVER-LOCK-REASON-2790.md) | V2 | REVIEW | A locked approval of a customer turnover says why on every screen size | CUSTOMER-TURNOVER-UI-2780, CUSTOMER-REVIEW-2790 |
+| [METER-PLACE-EMPTY-2790](tasks/METER-PLACE-EMPTY-2790.md) | V2 | REVIEW | An empty list of places of a meter says why and leads to the sites or the floors, with one click back | METERS-EASY-CONNECT-2780 |
+| [BILL-NUMBER-RESTORE-2790](tasks/BILL-NUMBER-RESTORE-2790.md) | V2 | REVIEW | A bill number that was used is not given again after a restore to a new installation, across electricity and water | — |

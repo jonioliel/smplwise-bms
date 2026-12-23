@@ -33786,5 +33786,53 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-METER-PLACE-EMPTY-2790-1",
+    "requirement_ids": [
+      "R-METER-PLACE-EMPTY-2790-1"
+    ],
+    "task_ids": [
+      "METER-PLACE-EMPTY-2790"
+    ],
+    "title": "A list of places without floors or units says why, leads to the right screen and back",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/meter-place-empty-2790.spec.ts tests/meters-easy-connect-2780.spec.ts --project=desktop"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-NUMBER-RESTORE-2790-1",
+    "requirement_ids": [
+      "R-BILL-NUMBER-RESTORE-2790-1"
+    ],
+    "task_ids": [
+      "BILL-NUMBER-RESTORE-2790"
+    ],
+    "title": "After a restore to a new installation an electricity bill and a water bill of one customer and month never carry the same number",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_bill_number_restore_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

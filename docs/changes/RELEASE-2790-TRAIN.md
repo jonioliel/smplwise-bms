@@ -36,6 +36,8 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 11 | METER-SETTINGS-2790 | `fad8a0ef3` | `272f8ed8f` |
 | 12 | FLAKY-TENANTS-2790 | `7a291952e` | `4c372dfd1` |
 | 13 | METERS-RATIO-WORD-2790 | `b08d6b515` | `a5cd8a401` |
+| 14 | METER-PLACE-EMPTY-2790 | `28612e831` | `7a7d976e1` |
+| 15 | BILL-NUMBER-RESTORE-2790 | `91e3f9335` | `6c7852298` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -53,7 +55,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | CUSTOMER-FIXUPS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
 | CUSTOMERS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
 | CUSTOMER-REVIEW-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790 |
-| TURNOVER-LOCK-REASON-2790 | `pilot/TURNOVER-LOCK-REASON-2790` | CUSTOMER-REVIEW-2790; its head comes with the last correction of the customers |
+| TURNOVER-LOCK-REASON-2790 | `pilot/TURNOVER-LOCK-REASON-2790` | CUSTOMER-REVIEW-2790; it comes as one head with the last correction of the customers, the button that closes the turnover window (`b6d4aae06`) |
 | CUSTOMERS-SPEED-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
 | UNIT-TYPES-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch; migration 0264 |
 | BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
@@ -90,6 +92,10 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   recordings answered "busy" at a load of 30 and passes by itself. The wire models ran to 92%, then the time limit; no failure up to there.
 * METERS-RATIO-WORD-2790: its 32 tests and 111 neighbours passed; types and lint 0.
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
+* METER-PLACE-EMPTY-2790: test server: the interface before the change failed 19 of its tests and with it 21 passed, in four window sizes, Hebrew and English; 37 and 26 (2 skipped) of the meters, 17 in each of three
+  sizes of what the screens could do before, 154 neighbours. The unit tests: 7,434 passed, 36 skipped, 1 failed in a form this change does not touch (`unit-local-user-create-2438`), its second run is not in its document.
+* BILL-NUMBER-RESTORE-2790: test server: its 13 tests; with the ledger, the billing, the water, the homes and the utility billing 113 passed, and 211 in eleven more files of bills, PDF, calendar and restore. Two recorded
+  statement traces of electricity were written again: two reads of the water bills when a number is chosen.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
   correction (`db1adf7cd`). [FILL: the PDF looked at as a file]
 * ANNOUNCE-TARGET-2790: test server, `d1569cf0c`: 45 of the new spec in three sizes, 30 of the announcement, 62 of the doors (18 skipped), 22 of the home screen, passed; 166 unit tests
