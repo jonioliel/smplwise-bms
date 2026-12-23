@@ -3,7 +3,7 @@
 A meter may be divided between accounts, and nothing marks it as divided but the formulas, so the shares are summed: for every meter a bill
 adds and every day of its period, this bill's coefficient and those of the issued bills (as each bill was sealed). Over one whole meter
 (`LIMIT`) the bills and the days are named. A meter a formula takes off is not charged by it. A void bill, a draft and the bill that a
-correction replaces are not counted.
+correction replaces are not counted. A day that a turnover split at an hour is on two bills, and each has its own hours of it.
 
 When every formula multiplies the meter (each coefficient above 1) a share cannot be told from a whole, so it is asked once: after a
 confirmation (services/before_issue.py), the same accounts with the same coefficients are not asked again."""
@@ -43,9 +43,24 @@ def shares(snapshot: Mapping[str, Any]) -> dict[str, tuple[str, Decimal]]:
     return out
 
 
+def _covers(start: str, end: str, from_time: str | None, to_time: str | None) -> tuple[str, str]:
+    """The local time that a bill of [start, end) charges, as text that sorts: whole days, or from and until an hour of its first and last day."""
+    return f"{start}T{from_time or '00:00'}", f"{_day_before(end)}T{to_time}" if to_time else f"{end}T00:00"
+
+
+def _day_before(day: str) -> str:
+    return (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+
+
+def _last_day(end: str) -> str:
+    day, time = end.split("T")
+    return _day_before(day) if time == "00:00" else day
+
+
 def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], meters: list[str]) -> dict[str, list[sqlite3.Row]]:
     rows = conn.execute(
         f"""SELECT b.id, b.account_id, b.customer_id, b.number, b.period_start, b.period_end, a.name AS account_name,
+              json_extract(b.snapshot_json, '$.period.from_time') AS from_time, json_extract(b.snapshot_json, '$.period.to_time') AS to_time,
               json_extract(b.snapshot_json, '$.customer.customer_number') AS customer_number, json_extract(b.snapshot_json, '$.customer.name') AS customer_name,
               json_extract(m.value, '$.meter_id') AS meter_id, COALESCE(json_extract(m.value, '$.coefficient'), '1') AS coefficient
             FROM {kind.table} b JOIN json_each(b.snapshot_json, '$.meters') m LEFT JOIN {kind.accounts_table} a ON a.id = b.account_id
@@ -69,18 +84,19 @@ def _confirmed(kind: BillKind, conn: sqlite3.Connection, meter: str, parts: dict
 
 def billed(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(the issued bills that would charge a meter of `bill` over once on a day of its period, each with those days; the shares behind it)."""
-    mine = shares(snapshot)
+    mine, period = shares(snapshot), snapshot.get("period") or {}
     others = _others(kind, conn, bill, list(mine)) if mine else {}
-    spans: dict[tuple[str, str], list[list[Any]]] = defaultdict(list)  # (bill, meter) -> [from, end, multiplied], adjoining days joined
+    begins, ends = _covers(bill["period_start"], bill["period_end"], period.get("from_time"), period.get("to_time"))
+    spans: dict[tuple[str, str], list[list[Any]]] = defaultdict(list)  # (bill, meter) -> [from, end, multiplied], adjoining times joined
     rows: dict[str, sqlite3.Row] = {}
     record: list[dict[str, Any]] = []
     for meter, theirs in others.items():
         share = mine[meter][1]
-        edges = {bill["period_start"], bill["period_end"]}
-        for r in theirs:
-            edges |= {max(r["period_start"], bill["period_start"]), min(r["period_end"], bill["period_end"])}
+        times = [(r, *_covers(r["period_start"], r["period_end"], r["from_time"], r["to_time"])) for r in theirs]
+        times = [(r, a, b) for r, a, b in times if a < ends and b > begins]
+        edges = {begins, ends, *(max(a, begins) for _r, a, _b in times), *(min(b, ends) for _r, _a, b in times)}
         for start, end in pairwise(sorted(edges)):
-            on = [r for r in theirs if r["period_start"] <= start and r["period_end"] >= end]
+            on = [r for r, a, b in times if a <= start and b >= end]
             if not on or share + sum(Decimal(r["coefficient"]) for r in on) <= LIMIT:
                 continue
             parts = {bill["account_id"]: str(share), **{r["account_id"]: str(r["coefficient"]) for r in on}}
@@ -99,10 +115,10 @@ def billed(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], sn
     items: dict[tuple[str, str, str, bool], dict[str, Any]] = {}
     for (bid, meter), found in spans.items():
         for start, end, multiplied in found:
-            r = rows[bid]
+            r, first, last = rows[bid], start.split("T")[0], _last_day(end)
             item = items.setdefault((bid, start, end, multiplied), {
                 "bill_id": bid, "account_id": r["account_id"], "account_name": r["account_name"] or "",
                 "customer": {"id": r["customer_id"], "customer_number": r["customer_number"], "name": r["customer_name"]}, "number": r["number"], "meters": [],
-                "from": start, "to": (dt.date.fromisoformat(end) - dt.timedelta(days=1)).isoformat(), "multiplied": multiplied})
+                "from": first, "to": last, "multiplied": multiplied})
             item["meters"].append({"id": meter, "name": mine[meter][0]})
     return sorted(items.values(), key=lambda i: (i["from"], i["number"] or "", i["bill_id"])), record
