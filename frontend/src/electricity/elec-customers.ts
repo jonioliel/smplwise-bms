@@ -63,7 +63,7 @@ export class ElecCustomersPage extends ElecBase {
   /** The bills; with the customer card on also whoever keeps the customers (shell/nav.ts infraPageNeeds). */
   private get opens(): boolean {
     const perms = energyAccess();
-    return perms.bills || (customersOn() && perms.manage);
+    return perms.bills || (customersOn() && perms.keeps);
   }
   connectedCallback() {
     super.connectedCallback();
@@ -161,7 +161,7 @@ export class ElecCustomersPage extends ElecBase {
 
   private field(k: keyof Form, label: string, o: { wide?: boolean; ltr?: boolean; ph?: string; area?: boolean; ro?: boolean } = {}) {
     return customerField(k, {
-      idPrefix: 'f-', label, value: this.form[k], error: this.errs[k], readonly: o.ro || !energyAccess().manage, wide: o.wide, ltr: o.ltr, area: o.area, placeholder: o.ph ?? '',
+      idPrefix: 'f-', label, value: this.form[k], error: this.errs[k], readonly: o.ro || !energyAccess().keeps, wide: o.wide, ltr: o.ltr, area: o.area, placeholder: o.ph ?? '',
       // the notes (a textarea) keep a field error until the next save, as before; an input clears its own
       onInput: (v) => {
         this.form = { ...this.form, [k]: v };
@@ -182,9 +182,9 @@ export class ElecCustomersPage extends ElecBase {
             <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a data-content class="li" href=${href.account(a.id)}><div class="grow"><div class="t1">${a.name}</div></div></a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${tr('אין חשבונות ללקוח')}</div>`}</div>
             ${meterLive()?.customer(c.id)}
             ${c.bills?.length ? html`<b class="h3">${tr('חיובים אחרונים')}</b>${billsTable(c.bills.slice(0, 4), { phone: true })}` : nothing}` : nothing}
-          ${c && perms.manage && customersOn() && this.overview?.some((r) => !r.id && r.energy_customer_id === c.id) ? html`<p class="mut" style="margin:0" data-to-match>${tr('הלקוח עוד לא מקושר ליחידה.')} <a href=${matchHref()}>${tr('למסך ההתאמה')}</a></p>` : nothing}
+          ${c && perms.keeps && customersOn() && this.overview?.some((r) => !r.id && r.energy_customer_id === c.id) ? html`<p class="mut" style="margin:0" data-to-match>${tr('הלקוח עוד לא מקושר ליחידה.')} <a href=${matchHref()}>${tr('למסך ההתאמה')}</a></p>` : nothing}
           ${this.error ? alertBox('err', this.error) : nothing}
-          ${perms.manage ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}
+          ${perms.keeps ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c && perms.manage ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${tr('מחיקת לקוח')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${tr('הלקוח יימחק. חיובים שהונפקו שומרים עותק של פרטיו.')}</div>
           ${customersOn() ? html`<div data-delete-places>${tr('הרישום שלו ביחידות מסתיים, אלא אם רשומים אצלו דיירים: אז הוא נשאר הלקוח שלהם, בלי חשבונות.')}</div>` : nothing}
@@ -212,14 +212,14 @@ export class ElecCustomersPage extends ElecBase {
   private linked() {
     const [key, id] = this.segments;
     const phone = this.phone;
-    const manage = energyAccess().manage;
+    const keeps = energyAccess().keeps;
     if (key === 'match') return html`<customer-match-page back=${href.customers()} .numbers=${new Map(this.list.map((c) => [c.id, c.customer_number]))} @customers-changed=${() => void this.loadList(true)}></customer-match-page>`;
     const own = key === 'card' ? id : this.overview?.find((r) => r.energy_customer_id === key)?.id;
     const edit = this.params.get('edit') === '1';
     if (own) return html`<customer-card-page customerId=${own} .version=${this.saves} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')} @customer-apart=${() => { go(`${route.customers()}/card/${own}`); void this.loadList(true); }} @customers-changed=${() => void this.loadList(true)}></customer-card-page>${edit ? this.renderCard() : nothing}`;
     const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
-      : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} .kept=${this.listPlace} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
-    if (key === 'new' && manage) {
+      : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} .kept=${this.listPlace} match=${keeps ? matchHref() : ''} create=${keeps ? `#${route.customers()}/new` : ''}></customer-list-view>`;
+    if (key === 'new' && keeps) {
       return html`${list}<customer-create-dialog open door="electricity" .source=${serverDoors} .layout=${phone ? 'phone' : 'wide'} @close=${() => go(route.customers())}
         @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList(true).then(() => go(route.customer(e.detail.made.id))); }}
         @turned=${(e: CustomEvent<{ id: string }>) => { void this.loadList(true).then(() => this.goToNext(e.detail.id)); }}></customer-create-dialog>`;
@@ -235,7 +235,7 @@ export class ElecCustomersPage extends ElecBase {
     let body;
     if (this.st === 'loading') body = skeleton(5);
     else if (this.st === 'error') body = stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() });
-    else if (this.st === 'empty') body = stateBox('empty', 'user', tr('אין לקוחות עדיין'), perms.manage ? { label: tr('+ לקוח חדש'), primary: true, run: () => go(`${route.customers()}/new`) } : undefined);
+    else if (this.st === 'empty') body = stateBox('empty', 'user', tr('אין לקוחות עדיין'), perms.keeps ? { label: tr('+ לקוח חדש'), primary: true, run: () => go(`${route.customers()}/new`) } : undefined);
     else if (!list.length) body = stateBox('empty', 'search', tr('לא נמצאו לקוחות'));
     else
       body = html`<div class="grid-cards" data-elec-list>${list.map((c) => html`<div class="card" data-customer-row=${c.id}>
@@ -243,7 +243,7 @@ export class ElecCustomersPage extends ElecBase {
         <dl class="kv" style="margin-block-start:10px"><dt>${tr('חשבונות')}</dt><dd>${c.account_count}</dd>${c.phone ? html`<dt>${tr('טלפון')}</dt><dd>${n(c.phone)}</dd>` : nothing}${c.email ? html`<dt>${tr('דוא״ל')}</dt><dd>${n(c.email)}</dd>` : nothing}</dl></div>`)}</div>`;
     return html`<div class="page" data-elec="customers" data-state=${this.st}>
       <div class="row"><input type="search" data-search aria-label=${tr('חיפוש לקוח')} placeholder=${tr('חיפוש לקוח')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /><span class="sp"></span>
-        ${perms.manage ? html`<a class="btn pri ${this.phone ? 'sm' : ''}" data-new-customer href=${`#${route.customers()}/new`}>${tr('+ לקוח חדש')}</a>` : nothing}</div>
+        ${perms.keeps ? html`<a class="btn pri ${this.phone ? 'sm' : ''}" data-new-customer href=${`#${route.customers()}/new`}>${tr('+ לקוח חדש')}</a>` : nothing}</div>
       ${body}
       ${this.segments[0] ? this.renderCard() : nothing}
     </div>`;

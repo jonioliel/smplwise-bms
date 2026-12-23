@@ -17,13 +17,15 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | `f3be04413` |
 | 2 | PRE-UPGRADE-COPY-2800 | `d8c82bf63` | `21d7f2dc8` |
 | 3 | NAV-SHIFT-FONT-2800 | `d83177c2e` | `fb2a280a0` |
-| 4 | METERS-RATIO-2790 | `2b901cd75` | `6ae8fb398` |
+| 4 | METERS-RATIO-2790, and after it a replacement that is written down late (`7ee8cead0`) and a ratio forgotten on two meters in a row (`1fbf0f747`); all three approved | `2b901cd75`, `7ee8cead0`, `1fbf0f747` | `6ae8fb398`, `8fb0ef7ac`, `ba940bf85` |
 | 5 | BILL-CORRECT-CUSTOMER-2800 | `f29619916` | `2e6801250` |
 | 6 | BILL-DRAFT-CLEANUP-2800 | `f29619916` | `2e6801250` |
 | 7 | RESIDENT-BILLS-2790 | `2db1da498` | `50acdb325` |
 | 8 | RESIDENT-BILLS-PHONE-OK-2800 | `2db1da498` | `50acdb325` |
 | 9 | RESIDENT-BILLS-UI-2800 | `0b071dc97` | `41d422a25` |
 | 10 | BILL-PAPER-WATER-2800 | `4324adde3` | `d7b0883c3` |
+| 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
+| 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -32,6 +34,7 @@ Checks on the merged tree, on the test server:
 |---|---|---|
 | 1: rows 1 to 3 | `fb2a280a0` (rows 1 and 3), then `b1ce169e5` (with row 2) | build, types, lint, wire types, ratchets, inventory (2,211 routes): clean. Unit specs: all four parts pass; part 2 fell once on a spec of row 3 that answered a page in two steps, corrected in `bd351d19e`. The specs of the tabs, the 62 server files that scan the code, the wire files, the monthly report with `frontend/` in the tree, and backup: pass. **Two browser specs fall now and then, also on 2.79.0**: see below |
 | 2: rows 4 to 10 | `319c31fd2`, then `68513361d` for the texts, the registry and what was corrected | build, types, lint, wire types, ratchets, inventory (2,223 routes): clean. Unit specs: all four parts pass; three specs of the words, the counts and the translations fell and were corrected in `ab5febd6e` and `68513361d`. The specs of the tabs, the 62 server files that scan the code, the bills, water, the paper bill, the turnover, the residents and their security matrix: pass. The screens of the group, 116 files on desktop and phone: 2,059 passed, 6 fell. **What fell once, and what stays:** see below |
+| 3: rows 11 and 12, and the two late corrections of row 4 | `cc123adf0`, `8b80c315e`, `f4cff9fe8`, and `ba940bf85` for the last correction of row 4 | build, types, lint, wire types, ratchets, inventory (2,224 routes): clean. Unit specs: 7,573 passed, 1 fell once. The specs of the tabs, the 62 server files that scan the code, 103 files of the roles and the permissions, the restore, the residents and their bills, the turnover, the ratio of a meter: pass. The screens the two rows touch, desktop and phone: 516 passed. Not run again on `ba940bf85`: the screens, which it does not change |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
@@ -41,9 +44,13 @@ What fell in group 2, and is not in the code of its rows:
 
 * `test_wiskey_m12_s3_maintenance` (a wait of 3 seconds for a lock, load 35 to 43): the whole file passed three times afterwards. Nothing of WisKey is changed by the train.
 * `customer-card-on-2780`, two tests that wait 5 seconds for a page of the development server, at the same load: 36 of 36 passed in three rounds afterwards.
-* `evidence-tenants-structure-2690` ("keeps its area", phone): the second save was not sent in 5 seconds. The screen, the mock and the test are those of 2.79.0. It runs again on its own; the result is written here.
+* `evidence-tenants-structure-2690` ("keeps its area", phone): the second save was not sent in 5 seconds. The screen, the mock and the test are those of 2.79.0. It ran again on its own, eight rounds on two sizes: 16 of 16 passed.
+* `evidence-announce-target-2790`, which fell once on the branch of ANNOUNCE-CARD-SAVE-2800 on the page of the stations: 150 of 150 passed in five rounds on two sizes.
 * `evidence-customer-card-today-2780` (phone, three looks) presses a step by the name it had before 2.79.0. It runs only when pictures are taken, so no gate saw it. The test is corrected with group 3.
 * `test_whats_new_2640::test_every_bundled_section_parses_within_the_caps` asks that the first section of the changelog is the version of the code. It falls until the version is raised to 2.80.0 at the cut.
+
+What fell in group 3: the list of the roles on the card of the door grants, and the list of the tests that every gate runs, did not know the new role and its test; both know them now (`f4cff9fe8`). `unit-arx-resilience-2540`
+(a wait of 5 seconds for the sign-in form) fell once and passed 42 of 42 afterwards. One test of `test_wiskey_wa_queue_2400` could not start in its time and passed when the file ran again.
 
 ## 1. The order
 
@@ -61,7 +68,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 8 | BILL-DRAFT-CLEANUP-2800 | `23d9bd5d0` | in the train, with 8b |
 | 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; approved | in the train; it holds 7 and 8. Only `API_INVENTORY.md`, made again |
 | 9 | RESIDENT-BILLS-PHONE-OK-2800, which holds all of RESIDENT-BILLS-2790 (`eac27cd30`), and RESIDENT-BILLS-UI-2800 with it | `2db1da498`, `0b071dc97`; approved | in the train. `API_INVENTORY.md`, made again, and the three files of its pair with 5 in section 2 |
-| 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
+| 10 | CUSTOMER-ROLE-2800 | `f96c4047f`; approved | in the train. The files of its pairs in section 2, and three decisions on the merged tree: see 4 |
 | free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
 
 Why this order:
@@ -82,6 +89,7 @@ After them, each on a head that holds what it stands on:
 | BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it is in 2.79 (`72d496e0f`) |
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
 | The screen of the office for a new number (RESIDENT-BILLS-PHONE-OK-2800) | 9 | its server part boards with 9; the screen is expected by 25 December, 12:00 |
+| ANNOUNCE-CARD-SAVE-2800 (`bb0137e78`; approved) | any | in the train, clean. The maps of the source of a published version are not replaced by a build of a branch any more |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-PAPER-WATER-2800, for the staff (`pilot/BILL-PAPER-WATER-2800-STAFF`, `4324adde3`; approved) | 9 | in the train. `API_INVENTORY.md`, made again, and the imports of `screens/water/page-bills.ts`: `ApiError` of this row with both imports of the residents' bills |
 | BILL-HOW-TO-PAY-2800 | 9 | the PDF files of 5 and 9 |
@@ -172,8 +180,11 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 * **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
   the two adapts the test, and no amount changes.
-* **CUSTOMER-ROLE-2800 boards last and its test asks for a decision on every route,** also on the new ones of the rows before it (days without a bill, before a bill is issued, the ratio, a jump that is taken off).
-  The four routes `days-without-bill` (electricity and water, POST and DELETE) go into `OPENS` of `test_customer_role_2800.py` as `SHUT`.
+* **CUSTOMER-ROLE-2800 on the merged tree.** Its test asks for a decision on every route, also on those of the rows before it. The six new ones are closed to the role: `days-without-bill` (electricity and water, POST and
+  DELETE), and `GET` and `POST` of the ratio of a meter. The screen follows the permission and not the name of the role: "no bill is needed for these days" and its undo are shown to whoever holds the permission of the
+  bills itself for the whole installation (`settles`), and "prepare a draft" stays for the role. Why days stay without a bill is read by whoever sees the bills, in the electricity as in the water. A bill that is
+  not a draft is not changed by the role: `test_a_bill_that_went_out_is_not_changed_by_the_role`. Two tests of `test_resident_bills_office_2790.py` follow both rules of a restore that merges: a person who was
+  taken off the customer stays off, and is counted there and not under the marks. The next row that adds a route:
   The rule: to look follows the permission of the bills; to write is only for whoever may write bills; the ratio of a meter is only for whoever manages meters. A route that the rule does not fit is asked about.
 * **After the bills of the residents board (row 9), these run again on the merged tree,** because they ran on an earlier commit: the turnover, the bills, water, the paper bill and the file of the bill, and the
   security matrix of the residents.

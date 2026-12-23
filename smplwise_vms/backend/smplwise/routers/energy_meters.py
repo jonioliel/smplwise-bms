@@ -301,7 +301,8 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     meters._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
     # METERS-EASY-CONNECT-2780: both readings are typed off the face of a meter; each is multiplied by the ratio of its own meter
     face_final = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
-    final_wh = None if face_final is None else ecal.primary_wh(face_final, float(row["ratio"]), "old_final_reading_kwh")
+    # METERS-RATIO-2790: with the ratio it had then - the replacement may be written down after a correction from a later date
+    final_wh = None if face_final is None else ecal.primary_wh(face_final, mr.line(conn, meter_id).at(int(at.timestamp()) - 1).ratio, "old_final_reading_kwh")
     ratio = mc.new_ratio(conn, row, body.new_source_ref, body.ratio)
     if body.new_start_reading_kwh is None:  # METER-REPLACE-START-2800: without it the first number the source sends is taken, and that may still be the old meter's
         raise ApiError(422, "start_reading_required", "צריך להזין את קריאת ההתחלה של המונה החדש.", details={"fields": ["new_start_reading_kwh"]})

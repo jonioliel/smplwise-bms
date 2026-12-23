@@ -3,6 +3,17 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+export interface AccountChoice {
+  id: string;
+  name: string;
+}
+
+/** What an account of the electricity or of the water is made of, by name only (CUSTOMER-ROLE-2800). */
+export interface AccountChoices {
+  tariffs: AccountChoice[];
+  meters: AccountChoice[];
+}
+
 /** Who held the unit before. */
 export interface CustomerBefore {
   id: string;
@@ -194,6 +205,7 @@ export interface UnitName {
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface CustomerPartsRoutes {
   "GET /api/v1/customers/overview": CustomerRows;
+  "GET /api/v1/customers/account-choices": AccountChoices;
   "GET /api/v1/customers/units/{unit_id}": UnitCustomer;
   "GET /api/v1/customers/{customer_id}/parts": CustomerParts;
 }

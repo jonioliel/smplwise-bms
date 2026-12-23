@@ -128,9 +128,10 @@ def plan(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row, *, rat
                    first=_day(first))
         raise conflict("ratio_billed", said, fields=["effective_date"], first_date=first.isoformat(), bills=bills[:MAX_BILLS])
     now = p.ratios(meter["id"])
-    if all(s.ratio == ratio for s in now.spans if s.end is None or s.end > at):
+    since = max(at, next(s.start for s in now.spans if s.epoch_id == life["id"]))  # the day of a replacement begins with the meter before it
+    if all(s.ratio == ratio for s in now.spans if s.end is None or s.end > since):
         raise conflict("ratio_same", tpl("יחס השנאי של המונה הוא כבר {ratio} מהתאריך הזה.", ratio=mr.text(ratio)), fields=["ratio"])
-    row = {"id": "new", "epoch_id": life["id"], "effective_from": _iso(at), "effective_date": day.isoformat(), "ratio": ratio, "ratio_before": now.at(at).ratio}
+    row = {"id": "new", "epoch_id": life["id"], "effective_from": _iso(at), "effective_date": day.isoformat(), "ratio": ratio, "ratio_before": now.at(since).ratio}
     kept = [r for r in mr.changes(conn, meter["id"]) if r["epoch_id"] != life["id"] or r["effective_from"] < row["effective_from"]]
     began = cal._ts(life["started_at"]) or 0
     before = days.before if at <= began else None

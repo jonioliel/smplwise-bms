@@ -1,8 +1,8 @@
-# CUSTOMER-ROLE-2800 — A built-in role for managing customers: the residents, the electricity and the water of the same people
+# CUSTOMER-ROLE-2800 — The built-in role "customer management": customers, matching, turnover, accounts and bills, for the whole installation
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P1 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P1 | **Status:** REVIEW
 
 **Owner role:** backend | **Hardware:** False
 
@@ -23,10 +23,11 @@
 ```
 
 ## Acceptance
-- **R-CUSTOMER-ROLE-2800-1 / AT-CUSTOMER-ROLE-2800-1:** Whoever has the built-in role can match customers, turn over a unit and issue bills, in electricity and in water; The role holds what these actions ask for and nothing else, and it is given for a site or a building like the other roles; No existing role and no person gets or loses a permission in the update; An independent reading of the permissions is closed before the row boards
+- **R-CUSTOMER-ROLE-2800-1 / AT-CUSTOMER-ROLE-2800-1:** The role opens the routes of the table and no other; a new route is closed until it is decided; Nobody holds it after an update, and nobody else gets more or less than before; Paid, void, corrections, automatic issue, tariffs, meters, new residents and settings stay with whoever held them; It is given for the whole installation; less is refused with a sentence
 
 ## Deliverables
-- docs/user-guide/he/81-roles_HE.md
+- smplwise_vms/backend/smplwise/services/customer_rights.py
+- docs/security/HA_IDENTITY_RBAC_HE.md
 - docs/changes/CUSTOMER-ROLE-2800.md
 
 ## Guardrails

@@ -66,13 +66,20 @@ class World:
         b = self.api("POST", f"/energy/accounts/{self.accounts[name]['id']}/bills",
                      {"client_request_id": crid(), "period": {"from": period[0], "to": period[1]}}, 201)
         if issue:
-            b = self.api("POST", f"/energy/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
+            b = self.issue(b)
         return b
+
+    def issue(self, bill: dict[str, Any], base: str = "/energy") -> dict[str, Any]:
+        """BILL-SAME-DAYS-WARN-2800: a meter that another bill charges for the same days is said before, and that is seen."""
+        said = self.api("GET", f"{base}/bills/{bill['id']}/before-issue")
+        assert not said["reason_required"], said
+        return self.api("POST", f"{base}/bills/{bill['id']}/issue", {"row_version": bill["row_version"], "client_request_id": crid(),
+                                                                     **({"seen": said["revision"]} if said["revision"] else {})})
 
     def correct(self, bill: dict[str, Any], base: str = "/energy") -> dict[str, Any]:
         """The bill issued again, in place of this one."""
         b = self.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
-        return self.api("POST", f"{base}/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
+        return self.issue(b, base)
 
     def paid(self, bill: dict[str, Any], base: str = "/energy") -> None:
         self.api("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-12-09"})
