@@ -3,6 +3,7 @@ its twin, whose ratio was right from the first day: whatever the first one answe
 from __future__ import annotations
 
 import datetime as dt
+import json
 import random
 
 import pytest
@@ -95,3 +96,17 @@ def test_random_twins_are_told_the_same(app, seed):  # noqa: F811
         mine, his = (asked(x, at, x.face[1] + times * day / right[1]) for x in (m, twin))
         assert [w["code"] for w in mine["warnings"]] == [w["code"] for w in his["warnings"]], (typed, right, day, hours, times)
         assert mine["final"]["expected_kwh"] == pytest.approx(his["final"]["expected_kwh"], abs=1 + day * 0.01)
+
+
+# ---------------------------------------------------------------- the record of a replacement
+
+@pytest.mark.parametrize("old,new", [(60, 80), (1, 40)])
+def test_the_record_of_a_replacement_that_is_written_down_late_says_the_ratio_of_that_moment(app, old, new):  # noqa: F811
+    """The ratio was corrected from 1.11. The replacement was on 31.10 and is written down after it."""
+    m, at = Meter(app, "feeder", old, OCT, 100), local(2026, 10, 31, 18, 7)
+    m.walk(OCT, 30 * 48 + 24, 1)
+    m.fix("2026-11-01", new)
+    m.replace(at, m.face[1] + 0.25, 0, new)
+    with m.db.connection(mode="read") as conn:
+        said = json.loads(conn.execute("SELECT details_json FROM audit_log WHERE action = 'energy.meter.replace'").fetchone()[0])
+    assert (said["ratio_before"], said["ratio"]) == (old, new)
