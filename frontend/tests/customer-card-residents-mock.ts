@@ -12,8 +12,8 @@ const cardsOf = (unit: string) => peopleOf(unit, 'demo').map((c, i) => ({
   app: { state: c.app ? 'paired' : 'none', link_sent_at: null, devices: c.app ? 1 : 0 },
 }));
 
-/** `more`: what the person may do beside the residents. */
-export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = []) {
+/** `more`: what the person may do beside the residents. `now`: what else is on a card at the moment it is read. */
+export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = [], now: () => Record<string, unknown> = () => ({})) {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...more], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
   if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] }));
   await page.route('**/api/v1/customers/units/**', (route) => json(route, unitWire(new URL(route.request().url()).pathname.split('/').pop() ?? '')));
@@ -49,7 +49,7 @@ export async function residents(page: Page, customers: boolean, lang: 'he' | 'en
     const card = one ? cardsOf(one[1] ?? '')[Number(one[2])] : undefined;
     if (card) {
       return json(route, { card: { ...card, building_id: 'b1', floor_id: units.find((u) => u.id === card.unit_id)?.floor_id ?? '', phone_confirmed: true, wa_consent_via: 'management', marketing_consent: 'unknown',
-        link_sent_count: 0, note: '', created_at: '2026-03-01T08:00:00Z', updated_at: '2026-03-01T08:00:00Z' } });
+        link_sent_count: 0, note: '', created_at: '2026-03-01T08:00:00Z', updated_at: '2026-03-01T08:00:00Z', ...now() } });
     }
     return json(route, { code: 'not_found', user_message: 'לא נמצא', details: {} }, 404);
   });
