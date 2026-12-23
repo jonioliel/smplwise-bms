@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gotoApp } from './helpers/app-ready';
 
 // HA-2701-READY-2810: the compatibility card names a trigger whose own field sits inside `options` (refused from HA 2027.1) and the fields to
 // move. Demo mode, RTL and English, 1440 / 1024 / 390. The card's other cases are in evidence-ha2610-compat.spec.ts.
@@ -22,13 +23,14 @@ for (const lang of ['he', 'en'] as const) {
         localStorage.setItem('sw.demo.automations', JSON.stringify({ compat: true }));
         localStorage.setItem('sw.ui.lang', l);
       }, lang);
-      await page.goto('/?design=a#/system/automations');
+      await gotoApp(page, '/?design=a#/system/automations');
+      const card = page.locator('[data-card="compat"]');
+      await expect(card).toBeVisible({ timeout: 30_000 }); // the screen is a file of its own: a loaded machine needs more than 5 s for it
       const row = page.locator('[data-compat="automation:demo-compat-3"]');
       await expect(row.locator('[data-compat-code="trigger_options_base_key"]')).toHaveText(TEXT[lang][0]);
       await expect(row).toContainText(TEXT[lang][1]);
       await expect(row.locator('bdi')).toHaveText('enabled, id');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-      const card = page.locator('[data-card="compat"]');
       await card.scrollIntoViewIfNeeded();
       await card.screenshot({ path: path.join(EVIDENCE, `compat-${lang}-${size.width}.png`) });
     });
