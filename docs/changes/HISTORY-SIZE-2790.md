@@ -38,11 +38,31 @@ seconds 64.6 GB. The pace is a setting of the gateway, not of this product, so t
 Writing: 142 us a reading before and 118 us after with 20 meters; the runs with 107 meters (689 and 186 us) differ mostly by the load. Read it as: not slower.
 A single state change with its commit took 17-33 ms in both.
 
-**Cleaning what is there** (107 meters, 600,912 old rows of one a minute, 125 MB): 588,072 rows deleted in 17.5 seconds of work, so 16 passes of 30
-seconds. 60 write transactions, half of them under 104 ms, the longest 206 ms on the loaded machine. 688 MB were written to the disk for it. By the same pace the
-11.1 million rows of a month at a reading every 5 minutes take about two and a half hours in the background (calculated).
+**The rule does not make an ordinary write longer** (`--states 3000`: one state of a meter, from asking for the lock to the end of the commit; before and after in
+turns, in one process, on two databases of the same 199,020 old rows, so both meet the same load; test runner, real fsync, load 34 to 23, waiting for the disk 1%):
 
-**The rebuild of that file**: 0.27 seconds, 115 of 125 MB given back; 0.18 seconds of it can still be given up.
+| 3,000 writes each | half under | 99% under | longest | mean | rows added |
+|---|---|---|---|---|---|
+| before | 22.9 ms | 54 ms | 229 ms | 24.04 ms | 3,000 |
+| after | 23.1 ms | 50 ms | 282 ms | 23.96 ms | 1,284 |
+
+**The deletion after 30 days** (`prune_db`, one transaction in every pass of 30 seconds, in every published version; this row does not change it). `--aged`, 107 meters,
+test runner, real fsync, load 20 to 24, waiting for the disk 0.4 to 3%, one state of the feed written all the time next to it:
+
+| rows that are too old in one pass | when that happens | holds the write lock: half under / longest | longest write next to it (alone) |
+|---|---|---|---|
+| 1,284 | every pass, 107 meters read once in 30 seconds | 53 / 135 ms | 157 ms (145) |
+| 6,420 | 107 meters at one a minute, after the add-on was off for 5 minutes | 246 / 525 ms | 594 ms (236) |
+| 100,152 | the same, after 78 minutes off (or 6.5 hours at one in 5 minutes) | 4.6 s (longest of 2) | 4.9 s (0.3) |
+
+So it is an existing weakness of the same kind, for a large pass only: the lock is held about 46 microseconds a row, and a writer gives up after 10 seconds. By this
+pace that takes some 220,000 rows in one pass (calculated): 107 meters at one a minute after about 3 hours off, or at one in 5 minutes after 14 hours. It then
+happens once, in the first pass after the start. A normal pass, and a restart of a few minutes, do not come near it. The rule of this row removes the cause for the
+meters 30 days after the update. The short transactions of the 2.80 cleaning fit this deletion too.
+
+On a busy disk (load 25 to 31, waiting for the disk 83% of the time at the start of the run and 12% when the deletion began) the pass of 1,284 rows held the lock
+0.9 seconds in half of 10 passes, 1.13 at most; a pass of 6,420 rows 1.55 and 2.71 (waiting for the disk 4%). Nobody was refused. In the same run an ordinary write of the version before took 36 ms in half of 600 and 22.3
+seconds at most: on such a disk any write may meet the limit of 10 seconds, with or without this row.
 
 ## Who reads `ha_state_history`
 
@@ -78,32 +98,30 @@ Always kept, so that nothing that is read becomes untrue:
 `record` replaces the newest row of the sensor instead of adding one. So the number of rows is bounded, whatever the pace of the gateway; the
 number of writes is not lower than before.
 
-**What was stored before** (`ha_history.thin_meters`, a step of the housekeeping pass): one second of work in every pass of 30 seconds. A part looks at 10,000
-rows without a lock and deletes from them in one short write transaction, so everybody who waits gets a turn between two parts. The parts follow the order
-in which the rows were stored: a first version went sensor by sensor and touched some 2,000 scattered pages for every 1,000 rows. It ends at exactly the rows
-`record` would have kept (a test compares the two on random sequences). It goes on after a restart, and cleans a meter that is connected later. Only rows
-of `energy_meter_sensors` are deleted; the old rows of the counters age out by themselves within 30 days.
+**What was stored before** stays as it is and is deleted when it is 30 days old, as in every version (`ha_history.prune_db`). The first version of this row also
+cleaned the old rows in the background (`thin_meters`) and rebuilt the file at night (`Database.compact`). Both were taken out of 2.79:
 
-**The space** (`ha_history.give_back`, `Database.compact`): SQLite keeps deleted pages in the file, so the file is rebuilt once (VACUUM), between 02:00 and
-04:00 local time, only when the cleaning is done, at least 64 MB and a quarter of the file are unused, the disk has room, and nobody writes or waits.
-Readers go on. Writers wait for the length of the rebuild; when its first part takes more than 3 seconds it is given up and nothing changed: the space
-then stays in the file for new rows, one line in the log says so, and it is tried again a week later. Row ids and the order of rows stay.
+- the cleaning held the write lock too long on a busy disk: half of its transactions more than 11.4 seconds and the longest 28.6 (test runner, load 31,
+  somebody waiting for the disk 55% of the time), 1.07 and 1.49 seconds on the workstation; another writer gets an error after 10 seconds. The 0.2 seconds
+  this document gave before were wrong: they did not include the commit, where SQLite copies the pages into the file (the checkpoint) and waits for the disk;
+- the time of the rebuild on a full-size file was not proven.
+
+Both are 2.80, the cleaning with short transactions and its checkpoint between them. **The file does not shrink:** SQLite keeps the pages of deleted rows for
+the rows to come. On a site that already stored a lot the file and its backups stay as large as they are; the freed space is used for the next readings.
 
 **For a page that shows the volume:** `ha_history.meters_estimate(conn)` gives the days, the sensors, the rows and the bytes the rule leads to. No route calls
 it in this row; the settings page of the meters (`METER-SETTINGS-2790`) may.
 
 ## Limits
 
-- **The time of the rebuild on a small computer was not measured.** The limit of 3 seconds is there for it. A site whose remaining data is too large for it
-  keeps the file size it has; the file does not grow further.
 - A meter that was connected before 2.78 without its measurements has none in `energy_meter_sensors`; its sensors are stored as before until its
   measurements are added on the page.
 - A sensor that is placed on a map later has one value an hour for the time before.
-- The energy database has its own rebuild (`energy_store.vacuum_if_sparse`) without the time limit. It was not touched.
+- The file of a site that already stored a lot does not get smaller, and its old rows take up to 30 days to go.
 
 ## Rollback
 
-An older version reads the table as it is and stores every change again. What was deleted does not come back; `measure.db` still has it.
+An older version reads the table as it is and stores every change again. What was not stored does not come back; `measure.db` has it.
 
 ## Tests
 
@@ -111,27 +129,26 @@ All on the test runner, light lane, one process each. No browser test: no screen
 
 | What | Result |
 |---|---|
-| `tests/test_history_size_2790.py` + `test_janitor.py` on the base code (`a2c54fc31`) - red | 18 passed, 22 failed, 5 errors |
-| `tests/test_history_size_2790.py` on `a962afa75` - green | 33 passed |
-| `test_ha_history`, `test_janitor`, `test_singletons_registered`, `test_timescrub_295`, `test_ha_state_reconcile_2550`, `test_ha_state_shapes`, `test_tickets_device`, `test_util3_report_2571`, `test_wire_plans_anchors_2450`, `test_sql_boundary_report`, `test_router_sql_ratchet_2620`, `test_wire_ratchet_2480`, `test_docs_config_consistency` | 81 passed |
-| `test_insight215_*` (4), `test_insights_hold_2580`, `test_energy_integration`, `test_meter_history_server_2780`, `test_meter_control_server_2780`, `test_meters_easy_connect_2780`, `test_db_gate`, `test_db_lock_storm`, `test_db_pools_closed`, `test_soak_dbgrowth_2412` | 301 passed, 1 skipped (the opt-in stress test) |
-| backend lint (ruff F) | 0 findings |
+| on the base code (`a2c54fc31`): the first version of `tests/test_history_size_2790.py` + `test_janitor.py` - red | 18 passed, 22 failed, 5 errors |
+| **what 2.79 has** (this commit on `3d3e698f8`): `test_history_size_2790`, `test_ha_history`, `test_janitor`, `test_singletons_registered`, `test_timescrub_295`, `test_ha_state_reconcile_2550`, `test_ha_state_shapes`, `test_tickets_device`, `test_util3_report_2571`, `test_wire_plans_anchors_2450`, `test_sql_boundary_report`, `test_router_sql_ratchet_2620`, `test_wire_ratchet_2480`, `test_docs_config_consistency` | 100 passed |
+| the same: `test_insight215_*` (4), `test_insights_hold_2580`, `test_energy_integration`, `test_meter_history_server_2780`, `test_meter_control_server_2780`, `test_meters_easy_connect_2780`, `test_meter_restore_keep_2790`, `test_db_gate`, `test_db_lock_storm`, `test_db_pools_closed`, `test_db_conn_pool`, `test_soak_dbgrowth_2412` | 337 passed, 1 skipped (the opt-in stress test) |
 
-The two neighbour runs were made just before `meters_estimate` (a function nobody calls yet) was added; the rest of the code is the same.
+Backend lint (`scripts/gate/lint_backend.py`): exit 0.
 
 NOT_RUN:
 
 - the lock stress test: `SW_PERF=1 python -m pytest tests/test_db_lock_storm.py`
 - the whole backend suite and the release gate;
-- the cleaning and the rebuild on a small computer, and on a database of a real site;
-- the calculated 2.15 GB of a full month was not written; the largest file that was cleaned is 125 MB.
+- anything on a small computer, and on a database of a real site;
+- the calculated 2.15 GB of a full month was not written.
 
 ## Release note (proposal)
 
-- **English:** On a site with many electricity meters the main database, and with it every backup, is much smaller: every measurement of the meters is kept
-  only in their own file. What was stored before is cleaned in the background, and the space goes back to the disk at night. Charts and bills do not change.
-- **עברית:** באתר עם הרבה מוני חשמל המסד הראשי, ואיתו כל גיבוי, קטן בהרבה: כל מדידות המונים נשמרות רק בקובץ משלהן. מה שכבר נצבר מתנקה ברקע, והמקום חוזר
-  לדיסק בלילה. התרשימים והחשבונות לא משתנים.
+- **English:** Duplicate readings of the electricity meters are no longer stored: the main database keeps one value an hour of each measurement (every five
+  minutes when the sensor is on a map), and the whole history stays in the files of the meters. What was stored before the update is deleted after 30 days, as before.
+  Charts and bills do not change.
+- **עברית:** קריאות כפולות של מונים לא נשמרות יותר: במסד הראשי נשמר ערך אחד לשעה מכל מדידה (כל חמש דקות אם החיישן במפה), וההיסטוריה המלאה נשארת בקבצים של המונים. מה שנשמר
+  לפני העדכון נמחק אחרי 30 יום, כמו קודם. התרשימים והחשבונות לא משתנים.
 
 ## Registry lines (for `management/*.json`; this row does not edit them)
 
@@ -139,16 +156,16 @@ NOT_RUN:
 {
   "tasks.json": {
     "id": "HISTORY-SIZE-2790",
-    "title": "The state history keeps the numbers of the electricity meters thinned; the old rows are cleaned and the space is given back",
+    "title": "The state history keeps the numbers of the electricity meters thinned",
     "status": "REVIEW",
     "branch": "pilot/HISTORY-SIZE-2790",
     "evidence": "docs/changes/HISTORY-SIZE-2790.md"
   },
   "test_catalog.json": {
     "id": "AT-HISTORY-SIZE-2790-1",
-    "title": "A connected meter keeps one value an hour (five minutes on a map) in the state history; every other entity, every outage, the map, the tickets, the reports and the bills are as before; old rows are cleaned in small parts and the file shrinks at night",
+    "title": "A connected meter keeps one value an hour (five minutes on a map) in the state history; every other entity, every outage, the map, the tickets, the reports and the bills are as before; what was stored before stays until it is 30 days old",
     "status": "NOT_RUN",
-    "tests": ["smplwise_vms/backend/tests/test_history_size_2790.py", "smplwise_vms/backend/tests/test_ha_history.py", "smplwise_vms/backend/tests/test_janitor.py"]
+    "tests": ["smplwise_vms/backend/tests/test_history_size_2790.py", "smplwise_vms/backend/tests/test_ha_history.py"]
   }
 }
 ```
