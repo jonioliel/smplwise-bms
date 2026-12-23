@@ -9,6 +9,8 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const err = (route: Route, status: number, code: string, user_message: string) => json(route, { code, user_message, retryable: false, correlation_id: 'mock', details: {} }, status);
 
 export interface WaterMockOptions {
+  /** RESIDENT-BILLS-UI-2800: the modules the session reports (`/me`); default: none */
+  modules?: Record<string, unknown>;
   /** the meters list (and so the usage and accounts data): ready, empty, error (500), slow (answers after 20 s - the loading state) */
   data?: 'ready' | 'empty' | 'error' | 'slow';
   /** the viewer's water rights; default: all */
@@ -201,7 +203,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     const req = route.request();
     const url = new URL(req.url());
     const p = url.pathname.replace(/^.*\/api\/v1\//, '');
-    if (p === 'me') return json(route, me(perms));
+    if (p === 'me') return json(route, opts.modules ? { ...me(perms), modules: opts.modules } : me(perms));
     if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'infra.water.enabled': true }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });

@@ -12,6 +12,8 @@ export const EL = '/infra/electricity';
 
 export interface Ctl {
   persona?: 'full' | 'view' | 'bills_only';
+  /** RESIDENT-BILLS-UI-2800: the installation has residents and customer cards (read by the harness page) */
+  resident_bills?: boolean;
   empty?: boolean;
   fail?: string;
   pdf_failed?: boolean;

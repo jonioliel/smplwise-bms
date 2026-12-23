@@ -131,6 +131,17 @@ export function noticeLink(address: unknown, label: string): HTMLAnchorElement |
   return a;
 }
 
+/** RESIDENT-BILLS-UI-2800: hands the browser bytes the page read through the gate client, as a file to keep (a bill). The address is an object
+ * URL made here, never one of an answer; the caller lets it go with the function it gets back. */
+export function saveFile(bytes: Blob, name: string): () => void {
+  const url = URL.createObjectURL(bytes);
+  const a = document.createElement('a');
+  a.setAttribute('href', url);
+  a.setAttribute('download', name);
+  a.click();
+  return () => URL.revokeObjectURL(url);
+}
+
 /** RESIDENT-FRAME-REDRAW-2760: the two-step controls open now, by name, and the box each is open in. The page draws a control open while its
  * box is on the page, so a drawing in place keeps the open step, its node and the focus on it; another screen closes it. A press acts
  * on the box on the page (the pressed button's). */
