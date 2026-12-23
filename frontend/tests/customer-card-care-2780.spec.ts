@@ -4,6 +4,7 @@ import type { Customer } from '../src/customer-card/model';
 import { bills } from './customer-card-bills-mock';
 import { cardWire, partsWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { at } from './page-access-mock';
 
 // CUSTOMER-CARD-2780: what a person meets on the way through the customer card - Back on a phone, where the focus is, why a form does not
@@ -229,6 +230,7 @@ test('an eight-figure amount fits, and leaves the name of the customer readable'
   }
   const bill = card.locator('[data-part="bills"] .well', { hasText: '12,345,678.90' }).first();
   await expect(bill).toBeVisible();
+  await settle(page);
   expect(await inside(page, 'customer-card-view', '[data-part="bills"] .well', '.sum, .tag, .tx')).toEqual([]);
   expect((await bill.locator('.tx').boundingBox())?.width ?? 0, 'the bill can still be read').toBeGreaterThan(90);
 });
@@ -247,6 +249,7 @@ test('a customer with a one-letter name, no number, no phone and no email leaves
   await list.locator('sw-segmented').getByText('בלי יחידה').click();
   const row = list.locator(`[data-customer-row="${c.id}"]`);
   await expect(row).toBeVisible();
+  await settle(page);
   const empty = (host: string, parts: string) => page.locator(host).evaluate((h, p) => [...(h.shadowRoot?.querySelectorAll<HTMLElement>(p) ?? [])].filter((e) => e.getBoundingClientRect().height > 0 && !e.textContent?.trim()).map((e) => e.className || e.localName), parts);
   expect(await empty('customer-list-view', '[data-customer-row] :is(.mut, .more, .more > *, dt, dd, .kv)')).toEqual([]);
   await row.locator('a').click();
