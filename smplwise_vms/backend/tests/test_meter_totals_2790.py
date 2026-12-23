@@ -379,7 +379,7 @@ def test_a_main_meter_that_died_in_the_middle_of_the_month_is_not_the_month(site
     main, flat = add_meter(site, "ראשי"), add_meter(site, "דירה")
     mark(site, main)
     e = monthly(site, EveryDay((main, "2026-11-01", "2026-12-10", 300_000), (flat, "2026-11-01", "2026-12-31", 290_000)))
-    assert (e["total_kwh"], e["totals"]["of"], e["totals"]["missing"], e["totals"]["late"]) == (8990.0, "units", 1, False)
+    assert (e["total_kwh"], e["virtual_kwh"], e["totals"]["of"], e["totals"]["missing"], e["totals"]["late"]) == (None, 8990.0, "units", 1, False)
     assert (e["prev_total_kwh"], e["change_pct"]) == (9000.0, None) and {d["kwh"] for d in e["daily"]} == {290.0}
     assert "no reading for the whole of this period" in building_report.energy_notes(e, "en")
 

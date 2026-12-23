@@ -65,6 +65,11 @@ def iso(ts: float) -> str:
     return dt.datetime.fromtimestamp(int(ts), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def unplaced_dash(conn: sqlite3.Connection) -> bool:
+    """Several main meters that nobody placed are shown as a dash, and the sum of the units as a virtual meter (the setting `energy.unplaced_mains`)."""
+    return es.value(conn, "energy.unplaced_mains") == "dash"
+
+
 def until(now: float) -> int:
     """The end of the quarter hour that runs now: what is asked up to here has every reading there is."""
     return -(-int(now) // BUCKET_S) * BUCKET_S
@@ -191,7 +196,8 @@ class Reading:
         """`EnergyTotals`."""
         now, use = self.load(), parts(self.living, self.tree, self.homes)
         return {"reason": use.reason if self.living else "no_meters", "main_ids": list(use.mains), "unit_ids": list(use.units),
-                "now": None if now is None else total(*now), **{k: self.period(k) for k in PERIODS}, "main_silent_since": self.silent_since(use.mains)}
+                "now": None if now is None else total(*now), **{k: self.period(k) for k in PERIODS}, "main_silent_since": self.silent_since(use.mains),
+                "unplaced_dash": unplaced_dash(self.conn)}
 
     # ------------------------------------------------------------ one place at a time, and a time that was asked for
 
@@ -265,8 +271,11 @@ def month_start(p: EnergyProvider) -> str:
     return iso(day_bounds(local_date(p.now(), p.tz).replace(day=1), p.tz)[0])
 
 
-def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, *, building: str | None, area: str | None, start: int | None, end: int | None, by: str | None) -> dict[str, Any]:
-    """`EnergyTotalsPage`."""
+def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, *, building: str | None, area: str | None, start: int | None, end: int | None, by: str | None,
+         as_set: bool = False) -> dict[str, Any]:
+    """`EnergyTotalsPage`. `as_set`: of the whole building also when a place is chosen, if the setting `energy.place_sums` says so."""
+    whole = as_set and area is not None and es.value(conn, "energy.place_sums") == "building"
+    area = None if whole else area
     if start is not None and start < EARLIEST:
         raise ApiError(422, "validation", "טווח הזמן אינו תקין.", details={"fields": ["from", "to"]})
     since = month_start(p)
@@ -275,4 +284,4 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, *, b
     scope = Scope(conn, principal, building, retired_since=since)
     read = Reading(conn, p, scope, area=area)
     span, points = (None, None) if start is None else read.range(start, end if end is not None else until(p.now()), by)
-    return {**read.out(), "area": area, "range": span, "points": points, "areas": read.areas(), **scope.extra}
+    return {**read.out(), "area": area, "whole_building": whole, "range": span, "points": points, "areas": read.areas(), **scope.extra}

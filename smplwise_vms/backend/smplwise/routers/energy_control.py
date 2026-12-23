@@ -73,14 +73,14 @@ def get_control(request: Request, building: str | None = Query(None, max_length=
 @router.get("/energy/totals", **wire(WT.EnergyTotalsPage))
 def get_totals(request: Request, building: str | None = Query(None, max_length=120), area: str | None = Query(None, min_length=1, max_length=200),
                frm: str | None = Query(None, alias="from", max_length=40), to: str | None = Query(None, max_length=40), by: Literal["hour", "day"] | None = Query(None),
-               principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+               as_set: bool = Query(False), principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """What the meters of the site, of one building or of a chosen place measured together: the load now, today, yesterday until this hour,
     this month, and a time that is asked for, by the hour (at most 10 days) or the day (at most 400) (energy.view). The same numbers as on
-    every screen (services/meter_totals)."""
+    every screen (services/meter_totals). `as_set`: the meters page, whose numbers stay of the whole building when the setting says so."""
     if frm is None and (to is not None or by is not None):
         raise ApiError(422, "validation", "טווח הזמן אינו תקין.", details={"fields": ["from", "to"]})
     start, end = (None if v is None else int(_instant(v, name).timestamp()) for v, name in ((frm, "from"), (to, "to")))
-    return meter_totals.page(conn, principal, _provider(request, conn), building=building, area=area, start=start, end=end, by=by)
+    return meter_totals.page(conn, principal, _provider(request, conn), building=building, area=area, start=start, end=end, by=by, as_set=as_set)
 
 
 @router.get("/energy/control/lines", **wire(W.PowerLines))

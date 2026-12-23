@@ -1100,7 +1100,8 @@ export interface EnergyTotalPoint {
  * `now` = the load (kW), null when no meter measures power. `today`, `month` = since midnight and since the first of the month (kWh), each by
  * what is known in it. `yesterday` = yesterday until this time of day, of the same meters that made `today`. `main_ids`, `unit_ids` = the
  * meters in use behind `main` and `units`. `main_silent_since` = the last report of a main meter that ceased to report (the first to cease, when
- * there are several); null when they all report, or when one of them never did.
+ * there are several); null when they all report, or when one of them never did. `unplaced_dash` = the installation asked for a dash instead of the
+ * sum of the units while `reason` is `several_mains`: a screen shows that sum under the dash, as a virtual meter.
  */
 export interface EnergyTotals {
   reason: "no_meters" | "several_mains" | null;
@@ -1111,9 +1112,13 @@ export interface EnergyTotals {
   yesterday: EnergyTotal;
   month: EnergyTotal;
   main_silent_since?: string | null;
+  unplaced_dash?: boolean;
 }
 
-/** `area` = the place that was asked for. `range` and `points` only when a time and a step were asked for. */
+/**
+ * `area` = the place that was asked for. `whole_building` = the installation shows the whole building also when a place is chosen, so `area` was
+ * left out. `range` and `points` only when a time and a step were asked for.
+ */
 export interface EnergyTotalsPage {
   reason: "no_meters" | "several_mains" | null;
   main_ids: string[];
@@ -1123,7 +1128,9 @@ export interface EnergyTotalsPage {
   yesterday: EnergyTotal;
   month: EnergyTotal;
   main_silent_since?: string | null;
+  unplaced_dash?: boolean;
   area: string | null;
+  whole_building?: boolean;
   range: EnergyRangeTotal | null;
   points: EnergyTotalPoint[] | null;
   areas: EnergyTotalArea[];
