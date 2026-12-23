@@ -26,6 +26,7 @@ from .customer_turnover import KEY as TURNOVERS
 from .customers import DETAILS
 
 Archive = dict[str, list[dict[str, Any]]]
+TURNED = {"from", "to", "accounts", "new_holding", "contacts", "next_made", "number_made", "moved"}  # what is read of a turnover here
 KEPT_SETTINGS = (account_span.KEY, TURNOVERS)  # with the customers, when the archive does not know them (backup.restore)
 MEDIA = ("energy", "water")
 
@@ -63,7 +64,7 @@ def _marks(rows: Iterable[Any], prefix: str) -> dict[str, Any]:
                 value = json.loads(r["value"])
             except (TypeError, ValueError):
                 continue
-            if (isinstance(value, list) and len(value) == 2) if prefix == account_span.KEY else (isinstance(value, dict) and value.keys() >= {"from", "to", "accounts"}):
+            if (isinstance(value, list) and len(value) == 2) if prefix == account_span.KEY else (isinstance(value, dict) and value.keys() >= TURNED):
                 out[str(r["key"])[len(prefix):]] = value
     return out
 

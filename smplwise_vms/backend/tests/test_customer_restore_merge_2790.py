@@ -333,7 +333,7 @@ def test_an_account_that_went_on_begins_on_his_first_day_also_after_such_a_resto
 def test_a_broken_row_of_an_archive_does_not_stop_the_merge(w):  # noqa: F811
     from smplwise.services import customer_restore
 
-    data = {"settings": [{"key": "customers.turnover.x", "value": "{"}, {"key": "customers.turnover.y", "value": "[]"}, {"key": "customers.account.energy.z", "value": "7"},
+    data = {"settings": [{"key": "customers.turnover.x", "value": "{"}, {"key": "customers.turnover.y", "value": "[]"}, {"key": "customers.turnover.w", "value": '{"from": "a", "to": "b", "accounts": []}'}, {"key": "customers.account.energy.z", "value": "7"},
                          {"key": "site.name", "value": "x"}, "not a row"]}
     with w.db.connection() as conn:
         assert customer_restore.leave_out(conn, data) == {}

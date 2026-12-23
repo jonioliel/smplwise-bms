@@ -82,8 +82,13 @@ the log, one sentence on the backup screen).
 After every restore in the tests: one customer in a place on any day unless they are there together, no day of a meter on the bills of two
 customers, and no two customers with an open account on one meter.
 
-Not changed here: a merge is refused as a whole, and writes nothing, when a billing customer of the archive has the number of another
-billing customer of today.
+Known, for 2.80:
+
+- A merge is refused as a whole when a billing customer of the archive has a number that was given to another one since. Nothing is written,
+  and the person reads which number it is.
+- An issued bill of whoever left comes back as it was in the archive, also when it reaches over his last day (it was cancelled after the
+  backup and before the turnover). Nobody is charged by itself: his account comes back paused. The way out is to cancel it and to make a
+  bill of his own days.
 
 ## 4. What changes with the switch off
 
