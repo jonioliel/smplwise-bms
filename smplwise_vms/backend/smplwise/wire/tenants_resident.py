@@ -9,6 +9,7 @@ from typing import Literal
 
 from . import ExactModel
 from .tenants import UnitName
+from .tenants_unit_types import UnitBase
 
 
 class ResidentDevice(ExactModel):
@@ -135,6 +136,14 @@ class ResidentPeriod(ExactModel):
     end: str
 
 
+class ResidentPlace(ExactModel):
+    """The unit a bill or a consumption is of, always one of this person's own card (`id` as in `ResidentCardUnit`). `kind`: what the unit
+    behaves like; null for a unit without a type. Wherever a `place` is null the server does not know it for certain: nothing is guessed."""
+    id: str
+    name: UnitName
+    kind: UnitBase | None
+
+
 class ResidentBillReceipt(ExactModel):
     """RESIDENT-BILLS-2790: the payment as the management confirmed it. Never sent before that, whatever the resident reported. `name`: whom
     the bill was issued to; `means`: what the confirmed report said, null when nobody reported (the page leaves the line out)."""
@@ -164,6 +173,7 @@ class ResidentBillRow(ExactModel):
     kind: BillKindName
     id: str
     number: str
+    place: ResidentPlace | None
     period: ResidentPeriod
     issued_on: str
     due_on: str | None
@@ -187,6 +197,7 @@ class ResidentBillLatest(ExactModel):
 class ResidentUnbilled(ExactModel):
     """The first days of a new resident that are on no bill yet; a bill of them is made separately. Only his own days."""
     kind: BillKindName
+    place: ResidentPlace | None
     period: ResidentPeriod
 
 
@@ -241,7 +252,9 @@ class ResidentUsageMonth(ExactModel):
 
 
 class ResidentUsageKind(ExactModel):
+    """The consumption of one kind in one place; what is of no certain place is one item of its kind, with `place` null."""
     kind: BillKindName
+    place: ResidentPlace | None
     unit: Literal["kwh", "m3"]
     months: list[ResidentUsageMonth]
 
