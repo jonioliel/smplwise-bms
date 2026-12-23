@@ -53,3 +53,62 @@ Whoever goes back finds what he typed and the words "Not saved. The payment deta
 Server: `services/how_to_pay.py` (`must_confirm`), `services/energy_billing.py`, `routers/energy_billing.py`, `services/energy_notify.py`
 (`pay_details_changed`), `services/notify_policy*.py`, `sysnote_text.py`, `wire/energy_billing.py`. Screen: `electricity/pay-change.ts`,
 `electricity/how-to-pay.ts`, `electricity/elec-settings.ts`, `api/electricity-billing.ts` and its mock, `api/notifications.ts`, the words in `i18n/`.
+
+## Tests
+
+On the head of this branch unless another commit is named; the test server unless "PC" is written.
+
+| what | result |
+|---|---|
+| `test_pay_details_confirm_2800.py` on the commit of the tests alone (`e30b30a2e`) | 21 failed: the rule was not there |
+| the same, `test_notify_core`, `test_bill_ledger_lifecycle_b`, `test_energy_integration`, `test_energy_bill_pdf_pipeline`, `test_resident_bills_office_2790`, the three `test_i18n_*` of the server's words | 180 passed, 1 skipped (it runs only for the image of the add-on) |
+| `pay-details-confirm-2800.spec.ts` on the code of `0b071dc97` (PC) | 15 failed of the 15 that were run (5 tests, three sizes) |
+| the same on three sizes (PC) | 18 passed |
+| `how-to-pay-2800.spec.ts` on three sizes (PC), on `c08ebc1f0` | 9 passed |
+| `unit-pay-details-confirm-2800.spec.ts` (PC) | 3 passed |
+| `layout-electricity.spec.ts`, every screen of the module at ten widths | 4 passed: 840 checks in each of the four looks, no finding |
+| types of the whole app and of every test; eslint of the changed files; design ratchet, words, unused exports, lazy tags, wire types, the server's lint, on `c08ebc1f0` (one line of style followed it) | clean |
+
+The layout guard found the three choices 32 px tall on a tablet and a phone; they are now as tall as every key of the module.
+
+Pictures, invented data: `docs/design/evidence/PAY-DETAILS-CONFIRM-2800/` - today beside after on three sizes, English on a dark screen, the longest
+details.
+
+## Open
+
+* The free words and the telephone are saved without the question. An account number that somebody writes in the free words is not recognised.
+* Turning `ask_and_tell` off is told once; turning `ask` into `log` is only in the log.
+
+## Register rows (for the lead; `management/*.json` is not edited on this branch)
+
+`management/tasks.json`:
+
+```json
+{"id": "PAY-DETAILS-CONFIRM-2800", "title": "A change of the bank account or the payment link of the bills is confirmed, old beside new", "epic": "ENERGY",
+ "phase": "V2", "dependencies": ["RESIDENT-BILLS-2790", "RESIDENT-BILLS-UI-2800"], "chapters": [], "screens": [], "owner_role": "fullstack",
+ "requires_hardware": false,
+ "acceptance": ["The server saves a change of the payee, the bank, the branch, the account or the payment link only with a confirmation of exactly that change, unless the setting says it is only logged", "The setting asks (default), asks and tells the main administrator, or only logs; its own change is always logged, and only whoever manages the billing settings changes it", "The settings screen shows every changed detail old beside new, and a refused question saves nothing"],
+ "requirement_ids": ["R-PAY-DETAILS-CONFIRM-2800-1", "R-PAY-DETAILS-CONFIRM-2800-2", "R-PAY-DETAILS-CONFIRM-2800-3"], "test_ids": ["AT-PAY-DETAILS-CONFIRM-2800-1", "AT-PAY-DETAILS-CONFIRM-2800-2"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/how_to_pay.py", "smplwise_vms/backend/smplwise/routers/energy_billing.py", "frontend/src/electricity/pay-change.ts", "frontend/src/electricity/elec-settings.ts", "docs/changes/PAY-DETAILS-CONFIRM-2800.md"],
+ "evidence": ["docs/design/evidence/PAY-DETAILS-CONFIRM-2800/"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-PAY-DETAILS-CONFIRM-2800-1", "requirement_ids": ["R-PAY-DETAILS-CONFIRM-2800-1", "R-PAY-DETAILS-CONFIRM-2800-2"], "task_ids": ["PAY-DETAILS-CONFIRM-2800"],
+ "title": "The server's rule: no save without the confirmation of exactly this change, the three answers of the setting, the log and the notice", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_pay_details_confirm_2800.py"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
+
+```json
+{"id": "AT-PAY-DETAILS-CONFIRM-2800-2", "requirement_ids": ["R-PAY-DETAILS-CONFIRM-2800-3"], "task_ids": ["PAY-DETAILS-CONFIRM-2800"],
+ "title": "The window on three sizes, in Hebrew and English: old beside new, what a refusal leaves, the longest details, who may change the setting", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit", "the Vite dev server (SW_BASE_URL)"],
+ "procedure": ["npx playwright test tests/pay-details-confirm-2800.spec.ts --project=desktop --project=tablet --project=mobile", "npx playwright test -c playwright.unit.config.ts tests/unit-pay-details-confirm-2800.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": ["docs/design/evidence/PAY-DETAILS-CONFIRM-2800/"], "executed_at": null}
+```
