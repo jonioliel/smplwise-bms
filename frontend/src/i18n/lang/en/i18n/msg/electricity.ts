@@ -158,6 +158,7 @@ export const en = {
   'לפתיחת החיוב': 'Open the bill',
   'יצירת טיוטה': 'Create draft',
   'ביטול': 'Cancel',
+  'סגירה': 'Close', // METERS-RATIO-2790: the footer of a dialog that has nothing to save
 
   // elec-bill-page.ts: one bill, its actions and dialogs
   'מסירה ידנית': 'By hand',
