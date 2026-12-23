@@ -10,8 +10,10 @@ from pydantic import Field
 
 from . import WireModel
 from .customers import CustomerDone
-from .energy_billing import (AutoMode, BillState, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor, EnergyBillCounts, EnergyCustomerRef,
-                             EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod, PriceMode)
+from .energy_billing import (AutoMode, BillState, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
+                             EnergyBillCounts, EnergyBillingGap, EnergyCustomerRef, EnergyDaysGivenUp,
+                             EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod,
+                             PriceMode)
 
 
 class WaterVatRate(WireModel):
@@ -211,8 +213,10 @@ class WaterAccountStatus(WireModel):
     amount_estimate: bool = None
     """UTIL-FOLLOWUPS-2580 (additive, with `amount_so_far`): true - the running amount is an estimate (the open period is not billed yet;
     the bill computes per line with the VAT of each part)."""
-    billing_gaps: list[EnergyPeriod] = []
-    """DATA-RULES-2-2550 (additive): the days between the account's issued bills that no bill covers (`to` inclusive), oldest first."""
+    billing_gaps: list[EnergyBillingGap] = []
+    """DATA-RULES-2-2550 (additive): the days that should be on a bill and are on none (`to` inclusive), oldest first."""
+    days_given_up: list[EnergyDaysGivenUp] = None
+    """BILL-DRAFT-CLEANUP-2800 (additive): the days that get no bill by decision; only for a reader of the bills."""
 
 
 class WaterHistoryPeriod(WireModel):

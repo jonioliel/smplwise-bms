@@ -80,10 +80,11 @@ test.describe('DATA-RULES-2-2550: battery system choice, billing gap warning', (
       await installWaterMock(page, { gaps: GAP });
       await page.goto('about:blank');
       await page.goto(waterUrl('/infra/water/accounts/ac1', 'classic', scheme));
-      const warn = page.locator('[data-billing-gap="2026-09-11"]');
-      await expect(warn).toBeVisible({ timeout: 30_000 });
-      await expect(warn).toContainText('11.09.2026');
-      await expect(warn).toContainText('20.09.2026');
+      const gap = page.locator('[data-billing-gap="2026-09-11"]');
+      await expect(gap).toBeVisible({ timeout: 30_000 });
+      await expect(gap).toContainText('11.09.2026');
+      await expect(gap).toContainText('20.09.2026');
+      const warn = page.locator('bill-gaps .alert', { has: gap }); // the warning with its actions
       await page.evaluate(() => document.fonts.ready);
       await rest(page);
       await compare(warn, info, `water-gap-${scheme}`);
