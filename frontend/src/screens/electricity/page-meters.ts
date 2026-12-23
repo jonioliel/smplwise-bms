@@ -26,6 +26,18 @@ import { bubbleChrome } from '../../styles/bubble-chrome';
 import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameState, type MetersPageTexts } from '../meters-page-base';
 import { LiveTouches, meterLive } from '../../meter-control/live';
 import { tr } from '../../i18n/msg/screens';
+import { vt } from '../../i18n/virtual-meters';
+import type { VirtualItem } from '../../api/electricity-virtual';
+import { countedMark, virtualMark } from '../../virtual-meters/marks';
+import { floorOf } from '../../virtual-meters/model';
+import { VirtualData, virtualStore } from '../../virtual-meters/store';
+import { placeText } from '../../virtual-meters/words';
+
+/** The entry of the areas that lists the virtual meters alone. */
+const VIRTUAL = '_virtual';
+/** A row of the table: a meter, a virtual meter, or the heading above the rows of one of them. */
+type Row = Meter | VirtualItem | { id: string; head: string };
+const virtualOf = (r: Row): VirtualItem | null => ('now' in r ? r : null);
 
 /** The words of the shared parts of the page (screens/meters-page-base.ts). */
 const TEXTS: MetersPageTexts = {
@@ -120,12 +132,52 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     super({ viewKey: 'sw.elec.meters.view', collapseKey: 'sw.elec.meters.collapsed', route: '/infra/electricity/meters', access: energyAccess, onAccess: onEnergyAccess });
   }
 
+  // ---- VIRTUAL-METER-UI-2810: the virtual meters stand on top of the list. They are in no number of this page: not in the tiles, not in "reporting", not in a floor.
+  protected readonly virtualData = new VirtualData(this);
+  /** Those that match the building, the area and the search. */
+  private virtuals(): readonly VirtualItem[] {
+    const area = this.areaFilter;
+    const needle = this.q.trim().toLowerCase();
+    return virtualStore.of(this.building).filter((v) => (!area || area === VIRTUAL || area === `floor:${floorOf(v)}`) && (!needle || [v.name, this.placeOf(v), vt('virtual')].join(' ').toLowerCase().includes(needle)));
+  }
+  private placeOf(v: VirtualItem): string {
+    return placeText(v.place, (this.buildingMeta?.buildings.length ?? 0) > 1);
+  }
+  protected morePlaces() {
+    const n = virtualStore.of(this.building).length;
+    return n ? [{ id: VIRTUAL, kind: 'area' as const, name: vt('group'), depth: 0 as const, count: n, dot: null }] : [];
+  }
+  protected moreRows(): number {
+    return this.virtuals().length;
+  }
+  protected extraAdd() {
+    return virtualStore.canManage && this.meters.length > 1 ? html`<sw-button class="desk-only" icon="plus" data-virtual-new @click=${() => this.openVirtual()}>${vt('add')}</sw-button>` : nothing;
+  }
+  private openVirtual() {
+    this.setParams({ dlg: 'virtual', add: null, connect: null, meter: null });
+  }
+  /** The dialog is a chunk of its own, fetched when it is opened. */
+  private renderVirtual() {
+    if (this.params.get('dlg') !== 'virtual' || !virtualStore.canManage) return nothing;
+    void import('../../virtual-meters/dialog');
+    return html`<vm-dialog .meters=${this.meters} @saved=${(e: CustomEvent<{ name: string }>) => { this.setParams({ dlg: null }); this.flash(vt('shown', { name: e.detail.name })); }} @close=${() => this.setParams({ dlg: null })}></vm-dialog>`;
+  }
+  /** For who may change it: a meter was connected since that fits this sum. */
+  private fitsTag(v: VirtualItem) {
+    return virtualStore.canManage && v.new_meters.length ? html`<span class="mut" data-virtual-fits> · ${vt('fitsMark')}</span>` : nothing;
+  }
+
   protected texts(): MetersPageTexts {
     return TEXTS;
   }
 
   /** The numbers above the list: of the building and the area that are chosen. */
-  private readonly totals = new TotalsRead(this, () => (this.phase === 'ready' && this.meters.length ? { building: this.building || null, area: this.areaFilter || null } : null));
+  private readonly totals = new TotalsRead(this, () => (this.phase === 'ready' && this.meters.length ? { building: this.building || null, area: this.metersArea || null } : null));
+
+  /** The area for whatever counts meters: the list of virtual meters is no place, and the numbers above it stay those of the whole. */
+  private get metersArea(): string {
+    return this.areaFilter === VIRTUAL ? '' : this.areaFilter;
+  }
 
   protected fetchMeters(): Promise<Meter[]> {
     return listMeters();
@@ -155,6 +207,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   }
 
   protected inArea(m: Meter, area: string): boolean {
+    if (area === VIRTUAL) return false;
     const floor = area.startsWith('floor:') ? area.slice(6) : '';
     return floor ? (m.floor_id ?? m.floor_name ?? '_none') === floor : spotOf(m).id === area;
   }
@@ -242,10 +295,19 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   protected openMeter(m: Meter) {
     this.setParams({ meter: m.id });
   }
+  private openRow(r: Row) {
+    if (virtualOf(r)) window.location.hash = href.meter(r.id, 'meters');
+    else if (!('head' in r)) this.openMeter(r as Meter);
+  }
+  private onVirtualKey(e: KeyboardEvent, v: VirtualItem) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    this.openRow(v);
+  }
 
   protected renderTiles() {
     // the tiles count what the list shows: the building, or the area that was chosen in it
-    const area = this.areaFilter;
+    const area = this.metersArea;
     const here = area ? this.scoped().filter((m) => this.inArea(m, area)) : this.scoped();
     const s = countMeters(here);
     const all = this.totals.page;
@@ -277,7 +339,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
    * card and its scroll box (the header row stays in place); a row opens the meter card (click, Enter / Space; the block arrows walk the
    * rows). Row hook `data-meter`. */
   private tableColumns(showAcc: boolean): TableColumn<Meter>[] {
-    const cols: TableColumn<Meter>[] = [
+    const meters: TableColumn<Meter>[] = [
       {
         key: 'name',
         label: tr('שם'),
@@ -291,18 +353,43 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
       { key: 'month', label: tr('מתחילת החודש'), kind: 'num', render: (m) => fmtKwh(m.month_kwh) },
       { key: 'status', label: tr('מצב'), kind: 'status', render: (m) => html`${this.statusCellChip(m)}${this.staleNote(m)}${meterLive()?.mark(m.id)}` },
     ];
-    if (showAcc && !this.narrow) cols.push({ key: 'accounts', label: tr('בחשבונות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
-    return cols;
+    if (showAcc && !this.narrow) meters.push({ key: 'accounts', label: tr('בחשבונות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
+    // a virtual meter has a place, two numbers and a mark; it has no counter, no sensor and no account
+    const virtual: Record<string, (v: VirtualItem) => unknown> = {
+      name: (v) => (this.narrow ? html`<span class="t1">${v.name}</span><span class="t2">${virtualMark()}${this.fitsTag(v)}</span>` : html`<span class="t1">${v.name}<span style="margin-inline-start:0.6em">${virtualMark()}</span>${this.fitsTag(v)}</span>`),
+      area: (v) => this.placeOf(v),
+      today: (v) => fmtKwh(v.today.value),
+      month: (v) => fmtKwh(v.month.value),
+      status: (v) => countedMark(v.today, { table: true, short: this.narrow }),
+    };
+    return meters.map((c): TableColumn<Meter> => ({
+      ...c,
+      ...(c.cellTitle ? { cellTitle: (r: Meter) => (virtualOf(r) ? r.name : (c.cellTitle?.(r) ?? '')) } : {}),
+      render: (r: Meter) => {
+        const v = virtualOf(r);
+        return (v ? (virtual[c.key]?.(v) ?? html`<span class="mut">-</span>`) : c.render?.(r)) as TemplateResult | string;
+      },
+    }));
+  }
+
+  /** The virtual meters under a heading of their own, then the meters. */
+  private withHeads(list: readonly Meter[]): readonly Row[] {
+    const mine = this.virtuals();
+    if (!mine.length) return list;
+    return [{ id: 'head:virtual', head: vt('groupN', { n: mine.length }) }, ...mine, ...(list.length ? [{ id: 'head:meters', head: vt('metersN', { n: list.length }) }, ...list] : [])];
   }
 
   protected renderTable(list: Meter[]) {
     const showAcc = list.some((m) => m.accounts_count != null);
-    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table .columns=${this.tableColumns(showAcc) as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
-      .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-meter': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => this.openMeter(e.detail.row as unknown as Meter)}></sw-table>`;
+    return html`<sw-table class="t card flush scrollx desk-only" data-meters-table .columns=${this.tableColumns(showAcc) as unknown as TableColumn[]} .rows=${this.withHeads(list) as unknown as Record<string, unknown>[]} .groupHeading=${(r: Record<string, unknown>) => (r.head as string | undefined) ?? null}
+      .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-meter': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => this.openRow(e.detail.row as unknown as Row)}></sw-table>`;
   }
 
   protected renderCards(list: Meter[]) {
-    return html`<div class="cards desk-only" data-meters-cards>${list.map((m) => html`<div class="card mcard" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
+    return html`<div class="cards desk-only" data-meters-cards>${this.virtuals().map((v) => html`<div class="card mcard" role="button" tabindex="0" data-meter=${v.id} @click=${() => this.openRow(v)} @keydown=${(e: KeyboardEvent) => this.onVirtualKey(e, v)}>
+      <div class="row"><b>${v.name}</b><span class="sp"></span>${virtualMark()}</div>
+      <div class="mut">${this.placeOf(v)}${this.fitsTag(v)}</div>
+      <div class="row" style="align-items:baseline"><span class="big num">${fmtKwh(v.today.value)}</span><span class="mut">${tr('קוט״ש היום')}</span><span class="sp"></span>${countedMark(v.today)}</div></div>`)}${list.map((m) => html`<div class="card mcard" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
       <div class="row"><b>${meterNames(m).primary}${this.mainTag(m)}</b><span class="sp"></span>${this.statusChip(m)}${meterLive()?.mark(m.id)}</div>
       ${this.entityLine(m, 'mut')}
       <div class="mut">${spotOf(m).name ?? ''}${m.floor_name ? ` · ${m.floor_name}` : ''}${this.alsoTag(m)}</div>
@@ -311,7 +398,15 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
 
   /** The phone's list (the same rows as the table, one line of context). */
   protected renderRows(list: Meter[]) {
-    return html`<div class="list phone-only" style="flex-direction:column" data-meters-rows>${list.map((m) => html`<div class="li pick" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
+    const mine = this.virtuals();
+    // the heading holds the button that makes one, so it stands for a manager while there are none yet
+    const heading = mine.length || (virtualStore.canManage && this.meters.length > 1 && !this.q.trim() && !this.areaFilter);
+    return html`<div class="list phone-only" style="flex-direction:column" data-meters-rows>${heading ? html`<div data-virtual-head style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;min-block-size:2.75rem;padding-inline-start:0.75rem;font-weight:600"><span>${vt('group')}<span class="mut" style="margin-inline-start:0.5em;font-weight:400">${mine.length || vt('noneYet')}</span></span>
+        ${virtualStore.canManage ? html`<sw-button size="sm" icon="plus" data-virtual-new @click=${() => this.openVirtual()}>${vt('addShort')}</sw-button>` : nothing}</div>` : nothing}
+      ${mine.map((v) => html`<div class="li pick" role="button" tabindex="0" data-meter=${v.id} @click=${() => this.openRow(v)} @keydown=${(e: KeyboardEvent) => this.onVirtualKey(e, v)}>
+      <div class="grow"><div class="t1">${v.name}</div><div class="t2">${this.placeOf(v)}${this.fitsTag(v)} · ${tr('היום')} <span class="num">${fmtKwh(v.today.value)}</span> ${tr('קוט״ש')}</div></div>
+      <div style="display:grid;justify-items:end;gap:4px">${virtualMark()}${countedMark(v.today)}</div></div>`)}
+      ${mine.length && list.length ? html`<div style="padding:0.5rem 0.75rem 0;font-weight:600">${vt('metersN', { n: list.length })}</div>` : nothing}${list.map((m) => html`<div class="li pick" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
       <div class="grow"><div class="t1">${meterNames(m).primary}${this.mainTag(m)}</div>${this.entityLine(m, 't2')}<div class="t2">${spotOf(m).name ?? ''}${this.alsoTag(m)} · ${tr('היום')} <span class="num">${fmtKwh(m.today_kwh)}</span> ${tr('קוט״ש')}</div></div>
       <div style="text-align:end">${this.statusChip(m)}<div class="t2 num" style="margin-block-start:4px">${fmtKwh(m.reading_kwh)}</div>${meterLive()?.mark(m.id)}</div></div>`)}</div>`;
   }
@@ -339,7 +434,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
 
   protected renderAdd() {
     const open = this.params.get('add') === '1' && this.access.manage;
-    return html`${this.renderConnect()}<sw-dialog ?open=${open} wide heading=${tr('הוספת מונה')} data-add-dialog @close=${() => this.closeAdd()}>
+    return html`${this.renderVirtual()}${this.renderConnect()}<sw-dialog ?open=${open} wide heading=${tr('הוספת מונה')} data-add-dialog @close=${() => this.closeAdd()}>
       ${open ? html`<elec-meter-picker mode="register" multi .selected=${this.picked} @change=${(e: CustomEvent<{ selected: string[]; names?: Record<string, string> }>) => this.onPick(e)}></elec-meter-picker>` : nothing}
       ${open && this.picked.length ? this.renderNames() : nothing}
       ${this.addErrors.length ? html`<div class="errs" data-add-errors>${this.addErrors.map((m) => html`<div class="alert err" role="alert">${m}</div>`)}</div>` : nothing}

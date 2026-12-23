@@ -80,6 +80,9 @@ export class SwDropdown extends LitElement {
   @property({ type: Number }) max = 0;
   /** 2.0.1 (`multiple`): a fixed member counted in "n מתוך N" on both sides but not in `values` (the recordings screen's lead camera: `max` 3, `count-base` 1 reads "עד 4"). */
   @property({ type: Number, attribute: 'count-base' }) countBase = 0;
+  /** VIRTUAL-METER-UI-2810 (`multiple`): these words stay on the chip instead of the picked names and their count - for a list that adds to something
+   * which shows what was picked by itself. The foot of the list and the accessible name still say how many. */
+  @property({ attribute: 'chip-text' }) chipText = '';
   /** 2.0.1 (`multiple`): the short status line in the foot of the list after a refused pick (cleared by the next pick, a close). */
   @state() private notice = '';
   /** The accessible name of the chip and the list. */
@@ -1809,14 +1812,14 @@ export class SwDropdown extends LitElement {
     const picked = this.pickedItems();
     const count = pickedCount(picked.length, this.max, this.countBase);
     const names = pickedSummary(picked.map((it) => it.label), this.placeholder);
-    const aria = `${[this.label, names].filter(Boolean).join(': ')}${picked.length ? `, ${count}` : ''}`;
+    const aria = `${this.chipText || [this.label, names].filter(Boolean).join(': ')}${picked.length ? `, ${count}` : ''}`;
     const listId = `l-${this.seq}`;
     const foot = html`<div class="ft" data-dd-foot>
       <span class="st" role="status" aria-live="polite" data-dd-count=${count} ?data-dd-notice=${!!this.notice}>${this.notice || count}</span>
       <button type="button" class="act" data-dd-clear ?disabled=${!this.values.length} @click=${() => this.clearAll()}>${tr('נקה')}</button>
       <button type="button" class="act done" data-dd-done @click=${() => this.close(true)}>${tr('סיום')}</button>
     </div>`;
-    return this.renderControl(listId, aria, html`<span class="txt">${names}</span>${picked.length ? html`<span class="n" data-dd-chip-count>${count}</span>` : nothing}`, foot, true);
+    return this.renderControl(listId, aria, html`<span class="txt">${this.chipText || names}</span>${picked.length && !this.chipText ? html`<span class="n" data-dd-chip-count>${count}</span>` : nothing}`, foot, true);
   }
 
   private renderControl(listId: string, aria: string, text: unknown, foot: unknown, multi: boolean, keyOnly = false) {
