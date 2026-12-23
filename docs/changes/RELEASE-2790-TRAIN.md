@@ -9,7 +9,8 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 ## State and next step
 
 * **In the train:** the rows of section 1. The registry holds them as REVIEW; every acceptance row is NOT_RUN until the gate.
-* **Next step:** the rows of "Waiting" board or are taken out, then section 3 on the merged tree, then the full gate (section 6). [FILL: the state when the train is closed]
+* **Next step:** every row of section 1 is in and nothing waits. The version commit is `30aaeb8e3`, the built interface `f80d852a4`, the engine of the gate `fdda9d952` (installed, its self test passed). What is left:
+  the units, the types and the rules again on the last head, the proof of the upgrade, the review (section 4), then the full gate (section 6).
 * **Migrations:** 0263 (customers), 0264 (unit types), 0265 (a reporting time of one meter). The numbers follow the order
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
   migration does not board, the numbers after it move down before the train is closed. The reporting time boarded first (row 11) as 0266 and was given 0265 (`f78978d6d`) when
@@ -62,9 +63,8 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 |---|---|---|
 <!-- end of the waiting rows -->
 
-**Not in the train:** METERS-RATIO-2790 (moved to 2.80 on 23 December; it takes the next free migration number there), RESIDENT-BILLS and its screen (2.80), the
+**Not in the train:** METERS-RATIO-2790 (moved to 2.80 on 23 December, after a review of its branch found a fault that has to be corrected first; it takes the next free migration number there), RESIDENT-BILLS and its screen (2.80), the
 deletion of old history (2.80). The other rows of 2.80 are in the registry on `pilot/RELEASE-DOCS-2800`.
-[FILL: every row that did not board, with the reason]
 
 **Entry checks.** What the rows ran themselves, on their own branches; the full lists are in their documents:
 
@@ -111,7 +111,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   passed; types and lint too. NOT_RUN in its document: the backup screen in a browser, a real archive of 2.78.0.
 * METER-NOW-FIT-2790: test server, on `7fe7b947f` with it: its new spec 10 of 10 (3 failed before the change), the pages of a meter 33 of 33; types and lint passed. NOT_RUN in its document: the pixel comparison, a real tablet, Arabic and Russian.
 * SITE-DELETE-CUSTOMER-2790: test server, on `0d3dc8c98` with it: its 32 tests passed (26 of the first 30 failed before the change), 96 of the customers, 131 of the turnover, 187 of the two doors, the restores and the meters, and
-  300 of the tree, the structure and the backups. One speed test of CUSTOMERS-SPEED-2790 failed once beside three other runs. NOT_RUN in its document: that test alone, the three checks that read `scripts/`, the full gate.
+  300 of the tree, the structure and the backups. One speed test of CUSTOMERS-SPEED-2790 failed, on the train without this row as well; it is corrected in the train (`b0220d192`) and passes. NOT_RUN in its document: the full gate, the screens.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
   correction (`db1adf7cd`). The PDF of the regular engine was looked at: ten kinds of a bill, in its document.
   Reported to the release lead on 23 December: 35 stored files stay as they are, and 66 that were drawn again have the same amounts and words in the new design.
@@ -138,15 +138,17 @@ Known before the merge, from the rows' documents:
 
 | Check | At | Result |
 |---|---|---|
-| `tsc` of the source and of the tests | [FILL: commit] | [FILL] |
-| `eslint` on the changed files of `src` and `tests` | [FILL: commit] | [FILL: files, exit code] |
-| The spec lint over every changed spec | [FILL: commit] | [FILL] |
-| The unit specs without a page, and the tab specs, on the merged tree | [FILL: commit] | [FILL: passed, failed, skipped] |
-| `npm run build:addon`, with the budgets | [FILL: commit] | [FILL: exit code, input files, stamp] |
-| `scripts/count_forms_check.mjs` | [FILL: commit] | [FILL: findings, texts] |
-| `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check` | [FILL: commit] | [FILL] |
-| `scripts/project_status.py` | [FILL: commit] | [FILL] |
-| `scripts/api_inventory.py` | [FILL: commit] | [FILL: routes] (2,184 in 2.78.0) |
+| `tsc` of the source and of the tests | `30aaeb8e3` | exit 0, both; the source is checked by the build |
+| `eslint` on the changed files of `src` and `tests` | `30aaeb8e3` | 352 files, exit 0 |
+| The spec lint over every changed spec | `30aaeb8e3` | 105 files, one finding, corrected in `182b28110` |
+| The unit specs, in four parts | `30aaeb8e3` | 1,867, 1,888, 1,867 and 1,871 passed; 4 failed, two in the third part and two in the fourth: the first two tests of `unit-read-back-2780` and of `unit-true-results-2780`, each at the limit of 30 seconds. The first file ran again, 54 of 54; the second did not run again yet |
+| The tab specs | [FILL: commit] | [FILL: passed, failed, skipped] |
+| The server suites of the rows | `30aaeb8e3` | no failure: a floor that is deleted and a resident who was erased 39; the restore of customers 15; meters and bill numbers after a restore 21; a merged backup and the parts 36; the two doors and the customers 99; customers, review and corrections 96; the turnover 131; the speed 17; a false reading 338 (2 skipped); the reads of the energy, the version and what is new 229 and 394 (2 skipped) |
+| `npm run build:addon`, with the budgets | `30aaeb8e3` | exit 0 at 10:46 UTC, 2,600 input files, stamp `74b11fe4f69d`; committed in `f80d852a4` |
+| `scripts/count_forms_check.mjs`, the check of the translation | `30aaeb8e3` | exit 0 |
+| `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check` | `30aaeb8e3` | exit 0 |
+| `scripts/project_status.py` | `30aaeb8e3` | exit 0 |
+| `scripts/api_inventory.py` | `6d6ef5ccf` | 2,211 routes (2,184 in 2.78.0) |
 | The migrations 0263 to 0265 over a database of 2.78.0, with a restart in the middle of each | [FILL: commit] | [FILL] |
 | The bills of a database of 2.78.0 before and after the upgrade | [FILL: commit] | [FILL] |
 | `scripts/release_check.py` | [FILL: the commit with the built UI] | [FILL] |
@@ -191,7 +193,9 @@ the list of schedules is in a picture, in the matrix. The full gate runs all of 
 * Four load runs of FLAKY-LOAD-2790. A green gate shows that those tests still pass, and not that the failure under load is gone.
 * A meter that begins again under a load above the limit that was set for it: the readings that waited at that moment are not counted, a known difference from 2.78 (METER-FALSE-READING-2790), and
   the bill does not always say all of it.
-* [FILL: what the last merges leave open]
+* On the merged tree, when this was written: `unit-true-results-2780` again after its two timeouts, and the units, the types and the rules on the last head.
+* RESTORE-ERASED-2790: the backup screen in a browser, and an archive of a real 2.78.0.
+* METER-NOW-FIT-2790: a real tablet, Arabic and Russian. On a phone of 360 x 740 the last row of the card hangs out of it and is read by scrolling; it waits for 2.80.
 
 ## 6. The release gate and the publish ([FILL: date])
 
