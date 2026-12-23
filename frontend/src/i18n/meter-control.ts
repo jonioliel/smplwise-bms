@@ -96,6 +96,7 @@ const he = {
   whyOld: 'הקריאה האחרונה ישנה, מ־{time}',
   lastWas: 'הערך האחרון: {v}',
   noRead: 'אין קריאה',
+  noName: 'מונה בלי שם',
   noReads: 'אין קריאות',
   // all the meters
   places: 'אזורים',

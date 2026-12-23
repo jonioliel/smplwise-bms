@@ -82,6 +82,8 @@ export const en = {
   'להשאיר': 'Keep',
   'לנתק': 'Sign out',
   'מה עוצר את ההחלפה': 'What stops the turnover',
+  'מה חסר': 'What is missing',
+  'הערות': 'Notes',
   'חשבון סופי': 'Final bill',
   'נשמר כטיוטה, ולא נשלח עד שאדם בודק ומפיק אותו.': 'Kept as a draft, and not sent until a person checks and issues it.',
   'אין ללקוח חשבונות במקום הזה.': 'The customer has no accounts in this place.',

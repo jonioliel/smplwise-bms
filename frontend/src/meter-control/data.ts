@@ -65,7 +65,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
     const spot = spotOf(m);
     const type = typeOf(w, m);
     return {
-      id: m.id, name: m.name, status: m.status, role: w.role, parent: w.parent_id, placed: w.placed, model: w.model ?? '', address: w.address, ...type,
+      id: m.id, name: m.name.trim() || mt('noName'), status: m.status, role: w.role, parent: w.parent_id, placed: w.placed, model: w.model ?? '', address: w.address, ...type,
       floor: m.floor_id ?? m.floor_name ?? '_none', floorName: m.floor_name ?? '', spotId: spot.id ?? '', spot: spot.name ?? '',
       customer: w.customer?.name ?? null, customerId: w.customer?.id ?? null, accounts: w.accounts,
       whose: w.customer?.name ?? (w.accounts.length > 1 ? (w.accounts.length === 2 ? mt('inTwo') : mt('inMany', { n: w.accounts.length })) : w.role === 'unit' && said.customers_visible ? mt('noCustomer') : type.typeName),

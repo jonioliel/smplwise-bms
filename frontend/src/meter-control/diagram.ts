@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
+import { focusIfLost } from '../components/focus-return';
 import '../components/sw-pager';
 import '../components/sw-state-panel';
 import { href } from '../electricity/elec-routes';
@@ -362,6 +363,11 @@ export class McDiagram extends LitElement {
     }
   }
 
+  updated(changed: Map<string, unknown>) {
+    // a board opened from under another one takes its place: the focus goes to its name
+    if (changed.get('params')) focusIfLost(this.renderRoot.querySelector<HTMLElement>('.phead h2, .main .node'));
+  }
+
   private get meters(): readonly ControlMeter[] {
     return this.data?.meters ?? [];
   }
@@ -381,7 +387,7 @@ export class McDiagram extends LitElement {
   }
   private load(m: ControlMeter): TemplateResult {
     const v = shown(m, 'power');
-    if (m.status === 'reporting' && !isLive(m)) return html`<b class="mut" title=${mt('noLive')}>–</b>`;
+    if (m.status === 'reporting' && !isLive(m)) return html`<b class="mut" title=${mt('noLive')} role="img" aria-label=${mt('noLive')}>–</b>`;
     if (m.status !== 'reporting' || v === null) return html`<b style="font-size:var(--sw-fs-sm);color:${m.status === 'paused' ? 'var(--sw-text-3)' : 'var(--sw-warning-text)'}" title=${whyNot(read(m, 'power'), 'power')}>${m.status === 'reporting' ? mt('noRead') : STATUS_LABEL[m.status]}</b>`;
     return html`<b class="num ${v === 0 ? 'zero' : ''}" style=${isOld(m) ? 'color:var(--sw-text-3);font-weight:400' : nothing} title=${isLate(m) || isOld(m) ? whyNot(read(m, 'power'), 'power') : nothing}>${v === 0 ? '0' : showLoad(v)}<span class="u">kW</span></b>`;
   }
@@ -511,7 +517,7 @@ export class McDiagram extends LitElement {
         const v = shown(k, 'power');
         const n = childrenOf(k, this.meters).length;
         const under = n ? `${share(v, top)}, ${mt('metersN', { n })}` : s === 'never' ? mt('al_never') : k.whose;
-        const body = html`<span class="nm"><span class="cut">${k.name}</span><small class="cut">${under}</small></span>${s === 'alert' ? html`<sw-icon name="warning" size="15" style="color:var(--sw-warning-text)" title=${alertsText(this.alerts.get(k.id) ?? [])}></sw-icon>` : nothing}${this.load(k)}`;
+        const body = html`<span class="nm" title=${`${k.name}, ${under}`}><span class="cut">${k.name}</span><small class="cut">${under}</small></span>${s === 'alert' ? html`<sw-icon name="warning" size="15" style="color:var(--sw-warning-text)" title=${alertsText(this.alerts.get(k.id) ?? [])}></sw-icon>` : nothing}${this.load(k)}`;
         return html`<div class="branch"><i class=${shown(k, 'power') ? '' : 'off'} style="--w:${this.weight(shown(k, 'power'), most)}"></i>${!n ? html`<a class="node" href=${meterHref(k.id)} data-s=${s}>${body}</a>` : html`<button class="node" type="button" data-s=${s} @click=${() => go(this, { board: k.id, direct: null }, true)}>${body}</button>`}</div>`;
       })}</div>
       ${this.source()}
