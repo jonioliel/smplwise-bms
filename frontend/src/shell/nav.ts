@@ -14,7 +14,8 @@ import {
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
-import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
+import { customersOn } from '../customer-card/switch';
+import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_STRUCTURE_PAGES, structureLabel, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
 import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
 import { addressOpen, openPages, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
 
@@ -589,7 +590,7 @@ export function onTabsConfig(listener: () => void): () => void {
 }
 
 /** Tabs that stay visible whatever `hidden` says: the way back to the tabs editor itself (הגדרות › כללי). */
-export const LOCKED_TABS: Record<string, readonly string[]> = { system: ['general'] };
+export const LOCKED_TABS: Record<string, readonly string[]> = { system: ['general'], 'customers.place': ['building', 'unit'] }; // CUSTOMER-CARD-2780: a phone shows one of the two, so both stay
 
 export function isSectionConfigured(section: string | null): boolean {
   const c = section ? TABS_CONFIG[section] : undefined;
@@ -864,6 +865,22 @@ export const INFRA_ELECTRICITY_ACCOUNT_PARTS: TabItem[] = parts(['status', 'hist
 export const INFRA_WATER_ACCOUNT_PARTS: TabItem[] = parts(['status', 'history', 'bills']);
 export const INFRA_WATER_SETTINGS_PARTS: TabItem[] = [{ id: 'prices', get label() { return navIr('waterPrices'); } }, { id: 'alerts', get label() { return navIr('waterAlerts'); } }];
 export const INFRA_SETTINGS_PARTS: TabItem[] = [...parts(['prices', 'calendar', 'business', 'meter-tree', 'meter-alerts', 'retention', 'generator', 'elevators', 'temperature', 'insights']), { id: 'maintenance', get label() { return navMt('section'); } }];
+/** CUSTOMER-CARD-2780: the rows inside the customer screens - configurable like every tab row (`ui.tabs`: order, hidden, look; a dropdown by
+ * the tabs mode). They navigate inside their screen, so an item has no address. Offered in the editor while the customer card is on. */
+export const CUSTOMER_CARD_PARTS: TabItem[] = [
+  { id: 'who', label: tr('יחידות ואנשים') },
+  { id: 'money', label: tr('חשבונות וצריכה') },
+  { id: 'service', label: tr('פניות') },
+];
+export const CUSTOMER_MATCH_GROUPS: TabItem[] = [
+  { id: 'sure', label: tr('בטוחות') },
+  { id: 'look', label: tr('לבדיקה') },
+  { id: 'none', label: tr('בלי התאמה') },
+];
+export const CUSTOMER_PLACE_VIEWS: TabItem[] = [
+  { id: 'building', label: tr('הבניין') },
+  { id: 'unit', label: tr('היחידה') },
+];
 /** CR-WATER78 sections 3 and 16: the water pages (level 2, `infra.water`). The money pages (חיובים, לקוחות) need water.bills, the settings
  * page water.manage or system.configure; the screen (screens/infra-water.ts) checks them again from the module's status. */
 export const INFRA_WATER_PAGES: TabItem[] = [
@@ -878,6 +895,14 @@ export const INFRA_WATER_PAGES: TabItem[] = [
 /** The water pages that show money (water.bills) and the managers' page. */
 export const INFRA_WATER_MONEY_PAGES: readonly string[] = ['bills', 'customers'];
 export const INFRA_WATER_MANAGE_PAGES: readonly string[] = ['settings'];
+/** CUSTOMERS-2790: what opens a page of electricity or water, any one of these. With the customer card on, the customers open also to whoever
+ * keeps them (the server lets him read and create one, without an amount); while it is off they stay with the bills, as they were. */
+export function infraPageNeeds(area: 'electricity' | 'water', id: string): readonly string[] {
+  const of = area === 'water' ? 'water' : 'energy';
+  if (id === 'customers' && customersOn()) return [`${of}.bills`, `${of}.manage`];
+  if ((area === 'water' ? INFRA_WATER_MONEY_PAGES : INFRA_MONEY_PAGES).includes(id)) return [`${of}.bills`];
+  return [area === 'water' && INFRA_WATER_MANAGE_PAGES.includes(id) ? 'water.manage' : `${of}.view`];
+}
 
 /** A screen's page row (`infra.electricity` / `infra.generator` / `infra.water`) shaped by `ui.tabs`: the configured order, the hidden pages left out
  * (never all of them), with a backend only - the static demo shows the defaults, like every other row. The caller passes only the pages
@@ -893,12 +918,12 @@ export function infraPageTabs<T extends { id: string }>(section: 'infra.electric
 export function infraEntryHref(tabId: string, can?: Can): string | null {
   const own = (section: string) => isSectionConfigured(section) || pagesLimited();
   if (tabId === 'electricity' && own('infra.electricity')) {
-    const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || can('energy.bills'));
+    const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || infraPageNeeds('electricity', p.id).some((n) => can(n)));
     return configureTabs('infra.electricity', pages)[0]?.href ?? null;
   }
   if (tabId === 'generator' && own('infra.generator')) return configureTabs('infra.generator', openTabs(INFRA_GENERATOR_PAGES).filter((p) => p.id !== 'log' || GENERATOR_LOG_ON))[0]?.href ?? null;
   if (tabId === 'water' && own('infra.water')) {
-    const pages = openTabs(INFRA_WATER_PAGES).filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || can('water.bills')) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
+    const pages = openTabs(INFRA_WATER_PAGES).filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || infraPageNeeds('water', p.id).some((n) => can(n))) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
     return configureTabs('infra.water', pages)[0]?.href ?? null;
   }
   return null;
@@ -2159,6 +2184,11 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   // RELEASE-2690-TRAIN (TABSET-293's rule, row TENANTS-CORE-2690's area): the category's tab row while the module is on; its card says
   // "The {name} tabs" like the tickets area, named by the site kind ("קשרי דיירים" / "פרסום")
   tabSection('tenants', () => tenantsAreaLabel(), () => tst('ticketsWhere', { name: tenantsAreaLabel() }), () => plain(TENANTS_TABS), 1, { available: () => tenantsModuleOn() }),
+  // UNIT-TYPES-2780: the pages of the structure editor (editing, types, import) - a level-2 row like every other inner bar
+  tabSection('tenants.structure', () => tst('ticketsSectionLabel', { name: tenantsAreaLabel(), section: structureLabel() }), () => tst('ticketsSectionWhere', { section: structureLabel() }), () => plain(TENANTS_STRUCTURE_PAGES), 2, { available: () => tenantsModuleOn() }),
+  tabSection('customers.card', () => tst('customersCardLabel'), () => tst('customersCardWhere'), () => plain(CUSTOMER_CARD_PARTS), 2, { available: customersOn }),
+  tabSection('customers.match', () => tst('customersMatchLabel'), () => tst('customersMatchWhere'), () => plain(CUSTOMER_MATCH_GROUPS), 2, { available: customersOn }),
+  tabSection('customers.place', () => tst('customersPlaceLabel'), () => tst('customersPlaceWhere'), () => plain(CUSTOMER_PLACE_VIEWS), 2, { available: customersOn }),
   tabSection('system', () => tst('systemLabel'), () => tst('systemWhere'), () => plain(AREA_TABS.system), 1),
   tabSection('system.security', () => tst('systemSecurityLabel'), () => tst('systemSecurityWhere'), () => plain(SECURITY_SETTINGS_TABS), 2),
   tabSection('system.infra', () => tst('systemInfraLabel'), () => tst('systemInfraWhere'), () => plain(INFRA_SETTINGS_PARTS), 2, { look: 'pill' }), // ELEC-ONE-PLACE-2780
@@ -2205,6 +2235,10 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [TICKETS_VENDORS_PAGES, 'tickets.vendors'],
     [TICKETS_SCOPE_TABS, 'tickets.scopes'], // SERVICEIA3-295: the list's scope segment
     [TENANTS_TABS, 'tenants'], // RELEASE-2690-TRAIN: the Tenant Relations category's row
+    [TENANTS_STRUCTURE_PAGES, 'tenants.structure'], // UNIT-TYPES-2780
+    [CUSTOMER_CARD_PARTS, 'customers.card'], // CUSTOMER-CARD-2780
+    [CUSTOMER_MATCH_GROUPS, 'customers.match'],
+    [CUSTOMER_PLACE_VIEWS, 'customers.place'],
     [AREA_TABS.system, 'system'],
     [SECURITY_SETTINGS_TABS, 'system.security'],
   ]);

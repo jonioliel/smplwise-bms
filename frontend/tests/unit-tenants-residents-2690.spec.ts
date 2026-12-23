@@ -7,13 +7,14 @@ import {
 import { deviceSource, setDeviceSource, type DeviceSource } from '../src/tenants/residents-api';
 import type { TenantsStructure } from '../src/api/generated/wire-tenants';
 import type { TenantsResidentsUnit } from '../src/api/generated/wire-tenants-residents';
+import { nameOf } from './helpers/unit-types';
 
 // TENANTS-RESIDENTS-2690: the pure rules of the residents screen (src/tenants/residents-logic.ts).
 //   npx playwright test -c playwright.unit.config.ts tests/unit-tenants-residents-2690.spec.ts
 // Invented sample data only.
 
 const u = (id: string, floor: string, label: string, kind: 'apartment' | 'vacant' = 'apartment') =>
-  ({ id, floor_id: floor, label, kind, entrance: '', sort_order: 0, cards: 0, state: 'empty' as const, revision: 1 });
+  ({ id, floor_id: floor, label, kind, entrance: '', sort_order: 0, cards: 0, state: 'empty' as const, revision: 1, type: 'apartment', unit_name: nameOf('apartment', label) });
 const STRUCT: TenantsStructure = {
   building_id: 'b1', revision: 'r1',
   floors: [

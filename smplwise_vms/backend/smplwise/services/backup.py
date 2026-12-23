@@ -1046,6 +1046,11 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         _energy_backup.keep_what_is_not_said(conn, data, aside)
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
+        from . import customer_restore
+
+        customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
+        if mode == "merge":
+            customer_restore.leave_out(conn, data)
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()
@@ -1175,6 +1180,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
     tenants = _tenants_backup.after_restore(conn, settings.data_dir)
+    customer_restore.settle(conn, customers_now)
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)

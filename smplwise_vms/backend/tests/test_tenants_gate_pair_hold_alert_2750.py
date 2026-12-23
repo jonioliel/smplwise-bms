@@ -123,8 +123,8 @@ def test_three_holds_in_a_day_raise_an_orange_warning_with_the_building_and_the_
     assert check["meta"]["cards"] == 1 and check["meta"]["times"] == 3 and check["meta"]["hours"] == 24, check["meta"]
     assert [i["card_id"] for i in check["meta"]["items"]] == [g.cards[DANA]["id"]] and check["meta"]["items"][0]["holds"] == 3
     he, en = _texts(check)
-    assert BUILDING_A in he and "יחידה 5" in he and "3 פעמים" in he, he
-    assert BUILDING_A in en and "unit 5" in en and "3 times" in en, en
+    assert BUILDING_A in he and "דירה 5" in he and "3 פעמים" in he, he
+    assert BUILDING_A in en and "Apartment 5" in en and "3 times" in en, en
     for text in (he, en):
         for secret in ("050-000-0101", "0500000101", "500000101", g.phone_key(PHONE_A), DANA):
             assert secret not in text, f"never the number (or the name): {secret}"
@@ -294,7 +294,7 @@ def test_a_number_on_no_card_writes_nothing_and_another_card_is_not_named(g):
     assert g.rows("SELECT id FROM tenant_activity WHERE action = 'pair.held'") == []
     _three_holds(g, 720)
     he, _en = _texts(_check(g))
-    assert "יחידה 9" not in he, "Eli's card was never held"
+    assert "דירה 9" not in he, "Eli's card was never held"
     assert _held(g, "אלי מזרחי") == []
 
 

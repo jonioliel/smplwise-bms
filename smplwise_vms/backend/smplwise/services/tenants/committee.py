@@ -34,6 +34,7 @@ from ...i18n import Msg, register, t
 from . import activity, gate_devices, registry
 from . import gate_privacy_data as pd
 from . import settings_doc as sd
+from .gate_unit_names import unit_names
 
 CAPACITIES: tuple[str, ...] = ("chair", "treasurer", "member")  # the screen's order
 STATES: tuple[str, ...] = ("active", "suspended", "ended")
@@ -132,7 +133,8 @@ def _member_view(conn: sqlite3.Connection, m: dict[str, Any], approvals: dict[st
                         "paired_at": d.get("paired_at"), "last_seen_at": d.get("last_seen_at"),
                         "committee": approvals.get(d["id"], "none")})
     return {"id": m["id"], "card_id": m["card_id"], "building_id": m["building_id"], "name": card.get("name") or "",
-            "role": card.get("role") or "", "unit_label": card.get("unit_label") or "", "capacity": m["capacity"], "state": m["state"],
+            "role": card.get("role") or "", "unit_label": card.get("unit_label") or "",
+            "unit_name": unit_names(conn, [card.get("unit_id")]).get(card.get("unit_id") or ""), "capacity": m["capacity"], "state": m["state"],
             "started_at": m["started_at"], "ended_at": m["ended_at"], "ended_reason": m["ended_reason"], "revision": m["revision"],
             "devices": devices}
 
