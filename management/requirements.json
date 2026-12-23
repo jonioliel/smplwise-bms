@@ -21719,5 +21719,37 @@
     "test_ids": [
       "AT-ELEC-VIRTUAL-METER-2790-1"
     ]
+  },
+  {
+    "id": "R-METER-FALSE-READING-2790-1",
+    "title": "A reset or a jump of a meter counts only after a new reading goes on from it, electricity and water",
+    "statement": "A single reading that does not fit the sequence is not counted as consumption; A reset or a jump counts only after a new reading that goes on from it, and a reset that the meter announces only when its number is possible in the time that passed; A jump is written with its quantity and with a note on the bill, whether it was counted or not; Meters that report as they should give the same bills as before; The same rule in electricity and in water",
+    "task_ids": [
+      "METER-FALSE-READING-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-FALSE-READING-2790-1"
+    ]
+  },
+  {
+    "id": "R-METER-ORACLE-2790-1",
+    "title": "The counting of the meters is checked against invented meters whose right total is known",
+    "statement": "The total of a healthy meter is the truth, at most one reading late, and at no moment is more counted than was used; For every other kind of meter the number of cases that fail is written with its reason, and it only goes down; The product does not change",
+    "task_ids": [
+      "METER-ORACLE-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-ORACLE-2790-1"
+    ]
   }
 ]

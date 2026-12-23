@@ -49475,5 +49475,90 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "METER-FALSE-READING-2790",
+    "title": "A reset or a jump of a meter counts only after a new reading goes on from it, electricity and water",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-SERVER-2780",
+      "METER-READ-SPEED-2790",
+      "METER-SETTINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A single reading that does not fit the sequence is not counted as consumption; A reset or a jump counts only after a new reading that goes on from it, and a reset that the meter announces only when its number is possible in the time that passed; A jump is written with its quantity and with a note on the bill, whether it was counted or not; Meters that report as they should give the same bills as before; The same rule in electricity and in water"
+    ],
+    "requirement_ids": [
+      "R-METER-FALSE-READING-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-FALSE-READING-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P0",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/energy_counter.py",
+      "docs/changes/METER-FALSE-READING-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-FALSE-READING-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-ORACLE-2790",
+    "title": "The counting of the meters is checked against invented meters whose right total is known",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-FALSE-READING-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "The total of a healthy meter is the truth, at most one reading late, and at no moment is more counted than was used; For every other kind of meter the number of cases that fail is written with its reason, and it only goes down; The product does not change"
+    ],
+    "requirement_ids": [
+      "R-METER-ORACLE-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-ORACLE-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/meter_oracle.py",
+      "smplwise_vms/backend/tests/test_meter_oracle_2790.py",
+      "docs/changes/METER-ORACLE-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-ORACLE-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

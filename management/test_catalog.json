@@ -33859,5 +33859,53 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-METER-FALSE-READING-2790-1",
+    "requirement_ids": [
+      "R-METER-FALSE-READING-2790-1"
+    ],
+    "task_ids": [
+      "METER-FALSE-READING-2790"
+    ],
+    "title": "A reading that does not fit, a reset and a jump, from the report to the bill, in electricity and in water; regular meters do not change",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_meter_false_reading_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-ORACLE-2790-1",
+    "requirement_ids": [
+      "R-METER-ORACLE-2790-1"
+    ],
+    "task_ids": [
+      "METER-ORACLE-2790"
+    ],
+    "title": "Invented meters, healthy and with faults, electricity and water: the total against the truth",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_meter_oracle_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

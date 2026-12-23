@@ -14,7 +14,7 @@ rebase, no force, no stash. No install, no site, meter or device contact.
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
   migration does not board, the numbers after it move down before the train is closed. The reporting time boarded first (row 11) as 0266 and was given 0265 (`f78978d6d`) when
   METERS-RATIO-2790 moved to 2.80. The customers brought 0263 and 0264 (`525206949`): 0263, 0264 and 0265 are in the train, without a gap.
-* **Going back to 2.78.0:** the add-on is restored from the backup that Home Assistant made before the upgrade. Without one, 2.78.0 is installed and the `auto-pre-upgrade` copy is restored at once.
+* **Going back to 2.78.0:** the add-on is restored from the backup that Home Assistant made before the upgrade. Without one, the automatic issuing of bills is turned off, 2.78.0 is installed and the `auto-pre-upgrade` copy is restored at once.
   After a unit passed to another customer in 2.79 there is no other way, and no bill is made before the restore has ended: 2.78 does not know the last day of the customer who left. Restoring that copy over
   data that was upgraded already was run on invented data by the work on UPGRADE-PROOF-2790 (as reported; its document is not in the train). Before the upgrade a manual backup is downloaded and the free space is checked. Said in the CHANGELOG, in
   `docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md` (chapters 2, 3 and 5) and in the guide pages 60 and 83 (`pilot/GUIDES-2790`).
@@ -43,6 +43,8 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 17 | TURNOVER-LOCK-REASON-2790, with the last corrections of the turnover window | `d0e380a20` | `6fe9a8e06` |
 | 18 | BILL-PAPER-2790 | `c7e9610a7` | `072d9dffd` |
 | 19 | ELEC-VIRTUAL-METER-2790 | `d64be9d52` | `7515bbd4f` |
+| 20 | METER-FALSE-READING-2790 | `786cc4613` | `98a4c26da` |
+| 21 | METER-ORACLE-2790 | `21f047275` | `7fe7b947f` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -88,6 +90,9 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   58 unit tests of the sums, 12 of the control and 51 of the texts and the design; the server 164 on `263b04862`, unchanged after it. NOT_RUN there: the pixel pictures, the full check, a real site.
 * METERS-RATIO-WORD-2790: its 32 tests and 111 neighbours passed; types and lint 0.
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
+* METER-FALSE-READING-2790: its document does not hold the numbers of its own runs; METER-ORACLE-2790 stands on it and measures it from the outside.
+* METER-ORACLE-2790: 64 tests, as the merge says: 1,560 invented meters from a fixed seed, electricity and water, whose right total is known before the counter sees them. No healthy meter may fail; for each other
+  kind the exact number that fails today is written with its reason, and it only goes down. Tests only; the product does not change.
 * METER-PLACE-EMPTY-2790: test server: the interface before the change failed 19 of its tests and with it 21 passed, in four window sizes, Hebrew and English; 37 and 26 (2 skipped) of the meters, 17 in each of three
   sizes of what the screens could do before, 154 neighbours. The unit tests: 7,434 passed, 36 skipped, 1 failed in a form this change does not touch (`unit-local-user-create-2438`), its second run is not in its document.
 * BILL-NUMBER-RESTORE-2790: test server: its 13 tests; with the ledger, the billing, the water, the homes and the utility billing 113 passed, and 211 in eleven more files of bills, PDF, calendar and restore. Two recorded
@@ -106,7 +111,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 ## 2. Conflicts and their resolution
 
 One so far: METER-RESTORE-KEEP-2790 and HISTORY-SIZE-2790 each added a first line to the change log of `docs/architecture/ELECTRICITY_INTERFACES.md`. Both sides
-stayed. The other merges up to `272f8ed8f` have an empty `git show --remerge-diff`. So have the merges after it up to `7515bbd4f`, except that one: it met `GUIDE_ALL_HE.html`, which is built again from the pages.
+stayed. The other merges up to `272f8ed8f` have an empty `git show --remerge-diff`. So have the merges after it up to `7fe7b947f`, except `7515bbd4f`: it met `GUIDE_ALL_HE.html`, which is built again from the pages.
 
 Known before the merge, from the rows' documents:
 
@@ -139,6 +144,8 @@ Known before the merge, from the rows' documents:
 * The browser suites on the merged tree: each row ran its own and its neighbours' on its branch; the gate runs them all.
 * A real meter, a real gateway, a real site, a real customer and a small computer. Everything was tested on invented data only.
 * Four load runs of FLAKY-LOAD-2790. A green gate shows that those tests still pass, and not that the failure under load is gone.
+* A meter that begins again under a load above the limit that was set for it: the readings that waited at that moment are not counted, a known difference from 2.78 (METER-FALSE-READING-2790), and
+  the bill does not always say all of it.
 * [FILL: what the last merges leave open]
 
 ## 6. The release gate and the publish ([FILL: date])
