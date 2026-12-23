@@ -69,7 +69,7 @@ test('every name in quotes is on the screen it is said to be on', () => {
 for (const doc of ['LEGACY_ACCEPTANCE_CHECKLIST_HE', 'MIGRATION_FROM_LEGACY_HE']) {
   test(`${doc}: every address in the settings is a row of it`, () => {
     const text = at(`../../docs/operations/${doc}.md`).replace(/ *\n>? *(?!\|)/g, ' ');
-    const addresses = [...text.matchAll(/הגדרות((?: › [^›,.;:()|"—=`]+)+)/g)].map((m) => m[1].split(' › ').slice(1).map((x) => x.trim()));
+    const addresses = [...text.matchAll(/הגדרות((?: › [^›,.;:()|"—=`]*[^›,.;:()|"—=`\s])+)/g)].map((m) => m[1].split(' › ').slice(1).map((x) => x.trim()));
     expect(addresses.length).toBeGreaterThan(4);
     const rows = [...groups.values()].flat();
     const wrong = addresses.filter(([first, second]) => (groups.has(first) ? !groups.get(first)!.some((r) => r === second) : !rows.includes(first)));

@@ -5,7 +5,6 @@
   "generator/gen-alerts-page.ts GenAlertsPage.unmute": "the message is built from the answer of the action itself, not from the list",
   "screens/access-external.ts AccessExternalScreen.readBack": "the state is said from the list or the grant that was read, and a failed read says so (SMALL-FINDINGS-2790); the read that is not looked at is the digest, which only follows",
   "screens/explore-plan-editor.ts ExplorePlanEditor.linkTo": "the message is built from the answer of the link itself (the floor, the level and how it was placed)",
-  "screens/explore-plan-editor.ts ExplorePlanEditor.saveOnce": "the read is of the conflict branch, which returns without a result; \"saved\" rests on the answers of the save itself",
   "screens/explore-plan-editor.ts ExplorePlanEditor.sendAccept": "the message is built from the answer of the action itself; the draft is read only when that answer could not be adopted",
   "screens/explore-plan-editor.ts ExplorePlanEditor.useRender": "the error of the read is checked before the message (SCREEN-FIXES-2780)",
   "screens/system-notices.ts SystemNotices.rotate": "the new link comes in the answer of the action itself and is shown once in its dialog; the list only follows",
