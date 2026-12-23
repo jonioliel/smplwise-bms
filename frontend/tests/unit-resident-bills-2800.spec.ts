@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Bills, Usage } from '../src/resident/api';
+import type { Bills, HowToPay, Usage } from '../src/resident/api';
 import * as L from '../src/resident/bills-logic';
 import type { HomePart, Section, SectionCtx } from '../src/resident/registry';
 import { installMiniDom, type MiniElement } from './helpers/mini-dom';
-import { billOf, bills, corrected, placeOf, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
+import { billOf, bills, corrected, HOW, placeOf, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800: the electricity and water bills in the residents' page (docs/changes/RESIDENT-BILLS-UI-2800.md). Node only: the
 // sections are drawn into a small document (tests/helpers/mini-dom.ts) and the gate answers from memory.
@@ -20,6 +20,8 @@ type Answer = { ok: true; value: unknown } | { ok: false; failure: { status: num
 const ok = (value: unknown): Answer => ({ ok: true, value });
 const no = (status: number, codeOf = 'not_found', offline = false): Answer => ({ ok: false, failure: { status, code: codeOf, retryAfter: 0, attemptsLeft: null, limit: null, offline } });
 const PDF = () => new Blob(['%PDF-1.7 invented'], { type: 'application/pdf' });
+
+const BLANK_HOW: HowToPay = { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '' };
 
 let generation = 5000;
 
@@ -383,16 +385,52 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
     expect(w.all('[data-action="bill-file"]')).toHaveLength(0);
   });
 
+  /** the story's bill, with what the management wrote about paying */
+  const told = (how: Partial<HowToPay> | null, item = STORY.items[0]) => open(item, { [`bills/${item.kind}/${item.id}`]: ok(billOf(item, { how_to_pay: how && { ...BLANK_HOW, ...how } })) });
+
   test('how to pay is shown only when the management wrote it, and only for a bill to pay', async () => {
-    const item = STORY.items[0];
-    await open(item);
-    expect(w.all('[data-card="how"]')).toHaveLength(0);
+    await open();
+    expect(w.all('[data-card="how"]'), 'an older gate').toHaveLength(0);
+    for (const none of [null, {}, { text: '  ' }]) {
+      w.end();
+      await told(none);
+      expect(w.all('[data-card="how"]')).toHaveLength(0);
+    }
+    for (const b of [row('electricity', '2026-12'), corrected('electricity', '2026-11'), toPay('electricity', '2026-12', '2027-01-20', { total: '0.00' })]) {
+      w.end();
+      await told(HOW, b);
+      expect(w.all('[data-card="how"]'), b.state).toHaveLength(0);
+    }
     w.end();
-    await open(item, { bills: ok(bills([item], { how_to_pay: 'העברה לחשבון הבניין\nאו המחאה במשרד' })) });
-    expect(w.words()).toContain('המחאה במשרד');
+    await told(HOW, { ...STORY.items[0], report: { state: 'waiting', on: '2027-01-11' }, can_report: false });
+    expect(w.all('[data-card="how"]'), 'told, and not paid yet').toHaveLength(1);
+  });
+
+  test('how to pay: the details in order, each only when it was written, then the free words with their lines', async () => {
+    await told(HOW);
+    expect(w.all('[data-card="how"] li').map((li) => li.textContent)).toEqual([
+      'למי משלמיםנכסי הדוגמה בע״מ', 'בנקבנק הדוגמה', 'סניף000', 'חשבון בנק12-0000000', 'אתר התשלוםpay.example.org', 'טלפון לבירורים03-0000000']);
+    expect(w.all('[data-card="how"] .bl-how').map((p) => p.textContent)).toEqual([HOW.text]);
     w.end();
-    await open(row('electricity', '2026-12'), { bills: ok(bills([row('electricity', '2026-12')], { how_to_pay: 'העברה' })) });
-    expect(w.all('[data-card="how"]')).toHaveLength(0);
+    await told({ account: '12-0000000' });
+    expect(w.all('[data-card="how"] li')).toHaveLength(1);
+    expect(w.all('[data-card="how"] .bl-how')).toHaveLength(0);
+    w.end();
+    await told({ text: 'במזומן במשרד' });
+    expect(w.all('[data-card="how"] li')).toHaveLength(0);
+    expect(w.words()).toContain('במזומן במשרד');
+  });
+
+  test('the payment site: named by its host, opened outside without a referrer; an address that is not https or hides its host is not shown', async () => {
+    await told(HOW);
+    const [a] = w.all('[data-card="how"] a');
+    expect([a.textContent, a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]).toEqual(['pay.example.org', HOW.link, '_blank', 'noopener noreferrer']);
+    for (const link of ['http://pay.example.org', 'https://bank.example.org@other.example.org/', 'javascript:alert(1)', 'https://pay.example.org/ a', '//pay.example.org']) {
+      w.end();
+      await told({ ...HOW, link });
+      expect(w.all('a'), link).toHaveLength(0);
+      expect(w.words(), link).not.toContain('אתר התשלום');
+    }
   });
 });
 

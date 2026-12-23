@@ -1,6 +1,6 @@
 // RESIDENT-BILLS-UI-2800: invented answers of the residents' gate about bills (server: docs/changes/RESIDENT-BILLS-2790.md), shared by the node
 // specs and the picture spec. The day of the story is 11 January 2027. Nothing here is of a real building or a real person.
-import type { Bill, BillRow, Bills, BillPlace, Usage, UsageKind } from '../../src/resident/api';
+import type { Bill, BillRow, Bills, BillPlace, HowToPay, Usage, UsageKind } from '../../src/resident/api';
 
 export const TODAY = '2027-01-11';
 type Kind = BillRow['kind'];
@@ -11,6 +11,10 @@ export const placeOf = (id: string, he: string, en = he, kind: BillPlace['kind']
 const end = (month: string): string => {
   const [y, m] = month.split('-').map(Number);
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+/** What a management may write about paying: an invented bank account and an invented site. */
+export const HOW: HowToPay = {
+  text: 'אפשר גם בצ׳ק בתיבת ההנהלה בלובי.\nבכל תשלום לכתוב את מספר החשבון.', payee: 'נכסי הדוגמה בע״מ', bank: 'בנק הדוגמה', branch: '000', account: '12-0000000', link: 'https://pay.example.org/ela?building=7', phone: '03-0000000',
 };
 export const wholeMonth = (month: string) => ({ start: `${month}-01`, end: end(month) });
 
