@@ -10,7 +10,8 @@ Built on CUSTOMER-TURNOVER-2780. No migration, no new permission, no new route.
   "12 Example Street" keeps its number in front and a full stop stays at the end. A text with a Hebrew letter is laid out as before.
 - In the table of past periods a thin line closes each pair of dates and quantity, so a quantity is not read with the dates beside it.
 
-The words of the page, its numbers and its order did not change. The page is a Hebrew document, also for a reader of English: only what
+The bill on the screen (`frontend/src/electricity/elec-bill-paper.ts`) lays such a text out in the same way. The words of the page, its numbers
+and its order did not change. The page is a Hebrew document, also for a reader of English: only what
 people typed is in their own language.
 
 ## 2. Tests
