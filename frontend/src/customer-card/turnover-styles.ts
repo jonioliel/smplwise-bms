@@ -20,8 +20,8 @@ export const turnoverCss = css`
   .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
   .well .tx small + small { margin-block-start: 0; }
   .nb { white-space: nowrap; }
-  /* an amount is never cut: with no room beside the dates it goes to the next line, whole */
-  .well .tx .owes, .well .tx .said { white-space: normal; }
+  /* an amount, a consumption and a day are never cut: with no room beside the dates they go to the next line, whole */
+  .well .tx .owes, .well .tx .said, [data-final] .tx small, [data-opens] .tx small:last-child { white-space: normal; }
   .over b, .well .tx b { unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }
   .well .side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sw-s-1); flex: none; }
   .well[data-off] { background: transparent; border: thin dashed var(--sw-border-strong); }
@@ -31,11 +31,21 @@ export const turnoverCss = css`
   .choice[aria-checked='true'] .mark { border-color: var(--sw-accent); border-width: calc(var(--sw-s-1) + var(--sw-focus-w)); }
 
   /* the handover: who holds the place until when, the days of nobody, and who holds it from when */
-  .over { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); flex: none; }
+  .over { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(40%) minmax(0, 1fr); flex: none; }
   .over > div { display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; padding-block-end: var(--sw-s-2); border-block-end: var(--sw-s-1) solid var(--sw-border-strong); }
   .over .in { text-align: end; border-block-end-color: var(--sw-accent); }
   .over .gap { align-items: center; justify-content: flex-end; text-align: center; padding-inline: var(--sw-s-5); border-block-end-style: dashed; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
   .over .gap:empty { padding-inline: 0; border-block-end: 0; }
+  .over { position: relative; }
+  .use { display: inline-flex; align-items: center; justify-content: center; gap: var(--sw-s-1); min-block-size: var(--sw-ctl-h-sm); padding: 0 var(--sw-s-1); border: 0; border-radius: var(--sw-r-sm); background: transparent; color: var(--sw-accent-text); font: inherit; cursor: pointer; }
+  .use > sw-icon { flex: none; }
+  .uses { position: absolute; z-index: 1; inset-block-start: calc(100% + var(--sw-s-1)); inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 100%; display: grid; gap: var(--sw-s-2); padding: var(--sw-s-3) var(--sw-s-4); border: thin solid var(--sw-menu-border); border-radius: var(--sw-r-md); background: var(--sw-menu-surface); color: var(--sw-text); box-shadow: var(--sw-shadow-3); text-align: start; }
+  .uses[hidden] { display: none; }
+  .uses [role='list'] { display: grid; gap: var(--sw-s-2); }
+  .uses [role='listitem'] { display: flex; align-items: center; gap: var(--sw-s-2); }
+  .uses [role='listitem'] > :is(sw-icon, .nb) { flex: none; }
+  .uses .nb { margin-inline-start: auto; padding-inline-start: var(--sw-s-3); }
+  .over .uses b { font-size: inherit; font-weight: var(--sw-fw-semibold); color: inherit; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .over .none-in { border-block-end-style: dashed; border-block-end-color: var(--sw-border-strong); }
   .over small, .over .when { color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
   .over b { font-size: var(--sw-fs-lg); font-weight: 800; color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -67,6 +77,8 @@ export const turnoverCss = css`
   :host([data-layout='phone']) .well .tx small { white-space: normal; }
   :host([data-layout='phone']) .two { grid-template-columns: minmax(0, 1fr); gap: var(--sw-s-4); }
   :host([data-layout='phone']) .over .gap { padding-inline: var(--sw-s-3); }
+  :host([data-layout='phone']) .over .uses b { font-size: inherit; }
+  :host([data-layout='phone']) .use { min-block-size: var(--sw-touch-desktop); }
   :host([data-layout='phone']) .over b { font-size: var(--sw-fs-md); }
   :host([data-layout='phone']) .issue { flex-wrap: wrap; }
   :host([data-layout='phone']) .issue .say { flex: 1 1 60%; }
