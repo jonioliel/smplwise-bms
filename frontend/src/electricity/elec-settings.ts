@@ -460,12 +460,12 @@ export class ElecSettingsBusiness extends ElecBase {
   private howBlock(saved: BillingSettings['how_to_pay']) {
     if (!this.how || !saved || !residentBillsOn()) return nothing;
     const when = saved.updated_at ? fmtDateTime(saved.updated_at) : '';
-    return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:1px solid var(--sw-border);padding-block-start:16px;margin-block-start:4px">
+    return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:thin solid var(--sw-border);padding-block-start:var(--sw-s-4);margin-block-start:var(--sw-s-1)">
       <b class="h3" id="hp">${tr('איך משלמים')}</b>
-      <div class="mut" style="margin-block:4px 12px">${tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.')}</div>
+      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.')}</div>
       <div class="form">${this.howFld('payee', tr('שם המוטב'))}${this.howFld('bank', tr('בנק'))}${this.howFld('branch', tr('סניף'), { ltr: true })}${this.howFld('account', tr('מספר חשבון בנק'), { ltr: true })}
         ${this.howFld('phone', tr('טלפון לבירורים'), { ltr: true })}${this.howFld('link', tr('קישור לתשלום'), { ltr: true })}${this.howFld('text', tr('הסבר חופשי'), { wide: true })}</div>
-      ${when ? html`<div class="mut" style="margin-block-start:10px" data-how-updated>${saved.updated_by ? tr('עודכן ב־{when} על ידי {who}', { when, who: saved.updated_by }) : tr('עודכן ב־{when}', { when })}</div>` : nothing}</div>`;
+      ${when ? html`<div class="mut" style="margin-block-start:var(--sw-s-3)" data-how-updated>${saved.updated_by ? tr('עודכן ב־{when} על ידי {who}', { when, who: saved.updated_by }) : tr('עודכן ב־{when}', { when })}</div>` : nothing}</div>`;
   }
 
   render() {
