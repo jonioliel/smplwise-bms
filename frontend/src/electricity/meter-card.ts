@@ -25,6 +25,9 @@ import { getReadingLog, type ReadingLog } from '../api/electricity-readings';
 import type { OpenDialogDetail, ReadingsDialog } from './meter-readings';
 import { MeterCardBase, meterCardCss, type MeterRange } from './meter-card-base';
 import { tr } from '../i18n/msg/electricity';
+import { vt } from '../i18n/virtual-meters';
+import { virtualStore } from '../virtual-meters/store';
+import { namesText } from '../virtual-meters/words';
 import { chartBandX, chartLtr } from './chart-dir';
 import { LiveTouches, meterLive } from '../meter-control/live';
 
@@ -502,6 +505,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     return html`
       <sw-dialog ?open=${this.dlg === 'remove'} heading=${tr('הסרת המונה')} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
         <div>${tr('המונה יוסר מהרשימה. הנתונים שנאספו יישמרו.')}</div>
+        ${((held) => (held.length ? html`<p data-meter-held>${vt('heldBy', { names: namesText(held.map((v) => v.name)) })}</p>` : nothing))(virtualStore.holding(this.meterId))}
         ${this.actionError && this.dlg === 'remove' ? html`<div class="alert err" role="alert">${this.actionError}</div>` : nothing}
         <sw-button slot="footer" variant="danger" data-meter-remove-confirm ?disabled=${this.busy} @click=${() => void this.confirmRemove()}>${tr('הסרה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>

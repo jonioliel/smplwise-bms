@@ -19,6 +19,9 @@ import { alertBox, n } from './elec-ui';
 import { f2, fmtDate } from './elec-format';
 import { PRESETS, detectPreset, parseTokens, presetTokens, sentence, textToTokens, tokensToText, type Issue, type PresetId, type Tok, type Op } from './elec-formula';
 import { tr } from '../i18n/msg/electricity';
+import type { VirtualItem } from '../api/electricity-virtual';
+import { vt } from '../i18n/virtual-meters';
+import { madeOf } from '../virtual-meters/words';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 
@@ -49,6 +52,9 @@ export class ElecFormulaEditor extends LitElement {
   /** the meters the account uses (step 1) */
   @property({ attribute: false }) meters: ElecMeter[] = [];
   @property({ attribute: false }) tokens: Tok[] = [];
+  /** VIRTUAL-METER-UI-2810: the virtual meters whose formula can be taken. The host takes it (`virtual-pick`, { id }): an account holds meters, never a virtual meter. */
+  @property({ attribute: false }) virtuals: readonly VirtualItem[] = [];
+  @state() private virtualMenu = false;
   @state() private preset: PresetId = 'custom';
   @state() private mode: 'builder' | 'text' = 'builder';
   @state() private text = '';
@@ -177,6 +183,10 @@ export class ElecFormulaEditor extends LitElement {
     this.menu = false;
     this.add({ t: 'm', id });
   }
+  private pickVirtual(id: string) {
+    this.virtualMenu = false;
+    this.dispatchEvent(new CustomEvent<{ id: string }>('virtual-pick', { detail: { id }, bubbles: true, composed: true }));
+  }
   private addOp(v: Op) {
     this.add({ t: 'op', v });
   }
@@ -278,7 +288,8 @@ export class ElecFormulaEditor extends LitElement {
               ${this.tokens.length ? this.tokens.map((t, i) => this.tok(t, i, bad)) : html`<span class="mut">${tr('הוסיפו מונה או בחרו תבנית')}</span>`}
             </div>
             <div class="pal">
-              <button type="button" class="btn" data-add-meter aria-expanded=${this.menu} aria-haspopup="listbox" @click=${() => (this.menu = !this.menu)}>${tr('+ מונה')} ▾</button>
+              <button type="button" class="btn" data-add-meter aria-expanded=${this.menu} aria-haspopup="listbox" @click=${() => { this.menu = !this.menu; this.virtualMenu = false; }}>${tr('+ מונה')} ▾</button>
+              ${this.virtuals.length ? html`<button type="button" class="btn" data-add-virtual aria-expanded=${this.virtualMenu} aria-haspopup="listbox" @click=${() => { this.virtualMenu = !this.virtualMenu; this.menu = false; }}>${vt('inAccount')} ▾</button>` : nothing}
               ${(['+', '-', '*'] as Op[]).map((v) => html`<button type="button" class="btn" data-op=${v} aria-label=${v === '+' ? tr('פלוס') : v === '-' ? tr('מינוס') : tr('כפל')} @click=${() => this.addOp(v)}>${v === '*' ? '×' : v === '-' ? '−' : v}</button>`)}
               <button type="button" class="btn" data-op="percent" aria-label=${tr('אחוז')} @click=${() => this.togglePercent()}>%</button>
               <button type="button" class="btn" data-op="(" aria-label=${tr('סוגר פותח')} @click=${() => this.addOp('(')}>(</button>
@@ -287,6 +298,7 @@ export class ElecFormulaEditor extends LitElement {
               <span class="sp"></span>
               <sw-button variant="ghost" data-backspace @click=${() => this.backspace()}>⌫ ${tr('מחיקה')}</sw-button>
             </div>
+            ${this.virtualMenu ? html`<div class="menu" role="listbox" aria-label=${vt('group')} data-virtual-menu>${this.virtuals.map((v) => html`<button type="button" role="option" data-virtual-option=${v.id} @click=${() => this.pickVirtual(v.id)}><span>${v.name}</span><span class="mut">${madeOf(v)}</span></button>`)}</div>` : nothing}
             ${this.menu ? html`<div class="menu" role="listbox" data-meter-menu>${this.meters.map((m) => html`<button type="button" role="option" data-meter-option=${m.id} @click=${() => this.addMeter(m.id)}><span>${m.name}</span>${m.last_period_kwh !== null ? html`<span class="mut num">${f2(m.last_period_kwh)}</span>` : nothing}</button>`)}</div>` : nothing}`}
       ${sent ? html`<div class="mut" data-sentence>${sent}</div>` : nothing}
       ${issues.map((m) => alertBox('err', m))}

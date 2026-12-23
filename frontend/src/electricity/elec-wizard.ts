@@ -22,7 +22,11 @@ import { ElecBase, alertBox, n, setFlash, skeleton, stateBox } from './elec-ui';
 import './elec-formula-editor';
 import './meter-picker';
 import type { ElecFormulaEditor, FormulaChange } from './elec-formula-editor';
-import { astToTokens, parseTokens, presetTokens, type Tok } from './elec-formula';
+import { astToTokens, parseTokens, presetTokens, type FormulaAst, type Tok } from './elec-formula';
+import { virtualApi } from '../api/electricity-virtual';
+import { describeError } from '../api/client';
+import { vt, type VirtualKey } from '../i18n/virtual-meters';
+import { VirtualData, virtualStore } from '../virtual-meters/store';
 import { MONTH_NAMES, NO_VALUE, addDays, billNumber, customerName, f2, f4, fmtDate, fmtRange, isIsoDate, monthName, nextPeriods, periodContaining, r2, ratePct } from './elec-format';
 import { go, href, route } from './elec-routes';
 import { meterNames } from './meter-name';
@@ -194,6 +198,7 @@ export class ElecAccountWizard extends ElecBase {
     this.step += 1;
     this.reached = Math.max(this.reached, this.step);
     if (this.step === 2) this.formulaChecked = false;
+    this.copied = null;
   }
   /** entering step 2 from step 1: a formula that mentions a meter that is no longer chosen starts again from the sum preset */
   private enterFormula() {
@@ -294,8 +299,32 @@ export class ElecAccountWizard extends ElecBase {
     this.formulaChecked = e.detail.ok && this.formulaValid;
     this.sampleResult = e.detail.result;
   };
+  // ---- VIRTUAL-METER-UI-2810: a virtual meter gives the account its formula as it is now, and nothing ties the two after that
+  protected readonly virtualData = new VirtualData(this);
+  @state() private copied: { text: string; bad: boolean } | null = null;
+  private onVirtual = async (e: CustomEvent<{ id: string }>) => {
+    const { id } = e.detail;
+    const name = virtualStore.get(id)?.name ?? '';
+    this.copied = { text: vt('copying', { name }), bad: false };
+    try {
+      const one = await virtualApi().one(id);
+      const { refused, ast, meter_ids } = one.formula;
+      if (refused) {
+        this.copied = { text: vt(`refused_${refused}` as VirtualKey, { name: one.name }), bad: true };
+        return;
+      }
+      // the meters of step 1 stay in the menu of the formula, with those that came
+      this.meterIds = [...new Set([...this.meterIds, ...meter_ids])];
+      this.tokens = astToTokens(ast as FormulaAst);
+      this.formulaValid = true;
+      this.formulaChecked = false;
+      this.copied = { text: vt('copied', { name: one.name }), bad: false };
+    } catch (err) {
+      this.copied = { text: describeError(err), bad: true };
+    }
+  };
   private renderStep2() {
-    return html`<elec-formula-editor .meters=${this.chosen()} .tokens=${this.tokens} @change=${this.onFormula} @checked=${this.onChecked} @number-request=${() => { this.numOpen = true; this.numErr = ''; }}></elec-formula-editor>`;
+    return html`${this.copied ? html`<div role="status" data-virtual-copied>${alertBox(this.copied.bad ? 'err' : 'info', this.copied.text)}</div>` : nothing}<elec-formula-editor .virtuals=${virtualStore.list} @virtual-pick=${this.onVirtual} .meters=${this.chosen()} .tokens=${this.tokens} @change=${this.onFormula} @checked=${this.onChecked} @number-request=${() => { this.numOpen = true; this.numErr = ''; }}></elec-formula-editor>`;
   }
   private confirmNumber() {
     const raw = this.numVal.trim().replace(',', '.');
