@@ -6,6 +6,7 @@ import { BANNER, LOBBY_CALL, installCallsMock, openApp } from './incoming-call-m
 import { mockHome } from './home-simple-mocks';
 import { settlePage } from './pixel-settle';
 import { installStationsMock, newMock, openStations, type StationsMock } from './wiskey-stations-mocks';
+import { settle } from './helpers/settle';
 
 // ANNOUNCE-TARGET-2790 - what a person chose does not change under the finger, against MOCKED backends (invented stations, recorded
 // writes; no station, no door, nothing physical). It pins:
@@ -87,6 +88,7 @@ test.describe('the announcement goes to what was chosen', () => {
     await page.locator(`${SCREEN} [data-wk-announce]`).click();
     await expect(chip(page, 'all')).toContainText('כל התחנות (5)');
     const all = (await chip(page, 'all').elementHandle())!;
+    await settle(page);
     const inGroup = () => all.evaluate((b) => ({ x: (b as HTMLElement).getBoundingClientRect().x - b.parentElement!.getBoundingClientRect().x, y: (b as HTMLElement).getBoundingClientRect().y - b.parentElement!.getBoundingClientRect().y }));
     const before = await inGroup();
     release();

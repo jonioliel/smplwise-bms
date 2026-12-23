@@ -40,11 +40,12 @@ interface RestoreResult {
   passwords?: { restored: number; kept_current: number; need_reset: string[]; need_reset_count: number; legacy_plaintext: boolean } | null;
   /** OFFBOX-RESTORE-2300: the pre-restore safety backup (null while `backup.safety_before_local_restore` is off). */
   safety_archive?: { name: string; bytes: number; created_at: string } | null;
-  /** CUSTOMERS-2790: what a merge did not add, because today says something else of a place, of an account's days or of a bill. */
+  /** CUSTOMERS-2790: what a merge did not add, because today says something else of a place, of an account's days or of a bill; `residents` - the
+   * cards of residents who were erased since (RESTORE-ERASED-2790). */
   customers_left_out?: LeftOut;
 }
 
-type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'drafts' | 'accounts' | 'numbers' | 'marks', number>>;
+type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'drafts' | 'accounts' | 'numbers' | 'residents' | 'marks', number>>;
 
 /** The end of the restore's message: nothing when the merge added everything. */
 export function leftOutText(l: LeftOut = {}): string {
@@ -53,6 +54,7 @@ export function leftOutText(l: LeftOut = {}): string {
     ...say(l.holdings, tr('שיוך אחד ליחידה'), tr('שיוכים ליחידה')), ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות'))].join(', ');
   const rest = [...say(l.accounts, tr('חשבון אחד הוחזר מושהה'), tr('חשבונות הוחזרו מושהים')),
     ...say(l.numbers, tr('לקוח אחד הוחזר בלי מספר לקוח, כי המספר ניתן ללקוח אחר'), tr('לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר')),
+    ...say(l.residents, tr('כרטיס אחד של דייר שנמחק נשאר בחוץ'), tr('כרטיסים של דיירים שנמחקו נשארו בחוץ')),
     ...say(l.marks, tr('איש קשר אחד הוחזר בלי הסימון ״מקבל חשבונות״'), tr('אנשי קשר הוחזרו בלי הסימון ״מקבל חשבונות״'))];
   return [...(list ? [tr('לא הוחזרו, כי היום רשום אחרת: {list}', { list })] : []), ...rest].map((s) => ` · ${s}`).join('');
 }

@@ -791,7 +791,7 @@ test('the build: its own entry and its own output folder; the operator build nev
 /** The gate's asset name rule (services/tenants/gate_app.py `_ASSET`). */
 const GATE_ASSET = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[-.][A-Za-z0-9_-]{8,}\.[a-z0-9]{1,8}$/;
 
-test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, the entry within 44 KiB gzip', () => {
+test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, the entry within 45 KiB gzip', () => {
   const dir = [process.env.SW_RESIDENT_BUNDLE, path.join(REPO, 'smplwise_vms', 'www-resident'), path.join(FRONTEND, 'dist-resident')]
     .find((d) => d && existsSync(path.join(d, 'index.html')));
   test.skip(!dir, 'not built here (npm run build:resident)');
@@ -816,7 +816,9 @@ test('a built resident bundle: index.html names only its own assets, every name 
   // bytes in the gate client, the frame's header and the tab's leave) and REDRAW's listener relay in dom.ts (every part's `h` uses it, so
   // it is in the entry): 43,024 at the dry run's a65a084e5, 16 over 42 KiB - small and needed; the margin is for 2.76. Before: 42 KiB
   // (RELEASE-2690-TRAIN: join codes, privacy and the paid note, 41,280 at c1785102f).
-  expect(entry).toBeLessThanOrEqual(44 * 1024);
+  // RELEASE-2790-TRAIN: 45 KiB (46,080 B). UNIT-TYPES-2780 lets the administrator name what a unit is, and the page says that word instead of
+  // a fixed one: 45,072 at bd6af01dc, 16 over 44 KiB - small and needed. The bills of 2.80 come as a part of their own.
+  expect(entry).toBeLessThanOrEqual(45 * 1024);
   const packs = Object.keys(gz).filter((f) => !named.has(f) && /^lang-(ar|ru)-[A-Za-z0-9_-]{8,}\.js$/.test(f));
   const parts = Object.keys(gz).filter((f) => !named.has(f) && !packs.includes(f));
   for (const f of parts) {

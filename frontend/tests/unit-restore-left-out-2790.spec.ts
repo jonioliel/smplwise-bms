@@ -12,4 +12,6 @@ test('the message of a merge names what was not added', () => {
   expect(leftOutText({ marks: 1 })).toBe(' · איש קשר אחד הוחזר בלי הסימון ״מקבל חשבונות״');
   expect(leftOutText({ accounts: 1, numbers: 2 })).toBe(' · חשבון אחד הוחזר מושהה · 2 לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר');
   expect(leftOutText({ holdings: 3, accounts: 2 })).toBe(' · לא הוחזרו, כי היום רשום אחרת: 3 שיוכים ליחידה · 2 חשבונות הוחזרו מושהים');
+  expect(leftOutText({ residents: 1 })).toBe(' · כרטיס אחד של דייר שנמחק נשאר בחוץ');
+  expect(leftOutText({ customers: 1, residents: 2 })).toBe(' · לא הוחזרו, כי היום רשום אחרת: לקוח אחד · 2 כרטיסים של דיירים שנמחקו נשארו בחוץ');
 });
