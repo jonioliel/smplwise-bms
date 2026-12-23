@@ -422,8 +422,9 @@ export class CustomerTurnoverDialog extends LitElement {
       aria-invalid=${o.error ? 'true' : nothing} aria-describedby=${o.error ? `err-${o.name}` : nothing} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} />${o.error ? html`<span slot="message" class="err" id=${`err-${o.name}`}>${o.error}</span>` : nothing}</sw-field>`;
   }
 
-  private pager(id: string, at: { page: number; pages: number }) {
-    return at.pages < 2 ? nothing : html`<sw-pager data-pager=${id} .page=${at.page} .pages=${at.pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.pages = { ...this.pages, [id]: e.detail.page })}></sw-pager>`;
+  /** The keys of one list; `of` is the list, since two of them stand side by side. */
+  private pager(id: string, at: { page: number; pages: number }, of: string) {
+    return at.pages < 2 ? nothing : html`<sw-pager data-pager=${id} label=${of} .page=${at.page} .pages=${at.pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.pages = { ...this.pages, [id]: e.detail.page })}></sw-pager>`;
   }
   private page<T>(id: string, all: readonly T[], per: number) {
     return pageOf(all, this.pages[id] ?? 1, this.layout === 'phone' ? Math.max(per, 4) : per);
@@ -471,7 +472,7 @@ export class CustomerTurnoverDialog extends LitElement {
       ${at.rows.length ? html`<div class="list" role="radiogroup" aria-label=${tr('הלקוח הבא')}>${at.rows.map((c) => html`<button type="button" class="well choice" role="radio" data-customer=${c.id} aria-checked=${c.id === this.choice.customerId ? 'true' : 'false'} @click=${() => this.set({ customerId: c.id })}>
           <span class="mark" aria-hidden="true"></span><div class="tx"><b title=${c.name}>${c.name}</b><small>${[c.billing ? tr('לקוח {n}', { n: c.billing.customer_number }) : tr('עוד בלי מספר לקוח'), c.phone ?? ''].filter(Boolean).join(' · ')}</small></div></button>`)}</div>`
         : html`<div class="none"><sw-icon name="search" size="22"></sw-icon><span>${tr('אין לקוחות שמתאימים לחיפוש.')}</span></div>`}
-      ${this.pager('known', at)}`;
+      ${this.pager('known', at, tr('הלקוח הבא'))}`;
   }
 
   /** Residents of the place who are nobody's: whoever is marked enters with the next customer. */
@@ -482,7 +483,7 @@ export class CustomerTurnoverDialog extends LitElement {
       const on = this.choice.contacts.includes(p.id);
       this.set({ contacts: on ? this.choice.contacts.filter((x) => x !== p.id) : [...this.choice.contacts, p.id], ...(!on && this.choice.who === 'new' && this.choice.kind === 'person' && !this.choice.name.trim() ? { name: p.name } : {}) });
     };
-    return html`<div class="hd"><h3>${tr('כבר רשומים במקום')}</h3><span class="sp"></span>${this.pager('already', at)}</div>
+    return html`<div class="hd"><h3>${tr('כבר רשומים במקום')}</h3><span class="sp"></span>${this.pager('already', at, tr('כבר רשומים במקום'))}</div>
       <div class="list">${at.rows.map((p) => {
         const on = this.choice.contacts.includes(p.id);
         return html`<button type="button" class="well choice" data-resident=${p.id} aria-pressed=${on ? 'true' : 'false'} @click=${() => flip(p)}><sw-avatar decorative name=${p.name} size="28"></sw-avatar><div class="tx"><b title=${p.name}>${p.name}</b></div>
@@ -561,7 +562,7 @@ export class CustomerTurnoverDialog extends LitElement {
     }
     if (!o) return html``;
     const opening = a.meters.map((m) => readingText(m.opening, a.medium === 'water' ? 'm3' : 'kWh')).join(', ');
-    return html`<div class="well" data-opens=${a.id}><sw-icon name=${mediumIcon(a.medium)} size="18"></sw-icon><div class="tx"><b title=${o.name}>${o.name}</b><small>${tr('חיוב מ־{date}', { date: day(o.first_period_start) })} · ${o.tariff_name}</small>
+    return html`<div class="well" data-opens=${a.id}><sw-icon name=${mediumIcon(a.medium)} size="18"></sw-icon><div class="tx"><b title=${o.name}>${o.name}</b><small title=${o.tariff_name}>${tr('חיוב מ־{date}', { date: day(o.first_period_start) })} · ${o.tariff_name}</small>
       <small title=${opening}>${tr('קריאת פתיחה: {value}', { value: opening || tr('אין קריאה') })}</small></div><span class="tag">${autoText(o.auto_mode)}</span></div>`;
   }
 
@@ -594,18 +595,18 @@ export class CustomerTurnoverDialog extends LitElement {
     const first = full && permanent.length > 0;
     const notes = full ? this.page('notes', [permanent.join(' '), ...told].filter(Boolean), 1) : this.page('notes', told, 2); // what is not undone comes first
     return html`${this.told()}${this.line({ ends_on: v.ends_on, starts_on: v.starts_on, out: v.customer.name, into: v.next?.name ?? '', days: v.empty?.days ?? 0, counted: counted ? tr('{amount}, בלי חיוב', { amount: counted }) : '' })}
-      ${v.blockers.length ? html`<div class="before" role="group" aria-label=${tr('מה עוצר את ההחלפה')}>${stops.rows.map((b) => this.blocker(b))}${this.pager('stops', stops)}</div>` : nothing}
-      <div class="two"><section class="col" aria-label=${tr('הלקוח היוצא')}><div class="hd"><h3>${tr('חשבון סופי')}</h3>${v.accounts.length ? html`<span class="tag warn">${tr('טיוטה')}</span>` : nothing}<span class="sp"></span>${this.pager('out', out)}</div>
+      ${v.blockers.length ? html`<div class="before" role="group" aria-label=${tr('מה עוצר את ההחלפה')}>${stops.rows.map((b) => this.blocker(b))}${this.pager('stops', stops, tr('מה עוצר את ההחלפה'))}</div>` : nothing}
+      <div class="two"><section class="col" aria-label=${tr('הלקוח היוצא')}><div class="hd"><h3>${tr('חשבון סופי')}</h3>${v.accounts.length ? html`<span class="tag warn">${tr('טיוטה')}</span>` : nothing}<span class="sp"></span>${this.pager('out', out, tr('חשבון סופי'))}</div>
           ${v.accounts.length ? html`<p class="dim">${tr('נשמר כטיוטה, ולא נשלח עד שאדם בודק ומפיק אותו.')}</p><div class="list">${out.rows.map((a) => this.outAccount(a, choosesAccounts(v), v.blockers.length > 0))}</div>` : html`<p class="dim">${tr('אין ללקוח חשבונות במקום הזה.')}</p>`}
-          ${gone.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('leaving', gone)}</div><div class="list">${gone.rows.map((p) => this.person(p))}</div>` : nothing}</section>
-        <section class="col" aria-label=${tr('הלקוח הבא')}><div class="hd"><h3>${next.length && !opens ? tr('חשבונות') : tr('חשבונות חדשים')}</h3><span class="sp"></span>${this.pager('in', into)}</div>
+          ${gone.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('leaving', gone, `${tr('באפליקציה')}, ${tr('הלקוח היוצא')}`)}</div><div class="list">${gone.rows.map((p) => this.person(p))}</div>` : nothing}</section>
+        <section class="col" aria-label=${tr('הלקוח הבא')}><div class="hd"><h3>${next.length && !opens ? tr('חשבונות') : tr('חשבונות חדשים')}</h3><span class="sp"></span>${this.pager('in', into, next.length && !opens ? tr('חשבונות') : tr('חשבונות חדשים'))}</div>
           ${into.rows.length ? html`<p class="dim">${opens ? tr('אותם מונים ואותו מחיר, מקריאת יום הכניסה.') : tr('אותם מונים. לא נפתח חשבון שני.')}</p><div class="list">${into.rows.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v.next ? tr('לא נפתח חשבון חדש.') : tr('אין לקוח בא, ולכן לא נפתח חשבון חדש.')}</p>`}
-          ${come.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('entering', come)}</div><div class="list">${come.rows.map((p) => this.person(p))}</div>` : nothing}</section></div>
+          ${come.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('entering', come, `${tr('באפליקציה')}, ${tr('הלקוח הבא')}`)}</div><div class="list">${come.rows.map((p) => this.person(p))}</div>` : nothing}</section></div>
       ${permanent.length || missing.length || notes.rows.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')} tabindex="-1" data-before>
         ${permanent.length && !full ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
-        ${notes.rows.length ? html`<div class="note-box calm" data-notes ?data-permanent=${first && notes.page === 1}><sw-icon name=${first && notes.page === 1 ? 'info' : 'users'} size="16"></sw-icon><span>${notes.rows.join(' ')}</span>${this.pager('notes', notes)}</div>` : nothing}
+        ${notes.rows.length ? html`<div class="note-box calm" data-notes ?data-permanent=${first && notes.page === 1}><sw-icon name=${first && notes.page === 1 ? 'info' : 'users'} size="16"></sw-icon><span>${notes.rows.join(' ')}</span>${this.pager('notes', notes, tr('הערות'))}</div>` : nothing}
         ${lacks.rows.map((m) => this.lack(m))}
-        ${missing.length ? html`<div class="row"><sw-checkbox data-accept label=${tr('ראיתי מה חסר, ואפשר להמשיך כך')} .checked=${this.accepted} ?disabled=${!!this.busy || v.blockers.length > 0} @change=${(e: CustomEvent<{ checked: boolean }>) => (this.accepted = e.detail.checked)}></sw-checkbox><span class="sp"></span>${this.pager('lacks', lacks)}</div>` : nothing}</div>` : nothing}`;
+        ${missing.length ? html`<div class="row"><sw-checkbox data-accept label=${tr('ראיתי מה חסר, ואפשר להמשיך כך')} .checked=${this.accepted} ?disabled=${!!this.busy || v.blockers.length > 0} @change=${(e: CustomEvent<{ checked: boolean }>) => (this.accepted = e.detail.checked)}></sw-checkbox><span class="sp"></span>${this.pager('lacks', lacks, tr('מה חסר'))}</div>` : nothing}</div>` : nothing}`;
   }
 
   // ------------------------------------------------------------------------------------------------ after it was done
