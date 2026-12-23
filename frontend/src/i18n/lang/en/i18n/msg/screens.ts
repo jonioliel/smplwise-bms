@@ -52,7 +52,7 @@ export const en = {
   'מתחילת החודש': 'Month to date',
   'אין נתון להיום': 'No number for today',
   'אין נתון לחודש הזה': 'No number for this month',
-  'יש כמה מונים ראשיים. כדי להציג סכום, סדרו מי מזין את מי': 'There are several main meters. To show a total, set which meter feeds which',
+  'יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, הסכום הוא של היחידות': 'There are several main meters. Until it is set which meter feeds which, the total is of the units',
   'סידור המונים': 'Arrange the meters',
   'מדווחים': 'Reporting',
   'מתוך {n}': 'of {n}',
