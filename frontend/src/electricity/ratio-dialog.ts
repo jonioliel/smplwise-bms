@@ -47,19 +47,11 @@ export class ElecRatioDialog extends LitElement {
       :host {
         display: contents;
       }
-      .form {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
-      }
-      .wide {
-        grid-column: 1 / -1;
-      }
       .change {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto auto;
-        gap: 6px 18px;
-        padding: 12px 14px;
+        gap: calc(var(--sw-gap) / 2) var(--sw-gap);
+        padding: var(--sw-gap);
         border-radius: var(--sw-r-md);
         background: var(--sw-surface-2);
         font-size: var(--sw-fs-sm);
@@ -78,7 +70,7 @@ export class ElecRatioDialog extends LitElement {
       }
       .change .month {
         color: var(--sw-text-2);
-        padding-inline-start: 12px;
+        padding-inline-start: var(--sw-gap);
       }
       .change .line {
         grid-column: 1 / -1;
@@ -87,17 +79,8 @@ export class ElecRatioDialog extends LitElement {
       .before {
         display: flex;
         flex-direction: column;
-        gap: 2px;
         font-size: var(--sw-fs-sm);
         color: var(--sw-text-3);
-      }
-      @media (max-width: 520px) {
-        .form {
-          grid-template-columns: 1fr;
-        }
-        .change {
-          gap: 6px 10px;
-        }
       }
     `,
   ];

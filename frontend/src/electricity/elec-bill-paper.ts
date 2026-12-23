@@ -160,7 +160,7 @@ export class ElecBillPaper extends LitElement {
     }
     td .face {
       direction: rtl;
-      font-size: 11px;
+      font-size: 0.85em;
       color: var(--bp-ink-2);
     }
     .tot td {
