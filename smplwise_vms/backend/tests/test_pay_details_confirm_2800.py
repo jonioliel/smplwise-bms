@@ -149,11 +149,10 @@ def test_by_the_setting_the_main_administrator_is_told_who_changed_what_without_
     w.api("PUT", SETTINGS, {"how_to_pay": {"phone": "03-1111111"}})
     rows = notices(w)
     assert len(rows) == 2, "each change its own; what does not say where to pay is not told"
-    me = w.api("GET", "/me")
     for r in rows:
         assert w.g.rows("SELECT user_id FROM notification_recipients WHERE notification_id = ?", r["id"]), "whoever made it is told too"
         assert not [x for x in ("000123456", "000999888", "pay.example.com") if x in json.dumps(r, ensure_ascii=False)]
-        assert (me.get("display_name") or me["username"]) in r["body"]
+        assert "joni" in r["body"], "who changed it (the user of tests/conftest.py)"
     assert "מספר החשבון" in rows[1]["body"] and "הקישור" not in rows[1]["body"]
     assert [r.get("told") for r in log(w, HOW)] == ["created", "created", None]
 
@@ -191,4 +190,4 @@ def test_an_english_reader_is_told_in_english(w):
     save(w, account="000999888")
     row = notices(w)[0]
     title, body = notify_policy.render(SOURCE, json.loads(row["params_json"]), "en")
-    assert "payment" in title and "account number" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
+    assert "Payment details" in title and "account number" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
