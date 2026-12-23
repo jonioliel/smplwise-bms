@@ -25,14 +25,15 @@ and a write that belongs to the bills is refused with `page_closed`, in the log 
 ## 3. CUSTOMER-ERASE-FORMER-2800: an erased resident also leaves the customer he was in before
 
 A resident who is erased, or purged after he left, leaves his customers, and a private customer without bills goes with his last resident. The
-same holds for a private customer that was made from his card, or that he was in before: it goes with him when it has no bills and nobody in
-it, carries his name, and has his number or a log row that he was taken off it (`services/customers.py` `_former`).
+same holds for a private customer that was made from his card, or that he was in before, when it has no bills, carries his name, and has his
+number or a log row that he was taken off it (`services/customers.py` `_former`). With nobody in it, it goes with him. With somebody else in
+it, it stays with its places, takes the name of who stays, and the other details are cleared.
 
 What the erasure does not clear: a customer with bills keeps the name and the details on the bills' own customer card, and the bills that were
 issued keep them as they were printed. The window that confirms the erasure says so in one sentence (`frontend/src/tenants/tenants-privacy.ts`).
 
-Not touched: a business, a customer with somebody else in it, whatever has bills, a customer that carries another name by now, one that only
-has the same name, and one that was made after the resident was erased.
+Not touched: a business, whatever has bills, a customer that carries another name by now, one that only has the same name (also when who
+stays in it has that name), and one that was made after the resident was erased.
 
 ## Checks
 
@@ -42,7 +43,9 @@ Each rule had a test that failed on the code before it. On the PC, on `30aaeb8e3
 |---|---|
 | `tests/test_customer_restore_removed_2800.py` | 4 passed |
 | `tests/test_customer_page_access_2800.py` | 7 passed |
-| `tests/test_customer_erase_former_2800.py` | 12 passed |
+| `tests/test_customer_erase_former_2800.py` | 17 passed |
+| `tests/test_restore_erased_2790.py` | 7 passed |
+| `tests/test_customers_2780.py`, `tests/test_customer_doors_2780.py` | 33 and 66 passed |
 | Unit specs of the screens (restore message, page access, customers, turnover, privacy, languages) | 207 passed |
 | Types, count forms, waits in specs, design ratchet, wire types | clean |
 | The other customer, page access, restore and privacy tests | NOT_RUN yet |
