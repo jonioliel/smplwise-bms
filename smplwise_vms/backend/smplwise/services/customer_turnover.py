@@ -24,8 +24,8 @@ from ..audit import audit
 from ..db import get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, conflict, not_found
 from ..i18n import lang_of, localize, register, t
-from ..rbac import INSTALLATION, require
 from . import account_span, before_issue, bill_gaps, customers
+from . import customer_rights as rights
 from . import energy_billing as eb
 from . import energy_billing_provider as readings
 from . import energy_formula as fx
@@ -37,7 +37,6 @@ from .customers import Reach
 from .energy_consumption import Anchor, reading_on
 from .tenants import activity, card_units, store
 from .tenants.gate_unit_names import add_names, pick
-from .tenants.model import MANAGE as TENANTS_MANAGE
 
 KEY = "customers.turnover."
 
@@ -165,16 +164,16 @@ def _allow(reach: Reach, building_id: str | None, media: set[str]) -> None:
     """Both sides, always. 404 for a place this caller may not see at all, then the audited 403."""
     if building_id is None or not (reach.bills_edit or reach.building(building_id)):
         raise not_found(customers.msg("not_found"))
-    require(reach.conn, reach.principal, TENANTS_MANAGE, ("building", building_id))
+    reach.needs_keeper(building_id)
     for medium in ("energy", *sorted(media - {"energy"})):
         for action in ("manage", "bills"):
-            require(reach.conn, reach.principal, f"{medium}.{action}", INSTALLATION)
+            reach.needs(f"{medium}.{action}")
 
 
 def _may(reach: Reach, building_id: str | None, media: set[str]) -> bool:
     """As `_allow`, only asked."""
-    return (building_id is not None and reach.viewer.holds(TENANTS_MANAGE, building_id)
-            and all(reach.viewer.holds_installation(f"{m}.{a}") for m in media | {"energy"} for a in ("manage", "bills")))
+    return (building_id is not None and reach.keeps(building_id)
+            and all(reach.holds(f"{m}.{a}") for m in media | {"energy"} for a in ("manage", "bills")))
 
 
 # ================================================================ the plan
@@ -265,7 +264,8 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
         view = {"medium": a.medium.name, "id": a.row["id"], "name": a.row["name"], "chosen": a in chosen, "paused": a.paused, "final": None, "meters": [],
                 "replaces": [], "empty": None, "opens": None, "continues": None}
         if a in chosen:
-            _fill(conn, a, view, c, h, last, first, today, _billing(reach, body["next"]), blockers, missing)
+            _fill(conn, a, view, c, h, last, first, today, _billing(reach, body["next"]), blockers, missing,
+                  manages=rights.itself(conn, reach.principal, f"{a.medium.name}.manage"))
         views.append(view)
     blockers += _twice([a for a in chosen if a.opens])
     missing += _resting(chosen, last)
@@ -317,7 +317,7 @@ def _seen(reach: Reach, accounts: list[_Account]) -> list[_Account]:
 
 
 def _sees_medium(reach: Reach, medium: str) -> bool:
-    return any(reach.viewer.holds_installation(f"{medium}.{a}") for a in ("view", "manage", "bills"))
+    return any(reach.holds(f"{medium}.{a}") for a in ("view", "manage", "bills"))
 
 
 def _billing(reach: Reach, nxt: Mapping[str, Any] | None) -> str | None:
@@ -388,8 +388,9 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
 
 
 def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mapping[str, Any], h: Mapping[str, Any], last: dt.date, first: dt.date | None,
-          today: dt.date, billing: str | None, blockers: list[dict[str, Any]], missing: list[dict[str, Any]]) -> None:
-    """The final bill of one account, its readings, and the account the next customer gets or goes on with."""
+          today: dt.date, billing: str | None, blockers: list[dict[str, Any]], missing: list[dict[str, Any]], *, manages: bool = True) -> None:
+    """The final bill of one account, its readings, and the account the next customer gets or goes on with. Without `manages`
+    (customer_rights.itself) a new account does not issue by itself, also when the one before it did, and no manual reading is offered."""
     m, row, end = a.medium, a.row, last + dt.timedelta(days=1)
     about = {"medium": m.name, "account_id": row["id"]}
     snapshot = _final(conn, a, view, last, about, blockers, missing)
@@ -415,7 +416,7 @@ def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mappin
             gaps.append(("no_opening_reading", first, at[1]))
         missing += [_issue(code, {**about, "meter_id": mid}, name=name, day=_he(day)) for code, day, _at in gaps]
         view["meters"].append({"meter_id": mid, "name": name, "closing": closing, "opening": opening,
-                               "manual": {"path": m.meter_path.format(mid), "read_at": eb._iso(gaps[0][2]), "unit": m.unit} if gaps else None})
+                               "manual": {"path": m.meter_path.format(mid), "read_at": eb._iso(gaps[0][2]), "unit": m.unit} if gaps and manages else None})
     if first is None:
         return
     if first > end:
@@ -445,12 +446,13 @@ def _fill(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], c: Mappin
     except ApiError as e:
         blockers.append(_issue("account_failed", about, name=row["name"], why=e.user_message))
         return
+    auto = row["auto_mode"] if manages or row["auto_mode"] != "issue" else "draft"
     a.opens = {"name": _account_name(conn, m, row["name"], c["name"], h), "formula": {"ast": ast}, "tariff_id": row["tariff_id"], "first_period_start": first,
-               **{k: row[k] for k in ("period_months", "period_anchor_day", "period_anchor_month", "timezone", "auto_mode")}}
+               "auto_mode": auto, **{k: row[k] for k in ("period_months", "period_anchor_day", "period_anchor_month", "timezone")}}
     over = per.regular_periods(eb.cycle_of({**dict(row), "first_period_start": first.isoformat()}), today)
     if over and row["auto_mode"] != "off":  # bill_ledger.due_periods: never a period that ended before the account was there
         missing.append(_issue("first_bill_by_hand", {**about, "days": _days(per.Period(first, over[-1].end))}, first=_he(first), last=_he(over[-1].last_day), name=a.opens["name"]))
-    view["opens"] = {"name": a.opens["name"], "first_period_start": first.isoformat(), "tariff_name": tariff["name"], "auto_mode": row["auto_mode"]}
+    view["opens"] = {"name": a.opens["name"], "first_period_start": first.isoformat(), "tariff_name": tariff["name"], "auto_mode": auto}
 
 
 def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt.date, about: dict[str, Any], blockers: list[dict[str, Any]],
@@ -845,7 +847,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
             row = conn.execute(f"SELECT state, total FROM {m.KIND.table} WHERE id = ?", (a["bill"],)).fetchone()
             out = {"medium": a["m"], "account_id": a["id"], "bill_id": a["bill"], "period": _days(per.Period(*(_day(d) for d in a["days"]))),
                    "state": row["state"] if row else None}
-            finals.append({**out, "total": row["total"]} if row and reach.viewer.holds_installation(f"{a['m']}.bills") else out)
+            finals.append({**out, "total": row["total"]} if row and reach.holds(f"{a['m']}.bills") else out)
         mine = a["new"] or (a["into"] or {}).get("id")
         if side == "entering" and mine and mine not in [o["account_id"] for o in opened]:
             row = m.get_account_any(conn, mine)

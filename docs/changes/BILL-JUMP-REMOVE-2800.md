@@ -8,7 +8,7 @@ change first: whoever issues bills takes the jump off it.
 
 ## 1. The rule
 
-- **Only on a draft, only by whoever issues bills (`energy.bills`, `water.bills`), and only with a reason.** An issued bill is changed through its correction.
+- **Only on a draft, only by whoever issues bills (`energy.bills`, `water.bills`; and `customers.bills` of CUSTOMER-ROLE-2800, on a draft that is not a correction), and only with a reason.** An issued bill is changed through its correction.
 - **The amount** is proposed and may be changed. The proposal is the jump less what the meter used in the rest of the bill in the same time. When the same jump was
   already taken off another bill that stands, that amount is proposed. The server refuses more than the jump, less than the smallest digit of a bill, and an
   amount that would bring the bill below zero.

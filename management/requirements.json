@@ -22074,8 +22074,8 @@
   },
   {
     "id": "R-CUSTOMER-ROLE-2800-1",
-    "title": "A built-in role for managing customers: the residents, the electricity and the water of the same people",
-    "statement": "Whoever has the built-in role can match customers, turn over a unit and issue bills, in electricity and in water; The role holds what these actions ask for and nothing else, and it is given for a site or a building like the other roles; No existing role and no person gets or loses a permission in the update; An independent reading of the permissions is closed before the row boards",
+    "title": "The built-in role \"customer management\": customers, matching, turnover, accounts and bills, for the whole installation",
+    "statement": "The role opens the routes of the table and no other; a new route is closed until it is decided; Nobody holds it after an update, and nobody else gets more or less than before; Paid, void, corrections, automatic issue, tariffs, meters, new residents and settings stay with whoever held them; It is given for the whole installation; less is refused with a sentence",
     "task_ids": [
       "CUSTOMER-ROLE-2800"
     ],
@@ -22470,6 +22470,38 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-ANNOUNCE-CARD-SAVE-2800-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1",
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "statement": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
+    "task_ids": [
+      "RESIDENT-BILLS-TURNOVER-HOUR-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1",
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "statement": "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role",
+    "task_ids": [
+      "CUSTOMER-ROLE-MIXED-RIGHTS-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
     ]
   }
 ]

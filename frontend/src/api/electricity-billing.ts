@@ -10,7 +10,8 @@
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
-import { isApi } from './session';
+import { accountChoices } from './customers';
+import { canAnywhere, isApi } from './session';
 import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
 import { listMeters, type Meter } from './electricity-meters';
@@ -639,6 +640,16 @@ export async function elecMeters(): Promise<ElecMeter[]> {
   return list.map((m) => ({ ...m, last_period_kwh: last[m.id] ?? null }));
 }
 
+const NAMED: Omit<ElecMeter, 'id' | 'name'> = {
+  area_id: null, area_name: null, device_id: null, device_name: null, entity_name: null, floor_id: null, floor_name: null, status: 'reporting', reading_kwh: null, last_report_at: null,
+  today_kwh: null, month_kwh: null, accounts: [], accounts_count: null, revision: 0, last_period_kwh: null,
+};
+/** CUSTOMER-ROLE-2800: the same two lists for whoever keeps accounts and has neither the meters' screens nor the prices: names alone. */
+export async function elecChoices(): Promise<{ meters: ElecMeter[]; tariffs: Tariff[] }> {
+  const { meters, tariffs } = await accountChoices('electricity');
+  return { meters: meters.map((m) => ({ ...NAMED, ...m })), tariffs: tariffs.map((t) => ({ ...t, currency: 'ILS', kind: 'fixed', versions: [], current: null, used_by: 0 })) };
+}
+
 const rest: ElecBackend = {
   lastPeriodKwh: async () => ({}),
   listAccounts: async () => {
@@ -661,10 +672,11 @@ const rest: ElecBackend = {
   accountStatus: async (id) => {
     const [account, w] = await Promise.all([get<Account>(`${E}accounts/${id}`), get<AccountStatusWire>(`${E}accounts/${id}/status`)]);
     const money = w.amount_so_far !== undefined;
+    const prices = canAnywhere('energy.bills') || canAnywhere('energy.manage'); // CUSTOMER-ROLE-2800: amounts without the tariffs
     const [customer, tariffs, vat] = await Promise.all([
       account.customer ? get<Customer>(`${E}customers/${account.customer.id}`).catch(() => null) : Promise.resolve(null),
-      money ? get<{ items: Tariff[] }>(`${E}tariffs`).then((x) => x.items).catch(() => undefined) : Promise.resolve(undefined),
-      money ? get<VatRates>(`${E}vat-rates`).catch(() => null) : Promise.resolve(null),
+      money && prices ? get<{ items: Tariff[] }>(`${E}tariffs`).then((x) => x.items).catch(() => undefined) : Promise.resolve(undefined),
+      money && prices ? get<VatRates>(`${E}vat-rates`).catch(() => null) : Promise.resolve(null),
     ]);
     return buildStatus(account, w, { today: new Date().toISOString().slice(0, 10), customer, tariffs, vat });
   },

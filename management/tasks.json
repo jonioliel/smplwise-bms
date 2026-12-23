@@ -50450,7 +50450,7 @@
   },
   {
     "id": "CUSTOMER-ROLE-2800",
-    "title": "A built-in role for managing customers: the residents, the electricity and the water of the same people",
+    "title": "The built-in role \"customer management\": customers, matching, turnover, accounts and bills, for the whole installation",
     "epic": "ACCESS",
     "phase": "V2",
     "dependencies": [
@@ -50461,7 +50461,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "Whoever has the built-in role can match customers, turn over a unit and issue bills, in electricity and in water; The role holds what these actions ask for and nothing else, and it is given for a site or a building like the other roles; No existing role and no person gets or loses a permission in the update; An independent reading of the permissions is closed before the row boards"
+      "The role opens the routes of the table and no other; a new route is closed until it is decided; Nobody holds it after an update, and nobody else gets more or less than before; Paid, void, corrections, automatic issue, tariffs, meters, new residents and settings stay with whoever held them; It is given for the whole installation; less is refused with a sentence"
     ],
     "requirement_ids": [
       "R-CUSTOMER-ROLE-2800-1"
@@ -50469,7 +50469,7 @@
     "test_ids": [
       "AT-CUSTOMER-ROLE-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50479,11 +50479,13 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "docs/user-guide/he/81-roles_HE.md",
+      "smplwise_vms/backend/smplwise/services/customer_rights.py",
+      "docs/security/HA_IDENTITY_RBAC_HE.md",
       "docs/changes/CUSTOMER-ROLE-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 4). Nothing of it is in 2.79; in development on pilot/CUSTOMER-ROLE-2800"
+      "docs/changes/CUSTOMER-ROLE-2800.md",
+      "2026-12-23: Boarded the 2.80 train at cc123adf0 (branch head f96c4047f)"
     ],
     "owner": null,
     "commit": null,
@@ -51450,6 +51452,52 @@
     "test_ids": [
       "AT-ANNOUNCE-CARD-SAVE-2800-1"
     ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/screens/system-announcements.ts",
+      "frontend/src/api/announcements.ts",
+      "frontend/src/api/client.ts",
+      "frontend/scripts/sourcemaps-archive.mjs",
+      "docs/changes/ANNOUNCE-CARD-SAVE-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/ANNOUNCE-CARD-SAVE-2800.md",
+      "2026-12-23: Boarded the 2.80 train at 32e06659c (branch head bb0137e78)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BILLS-TURNOVER-HOUR-2810",
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-2790",
+      "TURNOVER-HOUR-AND-CARD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ],
     "status": "BACKLOG",
     "blocker": null,
     "priority": "P2",
@@ -51460,10 +51508,50 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "docs/changes/ANNOUNCE-CARD-SAVE-2800.md"
+      "docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80"
+      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-ROLE-MIXED-RIGHTS-2810",
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-ROLE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead"
     ],
     "owner": null,
     "commit": null,

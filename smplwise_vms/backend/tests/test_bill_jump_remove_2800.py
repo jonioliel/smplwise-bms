@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -195,6 +196,21 @@ def test_a_correction_begins_with_what_was_taken_off_and_may_put_it_back(w):
     assert fixed["state"] == "issued" and w.c.get(f"{API}/bills/{sealed['id']}").json()["state"] == "void"
 
 
+def test_a_correction_stays_of_its_customer_when_a_jump_is_put_back(w):
+    """BILL-CORRECT-CUSTOMER-2800: also when another customer has the account by now."""
+    _meter(w)
+    account = _account(w)
+    sealed = _issue(w, _off(w, _draft(w, account["id"]))).json()
+    other = w.c.post(f"{API}/customers", json={"name": "לקוח אחר"}).json()["id"]
+    with w.db.connection() as conn:
+        conn.execute("UPDATE energy_accounts SET customer_id = ? WHERE id = ?", (other, account["id"]))
+    d = w.c.post(f"{API}/bills/{sealed['id']}/correct", json={"client_request_id": "correct-000002"}).json()
+    [gone] = _days(w, d)["removed"]
+    back = _off(w, d, None, reason="נבדק שוב", at=gone["at"])
+    assert back["kwh"] == "1050.00"
+    assert back["snapshot"]["customer"] == sealed["snapshot"]["customer"] and other not in json.dumps(back["snapshot"])
+
+
 def test_the_readings_of_the_meter_stay(w):
     _meter(w)
     a = _account(w)
@@ -325,7 +341,7 @@ def test_water_from_the_reading_to_the_bill(app):
     # BILL-PAPER-WATER-2800: the page of a water bill says it too
     [said] = [n["text_he"] for n in sealed["snapshot"]["notes"] if n["code"] == "jump_removed"]
     html = build_html(BillSnapshot.from_billing_snapshot(sealed["snapshot"]), False)
-    assert said in html and FALSE not in html
+    assert said in re.sub(r"<[^>]+>", "", html) and FALSE not in html, "every number of the page has a tag of its own"
 
 
 @pytest.mark.parametrize("lost,late", [(0, 0), (1, 0), (2, 0), (3, 0), (0, 5), (2, 5), (0, 30), (1, 30)])
