@@ -31,10 +31,19 @@ Checks on the merged tree, on the test server:
 | Group | On | Result |
 |---|---|---|
 | 1: rows 1 to 3 | `fb2a280a0` (rows 1 and 3), then `b1ce169e5` (with row 2) | build, types, lint, wire types, ratchets, inventory (2,211 routes): clean. Unit specs: all four parts pass; part 2 fell once on a spec of row 3 that answered a page in two steps, corrected in `bd351d19e`. The specs of the tabs, the 62 server files that scan the code, the wire files, the monthly report with `frontend/` in the tree, and backup: pass. **Two browser specs fall now and then, also on 2.79.0**: see below |
+| 2: rows 4 to 10 | `319c31fd2`, then `68513361d` for the texts, the registry and what was corrected | build, types, lint, wire types, ratchets, inventory (2,223 routes): clean. Unit specs: all four parts pass; three specs of the words, the counts and the translations fell and were corrected in `ab5febd6e` and `68513361d`. The specs of the tabs, the 62 server files that scan the code, the bills, water, the paper bill, the turnover, the residents and their security matrix: pass. The screens of the group, 116 files on desktop and phone: 2,059 passed, 6 fell. **What fell once, and what stays:** see below |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
 choice was not back yet: the page saves the second one with the list from before it. No row of the train changes that page; it is reported to the release lead and is not corrected here.
+
+What fell in group 2, and is not in the code of its rows:
+
+* `test_wiskey_m12_s3_maintenance` (a wait of 3 seconds for a lock, load 35 to 43): the whole file passed three times afterwards. Nothing of WisKey is changed by the train.
+* `customer-card-on-2780`, two tests that wait 5 seconds for a page of the development server, at the same load: 36 of 36 passed in three rounds afterwards.
+* `evidence-tenants-structure-2690` ("keeps its area", phone): the second save was not sent in 5 seconds. The screen, the mock and the test are those of 2.79.0. It runs again on its own; the result is written here.
+* `evidence-customer-card-today-2780` (phone, three looks) presses a step by the name it had before 2.79.0. It runs only when pictures are taken, so no gate saw it. The test is corrected with group 3.
+* `test_whats_new_2640::test_every_bundled_section_parses_within_the_caps` asks that the first section of the changelog is the version of the code. It falls until the version is raised to 2.80.0 at the cut.
 
 ## 1. The order
 
@@ -156,7 +165,8 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **RESIDENT-BILLS water draft** (`c8bcd1ef5`): RESIDENT-BILLS-2790 took its place.
 * **METERS-DIRTY-DATA-2800** has no commit. Its worktree stands at `eb3c6aa06`, where the reporting time of a meter is still 0266. It merges the train before its first commit.
 * **VIRTUAL-METER-2810** is not in 2.80: it was approved for 2.81 only. Its row in the registry was VIRTUAL-METER-2800 and has the new name now.
-* **For 2.81**, registered as BACKLOG: METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810 and METERS-RATIO-REST-2810.
+* **For 2.81**, registered as BACKLOG: METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810, METERS-RATIO-REST-2810, RESIDENT-BILLS-TURNOVER-HOUR-2810 (the hour of a turnover on the bill in the residents' app)
+  and CUSTOMER-ROLE-MIXED-RIGHTS-2810 (the button of a turnover for whoever holds a mix of permissions).
 
 ## 4. What git does not say
 

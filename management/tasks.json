@@ -51468,5 +51468,86 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BILLS-TURNOVER-HOUR-2810",
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-2790",
+      "TURNOVER-HOUR-AND-CARD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-ROLE-MIXED-RIGHTS-2810",
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-ROLE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

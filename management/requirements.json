@@ -22471,5 +22471,37 @@
     "test_ids": [
       "AT-ANNOUNCE-CARD-SAVE-2800-1"
     ]
+  },
+  {
+    "id": "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1",
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "statement": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
+    "task_ids": [
+      "RESIDENT-BILLS-TURNOVER-HOUR-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1",
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "statement": "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role",
+    "task_ids": [
+      "CUSTOMER-ROLE-MIXED-RIGHTS-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ]
   }
 ]
