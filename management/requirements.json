@@ -21527,5 +21527,21 @@
     "test_ids": [
       "AT-CUSTOMERS-SPEED-2790-1"
     ]
+  },
+  {
+    "id": "R-BILL-PAPER-2790-1",
+    "title": "The paper of an electricity bill: columns, quantities, names in English and the second page; the history of an account begins with the account",
+    "statement": "The heading of a column of numbers stands over the numbers and a quantity reads as in a Hebrew sentence; A text with no Hebrew or Arabic letter is laid out from the left, on the screen and in the PDF; On a bill of two pages the past periods and the notes go to the second page together, and the mark of the bill is on every page; The words, the numbers and the order of the page do not change; an issued bill keeps its file; The history, the comparison and the chart begin on the first day of the account",
+    "task_ids": [
+      "BILL-PAPER-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PAPER-2790-1"
+    ]
   }
 ]

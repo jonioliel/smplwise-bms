@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T05:40:27.371510+00:00
+Generated: 2026-12-23T05:40:50.997152+00:00
 
-Tasks: 1165 | Requirements: 1281 | Tests: 1298 | Screens: 32
+Tasks: 1166 | Requirements: 1282 | Tests: 1299 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 553
+- REVIEW: 554
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 196
+- V2: 197
 - V3: 3
 
 ## Blockers
@@ -1220,3 +1220,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMERS-2790](tasks/CUSTOMERS-2790.md) | V2 | REVIEW | One customer everywhere: the card, both doors, the turnover and the unit types on one branch, with the undo of a closed turnover and one name for a unit (off) | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, UNIT-TYPES-2780, CUSTOMER-FIXUPS-2790 |
 | [CUSTOMER-REVIEW-2790](tasks/CUSTOMER-REVIEW-2790.md) | V2 | REVIEW | A customer lets go of a place when the place, or the customer, goes; the creation form saves what it shows (off) | CUSTOMERS-2790, CUSTOMER-FIXUPS-2790, UNIT-TYPES-2780 |
 | [CUSTOMERS-SPEED-2790](tasks/CUSTOMERS-SPEED-2790.md) | V2 | REVIEW | The customers, their form, the accounts and the water of a period are read in a few questions, however many there are | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, METER-READ-SPEED-2790 |
+| [BILL-PAPER-2790](tasks/BILL-PAPER-2790.md) | V2 | REVIEW | The paper of an electricity bill: columns, quantities, names in English and the second page; the history of an account begins with the account | CUSTOMER-TURNOVER-2780 |

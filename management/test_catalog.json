@@ -33565,5 +33565,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-BILL-PAPER-2790-1",
+    "requirement_ids": [
+      "R-BILL-PAPER-2790-1"
+    ],
+    "task_ids": [
+      "BILL-PAPER-2790"
+    ],
+    "title": "The page of a bill is laid out for the reader and says the same words and numbers; the history of an account begins with the account",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_bill_paper_2790.py tests/test_bill_history_own_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

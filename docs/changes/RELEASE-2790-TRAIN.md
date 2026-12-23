@@ -49,6 +49,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | CUSTOMER-REVIEW-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790 |
 | CUSTOMERS-SPEED-2790 | `pilot/CUSTOMERS-SPEED-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
 | UNIT-TYPES-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790`; migration 0264 |
+| BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
 <!-- end of the waiting rows -->
 
 **Not in the train:** RESIDENT-BILLS and its screen (2.80), the deletion of old history (2.80).
