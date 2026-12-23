@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { billedText, readingsText, smallSteps, uncheckedText, type BeforeIssue } from './before-issue-text';
+import { BOTH, billedText, readingsText, smallSteps, uncheckedText, type BeforeIssue } from './before-issue-text';
 import { tr } from '../i18n/msg/electricity';
 
 export type { BeforeIssue };
@@ -23,8 +23,9 @@ export function reasonField(found: BeforeIssue | null, reason: string, write: (t
 
 export function beforeIssueNotice(found: BeforeIssue | null, medium: 'energy' | 'water'): TemplateResult | typeof nothing {
   if (!found) return nothing;
-  const t = billedText(found.billed, medium);
-  const r = readingsText(found.readings, medium);
+  const most = found.billed.length && found.readings.length ? BOTH : undefined;
+  const t = billedText(found.billed, medium, most);
+  const r = readingsText(found.readings, medium, most);
   const s = smallSteps(found.small, medium);
   return html`${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
