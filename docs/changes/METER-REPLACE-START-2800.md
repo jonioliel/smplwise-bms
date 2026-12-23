@@ -35,7 +35,12 @@ replacement that is often still the number of the old meter. In the dialog the f
 
 ## 4. Tests
 
-@@RESULTS@@
+On the test server, all pass: the replacement and its neighbours 130, the routes and the texts 77, the counting of meters with every recorded and made-up meter 402 (2 skipped), water 42;
+the types of the app and of the tests; 193 screen tests in three sizes (32 of them skipped by their size). The new tests failed before the rule, and the two about the number that the
+source still sends right after a replacement failed before `CursorInfo.typed`.
+
+Changed with intent: `test_energy_api.py` and `test_route_char_consumption_2460.py` replace a meter with a start reading far from what its sensor shows, so they confirm it.
+`test_meters_ratio_2780.py` compares every answer with the ones of 2.77: they differ only by `start` and by the number that is offered.
 
 ## 5. For the register
 
