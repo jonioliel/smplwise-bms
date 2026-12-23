@@ -126,3 +126,47 @@ test('a page of the alerts and a page of a board are in the address too, and ano
   await page.locator('elec-meter-page [data-meter-back]').click();
   await expect(page.locator('mc-diagram sw-pager').last()).toHaveJSProperty('page', 2);
 });
+
+for (const [width, height, lang] of [[360, 740, 'he'], [360, 740, 'en'], [390, 740, 'he']] as const) {
+  test(`on a screen of ${width} (${lang}) the numbers of a meter stay in their card, do not run into each other, and the page does not move`, async ({ page }) => {
+    await open(page, 'control?meter=sh3', [width, height], lang);
+    // two big meters, the main one, and two with the numbers of a shop and of a flat
+    for (const id of lang === 'en' ? ['sh3', 'lights', 'main'] : ['sh3', 'lights', 'main', 'sh2', 'ro4']) {
+      await go(page, `control?meter=${id}`);
+      const { numbers, met, small, out } = await page.locator('mc-meter-now').evaluate((el) => {
+        const box = [...(el.shadowRoot as ShadowRoot).querySelectorAll('.mx .num, .mx .u, .whole .num, .whole .u')].map((e) => ({ t: (e.textContent ?? '').trim(), e, b: e.getBoundingClientRect() })).filter((x) => x.b.width > 0);
+        const met: string[] = [];
+        box.forEach((x, i) => box.slice(i + 1).forEach((y) => {
+          if (x.e.contains(y.e) || y.e.contains(x.e)) return;
+          if (Math.min(x.b.right, y.b.right) - Math.max(x.b.left, y.b.left) > 0.5 && Math.min(x.b.bottom, y.b.bottom) - Math.max(x.b.top, y.b.top) > 2) met.push(`${x.t} on ${y.t}`);
+        }));
+        const card = (el.shadowRoot as ShadowRoot).querySelector('.mxs') as Element;
+        const c = card.getBoundingClientRect();
+        const pad = parseFloat(getComputedStyle(card).paddingInlineStart);
+        const out = box.filter((x) => x.b.left < c.left + pad - 1 || x.b.right > c.right - pad + 1).map((x) => x.t);
+        return { numbers: box.map((x) => x.t), met, out, small: Math.min(...box.map((x) => parseFloat(getComputedStyle(x.e).fontSize))) };
+      });
+      expect.soft(numbers.length, id).toBeGreaterThan(12);
+      expect.soft(met, id).toEqual([]);
+      expect.soft(out, id).toEqual([]);
+      expect.soft(small, id).toBeGreaterThanOrEqual(11);
+      const moves = await page.evaluate(() => {
+        const out = { aside: document.documentElement.scrollWidth - innerWidth, down: 0 };
+        const every = (r: ParentNode): void => r.querySelectorAll('*').forEach((e) => {
+          if (e.localName === 'main') {
+            out.aside = Math.max(out.aside, e.scrollWidth - e.clientWidth);
+            out.down = Math.max(out.down, e.scrollHeight - e.clientHeight);
+          }
+          if (e.shadowRoot) every(e.shadowRoot);
+        });
+        every(document);
+        return out;
+      });
+      expect.soft(moves.aside, id).toBeLessThanOrEqual(0);
+      // the names of `sh2` take a line more in the head of the page
+      if (id !== 'sh2') expect.soft(moves.down, id).toBeLessThanOrEqual(1);
+      // all the digits stay: thousands keep their two decimals
+      if (id === 'sh3') expect.soft(numbers.filter((n) => /^\d,\d{3}\.\d\d$/.test(n)).length).toBeGreaterThanOrEqual(8);
+    }
+  });
+}

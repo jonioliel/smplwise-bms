@@ -7,7 +7,7 @@
  * This file is the building itself: its meters, what they measured and when. building.ts hands it to every electricity page (the meters, the
  * accounts, the bills, the customers), so one number is the same wherever it is written.
  */
-import { mt, words, type MeterControlKey } from '../i18n/meter-control';
+import { mt, typed, words, type MeterControlKey } from '../i18n/meter-control';
 import type * as Wire from '../api/generated/wire-consumption';
 import type { HistoryAsk } from '../api/electricity-control';
 import { ALL_VALUES, UNITS, type AlertKind, type Pt, type Range, type Role, type Slot, type ValueKey } from './model';
@@ -499,7 +499,7 @@ export function extreme(): void {
   for (let i = 1; i <= 8; i += 1) set(`ev${i}`, { floor: i < 5 ? 'p2' : 'p3' });
   for (let i = 1; i <= 6; i += 1) set(`st${i}`, { floor: 'p4' });
   set('main', { start: 12_345_678.9 });
-  set('sh2', { name: mt('x_long') });
+  set('sh2', { name: typed('x_long') });
   set('sh3', { peak: 4100, start: 0 });
   set('of101', { name: '' });
   set('sh6', { blank: true, down: { at: INSTALLED, reason: 'communication_error' } });
@@ -508,7 +508,7 @@ export function extreme(): void {
   const early = 3 * HOUR + 10 * MIN;
   set('ap5', { daily: early, down: { at: MIDNIGHT + early, reason: 'late_reading' } });
   // main > shared board > machines > lift 1 > pumps > fans
-  set('air', { role: 'board', name: mt('x_board') });
+  set('air', { role: 'board', name: typed('x_board') });
   set('lift1', { role: 'board', parent: 'air' });
   set('pumps', { role: 'board', parent: 'lift1' });
   set('fans', { parent: 'pumps' });

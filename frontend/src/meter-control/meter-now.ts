@@ -362,6 +362,41 @@ export class McMeterNow extends LitElement {
         grid-template-columns: minmax(0, 1.05fr) repeat(3, minmax(0, 0.76fr)) minmax(0, 1.3fr);
         grid-template-rows: auto repeat(6, minmax(1.9rem, 1fr));
       }
+      :host([layout='phone']) .mx.big {
+        grid-template-columns: auto repeat(3, minmax(max-content, 1fr)) auto;
+      }
+      :host([layout='phone']) .mx.big span[role] {
+        line-height: 1.15;
+      }
+      /* a long word and its unit take two lines before a number leaves the card */
+      :host([layout='phone']) .mx.big span[role='rowheader'] {
+        flex-wrap: wrap;
+        align-content: center;
+        gap: 0 var(--sw-s-1);
+        font-size: var(--sw-fs-xs);
+      }
+      :host([layout='phone']) .mx.big span.sum {
+        font-size: var(--sw-fs-sm);
+      }
+      :host([layout='phone']) .mx.big span[role='cell']:not(.sum) {
+        padding-inline: 0.1rem;
+        font-size: var(--sw-fs-xs);
+      }
+      /* one line, or its row makes all the rows taller and the page moves */
+      :host([layout='phone']) .mx.big .sum.nil {
+        font-size: var(--sw-fs-xs);
+      }
+      /* a counter of eight figures takes the room its neighbours leave */
+      :host([layout='phone']) .whole {
+        grid-template-columns: repeat(3, minmax(max-content, 1fr));
+        column-gap: var(--sw-s-2);
+      }
+      :host([layout='phone']) .whole.big small {
+        font-size: var(--sw-fs-xs);
+      }
+      :host([layout='phone']) .whole.big b {
+        font-size: var(--sw-fs-md);
+      }
       :host([layout='phone']) .mx .nil {
         font-size: var(--sw-fs-xs);
         line-height: 1.2;
@@ -456,14 +491,18 @@ export class McMeterNow extends LitElement {
       const noLoad = key === 'power_factor' && shown(m, key, slot) !== null && shown(m, 'apparent_power', slot) === 0;
       return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
     };
+    // "1,325.41" and "−761.32" beside each other: on a phone long numbers are written smaller, with all their digits
+    const big = this.layout === 'phone' && phases.length > 1 && rows.some((key) => key !== 'current' && phases.some((s) => show(key, shown(m, key, s)).length > 6));
+    const counters = (['frequency', 'energy_import', 'energy_export'] as const).filter((key) => m.values[`${key}:`]);
+    const far = this.layout === 'phone' && counters.some((key) => show(key, shown(m, key)).length > 10);
     const title = mt(phases.length ? 'byPhase' : 'allNow');
     return html`<section class="mxs"><h3>${title}</h3>
-      <div class="mx" role="table" aria-label=${title} data-mc-matrix style=${phases.length < 3 ? `grid-template-columns:minmax(0,1.25fr) repeat(${phases.length + 1},minmax(0,1fr));grid-template-rows:auto repeat(${rows.length},minmax(2.1rem,3.4rem))` : nothing}>
+      <div class="mx ${big ? 'big' : ''}" role="table" aria-label=${title} data-mc-matrix style=${phases.length < 3 ? `grid-template-columns:minmax(0,1.25fr) repeat(${phases.length + 1},minmax(0,1fr));grid-template-rows:auto repeat(${rows.length},minmax(2.1rem,3.4rem))` : nothing}>
         <div role="row"><span role="columnheader"></span>${phases.map((s) => html`<span role="columnheader"><i class="key t${s}"></i>L${s}</span>`)}<span role="columnheader" class="sum">${mt('whole')}</span></div>
         ${rows.map((key) => html`<div role="row"><span role="rowheader">${this.layout === 'phone' ? mt(`s_${key}` as MeterControlKey) : vname(key)}${UNITS[key] ? html`<span class="u">${unitOf(key)}</span>` : nothing}</span>
           ${phases.map((s) => cell(key, s))}${(key === 'voltage' || key === 'current') && phases.length === 3 ? html`<span role="cell" class="sum nil">${this.sp(m, key) === '–' || (key === 'current' && !num(m, 'power')) ? '–' : mt('spreadShort', { v: this.sp(m, key) })}</span>` : cell(key, '')}</div>`)}
       </div>
-      <div class="whole">${(['frequency', 'energy_import', 'energy_export'] as const).filter((key) => m.values[`${key}:`]).map((key) => html`<div><small>${vname(key)}</small><b>${val(read(m, key), key, true)}</b></div>`)}</div></section>`;
+      <div class="whole ${far ? 'big' : ''}">${counters.map((key) => html`<div><small>${vname(key)}</small><b>${val(read(m, key), key, true)}</b></div>`)}</div></section>`;
   }
   private sp(m: ControlMeter, key: 'voltage' | 'current'): string {
     const v = spread(m, key);
