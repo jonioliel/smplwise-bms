@@ -114,17 +114,28 @@ class TurnoverOpens(ExactModel):
     auto_mode: Literal["off", "draft", "issue"]
 
 
+class TurnoverContinues(ExactModel):
+    """The account the next customer has on these meters already. It goes on from his first day, and no second one is opened."""
+    account_id: str
+    name: str
+    first_period_start: str
+    auto_mode: Literal["off", "draft", "issue"]
+
+
 class TurnoverAccount(ExactModel):
-    """An account of who leaves. `chosen` false: it stays as it is, and the rest is null or empty."""
+    """An account of who leaves. `chosen` false: it stays as it is, and the rest is null or empty. `paused`: a person stopped it before, so it
+    is closed without a final bill and opens nothing. At most one of `opens` and `continues` is set."""
     medium: Medium
     id: str
     name: str
     chosen: bool
+    paused: bool
     final: TurnoverFinal | None
     meters: list[TurnoverMeter]
     replaces: list[TurnoverDraft]
     empty: TurnoverEmpty | None
     opens: TurnoverOpens | None
+    continues: TurnoverContinues | None
 
 
 class TurnoverPerson(ExactModel):
@@ -180,12 +191,14 @@ class TurnoverBill(ExactModel):
 
 
 class TurnoverOpened(ExactModel):
-    """`by_hand`: days that were over when the turnover was told, and that are on no bill yet. The automatic run never makes them: the
+    """The account the next customer is billed on here. `existing`: he had it before, and no new one was opened.
+    `by_hand`: days that were over when the turnover was told, and that are on no bill yet. The automatic run never makes them: the
     screen offers the existing new bill of this account with exactly these days."""
     medium: Medium
     account_id: str
     name: str
     first_period_start: str
+    existing: bool
     by_hand: TurnoverDays | None
 
 

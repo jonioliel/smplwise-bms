@@ -606,6 +606,12 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
 
 # ====================================================================== retention (the SHARED keys)
 
+def _waits(kind: BillKind, conn: sqlite3.Connection, draft: sqlite3.Row, cut: str) -> bool:
+    """A draft of an account that ended with its customer: nobody else would bill its days."""
+    return (draft["origin"] != "auto" and draft["replaces_bill_id"] is None and draft["period_end"] >= cut
+            and account_span.of(conn, kind.name, draft["account_id"]).last is not None)
+
+
 def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None = None) -> dict[str, int]:
     """Drafts not changed for `energy.draft_retention_days` (30) and documents whose period ended before the first of the month
     `energy.bill_retention_years` (7) back are deleted with their events (and, for a kind with stored PDFs, the files after the commit).
@@ -620,7 +626,9 @@ def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None =
     automatic pass's period as `skipped` (the period was taken). When the 30 days remove that draft, the period's skipped run rows are
     removed with it, in the same transaction, so the next pass makes the automatic draft (`reopen_runs`). The pass checks for an
     overlapping bill again first, so a period an issued bill covers is skipped again - never a second bill. Corrections are not reopened
-    (their issued original covers the period)."""
+    (their issued original covers the period).
+
+    CUSTOMER-TURNOVER-2780: a closed account has no next pass, so there a draft a person made waits like an automatic one."""
     eb = _eb()
     with db.connection(label=f"{kind.name}.billing.retention") as conn:
         days = eb._int_setting(conn, "energy.draft_retention_days", 30, 7, 365)
@@ -632,6 +640,7 @@ def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None =
             f"SELECT id, account_id, period_start, period_end, origin, replaces_bill_id FROM {kind.table} WHERE state = 'draft' "
             f"AND ((origin != 'auto' AND updated_at < ?) OR (origin = 'auto' AND period_end < ?))",
             (draft_cut, bill_cut)).fetchall()
+        rows = [r for r in rows if not _waits(kind, conn, r, bill_cut)]
         drafts = [r["id"] for r in rows]
         cols = f"id, {kind.pdf_column}" if kind.pdf_column else "id"
         old = conn.execute(f"SELECT {cols} FROM {kind.table} WHERE state != 'draft' AND period_end < ?", (bill_cut,)).fetchall()

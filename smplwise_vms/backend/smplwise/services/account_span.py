@@ -7,6 +7,9 @@ turnover has no row here and nothing about it changes.
 An account that was opened without a turnover may still be on a meter that counted for somebody else before. `own` finds that day for
 whatever only shows the past (the history, the chart). It writes nothing and refuses nothing, and it is not used while the customers are off.
 
+Two active accounts of one customer that count the same meter charge every day of it twice, so `refuse_second` keeps the second one out
+while the customers are on.
+
 One settings row per account (`customers.account.<energy|water>.<account id>`): dates only, both ends included. The mark holds also when
 the customers' switch is turned off later."""
 from __future__ import annotations
@@ -16,11 +19,13 @@ import json
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from ..db import get_setting, set_setting
 from ..errors import conflict
 from ..i18n import register, t
+from . import energy_formula as fx
 from . import energy_periods as per
 
 KEY = "customers.account."
@@ -28,6 +33,8 @@ KEY = "customers.account."
 register("account_span", {
     "passed_on": ("המקום עבר ללקוח אחר, והחשבון הזה שייך רק לימים של הלקוח שלו.",
                   "The place passed to another customer, and this account covers only the days of its own customer."),
+    "exists": ("ללקוח כבר יש חשבון פעיל שסופר את אותו מונה, \"{name}\", ושני חשבונות היו מחייבים כל יום פעמיים. יש להשהות את החשבון הקיים, או לבחור מונה אחר.",
+               "The customer already has an active account that counts the same meter, \"{name}\", and two accounts would charge every day twice. Pause the existing account, or choose another meter."),
 })
 
 
@@ -111,6 +118,28 @@ def refuse_change(conn: sqlite3.Connection, medium: str, account: Mapping[str, A
     moves = fields.get("customer_id") not in (None, account["customer_id"])
     if (span.last and (opens or moves)) or (span.first and start and str(start) < span.first.isoformat()):
         raise conflict("account_passed_on", t("account_span.passed_on"), **_days(span))
+
+
+def counts(account: Mapping[str, Any]) -> dict[str, Decimal]:
+    """How many times an account charges each of its meters. A meter its formula takes off is not here."""
+    return {meter: times for meter, times in fx.linear(json.loads(account["formula_json"])).coef.items() if times > 0}
+
+
+def refuse_second(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any] | None, fields: Mapping[str, Any]) -> None:
+    """A second active account of a customer on a meter. Asked when an account is made (`account` None), wakes, moves to another customer or
+    gets another formula, so whoever has two from before can still change the rest of them. A meter that is split between accounts, or
+    taken off in one of them, is charged once and is fine."""
+    now = {"id": "", "status": "active", **(dict(account) if account else {}), **fields}
+    asked = account is None or any(k in fields and fields[k] != account[k] for k in ("status", "customer_id", "formula_json"))
+    if not asked or now["status"] != "active" or get_setting(conn, "customers.enabled") != "true":
+        return
+    mine = counts(now)
+    others = conn.execute(f"SELECT id, name, formula_json FROM {medium}_accounts WHERE customer_id = ? AND id != ? AND status = 'active' AND deleted_at IS NULL "
+                          "ORDER BY created_at, id", (now["customer_id"], now["id"])).fetchall()
+    for meter, times in mine.items():
+        on = [(o, c[meter]) for o in others if meter in (c := counts(o))]
+        if on and times + sum(c for _o, c in on) > 1:
+            raise conflict("account_exists", t("account_span.exists", name=on[0][0]["name"]), account_id=on[0][0]["id"], meter_id=meter)
 
 
 def _days(span: Span) -> dict[str, str | None]:
