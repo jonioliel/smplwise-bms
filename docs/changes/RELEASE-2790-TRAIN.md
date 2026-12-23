@@ -48,6 +48,9 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 22 | GUIDES-2790 | `4d0ec861a` | `1121893c5` |
 | 23 | SCHED-BAR-FIT-2790 | `41dbdfdab` | `96e261ece` |
 | 24 | SCHEDULES-OFF-HINT-2790 | `51d1ed967` | `3b3c391fd` |
+| 25 | RESTORE-ERASED-2790 | `7085c0cea` | `72d496e0f` |
+| 26 | METER-NOW-FIT-2790 | `7758ef843` | `b6295bba8` |
+| 27 | SITE-DELETE-CUSTOMER-2790 | `e0ec62826` | `9cd107a82` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -95,16 +98,20 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 * METERS-RATIO-WORD-2790: its 32 tests and 111 neighbours passed; types and lint 0.
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
 * METER-FALSE-READING-2790: test server: 12 of the electricity bill and 15 of the water bill passed on `786cc4613`; 311 of the rules and the store, 103 of the counting, 222 of the bills and 345 of the meters on `5e40e76ab`; of
-  the customers 216 passed, and the rest were still running when this was written. The independent check on `8c2c80a60`: of 25,200 cases 1,506 have a wrong total, against 10,021 in 2.78, and
-  none of 3,000 healthy meters.
+  the customers 390 passed, 0 failed. The independent check on `8c2c80a60`: of 25,200 cases 1,506 have a wrong total, far fewer than before the change, and none of 3,000 healthy meters.
 * METER-ORACLE-2790: 64 tests passed, run without the shared `conftest.py`: 1,560 invented meters from a fixed seed, electricity and water, whose right total is known before the counter sees them. No healthy meter may fail; for each other
   kind the exact number that fails today is written with its reason, and it only goes down. Tests only; the product does not change.
 * METER-PLACE-EMPTY-2790: test server: the interface before the change failed 19 of its tests and with it 21 passed, in four window sizes, Hebrew and English; 37 and 26 (2 skipped) of the meters, 17 in each of three
   sizes of what the screens could do before, 154 neighbours. The unit tests: 7,434 passed, 36 skipped, 1 failed in a form this change does not touch (`unit-local-user-create-2438`), its second run is not in its document.
 * BILL-NUMBER-RESTORE-2790: test server: its 13 tests; with the ledger, the billing, the water, the homes and the utility billing 113 passed, and 211 in eleven more files of bills, PDF, calendar and restore. Two recorded
   statement traces of electricity were written again: two reads of the water bills when a number is chosen.
-* SCHEDULES-OFF-HINT-2790: on a workstation, a quick bundle with a mocked server: its 13 cases passed; before the change six failed and seven did not run. NOT_RUN in its document: types, lint and a real build.
+* SCHEDULES-OFF-HINT-2790: on a workstation, a quick bundle with a mocked server: its 13 cases passed, and all 13 failed before the change. Types of the touched files and lint: exit 0. NOT_RUN in its document: the types of the whole project, a real build, a real installation.
 * SCHED-BAR-FIT-2790: test server, on `6c7852298`: its new tests in four sizes 4 passed (one failed before the change), the whole of `evidence-noscroll-295` 29, 60 openings without the extra row; the neighbours 78, 38 and 38 in three sizes, and 157 unit tests passed. Types and lint are clean.
+* RESTORE-ERASED-2790: test server, on `7fe7b947f` with it: its 7 tests, 35 of the restore of customers, 294 of the residents, 160 of the meters, the bills and the backup, and 144 of the messages and translations
+  passed; types and lint too. NOT_RUN in its document: the backup screen in a browser, a real archive of 2.78.0.
+* METER-NOW-FIT-2790: test server, on `7fe7b947f` with it: its new spec 10 of 10 (3 failed before the change), the pages of a meter 33 of 33; types and lint passed. NOT_RUN in its document: the pixel comparison, a real tablet, Arabic and Russian.
+* SITE-DELETE-CUSTOMER-2790: test server, on `0d3dc8c98` with it: its 32 tests passed (26 of the first 30 failed before the change), 96 of the customers, 131 of the turnover, 187 of the two doors, the restores and the meters, and
+  300 of the tree, the structure and the backups. One speed test of CUSTOMERS-SPEED-2790 failed once beside three other runs. NOT_RUN in its document: that test alone, the three checks that read `scripts/`, the full gate.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
   correction (`db1adf7cd`). The PDF of the regular engine was looked at: ten kinds of a bill, in its document.
   Reported to the release lead on 23 December: 35 stored files stay as they are, and 66 that were drawn again have the same amounts and words in the new design.
