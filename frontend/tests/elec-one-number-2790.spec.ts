@@ -96,6 +96,7 @@ test.describe('the invented building: the meters page and the control page', () 
   });
 
   test('what stands beside the number takes no row from the table of the control page', async ({ page }) => {
+    test.slow(); // four buildings, one after another
     for (const [data, hash] of [['', 'control'], ['mainsilent', 'control'], ['extreme', 'control'], ['', 'control?dense=1']] as const) {
       await said(page, hash, CONTROL, data);
       await expect(page.locator('mc-overview [data-below]')).toBeVisible();
