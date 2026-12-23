@@ -15,7 +15,7 @@ import datetime as dt
 import json
 import sqlite3
 import threading
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -25,8 +25,8 @@ from typing import Any
 from ..db import get_setting
 from ..errors import conflict, not_found
 from ..i18n import register, t
+from . import account_span, bill_pdf_model
 from . import bill_ledger as bl
-from . import bill_pdf_model
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
 from . import energy_formula as fx
@@ -49,6 +49,7 @@ USAGE_PER_DEVICE, USAGE_TOTAL = 20, 60
 DRAWING_MAX = 2  # files drawn for residents at the same moment
 NEW_WITHIN_DAYS = 62  # an account that begins this long after the entry is a new resident's (two months: the bill before may be that long)
 EVER, FOREVER = "0001-01-01", "9999-12-31"
+_SEALED = ",".join("?" * len(eb.ISSUED_STATES))
 
 register("resident_bills", {
     "not_found": ("החיוב לא נמצא.", "The bill was not found."),
@@ -186,6 +187,14 @@ def _accounts(conn: sqlite3.Connection, kind: Kind, stay: Stay) -> list[tuple[di
             for a in conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE customer_id = ? ORDER BY created_at, id", (stay.customer_id,)).fetchall()]
 
 
+def _his_from(conn: sqlite3.Connection, kind: Kind, account: Mapping[str, Any], customer_id: str) -> str:
+    """The first day the readings of an account speak of this customer: the account may have been somebody else's, or have counted another
+    meter. A bill says by itself whose it is, so what was sealed in his own name is his before that day too."""
+    others = conn.execute(f"SELECT MAX(period_end) FROM {kind.ledger.table} WHERE account_id = ? AND customer_id != ? AND state IN ({_SEALED})",
+                          (account["id"], customer_id, *eb.ISSUED_STATES)).fetchone()[0]
+    return max(others or EVER, account_span.since(conn, kind.ledger.name, account) or EVER)
+
+
 def _days(stay: Stay, at: Where) -> tuple[tuple[Days, ...], tuple[Days, ...]]:
     """(the days of which a bill of these meters is his, the days on which their readings are). Meters that all have a place say it by
     themselves: his own days in their units, and none in a unit that is not his. While one of them has none, the days of the stay count."""
@@ -263,7 +272,8 @@ def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> lis
             for a, at in _accounts(conn, kind, s):
                 began = dt.date.fromisoformat(a["first_period_start"])
                 if a["status"] == "active" and not a["deleted_at"] and any(0 <= (began - dt.date.fromisoformat(e)).days <= NEW_WITHIN_DAYS for e in s.entries):
-                    free.setdefault(at.unit, []).extend(d for d in _never_billed(conn, kind, a, today) if inside(_days(s, at)[0], *d))
+                    since = _his_from(conn, kind, a, s.customer_id)
+                    free.setdefault(at.unit, []).extend(d for d in _never_billed(conn, kind, a, today) if d[0] >= since and inside(_days(s, at)[0], *d))
         places = _places(conn, [unit for unit, days in free.items() if days])
         out += [{"kind": kind.name, "place": places.get(unit), "period": {"start": start, "end": end}} for unit, days in free.items() for start, end in merged(days)]
     return out
@@ -347,9 +357,10 @@ def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, A
 
 # ---------------------------------------------------------------- the file
 
-def _for_resident(snap: dict[str, Any], stay: Stay, at: Where) -> tuple[dict[str, Any], bool]:
+def _for_resident(snap: dict[str, Any], stay: Stay, at: Where, since: str, own: Collection[Days]) -> tuple[dict[str, Any], bool]:
     """The sealed bill as a resident's file is drawn from it, and whether anything that is printed was left out: the chart keeps only
-    periods of the stay. The contact details are not printed on a bill and do not travel. The footer still names the sealed bill."""
+    periods of the stay, of those before `since` (`_his_from`) only the `own` bills. The contact details are not printed on a bill and do
+    not travel. The footer still names the sealed bill."""
     mine = copy.deepcopy(snap)
     for key in ("tax_id", "phone", "email"):
         (mine.get("customer") or {}).pop(key, None)
@@ -357,7 +368,8 @@ def _for_resident(snap: dict[str, Any], stay: Stay, at: Where) -> tuple[dict[str
     billed, measured = _days(stay, at)
 
     def seen(p: Mapping[str, Any]) -> bool:
-        return inside(billed if p.get("source") == "bill" else measured, p["from"], p["to"])
+        bill, days = p.get("source") == "bill", (p["from"], p["to"])
+        return inside(billed if bill else measured, *days) and (days[0] >= since or (bill and days in own))
 
     before = [p for p in hist.get("previous") or [] if not seen(p)]
     year = hist.get("same_period_last_year")
@@ -396,7 +408,11 @@ def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mappi
     if not pdfseam.available():
         raise FileRefused("file_unavailable")
     bill = bl.get_bill(kind.ledger, conn, row["id"])
-    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), stay, row["at"])
+    account = conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone()
+    own = {(r["period_start"], _last(r["period_end"])) for r in conn.execute(
+        f"SELECT period_start, period_end FROM {kind.ledger.table} WHERE account_id = ? AND customer_id = ? AND state IN ({_SEALED})",
+        (row["account_id"], stay.customer_id, *eb.ISSUED_STATES)).fetchall()}
+    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), stay, row["at"], _his_from(conn, kind, account, stay.customer_id), own)
     stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut else None  # a water bill has no stored file
     logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
     return stored, mine, logo
@@ -427,7 +443,8 @@ def usage(conn: sqlite3.Connection, data_dir: Path, stays: Sequence[Stay], today
             for a, at in _accounts(conn, kind, s):
                 his, measured = _days(s, at)
                 if his:
-                    by_unit.setdefault(at.unit, []).append(_Counted(s, a, his, measured))
+                    since = _his_from(conn, kind, a, s.customer_id)
+                    by_unit.setdefault(at.unit, []).append(_Counted(s, a, his, common(measured, [(since, FOREVER)]), since))
         if by_unit:
             readings = get_provider(conn) if kind.name == "electricity" else wb.provider_for(conn, SimpleNamespace(data_dir=data_dir))
             places = _places(conn, by_unit)
@@ -438,11 +455,12 @@ def usage(conn: sqlite3.Connection, data_dir: Path, stays: Sequence[Stay], today
 
 @dataclass(frozen=True)
 class _Counted:
-    """An account with the days of it that are his, and those on which its readings are."""
+    """An account with the days of it that are his, those on which its readings are, and the first day they speak of him (`_his_from`)."""
     stay: Stay
     account: dict[str, Any]
     his: tuple[Days, ...]
     measured: tuple[Days, ...]
+    since: str
 
 
 def _months(conn: sqlite3.Connection, kind: Kind, readings: Any, accounts: Sequence[_Counted], today: str, alone: bool) -> list[dict[str, Any]]:
@@ -454,8 +472,8 @@ def _months(conn: sqlite3.Connection, kind: Kind, readings: Any, accounts: Seque
         lived = merged(d for c in accounts for d in common(c.his, [month]))
         if not lived:
             continue
-        got = [(c.stay, d, *_quantity(conn, kind, readings, formulas[c.account["id"]], c, d))
-               for c in accounts for d in common(common(c.his, [month]), [_account_days(c.account)])]
+        got = [(c.stay, d, q, whole) for c in accounts for d in common(common(c.his, [month]), [_account_days(c.account)])
+               for q, whole in [_quantity(conn, kind, readings, formulas[c.account["id"]], c, d)] if q is not None or d[1] >= c.since]
         if not got and not alone:
             continue
         known = [q for _s, _d, q, _whole in got if q is not None]
@@ -490,12 +508,16 @@ def _formula(account: Mapping[str, Any], names: Mapping[str, str]) -> Any:
 
 
 def _quantity(conn: sqlite3.Connection, kind: Kind, readings: Any, formula: Any, counted: _Counted, days: Days) -> tuple[Decimal | None, bool]:
-    """(what the account measured on these days, every day of them was measured)."""
+    """(what the account measured on these days, every day of them was measured): the bill sealed in his name for exactly these days when
+    there is one, else the readings."""
     if formula is None:
         return None, False
     start, end = days
+    key = (start, _next(end))
+    sealed = conn.execute(f"SELECT {kind.ledger.quantity} FROM {kind.ledger.table} WHERE account_id = ? AND customer_id = ? AND period_start = ? AND period_end = ? "
+                          f"AND state IN ({_SEALED}) ORDER BY revision DESC LIMIT 1", (counted.account["id"], counted.stay.customer_id, *key, *eb.ISSUED_STATES)).fetchone()
     period = per.Period(dt.date.fromisoformat(start), dt.date.fromisoformat(_next(end)))
-    got = kind.period(conn, readings if inside(counted.measured, start, end) else NullReadings(), counted.account, period, formula)
+    got = kind.period(conn, readings if inside(counted.measured, start, end) else NullReadings(), counted.account, period, formula, {key: sealed} if sealed else {})
     value = got[kind.ledger.quantity]
     return (Decimal(value) if value is not None else None), value is not None and got["status"] == "measured"
 

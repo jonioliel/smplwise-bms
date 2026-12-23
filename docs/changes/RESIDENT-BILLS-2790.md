@@ -48,6 +48,10 @@
 11. **The first days of a new resident that wait for a bill are told** (`unbilled`): periods that were over when his account was opened, which
     the automatic run never makes, until a bill of them is issued. Only whole periods inside his own stay, only of an active account that
     begins within 62 days of the entry (an older customer may have been billed outside the system), and without a word on why.
+12. **An account tells only what it measured for this customer.** A billing account may move to another customer or begin to count other
+    meters. Its readings speak of today's customer from the day after such an edit, and never of days that were sealed for somebody else. A
+    sealed bill is his consumption, and a bar of his chart, only when it is in his own name. The day before that is not told as a day
+    that waits for a bill either.
 
 ## The routes
 
@@ -84,6 +88,10 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
   A water file is drawn on each request; the water screens of the management still print from the browser.
 * Limits a minute: 10 files a phone, 30 an installation, 2 drawn at once; consumption 20 a phone, 60 an installation. The gate's own
   windows come before them.
+* **The day an account changed** (`services/account_span.py`): `edited` keeps it when a save of a billing account really changes its customer
+  or its formula (one settings row, `billing.account_since.<energy|water>.<account id>`), in both media and with the customer card on or off.
+  An account that changed before this version is read from the audit log. `fields` of `energy.account.update` and
+  `infra.water.account.update` now names only what changed; until now it named every field the form sent.
 * Two new words in the bill's log, `resident_reported` and `resident_report_declined`, shown in the electricity and the water bill screens; four
   in the resident's activity, `bill.opened`, `bill.file`, `bill.reported`, `bill.report_declined` (also in the audit log).
 
@@ -104,6 +112,10 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
    a place, every `place` is null and nothing else changes.
 8. There is no setting that says how to pay: only the general footer note of the bill, which the file prints.
 9. A report that waited on a bill does not follow it into a correction: the corrected bill is to pay again, and may be reported again.
+10. For an account that was last saved before this version, the log does not say whether the customer or the formula of the form was a new
+    one, so its readings count from the day after that save. Days before it are told by the bills in the customer's own name.
+11. After an account changed its meters the chart of an older file, too, leaves out the bars that come from readings before that day. The
+    stored PDF and the management's copy stay as they are.
 
 ## The screen (a proposal, not built)
 
