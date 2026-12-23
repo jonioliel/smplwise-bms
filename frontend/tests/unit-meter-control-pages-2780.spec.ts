@@ -153,9 +153,10 @@ test.describe('the invented building', () => {
   test('who may only look: no reading, no calibration and no management; the amounts stay with the bills', async ({ page }) => {
     await open(page, 'control?meter=main&part=readings&perm=view');
     await expect(page.locator('elec-meter-page [data-epochs]')).toBeVisible();
+    // the lists come after the epochs: what a viewer must not see is looked for when all of the page is there
+    await expect.poll(async () => (await inside(page, 'elec-meter-page', KEPT)).marks, { timeout: 30_000 }).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list', 'meter-spot']));
     const seen = await inside(page, 'elec-meter-page', KEPT);
     expect(seen.marks.filter((k) => /^(meter-(rename|place|replace|pause|remove)|reading-add|calibrate|suggestion-apply|reading-undo|cal-undo)$/.test(k))).toEqual([]);
-    expect(seen.marks).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list', 'meter-spot']));
   });
 
   test('a control screen never scrolls, and the links between the meters say where they come from', async ({ page }) => {
