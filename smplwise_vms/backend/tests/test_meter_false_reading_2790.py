@@ -111,15 +111,15 @@ def test_another_meter_with_less_on_it_adds_nothing_for_the_step(medium):
 
 @pytest.mark.parametrize("medium", MEDIA)
 def test_a_real_jump_is_counted_when_the_meter_goes_on(medium):
-    """More than the meter can measure in the time: held while the number stays, whole as soon as it moves."""
-    base, step = MEDIA[medium][2:]
-    jump = base // 5
-    flat = lambda m: true_at(medium, m) if m < 100 else true_at(medium, 99) + jump + step * max(0, (m - 400) // READ)  # noqa: E731
-    before = true_at(medium, 99) - true_at(medium, 0)
+    """More than the limit allows in the time, and more than a tenth of the counter: held while the number stays, whole as soon as it moves.
+    METER-LEVEL-MEMORY-2800: up to fifty times the limit. It was a fifth of any counter."""
+    limit, base, step = MEDIA[medium][1:]
+    base, jump = base // 200, int(30 * limit * 1000 / 60)  # thirty times what the limit allows in the minute since the last look
+    flat = lambda m: base + step * (min(m, 99) // READ) + (0 if m < 100 else jump + step * max(0, (m - 400) // READ))  # noqa: E731
     wh, state, _e = run(medium, flat, 400)
-    assert (wh, state.held_kind, state.held_value_wh) == (before, "up", true_at(medium, 99) + jump)
+    assert (wh, state.held_kind, state.held_value_wh) == (flat(99) - base, "up", flat(100))
     wh, state, events = run(medium, flat)
-    assert wh == flat(LOOKS - 1) - true_at(medium, 0) and [k for k, _d in events] == ["jump_accepted"] and state.held_ts is None
+    assert wh == flat(LOOKS - 1) - base and [k for k, _d in events] == ["jump_accepted"] and state.held_ts is None
 
 
 @pytest.mark.parametrize(("medium", "jump"), [("electricity", 90_000), ("water", 9_000_000)])

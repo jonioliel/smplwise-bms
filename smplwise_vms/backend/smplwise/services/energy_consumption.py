@@ -37,6 +37,7 @@ class MeterWindow:
     partial: bool = False
     jumps: list[tuple[dt.datetime, int]] = field(default_factory=list)  # METER-FALSE-READING-2790: jumps of the counter, in the energy
     uncounted: list[tuple[dt.datetime, int]] = field(default_factory=list)  # and those that are not
+    in_doubt: list[tuple[dt.datetime, int]] = field(default_factory=list)  # a low number that was dropped, and what is missing if the counter began again there
     carried_pieces_wh: list[Decimal] | None = None  # EL5: the carried energy split by `carried_bounds` (kept OUT of pieces_wh)
 
     @property
@@ -205,5 +206,5 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         end = Anchor(until, _value(br), "last_report")
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
-    jumps, uncounted = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase"))
-    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, carried_pieces)
+    jumps, uncounted, in_doubt = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase", "maybe_reset"))
+    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, in_doubt, carried_pieces)

@@ -20,7 +20,7 @@ import math
 import os
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Sequence
 from zoneinfo import ZoneInfo
@@ -265,6 +265,9 @@ class EnergyStore:
         after_unavailable = bool(cur["unavailable"])
         conn.execute("UPDATE cursor SET seen_ts = ?, seen_value_wh = ?, unavailable = 0 WHERE meter_id = ?", (s.ts, s.value_wh, mid))
         stored_ts = cur["stored_ts"]
+        # METER-LEVEL-MEMORY-2800: until this look the clock of the server was behind the last reading, which was taken before it went back
+        clock_back = cur["seen_ts"] is not None and cur["last_ts"] is not None and cur["last_ts"] < s.ts and (
+            cur["seen_ts"] < cur["last_ts"] or (cur["seen_ts"] == cur["last_ts"] and cur["seen_value_wh"] != cur["last_value_wh"]))
         due = (
             cur["last_ts"] is None
             or stored_ts is None
@@ -272,14 +275,17 @@ class EnergyStore:
             or s.ts - stored_ts >= HEARTBEAT_S
             or (s.last_reset is not None and s.last_reset != cur["last_reset"])
             or (after_unavailable and s.ts - stored_ts >= MIN_STORE_GAP_S)
+            or clock_back
         )
         if not due:
             return result
         state = ec.CounterState(cur["last_ts"], cur["last_value_wh"], cur["held_ts"], cur["held_value_wh"], cur["held_kind"], cur["last_reset"])
+        if not ec.plain(state, s.ts, s.value_wh, s.max_kw, self.profile):
+            state = self._remembered(conn, mid, state, clock_back)
         outcome = ec.process(state, s.ts, s.value_wh, s.max_kw, s.last_reset, self.profile)
         for span in outcome.spans:
             self._add_span(conn, mid, span, tz)
-        flags = outcome.flags | (ec.F_AFTER_UNAVAILABLE if after_unavailable else 0)
+        flags = outcome.flags | (ec.F_AFTER_UNAVAILABLE if after_unavailable else 0) | (ec.F_CLOCK_BACK if clock_back and outcome.state.held_ts == s.ts else 0)
         conn.execute("INSERT OR REPLACE INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)", (mid, s.ts, s.value_wh, flags))
         st = outcome.state
         conn.execute(
@@ -289,6 +295,48 @@ class EnergyStore:
         )
         result.update(flags=flags, events=outcome.events, stored=True)
         return result
+
+    def _remembered(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState, clock_back: bool) -> ec.CounterState:
+        """METER-LEVEL-MEMORY-2800: what the rules need to judge a reading that is no plain step, from the readings that are kept: when the number last
+        moved, and the levels before the last restarts and rebases with what was counted since each. The same as `ec.process` would have carried along."""
+        if state.last_ts is None or state.last_value_wh is None:
+            return state
+        ok = f"meter_id = ? AND (flags & {NOT_ACCEPTED}) = 0"
+        other = conn.execute(f"SELECT MAX(ts) FROM readings WHERE {ok} AND ts < ? AND value_wh != ?", (mid, state.last_ts, state.last_value_wh)).fetchone()[0]
+        moved = conn.execute(f"SELECT MIN(ts) FROM readings WHERE {ok} AND ts > ?", (mid, -1 if other is None else other)).fetchone()[0]
+        held = conn.execute("SELECT flags FROM readings WHERE meter_id = ? AND ts = ?", (mid, state.held_ts)).fetchone() if state.held_ts is not None else None
+        if clock_back or (held is not None and held["flags"] & ec.F_CLOCK_BACK):
+            moved = state.last_ts - ec.REMEMBER_S
+        levels: list[tuple[int, int, int]] = []
+        last, counted = state.last_value_wh, 0
+        for e in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND ts <= ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT ?",
+                              (mid, state.last_ts - ec.REMEMBER_S, state.last_ts, ec.F_RESET | ec.F_REBASE | ec.F_RETURNED | ec.F_MANUAL | ec.F_LAST_RESET, ec.LEVELS)).fetchall():
+            before = conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, e["ts"])).fetchone()
+            if before is None or e["flags"] & (ec.F_RETURNED | ec.F_MANUAL | ec.F_LAST_RESET):
+                break
+            base = 0
+            if e["flags"] & ec.F_REBASE:
+                h = conn.execute("SELECT value_wh FROM readings WHERE meter_id = ? AND ts < ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1",
+                                 (mid, e["ts"], before["ts"], ec.F_GLITCH)).fetchone()
+                if h is None:
+                    break
+                base = h["value_wh"]
+            counted += last - base
+            levels.insert(0, (before["ts"], before["value_wh"], counted))
+            last = before["value_wh"]
+        run: list[tuple[int, int]] = []
+        if state.held_kind == "up":
+            for r in conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? ORDER BY ts DESC LIMIT 200", (mid, state.last_ts)).fetchall()[::-1]:
+                if not run or r["value_wh"] != run[-1][1]:
+                    run = [*run[:ec.RUN], (r["ts"], r["value_wh"])] if run and r["value_wh"] > run[-1][1] > state.last_value_wh else [(r["ts"], r["value_wh"])]
+        proven = None
+        p = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1",
+                         (mid, state.last_ts - ec.REMEMBER_S, ec.F_PROVEN)).fetchone()
+        if p is not None and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
+            proven = (p["ts"], (p["value_wh"] - b["value_wh"]) / (p["ts"] - b["ts"]) * 3.6)
+        return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), proven=proven)
+
+    # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
@@ -853,8 +901,9 @@ class EnergyStore:
     def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
         """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
         value that a later reading confirmed)]. The energy of a jump ends with the held reading, so `ts` is the second before it, whenever it was
-        confirmed. The value is None, and `ts` the confirming reading, when no held reading is kept. A counter that began again while a jump of up to a
-        tenth was waiting takes the answer with it: that jump is here too, as one that was not counted."""
+        confirmed. The value is None, and `ts` the confirming reading, when no held reading is kept. A counter that began again while a jump was waiting
+        that the meter can have measured takes the answer with it: that jump is here too, as one that was not counted. So is a held reading that was
+        dropped and can have been a counter that began again (METER-LEVEL-MEMORY-2800)."""
         with self.db.connection(mode="read", label="energy.steps") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
@@ -865,13 +914,14 @@ class EnergyStore:
                            {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
                     FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
                       AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
-                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
+                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET | ec.F_MAYBE_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
             out = [(r["th"] - 1, r["flags"], r["p"], r["hv"]) if r["th"] is not None and r["th"] > r["t0"] else (r["ts"], r["flags"], r["p"], None)
                    for r in rows if r["t0"] is not None and not r["flags"] & ec.F_RESET]
             for r in rows:
-                if r["t0"] is not None and r["flags"] & ec.F_RESET and not r["flags"] & ec.F_MANUAL and (up := conn.execute(
-                        "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ? AND value_wh <= ? ORDER BY value_wh DESC LIMIT 1",
-                        (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
+                if r["t0"] is not None and r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (r["hv"] or 0) > r["p"] and (up := conn.execute(
+                        """SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ?
+                             AND ((flags & ?) != 0 OR value_wh <= ?) ORDER BY value_wh DESC LIMIT 1""",
+                        (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], ec.F_POSSIBLE, int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
                     out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
         return sorted(x for x in out if start <= x[0] < end)
 

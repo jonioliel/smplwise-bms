@@ -955,9 +955,10 @@ JUMPS_SHOWN = 5  # one by one up to here, more of them in one sentence: a meter 
 
 
 def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str]) -> list[dict[str, Any]]:
-    """METER-FALSE-READING-2790: every jump of the counter that the bill includes, and every one it does not, with its time and amount (both bills)."""
+    """METER-FALSE-READING-2790: every jump of the counter that the bill includes, and every one it does not, with its time and amount (both bills).
+    METER-LEVEL-MEMORY-2800: and what is missing if a low number that was dropped was a counter that began again."""
     out: list[dict[str, Any]] = []
-    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted)):
+    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted), ("reset_in_doubt", w.in_doubt)):
         if len(found) > JUMPS_SHOWN:
             text = note(f"bill.{code}_many_{unit}", name=name, count=len(found), amount=amount(sum(wh for _at, wh in found)), start=_fmt_local(found[0][0], tz), end=_fmt_local(found[-1][0], tz))
             out.append(bill_note(code, text, meter_id=mid, at=_iso(found[0][0])))
