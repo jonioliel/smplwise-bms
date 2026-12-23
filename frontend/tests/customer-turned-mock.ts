@@ -64,7 +64,11 @@ export async function rowOf(page: Page, id: string) {
   const row = units.locator(`[data-turned="${id}"]`);
   const next = units.locator('[data-pager-next]');
   await expect(units.locator('[data-fit="units"] > *').first()).toBeVisible();
-  for (let i = 0; i < 6 && !(await row.count()) && (await next.count()) && (await next.isEnabled()); i++) await next.click();
+  // the pager can go away between the look and the press, when the list finds that all its rows have room
+  await expect(async () => {
+    if (!(await row.count()) && (await next.count())) await next.click({ timeout: 2_000 });
+    await expect(row).toHaveCount(1, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   return row;
 }
 
