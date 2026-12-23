@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-TURNOVER-SEAL-2790-1 / AT-TURNOVER-SEAL-2790-1:** Every day of a meter is billed to one customer; A draft over days after the last day stops a turnover until a person deletes it; Days without a bill are said before a turnover is saved
+- **R-TURNOVER-SEAL-2790-1 / AT-TURNOVER-SEAL-2790-1:** Every day of a meter is billed to one customer; A draft over days after the last day stops a turnover until a person deletes it; Days without a bill are said before a turnover is saved; An account with days of its customer does not pass to another customer by editing it, and the sentence names a way that works
 
 ## Deliverables
 - smplwise_vms/backend/smplwise/services/account_span.py

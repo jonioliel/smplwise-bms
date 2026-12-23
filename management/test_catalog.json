@@ -33680,7 +33680,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "cd smplwise_vms/backend && python -m pytest tests/test_turnover_seal_2790.py"
+      "cd smplwise_vms/backend && python -m pytest tests/test_turnover_seal_2790.py tests/test_account_customer_change_2790.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -33707,6 +33707,55 @@
       "python scripts/build_guide.py --check"
     ],
     "expected": "Exit code 0",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FLAKY-TENANTS-2790-1",
+    "requirement_ids": [
+      "R-FLAKY-TENANTS-2790-1"
+    ],
+    "task_ids": [
+      "FLAKY-TENANTS-2790"
+    ],
+    "title": "The building screen and the file import never paint a frame that scrolls when the window changes",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-tenants-structure-building-page-2760.spec.ts tests/evidence-tenants-import-building-page-2780.spec.ts tests/evidence-tenants-floor-fit-by-height-2750.spec.ts",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-load-lab-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-RATIO-WORD-2790-1",
+    "requirement_ids": [
+      "R-METERS-RATIO-WORD-2790-1"
+    ],
+    "task_ids": [
+      "METERS-RATIO-WORD-2790"
+    ],
+    "title": "The words of the wizard and of the meter's page",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/meters-easy-connect-2780.spec.ts"
+    ],
+    "expected": "All tests pass",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-23 with the 2.79 train.",
     "commit": null,
@@ -33781,6 +33830,32 @@
       "python -m pytest smplwise_vms/backend/tests/test_bill_same_days_2800.py smplwise_vms/backend/tests/test_bill_readings_2800.py",
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-bill-same-days-2800.spec.ts",
       "cd frontend && npx playwright test tests/bill-same-days-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-RATIO-2790-1",
+    "requirement_ids": [
+      "R-METERS-RATIO-2790-1"
+    ],
+    "task_ids": [
+      "METERS-RATIO-2790"
+    ],
+    "title": "The transformer ratio of a running meter is corrected from a date on; an issued bill never changes; a bill says the number on the meter; a water meter says its place",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meters_ratio_2790.py smplwise_vms/backend/tests/test_meters_place_water_2790.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-ratio-2790.spec.ts",
+      "cd frontend && npx playwright test tests/meters-ratio-2790.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -33914,22 +33989,308 @@
     "executed_at": null
   },
   {
-    "id": "AT-METERS-RATIO-2790-1",
+    "id": "AT-A11Y-EXTREME-2800-1",
     "requirement_ids": [
-      "R-METERS-RATIO-2790-1"
+      "R-A11Y-EXTREME-2800-1"
     ],
     "task_ids": [
-      "METERS-RATIO-2790"
+      "A11Y-EXTREME-2800"
     ],
-    "title": "The transformer ratio of a running meter is corrected from a date on; an issued bill never changes; a bill says the number on the meter; a water meter says its place",
+    "title": "The customer card, the turnover and the residents' bills in five widths, with long names and large sums",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "python -m pytest smplwise_vms/backend/tests/test_meters_ratio_2790.py smplwise_vms/backend/tests/test_meters_place_water_2790.py",
-      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-ratio-2790.spec.ts",
-      "cd frontend && npx playwright test tests/meters-ratio-2790.spec.ts"
+      "The test files are named in docs/changes/A11Y-EXTREME-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-PAPER-WATER-2800-1",
+    "requirement_ids": [
+      "R-BILL-PAPER-WATER-2800-1"
+    ],
+    "task_ids": [
+      "BILL-PAPER-WATER-2800"
+    ],
+    "title": "The file of a water bill, for the resident and for the staff; an electricity bill did not change",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_pdf_water_2790.py smplwise_vms/backend/tests/test_bill_pdf.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HISTORY-SIZE-2800-1",
+    "requirement_ids": [
+      "R-HISTORY-SIZE-2800-1"
+    ],
+    "task_ids": [
+      "HISTORY-SIZE-2800"
+    ],
+    "title": "The space is given back under load, with repeated stops in the middle",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/HISTORY-SIZE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TENANT-COUNT-2800-1",
+    "requirement_ids": [
+      "R-TENANT-COUNT-2800-1"
+    ],
+    "task_ids": [
+      "TENANT-COUNT-2800"
+    ],
+    "title": "A person with two units on two floors: 1 on each floor and 1 in the building, on every screen that shows the sum",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/TENANT-COUNT-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-DRAFT-CLEANUP-2800-1",
+    "requirement_ids": [
+      "R-BILL-DRAFT-CLEANUP-2800-1"
+    ],
+    "task_ids": [
+      "BILL-DRAFT-CLEANUP-2800"
+    ],
+    "title": "The monthly cleaning with a draft of a correction whose first bill was cancelled: no day of the period is left without a bill or a draft",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-DRAFT-CLEANUP-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-CLOCK-JUMP-2800-1",
+    "requirement_ids": [
+      "R-METER-CLOCK-JUMP-2800-1"
+    ],
+    "task_ids": [
+      "METER-CLOCK-JUMP-2800"
+    ],
+    "title": "The clock of the server is corrected forward and back while meters report, in electricity and in water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-CLOCK-JUMP-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-ROLE-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-ROLE-2800"
+    ],
+    "title": "The built-in role does every step of a customer and nothing beyond it; the other roles did not change",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-ROLE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-VIRTUAL-METER-2800-1",
+    "requirement_ids": [
+      "R-VIRTUAL-METER-2800-1"
+    ],
+    "task_ids": [
+      "VIRTUAL-METER-2800"
+    ],
+    "title": "The sum of a virtual meter is the sum of its meters, and a building is not counted twice",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/VIRTUAL-METER-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TURNOVER-HOUR-AND-CARD-2800-1",
+    "requirement_ids": [
+      "R-TURNOVER-HOUR-AND-CARD-2800-1"
+    ],
+    "task_ids": [
+      "TURNOVER-HOUR-AND-CARD-2800"
+    ],
+    "title": "A turnover recorded days later, with an hour, in electricity and in water; the card of whoever enters",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/TURNOVER-HOUR-AND-CARD-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-MAIL-BY-PERSON-2800-1",
+    "requirement_ids": [
+      "R-MAIL-BY-PERSON-2800-1"
+    ],
+    "task_ids": [
+      "MAIL-BY-PERSON-2800"
+    ],
+    "title": "What each address receives, by person and for the whole installation",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/MAIL-BY-PERSON-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-TOTALS-CHOICE-2800-1",
+    "requirement_ids": [
+      "R-METER-TOTALS-CHOICE-2800-1"
+    ],
+    "task_ids": [
+      "METER-TOTALS-CHOICE-2800"
+    ],
+    "title": "Both choices on every screen and in the monthly report",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-TOTALS-CHOICE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-HOW-TO-PAY-2800-1",
+    "requirement_ids": [
+      "R-BILL-HOW-TO-PAY-2800-1"
+    ],
+    "task_ids": [
+      "BILL-HOW-TO-PAY-2800"
+    ],
+    "title": "The text and the details on an unpaid bill, a paid one and without a text; who may change them",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-HOW-TO-PAY-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-SEPARATE-DETAILS-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-SEPARATE-DETAILS-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-SEPARATE-DETAILS-2800"
+    ],
+    "title": "A telephone and a mail that were corrected after the match: the list before, the result after, and what each side holds",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-SEPARATE-DETAILS-2800.md when the row is built"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

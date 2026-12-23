@@ -49149,7 +49149,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "Every day of a meter is billed to one customer; A draft over days after the last day stops a turnover until a person deletes it; Days without a bill are said before a turnover is saved"
+      "Every day of a meter is billed to one customer; A draft over days after the last day stops a turnover until a person deletes it; Days without a bill are said before a turnover is saved; An account with days of its customer does not pass to another customer by editing it, and the sentence names a way that works"
     ],
     "requirement_ids": [
       "R-TURNOVER-SEAL-2790-1"
@@ -49217,6 +49217,91 @@
     ],
     "evidence": [
       "docs/changes/GUIDES-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-TENANTS-2790",
+    "title": "The building screen and the file import fit a new window size before it is painted; the tests measure it once the page was told of it",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [
+      "FLAKY-LOAD-2790",
+      "TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "No painted frame scrolls while the window goes lower and higher; The sweep of window heights passes when the browser tells of a new size late; No wait time raised, nothing quarantined"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-TENANTS-2790-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-TENANTS-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/tenants/tenants-structure.ts",
+      "frontend/src/tenants/tenants-import.ts",
+      "frontend/tests/helpers/window-size.ts",
+      "docs/changes/FLAKY-TENANTS-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/FLAKY-TENANTS-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-RATIO-WORD-2790",
+    "title": "The transformer ratio of a meter has one name on every screen",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every screen of the meters says the same word for the transformer ratio, in Hebrew and in English; No calculation changes"
+    ],
+    "requirement_ids": [
+      "R-METERS-RATIO-WORD-2790-1"
+    ],
+    "test_ids": [
+      "AT-METERS-RATIO-WORD-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/connect-words.ts",
+      "frontend/src/electricity/meter-card.ts"
+    ],
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md"
     ],
     "owner": null,
     "commit": null,
@@ -49348,6 +49433,49 @@
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/BILL-SAME-DAYS-WARN-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-RATIO-2790",
+    "title": "The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780",
+      "METER-RESTORE-KEEP-2790",
+      "METER-SETTINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A ratio that was typed wrong is corrected from a date on, and what changes is shown before it is saved; An issued bill never changes; a date inside its period is refused with the first day that is possible, and drafts are computed again; A replacement asks for the ratio of the new meter; A bill of a meter with a ratio also says the number written on the meter; the bill of any other meter is the same to the letter; A counter life that ended before there were ratios is not multiplied by the ratio of the meter of today; A water meter says its floor and unit wherever an electricity meter does; Its migration takes the next free number after the ones of 2.79"
+    ],
+    "requirement_ids": [
+      "R-METERS-RATIO-2790-1"
+    ],
+    "test_ids": [
+      "AT-METERS-RATIO-2790-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/meter_ratio.py",
+      "docs/changes/METERS-RATIO-2790.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/METERS-RATIO-2790. Nothing of it is in 2.79"
     ],
     "owner": null,
     "commit": null,
@@ -49564,27 +49692,190 @@
     "actual_cost_usd": null
   },
   {
-    "id": "METERS-RATIO-2790",
-    "title": "The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter",
+    "id": "A11Y-EXTREME-2800",
+    "title": "The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-REVIEW-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "No sum is cut and no name covers a sum, at 360, 390, 768, 1024 and 1366 pixels; The final bill of a turnover shows its amount on a tablet held upright; What is found in the residents' bills is corrected on their own branch"
+    ],
+    "requirement_ids": [
+      "R-A11Y-EXTREME-2800-1"
+    ],
+    "test_ids": [
+      "AT-A11Y-EXTREME-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/design/evidence/A11Y-EXTREME-2800/",
+      "docs/changes/A11Y-EXTREME-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/A11Y-EXTREME-2800. The amount of a final bill on a tablet (981acc161) is in 2.79, with CUSTOMER-REVIEW-2790"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-PAPER-WATER-2800",
+    "title": "The file of a water bill has the same page as the electricity bill, also for the staff",
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
-      "METERS-EASY-CONNECT-2780",
-      "METER-RESTORE-KEEP-2790",
-      "METER-SETTINGS-2790"
+      "BILL-PAPER-2790",
+      "RESIDENT-BILLS-2790"
     ],
     "chapters": [],
     "screens": [],
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "A ratio that was typed wrong is corrected from a date on, and what changes is shown before it is saved; An issued bill never changes; a date inside its period is refused with the first day that is possible, and drafts are computed again; A replacement asks for the ratio of the new meter; A bill of a meter with a ratio also says the number written on the meter; the bill of any other meter is the same to the letter; A counter life that ended before there were ratios is not multiplied by the ratio of the meter of today; A water meter says its floor and unit wherever an electricity meter does; Its migration takes the next free number after the ones of 2.79"
+      "A water bill has a file with the page of the electricity bill, in the language of the bill; The file a resident opens and the file the staff open are the same; The words and the numbers are those of the bill on the screen; The file of an electricity bill does not change"
     ],
     "requirement_ids": [
-      "R-METERS-RATIO-2790-1"
+      "R-BILL-PAPER-WATER-2800-1"
     ],
     "test_ids": [
-      "AT-METERS-RATIO-2790-1"
+      "AT-BILL-PAPER-WATER-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/bill_pdf_html.py",
+      "docs/changes/BILL-PAPER-WATER-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. It is built on the version of RESIDENT-BILLS-2790; the first draft on pilot/BILL-PAPER-WATER-2800 was not run and is replaced by it"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HISTORY-SIZE-2800",
+    "title": "The disk space of old readings is given back, without holding the other work",
+    "epic": "PERF",
+    "phase": "V2",
+    "dependencies": [
+      "HISTORY-SIZE-2790",
+      "HISTORY-DELETE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The file of the readings gets smaller after old readings are gone; While it does, no write waits longer than a limit that is measured and written down, with 107 meters; A stop or a power cut in the middle loses nothing, proved by repeated stops; Without that proof the row does not board"
+    ],
+    "requirement_ids": [
+      "R-HISTORY-SIZE-2800-1"
+    ],
+    "test_ids": [
+      "AT-HISTORY-SIZE-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "scripts/prove_history_rebuild.py",
+      "docs/changes/HISTORY-SIZE-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80: the second part of HISTORY-SIZE-2790, which left 2.79. A draft is on pilot/HISTORY-SIZE-2800, not measured"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANT-COUNT-2800",
+    "title": "A resident of several units is counted once in every sum of the building tree",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum"
+    ],
+    "requirement_ids": [
+      "R-TENANT-COUNT-2800-1"
+    ],
+    "test_ids": [
+      "AT-TENANT-COUNT-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/TENANT-COUNT-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/TENANT-COUNT-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-DRAFT-CLEANUP-2800",
+    "title": "The monthly cleaning of drafts leaves no day of an account without a bill",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-TURNOVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After the cleaning every day of the period of an open account is in a bill or in a draft; A draft of a correction whose first bill was cancelled is covered by a test that fails before the change; The change record says which versions it concerns"
+    ],
+    "requirement_ids": [
+      "R-BILL-DRAFT-CLEANUP-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-DRAFT-CLEANUP-2800-1"
     ],
     "status": "BACKLOG",
     "blocker": null,
@@ -49596,11 +49887,339 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "smplwise_vms/backend/smplwise/services/meter_ratio.py",
-      "docs/changes/METERS-RATIO-2790.md"
+      "docs/changes/BILL-DRAFT-CLEANUP-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/METERS-RATIO-2790. Nothing of it is in 2.79"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started: it is verified first"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-CLOCK-JUMP-2800",
+    "title": "The count of a meter goes on when the clock of the server is corrected",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-READ-SPEED-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After the clock of the server is corrected, forward or back, the count goes on with the next reading; No consumption is lost and none is counted twice; The same in electricity and in water; The change of the hour in summer and in winter changes nothing"
+    ],
+    "requirement_ids": [
+      "R-METER-CLOCK-JUMP-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-CLOCK-JUMP-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/energy_counter.py",
+      "docs/changes/METER-CLOCK-JUMP-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-ROLE-2800",
+    "title": "A built-in role for managing customers: the residents, the electricity and the water of the same people",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-REVIEW-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Whoever has the built-in role can match customers, turn over a unit and issue bills, in electricity and in water; The role holds what these actions ask for and nothing else, and it is given for a site or a building like the other roles; No existing role and no person gets or loses a permission in the update; An independent reading of the permissions is closed before the row boards"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-2800-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-ROLE-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/user-guide/he/81-roles_HE.md",
+      "docs/changes/CUSTOMER-ROLE-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 4). Nothing of it is in 2.79; in development on pilot/CUSTOMER-ROLE-2800"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "VIRTUAL-METER-2800",
+    "title": "A sum of meters is shown as a virtual meter",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "ELEC-ONE-PLACE-2790",
+      "METER-TOTALS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The mockup was approved before the development; Any group of meters can be shown as one virtual meter, with its consumption and the meters it is made of; A virtual meter says that it is a sum, and which of its meters did not report; A virtual meter is not counted again in the sum of a building; The calculation of an existing bill does not change"
+    ],
+    "requirement_ids": [
+      "R-VIRTUAL-METER-2800-1"
+    ],
+    "test_ids": [
+      "AT-VIRTUAL-METER-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "The mockup, then the change record",
+      "docs/changes/VIRTUAL-METER-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 25). Nothing of it is in 2.79: first a mockup, for approval. The line of the units under a main meter that does not report belongs to 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TURNOVER-HOUR-AND-CARD-2800",
+    "title": "A turnover that is recorded days later has a reading of a day and an hour, and whoever enters gets a resident card",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-TURNOVER-2780",
+      "CUSTOMER-TURNOVER-UI-2780",
+      "TURNOVER-SEAL-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The last day is offered and can be changed, also days after the customer left; The reading that ends one customer and begins the next is of a day and an hour that a person chooses, and both bills use the same one; Whoever enters gets a new resident card, or an existing card is chosen; the screen says when a card with the same telephone or number exists; Every part of a meter's day is billed to one customer; Before the save the person sees what will happen, and an undo returns it"
+    ],
+    "requirement_ids": [
+      "R-TURNOVER-HOUR-AND-CARD-2800-1"
+    ],
+    "test_ids": [
+      "AT-TURNOVER-HOUR-AND-CARD-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/customer_turnover.py",
+      "docs/changes/TURNOVER-HOUR-AND-CARD-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 3 and 14). Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "MAIL-BY-PERSON-2800",
+    "title": "A mail address receives only the notifications that are open to its person",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "CAMERA-DENY-REST-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An address that belongs to a person receives only what is open to that person, as on the telephone, in the browser and on WhatsApp; The settings choose between by person and all the notifications of the installation, and say beside each address which one it is; An address that belongs to nobody is said on the screen, with what it receives; The update says what changes for the addresses that exist"
+    ],
+    "requirement_ids": [
+      "R-MAIL-BY-PERSON-2800-1"
+    ],
+    "test_ids": [
+      "AT-MAIL-BY-PERSON-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/MAIL-BY-PERSON-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 29). Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-TOTALS-CHOICE-2800",
+    "title": "The settings choose what is shown for several main meters that are not arranged, and for a floor",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-TOTALS-2790",
+      "ELEC-ONE-PLACE-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "With several main meters that are not arranged yet: the sum of the units and why (as delivered), or a dash; With a floor chosen on the page of the meters: the numbers of the floor (as delivered), or of the whole building, and the screen says which; The choice is one for all the screens and the monthly report; Without a change in the settings everything is as in 2.79; A bill does not change"
+    ],
+    "requirement_ids": [
+      "R-METER-TOTALS-CHOICE-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-TOTALS-CHOICE-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/METER-TOTALS-CHOICE-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 26 and 27). Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-HOW-TO-PAY-2800",
+    "title": "A bill that is not paid says how to pay, with the words and the payment details of the settings",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-2790",
+      "RESIDENT-BILLS-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The billing settings have a text \"how to pay\" and payment details, and whoever may change the billing settings changes them; They stand on every bill that is not paid, on the resident's page and in its file, and not on a paid one; Without a text nothing is shown; The system does not collect money and does not ask for a card; A change is written in the audit log"
+    ],
+    "requirement_ids": [
+      "R-BILL-HOW-TO-PAY-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-HOW-TO-PAY-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BILL-HOW-TO-PAY-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 36). Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-SEPARATE-DETAILS-2800",
+    "title": "Taking apart a wrong match says which details were changed since, and with whom they stayed",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-FIXUPS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Before two customers are taken apart the screen lists the details that were changed since the match, and with whom each one stays; The result says it again, and each side can be corrected from there; Without a change since the match nothing is added to the screen; Whoever may not see a detail is not shown it here"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-SEPARATE-DETAILS-2800-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-SEPARATE-DETAILS-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CUSTOMER-SEPARATE-DETAILS-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 28). Nothing of it is in 2.79"
     ],
     "owner": null,
     "commit": null,
