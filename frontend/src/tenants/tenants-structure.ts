@@ -289,7 +289,7 @@ export class TenantsStructure extends LitElement {
     @media (max-width: 30em) and (max-height: 54em) { .top[data-paged] .sub { display: none; } }
     /* and on a low phone the title is heard, not drawn: the tab above and the row of pages say where this is, and the building needs the line */
     @media (max-width: 30em) and (max-height: 44em) {
-      .top[data-paged] .t { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .top[data-paged] .t { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     }
     @media (pointer: coarse) { .pill, .ucell, .uslot { min-block-size: var(--sw-touch); } }
   `;

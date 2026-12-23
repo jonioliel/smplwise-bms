@@ -9,7 +9,6 @@ import { tr } from '../i18n/msg/customer-card';
 import { TabsModeController } from '../shell/tabs-mode';
 import type { Layout } from './base';
 import './accounts-view';
-import './app-view';
 import './card-view';
 import './create-dialog';
 import type { DoorStart, Where } from './create-dialog';
@@ -21,9 +20,9 @@ import { TODAY, customerOf, metersOf, proposalsOf, type DataSet } from './fixtur
 import type { Customer } from './model';
 import type { TurnoverStart } from './turnover';
 
-type View = 'card' | 'place' | 'accounts' | 'match' | 'app';
+type View = 'card' | 'place' | 'accounts' | 'match';
 type Dialog = '' | 'bills' | 'same' | 'turnover';
-const VIEWS: readonly View[] = ['card', 'place', 'accounts', 'match', 'app'];
+const VIEWS: readonly View[] = ['card', 'place', 'accounts', 'match'];
 const DATA: readonly DataSet[] = ['demo', 'worst', 'empty'];
 /** An invented customer as the card draws one: the names of his meters (their pages are not in the mockup), and inquiries only. */
 const pictured = (id: string, data: DataSet): Customer => {
@@ -34,9 +33,9 @@ const oneOf = <T extends string>(list: readonly T[], value: string | null, other
 
 /**
  * CUSTOMER-CARD-2780 (MOCKUP, for the owner's approval; nothing is saved and nothing reaches a server): one customer behind the electricity
- * and water bills, the residents and businesses, and the residents' app. `#/mockup/customer-card/<card|place|accounts|match|app>`.
+ * and water bills, the residents and businesses. `#/mockup/customer-card/<card|place|accounts|match>`.
  * Not in the menu; fetched only when its address is opened (shell/lazy-screens.ts). Query: `who` (customer), `unit`, `part`, `dlg`
- * (bills | people | same | turnover), `where` (one | some | floor | none), `step`, `page` (home | bill | receipt), `data` (demo | worst | empty).
+ * (bills | people | same | turnover), `where` (one | some | floor | none), `step`, `data` (demo | worst | empty).
  */
 @customElement('customer-card-mockup')
 export class CustomerCardMockup extends LitElement {
@@ -47,7 +46,6 @@ export class CustomerCardMockup extends LitElement {
   @state() private who = 'c1';
   @state() private unit = 'u412';
   @state() private section = '';
-  @state() private page = 'home';
   @state() private dialog: Dialog = '';
   /** The creation form's answers, and what it starts with: kept, so a drawing does not start it again. */
   private doors = doorsOf('demo');
@@ -95,7 +93,6 @@ export class CustomerCardMockup extends LitElement {
     this.who = q('who') || 'c1';
     this.unit = q('unit') || 'u412';
     this.section = q('part');
-    this.page = q('page') || 'home';
     this.dialog = oneOf<Dialog>(['', 'bills', 'same', 'turnover'], q('dlg'), '');
     this.enters = { name: q('name'), phone: q('phone'), startsOn: q('starts') };
     if (this.dialog === 'turnover') void this.openTurnover(q('state'));
@@ -119,7 +116,7 @@ export class CustomerCardMockup extends LitElement {
   }
 
   private heading(): string {
-    return this.view === 'card' ? tr('כרטיס לקוח') : this.view === 'place' ? tr('דיירים ועסקים') : this.view === 'accounts' ? tr('מוני חשמל') : this.view === 'match' ? tr('התאמת לקוחות לדיירים') : tr('אפליקציית הדיירים');
+    return this.view === 'card' ? tr('כרטיס לקוח') : this.view === 'place' ? tr('דיירים ועסקים') : this.view === 'accounts' ? tr('מוני חשמל') : tr('התאמת לקוחות לדיירים');
   }
 
   private room() {
@@ -127,13 +124,12 @@ export class CustomerCardMockup extends LitElement {
     if (this.view === 'card') return html`<customer-card-view .layout=${layout} .customer=${pictured(this.who, data)} today=${TODAY} .can=${{ edit: true, places: true, account: true }} .open=${this.section as never}></customer-card-view>`;
     if (this.view === 'place') return html`<customer-place-view .layout=${layout} .data=${data} unit=${this.unit} @new-person=${() => this.toaster.show(tr('כאן נפתח הטופס של דייר חדש.'))}></customer-place-view>`;
     if (this.view === 'accounts') return html`<customer-accounts-view .layout=${layout} .data=${data}></customer-accounts-view>`;
-    if (this.view === 'match') return html`<customer-match-view .layout=${layout} .proposals=${proposalsOf(data).filter((p) => !this.decided.has(p.id))}></customer-match-view>`;
-    return html`<customer-app-view .layout=${layout} .data=${data} .page=${this.page as never}></customer-app-view>`;
+    return html`<customer-match-view .layout=${layout} .proposals=${proposalsOf(data).filter((p) => !this.decided.has(p.id))}></customer-match-view>`;
   }
 
   render() {
     const items = [
-      { id: 'card', label: tr('כרטיס לקוח') }, { id: 'place', label: tr('כניסה מהבניין') }, { id: 'accounts', label: tr('כניסה מהחשבונות') }, { id: 'match', label: tr('התאמה ראשונה') }, { id: 'app', label: tr('מה הדייר רואה') },
+      { id: 'card', label: tr('כרטיס לקוח') }, { id: 'place', label: tr('כניסה מהבניין') }, { id: 'accounts', label: tr('כניסה מהחשבונות') }, { id: 'match', label: tr('התאמה ראשונה') },
     ];
     return html`<sw-page heading=${this.heading()} actions-inline>
       <span slot="actions" class="demo" title=${tr('הדמיה בלבד, הנתונים בדויים')}><sw-icon name="info" size="13"></sw-icon>${this.layout === 'phone' ? tr('הדמיה') : tr('הדמיה בלבד, הנתונים בדויים')}</span>

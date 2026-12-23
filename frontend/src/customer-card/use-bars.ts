@@ -35,7 +35,7 @@ export class CustomerUseBars extends LitElement {
       position: absolute; inset-block-start: 0; inset-inline-start: 50%; z-index: 1; padding: 0.25rem 0.5rem; border-radius: var(--sw-r-sm); background: var(--sw-text); color: var(--sw-surface);
       font-size: 0.75rem; white-space: nowrap; pointer-events: none; visibility: hidden; transform: translateX(50%);
     }
-    :host-context([dir='ltr']) .tip { transform: translateX(-50%); }
+    :host(:dir(ltr)) .tip { transform: translateX(-50%); }
     .m:first-child .tip { inset-inline-start: 0; transform: none; }
     .m:last-child .tip, .m:nth-last-child(2) .tip { inset-inline: auto 0; transform: none; }
     .m:focus-visible .tip { visibility: visible; }

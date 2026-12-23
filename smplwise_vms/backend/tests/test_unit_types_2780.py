@@ -559,8 +559,10 @@ def test_the_migration_changes_no_unit_of_a_released_database(released, monkeypa
     assert released.migrate() == [], "a second start finds nothing to do"
 
 
-def test_the_migration_keeps_the_word_of_a_commercial_building(released, monkeypatch):
-    """A commercial building read "unit 12" for an apartment before types existed: its units go on reading so, the other building's do not."""
+@pytest.mark.parametrize("history", ["released", "264_was_another_file", "264_without_its_column"])
+def test_the_migration_keeps_the_word_of_a_commercial_building(released, monkeypatch, history):
+    """A commercial building read "unit 12" for an apartment before types existed: its units go on reading so, the other building's do not.
+    So it is too in a database that already counted 0264 for something else: the start makes what is missing, and fills it."""
     from smplwise.services.tenants import unit_types
 
     with released.connection() as conn:
@@ -571,8 +573,15 @@ def test_the_migration_keeps_the_word_of_a_commercial_building(released, monkeyp
             conn.execute(sql)
         doc = {"revision": 3, "values": {"site.kind": "residential"}, "buildings": {"o": {"site.kind": "commercial"}}}
         conn.execute("INSERT INTO settings(key, value) VALUES ('tenants.settings', ?)", (json.dumps(doc),))
+        if history != "released":
+            conn.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (264, '2026-12-22T00:00:00Z')")
+        if history == "264_without_its_column":
+            for made in re.findall(r"^CREATE TABLE .*?;", (REAL / MIGRATION).read_text(encoding="utf-8"), flags=re.M | re.S):
+                conn.execute(made)
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", REAL)
-    released.migrate()
+    assert (264 in released.migrate()) == (history == "released")
+    assert ("tenant_units.type_key" in released.ensure_migration_objects()) == (history != "released")
+    assert released.migrate() == [] and released.ensure_migration_objects() == [], "a second start finds nothing to do"
     with released.connection(mode="read") as conn:
         named = {k: v["he"] for k, v in unit_types.unit_names(conn, ["u0", "u6", "o1", "o2"]).items()}
         assert named == {"u0": "דירה 1", "u6": "דירה 7", "o1": "יחידה 1", "o2": "חנות 2"}
