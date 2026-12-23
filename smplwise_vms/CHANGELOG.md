@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.79.0 (pilot) - DRAFT - One customer card for electricity, water and residents, and a unit that passes to the next customer in one action (off by default); unit types by any name (Tenant Relations); one consumption number for a building on every screen; a reporting time for a single meter; and fixes
+## 2.79.0 (pilot) - 2026-12-24 - One customer card for electricity, water and residents, and a unit that passes to the next customer in one action (off by default); unit types by any name (Tenant Relations); one consumption number for a building on every screen; a reporting time for a single meter; and fixes
 
 תקציר: כרטיס לקוח חדש מחבר במקום אחד את החשמל, המים והדיירים של אותו לקוח, ומחליף לקוח ביחידה בפעולה אחת, עם חשבון סופי. הוא כבוי אחרי העדכון. בקשרי הדיירים לכל יחידה יש סוג משלה, גם בשם שאתם קובעים. צריכת החשמל של בניין היא אותו מספר בכל המסכים. למונה שמדווח בקצב אחר אפשר לקבוע זמן דיווח משלו. מסכי המונים נטענים מהר יותר. הכול נבדק על נתונים מומצאים, ועוד לא באתר אמיתי.
 
