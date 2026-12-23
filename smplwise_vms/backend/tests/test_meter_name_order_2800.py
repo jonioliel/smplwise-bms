@@ -170,4 +170,4 @@ def test_a_water_bill_lists_its_meters_in_that_order(water_app):  # noqa: F811
     acc = water_bill.account(c, ids, "losses", fx.preset("main_minus_subs", [ids["main"], ids["apt"], ids["garden"]], ids["main"]))
     made = water_bill.bill(c, acc["id"])
     assert names(made["snapshot"]["meters"]) == ["Mains", "Office 2", "Office 10"] and made["m3"] == "7.200"
-    assert names(c.get(f"{WATER}/accounts/{acc['id']}/current").json()["meters"]) == ["Mains", "Office 2", "Office 10"]
+    assert names(c.get(f"{WATER}/accounts/{acc['id']}/status").json()["meters"]) == ["Mains", "Office 2", "Office 10"]

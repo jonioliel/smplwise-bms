@@ -23,10 +23,14 @@ One helper decides it, `services/natural_name.py`, and the server uses it when i
 | The meters of a customer | `customer_parts` |
 | The monthly report of the building, electricity and water; night consumption | `building_report`, `building_report_extra`, `insights_waste` |
 
+| The meters of a new bill, of "so far this month" and of the trial of a calculation, electricity and water | `energy_formula.listed`: the meters that are added, then the ones that are taken off, each of the two in counting order. "Main less the offices" stays the main meter first |
+
 ## What did not change
 
-- **Bills.** A bill lists its meters in the order of the account's calculation, which is what the person who set the account wrote. That order is not touched:
-  not in a draft, not in an issued bill, not in a correction. An issued bill is a sealed copy and is not read from the list of meters at all.
+- **A bill that was issued.** It is a sealed copy with its meters inside it, and it is not built again: the same on the screen, on the paper and in the tables.
+  A correction of it is a new bill, so its meters are in the new order; the sums are the same.
+- **The calculation of an account.** It is shown and kept as the person wrote it. Only the list under it is ordered, and the order of the list has no part in
+  the sum.
 - Nothing is stored. There is no migration, and a name stays as it was typed.
 - Pages and selection. The screens receive the whole list and cut it into pages themselves, so a page and a selection of several meters work on the new order
   as they did on the old one.
@@ -36,5 +40,5 @@ One helper decides it, `services/natural_name.py`, and the server uses it when i
 ## Tests
 
 `smplwise_vms/backend/tests/test_meter_name_order_2800.py`: the order itself (one and two digits, a number in the middle, floors under the ground, spaces, a hidden
-direction mark, a name with no number, no name), each of the lists above through its route, the cut of the sensor search, and a bill that keeps the order
-of its calculation when it is a draft, issued and corrected.
+direction mark, a name with no number, no name), each of the lists above through its route, the cut of the sensor search, new bills of electricity and water
+(a sum, and a main meter less others), and a bill issued in the old order that stays the same to the last byte while its correction comes in the new one.

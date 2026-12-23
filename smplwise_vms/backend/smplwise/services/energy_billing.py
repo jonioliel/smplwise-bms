@@ -1093,7 +1093,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     # meters and notes
     notes: list[dict[str, Any]] = [final_note(period.last_day)] if final else []
     meters_out: list[dict[str, Any]] = []
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names_all):
         held = is_held(provider, mid)
         stale = stale_after(conn, mid, held)
         w = windows[mid]
