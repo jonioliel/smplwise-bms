@@ -19,3 +19,14 @@ people typed is in their own language.
 
 Looked at, as a page in a browser: a regular bill, a final one, one of three days, a silent meter, a correction, a draft without an opening reading, long names,
 seven meters, names in English, a price that changed inside the period. The PDF itself: not looked at yet.
+
+## 3. The history of an account begins with the account (a commit of its own)
+
+When a meter of an account was on an earlier account of another customer, the history of the account, the comparison and the chart on the
+paper begin on the first day of the account, with the customers' module on or off. An earlier account of the same customer does not
+shorten it. The first day of a stay in a unit is known only while the customers are on, as before.
+
+An issued bill does not change: its data is sealed, and its file is the one that was stored. The rule is `account_span.own`; it writes
+nothing, so the first day of an account can still be corrected.
+
+This is one commit that can be reverted alone. Its tests are in `tests/test_bill_history_own_2790.py`.

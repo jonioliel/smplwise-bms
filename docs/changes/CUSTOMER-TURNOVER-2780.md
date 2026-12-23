@@ -217,7 +217,7 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **An account that was opened without a turnover** (`account_span.own`). Its history, the comparison and the chart on the paper begin when
   its customer entered: with the stay the account was opened in, or with the account's first day when a meter was on an earlier account of
   somebody else. The same day is the first day of the meter on the customer card. Nothing is written, so the first day of the account can
-  still be corrected; and while the customers are off nothing is cut.
+  still be corrected. With the customers off only the second of the two is known (BILL-PAPER-2790).
 - **The readings of a meter** (`series`, `readings`, `consumption`, electricity and water) are read for the whole site with its own
   permission and know no customer. A test holds that neither a manager of the residents nor a resident gets them.
 - **A resident of the next customer who was registered before the turnover.** A card made in a held unit joins the unit's customer

@@ -5,7 +5,8 @@ over that day: not in a bill, not in the history of the account and not in the c
 turnover has no row here and nothing about it changes.
 
 An account that was opened without a turnover may still be on a meter that counted for somebody else before. `own` finds that day for
-whatever only shows the past (the history, the chart). It writes nothing and refuses nothing, and it is not used while the customers are off.
+whatever only shows the past (the history, the chart). It writes nothing and refuses nothing. The accounts of a meter are known with the
+customers on or off (BILL-PAPER-2790); the stay in a place is known only while they are on.
 
 Two active accounts of one customer that count the same meter charge every day of it twice, so `refuse_second` keeps the second one out
 while the customers are on.
@@ -73,8 +74,8 @@ _ENTERED = """SELECT
   EXISTS (SELECT 1 FROM {0}_account_meters l JOIN {0}_account_meters k ON k.meter_id = l.meter_id JOIN {0}_accounts o ON o.id = k.account_id
           WHERE l.account_id = :id AND o.customer_id != :customer_id AND o.deleted_at IS NULL AND o.first_period_start < :first_period_start) AS taken_over,
   (SELECT MAX(h.starts_on) FROM customers c JOIN customer_holdings h ON h.customer_id = c.id WHERE c.energy_customer_id = :customer_id
-          AND h.starts_on <= :first_period_start AND (h.ends_on IS NULL OR h.ends_on >= :first_period_start)) AS stay
-  WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'customers.enabled' AND value = 'true')"""
+          AND h.starts_on <= :first_period_start AND (h.ends_on IS NULL OR h.ends_on >= :first_period_start)
+          AND EXISTS (SELECT 1 FROM settings WHERE key = 'customers.enabled' AND value = 'true')) AS stay"""
 
 
 def entered(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> str | None:
@@ -82,8 +83,6 @@ def entered(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -
     somebody else, or the start of the stay the account was opened in. None: nothing says that somebody else was there before."""
     said = {k: account[k] for k in ("id", "customer_id", "first_period_start")}
     row = conn.execute(_ENTERED.format(medium), said).fetchone()
-    if row is None:
-        return None
     return account["first_period_start"] if row["taken_over"] else row["stay"]
 
 
