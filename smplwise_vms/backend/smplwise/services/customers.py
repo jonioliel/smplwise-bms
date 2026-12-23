@@ -569,7 +569,7 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
         by_phone.setdefault(c["phone"], []).append(c)
         by_name.setdefault(plain_name(c["name"]), []).append(c)
     no = {tuple(r) for r in conn.execute("SELECT energy_customer_id, unit_id FROM customer_not_same").fetchall()}
-    out = []
+    waiting, out = _waiting(conn), []
     for e in conn.execute("SELECT e.* FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                           "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
         units: dict[str, dict[str, Any]] = {}
@@ -582,7 +582,7 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
         for unit_id, s in units.items():
             if (e["id"], unit_id) in no:
                 continue
-            c, holder = s["card"], _waiting(conn, unit_id)
+            c, holder = s["card"], waiting.get(unit_id)
             only_here, differs = joined_details(holder, e) if holder else ([], [])
             reasons = s["reasons"] + (["unit"] if c["label"].lower() in re.findall(r"[^\W_]+", e["address"].lower()) else [])
             out.append({"energy_customer_id": e["id"], "customer_number": e["customer_number"], "name": e["name"], "unit_id": unit_id, "label": c["label"],
@@ -593,10 +593,11 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
     return sorted(out, key=lambda s: not s["sure"])
 
 
-def _waiting(conn: sqlite3.Connection, unit_id: str) -> sqlite3.Row | None:
-    """The customer of a unit who has no billing customer: the one a match with the unit joins."""
-    return conn.execute("SELECT c.* FROM customer_holdings h JOIN customers c ON c.id = h.customer_id WHERE h.unit_id = ? AND h.ends_on IS NULL "
-                        "AND c.energy_customer_id IS NULL ORDER BY h.rowid LIMIT 1", (unit_id,)).fetchone()
+def _waiting(conn: sqlite3.Connection, unit_id: str | None = None) -> dict[str, sqlite3.Row]:
+    """{unit: its customer who has no billing customer}, of one unit or of all: the one a match with the unit joins, the first when there are more."""
+    rows = conn.execute("SELECT h.unit_id, c.* FROM customer_holdings h JOIN customers c ON c.id = h.customer_id WHERE h.unit_id IS NOT NULL AND h.ends_on IS NULL "
+                        f"AND c.energy_customer_id IS NULL {'AND h.unit_id = ? ' if unit_id else ''}ORDER BY h.rowid DESC", (unit_id,) if unit_id else ()).fetchall()
+    return {r["unit_id"]: r for r in rows}
 
 
 def answers(reach: Reach, items: list[dict[str, Any]]) -> list[str | None]:
@@ -621,7 +622,7 @@ def _answer(reach: Reach, energy_customer_id: str, unit_id: str, card_ids: list[
     if not same:
         _answer_no(conn, energy_customer_id, unit_id, reach.principal.user_id)
         return None
-    holder = _waiting(conn, unit_id)
+    holder = _waiting(conn, unit_id).get(unit_id)
     if holder is not None:
         _link_billing(reach, holder["id"], energy_customer_id)
         for card_id in card_ids:

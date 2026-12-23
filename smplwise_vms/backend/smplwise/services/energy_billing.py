@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import sqlite3
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -682,9 +683,10 @@ def formula_from_input(provider: BillingReadings, formula: dict[str, Any]) -> fx
     return fx.compile_formula(ast, known=names.keys())
 
 
-def formula_api(provider: BillingReadings, ast: dict[str, Any]) -> dict[str, Any]:
+def formula_api(provider: BillingReadings, ast: dict[str, Any], names: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """`names`: those of all the meters, when they were read already."""
     ids = fx.meter_ids(ast)
-    names = meter_names(provider, ids)
+    names = meter_names(provider, ids) if names is None else {i: names[i] for i in ids if i in names}
     return {"ast": ast, "text": fx.to_text(ast, names), "sentence_he": fx.sentence_he(ast, names), "meter_ids": ids}
 
 
@@ -778,14 +780,27 @@ def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> in
     return drafts
 
 
-def account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlite3.Row, money: bool, today: dt.date | None = None) -> dict[str, Any]:
+def account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlite3.Row, money: bool) -> dict[str, Any]:
+    return account_dicts(conn, provider, [row], money)[0]
+
+
+def account_dicts(conn: sqlite3.Connection, provider: BillingReadings, rows: Sequence[sqlite3.Row], money: bool) -> list[dict[str, Any]]:
+    """The accounts of a list (CUSTOMERS-SPEED-2790): the names of the meters and each tariff are read once for all of them."""
+    names, tariffs = meter_names(provider) if rows else {}, {}
+    for tid in {r["tariff_id"] for r in rows}:
+        prices = conn.execute("SELECT * FROM energy_tariff_versions WHERE tariff_id = ?", (tid,)).fetchall() if money else []
+        tariffs[tid] = (conn.execute("SELECT id, name, kind FROM energy_tariffs WHERE id = ?", (tid,)).fetchone(),
+                        [px.PriceVersion(r["id"], _date(r["effective_from"]), Decimal(r["price"]), r["price_mode"], bool(r["definition_json"])) for r in prices])
+    return [_account_dict(conn, provider, r, money, names, *tariffs[r["tariff_id"]]) for r in rows]
+
+
+def _account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlite3.Row, money: bool, names: Mapping[str, str], tar: sqlite3.Row | None,
+                  prices: list[px.PriceVersion]) -> dict[str, Any]:
     cust = conn.execute("SELECT id, customer_number, name FROM energy_customers WHERE id = ?", (row["customer_id"],)).fetchone()
-    tar = conn.execute("SELECT id, name, kind FROM energy_tariffs WHERE id = ?", (row["tariff_id"],)).fetchone()
     tariff: dict[str, Any] = {"id": row["tariff_id"], "name": tar["name"] if tar else "", "kind": tar["kind"] if tar else "fixed"}
-    today = today or per.local_date(now_utc(), row["timezone"])
+    today = per.local_date(now_utc(), row["timezone"])
     if money:
-        cur = px.in_force([px.PriceVersion(r["id"], _date(r["effective_from"]), Decimal(r["price"]), r["price_mode"], bool(r["definition_json"]))
-                           for r in conn.execute("SELECT * FROM energy_tariff_versions WHERE tariff_id = ?", (row["tariff_id"],)).fetchall()], today)
+        cur = px.in_force(prices, today)
         tariff.update({"price": str(cur.price) if cur and not cur.definition else None, "price_mode": cur.mode if cur else None})
     c = cycle_of(row)
     nxt = per.period_containing(c, max(today, c.first_start))
@@ -793,7 +808,7 @@ def account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlit
     return {
         "id": row["id"], "name": row["name"],
         "customer": {"id": cust["id"], "customer_number": cust["customer_number"], "name": cust["name"]} if cust else None,
-        "formula": formula_api(provider, json.loads(row["formula_json"])),
+        "formula": formula_api(provider, json.loads(row["formula_json"]), names),
         "tariff": tariff,
         "period_months": row["period_months"], "period_anchor_day": row["period_anchor_day"], "period_anchor_month": row["period_anchor_month"],
         "first_period_start": row["first_period_start"], "timezone": row["timezone"], "auto_mode": row["auto_mode"], "status": row["status"],
