@@ -68,3 +68,31 @@ back. In a restore that merges, only the units the archive brought are touched.
 - The turnover still refuses a customer whose number was closed (409 `customer_closed`).
 - A unit marked vacant while a customer holds it stays held.
 
+## 3. Tests
+
+@@RESULTS@@
+
+## 4. Register rows
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMER-REVIEW-2790", "title": "A customer lets go of a place when the place, or the customer, goes; the creation form saves what it shows (off)", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["CUSTOMERS-2790", "CUSTOMER-FIXUPS-2790", "UNIT-TYPES-2780"], "chapters": [], "screens": ["#/infra/electricity/customers", "#/infra/water/customers", "#/tenants/structure"],
+ "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["Removing the billing customer ends his stays and takes him off the lists; where his residents live he stays their customer, and bills again have the same number", "Merging two units carries the customer over and refuses two different ones; removing a unit that has a customer asks with his name first, and nothing is left on a unit that is gone", "His details are kept by the buildings where he holds a place; an older backup gets the unit types as the migration gives them", "The creation form waits for the answer it shows, asks about everybody who may be the same customer, and says which days wait for a bill made by hand"],
+ "requirement_ids": ["R-CUSTOMER-REVIEW-2790-1"], "test_ids": ["AT-CUSTOMER-REVIEW-2790-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/customer_places.py", "smplwise_vms/backend/smplwise/services/tenants/structure.py", "frontend/src/tenants/tenants-structure.ts", "frontend/src/customer-card/create-dialog.ts", "frontend/src/customer-card/same-dialog.ts", "docs/changes/CUSTOMER-REVIEW-2790.md"],
+ "evidence": ["docs/design/evidence/CUSTOMER-REVIEW-2790"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMER-REVIEW-2790-1", "requirement_ids": ["R-CUSTOMER-REVIEW-2790-1"], "task_ids": ["CUSTOMER-REVIEW-2790"],
+ "title": "What becomes of a stay when the customer, the unit or the backup it stands on goes; the creation form and the structure screen", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customer_review_2790.py", "npx playwright test tests/customer-review-2790.spec.ts tests/customer-review-structure-2790.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
