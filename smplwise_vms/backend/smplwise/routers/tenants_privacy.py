@@ -276,7 +276,7 @@ def same_person(request: Request, card_id: str, body: SamePersonIn, principal: P
     c = _readable_card(v, card_id)
     require(conn, principal, MANAGE, ("building", c["building_id"]))
     try:
-        return P.confirm_same_person(conn, c, body.revision, _actor(request, principal), keeps_bills=new_number.keeps_bills(conn, principal))
+        return P.confirm_same_person(conn, c, body.revision, _actor(request, principal), may_say=new_number.may_say_on_card(conn, c, principal))
     except P.PrivacyError as e:
         raise _refusal(e) from None
     except store.TenantsError as e:

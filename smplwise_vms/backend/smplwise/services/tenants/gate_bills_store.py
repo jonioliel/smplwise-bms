@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from typing import Any
 
 Rows = list[sqlite3.Row]
+RESTORED = "system"  # `same_person_by` of a number that a restore brought back: nobody took it back, and it is closed until it is confirmed
 
 
 def _marks(ids: Sequence[str]) -> str:
@@ -68,7 +69,7 @@ def new_numbers_after_restore(conn: Any, before: dict[str, tuple[Any, ...]]) -> 
         if was is None or now == was or not now[0]:
             continue
         if was[0] != now[0]:
-            want = (*now[1:4], None, "system" if now[1] else "")
+            want = (*now[1:4], None, RESTORED if now[1] else "")
         elif (was[1] or "", was[2] or 0) > (now[1] or "", now[2] or 0):
             want, later[card] = was[1:], (was[1], was[2])
         else:
