@@ -114,8 +114,8 @@ async function water(page: Page, customers: unknown[] = []) {
 
 test('the card of a customer with one unit opens the turnover, on a phone as well', async ({ page }) => {
   await bills(page);
-  await turned(page, 'c2', []);
-  await card(page, 'c2');
+  await turned(page, 'c7', []);
+  await card(page, 'c7');
   const key = page.locator('customer-card-view [data-turnover]');
   await expect(key).toHaveText('החלפת לקוח');
   await expect(key).toHaveCount(1);
