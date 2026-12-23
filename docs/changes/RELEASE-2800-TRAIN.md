@@ -43,7 +43,8 @@ What fell in group 2, and is not in the code of its rows:
 
 * `test_wiskey_m12_s3_maintenance` (a wait of 3 seconds for a lock, load 35 to 43): the whole file passed three times afterwards. Nothing of WisKey is changed by the train.
 * `customer-card-on-2780`, two tests that wait 5 seconds for a page of the development server, at the same load: 36 of 36 passed in three rounds afterwards.
-* `evidence-tenants-structure-2690` ("keeps its area", phone): the second save was not sent in 5 seconds. The screen, the mock and the test are those of 2.79.0. It runs again on its own; the result is written here.
+* `evidence-tenants-structure-2690` ("keeps its area", phone): the second save was not sent in 5 seconds. The screen, the mock and the test are those of 2.79.0. It ran again on its own, eight rounds on two sizes: 16 of 16 passed.
+* `evidence-announce-target-2790`, which fell once on the branch of ANNOUNCE-CARD-SAVE-2800 on the page of the stations: 150 of 150 passed in five rounds on two sizes.
 * `evidence-customer-card-today-2780` (phone, three looks) presses a step by the name it had before 2.79.0. It runs only when pictures are taken, so no gate saw it. The test is corrected with group 3.
 * `test_whats_new_2640::test_every_bundled_section_parses_within_the_caps` asks that the first section of the changelog is the version of the code. It falls until the version is raised to 2.80.0 at the cut.
 
