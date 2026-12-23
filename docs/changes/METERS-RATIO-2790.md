@@ -112,6 +112,7 @@ On the test server, 23.12.2026, with 2.79 (`067c3220c`) merged. The code of the 
 | 2.78 and the backups: `test_meters_ratio_2780` and four more | `3d3de6ed5` | 125 passed. On `e37410c51` 124 passed and 1 failed: the 9.194 of the record of 2.77, explained above |
 | the neighbours, five groups | `e37410c51`, the fifth again on `3d3de6ed5` | 168, 162, 132, 446, 194 passed, 3 skipped |
 | the migrations | `e37410c51` | 71 passed |
+| a replacement written down late, and the ratio before a correction from its day | `06fb44ff4`, on the 2.80 train (`68513361d`) | 4 failed on the code before the fix, for the reason they name; with it the file passes, 27, with the tests of the reviewer (20), the row and 2.78 (40) and the tests that replace a meter (112) |
 | the story of 2.77 on the code of 2.79 (`274dab673`) and on this row | `3d3de6ed5`, on the workstation | without its calibration: 16 answers, 539 values, no difference. As it is: 613 values, and only the consumption around the replacement differs (9.194 and 9.238) |
 | types of the source, lint, unused exports | `4e3d54f67` | clean |
 | types of the tests | `4e3d54f67` | clean |
