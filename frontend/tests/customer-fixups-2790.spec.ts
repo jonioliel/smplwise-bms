@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { customerOf } from '../src/customer-card/fixtures';
 import { bills } from './customer-card-bills-mock';
-import { cardWire, rowsWire } from './customer-card-wire';
+import { cardWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
@@ -13,7 +13,7 @@ import { at } from './page-access-mock';
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const refuse = (route: Route, code: string, user_message: string, details: unknown) => json(route, { code, user_message, retryable: false, correlation_id: '', details }, 409);
 const C2 = customerOf('c2', 'demo');
-const ALL = { details: ['address', 'email', 'kind', 'name', 'notes', 'phone', 'tax_id'], gives_bills: true, entry_day: true, separate: true };
+const ALL = cardWire(C2).may;
 const RESIDENTS = ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'];
 const WATER = [...ADMIN, 'water.view', 'water.bills', 'water.manage', 'energy.view', 'energy.bills', 'energy.manage', 'tenants.view', 'tenants.manage', 'system.configure'];
 
@@ -180,6 +180,46 @@ for (const lang of ['he', 'en'] as const) {
       await expect(row.getByRole('checkbox').nth(1)).toBeDisabled();
       await whole(page, form);
       await shot(page, 'people-no-bills', lang);
+    });
+
+    test('the matching says what is added to the bills and which of two values stays', async ({ page }) => {
+      await bills(page, lang);
+      const [first, ...rest] = suggestionsWire().items;
+      const differs = [{ field: 'tax_id', bills: '000000018', residents: '000000067' }];
+      await page.route('**/api/v1/customers/suggestions', (route) => json(route, { items: [{ ...first, sure: true, adds: ['phone', 'email'], differs }, ...rest] }));
+      await gotoApp(page, at('/infra/electricity/customers/match'));
+      const match = page.locator('customer-match-view');
+      const pair = match.locator(`[data-pair="${first?.energy_customer_id}/${first?.unit_id}"]`);
+      if (phone()) await pair.locator('button').first().click();
+      else await pair.click();
+      const line = match.locator('[data-differs="tax_id"]');
+      await expect(line).toContainText('000000018');
+      await expect(line).toContainText('000000067');
+      await expect(match.locator('[data-adds]')).toContainText(say('טלפון, דוא״ל', 'Phone, Email'));
+      await whole(page, line);
+      await shot(page, 'match-differs', lang);
+    });
+
+    test('"they are both there together" is said about one place, and is asked again about another', async ({ page }) => {
+      const mock = await bills(page, lang);
+      await gotoApp(page, at('/infra/electricity/customers/new'));
+      const form = page.locator('customer-create-dialog');
+      await form.locator('[data-f="name"]').fill('תמר ניב');
+      if (phone()) await form.locator('[data-next]').click();
+      await form.locator('[data-held-unit="u412"]').click();
+      await form.locator('[data-together]').click();
+      await expect(form.locator('[data-to-turnover]')).toHaveCount(0);
+      await form.locator('sw-chip-choice').getByText('407').first().click();
+      await expect(form.locator('[data-together]'), 'nobody is there').toHaveCount(0);
+      await form.locator('[data-held-unit="u412"]').click();
+      await expect(form.locator('[data-to-turnover]'), 'and the first place asks again').toBeVisible();
+      await form.locator('sw-chip-choice').getByText('407').first().click();
+      await expect(form.locator('[data-to-turnover]')).toHaveCount(0);
+      if (phone()) await form.locator('[data-next]').click();
+      await expect(form.locator('[data-makes]')).toHaveAttribute('data-makes', /customer/);
+      await form.locator('[data-save]').click();
+      await expect.poll(() => mock.writes.map((w) => w.line)).toEqual(['POST energy/customers']);
+      expect((mock.writes[0]?.body.customer as { place: object }).place).not.toHaveProperty('together');
     });
 
     /** The water module on, with the customers of the bills as its customers. */

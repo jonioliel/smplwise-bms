@@ -91,3 +91,47 @@ When a customer of the residents' side is matched with a billing customer that i
 - An account of a medium that is turned off does not move with the first day.
 - Details that were equal on both sides, with none that differed or was missing, are kept once, by the bills. After such a match is taken
   apart the customer of the unit has the telephone of his resident card, and the rest is typed again.
+
+## 3. The screens
+
+| Where | What |
+|---|---|
+| The card, "Units" | "Correct the start date" (an icon on a wide screen, with "Start date" on a tablet and a phone), for whoever has `may.entry_day` |
+| The card, beside the customer number | "Not the same customer?", for whoever has `may.separate`: what stays and what goes, then the name of who stays |
+| The card, its head | "Some details are not open to you" when `partial`; then no word about a customer number |
+| "Customer details" | only the fields of `may.details` |
+| "The customer's contacts" | "Receives bills" is closed without `may.gives_bills`, and says why. A mark can always be taken off |
+| Water › Customers › a customer | the same `<customer-card-page>`; its "Edit" opens the form of the water over it (`?edit=1`). The list is the table of before |
+| The matching | what is added to the bills, and of two values which one stays |
+
+Two sentences say why a save was refused in words of the server: the bill in the way with a link to it, and which accounts belong to the
+place (they are marked in the same window).
+
+## 4. Results
+
+RESULTS
+
+## 5. For the register
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMER-FIXUPS-2790", "title": "What was typed wrong about a customer can be put right; a match loses no detail; the same card in the water (off)", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["CUSTOMER-CARD-2780", "CUSTOMER-TWO-DOORS-2780", "CUSTOMER-TURNOVER-2780"], "chapters": [], "screens": ["#/infra/electricity/customers", "#/infra/water/customers", "#/tenants/residents"],
+ "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["Two who share a place let in nobody else after one of them left; the last day of a stay in a place with a meter is set by the turnover alone", "The first day is corrected with the accounts of the place, or the bill in the way is named", "A wrong match is taken apart without deleting a bill, a reading or an inquiry, and a right one loses no detail", "The residents' side sees every customer alike", "The customer card opens in the water"],
+ "requirement_ids": ["R-CUSTOMER-FIXUPS-2790-1"], "test_ids": ["AT-CUSTOMER-FIXUPS-2790-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/customer_corrections.py", "frontend/src/customer-card/card-corrections.ts", "docs/changes/CUSTOMER-FIXUPS-2790.md"],
+ "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMER-FIXUPS-2790-1", "requirement_ids": ["R-CUSTOMER-FIXUPS-2790-1"], "task_ids": ["CUSTOMER-FIXUPS-2790"],
+ "title": "Corrections of a customer: who shares a place, the days of a stay, a wrong match, the details of a match, what the residents' side sees, the card in the water", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customer_corrections_2790.py smplwise_vms/backend/tests/test_customer_restore_2790.py", "npx playwright test tests/customer-fixups-2790.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```

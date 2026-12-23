@@ -51,6 +51,13 @@ export interface CustomerContact {
   sees_bills: boolean;
 }
 
+/** One detail that the two sides write differently. After the match the one of the bills stays. */
+export interface CustomerDetailDiffers {
+  field: string;
+  bills: string;
+  residents: string;
+}
+
 /** One customer. The contact details are absent for a caller who may not see them. */
 export interface CustomerHead {
   id: string;
@@ -102,7 +109,10 @@ export interface CustomerSeparated {
   billing: CustomerBillsSide;
 }
 
-/** A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree. */
+/**
+ * A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree and no detail differs.
+ * `adds`: the details only the customer of the unit has, which go over to the bills.
+ */
 export interface CustomerSuggestion {
   energy_customer_id: string;
   customer_number: string;
@@ -117,6 +127,8 @@ export interface CustomerSuggestion {
   card_ids: string[];
   people: string[];
   reasons: string[];
+  adds: string[];
+  differs: CustomerDetailDiffers[];
   sure: boolean;
 }
 
