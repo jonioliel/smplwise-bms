@@ -33,12 +33,12 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
 from ..services import meter_places as mp
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
-from ..services.energy_calibration import UNDO_WINDOW_S
 from ..services import water_meters as wm
 from ..services import water_meters_store as wstore
 from ..services import water_runtime as wr
@@ -223,6 +223,8 @@ def _one(request: Request, conn: sqlite3.Connection, principal: Principal, row: 
     out = _meter_out(row, cur, now, _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal), _used(store, tz, [row], now))
     if detail:
         out["epochs"] = [_epoch_out(e) for e in wm.epochs(conn, row["id"])]
+        shown = None if row["status"] == "retired" else wm.shown_ml(conn, row["source_ref"])  # METER-REPLACE-START-2800: once this meter cannot have reached it
+        out["new_meter_l"] = wm.litres(shown) if ecal.shows_new_meter(shown, cur, max_rate=float(row["max_flow_lph"]), now=now) else None
     return out
 
 
@@ -382,6 +384,7 @@ class MeterReplace(_Body):
 
 
 REPLACEMENT_REASONS = ("replacement_final", "replacement_kept")
+START_SLACK_ML = 100_000  # METER-REPLACE-START-2800: a new meter without a history to judge by may have counted this much before it was registered
 
 
 def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, body: MeterReplace) -> dict[str, Any]:
@@ -397,7 +400,9 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     if row["status"] == "retired":
         raise _err(409, "meter_retired", "המונה הוצא משימוש.", "The meter is retired.")
     final_ml = None if body.old_final_reading_l is None else int(round(body.old_final_reading_l * 1000))
-    start_ml = None if body.new_start_reading_l is None else int(round(body.new_start_reading_l * 1000))
+    if body.new_start_reading_l is None:  # METER-REPLACE-START-2800: electricity's rule
+        raise _err(422, "start_reading_required", "צריך להזין את קריאת ההתחלה של המונה החדש.", "Enter the start reading of the new meter.", fields=["new_start_reading_l"])
+    start_ml = int(round(body.new_start_reading_l * 1000))
     cur = wm.current_epoch(conn, meter_id)
     if cur is not None and int(parse_utc(cur["started_at"]).timestamp()) >= at:
         raise _err(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", "The replacement must be after the current counter life began.", fields=["at"])
@@ -419,7 +424,11 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
             raise _err(422, "implausible", "הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
                        "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
                        fields=["old_final_reading_l"], added_l=wm.litres(plan.wh), **{"from": _iso(plan.t0)})
-    return {"at": at, "row": row, "epoch": cur, "lo": lo, "final_ml": final_ml, "start_ml": start_ml, "store": store, "tz": tz, "plan": plan}
+    shown = wm.shown_ml(conn, body.new_source_ref or row["source_ref"])
+    old = body.new_source_ref in (None, row["source_ref"]) and ecal.shows_old_meter(
+        shown, store.cursor_info([row["id"]]).get(row["id"]), final=final_ml, max_rate=float(row["max_flow_lph"]), now=now)
+    start = {**ecal.start_check(start_wh=start_ml, shown_wh=None if old else shown, slack=START_SLACK_ML, plan=plan, at=at, now=now), "old": old}
+    return {"at": at, "row": row, "epoch": cur, "lo": lo, "final_ml": final_ml, "start_ml": start_ml, "store": store, "tz": tz, "plan": plan, "start": start}
 
 
 def _replace_preview_out(c: dict[str, Any]) -> dict[str, Any]:
@@ -430,7 +439,11 @@ def _replace_preview_out(c: dict[str, Any]) -> dict[str, Any]:
         final = {"effect": plan.effect, "reason": plan.reason, "from": _iso(plan.t0), "to": _iso(c["at"]), "last_reading_l": wm.litres(plan.v0),
                  "added_l": wm.litres(plan.wh if alloc else 0), "typical_daily_l": wm.litres(plan.typical_daily_wh), "expected_l": wm.litres(plan.expected_wh)}
     warnings = [{"code": code, "at": _iso(t)} for code, t in (plan.warnings if plan is not None else ())]
-    return {"at": _iso(c["at"]), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": UNDO_WINDOW_S // 3600}
+    start = c["start"]
+    if start["jump"]:
+        warnings.append({"code": "start_jump", "at": None})
+    return {"at": _iso(c["at"]), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": ecal.UNDO_WINDOW_S // 3600,
+            "start": {"reading_l": wm.litres(start["start"]), "shown_l": wm.litres(start["shown"]), "added_l": wm.litres(start["added"]), "old_meter_shown": start["old"]}}
 
 
 @router.post(f"{API}/meters/{{meter_id}}/replace/preview", **wire(W.WaterReplacePreview))
@@ -453,9 +466,13 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     _manage_check(conn, principal)
     c = _replace_prepare(request, conn, meter_id, body)
     at, final_ml, start_ml, plan = c["at"], c["final_ml"], c["start_ml"], c["plan"]
+    preview = _replace_preview_out(c)
+    if c["start"]["jump"] and not (plan is not None and plan.warnings) and not body.confirm:
+        raise _err(409, "replacement_needs_confirm", "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.",
+                   "The start reading is far from what the meter shows now. Check it and confirm the replacement explicitly.", preview=preview)
     if plan is not None and plan.warnings and not body.confirm:
         raise _err(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
-                   "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.", preview=_replace_preview_out(c))
+                   "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.", preview=preview)
     epoch_id, reason = wm.replace(conn, meter_id, body.revision, at=_iso(at) or "", final_ml=final_ml, start_ml=start_ml, new_ref=body.new_source_ref,
                                   note=body.note, actor=principal.user_id)
     store = c["store"]
@@ -478,7 +495,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     audit(conn, actor=principal, action="infra.water.meter.replace", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reason": reason, "manual_ml": res["manual_wh"], "typed_final": final_ml is not None, "typed_start": start_ml is not None,
                    "final_reading_id": rid, "final_effect": plan.reason if plan is not None else None,
-                   "confirmed": [code for code, _t in plan.warnings] if plan is not None and body.confirm else []})
+                   "confirmed": [x["code"] for x in preview["warnings"]]})
     return _one(request, conn, principal, wm.require_row(conn, meter_id))
 
 
@@ -763,7 +780,7 @@ def undo_manual(meter_id: str, reading_id: str, request: Request, principal: Pri
     if r["voided_at"]:
         raise _err(409, "reading_voided", "הקריאה כבר בוטלה.", "The reading was already undone.")
     # FIX-UTIL-A-2570 (review CU2-07): electricity's two undo guards - the 24-hour window and "already billed"
-    if int(time.time()) > int(parse_utc(r["created_at"]).timestamp()) + UNDO_WINDOW_S:
+    if int(time.time()) > int(parse_utc(r["created_at"]).timestamp()) + ecal.UNDO_WINDOW_S:
         raise _err(409, "undo_window_passed", "עבר הזמן שבו אפשר לבטל את הקריאה (24 שעות).", "The time to undo the reading has passed (24 hours).")
     if r["effect"] == "allocation":
         ts = int(parse_utc(r["read_at"]).timestamp())

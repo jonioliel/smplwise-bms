@@ -37,6 +37,8 @@ export interface Meter {
   floor_name: string | null;
   status: MeterStatus;
   reading_kwh: number | null;
+  /** METER-REPLACE-START-2800 (the detail only): what the source shows now, on the face of the meter, when it is not a number of this meter any more. */
+  new_meter_kwh?: number | null;
   last_report_at: string | null;
   today_kwh: number | null;
   /** Month to date (from /energy/consumption); null when that read failed. */
@@ -245,6 +247,7 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
     floor_name: floor?.name ?? null,
     status: st === 'paused' ? 'paused' : st === 'not_reporting' ? 'stale' : 'reporting',
     reading_kwh: w.value_kwh,
+    new_meter_kwh: w.new_meter_kwh ?? null,
     last_report_at: w.last_report_at,
     today_kwh: w.today_kwh,
     month_kwh: month.get(w.id) ?? null,
@@ -508,6 +511,7 @@ const demoNow: MeterAdapter = {
       at: fx().FIXTURE_NOW, warnings: [], needs_confirm: false, undo_window_hours: 24,
       final: { effect: up ? 'allocation' : 'record', reason: up ? 'replacement_final' : 'below_counter',
         from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null },
+      start: { ratio: m.ratio ?? 1, reading_kwh: body.start_reading_kwh * (m.ratio ?? 1), shown_kwh: null, added_kwh: null, old_meter_shown: true },
     });
   },
   ratioLog: async (id) => (await import('../electricity/ratio-mock')).demoRatioLog(find(id), fx().FIXTURE_NOW),

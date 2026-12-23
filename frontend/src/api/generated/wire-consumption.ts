@@ -895,6 +895,8 @@ export interface EnergyMeter {
   epochs?: EnergyMeterEpoch[];
   used_in?: EnergyMeterUse[];
   warning?: string | null;
+  /** Only on the detail: what the source shows now, on the face of the meter, when it is not a number of this meter any more. */
+  new_meter_kwh?: number | null;
   ratio: number;
   main: boolean;
   place: MeterPlace | null;
@@ -1180,11 +1182,11 @@ export interface EnergyReplacePreview {
   warnings: EnergyReplaceWarning[];
   needs_confirm: boolean;
   undo_window_hours: number;
-  start?: EnergyReplaceStart | null;
+  start: EnergyReplaceStart;
 }
 
 /**
- * METERS-EASY-CONNECT-2780, only with a transformer ratio: the start reading as energy (the face of the meter times `ratio`), what the
+ * METERS-EASY-CONNECT-2780, METER-REPLACE-START-2800: the start reading as energy (the face of the meter times `ratio`), what the
  * source shows now and the energy the first sample adds; warning `start_jump` when the two are far apart.
  */
 export interface EnergyReplaceStart {
@@ -1192,6 +1194,8 @@ export interface EnergyReplaceStart {
   reading_kwh: number | null;
   shown_kwh: number | null;
   added_kwh: number | null;
+  /** The source still shows a number of the meter that is taken out (then `shown_kwh` is null). */
+  old_meter_shown: boolean;
 }
 
 export interface EnergyReplaceWarning {
@@ -2181,6 +2185,8 @@ export interface WaterMeter {
   source_ref?: string;
   rules?: WaterMeterRules;
   epochs?: WaterEpoch[];
+  /** Only on the detail: what the source shows now, when it is not a number of this meter any more. */
+  new_meter_l?: number | null;
   warning?: string | null;
 }
 
@@ -2253,10 +2259,23 @@ export interface WaterReplacePreview {
   warnings: WaterReplaceWarning[];
   needs_confirm: boolean;
   undo_window_hours: number;
+  start: WaterReplaceStart;
+}
+
+/**
+ * METER-REPLACE-START-2800: the start reading, what the source shows now and what the first sample adds; warning `start_jump` when the two
+ * are far apart.
+ */
+export interface WaterReplaceStart {
+  reading_l: number | null;
+  shown_l: number | null;
+  added_l: number | null;
+  /** The source still shows a number of the meter that is taken out (then `shown_l` is null). */
+  old_meter_shown: boolean;
 }
 
 export interface WaterReplaceWarning {
-  code: "outlier" | "reset_seen";
+  code: "outlier" | "reset_seen" | "start_jump";
   at: string | null;
 }
 

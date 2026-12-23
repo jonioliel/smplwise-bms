@@ -2108,6 +2108,7 @@
 "קריאת ה־DXF לא הסתיימה בזמן; נסה שכבות מעטות יותר או קובץ קטן יותר.": "Reading the DXF did not finish in time; try fewer layers or a smaller file.",
 "קריאת ה־DXF נכשלה.": "Reading the DXF failed.",
 "קריאת ה־IFC לא הסתיימה בזמן; נסה קובץ קטן יותר.": "Reading the IFC did not finish in time; try a smaller file.",
+"צריך להזין את קריאת ההתחלה של המונה החדש.": "Enter the start reading of the new meter.",
 "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.": "The start reading is far from what the meter shows now. Check it and confirm the replacement.",
 "קריאת הכרטיס הזו אינה קיימת (או שאינה שלכם).": "This card read does not exist (or it is not yours).",
 "קריאת הכרטיס הזו כבר הסתיימה; אין מה לבטל.": "This card read has already finished; there is nothing to cancel.",
