@@ -108,7 +108,8 @@ Results of 2026-12-23, on the test server:
 | The hour, the quarter hours that are kept, the restore, the notes of the bills | 97 passed |
 | The resident card, the first day, the days that are shared with other rows | 41 passed, 6 skipped (their rows are not in this branch) |
 | The same on a tree with RESIDENT-BILLS, METERS-RATIO, CUSTOMER-ROLE, BILL-JUMP-REMOVE and EMPTY-DAYS-SUM | 14 and 80 passed, none skipped |
-| The same two groups again on the last commit: with the other rows of 2.80 in the tree; with the water bills and the speed of the pages | 95 passed, none skipped; 129 passed |
+| The same two groups again with the water of a replaced meter: with the other rows of 2.80 in the tree; with the water bills and the speed of the pages | 95 passed, none skipped; 129 passed |
+| The last number of the old meter that nobody typed (the last change of code): the test before the change; the hour and the bills of the two with it | 3 of 5 failed; 59 passed |
 | Store and restore of the customers; bills and their correction; backup | 76, 41 and 132 passed |
 | Customers, their speed and the change of a customer | 112 and 17 passed |
 | Energy and water; residents; customers and turnovers; contracts and migrations | 151, 372, 252 and 620 passed, and one expected failure in three of them, below |
