@@ -21399,5 +21399,21 @@
     "test_ids": [
       "AT-CUSTOMER-CARD-2780-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMER-TWO-DOORS-2780-1",
+    "title": "One creation form, two doors: a customer of the bills and of the residents is one customer from the start (off)",
+    "statement": "The electricity's, the water's and the residents' creation save the customer, his place, his number, his contact and his accounts together or not at all; one account for the meters of a whole floor; The same customer is asked about before every save, and nobody is joined without an answer; the form shows what will be created before it is saved; Each side sees its own part only, also in the question; while customers.enabled is off the three routes answer as before",
+    "task_ids": [
+      "CUSTOMER-TWO-DOORS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-TWO-DOORS-2780-1"
+    ]
   }
 ]

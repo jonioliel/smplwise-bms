@@ -48597,5 +48597,49 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-TWO-DOORS-2780",
+    "title": "One creation form, two doors: a customer of the bills and of the residents is one customer from the start (off)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-CARD-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The electricity's, the water's and the residents' creation save the customer, his place, his number, his contact and his accounts together or not at all; one account for the meters of a whole floor; The same customer is asked about before every save, and nobody is joined without an answer; the form shows what will be created before it is saved; Each side sees its own part only, also in the question; while customers.enabled is off the three routes answer as before"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-TWO-DOORS-2780-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-TWO-DOORS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/customer_doors.py",
+      "smplwise_vms/backend/smplwise/routers/customer_doors.py",
+      "smplwise_vms/backend/smplwise/wire/customer_doors.py",
+      "contracts/examples/customer-two-doors.example.json",
+      "docs/changes/CUSTOMER-TWO-DOORS-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/CUSTOMER-TWO-DOORS-2780.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

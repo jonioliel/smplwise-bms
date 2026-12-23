@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T05:36:50.972018+00:00
+Generated: 2026-12-23T05:37:24.760425+00:00
 
-Tasks: 1157 | Requirements: 1273 | Tests: 1290 | Screens: 32
+Tasks: 1158 | Requirements: 1274 | Tests: 1291 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 545
+- REVIEW: 546
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 188
+- V2: 189
 - V3: 3
 
 ## Blockers
@@ -1212,3 +1212,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-TOTALS-2790](tasks/METER-TOTALS-2790.md) | V2 | REVIEW | One place on the server that adds the electricity meters: the same sum, its units, its difference and what is missing, on every screen and in the monthly report | METER-CONTROL-SERVER-2780, METER-RESTORE-KEEP-2790 |
 | [ELEC-ONE-PLACE-2790](tasks/ELEC-ONE-PLACE-2790.md) | V2 | REVIEW | How much a building used is one number on the meters page, the control page, the home page and the monthly report, with the units and the difference beside it | METER-TOTALS-2790, ELEC-METERS-2780 |
 | [CUSTOMER-CARD-2780](tasks/CUSTOMER-CARD-2780.md) | V2 | REVIEW | One customer behind the bills, the units and the residents: the customer card, the first matching, one creation form (off by default) | PAGE-ACCESS-2770 |
+| [CUSTOMER-TWO-DOORS-2780](tasks/CUSTOMER-TWO-DOORS-2780.md) | V2 | REVIEW | One creation form, two doors: a customer of the bills and of the residents is one customer from the start (off) | CUSTOMER-CARD-2780 |
