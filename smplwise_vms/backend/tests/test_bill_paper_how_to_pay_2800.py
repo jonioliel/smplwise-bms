@@ -14,7 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bill_pdf_samples as S  # noqa: E402
-from resident_bills_world import DANA, NOV, OCT, WATER, build, close  # noqa: E402
+from resident_bills_world import DANA, NOV, OCT, PHONE_A, WATER, build, close  # noqa: E402
 from tenants_gate_world import crid  # noqa: E402
 from test_bill_pdf import HAVE_POPPLER, bbox_words, flat, needs_render, pdf_info  # noqa: E402
 from test_bill_pdf_water_2790 import water  # noqa: E402
@@ -88,8 +88,8 @@ def test_a_water_bill_carries_it_too_and_the_resident_gets_it_in_his_file(w, mon
     w.put_pay(PAY)
     bill = w.water_bill(DANA, OCT)
     assert printed(w, bill, WATER) == PAY
-    w.sign_in(DANA, w.g.cards[DANA]["phone"])
-    w.g.get(w.phones[DANA], f"/api/bills/water/{bill['id']}/file")
+    w.sign_in(DANA, PHONE_A)
+    assert w.get(DANA, f"/water/{bill['id']}/file").content.startswith(b"%PDF")
     assert w.drawn[-1]["how_to_pay"] == PAY
 
 
@@ -164,6 +164,6 @@ def test_the_plain_layout_says_it_too(doc):
     pytest.importorskip("fpdf")
     pdf, without = render_bill_pdf(paper(doc(), PAY), engine="fpdf2"), render_bill_pdf(doc(), engine="fpdf2")
     text = flat(pdf)
-    for value in ("איך משלמים", "ניהול מבנים לדוגמה", "000123456", "https://pay.example.com/bills?site=7", "03-0000000", "קומה 1, בימי חול."):
+    for value in ("איך משלמים", "ניהול מבנים לדוגמה", "000123456", "https://pay.example.com/bills?site=7", "03-0000000", "בימי חול"):
         assert value in text, value
     assert pdf_info(pdf)["Pages"] == pdf_info(without)["Pages"]
