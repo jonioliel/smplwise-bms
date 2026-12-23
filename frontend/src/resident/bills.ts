@@ -99,6 +99,7 @@ const FRESH_MS = 60_000;
 
 /* one part of the page: rows that open a bill, facts in two columns, and the months. A bar's height is a step (`data-h`), since the
    gate's CSP lets no element carry a style of its own */
+// (100vw - 4.5rem is the inside of a card on a phone: a sum in the millions stays whole there with the text at 200% as well)
 const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-row{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;inline-size:100%;min-block-size:3.75rem;padding:.625rem 0;border:0;border-block-start:var(--sw-hair) solid var(--sw-border);background:transparent;text-align:start;transition:opacity 120ms var(--sw-ease)}
 .bl-row:first-child{border-block-start:0}.bl-row:active{opacity:.6}
@@ -109,7 +110,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-row small.late{color:var(--sw-warning);font-weight:600}
 .bl-sum{flex:none;margin-inline-start:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bl-row>.flip{inline-size:1.125rem;block-size:1.125rem;color:var(--sw-text-3)}
-.card .bl-big{font-size:min(2.125rem,10vw);font-weight:700;line-height:1.15;color:var(--sw-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.card .bl-big{font-size:min(2.125rem,(100vw - 4.5rem)/8);font-weight:700;line-height:1.15;color:var(--sw-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .bl-big small{display:inline;font-size:min(1.125rem,6vw);font-weight:650;color:var(--sw-text-2)}
 .card .bl-due{font-size:1rem}.card .bl-due.late{color:var(--sw-warning);font-weight:600}
 .bl-ok{color:var(--sw-success)}
@@ -119,7 +120,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-facts li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 1rem;padding-block:.5625rem;border-block-start:var(--sw-hair) solid var(--sw-border);font-size:.9375rem}
 .bl-facts li:first-child{border-block-start:0}
 .bl-facts span{flex:1 1 5rem;color:var(--sw-text-2);min-inline-size:0;overflow-wrap:anywhere}.bl-facts b{margin-inline-start:auto;font-weight:650;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.bl-facts .num{flex:none;white-space:nowrap}
+.bl-facts .num{font-size:min(1em,(100vw - 4.5rem)/9);overflow-wrap:normal}
 .bl-facts .bl-total{font-size:1.0625rem}.bl-facts .bl-total span{color:var(--sw-text);font-weight:700}
 .seg.bl-pick{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}.bl-pick .seg-btn{overflow-wrap:anywhere}
 .bl-means .seg{flex-wrap:wrap;border-radius:1.625rem}

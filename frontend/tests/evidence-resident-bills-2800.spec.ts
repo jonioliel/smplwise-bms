@@ -142,9 +142,17 @@ async function shot(page: Page, info: TestInfo, name: string, full = true): Prom
     }
     const cut: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') cut.push(`${el.className} ${el.scrollWidth}>${el.clientWidth}`);
-    // a sum and a reading stay whole on one line, and no name is written over the sum beside it
+    // the digits of a sum and of a reading stay whole on one line (its unit may go below), and no name is written over the sum beside it
     const split: string[] = [];
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>('.bl-sum bdi, .bl-facts b.num bdi'))) if (new Set(Array.from(el.getClientRects()).map((b) => Math.round(b.top))).size > 1) split.push(el.textContent!.trim());
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('.bl-sum bdi, .bl-facts b.num bdi, .bl-big bdi'))) {
+      const words = el.firstChild as Text;
+      const at = /[-\d.,]+/.exec(words.data);
+      if (!at) continue;
+      const digits = document.createRange();
+      digits.setStart(words, at.index);
+      digits.setEnd(words, at.index + at[0].length);
+      if (new Set(Array.from(digits.getClientRects()).map((b) => Math.round(b.top))).size > 1) split.push(words.data.trim());
+    }
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('.bl-row .grow, .bl-facts span'))) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') split.push(`${el.textContent!.trim().slice(0, 40)} ${el.scrollWidth}>${el.clientWidth}`);
     // (a phone widens its window to what sticks out: the screen's own width is the measure)
     return { side: document.documentElement.scrollWidth - width, small, cut, split, csp: (window as unknown as { __csp: string[] }).__csp };
