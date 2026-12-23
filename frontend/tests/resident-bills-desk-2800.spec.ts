@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 import type { BillReport } from '../src/api/generated/wire-resident-bills';
 import type { BillsHidden } from '../src/api/resident-bills';
 import { EL, noOverflow, open, screen } from './electricity-ui';
+import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // RESIDENT-BILLS-UI-2800, the office's side: on the page of the bills, what residents reported as paid and waits for an answer, and the bills no resident
 // is shown because nobody can say which of his units they are of. Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented data only.
@@ -18,8 +19,8 @@ const HIDDEN: BillsHidden[] = [
 ];
 
 interface Desk { reports: BillReport[]; hidden: BillsHidden[]; calls: string[]; status?: number }
-async function serve(page: Page, d: Desk): Promise<void> {
-  await page.route('**/api/v1/**', async (route) => {
+async function serve(page: Page, d: Desk, at: string | RegExp = '**/api/v1/**'): Promise<void> {
+  await page.route(at, async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1/, '');
     d.calls.push(`${req.method()} ${p}${req.method() === 'POST' ? ` ${req.postData() ?? ''}` : ''}`);
@@ -27,7 +28,7 @@ async function serve(page: Page, d: Desk): Promise<void> {
     if (d.status) return json({ code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, d.status);
     if (p === '/resident-bills/reports') return json({ items: d.reports });
     if (p === '/resident-bills/hidden') return json({ items: d.hidden });
-    const said = /^\/resident-bills\/(\w+)\/(\w+)\/decline$/.exec(p) ?? /^\/energy\/(bills)\/(\w+)\/paid$/.exec(p);
+    const said = /^\/resident-bills\/(\w+)\/(\w+)\/decline$/.exec(p) ?? /^\/(?:energy|infra\/water)\/(bills)\/(\w+)\/paid$/.exec(p);
     if (!said) return json({ code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, 404);
     d.reports = d.reports.filter((r) => r.bill_id !== said[2]);
     return json(p.endsWith('/decline') ? { items: d.reports } : {});
@@ -102,4 +103,22 @@ test('the server refuses: the reason is said and the report stays', async ({ pag
   await page.locator('sw-confirm-dialog').getByRole('button', { name: 'סימון כשולם' }).click();
   await expect(page.locator(`${desk} [role="alert"]`)).toContainText('החשבון השתנה בינתיים.');
   await expect(page.locator(`${desk} [data-report]`)).toHaveCount(1);
+});
+
+test('the water bills have the same, of the water only, and confirm with the water bill\'s own mark', async ({ page }) => {
+  const d: Desk = { reports: [...REPORTS], hidden: HIDDEN, calls: [] };
+  await installWaterMock(page, { modules: { tenants: true, tenants_kind: 'residential', customers: true } });
+  await serve(page, d, /\/api\/v1\/(resident-bills\/|infra\/water\/bills\/w1\/paid)/);
+  await page.goto(waterUrl('/infra/water/bills'));
+  await expect(page.locator('[data-water="bills"][data-state="ready"]')).toBeVisible({ timeout: 90_000 });
+  const rows = page.locator(`${desk} [data-report]`);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('143.36');
+  await expect(rows.first().locator('a')).toHaveAttribute('href', '#/infra/water/bills/w1');
+  await page.locator(`${desk} summary`).click();
+  await expect(page.locator(`${desk} [data-hidden-row] a`)).toHaveAttribute('href', '#/infra/water/meters?meter=w9');
+  await rows.first().locator('[data-received]').click();
+  await page.locator('sw-confirm-dialog').getByRole('button', { name: 'סימון כשולם' }).click();
+  await expect(rows).toHaveCount(0);
+  expect(d.calls.find((c) => c.startsWith('POST'))).toBe('POST /infra/water/bills/w1/paid {"at":"2027-01-11","reference":"","row_version":1}');
 });
