@@ -52,13 +52,14 @@ class CustomerHolding(ExactModel):
 
 
 class CustomerContact(ExactModel):
-    """`bills_until`: the last day `sees_bills` is good for (a turnover wrote it); null: no end."""
+    """`sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
+    turnover wrote it); null: no end."""
     card_id: str
     name: str
     role: str
     unit_id: str
     left: bool
-    sees_bills: bool
+    sees_bills: bool | None
     bills_until: str | None
 
 

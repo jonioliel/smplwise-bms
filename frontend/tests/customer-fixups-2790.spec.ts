@@ -60,7 +60,7 @@ for (const lang of ['he', 'en'] as const) {
       const box = page.locator('customer-card-corrections [data-correct="entry"]');
       const day = box.locator('[data-entry]');
       await expect(day).toHaveValue('2026-03-01');
-      await expect(box.locator('[data-save]'), 'nothing was changed yet').toBeDisabled();
+      await expect(box.locator('[data-save] button'), 'nothing was changed yet').toBeDisabled();
       await day.fill('2026-03-15');
       await box.locator('[data-save]').click();
       await expect(box.getByRole('alert')).toContainText(say('כבר הופק חשבון', 'already issued'));

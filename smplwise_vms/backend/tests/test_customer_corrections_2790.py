@@ -95,10 +95,12 @@ def test_who_receives_the_bills_is_said_with_the_permission_of_the_bills(w):  # 
         call(w, "POST", path, {"card_id": who, "sees_bills": True}, alona, 403)
         assert w.dump() == before
     assert len(w.g.rows("SELECT 1 FROM audit_log WHERE decision = 'denied' AND actor_username = 'alona'")) == 2
-    assert [p["sees_bills"] for p in call(w, "POST", path, {"card_id": noam}, alona)["contacts"]] == [False, False], "a contact, and no bills"
+    assert [p["sees_bills"] for p in call(w, "POST", path, {"card_id": noam}, alona)["contacts"]] == [None, None], "who has bills is not said to her"
+    assert [p["sees_bills"] for p in card(w, w.old["id"])["contacts"]] == [False, False], "a contact, and no bills"
     clerk = with_permissions(w, "carmel", ["energy.view", "tenants.view", "tenants.manage"], ["energy.bills"])
     assert [p["sees_bills"] for p in call(w, "POST", path, {"card_id": dana, "sees_bills": True}, clerk)["contacts"]] == [True, False]
-    assert [p["sees_bills"] for p in call(w, "POST", path, {"card_id": dana, "sees_bills": False}, alona)["contacts"]] == [False, False], "taking it away asks for nothing more"
+    call(w, "POST", path, {"card_id": dana, "sees_bills": False}, alona)
+    assert [p["sees_bills"] for p in card(w, w.old["id"])["contacts"]] == [False, False], "taking it away asks for nothing more"
 
 
 def test_who_receives_the_water_bills_too(w, water):  # noqa: F811
@@ -468,11 +470,15 @@ def kept(g, customer: str) -> str:  # noqa: F811
     return str(g.rows("SELECT before_bills FROM customers WHERE id = ?", customer)[0]["before_bills"])
 
 
-def test_who_was_erased_leaves_nothing_behind_the_match(g, matched):  # noqa: F811
+@pytest.mark.parametrize("still_his", [True, False])
+def test_who_was_erased_leaves_nothing_behind_the_match(g, matched, still_his):  # noqa: F811
+    """Also when somebody took the person off the customer before."""
     from smplwise.services.tenants import privacy
 
     assert "000000067" in kept(g, matched.id)
     [k] = card(g, matched.id)["contacts"]
+    if not still_his:
+        call(g, "DELETE", f"/{matched.id}/contacts/{k['card_id']}")
     with g.db.connection() as conn:
         conn.execute("UPDATE tenant_cards SET removed_at = '2026-12-01T00:00:00Z' WHERE id = ?", (k["card_id"],))
         assert privacy.purge_card(conn, k["card_id"], why="left") == 1
@@ -504,6 +510,17 @@ def test_what_is_kept_is_in_the_backup_and_comes_back_with_it(g, matched):  # no
     assert of(out) == (PHONE, "t@niv.example", "000000067", "")
 
 
+def test_a_restore_that_lost_the_bills_leaves_nothing_of_the_match(g, matched):  # noqa: F811
+    from smplwise.services import customer_restore
+
+    with g.db.connection() as conn:
+        before = customer_restore.remember(conn, ["customers"])
+        conn.execute("PRAGMA defer_foreign_keys = ON")
+        conn.execute("DELETE FROM energy_customers WHERE id = ?", (matched.billing,))
+        customer_restore.settle(conn, before)
+    assert kept(g, matched.id) == "None" and of(card(g, matched.id)) == (PHONE, "bills@niv.example", "000000018", "")
+
+
 # ================================================================ what the residents' side sees
 
 @pytest.fixture()
@@ -519,6 +536,17 @@ def pair(g):  # noqa: F811
 
 def without(c: dict, *names: str) -> dict:
     return {k: v for k, v in c.items() if k not in ("id", "revision", "holdings", *names)}
+
+
+def test_who_receives_bills_is_not_said_to_who_does_not_see_that_there_are_bills(g, pair):  # noqa: F811
+    for customer, unit in ((pair.billed, "a6"), (pair.plain, "a7")):
+        r = g.c.post(f"{API}/tenants/cards", json={"unit_id": g.ids[unit], "name": "Noa Barak", "role": "tenant", "customer": {}})
+        assert r.status_code == 201, r.text
+        [k] = card(g, customer)["contacts"]
+        call(g, "POST", f"/{customer}/contacts", {"card_id": k["card_id"], "sees_bills": customer == pair.billed})
+    seen = [{k: v for k, v in card(g, c, "alona")["contacts"][0].items() if k not in ("card_id", "unit_id")} for c in pair.both]
+    assert seen[0] == seen[1] and (seen[0]["sees_bills"], seen[0]["bills_until"]) == (None, None)
+    assert [card(g, c)["contacts"][0]["sees_bills"] for c in pair.both] == [True, False]
 
 
 def test_two_cards_look_the_same_to_the_residents_side(g, pair):  # noqa: F811

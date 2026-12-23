@@ -12,7 +12,7 @@ export const customerCss = css`
     margin: 0; font-size: var(--sw-fs-xl); font-weight: 800; line-height: 1.25; color: var(--sw-heading); overflow-wrap: anywhere;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   }
-  .strip p { margin: var(--sw-s-1) 0 0; display: flex; flex-wrap: wrap; gap: var(--sw-s-1) var(--sw-s-3); color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+  .strip p { margin: var(--sw-s-1) 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sw-s-1) var(--sw-s-3); color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
   .face { display: grid; place-items: center; inline-size: calc(var(--sw-s-6) * 2); block-size: calc(var(--sw-s-6) * 2); border-radius: 50%; background: var(--sw-accent-soft); color: var(--sw-accent-text); flex: none; }
   .face.sm { inline-size: var(--sw-s-8); block-size: var(--sw-s-8); }
   .reach { display: flex; flex-direction: column; gap: var(--sw-s-1); font-size: var(--sw-fs-sm); color: var(--sw-text-2); min-inline-size: 0; max-inline-size: 22em; }

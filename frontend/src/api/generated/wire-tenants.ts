@@ -10,14 +10,17 @@ export interface CustomerBilling {
   closed: boolean;
 }
 
-/** `bills_until`: the last day `sees_bills` is good for (a turnover wrote it); null: no end. */
+/**
+ * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
+ * turnover wrote it); null: no end.
+ */
 export interface CustomerContact {
   card_id: string;
   name: string;
   role: string;
   unit_id: string;
   left: boolean;
-  sees_bills: boolean;
+  sees_bills: boolean | null;
   bills_until: string | null;
 }
 

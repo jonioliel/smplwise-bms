@@ -36,7 +36,7 @@ def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> Non
     gone = {r[0] for r in conn.execute("SELECT id FROM customers WHERE energy_customer_id NOT IN (SELECT id FROM energy_customers)").fetchall()}
     for c in before:
         if c["id"] in gone:
-            conn.execute(f"UPDATE customers SET energy_customer_id = NULL, bills_lost_at = :now, updated_at = :now, revision = revision + :seen + 1, "
+            conn.execute(f"UPDATE customers SET energy_customer_id = NULL, before_bills = NULL, bills_lost_at = :now, updated_at = :now, revision = revision + :seen + 1, "
                          f"{', '.join(f'{k} = :{k}' for k in DETAILS)} WHERE id = :id", {**c, "now": now_iso()})
     counts = {"billing": len(gone), **{name: conn.execute(f"DELETE FROM {table} WHERE {lost}").rowcount for name, table, lost in _LINKS}}
     if any(counts.values()):
