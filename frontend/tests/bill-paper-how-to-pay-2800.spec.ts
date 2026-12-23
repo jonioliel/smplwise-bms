@@ -28,6 +28,12 @@ async function saved(page: Page, asks = true) {
   if (asks) await page.locator('[data-confirm-ok]').click();
   await expect(page.locator('[data-elec="settings-business"] .alert.ok')).toContainText('נשמרו');
 }
+/** A number that breaks between two lines is read wrong: each of them stands in one line. */
+const unbroken = async (pay: Locator) => {
+  for (const v of [PAY.branch, PAY.account, PAY.phone]) {
+    expect(await pay.locator('b, bdi').filter({ hasText: new RegExp(`^\\s*${v}\\s*$`) }).evaluateAll((all) => all.map((el) => el.getClientRects().length)), v).not.toContain(2);
+  }
+};
 const issue = async (page: Page) => {
   await page.locator('[data-act="issue"]').click();
   await page.locator('[data-dialog="issue"] [data-confirm]').click();
@@ -57,6 +63,7 @@ test('paper: a bill that is issued says how to pay right after the sum, and one 
     return getComputedStyle(n).direction;
   });
   expect(left, 'the number is read from left to right').toBe('ltr');
+  await unbroken(pay);
   await noOverflow(page);
   await picture(page, 'bill', info.project.name);
 
@@ -109,6 +116,7 @@ for (const lang of ['he', 'en'] as const) {
     expect(await words(pay)).toContain(lang === 'he' ? 'איך משלמים' : 'How to pay');
     for (const v of Object.values(PAY)) await expect(pay).toContainText(v);
     await expect(pay.locator('a')).toHaveCount(0);
+    await unbroken(pay);
     await noOverflow(page);
     await picture(page, `water-${lang}`, info.project.name);
   });
