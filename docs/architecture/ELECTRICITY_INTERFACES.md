@@ -333,11 +333,19 @@ example of every answer is in `docs/changes/METER-CONTROL-SERVER-2780.md`, the m
 | `services/meter_history.py` | the only code that opens `measure.db`: the readings of power, voltage, current and power factor, their hours, the lines of a chart |
 | `services/meter_alerts.py` | the alerts (`energy_meter_alerts`, 0262): when each kind begins and ends, and the messages |
 | `services/meter_watch.py` | the look every five minutes, after the counters of that minute, in the thread of `energy_sampler`; the retention |
-| `services/meter_control.py` | the reads of the page: the part of each meter, its load against the meters it feeds, the load of the building |
+| `services/meter_control.py` | the reads of the page: the part of each meter, its load against the meters it feeds |
+| `services/meter_parts.py`, `services/meter_totals.py` | the rule of a sum of meters, and the sums, section 3.8 |
 
 Rules: `energy.db` and everything a bill is computed from are not touched, and a failure of the look never costs a counter reading. Only a
 current value (`state: ok` of `GET /energy/measurements`) is stored, once, at the time the meter was read. A late, old or missing value is no 0, is in no
 mean and decides no alert. While the infrastructure is disconnected nothing is stored and nothing is judged.
+
+### 3.8 The sum of the meters (METER-TOTALS-2790)
+
+`services/meter_totals.py` is the only code that adds electricity meters together. It answers `summary.totals` in
+`GET /energy/control`, `GET /energy/totals` (a building, a chosen place, a time, by the hour or the day) and the electricity of the monthly report. The
+shapes and every field: `docs/changes/METER-TOTALS-2790.md`, `smplwise/wire/energy_totals.py`. A new screen that shows a sum reads it from there and adds nothing
+itself. Bills are of a meter: `services/energy_billing*.py`, `energy_provider.py` and `energy_store.py` do not know these modules.
 
 ## 4. Counter rules implemented in the store (for reference)
 
@@ -406,8 +414,12 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
 - The tree of the meters and their alerts (`energy_meter_feeds`, `energy_meter_alerts`) are in `MAIN_TABLES`. The history of the measurements
   (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
+- An archive written before the tree, the other measurements, the places, the main mark and the ratio (2.77 and older) leaves them as they are now, for every meter it
+  brings; the ratio and the measurements only while the meter reads the same source (METER-RESTORE-KEEP-2790).
 
 ## Change log
+- 2026-12-23 (METER-TOTALS-2790): section 3.8, `GET /energy/totals`, `summary.totals` in `GET /energy/control`.
+- 2026-12-23 (METER-RESTORE-KEEP-2790): section 7, a restore of an archive from before the meter page.
 - 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0262_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
   `energy.alert_*`, notification sources `meters.*`.
 - 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio (also of every typed reading), main

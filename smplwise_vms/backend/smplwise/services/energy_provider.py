@@ -473,6 +473,23 @@ class EnergyProvider:
         return out
 
     # daily / monthly / history
+    def hours(self, meter_ids: Sequence[str], start: int, end: int) -> dict[str, dict[int, int]]:
+        """METER-TOTALS-2790: {meter: {hour: calibrated Wh}} of the hours that begin at `start`, for a chart of the sum of the meters. An hour
+        in which nothing was read is not there."""
+        out: dict[str, dict[int, int]] = {}
+        plain = [m for m in meter_ids if cal.all_identity(self.segments(m), start, end)]
+        out.update(self.store.hours(plain, start, end))
+        for m in meter_ids:
+            if m in out:
+                continue
+            exact: dict[int, Decimal] = {}
+            for bucket, wh, covered, _quality in self.store.intervals(m, start, end):
+                if covered > 0:
+                    hour = bucket - (bucket - start) % 3600
+                    exact[hour] = exact.get(hour, Decimal(0)) + cal.segment_at(self.segments(m), bucket).energy(wh)
+            out[m] = {h: cal.round_int(v) for h, v in exact.items()}
+        return out
+
     def daily_rows(self, meter_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """The store's daily totals with the calibration factor of each day (calibrations start at a local midnight, so a day has one
         factor; on the day of a meter replacement the factor in force at the day's start is used)."""

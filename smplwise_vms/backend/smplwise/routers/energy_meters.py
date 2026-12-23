@@ -33,6 +33,7 @@ from ..services import energy_store as st
 from ..services import meter_connect as mc
 from ..services import meter_history as mh
 from ..services import meter_places as mp
+from ..services import meter_totals
 from ..services.energy_provider import EnergyProvider, coverage_of
 from ..services.timeutil import parse_utc
 from ..wire import energy_meters as W, wire
@@ -114,8 +115,9 @@ def _month_start(p: EnergyProvider, now: int) -> int:
 def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, places: mp.Reader, accounts_count: int = 0) -> dict[str, Any]:
     today_wh = month_wh = None
     if row["status"] != "retired":
-        today_wh = p.consumption_live(row["id"], _today_start(p, now), now)
-        month_wh = p.consumption_live(row["id"], _month_start(p, now), now)
+        end = meter_totals.until(now)  # up to its last reading, as every sum is
+        today_wh = p.consumption_live(row["id"], _today_start(p, now), end)
+        month_wh = p.consumption_live(row["id"], _month_start(p, now), end)
     seg = ecal.segment_at(p.segments(row["id"]), now)
     return {
         "id": row["id"], "display_name": row["display_name"], "source_kind": row["source_kind"], "source_ref": row["source_ref"], "unit": row["unit"],
