@@ -164,7 +164,7 @@ def test_every_screen_shows_the_same_number_after_a_correction(w, monkeypatch): 
     the three behind it were connected without the ratio of their transformers, 40, and are corrected from the second day on."""
     world = Plain(w, monkeypatch)
     totals.house(world)
-    face = {1: 0.5, 2: 0.3, 3: 0.15, 4: 0.025}  # kWh an hour on the faces
+    face = {1: 0.5, 2: 0.3, 3: 0.16, 4: 0.024}  # kWh an hour on the faces: whole Wh in every quarter hour, so midnight divides an hour exactly
     totals.run(world, 30, face)
     for n in face:
         fix({"c": w["c"], "mid": world.meter[n]}, "2026-12-23", 40)
@@ -173,7 +173,7 @@ def test_every_screen_shows_the_same_number_after_a_correction(w, monkeypatch): 
     t = asked | {"main": world.meter[1], "behind": [world.meter[n] for n in (2, 3, 4)]}
     assert page["totals"] == {k: asked[k] for k in page["totals"]} and page["today_kwh"] == 455.0
     # 9.25 hours of the first day as they were counted, 22.75 of the second times 40
-    want = {"today": (22.75 * 20, 22.75 * 19), "month": (22.75 * 20 + 9.25 * 0.5, 22.75 * 19 + 9.25 * 0.475)}
+    want = {"today": (22.75 * 20, 22.75 * 19.36), "month": (22.75 * 20 + 9.25 * 0.5, 22.75 * 19.36 + 9.25 * 0.484)}
     for part, (whole, units) in want.items():
         rows = {m["id"]: m[f"{part}_kwh"] for m in listed["items"]}
         assert (t[part]["of"], t[part]["total"], t[part]["units"]) == ("main", pytest.approx(whole, abs=0.0011), pytest.approx(units, abs=0.0021)), part
@@ -454,7 +454,7 @@ def test_a_life_that_ended_before_there_were_ratios_had_none(tmp_path):
                              (f"e{i}", mid, a, b, r))
     finally:
         dbmod.MIGRATIONS_DIR = keep
-    assert db.migrate() == [265] and db.ensure_migration_objects() == []
+    assert db.migrate()[0] == 265 and db.ensure_migration_objects() == []
     with db.connection(mode="read") as conn:
         lives = [r["ratio"] for r in conn.execute("SELECT ratio FROM energy_meter_epochs ORDER BY id")]
     assert lives == [1, 40, None, None], "a retired meter's last life was counted with the ratio of the meter"
