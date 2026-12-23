@@ -51,6 +51,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | CUSTOMER-FIXUPS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
 | CUSTOMERS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
 | CUSTOMER-REVIEW-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790 |
+| TURNOVER-LOCK-REASON-2790 | `pilot/TURNOVER-LOCK-REASON-2790` | CUSTOMER-REVIEW-2790; its head comes with the last correction of the customers |
 | CUSTOMERS-SPEED-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
 | UNIT-TYPES-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch; migration 0264 |
 | BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
@@ -82,6 +83,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 * TURNOVER-SEAL-2790: test server: its 32 tests and 18 of the change of the customer of an account, electricity and water, and the 130 of CUSTOMER-TURNOVER-2780 passed; the turnover screen on the desktop with its unit file: 104 passed, 1 skipped.
 * CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. [FILL: the last round on the head that is merged, with the correction of the second review]
 * CUSTOMER-REVIEW-2790: [FILL: its document had no results when this was written]
+* TURNOVER-LOCK-REASON-2790: [FILL: its spec on the joined head]
 * CUSTOMERS-SPEED-2790: test server: its own tests and the files of the customers, the energy, the water, the meters and the bills pass; 35 answers are the same as before, byte for byte. One route of the
   recordings answered "busy" at a load of 30 and passes by itself. The wire models ran to 92%, then the time limit; no failure up to there.
 * METERS-RATIO-WORD-2790: its 32 tests and 111 neighbours passed; types and lint 0.

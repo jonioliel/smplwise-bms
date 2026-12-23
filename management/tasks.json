@@ -49308,6 +49308,48 @@
     "actual_cost_usd": null
   },
   {
+    "id": "TURNOVER-LOCK-REASON-2790",
+    "title": "A locked approval of a customer turnover says why on every screen size",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-TURNOVER-UI-2780",
+      "CUSTOMER-REVIEW-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When something is missing and its confirmation is out of sight, the strip that says how many things are missing stands beside the approval and leads to it, on a phone, a tablet and a computer; No server, setting, permission or text changes"
+    ],
+    "requirement_ids": [
+      "R-TURNOVER-LOCK-REASON-2790-1"
+    ],
+    "test_ids": [
+      "AT-TURNOVER-LOCK-REASON-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/customer-card/turnover-dialog.ts",
+      "frontend/tests/customer-approval-2790.spec.ts"
+    ],
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
     "id": "RESIDENT-BILLS-2790",
     "title": "A resident's electricity and water bills in the residents' app: bills, file, consumption by month, \"I paid\" (server, off)",
     "epic": "TENANTS",
@@ -50260,7 +50302,7 @@
       "docs/changes/METER-LEVEL-MEMORY-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It stands on METER-FALSE-READING-2790, which is not in the registry yet"
     ],
     "owner": null,
     "commit": null,
@@ -50463,6 +50505,50 @@
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80. Not started. It waits for the owner; without an answer the row is built as written here"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-REPLACE-START-2800",
+    "title": "A meter is replaced only with a start reading that a person read",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780",
+      "METER-SETTINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The server asks for the start reading in both replacements, electricity and water, and in their previews; On the screen the field is empty, and beside it stands what the meter shows now, when that is no longer the old meter; A start reading that is far from what the meter shows is said for every meter, electricity and water; The case of a replaced meter in the check against invented meters has no failure left"
+    ],
+    "requirement_ids": [
+      "R-METER-REPLACE-START-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-REPLACE-START-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/energy_calibration.py",
+      "frontend/src/electricity/meter-card.ts",
+      "frontend/src/water/meter-card.ts",
+      "docs/changes/METER-REPLACE-START-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It stands on METER-FALSE-READING-2790, which is not in the registry yet"
     ],
     "owner": null,
     "commit": null,

@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-23T08:25:41.528054+00:00
+Generated: 2026-12-23T08:33:28.234061+00:00
 
-Tasks: 1201 | Requirements: 1317 | Tests: 1334 | Screens: 32
+Tasks: 1203 | Requirements: 1319 | Tests: 1336 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 50
+- BACKLOG: 51
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 561
+- REVIEW: 562
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 232
+- V2: 234
 - V3: 3
 
 ## Blockers
@@ -1228,6 +1228,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [GUIDES-2790](tasks/GUIDES-2790.md) | V2 | REVIEW | The guide pages of 2.79, in Hebrew and in English: customers, turnover, unit types, meter settings, announcements | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790 |
 | [FLAKY-TENANTS-2790](tasks/FLAKY-TENANTS-2790.md) | V2 | REVIEW | The building screen and the file import fit a new window size before it is painted; the tests measure it once the page was told of it | FLAKY-LOAD-2790, TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
 | [METERS-RATIO-WORD-2790](tasks/METERS-RATIO-WORD-2790.md) | V2 | REVIEW | The transformer ratio of a meter has one name on every screen | METERS-EASY-CONNECT-2780 |
+| [TURNOVER-LOCK-REASON-2790](tasks/TURNOVER-LOCK-REASON-2790.md) | V2 | REVIEW | A locked approval of a customer turnover says why on every screen size | CUSTOMER-TURNOVER-UI-2780, CUSTOMER-REVIEW-2790 |
 | [RESIDENT-BILLS-2790](tasks/RESIDENT-BILLS-2790.md) | V2 | BACKLOG | A resident's electricity and water bills in the residents' app: bills, file, consumption by month, "I paid" (server, off) | CUSTOMER-CARD-2780, RESIDENT-SAME-PERSON-2780, TURNOVER-SEAL-2790 |
 | [RESIDENT-BILLS-UI-2800](tasks/RESIDENT-BILLS-UI-2800.md) | V2 | BACKLOG | A resident's electricity and water bills on the residents' page: the card, one bill, all bills, consumption by month | RESIDENT-BILLS-2790, RESIDENT-SAME-PERSON-2780 |
 | [BILL-SAME-DAYS-WARN-2800](tasks/BILL-SAME-DAYS-WARN-2800.md) | V2 | BACKLOG | Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye | TURNOVER-SEAL-2790 |
@@ -1256,3 +1257,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BILLS-PAGE-ACCESS-2800](tasks/BILLS-PAGE-ACCESS-2800.md) | V2 | BACKLOG | A bills page that is closed to a person closes the bills everywhere | CUSTOMER-CARD-2780 |
 | [METER-BELL-DEFAULT-2800](tasks/METER-BELL-DEFAULT-2800.md) | V2 | BACKLOG | The bell message about a meter that does not report is on from the start for a system administrator | METER-SETTINGS-2790 |
 | [BILL-ADDRESS-APPROVAL-2800](tasks/BILL-ADDRESS-APPROVAL-2800.md) | V2 | BACKLOG | A new telephone or mail for the bills waits for approval when whoever wrote it has no permission for bills | CUSTOMER-FIXUPS-2790 |
+| [METER-REPLACE-START-2800](tasks/METER-REPLACE-START-2800.md) | V2 | BACKLOG | A meter is replaced only with a start reading that a person read | METERS-EASY-CONNECT-2780, METER-SETTINGS-2790 |

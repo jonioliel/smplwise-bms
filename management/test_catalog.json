@@ -33764,6 +33764,30 @@
     "executed_at": null
   },
   {
+    "id": "AT-TURNOVER-LOCK-REASON-2790-1",
+    "requirement_ids": [
+      "R-TURNOVER-LOCK-REASON-2790-1"
+    ],
+    "task_ids": [
+      "TURNOVER-LOCK-REASON-2790"
+    ],
+    "title": "Two meters without a reading, in the sizes in which the confirmation lies below the edge of the dialog: the reason and the way to it are seen",
+    "kind": "e2e",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/customer-approval-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-RESIDENT-BILLS-2790-1",
     "requirement_ids": [
       "R-RESIDENT-BILLS-2790-1"
@@ -34435,6 +34459,30 @@
     ],
     "procedure": [
       "The test files are named in docs/changes/BILL-ADDRESS-APPROVAL-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-REPLACE-START-2800-1",
+    "requirement_ids": [
+      "R-METER-REPLACE-START-2800-1"
+    ],
+    "task_ids": [
+      "METER-REPLACE-START-2800"
+    ],
+    "title": "A meter is replaced without a start reading, with a wrong one and with the right one, on the server and on the screen, electricity and water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-REPLACE-START-2800.md when the row is built"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

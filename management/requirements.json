@@ -21657,6 +21657,22 @@
     ]
   },
   {
+    "id": "R-TURNOVER-LOCK-REASON-2790-1",
+    "title": "A locked approval of a customer turnover says why on every screen size",
+    "statement": "When something is missing and its confirmation is out of sight, the strip that says how many things are missing stands beside the approval and leads to it, on a phone, a tablet and a computer; No server, setting, permission or text changes",
+    "task_ids": [
+      "TURNOVER-LOCK-REASON-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TURNOVER-LOCK-REASON-2790-1"
+    ]
+  },
+  {
     "id": "R-RESIDENT-BILLS-2790-1",
     "title": "A resident's electricity and water bills in the residents' app: bills, file, consumption by month, \"I paid\" (server, off)",
     "statement": "Off by default; a person marked to receive bills gets only the issued bills whose whole period is inside the stay, and everything else is one uniform answer; A report marks nothing paid; the receipt follows the management's own mark; opening a bill is logged; files are limited; Consumption by month from the entry to the exit, never a number of other days; An independent reading of who sees what is closed before the row boards",
@@ -22102,6 +22118,22 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-BILL-ADDRESS-APPROVAL-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-REPLACE-START-2800-1",
+    "title": "A meter is replaced only with a start reading that a person read",
+    "statement": "The server asks for the start reading in both replacements, electricity and water, and in their previews; On the screen the field is empty, and beside it stands what the meter shows now, when that is no longer the old meter; A start reading that is far from what the meter shows is said for every meter, electricity and water; The case of a replaced meter in the check against invented meters has no failure left",
+    "task_ids": [
+      "METER-REPLACE-START-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-REPLACE-START-2800-1"
     ]
   }
 ]
