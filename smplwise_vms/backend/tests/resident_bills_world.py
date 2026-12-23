@@ -168,8 +168,8 @@ class World:
         self.g.put_settings(values={"bills.enabled": on})
 
     # ------------------------------------------------------------ the resident's side
-    def sign_in(self, card: str, phone: str) -> dict[str, Any]:
-        p = self.phones[card] = self.g.pair(phone, client=self.g.public(f"2001:db8:{0x90 + len(self.phones):x}::7"))
+    def sign_in(self, card: str, phone: str, building: str = "building") -> dict[str, Any]:
+        p = self.phones[card] = self.g.pair(phone, client=self.g.public(f"2001:db8:{0x90 + len(self.phones):x}::7"), building=building)
         self.g.session(p)
         return p
 

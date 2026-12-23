@@ -581,7 +581,7 @@ def test_a_bill_whose_meter_stands_in_a_unit_of_somebody_else_is_not_his(w):
 
 
 def test_two_people_of_one_customer_in_two_homes_see_each_only_his_own(w):
-    """An employer who holds both homes, and "receives bills" on both cards."""
+    """An employer who holds both homes, in two buildings, and "receives bills" on both cards."""
     w.parking()
     other = w.g.ids["b1"]
     w.sql("UPDATE customer_holdings SET unit_id = ? WHERE unit_id = (SELECT unit_id FROM tenant_card_units WHERE id = 'p17')", other)
@@ -591,7 +591,7 @@ def test_two_people_of_one_customer_in_two_homes_see_each_only_his_own(w):
     w.mark(DANA, BINA)
     bills = {DANA: w.bill(DANA, OCT)["id"], BINA: w.bill(PARKING, OCT)["id"]}
     w.sign_in(DANA, PHONE_A)
-    w.sign_in(BINA, PHONE_C)
+    w.sign_in(BINA, PHONE_C, "building_b")
     for me, neighbour, unit in ((DANA, BINA, w.g.ids["a5"]), (BINA, DANA, other)):
         assert {b["id"]: place_of(b) for b in w.get(me)["items"]} == {bills[me]: unit}
         assert set(used(w, me)) == {unit}
