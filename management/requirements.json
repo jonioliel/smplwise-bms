@@ -22443,7 +22443,7 @@
   {
     "id": "R-EMPTY-DAYS-SUM-2800-1",
     "title": "The empty days of a turnover: one sum of electricity and one of water, and the accounts by name on a press",
-    "statement": "The empty days of a turnover are said as one sum of electricity and one of water; A press shows the accounts by name",
+    "statement": "With several accounts the head of the preview has one sum for each unit, and an account that stays is not in it; A press opens the accounts by name; Escape and a press elsewhere close the list and leave the window open; An account without a reading is said and is not counted as 0; Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole",
     "task_ids": [
       "EMPTY-DAYS-SUM-2800"
     ],

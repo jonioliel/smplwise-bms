@@ -35044,13 +35044,13 @@
     "task_ids": [
       "EMPTY-DAYS-SUM-2800"
     ],
-    "title": "The sum of the empty days of a turnover, and the accounts by name",
+    "title": "The sums of the empty days, the list behind them, and the room of the turnover and of the card",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/EMPTY-DAYS-SUM-2800.md when the row is built"
+      "cd frontend && npx playwright test --project=desktop tests/customer-empty-use-2800.spec.ts tests/customer-turnover-room-2800.spec.ts tests/customer-card-room-2800.spec.ts tests/customer-figures-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

@@ -600,7 +600,6 @@ export const en = {
   'כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.': 'Every change is recorded in the log, including a change of this setting.',
   'לשנות את פרטי התשלום?': 'Change the payment details?',
   'אישור השינוי': 'Confirm the change',
-  'עכשיו': 'Now',
   'אחרי השינוי': 'After the change',
   'לא רשום': 'Not set',
   'יימחק': 'Will be deleted',
@@ -713,6 +712,7 @@ export const en = {
   'משותף': 'Shared',
   // METERS-RATIO-2790: the transformer ratio of a meter that goes on counting is corrected from a date on
   'עד {month}': 'Until {month}',
+  'עכשיו': 'Now',
   'אחרי התיקון': 'After the correction',
   'צריכה מ-': 'Consumption from ',
   'הקריאה האחרונה, על המונה': 'The last reading, on the meter',
