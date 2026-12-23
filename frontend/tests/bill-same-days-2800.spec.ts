@@ -21,13 +21,12 @@ const elecDialog = async (page: Page, sameDays: Ctl['sameDays']) => {
   await page.locator('[data-act="issue"]').click();
   return page.locator('[data-dialog="issue"]');
 };
-/** The dialog fits its window: nothing in it has to be scrolled. */
-const fits = async (page: Page) => {
+/** What has to be scrolled in the dialog, and by how much: nothing. */
+const scrolls = async (page: Page) => {
   await settle(page);
-  return page.evaluate(() => {
-    const dlg = document.querySelector('[data-harness]')?.shadowRoot?.querySelector('[data-dialog="issue"]')?.shadowRoot;
-    const boxes = Array.from(dlg?.querySelectorAll('*') ?? []).filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY));
-    return !!dlg && boxes.every((e) => e.scrollHeight - e.clientHeight <= 1);
+  return page.locator('[data-dialog="issue"]').evaluate((d) => {
+    const boxes = Array.from(d.shadowRoot?.querySelectorAll('*') ?? []).flatMap((e) => [e, ...Array.from(e.shadowRoot?.querySelectorAll('*') ?? [])]);
+    return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight - e.clientHeight > 1).map((e) => `${e.localName}.${e.className} +${e.scrollHeight - e.clientHeight}`);
   });
 };
 
@@ -57,7 +56,7 @@ test.describe('electricity', () => {
     await expect(d.locator('[data-same-days] [data-same-days-row]')).toHaveCount(4);
     await expect(d.locator('[data-same-days]')).toContainText('ועוד 2');
     await expect(page.locator('[data-dialog="issue"]')).toHaveCount(1);
-    expect(await fits(page)).toBe(true);
+    expect(await scrolls(page)).toEqual([]);
     await shot(page, info, 'elec-many');
     await noOverflow(page);
   });
@@ -95,7 +94,7 @@ test.describe('electricity', () => {
     const d = await elecDialog(page, 'both');
     await expect(d.locator('[data-same-days]')).toBeVisible();
     await expect(d.locator('[data-odd-readings]')).toBeVisible();
-    expect(await fits(page)).toBe(true);
+    expect(await scrolls(page)).toEqual([]);
     await shot(page, info, 'elec-both');
     await noOverflow(page);
   });
