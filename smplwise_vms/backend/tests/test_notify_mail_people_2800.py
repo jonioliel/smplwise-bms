@@ -13,6 +13,7 @@ from fake_smtp import FakeSMTP
 from notify_world import API, World, fake_push  # noqa: F401 - fixture
 from test_camera_deny_rest_2790 import CAM_NAME, MORE, all_of, paper, told, w  # noqa: F401 - fixtures
 
+from smplwise import startup_steps
 from smplwise.db import Database
 from smplwise.services import notify, notify_channels, notify_email, notify_mail_people
 from smplwise.services import notify_settings as ns
@@ -223,6 +224,146 @@ def test_an_end_notice_and_an_escalation_follow_the_same_rule(mail):
         d._conn = conn
         rows = {t.data["address"] if t.data else None: t.status for t in notify_email.EmailChannel().plan(d, conn)}
     assert rows == {ADMIN: "queued", NOBODY: "queued", None: "skipped"}
+
+
+# ---------------------------------------------------------------- a critical notification that no address may get
+
+UNSENT = ("", "skipped", "no_mail_address")
+
+
+def _rows(world, nid: str) -> list[tuple[str, str, str | None]]:
+    return sorted((r["target_ref"], r["status"], r["reason"]) for r in world.deliveries(nid) if r["channel"] == "email")
+
+
+def _warning(world, lang: str = "he") -> dict | None:
+    r = world.c.get(f"{API}/health/report")
+    assert r.status_code == 200, r.text
+    return next((c for c in r.json()["checks"] if c["id"] == "critical_mail"), None)
+
+
+def test_a_critical_notification_no_address_may_get_is_in_the_log_and_an_orange_warning(mail):
+    _save(mail, OPS3)  # the camera is closed to the only address
+    plain = _camera(mail, "c1")
+    _send(mail)
+    assert _rows(mail, plain) == [("o***@example.test", "skipped", "no_reach")] and _warning(mail) is None, "only a critical one is told"
+    nid = _camera(mail, "c2", severity="critical")
+    _send(mail)
+    assert _got(mail) == [], "never to a person who may not see it"
+    assert _rows(mail, nid) == [UNSENT, ("o***@example.test", "skipped", "no_reach")]
+    check = _warning(mail)
+    assert check is not None and (check["status"], check["level"], check["meta"]["unsent"]) == ("warn", "warning", 1)
+    assert "לובי" not in json.dumps(check, ensure_ascii=False) and "example.test" not in json.dumps(check), "a count, without the place and the address"
+    summary = mail.c.get(f"{API}/health/summary").json()
+    assert "critical_mail" not in json.dumps(summary), "the report only, never the banner"
+    _camera(mail, "c3", severity="critical")
+    _send(mail)
+    assert _warning(mail)["meta"]["unsent"] == 2
+
+
+def test_the_warning_goes_when_an_address_would_get_it_or_after_a_week(mail):
+    _save(mail, OPS3)
+    nid = _camera(mail, severity="critical")
+    _send(mail)
+    assert _warning(mail) is not None
+    _save(mail, OPS3, NOBODY)
+    assert _warning(mail) is None
+    _save(mail, OPS3)
+    assert _warning(mail) is not None
+    _save(mail, OPS3, by_person=False)
+    assert _warning(mail) is None
+    _save(mail, OPS3, by_person=True)
+    with mail.db.connection() as conn:
+        conn.execute("UPDATE notification_deliveries SET created_at = '2020-01-01T00:00:00Z' WHERE notification_id = ?", (nid,))
+    assert _warning(mail) is None
+
+
+def test_a_critical_notification_that_is_closed_while_it_waits_is_told_too(mail):
+    _save(mail, OPS2)
+    mail.smtp.drop = True
+    nid = _camera(mail, severity="critical")
+    _send(mail)
+    assert [r[1] for r in _rows(mail, nid)] == ["retry"] and _warning(mail) is None
+    mail.smtp.drop = False
+    with mail.db.connection() as conn:
+        conn.execute("UPDATE bindings SET revoked_at = '2026-10-01T00:00:00Z' WHERE subject_id = 'dev-ops2'")
+    _later(mail)
+    assert _got(mail) == [] and _rows(mail, nid) == [UNSENT, ("o***@example.test", "skipped", "no_reach")]
+    assert _warning(mail)["meta"]["unsent"] == 1
+
+
+def test_a_critical_notification_without_an_administrator_is_told_and_a_personal_one_is_not(mail):
+    _policy(mail, "camera.offline", rule="users", user_ids=["dev-ops2"])
+    _save(mail, OPS2, NOBODY)
+    nid = _camera(mail, severity="critical")
+    _send(mail)
+    assert _got(mail) == [] and _rows(mail, nid) == [UNSENT]
+    assert _warning(mail)["meta"]["unsent"] == 1
+    _policy(mail, "security.new_signin", rule="scope")
+    own = mail.emit("security.new_signin", "session", "dev-joni", severity="critical", initiator_user_id="dev-joni", dedupe_key="s1").id
+    _send(mail)
+    assert UNSENT not in _rows(mail, own) and _warning(mail)["meta"]["unsent"] == 1, "somebody's own sign-in is never mailed, and that is not a fault"
+
+
+# ---------------------------------------------------------------- after the upgrade
+
+def _upgraded(world, *recipients: str) -> list[dict]:
+    """The start after an upgrade of a site that mails to these addresses: what the administrators are told."""
+    if recipients:
+        _save(world, *recipients)
+    with world.db.connection() as conn:
+        raw = json.loads(conn.execute("SELECT email_json FROM notify_settings WHERE id = 1").fetchone()[0] or "{}")
+        raw.pop("by_person", None)
+        conn.execute("UPDATE notify_settings SET email_json = ? WHERE id = 1", (json.dumps(raw),))
+        conn.execute("DELETE FROM settings WHERE key = ?", (notify_mail_people.TOLD,))
+    return _started(world)
+
+
+def _started(world) -> list[dict]:
+    with world.db.connection() as conn:
+        conn.execute("DELETE FROM notifications WHERE source = 'notify.mail_people'")
+    startup_steps.tell_mail_people(world.app, world.settings, [])
+    with world.db.connection(mode="read") as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE source = 'notify.mail_people'").fetchall()]
+
+
+def test_after_the_upgrade_the_administrators_are_told_once_which_addresses_get_less(mail):
+    (row,) = _upgraded(mail, ADMIN, OPS2, OPS3, NOBODY)
+    assert mail.recipients(row["id"]) == {"joni"} and row["severity"] == "info" and row["link"] == "#/system/notifications?section=mail"
+    assert OPS2 in row["body"] and OPS3 in row["body"] and ADMIN not in row["body"] and NOBODY not in row["body"]
+    assert "דואר יוצא" in row["body"] and len(row["body"]) <= 180
+    _send(mail)
+    assert _got(mail) == [], "in the notification centre only"
+    assert _started(mail) == [], "once"
+    assert mail.c.put(f"{API}/me/prefs", json={"ui.lang": "en"}).status_code == 200
+    (row,) = _upgraded(mail, OPS2)
+    (shown,) = [n for n in mail.inbox() if n["source"] == "notify.mail_people"]
+    assert "Outgoing mail" in shown["body"] and OPS2 in shown["body"]
+
+
+@pytest.mark.parametrize("recipients", [(), (NOBODY,), (ADMIN,), (ADMIN, NOBODY)])
+def test_a_site_where_nothing_changes_is_not_told(mail, recipients):
+    assert _upgraded(mail, *recipients) == []
+    _save(mail, OPS3)  # an address that is written later: the settings say it beside the address
+    assert _started(mail) == []
+
+
+def test_a_blocked_person_and_an_administrator_who_is_left_out_of_a_source_get_less(mail):
+    with mail.db.connection() as conn:
+        conn.execute("UPDATE users SET active = 0 WHERE id = 'dev-ops2'")
+    (row,) = _upgraded(mail, ADMIN, OPS2)
+    assert OPS2 in row["body"] and ADMIN not in row["body"]
+    _policy(mail, "camera.offline", rule="users", user_ids=["dev-vera"])
+    (row,) = _upgraded(mail, ADMIN)
+    assert ADMIN in row["body"]
+
+
+def test_many_long_addresses_are_counted_and_the_way_to_the_setting_is_never_cut(mail):
+    addresses = [f"{'x' * 40}{i}@example.test" for i in range(6)]
+    with mail.db.connection() as conn:
+        for i, a in enumerate(addresses):
+            conn.execute("INSERT INTO users(id, username, source, email, active, first_seen_at, last_seen_at) VALUES (?, ?, 'dev', ?, 1, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')", (f"dev-x{i}", f"x{i}", a))
+    (row,) = _upgraded(mail, *addresses)
+    assert addresses[0] in row["body"] and "ועוד 5" in row["body"] and "דואר יוצא" in row["body"] and len(row["body"]) < 180
 
 
 # ---------------------------------------------------------------- what it says
