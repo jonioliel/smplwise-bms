@@ -412,10 +412,10 @@ def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, A
 
 # ---------------------------------------------------------------- the file
 
-def _for_resident(snap: dict[str, Any], share: Share, since: str, own: Collection[Days]) -> tuple[dict[str, Any], bool]:
+def _for_resident(snap: dict[str, Any], share: Share, told: account_span.Told) -> tuple[dict[str, Any], bool]:
     """The sealed bill as a resident's file is drawn from it, and whether anything that is printed was left out: the chart keeps only
-    periods that are his in the units of this bill, of those before `since` (`_his_from`) only the `own` bills. The contact details are not
-    printed on a bill and do not travel. The footer still names the sealed bill."""
+    periods that are his in the units of this bill and that the account tells of his customer. The contact details are not printed on a bill
+    and do not travel. The footer still names the sealed bill."""
     mine = copy.deepcopy(snap)
     for key in ("tax_id", "phone", "email"):
         (mine.get("customer") or {}).pop(key, None)
@@ -423,7 +423,7 @@ def _for_resident(snap: dict[str, Any], share: Share, since: str, own: Collectio
 
     def seen(p: Mapping[str, Any]) -> bool:
         bill, days = p.get("source") == "bill", (p["from"], p["to"])
-        return inside(share.billed if bill else share.measured, *days) and (days[0] >= since or (bill and days in own))
+        return inside(share.billed if bill else share.measured, *days) and told.shows(*days, bill)
 
     before = [p for p in hist.get("previous") or [] if not seen(p)]
     year = hist.get("same_period_last_year")
@@ -475,10 +475,8 @@ def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mappi
         raise FileRefused("file_unavailable")
     bill = bl.get_bill(kind.ledger, conn, row["id"])
     account = dict(conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone())
-    own = {(r["period_start"], _last(r["period_end"])) for r in conn.execute(
-        f"SELECT period_start, period_end FROM {kind.ledger.table} WHERE account_id = ? AND customer_id = ? AND state IN ({_SEALED})",
-        (row["account_id"], row["customer_id"], *eb.ISSUED_STATES)).fetchall()}
-    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), row["share"], _his_from(conn, kind, account, row["customer_id"]), own)
+    told = account_span.told(conn, kind.ledger.name, account, row["customer_id"])
+    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), row["share"], told)
     stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut else None  # a water bill has no stored file
     logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
     return stored, mine, logo
