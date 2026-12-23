@@ -46,7 +46,7 @@ On the head of this branch unless another commit is named; the test server unles
 
 | what | result |
 |---|---|
-| `test_bill_paper_how_to_pay_2800.py`, `test_bill_pdf.py`, `test_bill_pdf_water_2790.py`, `test_pay_details_confirm_2800.py`, `test_bill_ledger_lifecycle_b.py` | 168 passed, none skipped: the main PDF layout ran too |
+| `test_bill_paper_how_to_pay_2800.py`, `test_bill_pdf.py`, `test_bill_pdf_water_2790.py`, `test_pay_details_confirm_2800.py`, `test_bill_ledger_lifecycle_b.py`, `test_resident_bills_office_2790.py` | 217 passed, none skipped: the main PDF layout ran too |
 | pages of the same bill without the section and with it, electricity and water, both PDF layouts | 1 and 1 in all four; with the longest details an electricity bill with twelve past periods takes 2 |
 | `bill-paper-how-to-pay-2800.spec.ts` on the code of the branch below (PC) | the 3 tests that were run failed, a fourth was cut by the time limit |
 | the electricity tests of the same on three sizes (PC) | 12 passed |
