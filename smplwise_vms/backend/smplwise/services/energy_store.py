@@ -334,9 +334,9 @@ class EnergyStore:
                 if not run or r["value_wh"] != run[-1][1]:
                     run = [*run[:ec.RUN], (r["ts"], r["value_wh"])] if run and r["value_wh"] > run[-1][1] > state.last_value_wh else [(r["ts"], r["value_wh"])]
         proven = None
-        p = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1",
-                         (mid, state.last_ts - ec.REMEMBER_S, ec.F_PROVEN)).fetchone()
-        if p is not None and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
+        p = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1",
+                         (mid, state.last_ts - ec.REMEMBER_S, ec.F_PROVEN | ec.F_MANUAL)).fetchone()  # a meter that was replaced since proved nothing yet
+        if p is not None and p["flags"] & ec.F_PROVEN and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
             pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"])
             proven = (p["ts"], pace) if pace <= self.profile.most else None
         return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), proven=proven)
@@ -905,8 +905,8 @@ class EnergyStore:
                 mid = self._mid(conn, ext, create=False)
                 rows = [(r[0], r[1], r[2]) for r in conn.execute(
                     """SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) != 0
-                         AND (ts < ? OR ts = (SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0)) ORDER BY ts""",
-                    (mid, start, EVENT_FLAGS, end, mid, end, NOT_ACCEPTED)).fetchall()]
+                         AND ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY ts""",
+                    (mid, start, EVENT_FLAGS, mid, end, NOT_ACCEPTED, end)).fetchall()]  # the first accepted one after the end confirms what was held at the end
                 for i, (ts, _value, flags) in enumerate(rows):
                     if flags & ec.F_RESET and not flags & (ec.F_LAST_RESET | ec.F_MANUAL) and (h := self._was_held(conn, mid, ts)) is not None:
                         rows[i] = (h[0] - 1, h[1], flags)

@@ -392,7 +392,7 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     status, sreason = row["status"], row["status_reason"]
     if status == "paused" and sreason == "unit_changed":
         status, sreason = "active", None  # a new device with a valid unit resumes the meter
-    conn.execute("UPDATE energy_meters SET source_ref = ?, unit = ?, unit_factor = ?, ratio = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+    conn.execute("UPDATE energy_meters SET measured_kw = NULL, measured_at = NULL, source_ref = ?, unit = ?, unit_factor = ?, ratio = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
                  (ref, unit, factor, float(ratio) if ratio else row["ratio"], status, sreason, now_iso(), meter_id))
     return eid, reason
 

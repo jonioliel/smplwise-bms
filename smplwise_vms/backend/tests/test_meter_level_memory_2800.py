@@ -192,6 +192,22 @@ def test_a_meter_that_measures_above_its_limit_is_one_alert_until_a_person_sets_
     assert field.get(f"{ENERGY}/control/alerts")["counts"]["limit"] == 0, "the new limit is enough"
 
 
+def test_a_meter_that_was_replaced_proved_nothing_yet(field):
+    """What the old meter measured above the limit is not of the new one: no alert, and a jump of it waits as it does on any meter."""
+    field.wrong = lambda k: BASE + 20 * k
+    field.minutes(60, watch=True)
+    mid, at = field.meter[1], field.at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    with field.db.connection() as conn:
+        conn.execute("UPDATE energy_meter_epochs SET started_at = '2026-11-01T00:00:00Z' WHERE meter_id = ?", (mid,))  # the world was made today
+    m = field.get(f"{ENERGY}/meters/{mid}")
+    r = field.c.post(f"{ENERGY}/meters/{mid}/replace", json={"revision": m["revision"], "at": at, "new_start_reading_kwh": 50, "confirm": True})
+    assert m["measured_kw"] and r.status_code == 200, r.text
+    field.wrong = lambda k: 50.0 + k - 12 + (15 if k >= 24 else 0)
+    field.minutes(61, watch=True)
+    m = field.get(f"{ENERGY}/meters/{mid}")
+    assert (m["measured_kw"], m["value_kwh"], m["held"] and m["held"]["value_kwh"]) == (None, 61.0, 77.0) and field.get(f"{ENERGY}/control/alerts")["counts"]["limit"] == 0
+
+
 def test_a_page_of_alerts_goes_on_from_the_one_before(field):
     """The alert of the limit stands among the others by its time, and is on one page only."""
     field.wrong = lambda k: BASE + 20 * k

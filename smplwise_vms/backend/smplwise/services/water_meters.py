@@ -427,7 +427,7 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     status, sreason = row["status"], row["status_reason"]
     if status == "paused" and sreason == "unit_changed":
         status, sreason = "active", None
-    conn.execute("UPDATE water_meters SET source_ref = ?, unit = ?, unit_factor = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+    conn.execute("UPDATE water_meters SET measured_lph = NULL, measured_at = NULL, source_ref = ?, unit = ?, unit_factor = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
                  (ref, unit, factor, status, sreason, now_iso(), meter_id))
     return eid, reason
 
