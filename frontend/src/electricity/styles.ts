@@ -219,6 +219,10 @@ export const elecCss = css`
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  .tile .virtual {
+    color: var(--sw-text);
+    font-size: var(--sw-fs-sm);
+  }
   .tile .below > span {
     position: relative;
     min-inline-size: 0;

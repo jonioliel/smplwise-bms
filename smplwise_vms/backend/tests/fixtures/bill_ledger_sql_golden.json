@@ -36,8 +36,10 @@
   "number_for": [
    "SELECT MAX(number_seq) FROM energy_bill_numbers WHERE number_base = '2026-09-0042'",
    "SELECT MAX(number_seq) FROM energy_bills WHERE number_base = '2026-09-0042'",
+   "SELECT MAX(number_seq) FROM water_bills WHERE number_base = '2026-09-0042'",
    "SELECT 1 FROM energy_bill_numbers WHERE number = '2026-09-0042/2'",
-   "SELECT 1 FROM energy_bills WHERE number = '2026-09-0042/2'"
+   "SELECT 1 FROM energy_bills WHERE number = '2026-09-0042/2'",
+   "SELECT 1 FROM water_bills WHERE number = '2026-09-0042/2'"
   ],
   "number_for_taken": [
    "SELECT * FROM energy_bills WHERE id = 'g-1'",
@@ -50,8 +52,10 @@
    "SELECT * FROM energy_bills WHERE account_id = 'acc-energy' AND state IN ('issued','sent','paid') AND period_start < '2026-10-01' AND period_end > '2026-09-01'",
    "SELECT MAX(number_seq) FROM energy_bill_numbers WHERE number_base = '2026-09-0042'",
    "SELECT MAX(number_seq) FROM energy_bills WHERE number_base = '2026-09-0042'",
+   "SELECT MAX(number_seq) FROM water_bills WHERE number_base = '2026-09-0042'",
    "SELECT 1 FROM energy_bill_numbers WHERE number = '2026-09-0042/2'",
    "SELECT 1 FROM energy_bills WHERE number = '2026-09-0042/2'",
+   "SELECT 1 FROM water_bills WHERE number = '2026-09-0042/2'",
    "UPDATE energy_bills SET state = 'issued', number = '2026-09-0042/2', number_base = '2026-09-0042', number_seq = 2, kwh = '10.000', total = '100.00', snapshot_json = '{\"customer\": {\"customer_number\": \"0042\", \"name\": \"דני\"}, \"bill\": {\"revision\": 1, \"payment_terms\": {\"mode\": \"net_days\", \"days\": 30}, \"id\": \"g-1\", \"number\": \"2026-09-0042/2\", \"state\": \"issued\", \"issue_date\": \"2026-10-02\", \"due_date\": \"2026-11-01\", \"expected_due_date\": \"2026-11-01\", \"issued_at\": \"<TS>\", \"issued_by\": {\"kind\": \"user\", \"display_name\": \"יוני\"}}}', snapshot_sha256 = '<HEX>', issue_date = '2026-10-02', due_date = '2026-11-01', issued_by = 'u-joni', issued_at = '<TS>', issue_request_id = 'cr-g-1', row_version = row_version + 1, updated_at = '<TS>' WHERE id = 'g-1'",
    "INSERT INTO energy_bill_numbers(number, number_base, number_seq, revision, bill_id, assigned_at) VALUES ('2026-09-0042/2', '2026-09-0042', 2, 1, 'g-1', '<TS>')",
    "INSERT INTO energy_bill_events(id, bill_id, at, action, actor_kind, actor_id, actor_name, details_json) VALUES ('<HEX>', 'g-1', '<TS>', 'issue', 'user', 'u-joni', 'יוני', '{\"number\": \"2026-09-0042/2\"}')",
@@ -66,6 +70,7 @@
    "SELECT * FROM energy_bills WHERE id = 'g-1'",
    "SELECT 1 FROM energy_bill_numbers WHERE number = '2026-09-0042/2-2'",
    "SELECT 1 FROM energy_bills WHERE number = '2026-09-0042/2-2'",
+   "SELECT 1 FROM water_bills WHERE number = '2026-09-0042/2-2'",
    "UPDATE energy_bills SET state = 'issued', number = '2026-09-0042/2-2', number_base = '2026-09-0042', number_seq = 2, kwh = '10.000', total = '100.00', snapshot_json = '{\"customer\": {\"customer_number\": \"0042\", \"name\": \"דני\"}, \"bill\": {\"revision\": 2, \"payment_terms\": {\"mode\": \"net_days\", \"days\": 30}, \"id\": \"g-2\", \"number\": \"2026-09-0042/2-2\", \"state\": \"issued\", \"issue_date\": \"2026-10-02\", \"due_date\": \"2026-11-01\", \"expected_due_date\": \"2026-11-01\", \"issued_at\": \"<TS>\", \"issued_by\": {\"kind\": \"system\"}}}', snapshot_sha256 = '<HEX>', issue_date = '2026-10-02', due_date = '2026-11-01', issued_by = NULL, issued_at = '<TS>', issue_request_id = 'cr-g-2', row_version = row_version + 1, updated_at = '<TS>' WHERE id = 'g-2'",
    "INSERT INTO energy_bill_numbers(number, number_base, number_seq, revision, bill_id, assigned_at) VALUES ('2026-09-0042/2-2', '2026-09-0042', 2, 2, 'g-2', '<TS>')",
    "INSERT INTO energy_bill_events(id, bill_id, at, action, actor_kind, actor_id, actor_name, details_json) VALUES ('<HEX>', 'g-2', '<TS>', 'auto_issue', 'system', NULL, NULL, '{\"number\": \"2026-09-0042/2-2\"}')",
