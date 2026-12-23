@@ -9,7 +9,8 @@
   ],
   "static": {"max_file_seconds": 45, "max_worker_seconds": 900},
   "units": {
-    "include": ["evidence-tabs-*.spec.ts", "evidence-infra-tabs*.spec.ts", "evidence-tabset*.spec.ts", "page-access-*.spec.ts", "unit-*.spec.ts"],
+    "named": ["evidence-tabs-*.spec.ts", "evidence-infra-tabs*.spec.ts", "evidence-tabset*.spec.ts", "page-access-*.spec.ts"],
+    "include": ["unit-*.spec.ts"],
     "max_file_seconds": 120, "max_worker_seconds": 3600
   },
   "max_worker_seconds": 3300,

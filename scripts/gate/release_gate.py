@@ -4925,21 +4925,22 @@ def pick_static(cls, costs):
 
 def pick_units(cls, costs, taken):
     """GATE-SHORTER-2780: {spec file: classification entry} of the third early round: the dist-preview specs matching "units" in
-    gate_early_layout.json (the tabs, the page access screen, the other unit specs) that no round before took, each under
-    `max_file_seconds` of recorded cost (nobody timed it: 10 s for a unit spec, 60 s for another), in the pattern order and the cheapest
-    first until `max_worker_seconds`. No such entry, or GATE_EARLY_UNITS=0: they run in the pool as before."""
+    gate_early_layout.json that no round before took: those of `named` (the tabs, the page access screen) whatever they cost, then those of
+    `include` (the other unit specs), each under `max_file_seconds` of recorded cost (nobody timed it: 10 s for a unit spec, 60 s for
+    another); in the pattern order and the cheapest first until `max_worker_seconds`. No such entry, or GATE_EARLY_UNITS=0: they run in the pool as before."""
     import fnmatch
     if os.environ.get("GATE_EARLY_LAYOUT", "1") == "0" or os.environ.get("GATE_EARLY_UNITS", "1") == "0" or LANE or TIER == "S":
         return {}
     try:
         cfg = json.loads((HERE / EARLY_FILE).read_text(encoding="utf-8"))["units"]
-        per_file, room, pats = float(cfg["max_file_seconds"]), float(cfg["max_worker_seconds"]), list(cfg["include"])
+        per_file, room = float(cfg["max_file_seconds"]), float(cfg["max_worker_seconds"])
+        pats = [(p, room) for p in cfg.get("named", [])] + [(p, per_file) for p in cfg["include"]]   # a named spec never falls out by its time
     except (OSError, ValueError, KeyError, TypeError):
         return {}
     out = {}
-    for pat in pats:
+    for pat, limit in pats:
         for sec, name in sorted((float(costs.get(n, 10.0 if n.startswith("unit-") else 60.0)), n) for n in cls["rest"] if fnmatch.fnmatch(n, pat)):
-            if name in out or name in taken or sec > per_file or sec > room:
+            if name in out or name in taken or sec > limit or sec > room:
                 continue
             out[name] = cls["rest"][name]
             room -= sec
@@ -4966,14 +4967,14 @@ def plan_early_jobs(cls, early, costs, prefix="early_"):
     """Playwright jobs of the early stage (labels early_*): the same grouping as the main pool, but a short chunk target so
     the stage runs wide and ends in minutes. GATE-POOL-CHUNKS: never in chunk mode (chunk_workers=0) - the stage is a few minutes
     on the live guard, not the pool's tail. GATE-SHORTER-2780: the static round (early_static_) is two minutes, four workers at most; the
-    third round (early_units_) is planned as the pool is, in chunks of two at most, so that they start under a low memory cap."""
+    third round (early_units_) is planned as the pool is, but in one-worker jobs, so that they fill a low memory cap (three slots)."""
     if not early:
         return []
     stage = early_stage_of(prefix)
     target = 60 if stage == "static" else 150 if stage == "units" else knob("GATE_EARLY_TARGET_SECS", 240, 240)
     widest = 4 if stage == "static" else knob("GATE_PW_MAX_WORKERS", int(PW_WORKERS), 6)
     jobs = plan_pw_jobs("preview", early, costs, target, knob("GATE_W1_MAX_CHUNKS", 3, 8), widest, min(widest, int(PW_WORKERS)),
-                        chunk_workers=2 if stage == "units" else 0)
+                        chunk_workers=1 if stage == "units" else 0)
     for j in jobs:
         j["label"] = prefix + j["label"]
     return jobs

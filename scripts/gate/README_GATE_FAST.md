@@ -263,8 +263,8 @@ minutes. Details, the replay and the expected saving: `docs/changes/GATE-SHORTER
 - **Static round**, before the early layout stage: every `unit-*` spec that reads the source and uses no page: first those that read the whole
   tree (`readdirSync`, `git ls-files`), then those that read named files (`readFileSync`), up to 45 s each and 900 s together (`static` in
   `gate_early_layout.json`; found by their text, no list to keep). A red one stops the gate before the pool, with the same early report. `GATE_EARLY_STATIC=0`: they run in the pool as before.
-- **Unit and tab round**, after the early layout stage and under the pool's slot cap: the tab specs, the page access screen and every other
-  `unit-*` spec up to 120 s (`units` in `gate_early_layout.json`). `GATE_EARLY_UNITS=0`: in the pool as before.
+- **Unit and tab round**, after the early layout stage and under the pool's slot cap: the tab specs and the page access screen whatever
+  they cost (`named`), and every other `unit-*` spec up to 120 s (`units` in `gate_early_layout.json`). `GATE_EARLY_UNITS=0`: in the pool as before.
 - A red spec of any early round is written at once to `gate_<b>_<sha>.early.md`; the early rounds left still run, then the gate stops with the
   whole list. More than `GATE_EARLY_STOP_FILES` (8) red files in one round: it stops right there.
 - **Pixel jobs start first in the pool** (`GATE_PIXEL_FIRST`, 1). A picture that differs is written at once to the log and to

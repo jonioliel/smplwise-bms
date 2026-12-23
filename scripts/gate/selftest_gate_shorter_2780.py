@@ -367,7 +367,7 @@ def part_e():
     os.environ["GATE_EARLY_UNITS"] = "0"
     check("E GATE_EARLY_UNITS=0: they run in the pool as before", rg.pick_units(cls, costs, set()) == {})
     del os.environ["GATE_EARLY_UNITS"]
-    check("E ... in jobs that fit under a low cap (two workers at most)", all(j["workers"] <= 2 and j["label"].startswith("early_units_") for j in rg.plan_early_jobs(cls, un, costs, "early_units_")))
+    check("E ... in one-worker jobs, that fill a low cap", all(j["workers"] == 1 and j["label"].startswith("early_units_") for j in rg.plan_early_jobs(cls, un, costs, "early_units_")))
 
     rg.prior_costs = lambda: dict(costs)
     rg.pool_cap_fn = lambda slots: (lambda: 5)
