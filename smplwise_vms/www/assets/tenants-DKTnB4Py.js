@@ -1,0 +1,1 @@
+import{bl as n,bn as a}from"./index-UZF2dixE.js";const s=t=>encodeURIComponent(t),o=()=>n("tenants/summary"),c=t=>n(`tenants/buildings/${s(t)}/structure`),r=t=>n(`tenants/units/${s(t)}/cards`),i=()=>n("tenants/settings"),u=t=>a("tenants/settings",t);export{i as a,o as b,c,u as s,r as t};

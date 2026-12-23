@@ -376,9 +376,9 @@ class EnergyProvider:
             raise ValueError("range_invalid")
         with self.store.reading(tz=self.tz, interval_floor=self.interval_floor()) as read:
             used = {m: self._calibrated_by(read, m, a, b) for m in meter_ids}
-        marks = self.store.events_many(used, a, b)
+        marks = self.store.marks_many(used, a, b)
         return {m: Consumption(m, start.astimezone(UTC), end.astimezone(UTC), res["wh"], coverage_of(res["covered_s"], res["total_s"], res["wh"]),
-                               int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self._events(m, marks[m], a, b))) for m, res in used.items()}
+                               int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self._events(m, *marks[m], a, b))) for m, res in used.items()}
 
     def consumption_windows(self, meter_id: str, windows: Sequence[tuple[dt.datetime, dt.datetime]]) -> list[Consumption]:
         """EL5: `consumption` of many windows of one meter (time-of-use band segments) with one read of the quarter-hour
@@ -450,9 +450,9 @@ class EnergyProvider:
 
     def events(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         a, b = _ts(start), _ts(end)
-        return self._events(meter_id, self.store.events(meter_id, a, b), a, b)
+        return self._events(meter_id, *self.store.marks_many([meter_id], a, b)[meter_id], a, b)
 
-    def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], a: int, b: int) -> list[MeterEvent]:
+    def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], steps: Iterable[tuple[int, int, int, int | None]], a: int, b: int) -> list[MeterEvent]:
         out: list[MeterEvent] = []
         for ts, value, flags in marks:
             if flags & ec.F_MANUAL:
@@ -460,7 +460,7 @@ class EnergyProvider:
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
                     out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
-        for ts, flags, p, held in self.store.steps(meter_id, a, b):
+        for ts, flags, p, held in steps:
             kind, wh = ec.step_event(flags, p, held)
             out.append(MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))))
         for e in meters.epochs(self.conn, meter_id):
