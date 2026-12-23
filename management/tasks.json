@@ -49265,5 +49265,46 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-RATIO-WORD-2790",
+    "title": "The transformer ratio of a meter has one name on every screen",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every screen of the meters says the same word for the transformer ratio, in Hebrew and in English; No calculation changes"
+    ],
+    "requirement_ids": [
+      "R-METERS-RATIO-WORD-2790-1"
+    ],
+    "test_ids": [
+      "AT-METERS-RATIO-WORD-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/connect-words.ts",
+      "frontend/src/electricity/meter-card.ts"
+    ],
+    "evidence": [
+      "docs/changes/RELEASE-2790-TRAIN.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

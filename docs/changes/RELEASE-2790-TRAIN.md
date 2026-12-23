@@ -33,6 +33,7 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 10 | ANNOUNCE-TARGET-2790 | `cd2ebe723` | `ecf2f8d9b` |
 | 11 | METER-SETTINGS-2790 | `fad8a0ef3` | `272f8ed8f` |
 | 12 | FLAKY-TENANTS-2790 | `7a291952e` | `4c372dfd1` |
+| 13 | METERS-RATIO-WORD-2790 | `b08d6b515` | `a5cd8a401` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -83,6 +84,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 * CUSTOMER-REVIEW-2790: [FILL: its document had no results when this was written]
 * CUSTOMERS-SPEED-2790: test server: its own tests and the files of the customers, the energy, the water, the meters and the bills pass; 35 answers are the same as before, byte for byte. One route of the
   recordings answered "busy" at a load of 30 and passes by itself. The wire models ran to 92%, then the time limit; no failure up to there.
+* METERS-RATIO-WORD-2790: its 32 tests and 111 neighbours passed; types and lint 0.
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
   correction (`db1adf7cd`). [FILL: the PDF looked at as a file]

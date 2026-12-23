@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T07:36:26.311222+00:00
+Generated: 2026-12-23T07:47:01.808844+00:00
 
-Tasks: 1172 | Requirements: 1288 | Tests: 1305 | Screens: 32
+Tasks: 1173 | Requirements: 1289 | Tests: 1306 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 560
+- REVIEW: 561
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 203
+- V2: 204
 - V3: 3
 
 ## Blockers
@@ -1227,3 +1227,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TURNOVER-SEAL-2790](tasks/TURNOVER-SEAL-2790.md) | V2 | REVIEW | Every day of a meter is billed to one customer, also around a turnover | CUSTOMER-TURNOVER-2780 |
 | [GUIDES-2790](tasks/GUIDES-2790.md) | V2 | REVIEW | The guide pages of 2.79, in Hebrew and in English: customers, turnover, unit types, meter settings, announcements | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790 |
 | [FLAKY-TENANTS-2790](tasks/FLAKY-TENANTS-2790.md) | V2 | REVIEW | The building screen and the file import fit a new window size before it is painted; the tests measure it once the page was told of it | FLAKY-LOAD-2790, TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
+| [METERS-RATIO-WORD-2790](tasks/METERS-RATIO-WORD-2790.md) | V2 | REVIEW | The transformer ratio of a meter has one name on every screen | METERS-EASY-CONNECT-2780 |
