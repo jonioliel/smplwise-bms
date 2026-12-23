@@ -1,4 +1,4 @@
-# RELEASE-2790-TRAIN — Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes
+# RELEASE-2790-TRAIN — Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
