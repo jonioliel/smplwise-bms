@@ -124,7 +124,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   }
 
   /** The numbers above the list: of the building and the area that are chosen. */
-  private readonly totals = new TotalsRead(this, () => (this.phase === 'ready' && this.meters.length ? { building: this.building || null, area: this.areaFilter || null } : null));
+  private readonly totals = new TotalsRead(this, () => (this.phase === 'ready' && this.meters.length ? { building: this.building || null, area: this.areaFilter || null, as_set: this.areaFilter ? 'true' : null } : null));
 
   protected fetchMeters(): Promise<Meter[]> {
     return listMeters();
@@ -243,8 +243,10 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   }
 
   protected renderTiles() {
-    // the tiles count what the list shows: the building, or the area that was chosen in it
-    const area = this.areaFilter;
+    // the tiles count what the list shows: the building, or the area that was chosen in it - unless the settings keep them of the whole building
+    const whole = !!this.areaFilter && this.totals.whole;
+    const area = whole ? '' : this.areaFilter;
+    const of = whole ? html`<span data-whole> · ${tr('כל האזורים')}</span>` : nothing;
     const here = area ? this.scoped().filter((m) => this.inArea(m, area)) : this.scoped();
     const s = countMeters(here);
     const all = this.totals.page;
@@ -257,11 +259,11 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
       return !s.total || (t && t.total !== null) ? nothing : html`<div class="mut">${t ? none : this.totals.failed ? tr('הסכום לא נטען') : tr('טוען…')}</div>`;
     };
     return html`<div class="tiles" data-tiles>
-      <div class="tile"><div class="k">${tr('היום')}</div><div class="v"><span class="num" data-today>${value(all?.today)}</span><span class="u">${tr('קוט״ש')}</span></div>${under(all?.today, tr('אין נתון להיום'))}</div>
-      <div class="tile"><div class="k">${tr('מתחילת החודש')}</div><div class="v"><span class="num" data-month>${value(all?.month)}</span><span class="u">${tr('קוט״ש')}</span></div>${under(all?.month, tr('אין נתון לחודש הזה'))}</div>
-      <div class="tile"><div class="k">${tr('מדווחים')}</div><div class="v"><span class="num" data-count="reporting">${s.reporting}</span><span class="u">${tr('מתוך {n}', { n: s.total })}</span></div></div>
-      <div class="tile" ?data-warn=${s.stale > 0} style=${meterLive() ? 'position:relative' : nothing}><div class="k">${tr('לא מדווחים')}</div><div class="v" style=${s.stale ? 'color:var(--sw-warning-text)' : ''}><span class="num" data-count="stale">${s.stale}</span></div>${s.stale ? meterLive()?.silentTile() : nothing}</div>
-    </div>${several ? html`<div class="row mut" style="flex-wrap:nowrap" role="status" data-several-mains><sw-icon name="route" size="16" style="flex:none"></sw-icon><span>${tr('יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, הסכום הוא של היחידות.')}${this.access.manage ? html` <a class="lnk" style="display:inline" href=${href.settings('meter-tree')}>${tr('סידור המונים')}</a>` : nothing}</span></div>` : nothing}`;
+      <div class="tile"><div class="k">${tr('היום')}${of}</div><div class="v"><span class="num" data-today>${value(all?.today)}</span><span class="u">${tr('קוט״ש')}</span></div>${under(all?.today, tr('אין נתון להיום'))}</div>
+      <div class="tile"><div class="k">${tr('מתחילת החודש')}${of}</div><div class="v"><span class="num" data-month>${value(all?.month)}</span><span class="u">${tr('קוט״ש')}</span></div>${under(all?.month, tr('אין נתון לחודש הזה'))}</div>
+      <div class="tile"><div class="k">${tr('מדווחים')}${of}</div><div class="v"><span class="num" data-count="reporting">${s.reporting}</span><span class="u">${tr('מתוך {n}', { n: s.total })}</span></div></div>
+      <div class="tile" ?data-warn=${s.stale > 0} style=${meterLive() ? 'position:relative' : nothing}><div class="k">${tr('לא מדווחים')}${of}</div><div class="v" style=${s.stale ? 'color:var(--sw-warning-text)' : ''}><span class="num" data-count="stale">${s.stale}</span></div>${s.stale ? meterLive()?.silentTile() : nothing}</div>
+    </div>${several ? html`<div class="row mut" style="flex-wrap:nowrap" role="status" data-several-mains><sw-icon name="route" size="16" style="flex:none"></sw-icon><span>${all.unplaced_dash ? tr('יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, אין מספר מדוד.') : tr('יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, הסכום הוא של היחידות.')}${this.access.manage ? html` <a class="lnk" style="display:inline" href=${href.settings('meter-tree')}>${tr('סידור המונים')}</a>` : nothing}</span></div>` : nothing}`;
   }
 
   /** The sensor's name under the device's name, only when it differs. */

@@ -139,7 +139,7 @@ def test_no_meters_and_no_numbers_are_an_answer_and_not_a_zero(world):
     t = world.get(TOTALS)
     assert (t["reason"], t["main_ids"], t["unit_ids"], t["now"], t["areas"]) == ("no_meters", [], [], None, [])
     assert {number(t[k]) for k in ("today", "yesterday", "month")} == {empty}
-    assert world.control()["summary"]["totals"] == {k: t[k] for k in ("reason", "main_ids", "unit_ids", "now", "today", "yesterday", "month", "main_silent_since")}
+    assert world.control()["summary"]["totals"] == {k: t[k] for k in ("reason", "main_ids", "unit_ids", "now", "today", "yesterday", "month", "main_silent_since", "unplaced_dash")}
 
 
 def test_a_chosen_place(world):

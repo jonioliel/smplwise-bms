@@ -7,7 +7,7 @@
 import { ApiError } from '../api/client';
 import { listMeters, spotOf, totalParts, type Meter } from '../api/electricity-meters';
 import { elec } from '../api/electricity-billing';
-import type { ControlAdapter, HistoryAsk, LimitKey, LimitSettings, MeterControl, MeterTree } from '../api/electricity-control';
+import type { ControlAdapter, HistoryAsk, LimitKey, LimitSettings, MeterControl, MeterTree, SumSettings } from '../api/electricity-control';
 import type * as Wire from '../api/generated/wire-consumption';
 import { ALERT_KINDS, num, readingsOf, type AlertKind, type Role } from '../meter-control/model';
 import { DEFAULT_LIMITS, alertsOf, gapOf, type Judged } from '../meter-control/rules';
@@ -52,11 +52,16 @@ let building: ControlBuilding | null = null;
 let tree: Map<string, string | null> | null = null;
 let revision = 0;
 let limits: LimitSettings['values'] | null = null;
+let sums: SumSettings['values'] = { unplaced_mains: 'units', place_sums: 'place' };
 let messages: Record<AlertKind, { enabled: boolean; revision: number }> | null = null;
 
 export function demoControlBuilding(b: ControlBuilding): void {
   building = b;
   tree = null;
+}
+/** How the sums are shown, as if somebody had chosen it in the settings. */
+export function demoSums(v: Partial<SumSettings['values']>): void {
+  sums = { ...sums, ...v };
 }
 const refuse = (status: number, code: string, details: Record<string, unknown> = {}): never => {
   throw new ApiError(status, { code, user_message: '', retryable: false, correlation_id: 'demo', details });
@@ -115,10 +120,10 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
   const parts = totalParts(list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined));
   const tops = parts ? meters.filter((m) => m.role === 'main') : [];
   const load = (id: string): number | null => num(judged.find((j) => j.id === id) ?? { values: {} }, 'power');
-  // the server's rule: the units stand for a main meter without a load, and the load is worked out
+  // the server's rule: the units stand for a main meter without a load, and for several that nobody placed, and the load is worked out
   const main = !!tops.length && tops.every((m) => load(m.meter_id) !== null);
-  const units = tops.length && !main ? meters.filter((m) => !m.feeds && m.role !== 'main' && load(m.meter_id) !== null) : [];
-  const top = !parts ? [] : units.length ? units : tops.length ? tops : meters.filter((m) => !m.parent_id && parts.some((p) => p.id === m.meter_id));
+  const units = !parts || (tops.length && !main) ? meters.filter((m) => (m.role === 'unit' || m.role === 'shared') && load(m.meter_id) !== null) : [];
+  const top = units.length ? units : !parts ? [] : tops.length ? tops : meters.filter((m) => !m.parent_id && parts.some((p) => p.id === m.meter_id));
   const live = judged.some((j) => Object.keys(j.values).some((k) => k.startsWith('power')));
   const missing = live ? [...new Set([...tops, ...top])].filter((m) => load(m.meter_id) === null).length : 0;
   const power = tops.length && !main && !units.length ? null : sum(top.map((m) => load(m.meter_id)));
@@ -133,8 +138,8 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
     said: {
       now: iso(b.now()), connected: true, reason: !list.length ? 'no_meters' : live ? null : 'no_measurements', tree: { configured: parents.size > 0, revision, not_placed: list.filter((m) => !parents.has(m.id)).length }, limits: limit, customers_visible: bills || manage,
       summary: {
-        totals: totalsOf(list, list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined), (id) => b.facts(id).yesterday_kwh),
-        source: list.length && parts ? (tops.length && !units.length ? 'main' : 'meters') : null, meter_ids: top.map((m) => m.meter_id), power_kw: power, power_reason: (power !== null ? null : !parts ? 'several_mains' : live ? 'not_reporting' : 'no_power') as Wire.ControlSummary['power_reason'],
+        totals: { ...totalsOf(list, list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined), (id) => b.facts(id).yesterday_kwh), unplaced_dash: sums.unplaced_mains === 'dash' },
+        source: list.length && (parts || units.length) ? (tops.length && !units.length ? 'main' : 'meters') : null, meter_ids: top.map((m) => m.meter_id), power_kw: power, power_reason: (power !== null ? null : !parts ? 'several_mains' : live ? 'not_reporting' : 'no_power') as Wire.ControlSummary['power_reason'],
         power_read_at: main && tops.length === 1 ? (got.get(tops[0]?.meter_id ?? '')?.link.power_read_at ?? null) : null, missing, yesterday_kw: sum(lines.map((l) => l.values.at(half - 1) ?? null)), peak_kw: day.length ? (day[peak] ?? null) : null, peak_at: day.length ? iso((start + (peak + half) * step_seconds) * 1000) : null,
         today_kwh: sum((parts ?? []).map((m) => m.today_kwh)), yesterday_kwh: sum((parts ?? []).map((m) => b.facts(m.id).yesterday_kwh)), meters: { total: list.length, reporting: count('reporting'), not_reporting: count('stale'), paused: count('paused') },
         alerts: Object.fromEntries(ALERT_KINDS.map((k) => [k, alerts.filter((a) => a.kind === k).length])) as unknown as Wire.AlertCounts,
@@ -199,6 +204,11 @@ const adapter: ControlAdapter = {
     for (const [k, x] of Object.entries(v) as [LimitKey, number][]) if (!(x >= RANGES[k][0] && x <= RANGES[k][1])) return refuse(422, 'validation', { fields: [`energy.${k}`] });
     limits = { ...values(), ...v };
     return adapter.limits();
+  },
+  sums: () => wait({ values: { ...sums }, editable: energyAccess().manage }),
+  saveSums: (v) => {
+    demoSums(v);
+    return adapter.sums();
   },
   messages: () => wait((messages ??= Object.fromEntries(ALERT_KINDS.map((k) => [k, { enabled: false, revision: 1 }])) as NonNullable<typeof messages>)),
   saveMessage: async (kind, enabled, revision) => {

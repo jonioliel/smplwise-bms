@@ -949,7 +949,7 @@ export interface EnergySettingRange {
  * storage in use with the estimate.
  */
 export interface EnergySettings {
-  values: Record<string, number | boolean>;
+  values: Record<string, number | boolean | string>;
   editable: Record<string, boolean>;
   ranges: Record<string, EnergySettingRange>;
   storage: EnergyStorage;

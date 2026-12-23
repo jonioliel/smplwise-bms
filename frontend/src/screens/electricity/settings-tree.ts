@@ -18,6 +18,7 @@ import { elecCss } from '../../electricity/styles';
 import { mt, type MeterControlKey } from '../../i18n/meter-control';
 import { matches } from '../../meter-control/model';
 import { bubbleChrome } from '../../styles/bubble-chrome';
+import './settings-sums';
 
 /** The answer "nothing feeds it": a main meter, fed from the street. */
 const TOP = '_top';
@@ -280,7 +281,7 @@ export class ElecSettingsMeterTree extends LitElement {
           ? html`<sw-button data-tree-many-done @click=${() => { this.many = false; this.picked = new Set(); }}>${mt('pickDone')}</sw-button>`
           : editable ? html`${changes ? html`<sw-button variant="ghost" ?disabled=${this.saving} @click=${() => { this.draft = new Map(); this.note = null; }}>${mt('undo')}</sw-button>` : nothing}
           <sw-button variant="primary" data-tree-save ?disabled=${!changes || this.saving} @click=${() => void this.save()}>${mt('save')}</sw-button>` : nothing}</div>
-    </div>`;
+    </div><elec-settings-meter-sums></elec-settings-meter-sums>`;
   }
 }
 

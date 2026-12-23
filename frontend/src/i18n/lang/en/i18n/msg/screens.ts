@@ -53,6 +53,7 @@ export const en = {
   'אין נתון להיום': 'No number for today',
   'הסכום לא נטען': 'The sum did not load',
   'אין נתון לחודש הזה': 'No number for this month',
+  'יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, אין מספר מדוד.': 'There are several main meters. Until it is set which meter feeds which, there is no measured number.',
   'יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, הסכום הוא של היחידות.': 'There are several main meters. Until it is set which meter feeds which, the total is of the units.',
   'סידור המונים': 'Arrange the meters',
   'מדווחים': 'Reporting',

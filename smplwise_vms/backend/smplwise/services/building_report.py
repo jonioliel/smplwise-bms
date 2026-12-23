@@ -54,7 +54,7 @@ LABELS: dict[str, dict[str, str]] = {
            "energy_main_beside": "המונה הראשי מדד {m} קוט״ש, ומונים שאינם מאחוריו {b} קוט״ש. סכום היחידות {u} קוט״ש. ההפרש {g} קוט״ש.",
            "energy_total_units": "סכום היחידות {u} קוט״ש. ההפרש מהסכום שלמעלה {g} קוט״ש.",
            "energy_main_silent": "למונה הראשי אין נתון לכל התקופה הזאת, ולכן אין לה מספר מדוד.",
-           "energy_virtual": "מונה וירטואלי: סכום היחידות {u} קוט״ש. זה חישוב ולא מדידה.", "s_energy_virtual": "מונה וירטואלי, סכום היחידות: {k} קוט״ש",
+           "energy_virtual": "מונה וירטואלי: סכום היחידות {u} קוט״ש. זה חישוב ולא מדידה.", "energy_prev_virtual": "בחודש הקודם אין מספר מדוד. מונה וירטואלי: סכום היחידות {u} קוט״ש.", "s_energy_virtual": "מונה וירטואלי, סכום היחידות: {k} קוט״ש",
            "energy_main_late": "המונה הראשי חובר באמצע התקופה הזאת, ולכן הסכום הוא של היחידות.",
            "energy_missing_one": "בסכום חסר מונה אחד בלי נתון.", "energy_missing": "בסכום חסרים {n} מונים בלי נתון.",
            "energy_units_missing_one": "בסכום היחידות חסר מונה אחד בלי נתון.", "energy_units_missing": "בסכום היחידות חסרים {n} מונים בלי נתון.", "min_u": "דק׳", "h_u": "שע׳",
@@ -96,7 +96,7 @@ LABELS: dict[str, dict[str, str]] = {
            "energy_main_beside": "The main meter measured {m} kWh, and meters that are not behind it {b} kWh. The units add up to {u} kWh. The difference is {g} kWh.",
            "energy_total_units": "The units add up to {u} kWh. The difference from the total above is {g} kWh.",
            "energy_main_silent": "The main meter has no reading for the whole of this period, so there is no measured number.",
-           "energy_virtual": "Virtual meter: the units add up to {u} kWh. It is worked out, not measured.", "s_energy_virtual": "Virtual meter, sum of the units: {k} kWh",
+           "energy_virtual": "Virtual meter: the units add up to {u} kWh. It is worked out, not measured.", "energy_prev_virtual": "The previous month has no measured number. Virtual meter: the units add up to {u} kWh.", "s_energy_virtual": "Virtual meter, sum of the units: {k} kWh",
            "energy_main_late": "The main meter was connected in the middle of this period, so the total is the sum of the units.",
            "energy_missing_one": "One meter without a reading is missing from the total.", "energy_missing": "{n} meters without a reading are missing from the total.",
            "energy_units_missing_one": "One meter without a reading is missing from the units.", "energy_units_missing": "{n} meters without a reading are missing from the units.", "min_u": "min", "h_u": "h",
@@ -243,7 +243,7 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
     reason = parts["kwh"].reason
     return {"available": True, "meters": out, "total_kwh": None if virtual else tot, "prev_total_kwh": None if was else ptot,
             "change_pct": round((tot - ptot) / ptot * 100, 1) if tot is not None and ptot and alike and not virtual and not was else None, "daily": daily,
-            **({"virtual_kwh": tot} if virtual else {}),
+            **({"virtual_kwh": tot} if virtual else {}), **({"prev_virtual_kwh": ptot} if was else {}),
             "totals": {**now, "silent_main": silent["kwh"]}, "prev_totals": before, **({"total_reason": reason} if reason else {})}
 
 
@@ -265,6 +265,8 @@ def energy_notes(d: dict[str, Any], lang: str) -> str:
         said.append(L["energy_main_late"])
     if d.get("virtual_kwh") is not None:
         said.append(L["energy_virtual"].format(u=_num(d["virtual_kwh"])))
+    if d.get("prev_virtual_kwh") is not None:
+        said.append(L["energy_prev_virtual"].format(u=_num(d["prev_virtual_kwh"])))
     for key, n in (("energy_missing", t.get("missing")), ("energy_units_missing", t.get("units_missing") if t.get("of") == "main" else 0)):
         if n:
             said.append(L[f"{key}_one"] if n == 1 else L[key].format(n=n))

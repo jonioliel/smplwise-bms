@@ -17,7 +17,7 @@ KEYS = ("energy.unplaced_mains", "energy.place_sums")
 
 
 def choose(world, **values: str) -> dict:
-    r = world.w.c.patch(SETTINGS, json={f"energy.{k}": v for k, v in values.items()})
+    r = world.c.patch(SETTINGS, json={f"energy.{k}": v for k, v in values.items()})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -27,7 +27,7 @@ def test_the_two_settings_start_as_the_screens_were(world):  # noqa: F811
     assert [said["values"][k] for k in KEYS] == ["units", "place"] and all(said["editable"][k] for k in KEYS)
     assert [choose(world, unplaced_mains="dash", place_sums="building")["values"][k] for k in KEYS] == ["dash", "building"]
     for bad in ({"energy.unplaced_mains": "zero"}, {"energy.place_sums": None}, {"energy.place_sums": 1}):
-        assert world.w.c.patch(SETTINGS, json=bad).status_code == 422
+        assert world.c.patch(SETTINGS, json=bad).status_code == 422
     assert [world.get(SETTINGS)["values"][k] for k in KEYS] == ["dash", "building"]
 
 
@@ -67,6 +67,16 @@ def test_the_report_of_a_silent_main_is_a_dash_and_a_virtual_meter(site, lang): 
         assert name in page and "8,990" in page and "None" not in page
     line = next(x for x in building_report.summary({"energy": e}, lang) if name in str(x))
     assert "8,990" in str(line)
+    value, _label, small = building_report_layout._figure("energy", e, lang)
+    assert value == "—" and name in small and "8,990" in small
+
+
+def test_the_month_before_without_its_main_is_a_virtual_meter_too(site):  # noqa: F811
+    main, flat = add_meter(site, "ראשי"), add_meter(site, "דירה")
+    mark(site, main)
+    e = monthly(site, EveryDay((main, "2026-12-01", "2026-12-31", 300_000), (flat, "2026-11-01", "2026-12-31", 290_000)))
+    assert (e["total_kwh"], e["prev_total_kwh"], e["prev_virtual_kwh"], e["change_pct"], "virtual_kwh" in e) == (9300.0, None, 8700.0, None, False)
+    assert "previous month has no measured number. Virtual meter: the units add up to 8,700" in building_report.energy_notes(e, "en")
 
 
 def test_the_report_of_unplaced_mains_follows_the_setting(site):  # noqa: F811
