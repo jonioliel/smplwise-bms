@@ -1,6 +1,6 @@
 """CUSTOMER-ERASE-FORMER-2800: a resident who is erased also leaves the private customer that was made from his card, or that he was in before.
-A business, a customer with somebody else in it and whatever has bills are not touched, and the name alone says nothing: two people have the
-same one. Every name and number is invented."""
+One that somebody else is in stays and takes the name of who stays. A business and whatever has bills are not touched, and the name alone says
+nothing: two people have the same one. Every name and number is invented."""
 from __future__ import annotations
 
 import pytest
@@ -61,19 +61,49 @@ def test_a_business_stays(g):  # noqa: F811
     assert as_it_is(g) == was
 
 
-def test_a_customer_with_somebody_else_in_it_stays(g):  # noqa: F811
-    card, ron = g.cards[DANA]["id"], before_the_switch(g, lambda: g.card("a5", "רון לוי", "050-000-0131"))["id"]
+def with_ron(g, name: str = "רון לוי", phone: str = "050-000-0131") -> tuple[str, str]:  # noqa: F811
+    return g.cards[DANA]["id"], before_the_switch(g, lambda: g.card("a5", name, phone))["id"]
+
+
+@pytest.mark.parametrize("phone", [PHONE_A, ""], ids=["his number", "no number"])
+def test_a_customer_with_somebody_else_in_it_takes_the_name_of_who_stays(g, phone):  # noqa: F811
+    card, ron = with_ron(g)
+    made = create(g, DANA, phone=phone, email="dana@example.com", address="דירה 5", tax_id="000000018", holdings=[unit(g, "a5")], contacts=[card, ron])
+    taken_off(g, made, card)
+    places, was = rows(g, "SELECT * FROM customer_holdings"), ask(g, "GET", f"/{made['id']}")
+    erase(g, card)
+    assert rows(g, "SELECT id, name, phone, email, address, tax_id FROM customers") == [(made["id"], "רון לוי", "", "", "", "")]
+    assert rows(g, "SELECT * FROM customer_holdings") == places and rows(g, "SELECT card_id FROM customer_contacts") == [(ron,)]
+    now = ask(g, "GET", f"/{made['id']}")
+    assert now["name"] == "רון לוי" and now["revision"] > was["revision"], "a form that was open before is told"
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_the_name_of_who_was_erased_does_not_come_back_to_it_with_a_restore(g, mode):  # noqa: F811
+    card, ron = with_ron(g)
     made = create(g, DANA, phone=PHONE_A, holdings=[unit(g, "a5")], contacts=[card, ron])
     taken_off(g, made, card)
+    with g.db.connection() as conn:
+        path = backup.backups_dir(g.settings) / backup.create(g.settings, conn)["name"]
+    erase(g, card)
+    restore(g, path, mode)
+    assert rows(g, "SELECT id, name, phone FROM customers") == [(made["id"], "רון לוי", "")] and rows(g, "SELECT card_id FROM customer_contacts") == [(ron,)]
+
+
+def test_a_customer_of_somebody_else_with_the_same_name_stays(g):  # noqa: F811
+    """Two people of one name were in it, and what it says is of the one who is still there."""
+    card, other = with_ron(g, DANA, "050-000-0166")
+    taken_off(g, create(g, DANA, phone="050-000-0166", email="other@example.com", holdings=[unit(g, "a5")], contacts=[card, other]), card)
     was = as_it_is(g)
     erase(g, card)
-    assert as_it_is(g) == was and rows(g, "SELECT card_id FROM customer_contacts") == [(ron,)]
+    assert as_it_is(g) == was
 
 
-def test_a_customer_with_bills_stays(g):  # noqa: F811
-    card = g.cards[DANA]["id"]
+@pytest.mark.parametrize("others", [False, True], ids=["alone", "with somebody else"])
+def test_a_customer_with_bills_stays(g, others):  # noqa: F811
+    card, ron = with_ron(g)
     bills = energy_customer(g, "1001", DANA, phone=PHONE_A)
-    taken_off(g, create(g, DANA, energy_customer_id=bills["id"], holdings=[unit(g, "a5")], contacts=[card]), card)
+    taken_off(g, create(g, DANA, energy_customer_id=bills["id"], holdings=[unit(g, "a5")], contacts=[card, ron] if others else [card]), card)
     was = as_it_is(g), rows(g, "SELECT * FROM energy_customers")
     erase(g, card)
     assert (as_it_is(g), rows(g, "SELECT * FROM energy_customers")) == was
