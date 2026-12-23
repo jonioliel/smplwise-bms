@@ -383,7 +383,7 @@ def test_settings_values_ranges_and_estimate(app):
     assert r["values"]["energy.bill_retention_years"] == 7 and r["values"]["energy.include_history_in_backup"] is False
     assert r["storage"]["estimate"]["meters"] == 1 and r["storage"]["estimate"]["total_bytes"] > 0
     assert all(r["editable"].values())  # system_admin
-    assert r["storage"]["classes"]["drafts"] == {"rows": 0, "bytes_estimate": 0}  # the billing branch's drafts, before its table exists
+    assert r["storage"]["classes"]["drafts"] == {"rows": 0, "bytes_estimate": 0, "oldest_at": None}  # none yet (`oldest_at`: METER-SETTINGS-2790)
     assert c.patch(f"{API}/settings", json={"energy.raw_retention_days": 3}).status_code == 422
     assert c.patch(f"{API}/settings", json={"energy.raw_retention_days": "30"}).status_code == 422
     assert c.patch(f"{API}/settings", json={"energy.nope": 1}).status_code == 422

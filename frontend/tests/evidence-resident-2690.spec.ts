@@ -503,7 +503,7 @@ test('consent (owner option a): the switch only where the gate allows it, "not c
   await page.locator('nav [data-tab="settings"]').click();
   await expect(part.locator('[role="switch"]')).toHaveCount(0);
   await expect(part).toContainText('לא נבחר');
-  await expect(part).toContainText('כל הדירות');
+  await expect(part).toContainText('כל היחידות');
   await healthy(page);
   await shot(page, info, 'he-11-consent-choose');
   await part.locator('[data-action="consent-set-no"]').click();

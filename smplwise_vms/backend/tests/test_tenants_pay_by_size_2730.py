@@ -273,7 +273,7 @@ def test_the_export_and_the_resident_file_carry_each_unit_amount(g):
     lines = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
     header, body = lines[0], lines[1:]
     unit_col, amount_col = header.index("unit"), header.index("amount")
-    assert {b[unit_col]: b[amount_col] for b in body} == {x["unit_label"]: f"{x['amount_minor'] // 100}.{x['amount_minor'] % 100:02d}" for x in d["rows"]}
+    assert {b[unit_col]: b[amount_col] for b in body} == {x["unit_name"]["en"]: f"{x['amount_minor'] // 100}.{x['amount_minor'] % 100:02d}" for x in d["rows"]}
     assert "420.50" in [b[amount_col] for b in body]
     parts = {part.id: part for part in registry.file_parts()}
     dana = g.cards["דנה לוי"]["id"]

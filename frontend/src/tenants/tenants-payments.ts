@@ -14,6 +14,7 @@ import { ApiError, describeError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { tenantsStructure } from '../api/tenants';
+import { unitTypes, type TenantUnitType } from '../api/tenants-unit-types';
 import type { TenantsStructure } from '../api/generated/wire-tenants';
 import type { TenantCharge, TenantChargeDetail, TenantChargeList, TenantChargePreview, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
 import * as api from './payments-api';
@@ -21,10 +22,11 @@ import {
   areaText, chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, notesOf, pagesOf, periodText, REFERENCE_MAX,
   refusalOf, SPLITS, splitLabelOf, STATES, validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
 } from './payments-logic';
-import { kindOne, kindText, meansText, problemText, recurrenceText, SPLIT_WORDS, splitText, STATE_SWATCH, stateTag, stateText } from './payments-words';
+import { behavesText, kindWord, meansText, problemText, recurrenceText, SPLIT_WORDS, splitText, STATE_SWATCH, stateTag, stateText } from './payments-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-payments';
 import { docLang } from '../i18n/core';
+import { unitName } from '../i18n/unit-name';
 
 type Step = 'building' | 'unit';
 
@@ -78,6 +80,7 @@ export class TenantsPayments extends LitElement {
   @state() private formRefusal: Refusal | null = null;
   @state() private formMessage = '';
   @state() private structure: TenantsStructure | null = null;
+  @state() private types: TenantUnitType[] = []; // UNIT-TYPES-2780: what the units are called, for the choice by kind
   @state() private newStep: 'form' | 'preview' = 'form';
   @state() private preview: TenantChargePreview | null = null;
   @state() private previewPage = 1;
@@ -283,8 +286,8 @@ export class TenantsPayments extends LitElement {
     this.busy = true;
     try {
       await api.markUnit(d.charge.id, row.unit_id, markBody(row, action, this.means, this.reference));
-      const unit = tr('{unit} {label}', { unit: tr('יחידה'), label: row.unit_label });
-      this.say(action === 'paid' ? tr('{unit} סומנה כשולמה.', { unit }) : action === 'exempt' ? tr('{unit} סומנה כפטורה.', { unit }) : tr('{unit} חזרה ל"לא שולם".', { unit }));
+      const unit = unitName(row);
+      this.say(action === 'paid' ? tr('התשלום של {unit} סומן כשולם.', { unit }) : action === 'exempt' ? tr('התשלום של {unit} סומן כפטור.', { unit }) : tr('התשלום של {unit} חזר ל"לא שולם".', { unit }));
       this.resetMark();
       await this.refresh();
     } catch (e) {
@@ -367,7 +370,9 @@ export class TenantsPayments extends LitElement {
     if (this.structure?.building_id !== this.buildingId) {
       this.structure = null;
       try {
-        this.structure = await tenantsStructure(this.buildingId);
+        const [structure, types] = await Promise.all([tenantsStructure(this.buildingId), unitTypes()]);
+        this.types = types.types;
+        this.structure = structure;
       } catch (e) {
         this.formMessage = describeError(e);
       }
@@ -540,7 +545,7 @@ export class TenantsPayments extends LitElement {
       ${rows.length ? html`<div class="rows scrollable" role="list" aria-label=${tr('דורש טיפול')}>
           ${rows.slice((page - 1) * per, page * per).map((r) => html`<div role="listitem"><button type="button" class="well" data-attention=${r.unit_id} @click=${() => this.pickUnit(r.unit_id)}>
             <span class="no" title=${r.unit_label}>${r.unit_label}</span>
-            <div class="tx"><b>${tr('{unit} {label}', { unit: tr('יחידה'), label: r.unit_label })}</b><small>${r.floor_name}${r.reported_at ? ` · ${tr('דווח ב-{d}', { d: instantOf(r.reported_at) })}` : ''}</small></div>
+            <div class="tx"><b title=${unitName(r)}>${unitName(r)}</b><small>${r.floor_name}${r.reported_at ? ` · ${tr('דווח ב-{d}', { d: instantOf(r.reported_at) })}` : ''}</small></div>
             <span class="tag ${stateTag(r.state)}">${stateText(r.state)}</span></button></div>`)}
         </div>
         ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.attentionPage = e.detail.page)}></sw-pager></div>` : nothing}`
@@ -576,7 +581,7 @@ export class TenantsPayments extends LitElement {
     const noteRow = notes.length > 0 && row.state === 'reported';
     return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-payments-unit=${row.unit_id}>
       <h2><button type="button" class="pill mini" data-back aria-label=${tr('חזרה לרשימה')} @click=${() => { this.unitId = ''; this.resetMark(); }}><sw-icon name="list" size="15"></sw-icon></button>
-        <span class="t">${tr('{unit} {label}', { unit: tr('יחידה'), label: row.unit_label })}</span><small>${row.floor_name}</small><span class="sp"></span>
+        <span class="t" title=${unitName(row)}>${unitName(row)}</span><small>${row.floor_name}</small><span class="sp"></span>
         <span class="tag ${stateTag(row.state)}" data-row-state=${row.state}>${stateText(row.state)}</span></h2>
       <dl class="facts">
         <dt>${tr('סכום')}</dt><dd class="num" data-row-amount>${this.money(c, row.amount_minor ?? c.amount_minor)}${row.area_centi ? ` · ${tr('{area} מ"ר', { area: areaText(row.area_centi, this.textLang()) })}` : ''}</dd>
@@ -610,7 +615,7 @@ export class TenantsPayments extends LitElement {
   private amountFields(f: ChargeForm, err: (field: ChargeField) => unknown) {
     if (f.split === 'kind') {
       return html`<div class="full" data-kind-amounts><div class="kgrid" role="group" aria-label=${tr('סכום לכל סוג יחידה')}>
-          ${KINDS.map((k) => html`<sw-field label=${kindOne(k)}><input data-kind-amount=${k} inputmode="decimal" dir="ltr" .value=${f.kindAmounts[k]}
+          ${KINDS.map((k) => html`<sw-field label=${kindWord(k, 'one', this.types, this.structure).text}><input data-kind-amount=${k} inputmode="decimal" dir="ltr" .value=${f.kindAmounts[k]}
             @input=${(e: Event) => this.setForm({ kindAmounts: { ...f.kindAmounts, [k]: (e.target as HTMLInputElement).value } })} /></sw-field>`)}</div>
         <p class="hint">${tr('סוג בלי סכום לא נכלל בדרישה.')}</p>${err('kind_amounts')}</div>`;
     }
@@ -635,7 +640,7 @@ export class TenantsPayments extends LitElement {
         ${noArea ? tr('את השטח מזינים במסך "מבנה הבניין".') : tr('אפשר לתת סכום לסוג שלהן או להוציא אותן מהדרישה.')}</div>` : nothing}
       <div class="pv-list" role="list" aria-label=${tr('הסכום של כל יחידה')} data-preview-list>
         ${shown.map((u) => html`<div role="listitem" class="pv-row" data-preview-row=${u.unit_id} data-problem=${u.problem ?? nothing}>
-          <span class="tx">${tr('{unit} {label}', { unit: tr('יחידה'), label: u.unit_label })} <small>· ${u.floor_name} · ${kindOne(u.unit_kind)}${u.area_centi ? ` · ${tr('{area} מ"ר', { area: areaText(u.area_centi, lang) })}` : ''}</small></span>
+          <span class="tx">${unitName(u)} <small>· ${u.floor_name}${u.unit_type === u.unit_kind ? '' : ` · ${behavesText(u.unit_kind, this.types)}`}${u.area_centi ? ` · ${tr('{area} מ"ר', { area: areaText(u.area_centi, lang) })}` : ''}</small></span>
           <b class="num">${u.amount_minor !== null ? moneyText(u.amount_minor, p.currency, lang) : problemText(u.problem)}</b></div>`)}
       </div>
       ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.previewPage = e.detail.page)}></sw-pager></div>` : nothing}
@@ -683,11 +688,12 @@ export class TenantsPayments extends LitElement {
         ${f.scope === 'floors' ? html`<div class="full chips" role="group" aria-label=${tr('קומות')} data-floors>
           ${floors.map((x) => html`<button type="button" class="pill mini" aria-pressed=${f.floors.includes(x.id) ? 'true' : 'false'} @click=${() => this.setForm({ floors: toggle(f.floors, x.id) })}>${x.name}</button>`)}</div>` : nothing}
         ${f.scope === 'units' ? html`<div class="full chips" role="group" aria-label=${tr('יחידות')} data-units>
-          ${floors.flatMap((x) => x.units).map((u) => html`<button type="button" class="pill mini" aria-pressed=${f.units.includes(u.id) ? 'true' : 'false'} @click=${() => this.setForm({ units: toggle(f.units, u.id) })}>${u.label}</button>`)}</div>` : nothing}
-        ${f.scope !== 'units' && f.split !== 'kind' ? html`<div class="full chips" role="group" aria-label=${tr('סוגי יחידות')} data-kinds>
-          ${KINDS.map((k) => html`<button type="button" class="pill mini" aria-pressed=${f.kinds.includes(k) ? 'true' : 'false'} @click=${() => this.setForm({ kinds: toggle(f.kinds, k) })}>${kindText(k)}</button>`)}</div>` : nothing}
+          ${floors.flatMap((x) => x.units).map((u) => html`<button type="button" class="pill mini" aria-pressed=${f.units.includes(u.id) ? 'true' : 'false'} @click=${() => this.setForm({ units: toggle(f.units, u.id) })}>${unitName(u)}</button>`)}</div>` : nothing}
+        ${f.scope !== 'units' && f.split !== 'kind' && this.types.length ? html`<div class="full chips" role="group" aria-label=${tr('סוגי יחידות')} data-kinds>
+          ${KINDS.map((k) => { const w = kindWord(k, 'many', this.types, this.structure);
+            return html`<button type="button" class="pill mini" data-kind-pick=${k} title=${w.full} aria-pressed=${f.kinds.includes(k) ? 'true' : 'false'} @click=${() => this.setForm({ kinds: toggle(f.kinds, k) })}>${w.text}</button>`; })}</div>` : nothing}
         ${this.formErrors.audience ? html`<div class="full">${err('audience')}</div>` : nothing}
-        <sw-field label=${tr('למי משלמים')} hint=${tr('למשל: גזבר הוועד, דירה 9')}><input data-f="payee" maxlength="140" .value=${f.payee} @input=${(e: Event) => this.setForm({ payee: (e.target as HTMLInputElement).value })} />${err('payee')}</sw-field>
+        <sw-field label=${tr('למי משלמים')} hint=${tr('למשל: גזבר הוועד')}><input data-f="payee" maxlength="140" .value=${f.payee} @input=${(e: Event) => this.setForm({ payee: (e.target as HTMLInputElement).value })} />${err('payee')}</sw-field>
         <sw-field label=${tr('קישור לתשלום (רשות)')}><input data-f="link" dir="ltr" inputmode="url" maxlength="220" .value=${f.pay_link} placeholder="https://" @input=${(e: Event) => this.setForm({ pay_link: (e.target as HTMLInputElement).value })} />${err('pay_link')}</sw-field>
         <p class="full hint">${tr('אין כאן שדה לכרטיס אשראי, לחשבון בנק או להוראת קבע: התשלום עצמו נעשה מחוץ למערכת, והמערכת עוקבת רק אחרי המצב.')}</p>
         ${this.formMessage && !this.formRefusal?.fields?.length ? html`<div class="full err" role="alert" data-form-error>${this.formMessage}</div>` : nothing}

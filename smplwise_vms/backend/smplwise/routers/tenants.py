@@ -22,17 +22,17 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request, Response
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
-from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light
+from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light, settings_of
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
-from ..services import step_up
-from ..services.tenants import activity, card_units, privacy, store
+from ..services import customer_doors, customers, step_up
+from ..services.tenants import activity, card_units, privacy, store, unit_types
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
 from ..services.tenants.access import Viewer, live_buildings
@@ -42,6 +42,7 @@ from ..services.tenants.text import msg
 from ..wire import tenants as W
 from ..wire import wire
 from ._common import rid as _rid
+from .customer_doors import ResidentSaid, checked
 
 ERRORS: dict[str, tuple[int, str]] = {
     "tenants_settings_moved": (409, "settings_moved"), "tenants_card_moved": (409, "card_moved"), "tenants_unit_moved": (409, "unit_moved"),
@@ -112,10 +113,10 @@ def _invalid(e: FieldInvalid) -> ApiError:
 
 # ---------------------------------------------------------------- views
 
-def _unit_view(u: dict[str, Any], cards: int) -> dict[str, Any]:
+def _unit_view(u: dict[str, Any], cards: int, namer: unit_types.UnitNames) -> dict[str, Any]:
     state = "vacant" if u["kind"] == "vacant" else ("occupied" if cards else "empty")
     return {"id": u["id"], "floor_id": u["floor_id"], "label": u["label"], "kind": u["kind"], "entrance": u["entrance"], "sort_order": u["sort_order"],
-            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi")}
+            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi"), **unit_types.face(namer, u)}
 
 
 def _card_view(v: Viewer, c: dict[str, Any], devices: int, extras: dict[str, list[dict[str, Any]]] | None = None,
@@ -133,7 +134,7 @@ def _card_view(v: Viewer, c: dict[str, Any], devices: int, extras: dict[str, lis
             "wa_consent": c["wa_consent"] if mgmt else None, "app": {"state": state, "link_sent_at": c["link_sent_at"], "devices": devices},
             "lives_from": c["lives_from"] if mgmt else None, "lives_until": c["lives_until"] if mgmt else None, "lang": c["lang"] if mgmt else None,
             "revision": c["revision"], "extra_unit": extra_unit,
-            "extra_units": [{"unit_id": u["unit_id"], "label": u["label"], "floor_id": u["floor_id"], "lives_from": u["lives_from"] if mgmt else None}
+            "extra_units": [{"unit_id": u["unit_id"], "label": u["label"], "unit_name": u["name"], "floor_id": u["floor_id"], "lives_from": u["lives_from"] if mgmt else None}
                             for u in units]}
 
 
@@ -311,9 +312,9 @@ def structure(building_id: str, principal: Principal = Depends(current_principal
     v = Viewer(conn, principal)
     if building_id not in {b["id"] for b in live_buildings(conn)} or not v.holds(VIEW, building_id):
         raise _nf()
-    s = store.structure(conn, building_id)
+    s, namer = store.structure(conn, building_id), unit_types.names(conn)
     return {"building_id": building_id, "revision": s["revision"],
-            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "units": [_unit_view(u, u["cards"]) for u in f["units"]]} for f in s["floors"]]}
+            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "units": [_unit_view(u, u["cards"], namer) for u in f["units"]]} for f in s["floors"]]}
 
 
 # ---------------------------------------------------------------- cards
@@ -327,7 +328,7 @@ def unit_cards(unit_id: str, principal: Principal = Depends(current_principal_ro
     linked = card_units.linked_cards(conn, unit_id)
     devices = device_counts(conn, [c["id"] for c in cards + linked])
     extras = card_units.extra_units(conn, [c["id"] for c in cards + linked])
-    return {"unit": _unit_view(u, len(cards) + len(linked)),
+    return {"unit": _unit_view(u, len(cards) + len(linked), unit_types.names(conn)),
             "cards": [_card_view(v, c, devices[c["id"]], extras) for c in cards] + [_card_view(v, c, devices[c["id"]], extras, True) for c in linked]}
 
 
@@ -348,6 +349,11 @@ class CardIn(CardFields):
     unit_id: StrictStr
 
 
+class CardDoor(CardIn):
+    """CUSTOMER-TWO-DOORS-2780: the body of a new card while the customers are on."""
+    customer: ResidentSaid = Field(default_factory=ResidentSaid)
+
+
 class CardPatch(CardFields):
     revision: StrictInt
 
@@ -363,13 +369,19 @@ def _fields(body: BaseModel, *drop: str) -> dict[str, Any]:
 
 
 @router.post("/tenants/cards", status_code=201, **wire(W.TenantCardAnswer))
-def create_card(request: Request, body: CardIn, principal: Principal = Depends(current_principal),
+def create_card(request: Request, sent: Any = Body(), principal: Principal = Depends(current_principal),
                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """TENANTS-CORE-2690: a new resident card in a unit (`tenants.manage` on the unit's building)."""
+    """TENANTS-CORE-2690: a new resident card in a unit (`tenants.manage` on the unit's building). CUSTOMER-TWO-DOORS-2780: while the
+    customers are on, with the customer it belongs to (`CardDoor`); else the body and the answer are the card's alone (`CardIn`)."""
+    body = checked(CardDoor if customers.enabled(conn) else CardIn, sent, "body")
     v = Viewer(conn, principal)
     u = _readable_unit(v, body.unit_id)
     require(conn, principal, MANAGE, ("building", u["building_id"]))
     try:
+        if isinstance(body, CardDoor):
+            saved = customer_doors.save_resident(customer_doors.Door(conn, principal), settings_of(request), u, _fields(body, "unit_id", "customer"),
+                                                 body.customer.model_dump(), activity.user(principal, _rid(request)))
+            return {"card": _card_detail(v, saved.card or {}), "customer": saved.customer}
         c = store.create_card(conn, unit_id=u["id"], fields=_fields(body, "unit_id"), actor=activity.user(principal, _rid(request)))
     except FieldInvalid as e:
         raise _invalid(e) from e

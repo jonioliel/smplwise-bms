@@ -48,6 +48,7 @@
   ],
   "seal": [
    "SELECT * FROM energy_accounts WHERE id = 'acc-energy'",
+   "SELECT value FROM settings WHERE key = 'customers.account.energy.acc-energy'",
    "SELECT * FROM energy_bills WHERE account_id = 'acc-energy' AND state IN ('issued','sent','paid') AND period_start < '2026-10-01' AND period_end > '2026-09-01'",
    "SELECT MAX(number_seq) FROM energy_bill_numbers WHERE number_base = '2026-09-0042'",
    "SELECT MAX(number_seq) FROM energy_bills WHERE number_base = '2026-09-0042'",
@@ -64,6 +65,7 @@
   ],
   "seal_correction": [
    "SELECT * FROM energy_accounts WHERE id = 'acc-energy'",
+   "SELECT value FROM settings WHERE key = 'customers.account.energy.acc-energy'",
    "SELECT * FROM energy_bills WHERE account_id = 'acc-energy' AND state IN ('issued','sent','paid') AND period_start < '2026-10-01' AND period_end > '2026-09-01'",
    "SELECT * FROM energy_bills WHERE id = 'g-1'",
    "SELECT 1 FROM energy_bill_numbers WHERE number = '2026-09-0042/2-2'",
@@ -146,6 +148,7 @@
    "-- ApiError 409 number_taken מספר החיוב כבר נוצל. יש לנסות שוב. [('number', '2026-09-0042/2-2')]"
   ],
   "seal": [
+   "SELECT value FROM settings WHERE key = 'customers.account.water.acc-water'",
    "SELECT * FROM water_bills WHERE account_id = 'acc-water' AND state IN ('issued','sent','paid') AND period_start < '2026-10-01' AND period_end > '2026-09-01'",
    "SELECT MAX(number_seq) FROM energy_bill_numbers WHERE number_base = '2026-09-0042'",
    "SELECT MAX(number_seq) FROM energy_bills WHERE number_base = '2026-09-0042'",
@@ -161,6 +164,7 @@
    "SELECT number FROM water_bills WHERE id = 'g-1'"
   ],
   "seal_correction": [
+   "SELECT value FROM settings WHERE key = 'customers.account.water.acc-water'",
    "SELECT * FROM water_bills WHERE account_id = 'acc-water' AND state IN ('issued','sent','paid') AND period_start < '2026-10-01' AND period_end > '2026-09-01'",
    "SELECT * FROM water_bills WHERE id = 'g-1'",
    "SELECT 1 FROM energy_bill_numbers WHERE number = '2026-09-0042/2-2'",

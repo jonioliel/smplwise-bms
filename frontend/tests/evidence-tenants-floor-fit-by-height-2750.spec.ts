@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
 import { sizeTold } from './helpers/window-size';
 
 // TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 (docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md): the structure screen's floor
@@ -22,7 +23,8 @@ import { sizeTold } from './helpers/window-size';
 // scroll either. Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-floor-fit-by-height-2750.spec.ts --workers=1
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-floor-fit-2750');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -101,6 +103,7 @@ async function install(page: Page, lang: Lang, data: Data) {
       if (data.state === 'error') return json(route, BOOM, 500);
       return json(route, summary(floors, data.state === 'empty'));
     }
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(floors));
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: editor(floors).floors });
     return json(route, NF, 404);

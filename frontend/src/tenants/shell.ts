@@ -28,6 +28,8 @@ export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiri
  * `#/devices/notices`, redirects here while the module is on; this one redirects there while it is off - tenantsBoardRedirect). */
 export const TENANTS_BOARD_HREF = '#/tenants/board';
 export const TENANTS_SETTINGS_HREF = '#/system/tenants';
+/** UNIT-TYPES-2780: the settings page opened on the unit types. */
+export const TYPES_SETTINGS_HREF = `${TENANTS_SETTINGS_HREF}?group=types`;
 export const tenantsHref = (id: TenantsSectionId): string => `#/tenants/${id}`;
 
 interface SectionDef {
@@ -100,6 +102,16 @@ export const tenantsAreaLabel = (kind: TenantsKind = KIND): string => tenantsWor
  * screen is the notice board's own (shell/sw-app.ts draws <devices-notices> for #/tenants/board exactly as at its own address). */
 export const TENANTS_TABS: TabItem[] = TENANTS_SECTIONS.filter((s) => s.id === 'board' || TENANTS_SCREENS[s.id as Exclude<TenantsSectionId, 'board'>])
   .map((s) => ({ id: s.id, get label() { return tenantsWord(WORD[s.id], KIND); }, href: tenantsHref(s.id) }));
+
+/** UNIT-TYPES-2780: the pages of the structure editor (`tenants.structure` in the tabs editor). They have no address of their own. */
+export const TENANTS_STRUCTURE_PAGES: TabItem[] = [
+  { id: 'edit', get label() { return tenantsWord('structureEdit', KIND); } },
+  { id: 'types', get label() { return tenantsWord('structureTypes', KIND); } },
+  { id: 'import', get label() { return tenantsWord('structureImport', KIND); } },
+];
+
+/** The structure tab's name, for the card of its pages in the tabs editor. */
+export const structureLabel = (): string => tenantsWord('structure', KIND);
 
 /** The permissions of each tab's address (shell/nav.ts TAB_PERMISSIONS); the board needs none (as today). */
 export const TENANTS_TAB_PERMISSIONS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(

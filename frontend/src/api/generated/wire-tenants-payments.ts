@@ -59,6 +59,8 @@ export interface TenantChargeCell {
   id: string;
   label: string;
   kind: string;
+  type?: string | null;
+  unit_name?: UnitName | null;
   row_id: string | null;
   state: "exempt" | "late" | "none" | "paid" | "reported" | "unpaid";
 }
@@ -134,6 +136,8 @@ export interface TenantChargePreviewUnit {
   unit_id: string;
   unit_label: string;
   unit_kind: string;
+  unit_type?: string | null;
+  unit_name?: UnitName | null;
   floor_id: string;
   floor_name: string;
   area_centi: number | null;
@@ -162,6 +166,8 @@ export interface TenantChargeUnit {
   unit_id: string;
   unit_label: string;
   unit_kind: string;
+  unit_type?: string | null;
+  unit_name?: UnitName | null;
   floor_id: string;
   floor_name: string;
   period: string;
@@ -181,6 +187,18 @@ export interface TenantChargeUnit {
 /** A row after the treasurer's mark. */
 export interface TenantChargeUnitAnswer {
   row: TenantChargeUnit;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

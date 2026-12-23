@@ -343,16 +343,18 @@ class EnergyProvider:
         return floor - floor % st.BUCKET_S + st.BUCKET_S
 
     def consumption(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> Consumption:
+        return self.consumption_many([meter_id], start, end)[meter_id]
+
+    def consumption_many(self, meter_ids: Sequence[str], start: dt.datetime, end: dt.datetime) -> dict[str, Consumption]:
+        """The consumption of each of these meters: the store is opened twice, however many they are (CUSTOMERS-SPEED-2790)."""
         a, b = _ts(start), _ts(end)
         if b < a:
             raise ValueError("range_invalid")
-        res = self._calibrated(meter_id, a, b, self.interval_floor())
-        return Consumption(meter_id, start.astimezone(UTC), end.astimezone(UTC), res["wh"], coverage_of(res["covered_s"], res["total_s"], res["wh"]),
-                           int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self.events(meter_id, start, end)))
-
-    # test-only: no product caller; the name is read only by tests: tests/energy_fake.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
-    def consumption_many(self, meter_ids: Sequence[str], start: dt.datetime, end: dt.datetime) -> dict[str, Consumption]:
-        return {m: self.consumption(m, start, end) for m in meter_ids}
+        with self.store.reading(tz=self.tz, interval_floor=self.interval_floor()) as read:
+            used = {m: self._calibrated_by(read, m, a, b) for m in meter_ids}
+        marks = self.store.events_many(used, a, b)
+        return {m: Consumption(m, start.astimezone(UTC), end.astimezone(UTC), res["wh"], coverage_of(res["covered_s"], res["total_s"], res["wh"]),
+                               int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self._events(m, marks[m], a, b))) for m, res in used.items()}
 
     def consumption_windows(self, meter_id: str, windows: Sequence[tuple[dt.datetime, dt.datetime]]) -> list[Consumption]:
         """EL5: `consumption` of many windows of one meter (time-of-use band segments) with one read of the quarter-hour
@@ -424,8 +426,11 @@ class EnergyProvider:
 
     def events(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         a, b = _ts(start), _ts(end)
+        return self._events(meter_id, self.store.events(meter_id, a, b), a, b)
+
+    def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], a: int, b: int) -> list[MeterEvent]:
         out: list[MeterEvent] = []
-        for ts, value, flags in self.store.events(meter_id, a, b):
+        for ts, value, flags in marks:
             if flags & ec.F_MANUAL:
                 continue  # replacement rows: reported from the epochs below
             for bit, kind in EVENT_KINDS:

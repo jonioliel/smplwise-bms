@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from . import WireModel
+from .customers import CustomerDone
 from .energy_billing import (AutoMode, BillState, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor, EnergyBillCounts, EnergyCustomerRef,
                              EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod, PriceMode)
 
@@ -87,6 +88,7 @@ class WaterCustomer(WireModel):
     open_balance: str = None
     accounts: list[EnergyAccountRef] = None
     bills: list[WaterBillSummary] = None
+    customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
 
 
 class WaterCustomerList(WireModel):

@@ -23,6 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import account_span, customers
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -38,6 +39,7 @@ from ..services.energy_billing_provider import get_provider
 from ..services.energy_consumption import meter_window
 from ..wire import energy_billing as W, wire
 from ._common import db_of as _db, is_json as _is_json, raw_body as _raw_body, rid as _rid
+from .customer_doors import BillsSaid, save_bills
 
 router = APIRouter()
 
@@ -69,6 +71,11 @@ class CustomerCreate(_Body):
     email: str | None = Field(default=None, max_length=200)
     tax_id: str | None = Field(default=None, max_length=20)
     notes: str | None = Field(default=None, max_length=1000)
+
+
+class CustomerDoor(CustomerCreate):
+    """CUSTOMER-TWO-DOORS-2780: the body while the customers are on (also the water's)."""
+    customer: BillsSaid = Field(default_factory=BillsSaid)
 
 
 class CustomerPatch(CustomerCreate):
@@ -313,6 +320,9 @@ def next_number(principal: Principal = Depends(_manage), conn: sqlite3.Connectio
 
 @router.post("/energy/customers", status_code=201, **wire(W.EnergyCustomer))
 def create_customer(request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    if customers.enabled(conn):
+        saved = save_bills(request, conn, principal, "electricity", _parse(request, raw, CustomerDoor))
+        return {**eb.customer_dict(conn, eb.get_customer(conn, str(saved.billing_id)), True), "customer": saved.customer}
     body = _parse(request, raw, CustomerCreate)
     cid = eb.create_customer(conn, principal.user_id, body.model_dump())
     audit(conn, actor=principal, action="energy.customer.create", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
@@ -341,8 +351,8 @@ def patch_customer(cid: str, request: Request, principal: Principal = Depends(_m
 
 @router.delete("/energy/customers/{cid}", status_code=204)
 def delete_customer(cid: str, request: Request, base_revision: int = Query(...), principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    eb.delete_customer(conn, cid, base_revision)
-    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
+    also = eb.delete_customer(conn, cid, base_revision)
+    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request), details=also or None)
     return Response(status_code=204)
 
 
@@ -353,7 +363,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_view), conn:
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     money = _has(conn, principal, BILLS)
     provider = get_provider(conn, settings_of(request))
-    return {"items": [eb.account_dict(conn, provider, r, money) for r in store.accounts(conn, customer_id, q, status)]}
+    return {"items": eb.account_dicts(conn, provider, store.accounts(conn, customer_id, q, status), money)}
 
 
 @router.post("/energy/accounts", status_code=201, **wire(W.EnergyAccount))
@@ -426,6 +436,9 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     provider = get_provider(conn, settings_of(request))
     today = _today(acc["timezone"])
     p = per.period_containing(eb.cycle_of(acc), max(today, eb.cycle_of(acc).first_start))
+    last = account_span.of(conn, "energy", aid).last
+    if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
+        p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
                            "billing_gaps": eb.billing_gaps(conn, aid)}  # DATA-RULES-2-2550: days between issued bills that no bill covers
     if p is None:

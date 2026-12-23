@@ -6,7 +6,7 @@ import { tr } from '../i18n/msg/tenants-residents';
 import type { Channel, Consent, Role, Status } from './residents-logic';
 
 export const ROLE_TEXT = (): Record<Role, string> => ({
-  owner: tr('בעל דירה'), tenant: tr('שוכר'), committee: tr('חבר ועד'), committee_chair: tr('יו״ר ועד'), committee_treasurer: tr('גזבר ועד'),
+  owner: tr('בעלים'), tenant: tr('שוכר'), committee: tr('חבר ועד'), committee_chair: tr('יו״ר ועד'), committee_treasurer: tr('גזבר ועד'),
   business: tr('עסק'), other: tr('אחר'),
 });
 
