@@ -33390,5 +33390,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-TURNOVER-2780-1",
+    "requirement_ids": [
+      "R-CUSTOMER-TURNOVER-2780-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-TURNOVER-2780"
+    ],
+    "title": "A unit passes from one customer to the next: permissions, preview, two bills by hand, whole or not at all, two people at once, undo, and nothing of one customer is read by the other",
+    "kind": "acceptance",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

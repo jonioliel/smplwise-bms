@@ -21415,5 +21415,21 @@
     "test_ids": [
       "AT-CUSTOMER-TWO-DOORS-2780-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMER-TURNOVER-2780-1",
+    "title": "One action when a unit passes from one customer to the next: last day, final draft, new account, undo (server, off)",
+    "statement": "A preview that writes nothing; saved whole or not at all; the final bill is a draft a person issues; issued bills never change; days between two customers are on no bill; Neither customer reads a bill, a request, consumption or a document of the other; whoever holds one side of the permissions only is refused without a detail; One undo as long as no bill was issued; nothing changes while customers.enabled is off",
+    "task_ids": [
+      "CUSTOMER-TURNOVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-TURNOVER-2780-1"
+    ]
   }
 ]
