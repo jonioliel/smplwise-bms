@@ -6,6 +6,7 @@ The turnover itself sends nothing, makes no code and connects no phone, and it s
 * One telephone has one card in a building. When there is one already it is offered (`missing` card_same) and no second one is made.
 * A card belongs to one building, so a card in another one is only mentioned, and only when this caller reads that building. About a
   telephone in a building he does not read nothing is different: not the answer, not the statements, and nothing takes longer.
+* A new card is made by whoever may register a resident in the building. One that is there can be linked by whoever may do the turnover.
 * `customer_turnover` builds it into its plan, saves it with the rest or not at all, and takes it back while nobody touched it."""
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from .customers import Reach
 from .tenants import activity, card_units, privacy, store
 from .tenants import settings_doc as tenants_settings
 from .tenants.gate_unit_names import add_names
+from .tenants.model import MANAGE as TENANTS_MANAGE
 
 register("turnover_card", {
     "card_same": ("לטלפון או ללקוח הזה כבר יש כרטיס דייר בבניין: {name}. אפשר לשייך את הכרטיס ללקוח שנכנס. בלי שיוך לא ייפתח כרטיס נוסף.",
@@ -79,6 +81,8 @@ def plan(reach: Reach, h: Mapping[str, Any], nxt: Mapping[str, Any], first: str,
         return out_card
     if near:
         out_card.missing = [_said("card_same", c["card_id"], name=c["name"]) for c in near]
+        return out_card
+    if not reach.viewer.holds(TENANTS_MANAGE, h["building_id"]):  # a new resident: only by the residents' manager, whoever else may turn a place over
         return out_card
     refusal = _said("card_no_unit") if not homes else _no_room(reach.conn, homes, digits, out)
     if refusal:

@@ -107,7 +107,7 @@ def test_the_card_that_is_there_gets_the_place_and_keeps_its_own(w):  # noqa: F8
     assert [(x["name"], x["action"], x["unit_label"]) for x in p["people"] if x["side"] == "entering"] == [("גל ישן", "add_unit", "5")]
     before = w.state()
     done = go(w, enter({"card_id": known["id"]}, **another(p)))
-    assert units(w, known["id"]) == [w.ids["a5"]] and w.g.card_now("גל ישן")["unit"]["id"] == w.ids["a9"] and cards(w) == []
+    assert units(w, known["id"]) == [w.ids["a5"]] and w.g.rows("SELECT unit_id FROM tenant_cards WHERE id = ?", known["id"]) == [{"unit_id": w.ids["a9"]}] and cards(w) == []
     assert [c["card_id"] for c in w.next_card(NEW)["contacts"]] == [known["id"]]
     w.undo(done)
     assert w.state() == {**before, "tenant_cards": w.state()["tenant_cards"]} and units(w, known["id"]) == []
@@ -225,9 +225,8 @@ def test_a_telephone_of_a_hidden_building_is_answered_as_one_nobody_has(w):  # n
 
     his = w.g.card("b1", "גל בבניין אחר", "050-000-0188")
     nobody = measured()
-    with w.db.connection() as conn:  # the same building as before, but for the number
+    with w.db.connection() as conn:  # the same building as before, but for the number on the card; his customer keeps a number of its own
         store.update_card(conn, his["id"], his["revision"], {"phone": PHONE}, actor=SYSTEM)
-        conn.execute("UPDATE customers SET phone = ? WHERE id IN (SELECT customer_id FROM customer_contacts WHERE card_id = ?)", (PHONE, his["id"]))
     hidden = measured()
     assert hidden[0] == nobody[0], "the same answer, with the same mark of the plan"
     assert hidden[1] == nobody[1], "the same statements"
