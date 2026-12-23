@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { CustomerHolding } from '../src/api/generated/wire-customers';
 import type { TurnoverPreview } from '../src/api/generated/wire-customer-turnover';
 import {
-  askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving, type Choice,
+  askOf, changed, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving, type Choice,
 } from '../src/customer-card/turnover-logic';
 import { demoTurnovers } from '../src/customer-card/turnover-demo';
 import { nameOf } from './helpers/unit-types';
@@ -52,9 +52,9 @@ test('the request is the one of the contract', () => {
 
 test('only what was said is sent', () => {
   expect(askOf(choice({ who: 'none', endsOn: '2026-12-20' }), 'h', false)).toEqual({ holding_id: 'h', ends_on: '2026-12-20' });
-  expect(askOf(choice({ who: 'known', customerId: 'c-2', name: 'left over', phone: '1' }), 'h', false).next, 'the details of a customer that exists are not touched').toEqual({ customer_id: 'c-2', contacts: [] });
+  expect(askOf(choice({ who: 'known', customerId: 'c-2', name: 'left over', phone: '1' }), 'h', false).next, 'the details of a customer that exists are not touched').toEqual({ customer_id: 'c-2', contacts: [], resident: {} });
   expect('ends_on' in askOf(choice(), 'h', true), 'the last day of who left before is the server\'s').toBe(false);
-  expect(askOf(choice({ billingId: 'e-9', notSame: ['c-3'] }), 'h', false).next).toEqual({ name: 'דוגמה חדשה', kind: 'person', contacts: [], energy_customer_id: 'e-9', not_same: ['c-3'] });
+  expect(askOf(choice({ billingId: 'e-9', notSame: ['c-3'] }), 'h', false).next).toEqual({ name: 'דוגמה חדשה', kind: 'person', contacts: [], resident: {}, energy_customer_id: 'e-9', not_same: ['c-3'] });
   const picked = askOf(choice({ accounts: [], leaving: ['card-1'] }), 'h', false);
   expect([picked.accounts, picked.leaving], 'an empty choice is a choice').toEqual([[], ['card-1']]);
 });
@@ -101,6 +101,24 @@ test('a resident who is nobody\'s stands beside the confirmation, and waits for 
   const p = preview({ missing: [{ code: 'resident_unlinked', text: 'כרטיס', card_id: 'card-9' }, ...previewExample().missing] });
   expect(missingOf(p).map((m) => m.cardId)).toEqual(['', 'card-9']);
   expect([mayApprove(p, false), mayApprove(p, true)]).toEqual([false, true]);
+});
+
+test('TURNOVER-HOUR-AND-CARD-2800 what is asked about the resident card, and when a recognised card is forgotten', () => {
+  const asked = (c: Choice) => askOf(c, 'h-1', false).next?.resident;
+  expect(asked(choice())).toEqual({});
+  expect(asked(choice({ resident: 'none' }))).toEqual({ make: false });
+  expect(asked(choice({ resident: 'linked', residentId: 'card-7' }))).toEqual({ card_id: 'card-7' });
+  expect(asked(choice({ kind: 'company', residentName: ' טל לדוגמה ' }))).toEqual({ name: 'טל לדוגמה' });
+  expect(asked(choice({ residentName: 'טל לדוגמה' })), 'a person is registered by his own name').toEqual({});
+  const linked = choice({ resident: 'linked', residentId: 'card-7', phone: '050-000-0107' });
+  for (const other of [{ phone: '050-000-0108' }, { email: 'a@mail.example' }, { who: 'known' as const }, { customerId: 'c-3' }]) expect(changed(linked, other)).toMatchObject({ ...other, resident: 'proposed', residentId: '' });
+  for (const same of [{ phone: '050-000-0107' }, { endsOn: '2026-12-01' }, { name: 'שם אחר' }]) expect(changed(linked, same)).toMatchObject({ ...same, resident: 'linked', residentId: 'card-7' });
+  expect(changed(choice({ resident: 'none' }), { phone: '050-000-0108' }).resident, 'no card stays no card').toBe('none');
+});
+
+test('TURNOVER-HOUR-AND-CARD-2800 a card that may be the same person is asked about by itself', () => {
+  const p = preview({ missing: [{ code: 'card_same', text: 'כבר רשום', card_id: 'card-7' }, { code: 'card_no_room', text: 'אין מקום', card_id: 'card-8' }, { code: 'resident_unlinked', text: 'כרטיס', card_id: 'card-7' }] });
+  expect(missingOf(p).map((m) => [m.key, m.cardId, m.same])).toEqual([['card_no_room-1', '', false], ['same-card-7', 'card-7', true], ['card-7', 'card-7', false]]);
 });
 
 test('the approval waits for a blocker, and for an answer about what is missing', () => {

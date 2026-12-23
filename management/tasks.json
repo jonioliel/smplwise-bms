@@ -50557,7 +50557,7 @@
     "test_ids": [
       "AT-TURNOVER-HOUR-AND-CARD-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50571,7 +50571,8 @@
       "docs/changes/TURNOVER-HOUR-AND-CARD-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 3 and 14). Nothing of it is in 2.79"
+      "docs/changes/TURNOVER-HOUR-AND-CARD-2800.md",
+      "2026-12-23: Boarded the 2.80 train at 2cd738793 (branch head 9ed5818ee)"
     ],
     "owner": null,
     "commit": null,

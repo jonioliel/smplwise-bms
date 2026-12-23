@@ -131,6 +131,9 @@ says so.
 cannot be restored. The file of the measurements itself does not get smaller: it stops growing, and the space serves the next readings. A longer time does not bring back
 what was deleted.
 
+**What is not deleted:** data inside the period of an open draft, and the quarter hours of a day that was split between two customers (a turnover
+inside a day, 2.80). The part of each customer is worked out from them. They are in every backup too.
+
 Repeated readings of meters are not kept in the general history any more. What was stored before the update is deleted after 30 days, as before, and until then it can take
 more than what is written.
 

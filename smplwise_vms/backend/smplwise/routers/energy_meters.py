@@ -24,7 +24,7 @@ from ..audit import audit
 from ..auth import current_principal, get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, effective_permissions, require
-from ..services import building_filter
+from ..services import account_span, building_filter
 from ..services import energy_billing as billing
 from ..services import energy_calibration as ecal
 from ..services import energy_meters as meters
@@ -660,7 +660,7 @@ def _settings_out(request: Request, conn: sqlite3.Connection, principal: Princip
     at = {"raw": old["readings"], "intervals": old["intervals"], "daily": st.day_bounds(dt.date.fromisoformat(min(days)), tz)[0] if days else None,
           "measure_detail": first.get("detail"), "measure_summary": first.get("hours")}
     storage = {"energy_db_bytes": store.file_bytes(), "measure_db_bytes": measure_bytes, "disk_free_bytes": free_bytes(settings_of(request)),
-               "state_history": ha_history.meters_estimate(conn), "classes": {
+               "state_history": ha_history.meters_estimate(conn), "split_days": len(account_span.split_days(conn, "energy", tz)), "classes": {
         "measure_detail": {"rows": kept["detail"], "bytes_estimate": kept["detail"] * mh.DETAIL_ROW_BYTES},
         "measure_summary": {"rows": kept["hours"], "bytes_estimate": kept["hours"] * mh.HOUR_ROW_BYTES},
         "raw": {"rows": counts["readings"], "bytes_estimate": counts["readings"] * es.RAW_ROW_BYTES},

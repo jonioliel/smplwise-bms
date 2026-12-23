@@ -5,7 +5,8 @@
 
 /**
  * A turnover that was done. `side` says whose card asked: the finals belong to who left and the opened accounts to who entered, so each
- * list is empty on the other's card, and so is the other's name (null).
+ * list is empty on the other's card, and so is the other's name (null). `reason`: what was written about a typed reading that was far from
+ * the measured one, on the card of who left.
  */
 export interface Turnover {
   id: string;
@@ -16,6 +17,9 @@ export interface Turnover {
   place: TurnoverPlace | null;
   ends_on: string;
   starts_on: string | null;
+  ends_time?: string | null;
+  starts_time?: string | null;
+  reason?: string | null;
   finals: TurnoverBill[];
   opened: TurnoverOpened[];
   undo: TurnoverUndo;
@@ -49,6 +53,20 @@ export interface TurnoverBill {
   total?: string | null;
 }
 
+/**
+ * A resident card that may be the person who enters: of the same telephone, or of the customer himself. `can_link`: it is in this
+ * building, so it can get the place. A card in a building this reader may not see is never mentioned.
+ */
+export interface TurnoverCard {
+  card_id: string;
+  name: string;
+  unit_id: string;
+  unit_label: string;
+  unit_name: UnitName | null;
+  building_name: string;
+  can_link: boolean;
+}
+
 /** The account the next customer has on these meters already. It goes on from his first day, and no second one is opened. */
 export interface TurnoverContinues {
   account_id: string;
@@ -57,11 +75,13 @@ export interface TurnoverContinues {
   auto_mode: "draft" | "issue" | "off";
 }
 
-/** Local calendar days, both ends included. */
+/** Local calendar days, both ends included. `from_time` / `to_time` (HH:MM): only when it begins or ends inside a day. */
 export interface TurnoverDays {
   from: string;
   to: string;
   days: number;
+  from_time?: string | null;
+  to_time?: string | null;
 }
 
 /** A draft that reaches past the last day and is replaced by the final one. */
@@ -112,7 +132,9 @@ export interface TurnoverManual {
 
 /**
  * `closing`: where the final bill ends. `opening`: where the next account starts (null when nobody enters). They are one reading when
- * there is no empty day between the two. `manual`: offered when the closing or the opening reading is missing.
+ * there is no empty day between the two. `manual`: offered when the closing or the opening reading is missing, and in a turnover inside a
+ * day also when the meter was quiet at that hour: a typed reading then decides how what was used between its two reports is split.
+ * `typed`: only when the request had a reading of this meter.
  */
 export interface TurnoverMeter {
   meter_id: string;
@@ -120,6 +142,7 @@ export interface TurnoverMeter {
   closing: TurnoverReading | null;
   opening: TurnoverReading | null;
   manual: TurnoverManual | null;
+  typed?: TurnoverTypedSides | null;
 }
 
 /** `opens_billing`: he gets a customer number together with his first account. */
@@ -153,7 +176,8 @@ export interface TurnoverOpens {
 
 /**
  * A resident card of one of the two customers in this place. `action`: disconnect (the card is removed and its phones are signed out) /
- * leave_unit (only this unit is taken from a card whose home is elsewhere) / start (its first day becomes the first day of the customer) /
+ * leave_unit (only this unit is taken from a card whose home is elsewhere) / add_unit (this place is added to a card whose home is
+ * elsewhere) / start (its first day becomes the first day of the customer) /
  * stay (nothing changes). `passes`, for a card that enters and is on the card of who leaves today: moves (from the one customer to the
  * other) / both (it stays on both, because somebody let it see the bills of who leaves, and it sees them up to the last day). `notes` has the
  * sentences.
@@ -165,7 +189,7 @@ export interface TurnoverPerson {
   unit_label: string;
   unit_name: UnitName | null;
   side: "entering" | "leaving";
-  action: "disconnect" | "leave_unit" | "start" | "stay";
+  action: "add_unit" | "disconnect" | "leave_unit" | "start" | "stay";
   passes: "both" | "moves" | null;
 }
 
@@ -186,7 +210,9 @@ export interface TurnoverPlace {
  * What the action would do. Nothing was written. `plan` goes back with the action: when anything of this changed in between, the action
  * is refused (409 `turnover_changed`) and the person looks again.
  * `blockers`: the action is refused as long as one is there. `missing`: it needs `accept_missing: true`. `permanent`: what an undo does
- * not bring back. `notes`: only to be read; nothing is asked.
+ * not bring back. `notes`: only to be read; nothing is asked. `resident`: only when `next.resident` was sent. `ends_time` / `starts_time`:
+ * only of a turnover inside a day; that day is then `ends_on` and `starts_on` both. `twice`: which of the two came twice that night (the
+ * clock was moved back), so the person says which one.
  */
 export interface TurnoverPreview {
   plan: string;
@@ -196,9 +222,13 @@ export interface TurnoverPreview {
   place: TurnoverPlace;
   ends_on: string;
   starts_on: string | null;
+  ends_time?: string | null;
+  starts_time?: string | null;
+  twice?: ("ends_time" | "starts_time")[] | null;
   empty: TurnoverDays | null;
   accounts: TurnoverAccount[];
   people: TurnoverPerson[];
+  resident?: TurnoverResident | null;
   same: TurnoverSame[];
   blockers: TurnoverIssue[];
   missing: TurnoverIssue[];
@@ -207,7 +237,7 @@ export interface TurnoverPreview {
 }
 
 /**
- * A meter at local midnight of a day. `kind`: reading (measured then) / interpolated (between two reports) / last_report (the meter did
+ * A meter at local midnight of a day, or at the hour of the turnover. `kind`: reading (measured then) / interpolated (between two reports) / last_report (the meter did
  * not report until then; `at` is its last report) / first_reading / pruned / none.
  */
 export interface TurnoverReading {
@@ -216,12 +246,39 @@ export interface TurnoverReading {
   kind: string;
 }
 
+/**
+ * The resident card of who enters. `action`: make (a new card with `name`) / link (`name` has a card, and it gets the place) / null (nothing;
+ * `missing` says why when something stands in the way). `with_phone`: a telephone is on the card.
+ */
+export interface TurnoverResident {
+  action: "link" | "make" | null;
+  name: string | null;
+  with_phone: boolean;
+  known: TurnoverCard[];
+}
+
 /** An existing customer who looks like the new one (as in the refusal `customer_same` of POST /customers). */
 export interface TurnoverSame {
   id: string | null;
   energy_customer_id: string | null;
   name: string;
   reasons: string[];
+}
+
+/**
+ * What a person read on the meter. `difference` from the measured reading (null: nothing was measured then) and what is allowed (`limit`), in the
+ * unit of the bill. `large`: the save needs a reason.
+ */
+export interface TurnoverTyped {
+  value: string;
+  difference: string | null;
+  limit: string | null;
+  large: boolean;
+}
+
+export interface TurnoverTypedSides {
+  closing?: TurnoverTyped | null;
+  opening?: TurnoverTyped | null;
 }
 
 /** `why`: what stands in the way when `possible` is false. `permanent`: what stays changed after the undo. */

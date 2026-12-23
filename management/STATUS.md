@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-23T19:52:24.853511+00:00
+Generated: 2026-12-23T21:52:10.245267+00:00
 
 Tasks: 1226 | Requirements: 1342 | Tests: 1359 | Screens: 32
 
@@ -9,11 +9,11 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 51
+- BACKLOG: 50
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 584
+- REVIEW: 585
 
 ## Release scope counts
 - BETA: 20
@@ -1256,7 +1256,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-CLOCK-JUMP-2800](tasks/METER-CLOCK-JUMP-2800.md) | V2 | BACKLOG | The count of a meter goes on when the clock of the server is corrected | METER-READ-SPEED-2790 |
 | [CUSTOMER-ROLE-2800](tasks/CUSTOMER-ROLE-2800.md) | V2 | REVIEW | The built-in role "customer management": customers, matching, turnover, accounts and bills, for the whole installation | CUSTOMER-REVIEW-2790 |
 | [VIRTUAL-METER-2810](tasks/VIRTUAL-METER-2810.md) | V2 | BACKLOG | A sum of meters is shown as a virtual meter | ELEC-ONE-PLACE-2790, METER-TOTALS-2790 |
-| [TURNOVER-HOUR-AND-CARD-2800](tasks/TURNOVER-HOUR-AND-CARD-2800.md) | V2 | BACKLOG | A turnover that is recorded days later has a reading of a day and an hour, and whoever enters gets a resident card | CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, TURNOVER-SEAL-2790 |
+| [TURNOVER-HOUR-AND-CARD-2800](tasks/TURNOVER-HOUR-AND-CARD-2800.md) | V2 | REVIEW | A turnover that is recorded days later has a reading of a day and an hour, and whoever enters gets a resident card | CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, TURNOVER-SEAL-2790 |
 | [MAIL-BY-PERSON-2800](tasks/MAIL-BY-PERSON-2800.md) | V2 | BACKLOG | A mail address receives only the notifications that are open to its person | CAMERA-DENY-REST-2790 |
 | [METER-TOTALS-CHOICE-2800](tasks/METER-TOTALS-CHOICE-2800.md) | V2 | BACKLOG | The settings choose what is shown for several main meters that are not arranged, and for a floor | METER-TOTALS-2790, ELEC-ONE-PLACE-2790 |
 | [BILL-HOW-TO-PAY-2800](tasks/BILL-HOW-TO-PAY-2800.md) | V2 | BACKLOG | A bill that is not paid says how to pay, with the words and the payment details of the settings | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |

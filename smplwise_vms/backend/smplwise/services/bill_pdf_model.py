@@ -115,6 +115,12 @@ def _opt_date(value: Any, field_name: str) -> date | None:
     return None if value in (None, "") else to_date(value, field_name)
 
 
+def _time(value: Any, field_name: str) -> str:
+    if value not in (None, "") and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(value)):
+        raise BillSnapshotError(f"{field_name}: HH:MM expected")
+    return str(value or "")
+
+
 def _local_moment(value: Any, tz_name: str, field_name: str) -> datetime | None:
     """A UTC instant ('...Z') shown in the account's time zone, as a naive local datetime."""
     if value in (None, ""):
@@ -259,6 +265,8 @@ class BillSnapshot:
     snapshot_hash: str = ""  # first 12 hex of sha256(canonical snapshot), printed in the footer
     tou_bands: tuple[str, ...] = ()  # EL5: band names of the daily table, in the tariff's order
     tou_daily: tuple[TouDay, ...] = ()  # EL5: the daily time-of-use table (empty for a fixed price)
+    start_time: str = ""  # HH:MM of a bill that begins, or ends, inside a day (TURNOVER-HOUR-AND-CARD-2800)
+    end_time: str = ""
     water: bool = False  # the quantities (the `..kwh` fields) are cubic metres, 3 places
 
     @property
@@ -371,6 +379,7 @@ class BillSnapshot:
         p_start, p_end = to_date(period.get("from"), "period.from"), to_date(period.get("to"), "period.to")
         if p_end < p_start:
             raise BillSnapshotError("period.to is before period.from")
+        start_time, end_time = (_time(period.get(k), f"period.{k}") for k in ("from_time", "to_time"))
         if (p_end - p_start).days > 800:
             raise BillSnapshotError("period is implausibly long")
 
@@ -386,7 +395,7 @@ class BillSnapshot:
 
         due = _opt_date(bill.get("due_date") or bill.get("expected_due_date"), "bill.due_date")
         return cls(
-            mark=mark, number=number, period_start=p_start, period_end=p_end, business=business, customer=customer,
+            mark=mark, number=number, period_start=p_start, period_end=p_end, start_time=start_time, end_time=end_time, business=business, customer=customer,
             meters=tuple(meters), charges=tuple(charges),
             total_kwh=to_decimal(totals.get(q), f"totals.{q}"), water=water,
             subtotal=to_decimal(totals.get("amount_ex_vat"), "totals.amount_ex_vat"),

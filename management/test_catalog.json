@@ -34542,7 +34542,8 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/TURNOVER-HOUR-AND-CARD-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_bill_hours_2800.py smplwise_vms/backend/tests/test_turnover_hour_2800.py smplwise_vms/backend/tests/test_turnover_hour_restore_2800.py smplwise_vms/backend/tests/test_turnover_hour_keeps_2800.py smplwise_vms/backend/tests/test_turnover_hour_beside_2800.py smplwise_vms/backend/tests/test_turnover_card_2800.py smplwise_vms/backend/tests/test_resident_first_day_2800.py smplwise_vms/backend/tests/test_resident_bills_hour_2800.py smplwise_vms/backend/tests/test_meter_and_customer_same_day_2800.py",
+      "cd frontend && npx playwright test tests/turnover-hour-2800.spec.ts tests/customer-turnover-2780.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
