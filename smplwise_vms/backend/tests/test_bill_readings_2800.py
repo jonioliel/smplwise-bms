@@ -1,0 +1,173 @@
+"""BILL-SAME-DAYS-WARN-2800, the second rule: before a bill is issued, the person is told of a step of its meters that was not an ordinary
+reading: a jump that was counted, a counter that restarted, or a reading that is still held and was not counted. The day and the amount of
+that step are said, for every meter of the formula (a meter that is taken off changes the bill too). The same window, the same `seen`, the
+same record, and the automatic generation leaves the bill a draft that says why.
+
+The API on fakes (the world of test_energy_billing_api), the steps themselves on the real store of the readings."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import pytest
+
+from energy_billing_world import utc
+from smplwise.db import Database
+from smplwise.services import energy_billing as eb
+from smplwise.services import energy_store as st
+from smplwise.services import notify_policy as pol
+from smplwise.services import water_meters as wm
+from test_bill_same_days_2800 import MAIN, _backdate, _days, _draft, _issue, _notices, _water_draft, _water_issue
+from test_energy_billing_api import API, OCT1, W, golden_readings, setup_billing, w  # noqa: F401 - `w` is the fixture
+from test_water_billing_s3 import TZ, account, app, local  # noqa: F401 - `app` is the fixture
+from test_water_billing_s3 import setup_billing as water_world
+
+DAY10 = utc(2026, 9, 10, 9)
+HELD = utc(2026, 9, 30, 18)
+
+
+def _one(w: W, formula: str = MAIN) -> dict:
+    golden_readings(w)
+    return setup_billing(w, formula, auto_mode="off")["account"]
+
+
+def test_a_counted_jump_is_said_with_its_day_and_amount_and_the_issue_stops_once(w):
+    a = _one(w)
+    w.r.odd = [("m1", utc(2026, 9, 10, 8), DAY10, "jump", 412_500)]
+    d = _draft(w, a["id"])
+    seen = _days(w, d)
+    assert seen["billed"] == [] and seen["revision"]
+    assert seen["readings"] == [{"meter": {"id": "m1", "name": "לוח ראשי"}, "kind": "jump", "at": "2026-09-10T09:00:00Z", "day": "2026-09-10", "amount": "412.50"}]
+    r = _issue(w, d)
+    assert r.status_code == 409 and r.json()["code"] == "issue_needs_confirmation" and r.json()["details"]["readings"] == seen["readings"]
+    assert _issue(w, d, seen["revision"]).status_code == 200
+    ev = w.c.get(f"{API}/bills/{d['id']}/events").json()["items"][-1]
+    assert ev["action"] == "issue_confirmed" and ev["actor"]["display_name"] and ev["details"]["readings"] == [
+        {"meter_id": "m1", "kind": "jump", "at": "2026-09-10T09:00:00Z", "amount": "412.50"}]
+
+
+def test_a_restart_and_a_held_reading_are_said(w):
+    a = _one(w)
+    w.r.read("m1", DAY10, 3_000, reset=True)
+    w.r.odd = [("m1", utc(2026, 9, 30, 17), HELD, "held", 95_000), ("m1", utc(2026, 9, 30, 17), HELD + dt.timedelta(hours=1), "held", None)]
+    got = _days(w, _draft(w, a["id"]))["readings"]
+    assert [(x["kind"], x["day"], x["amount"]) for x in got] == [("reset", "2026-09-10", "3.00"), ("held", "2026-09-30", "95.00"), ("held", "2026-09-30", None)]
+
+
+def test_a_step_outside_the_period_or_on_another_meter_is_not_said_and_one_that_crosses_the_edge_is(w):
+    a = _one(w)
+    w.r.odd = [("m1", utc(2026, 8, 20), utc(2026, 8, 21), "jump", 9_000), ("m1", OCT1, utc(2026, 10, 1, 9), "jump", 9_000), ("m2", utc(2026, 9, 1), DAY10, "jump", 9_000)]
+    d = _draft(w, a["id"])
+    assert _days(w, d) == {"billed": [], "readings": [], "revision": None}
+    w.r.odd = [("m1", utc(2026, 8, 30), utc(2026, 9, 2), "jump", 9_000)]
+    assert [x["day"] for x in _days(w, d)["readings"]] == ["2026-09-02"]
+
+
+def test_a_step_of_a_meter_the_formula_takes_off_is_said_too(w):
+    a = _one(w, MAIN + " - [מזגן לובי]")
+    w.r.odd = [("m2", utc(2026, 9, 10, 8), DAY10, "jump", 9_000)]
+    assert [x["meter"]["id"] for x in _days(w, _draft(w, a["id"]))["readings"]] == ["m2"]
+
+
+def test_a_step_found_after_the_window_opened_stops_the_click(w):
+    a = _one(w)
+    d = _draft(w, a["id"])
+    assert _days(w, d)["revision"] is None
+    w.r.odd = [("m1", utc(2026, 9, 30, 17), HELD, "held", 95_000)]
+    assert _issue(w, d).json()["code"] == "issue_needs_confirmation"
+
+
+def test_an_automatic_bill_with_such_a_step_waits_and_says_why(w):
+    a = _one(w)
+    w.r.odd = [("m1", utc(2026, 9, 10, 8), DAY10, "jump", 412_500)]
+    with w.db.connection() as conn:
+        _backdate(conn, "energy_accounts", a["id"])
+    out = eb.auto_generate(w.db, now=utc(2026, 10, 2, 9))
+    assert (out.created, out.issued, out.failed) == (1, 0, 0)
+    [row] = w.c.get(f"{API}/bills", params={"account_id": a["id"]}).json()["items"]
+    assert (row["state"], row["waits_for"]) == ("draft", "meter_reading")
+    [n] = _notices(w.db, "energy.bill_draft")
+    assert "מחכה לאישור" in n["body"] and "קריאה חריגה" in n["body"]
+    _t, en = pol.render("energy.bill_draft", json.loads(n["params_json"]), "en")
+    assert "unusual reading" in en and not any("א" <= ch <= "ת" for ch in en)
+
+
+# ---------------------------------------------------------------- the steps, on the real store
+
+def _water_bill(c, settings, odd: dict[int, int], last: int) -> tuple[dict, dict]:
+    """The apartment's meter counts 50 L an hour; `odd` adds litres to its reading from that hour on; `last` is the last hour with a reading."""
+    ids = water_world(c, settings)
+    a = account(c, ids, "דירה 12", {"m": ids["apt"]})
+    store, more = wm.store_for(settings), 0
+    for ts in range(local(10, 1) + 3600, last + 1, 3600):
+        more += odd.get(ts, 0)
+        store.apply([st.Sample(ids["apt"], ts, 1_000_000 + ((ts - local(9, 1)) // 3600 * 50 + more) * 1000, 20000.0)], TZ)
+    r = c.post(f"/api/v1/infra/water/accounts/{a['id']}/bills", json={"period": {"from": "2026-10-01", "to": "2026-10-10"}, "client_request_id": "req-steps-01"})
+    assert r.status_code == 201, r.text
+    return ids, r.json()
+
+
+def test_the_real_store_a_jump_that_was_counted(app):
+    c, settings = app
+    at = local(10, 5, 8)
+    ids, d = _water_bill(c, settings, {at: 200_000}, local(10, 12))
+    got = c.get(f"/api/v1/infra/water/bills/{d['id']}/before-issue").json()
+    assert [(x["meter"]["id"], x["kind"], x["day"], x["amount"]) for x in got["readings"]] == [(ids["apt"], "jump", "2026-10-05", "200.05")]
+    assert _water_issue(c, d).json()["code"] == "issue_needs_confirmation"
+    assert _water_issue(c, d, got["revision"]).status_code == 200
+
+
+def test_the_real_store_a_reading_that_is_still_held(app):
+    c, settings = app
+    at = local(10, 10, 20)
+    _ids, d = _water_bill(c, settings, {at: 200_000}, at)
+    got = c.get(f"/api/v1/infra/water/bills/{d['id']}/before-issue").json()["readings"]
+    assert [(x["kind"], x["day"], x["amount"]) for x in got] == [("held", "2026-10-10", "200.05")]
+
+
+def test_the_real_store_ordinary_readings_say_nothing(app):
+    c, settings = app
+    _ids, d = _water_bill(c, settings, {}, local(10, 12))
+    assert c.get(f"/api/v1/infra/water/bills/{d['id']}/before-issue").json() == {"billed": [], "readings": [], "revision": None}
+    assert _water_issue(c, d).status_code == 200
+
+
+T0, WH = 1_760_000_400, 1_000_000
+UP, DROP = 900_000, -400_000
+
+
+def _steps(app, rows: list[tuple]) -> list[tuple[str, int, int, int | None]]:
+    """The steps the electricity provider tells of a counter that sent `rows` = (seconds, Wh over the first reading, the announced restart)."""
+    from smplwise.services.energy_provider import EnergyProvider
+
+    _c, settings = app
+    store = st.store_for(settings)
+    for s, more, *restart in rows:
+        store.apply([st.Sample("e1", T0 + s, WH + more, 10.0, restart[0] if restart else None)], TZ)
+    at = lambda s: dt.datetime.fromtimestamp(T0 + s, dt.timezone.utc)  # noqa: E731
+    with Database(settings.db_path).connection(mode="read") as conn:
+        p = EnergyProvider(conn, store)
+        assert p.steps("e1", at(0), at(1800)) == [] and p.steps("e1", at(3600), at(7200)) == [] and p.steps("nobody", at(0), at(7200)) == []
+        return [(x.kind, int(x.since.timestamp()) - T0, int(x.at.timestamp()) - T0, x.wh) for x in p.steps("e1", at(0), at(7200))]
+
+
+BEFORE = [(0, 0), (900, 100), (1800, 200)]
+
+
+@pytest.mark.parametrize("rows,step", [
+    ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 1800, 2700, 900_100)),
+    ([(2700, 300 + UP)], ("held", 1800, 2700, 900_100)),
+    ([(2700, 300 + DROP)], ("held", 1800, 2700, None)),                       # lower than the reading before it
+    ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 1800, 2700, 10_300)),
+    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("reset", 1800, 2700, 0)),     # a lower level that stayed: nothing was counted in that step
+])
+def test_the_electricity_provider_tells_each_kind_of_step(app, rows, step):
+    assert _steps(app, BEFORE + rows) == [step]
+
+
+def test_a_spike_that_was_dropped_says_nothing(app):
+    assert _steps(app, BEFORE + [(2700, 300 + UP), (3600, 400)]) == []
+
+
+def test_a_counter_that_announces_its_restarts_says_nothing(app):
+    assert _steps(app, [(0, 0, "a"), (900, 100, "a"), (1800, 200, "a"), (2700, 300 - 990_000, "b"), (3600, 400 - 990_000, "b")]) == []

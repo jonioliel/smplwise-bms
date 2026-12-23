@@ -40,6 +40,7 @@ class FakeReadings:
     def __init__(self) -> None:
         self.m: dict[str, FakeMeter] = {}
         self.calls = 0
+        self.odd: list[tuple[str, dt.datetime, dt.datetime, str, int | None]] = []  # (meter, since, at, jump | held, Wh)
 
     def add_meter(self, mid: str, name: str) -> FakeMeter:
         self.m[mid] = FakeMeter(name)
@@ -124,6 +125,14 @@ class FakeReadings:
     def reporting_gaps(self, meter_id: str, start: dt.datetime, end: dt.datetime, min_gap: dt.timedelta):
         """EL5 (optional in the protocol): consecutive readings at least `min_gap` apart, with energy, overlapping [start, end)."""
         return [(s.t0, s.t1, s.wh) for s in self._segs(meter_id) if s.t1 - s.t0 >= min_gap and s.wh > 0 and s.t1 > start and s.t0 < end] if meter_id in self.m else []
+
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime):
+        """BILL-SAME-DAYS-WARN-2800 (optional in the protocol): the steps of the counter that were not an ordinary reading and touch [start, end)."""
+        from smplwise.services.energy_billing_provider import MeterStep
+
+        found = [MeterStep(s.t0, s.t1, "reset", s.wh) for s in self._segs(meter_id) if s.reset] if meter_id in self.m else []
+        found += [MeterStep(t0, t1, kind, wh) for mid, t0, t1, kind, wh in self.odd if mid == meter_id]
+        return sorted((x for x in found if x.at > start and x.since < end), key=lambda x: x.at)
 
     def history_wh(self, *a, **k):  # pragma: no cover - not part of the protocol billing uses
         raise NotImplementedError

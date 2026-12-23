@@ -1,0 +1,178 @@
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { EL, noOverflow, open, screen, watchErrors, type Ctl } from './electricity-ui';
+import { installWaterMock, waterUrl } from './wkwater-mocks';
+// Needs the Vite DEV server (the electricity harness page), as electricity-bills.spec.ts. Every project: desktop, tablet, mobile.
+
+// BILL-SAME-DAYS-WARN-2800: the issue dialog names the issued bills that already charge the same meter for the same days, in one list, with two
+// buttons: issue anyway, or go back. Electricity on the mock layer (`sameDays` of the demo control), water on the mocked backend.
+const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'BILL-SAME-DAYS-WARN-2800');
+const shot = async (page: Page, info: TestInfo, name: string) => {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(DIR, `${name}-${info.project.name}.png`) });
+};
+const english = (page: Page) => page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
+const elecDialog = async (page: Page, sameDays: Ctl['sameDays']) => {
+  await open(page, `${EL}/bills/b101`, { ctl: { sameDays } });
+  await screen(page, 'bill');
+  await page.locator('[data-act="issue"]').click();
+  return page.locator('[data-dialog="issue"]');
+};
+/** The dialog fits its window: nothing in it has to be scrolled. */
+const fits = (page: Page) => page.evaluate(() => {
+  const dlg = document.querySelector('[data-harness]')?.shadowRoot?.querySelector('[data-dialog="issue"]')?.shadowRoot;
+  const boxes = Array.from(dlg?.querySelectorAll('*') ?? []).filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY));
+  return boxes.every((e) => e.scrollHeight - e.clientHeight <= 1);
+});
+
+test.describe('electricity', () => {
+  test('one bill: the sentence, issue anyway, and the log keeps who', async ({ page }, info) => {
+    const errs = watchErrors(page);
+    const d = await elecDialog(page, 'one');
+    await expect(d.locator('[data-same-days]')).toContainText('כבר חויב ב־16 עד 30 בספטמבר אצל');
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה בכל זאת');
+    await expect(d.locator('[data-cancel]')).toHaveText('חזרה');
+    await shot(page, info, 'elec-one');
+    await noOverflow(page);
+    await d.locator('[data-confirm]').click();
+    await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'issued');
+    await expect(page.locator('[data-bill-log]')).toContainText('הונפק אחרי אישור על ימים שכבר חויבו');
+    errs.expectNone();
+  });
+
+  test('going back issues nothing', async ({ page }) => {
+    const d = await elecDialog(page, 'one');
+    await d.locator('[data-cancel]').click();
+    await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
+  });
+
+  test('several bills: one list in the same dialog, without scrolling', async ({ page }, info) => {
+    const d = await elecDialog(page, 'many');
+    await expect(d.locator('[data-same-days] [data-same-days-row]')).toHaveCount(4);
+    await expect(d.locator('[data-same-days]')).toContainText('ועוד 2');
+    await expect(page.locator('[data-dialog="issue"]')).toHaveCount(1);
+    expect(await fits(page)).toBe(true);
+    await shot(page, info, 'elec-many');
+    await noOverflow(page);
+  });
+
+  test('a multiplied meter says so and offers the meter settings', async ({ page }, info) => {
+    const d = await elecDialog(page, 'multiplied');
+    await expect(d.locator('[data-same-days]')).toContainText('אפשר להעביר את היחס להגדרות המונה');
+    await shot(page, info, 'elec-multiplied');
+  });
+
+  test('a bill issued while the dialog was open: the click stops once and shows it', async ({ page }, info) => {
+    const d = await elecDialog(page, 'race');
+    await expect(d.locator('[data-same-days]')).toHaveCount(0);
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה');
+    await d.locator('[data-confirm]').click();
+    await expect(d.locator('[data-same-days]')).toContainText('כבר חויב');
+    await expect(d.locator('.alert.err')).toHaveCount(0);
+    await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'draft');
+    await shot(page, info, 'elec-race');
+    await d.locator('[data-confirm]').click();
+    await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'issued');
+  });
+
+  test('a jump that was counted and a reading that is still held: said with the day and the amount', async ({ page }, info) => {
+    const d = await elecDialog(page, 'readings');
+    await expect(d.locator('[data-odd-readings]')).toContainText('קפץ ב־10 בספטמבר ב־412.50 קוט״ש. הקפיצה נספרה בחשבון.');
+    await expect(d.locator('[data-odd-readings]')).toContainText('היא עוד לא נספרה.');
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה בכל זאת');
+    await shot(page, info, 'elec-readings');
+    await d.locator('[data-confirm]').click();
+    await expect(page.locator('[data-bill-log]')).toContainText('הונפק אחרי אישור');
+  });
+
+  test('both at once still fit the dialog', async ({ page }, info) => {
+    const d = await elecDialog(page, 'both');
+    await expect(d.locator('[data-same-days]')).toBeVisible();
+    await expect(d.locator('[data-odd-readings]')).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    await shot(page, info, 'elec-both');
+    await noOverflow(page);
+  });
+
+  test('nothing to say: the dialog is as it was', async ({ page }) => {
+    const d = await elecDialog(page, undefined);
+    await expect(d.locator('[data-same-days]')).toHaveCount(0);
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה');
+  });
+
+  test('an automatic draft that waits says why, in the list and on its page', async ({ page }, info) => {
+    await open(page, `${EL}/bills`, { ctl: { sameDays: 'one' } });
+    await screen(page, 'bills');
+    const row = page.locator('[data-bill-row="b101"]');
+    await expect(row.locator('[data-waits]')).toHaveText('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
+    await expect(page.locator('[data-waits]')).toHaveCount(1);
+    await shot(page, info, 'elec-list-waits');
+    await noOverflow(page);
+    await open(page, `${EL}/bills/b101`, { ctl: { sameDays: 'one' } });
+    await screen(page, 'bill');
+    await expect(page.locator('[data-elec="bill"] [data-waits]')).toContainText('מחכה לאישור');
+  });
+
+  test('English', async ({ page }, info) => {
+    await english(page);
+    const d = await elecDialog(page, 'one');
+    await expect(d.locator('[data-same-days]')).toContainText('was already billed for 16 to 30 September to');
+    await expect(d.locator('[data-confirm]')).toHaveText('Issue anyway');
+    await expect(d.locator('[data-cancel]')).toHaveText('Back');
+    await shot(page, info, 'elec-one-en');
+  });
+});
+
+test.describe('water', () => {
+  const FOUND = {
+    revision: 'w-1', readings: [],
+    billed: [{ bill_id: 'b1', account_id: 'ac2', account_name: 'משרדים צפון', customer: { id: 'c2', customer_number: '0002', name: 'משרדי הצפון' }, number: 'W-2026-0031',
+      meters: [{ id: 'w2', name: 'משרדים צפון' }], from: '2026-10-01', to: '2026-10-09', multiplied: false }],
+  };
+  async function water(page: Page, hash: string) {
+    const sent: Record<string, unknown>[] = [];
+    await installWaterMock(page);
+    await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: FOUND }));
+    await page.route(/infra\/water\/bills\/b4\/issue$/, (r) => {
+      sent.push(r.request().postDataJSON() as Record<string, unknown>);
+      return r.fulfill({ status: 409, json: { code: 'issue_needs_confirmation', user_message: 'x', retryable: false, correlation_id: '', details: FOUND } });
+    });
+    await page.goto('about:blank');
+    await page.goto(waterUrl(hash));
+    return sent;
+  }
+
+  test('the same sentence and buttons, and the click carries what was seen', async ({ page }, info) => {
+    const sent = await water(page, '/infra/water/bills/b4');
+    await page.locator('[data-act="issue"]').click();
+    const d = page.locator('[data-dialog="issue"]');
+    await expect(d.locator('[data-same-days]')).toContainText('המונה משרדים צפון כבר חויב ב־1 עד 9 באוקטובר אצל משרדי הצפון, חשבון W-2026-0031.');
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה בכל זאת');
+    await expect(d.locator('[data-cancel]')).toHaveText('חזרה');
+    await shot(page, info, 'water-one');
+    await d.locator('[data-confirm]').click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].seen).toBe('w-1');
+  });
+
+  test('an automatic draft that waits says why in the list and on its page', async ({ page }, info) => {
+    await installWaterMock(page, { waits: true });
+    await page.goto('about:blank');
+    await page.goto(waterUrl('/infra/water/bills'));
+    await expect(page.locator('[data-bill-row="b4"]:visible [data-waits]')).toHaveText('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
+    await shot(page, info, 'water-list-waits');
+    await page.goto(waterUrl('/infra/water/bills/b4'));
+    await expect(page.locator('[data-water="bill"] [data-waits]')).toContainText('מחכה לאישור');
+  });
+
+  test('English', async ({ page }, info) => {
+    await english(page);
+    await water(page, '/infra/water/bills/b4');
+    await page.locator('[data-act="issue"]').click();
+    const d = page.locator('[data-dialog="issue"]');
+    await expect(d.locator('[data-confirm]')).toHaveText('Issue anyway');
+    await shot(page, info, 'water-one-en');
+  });
+});

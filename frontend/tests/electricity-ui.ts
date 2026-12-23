@@ -22,6 +22,8 @@ export interface Ctl {
   tou?: boolean;
   /** BILL-start-reading: the draft's meters lack a plain opening reading */
   opening?: boolean;
+  /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both';
 }
 export interface Opts {
   skin?: SkinId;
