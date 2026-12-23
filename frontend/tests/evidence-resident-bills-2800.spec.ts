@@ -2,8 +2,8 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BillRow, Bills, Usage } from '../src/resident/api';
-import { billOf, bills, corrected, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
+import type { BillPlace, BillRow, Bills, Usage } from '../src/resident/api';
+import { billOf, bills, corrected, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800 evidence: the residents' bills from the page's BUILT bundle, under the gate's own headers (its CSP lets no element
 // carry a style), the gate's routes answered from memory. Every screen in Hebrew and English on every size, the worst realistic data, the
@@ -285,8 +285,8 @@ test('states: no answer, no bills yet, all paid, a cancelled bill, moved out, th
 });
 
 test('worst case: long names, amounts in the millions, two units, two meters, thirteen months, text at 200%', async ({ page }, info) => {
-  const flat = 'דירה 128 - אגף צפוני, קומה 27';
-  const shop = 'חנות "פרחי אלכסנדרה ואחיותיה"';
+  const flat = placeOf('u128', 'דירה 128 - אגף צפוני, קומה 27');
+  const shop = placeOf('u3', 'חנות "פרחי אלכסנדרה ואחיותיה"', undefined, 'shop');
   const big = bills([
     toPay('electricity', '2026-12', '2026-12-31', { id: 'x1', place: shop, total: '1284319.55', quantity: '2140532.601', number: '2026-12-1007-CORRECTED-0000017/2', period: { start: '2026-12-03', end: '2026-12-29' }, report: { state: 'declined', on: '2027-01-02' } }),
     toPay('water', '2026-12', TODAY, { id: 'x2', place: flat, total: '0.05', quantity: '0.004' }),
@@ -294,7 +294,7 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
     ...Array.from({ length: 40 }, (_, i) => row(i % 2 ? 'water' : 'electricity', `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`, { id: `o${i}`, place: i % 3 ? flat : shop })),
   ], { more: true, unbilled: [{ kind: 'electricity', place: shop, period: { start: '2026-12-30', end: '2026-12-31' } }] });
   const year = Array.from({ length: 13 }, (_, i) => `${i < 12 ? 2026 : 2027}-${String((i % 12) + 1).padStart(2, '0')}`);
-  const use = (place: string, k: number): Usage['items'][number] => ({ kind: 'electricity', unit: 'kwh', place, months: year.map((month, i) => ({
+  const use = (place: BillPlace, k: number): Usage['items'][number] => ({ kind: 'electricity', unit: 'kwh', place, months: year.map((month, i) => ({
     month, period: { start: `${month}-01`, end: month === '2027-01' ? TODAY : `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate())}` },
     quantity: i === 4 ? null : String(k * (i === 7 ? 0 : 400 + ((i * 97) % 380))), complete: i !== 4 && i !== 9 })) });
   const gate = newGate({ bills: big, usage: { items: [use(shop, 2911.37), use(flat, 1)] } });

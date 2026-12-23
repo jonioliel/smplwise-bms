@@ -1,9 +1,12 @@
 // RESIDENT-BILLS-UI-2800: invented answers of the residents' gate about bills (server: docs/changes/RESIDENT-BILLS-2790.md), shared by the node
 // specs and the picture spec. The day of the story is 11 January 2027. Nothing here is of a real building or a real person.
-import type { Bill, BillRow, Bills, Usage, UsageKind } from '../../src/resident/api';
+import type { Bill, BillRow, Bills, BillPlace, Usage, UsageKind } from '../../src/resident/api';
 
 export const TODAY = '2027-01-11';
 type Kind = BillRow['kind'];
+
+/** One unit as the gate names it: its full name in the page's languages (a language nobody translated holds the Hebrew), and its kind. */
+export const placeOf = (id: string, he: string, en = he, kind: BillPlace['kind'] = 'apartment'): BillPlace => ({ id, name: { he, en, ar: he, ru: he }, kind });
 
 const end = (month: string): string => {
   const [y, m] = month.split('-').map(Number);

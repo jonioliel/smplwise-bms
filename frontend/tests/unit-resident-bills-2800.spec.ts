@@ -6,7 +6,7 @@ import type { Bills, Usage } from '../src/resident/api';
 import * as L from '../src/resident/bills-logic';
 import type { HomePart, Section, SectionCtx } from '../src/resident/registry';
 import { installMiniDom, type MiniElement } from './helpers/mini-dom';
-import { billOf, bills, corrected, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
+import { billOf, bills, corrected, placeOf, row, STORY, toPay, TODAY, USAGE, wholeMonth } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800: the electricity and water bills in the residents' page (docs/changes/RESIDENT-BILLS-UI-2800.md). Node only: the
 // sections are drawn into a small document (tests/helpers/mini-dom.ts) and the gate answers from memory.
@@ -476,8 +476,9 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
   });
 
   test('several units: each on its own once the gate names them, and one of them can be picked', async () => {
-    const two = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', place: 'דירה 12' }), toPay('electricity', '2026-12', '2027-01-20', { id: 'p1', place: 'חניה 31' })]);
-    const use = { items: [{ ...USAGE.items[0], place: 'דירה 12' }, { ...USAGE.items[0], place: 'חניה 31' }] };
+    const [flat, lot] = [placeOf('u12', 'דירה 12', 'Apartment 12'), placeOf('u31', 'חניה 31', 'Parking 31', 'parking')];
+    const two = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', place: flat }), toPay('electricity', '2026-12', '2027-01-20', { id: 'p1', place: lot })]);
+    const use = { items: [{ ...USAGE.items[0], place: flat }, { ...USAGE.items[0], place: lot }] };
     w = await world(story({ bills: ok(two), 'bills/usage': ok(use) }));
     await w.start('payments');
     expect(w.words()).toContain('חניה 31');
@@ -488,6 +489,25 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     expect(w.all('.bl-bars')).toHaveLength(1);
     await w.press('[data-place=""]');
     expect(w.all('.bl-bars')).toHaveLength(2);
+  });
+
+  test('a unit is its id: two of the same name stay two; its name comes in the page\'s language; a bill the gate names no unit of has none', async () => {
+    const [one, other] = [placeOf('u1', 'מחסן 4', 'Storage 4', 'storage'), placeOf('u2', 'מחסן 4', 'Storage 4', 'storage')];
+    expect(L.placesOf([{ place: one }, { place: null }, {}, { place: other }, { place: { ...one } }]).map((p) => p.id)).toEqual(['u1', 'u2']);
+    expect(L.placeName('en', one)).toBe('Storage 4');
+    expect(L.placeName('ru', { ...one, name: { ...one.name, ru: '' } })).toBe('מחסן 4');
+    expect(L.placeName('he', null)).toBe('');
+    const d = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', place: one }), toPay('electricity', '2026-12', '2027-01-20', { id: 'b1', place: other }), toPay('water', '2026-12', '2027-01-20', { id: 'c1', place: null })]);
+    const use = { items: [{ ...USAGE.items[0], place: one }, { ...USAGE.items[0], place: other }] };
+    w = await world(story({ bills: ok(d), 'bills/usage': ok(use) }));
+    await w.start('payments');
+    expect(w.words()).not.toContain('null');
+    await w.press('[data-action="bills-all"]');
+    expect(w.all('[data-place]')).toHaveLength(3);
+    await w.press('[data-place="u2"]');
+    expect(w.all('[data-bill]').map((b) => b.getAttribute('data-bill'))).toEqual(['b1']);
+    await w.press('[data-action="bills-use"]');
+    expect(w.all('.bl-bars')).toHaveLength(1);
   });
 });
 
