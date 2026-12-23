@@ -90,6 +90,21 @@ Known, for 2.80:
   backup and before the turnover). Nobody is charged by itself: his account comes back paused. The way out is to cancel it and to make a
   bill of his own days.
 
+### 3.2 What the check of the days costs in the bills
+
+One statement was added to the recorded ones (`bill_ledger_sql_golden.json`, `bill_ledger_b_sql_golden.json`), and none was changed or taken away:
+`SELECT value FROM settings WHERE key = 'customers.account.<medium>.<account>'`, a read by the primary key.
+
+| What is done | Statements before | After |
+|---|---|---|
+| A draft is made | 7 | 8 |
+| A draft is counted again | 5 | 6 |
+| A bill is issued (energy / water) | 12 / 13 | 13 / 14 |
+| A correction is issued | 16 | 17 |
+| The recorded automatic run, five accounts (energy / water) | 482 / 477 | 496 / 491 |
+
+So a run that makes and issues a bill reads it twice for each bill.
+
 ## 4. What changes with the switch off
 
 Two mended details of the residents' screens stay also when the customer card is off. They are named as fixes in the guide (chapter 54) and
