@@ -68,6 +68,24 @@ An alert opens and closes after 10 minutes and is kept for 12 months. These time
 **Messages are off by default.** The alerts always show on the screen, and a message is turned on for each kind apart. Who gets it and how is set in the notification settings of the
 system. Only a person with `energy.view` can get one.
 
+## Transformer ratio: what it is, and how to correct it (`energy.manage`)
+
+A meter that is connected through a current transformer counts only a part of the energy. The **transformer ratio** is the number it is multiplied by, and it
+is printed on the transformer: 200/5 is 40. The system multiplies, so every consumption and reading on the screens is the real one. A number you type is always the
+number written on the meter.
+
+When the ratio was entered wrong, the meter does not have to be replaced (version 2.79):
+
+1. Infrastructure > Electricity meters > Meters, press the meter, **Transformer ratio**.
+2. Type the right ratio and the date it is right from.
+3. The screen shows what the consumption will be after the correction, month by month. Nothing is saved before **Save the correction**.
+
+**An issued bill does not change.** When the date falls inside a period that has a bill, the screen names the bill and offers the first date the ratio can be corrected
+from. Drafts are worked out again.
+
+When a meter with a transformer ratio is replaced, the screen also asks for the ratio of the new meter. In a bill of such a meter, the number written on the meter is
+beside the reading at the start and at the end of the period.
+
 ## Who sees what
 
 | What | Who |
