@@ -382,7 +382,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
   protected renderTable(list: Meter[]) {
     const showAcc = list.some((m) => m.accounts_count != null);
     return html`<sw-table class="t card flush scrollx desk-only" data-meters-table .columns=${this.tableColumns(showAcc) as unknown as TableColumn[]} .rows=${this.withHeads(list) as unknown as Record<string, unknown>[]} .groupHeading=${(r: Record<string, unknown>) => (r.head as string | undefined) ?? null}
-      .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-meter': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => this.openRow(e.detail.row as unknown as Row)}></sw-table>`;
+      .rowAttrs=${(r: Record<string, unknown>) => ('head' in r ? {} : { 'data-meter': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => this.openRow(e.detail.row as unknown as Row)}></sw-table>`;
   }
 
   protected renderCards(list: Meter[]) {

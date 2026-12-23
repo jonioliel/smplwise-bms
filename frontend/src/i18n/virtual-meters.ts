@@ -62,7 +62,7 @@ const he = {
   taken: 'מוחסר',
   outOne: 'אחד לא נספר',
   outMany: '{n} לא נספרו',
-  ofType: 'מסוג {name}',
+  ofType: 'יחידות מסוג {name}',
   load: 'הספק',
   daily: 'צריכה לפי יום',
   days: '{n} ימים',

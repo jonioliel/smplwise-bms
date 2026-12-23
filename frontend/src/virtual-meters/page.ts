@@ -98,6 +98,10 @@ export class VmPage extends LitElement {
         font-weight: var(--sw-fw-semibold);
       }
       .who p {
+        display: flex;
+        align-items: center;
+        gap: var(--sw-s-2);
+        min-inline-size: 0;
         margin: 0;
         font-size: var(--sw-fs-sm);
         color: var(--sw-text-2);
@@ -130,6 +134,11 @@ export class VmPage extends LitElement {
       .note > span {
         flex: 1 1 0;
         min-inline-size: 12rem;
+      }
+      .acts {
+        display: flex;
+        flex: none;
+        gap: var(--sw-s-2);
       }
       .note sw-icon {
         flex: none;
@@ -336,6 +345,17 @@ export class VmPage extends LitElement {
       :host([layout='phone']) .who {
         flex: 1 1 0;
       }
+      /* a narrow heading: the whole name, on two rows when it needs them, and the word "virtual" under it */
+      :host([layout='phone']) h2 .cut {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      :host([layout='phone']) .acts {
+        flex-basis: 100%;
+      }
       :host([layout='phone']) .figs {
         gap: var(--sw-s-3);
       }
@@ -431,7 +451,8 @@ export class VmPage extends LitElement {
     const phone = this.layout === 'phone';
     return html`<div class="top">
       <sw-button variant="ghost" icon="chevronBack" iconOnly data-meter-back label=${mt('backAll')} title=${mt('backAll')} @click=${() => this.leave()}></sw-button>
-      <div class="who"><h2><span class="cut" title=${v.name} data-meter-name>${v.name}</span>${virtualMark()}${phone ? nothing : countedMark(v.now)}</h2><p class="cut" data-vm-made>${[placeText(v.place, this.several), madeOf(v)].filter(Boolean).join(', ')}</p></div>
+      <div class="who"><h2><span class="cut" title=${v.name} data-meter-name>${v.name}</span>${phone ? nothing : html`${virtualMark()}${countedMark(v.now)}`}</h2>
+        <p data-vm-made>${phone ? virtualMark() : nothing}<span class="cut">${[placeText(v.place, this.several), phone ? '' : madeOf(v, true)].filter(Boolean).join(', ')}</span></p></div>
       <span class="push"></span>
       ${virtualStore.canManage ? html`<sw-button icon="edit" ?iconOnly=${phone} label=${vt('edit')} data-vm-edit @click=${() => go(this, { dlg: 'virtual' }, true)}>${phone ? nothing : vt('edit')}</sw-button>` : nothing}
       ${list.length > 1 ? html`<div class="nav"><sw-button variant="ghost" icon="chevronBack" iconOnly label=${vt('prev')} title=${step(-1)?.name ?? ''} @click=${() => go(this, { meter: step(-1)?.id ?? v.id })}></sw-button>
@@ -447,7 +468,7 @@ export class VmPage extends LitElement {
     return html`${isPart(v.now) ? html`<div class="note" role="status" data-vm-missing><sw-icon name="warning" size="16"></sw-icon><span>${lackText(v.now, most)}.</span></div>` : nothing}
       ${twice ? html`<div class="note" role="status" data-vm-is-twice><sw-icon name="warning" size="16"></sw-icon><span>${twice}</span></div>` : nothing}
       ${fits.length && virtualStore.canManage ? html`<div class="note ask" role="status" data-vm-fits><sw-icon name="info" size="16"></sw-icon><span>${vt(fits.length === 1 ? 'fitsOne' : 'fitsMany', { n: fits.length, who: namesText(fits.map((m) => m.name), most) })}</span>
-        <sw-button size="sm" variant="primary" data-vm-take-in ?disabled=${this.asking} @click=${() => void this.answer(v, true)}>${vt('takeIn')}</sw-button><sw-button size="sm" data-vm-leave-out ?disabled=${this.asking} @click=${() => void this.answer(v, false)}>${vt('leaveOut')}</sw-button></div>` : nothing}
+        <div class="acts"><sw-button size="sm" variant="primary" data-vm-take-in ?disabled=${this.asking} @click=${() => void this.answer(v, true)}>${vt('takeIn')}</sw-button><sw-button size="sm" data-vm-leave-out ?disabled=${this.asking} @click=${() => void this.answer(v, false)}>${vt('leaveOut')}</sw-button></div></div>` : nothing}
       ${this.asked ? html`<div class="note" role="alert"><sw-icon name="warning" size="16"></sw-icon><span>${this.asked}</span></div>` : nothing}`;
   }
   /** The answer about the meters that were connected since. */
@@ -487,8 +508,8 @@ export class VmPage extends LitElement {
     return html`<section class=${first ? 'first' : ''} data-vm-now>
       <div class="figs"><div class="fig"><small>${vt('now')}</small><b class="num hero ${v.now.value === null ? 'none' : ''} ${load.length > 5 ? 'long' : ''}" data-vm-load>${load}<span class="u">kW</span></b></div>${fig(vt('today'), v.today, 'today')}${fig(vt('month'), v.month, 'month')}</div>
       <h3>${vt('counting')}<span class="push"></span><span class="u">kW</span></h3>
-      <div class="in" role="list">${lines.slice((page - 1) * fit, page * fit).map((l) => this.line(l, top, [...kinds.values()].find((m) => m.type === l.type)?.typeName ?? ''))}
-        ${minus && all && lines.length ? html`<div class="term sum" role="listitem"><span class="sign">=</span><span class="nm">${vt('result')}</span><span></span><span class="num">${load}</span></div>` : nothing}</div>
+      <div class="in">${lines.slice((page - 1) * fit, page * fit).map((l) => this.line(l, top, [...kinds.values()].find((m) => m.type === l.type)?.typeName ?? ''))}
+        ${minus && all && lines.length ? html`<div class="term sum"><span class="sign">=</span><span class="nm">${vt('result')}</span><span></span><span class="num">${load}</span></div>` : nothing}</div>
       ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</section>`;
   }
   private line(l: Part, top: number, typeName: string): TemplateResult {
@@ -499,7 +520,7 @@ export class VmPage extends LitElement {
     const body = html`<span class="sign" role="img" aria-label=${vt(plus ? 'added' : 'taken')}>${plus ? '+' : '\u2212'}</span>
       <span class="nm"><span class="cut" title=${name}>${name}</span>${l.count > 1 ? html`<small>${l.count}</small>` : nothing}${t && t.factor !== '1' ? html`<small class="num" data-vm-factor>×${t.factor}</small>` : nothing}${why ? html`<small class="bad cut" title=${why}>${why}</small>` : nothing}</span>
       <span class="share"><i class=${plus ? '' : 'minus'} style="inline-size:${((Math.abs(l.kw ?? 0) / top) * 100).toFixed(1)}%"></i></span><span class="num ${l.kw === null ? 'mut' : ''}">${showLoad(l.kw)}</span>`;
-    return t && t.state !== 'removed' ? html`<a class="term" role="listitem" data-vm-term=${t.meter_id} href=${meterHref(t.meter_id)}>${body}</a>` : html`<div class="term" role="listitem" data-vm-term=${l.key}>${body}</div>`;
+    return t && t.state !== 'removed' ? html`<a class="term" data-vm-term=${t.meter_id} href=${meterHref(t.meter_id)}>${body}</a>` : html`<div class="term" data-vm-term=${l.key}>${body}</div>`;
   }
 
   // ---- 2 the load of the last hours

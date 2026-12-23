@@ -189,8 +189,8 @@ function virtuals(kind: VirtualCase, worst: boolean): Seed[] {
   const units = of((s) => s.role === 'unit');
   const shops = of((s) => s.type === 'shop');
   const all: Seed[] = [
-    { id: 'vm-shops', name: worst ? vt('d_long') : allOf(vt('many_shop')), floor: 'f0', add: kind === 'new' ? shops.slice(0, -1) : kind === 'twice' ? ['b_shop', ...shops] : shops, source: { kind: 'unit_type', ref: 'b1:shop' } },
-    { id: 'vm-offices', name: allOf(vt('many_office')), floor: '', add: of((s) => s.type === 'office'), source: { kind: 'unit_type', ref: 'b1:office' } },
+    { id: 'vm-shops', name: worst ? vt('d_long') : allOf(vt('many_shop').toLowerCase()), floor: 'f0', add: kind === 'new' ? shops.slice(0, -1) : kind === 'twice' ? ['b_shop', ...shops] : shops, source: { kind: 'unit_type', ref: 'b1:shop' } },
+    { id: 'vm-offices', name: allOf(vt('many_office').toLowerCase()), floor: '', add: of((s) => s.type === 'office'), source: { kind: 'unit_type', ref: 'b1:office' } },
     { id: 'vm-f3', name: floorName('f3'), floor: 'f3', add: units.filter((id) => specs().some((s) => s.id === id && s.floor === 'f3')), source: { kind: 'floor', ref: 'f3' } },
     { id: 'vm-shared', name: vt('d_shared'), floor: '', add: ['b_shared'], subtract: ['lift1', 'lift2'] },
     { id: 'vm-rest', name: vt('minusUnits', { name: mt('n_main') }), floor: '', add: ['main'], subtract: units, source: { kind: 'main_minus_units', ref: 'main' } },

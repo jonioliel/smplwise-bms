@@ -15,7 +15,7 @@ export function countedMark(s: VirtualSum, { table = false, short = false } = {}
   const tone = part ? 'warn' : 'ok';
   const text = short ? countedShort(s) : countedText(s);
   const say = part ? lackText(s) : nothing;
-  if (table) return html`<span class="chip" data-tone=${tone} data-counted=${`${s.counted}/${s.of}`} title=${say} aria-label=${countedText(s)}>${text}</span>`;
-  return html`<span data-tone=${tone} data-counted=${`${s.counted}/${s.of}`} title=${say} aria-label=${short ? countedText(s) : nothing}
+  if (table) return html`<span class="chip" data-tone=${tone} data-counted=${`${s.counted}/${s.of}`} title=${say}>${text}</span>`;
+  return html`<span data-tone=${tone} data-counted=${`${s.counted}/${s.of}`} title=${say}
     style="${PILL};${part ? 'background:var(--sw-warning-soft);color:var(--sw-warning-text)' : 'background:var(--sw-success-soft);color:var(--sw-success-text)'}">${text}</span>`;
 }

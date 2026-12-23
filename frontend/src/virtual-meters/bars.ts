@@ -82,7 +82,7 @@ export class VmBars extends LitElement {
       .bar.hot {
         fill: var(--sw-accent);
       }
-      .part {
+      .bar.part {
         fill: url(#part);
       }
       .tip {

@@ -545,7 +545,7 @@ export class McOverview extends LitElement {
         outline-color: var(--sw-warning);
       }
       .tile b .part {
-        margin-inline-start: 0.5em;
+        margin-inline-start: 0.3em;
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-xs);
       }
@@ -940,7 +940,7 @@ export class McOverview extends LitElement {
         const s = m(r).status;
         return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>` : nothing}</span>`;
       } },
-      ...(tight ? [] : [{ key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) || isOld(m(r)) ? whyNot(read(m(r), 'power'), 'power') : nothing}>${this.when(m(r))}</span>` } satisfies TableColumn]),
+      ...(tight ? [] : [{ key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) || isOld(m(r)) ? whyNot(read(m(r), 'power'), 'power') : nothing}>${isVirtual(m(r).id) && values !== 'power' ? nothing : this.when(m(r))}</span>` } satisfies TableColumn]),
     ];
   }
   private pf(m: ControlMeter): TemplateResult {

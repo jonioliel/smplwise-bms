@@ -283,7 +283,7 @@ export class McChart extends LitElement {
         <defs><pattern id="none" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="var(--sw-border-strong)"></rect></pattern></defs>
         ${ticks.map((t, i) => svg`<line class="grid" x1=${left} x2=${left + plotW} y1=${Y(t)} y2=${Y(t)}></line><text x=${left - 8} y=${Y(t) + 4} text-anchor="end">${tickText[i]}</text>`)}
         ${timesOf(this.from, this.to, plotW).map((t) => svg`<text x=${Math.min(left + plotW - 14, Math.max(left + 14, X(t)))} y=${H - 4} text-anchor="middle">${this.to - this.from <= TWO_DAYS ? clock(t) : dayMonth(t)}</text>`)}
-        ${live.length === 1 ? this.lackSpans(first, X, top, plotH) : nothing}
+        ${live.length === 1 ? this.lackSpans(first, X, Y, top, plotH) : nothing}
         ${gaps.map((g) => svg`<rect x=${X(g.from)} y=${top} width=${Math.max(2, X(g.to) - X(g.from))} height=${plotH} fill="url(#none)"></rect>${X(g.to) - X(g.from) > 90 ? svg`<text class="name halo" x=${(X(g.from) + X(g.to)) / 2} y=${top + plotH / 2} text-anchor="middle">${mt('noReads')}</text>` : nothing}`)}
         ${[...this.lines].reverse().map((l) => svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}>
           ${runs(l.points).map((r) => svg`${this.band && l.tone !== 'soft' && r[0]?.lo !== undefined ? svg`<path class="wash" d=${`${path(r, (p) => p.hi ?? (p.v as number))}${back(r, (p) => p.lo ?? (p.v as number))}Z`}></path>` : nothing}
@@ -308,12 +308,16 @@ export class McChart extends LitElement {
     return svg`<circle class="dot" r="4" cx=${x} cy=${y}></circle><text class="mark halo" x=${Math.min(left + plotW - half, Math.max(left + half, x))} y=${y + dy} text-anchor="middle">${text}</text>`;
   }
 
-  /** The times in which the one line on the chart lacks a meter, tinted, with who it is where there is room for the words. */
-  private lackSpans(l: ChartLine | undefined, X: (t: number) => number, top: number, plotH: number) {
+  /** The times in which the one line on the chart lacks a meter, tinted, with who it is where there is room for the words: over the line or under it, whichever is free. */
+  private lackSpans(l: ChartLine | undefined, X: (t: number) => number, Y: (v: number) => number, top: number, plotH: number) {
     return (l?.lacks ?? []).map((g) => {
       const a = X(Math.max(g.from, this.from));
       const b = X(Math.min(g.to, this.to));
-      return svg`<rect class="lack" data-mc-lack x=${a} y=${top} width=${Math.max(2, b - a)} height=${plotH}><title>${g.label}</title></rect>${b - a > g.label.length * 7 + 8 ? svg`<text class="lack halo" x=${(a + b) / 2} y=${top + 14} text-anchor="middle">${g.label}</text>` : nothing}`;
+      const half = g.label.length * 3.5 + 34; // the words, and a word of a mark beside them
+      const ys = (l?.points ?? []).flatMap((p) => (p.v !== null && Math.abs(X(p.t) - (a + b) / 2) < half ? [Y(p.v)] : []));
+      const over = Math.min(top + plotH, ...ys) - top;
+      const under = top + plotH - Math.max(top, ...ys);
+      return svg`<rect class="lack" data-mc-lack x=${a} y=${top} width=${Math.max(2, b - a)} height=${plotH}><title>${g.label}</title></rect>${b - a > g.label.length * 7 + 8 ? svg`<text class="lack halo" x=${(a + b) / 2} y=${over > 40 || over >= under ? top + 14 : top + plotH - 8} text-anchor="middle">${g.label}</text>` : nothing}`;
     });
   }
 

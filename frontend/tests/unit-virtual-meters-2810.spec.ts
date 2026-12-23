@@ -140,7 +140,7 @@ test.describe('the words', () => {
     expect(offerName(shops('1'))).toBe('כל החנויות');
     expect(offerName(offer({ kind: 'main_minus_units', name: 'ראשי' }))).toBe('ראשי פחות היחידות');
     expect(named([shops('1'), shops('2'), offer({})]).map((n) => n.name)).toEqual(['כל החנויות, Tower 1', 'כל החנויות, Tower 2', 'First floor']);
-    expect([manyName('shop', ''), manyName('own1', 'Studio')]).toEqual(['חנויות', 'מסוג Studio']);
+    expect([manyName('shop', ''), manyName('own1', 'Studio')]).toEqual(['חנויות', 'יחידות מסוג Studio']);
   });
 
   test('counted twice: who, inside whom, and what a press takes out; a guess is said as a guess', () => {

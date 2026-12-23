@@ -72,6 +72,10 @@ export class McCompare extends LitElement {
         font-size: var(--sw-fs-md);
         font-weight: var(--sw-fw-medium);
       }
+      /* the word "virtual" stands inside: the name keeps its own room */
+      .one.v {
+        max-inline-size: 17rem;
+      }
       .one button {
         display: grid;
         place-items: center;
@@ -217,7 +221,7 @@ export class McCompare extends LitElement {
     // a sum of meters has no power factor: said where its line would be
     const mute = metric === 'power_factor' && chosen.some(({ m }) => isVirtual(m.id));
     return html`<div class="pick">
-        ${chosen.map(({ m, tone }) => html`<span class="one"><i class="key t${tone}"></i><a class="cut" style="color:inherit;text-decoration:none" href=${meterHref(m.id)} title=${m.name}>${m.name}</a>${isVirtual(m.id) && !phone ? virtualMark() : nothing}
+        ${chosen.map(({ m, tone }) => html`<span class="one ${isVirtual(m.id) ? 'v' : ''}"><i class="key t${tone}"></i><a class="cut" style="color:inherit;text-decoration:none" href=${meterHref(m.id)} title=${m.name}>${m.name}</a>${isVirtual(m.id) && !phone ? virtualMark() : nothing}
           <button type="button" aria-label=${mt('takeOut', { name: m.name })} title=${mt('takeOut', { name: m.name })} @click=${() => this.set(this.slots.map((id) => (id === m.id ? '' : id)))}><sw-icon name="close" size="14"></sw-icon></button></span>`)}
         ${chosen.length < COMPARE_MAX ? this.rows.menu({ icon: 'plus', add: true, label: mt('addMeter'), value: '', items, pick: (id) => this.add(id) }) : nothing}
         <span class="push"></span>

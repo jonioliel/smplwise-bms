@@ -113,7 +113,7 @@ export class ElecAccountPage extends ElecBase {
         <div><b class="h2" data-account-name>${a?.name ?? ''}</b>
           <div class="mut">${a ? html`${perms.bills && a.customer ? html`<a data-content class="lnk" href=${href.customer(a.customer.id)}>${a.customer.name}</a>` : customerName(a)} · ${periodLabel(a.period_months, a.period_anchor_day, a.period_anchor_month)}` : ''}</div></div>
         <span class="sp"></span>
-        ${a && virtualStore.canManage && !('m' in (a.formula.ast as object)) ? html`<sw-button data-show-virtual @click=${() => this.openShow()}>${vt('showAs')}</sw-button>` : nothing}
+        ${a && virtualStore.canManage && !('m' in ((a.formula.ast ?? { m: '' }) as object)) ? html`<sw-button data-show-virtual @click=${() => this.openShow()}>${vt('showAs')}</sw-button>` : nothing}
         ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חיוב')}</sw-button>` : nothing}
         ${perms.keeps && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
       </div>

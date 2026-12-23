@@ -39,10 +39,11 @@ export function lackText(s: VirtualSum, max = 3): string {
 export const lackNow = (s: VirtualSum, max = 3): string => [vt(s.missing.length === 1 ? 'lackNowOne' : 'lackNowMany', { who: missingText(s.missing, max) }), wayText(s)].filter(Boolean).join('. ');
 
 const some = (n: number): string => (n === 1 ? vt('one') : vt('many', { n }));
-/** "The sum of 8 meters", "3 meters less 2 meters". */
-export function madeOf(v: Pick<VirtualItem, 'add' | 'subtract' | 'plain'>): string {
+/** "The sum of 8 meters", "3 meters less 2 meters". `after`: it goes on a line that has begun, so no capital in the middle of it. */
+export function madeOf(v: Pick<VirtualItem, 'add' | 'subtract' | 'plain'>, after = false): string {
   const sum = !v.subtract.length ? vt('sumOf', { n: some(v.add.length) }) : vt('less', { a: some(v.add.length), b: some(v.subtract.length) });
-  return v.plain ? sum : `${sum}, ${vt('byFormula')}`;
+  const text = v.plain ? sum : `${sum}, ${vt('byFormula')}`;
+  return after ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }
 
 /** Where it stands: a floor, a whole building, or no place at all. `several`: the installation has more than one building, so the name of the building is said. */

@@ -61,6 +61,7 @@ export class VmDialog extends LitElement {
   @state() private name = '';
   /** '' = the whole site or building, `b:<id>` = a building of several, `f:<id>` = a floor. */
   @state() private place = '';
+  private placeWas = '';
   @state() private sides: Sides = NONE;
   /** A formula that multiplies a meter: it stands as it is until the meters are chosen anew. */
   @state() private formula: { ast: unknown; sentence: string } | null = null;
@@ -310,6 +311,10 @@ export class VmDialog extends LitElement {
         .two {
           gap: var(--sw-s-4);
         }
+        /* under the two sides, before the numbers: seen without scrolling down to the end of them */
+        .see .warn {
+          order: -1;
+        }
         .one button {
           inline-size: 2.75rem;
           block-size: 2.75rem;
@@ -357,6 +362,7 @@ export class VmDialog extends LitElement {
         if (k.some(([, x]) => Math.abs(x) !== 1)) this.formula = { ast: this.from.ast, sentence: this.from.sentence };
         this.look(0);
       }
+      this.placeWas = this.place;
       this.phase = 'ready';
     } catch (err) {
       this.error = describeError(err);
@@ -448,7 +454,7 @@ export class VmDialog extends LitElement {
         const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
         const change: VirtualChange = { revision: one.revision };
         if (name !== one.name) change.name = name;
-        if ((place?.building_id ?? '') !== (one.place?.building_id ?? '') || (place?.floor_id ?? '') !== (one.place?.floor_id ?? '')) change.place = place;
+        if (this.place !== this.placeWas) change.place = place;
         if (!this.formula && (!one.plain || !same(add, one.add) || !same(subtract, one.subtract))) Object.assign(change, { add, subtract });
         saved = Object.keys(change).length > 1 ? await api.change(one.id, change) : one;
       } else {
