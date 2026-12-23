@@ -18,7 +18,7 @@ pytest.importorskip("smplwise.services.meter_ratio", reason="METERS-RATIO-2790 i
 def swapped(env, ratio: int = 20, corrected: str | None = None) -> World:  # noqa: F811
     """1 kWh an hour until 14:00, half a kWh until 14:05. Then a meter whose number counts 20: 0.2 until 14:15, which is 4 kWh, and 20 kWh an hour.
     `ratio`: the one that was typed at the replacement. `corrected`: the ratio was first corrected to 20 from this later day, and only then the replacement
-    was written down."""
+    was written down. The new meter is counted then on the scale of the one before it, which is 1."""
     w = World(env, until=local(2026, 9, 15, 14))
     if corrected:
         r = w.c.post(f"/api/v1/energy/meters/{w.mid}/ratio", json={
@@ -29,7 +29,8 @@ def swapped(env, ratio: int = 20, corrected: str | None = None) -> World:  # noq
         "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True,
         "old_final_reading_kwh": noon + 0.5, "new_start_reading_kwh": 0, "ratio": ratio})
     assert r.status_code == 200, r.text
-    feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15) + dt.timedelta(hours=h), (200 + 1_000 * h) * ratio) for h in range(400)])  # stored as the sampler does, multiplied
+    counted = 1 if corrected else ratio  # stored as the sampler does, multiplied
+    feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15) + dt.timedelta(hours=h), (200 + 1_000 * h) * counted) for h in range(400)])
     return w
 
 
@@ -40,9 +41,8 @@ def swapped(env, ratio: int = 20, corrected: str | None = None) -> World:  # noq
     (14, 7, "352.10"),
     (18, 15, "434.50"),  # four hours of 20 after the quarter hour
 ])
-@pytest.mark.parametrize("corrected", [None, "2026-09-16"])
-def test_nothing_is_lost_or_billed_twice_now_and_after_years(env, hour, minute, left, corrected):  # noqa: F811
-    w = swapped(env, corrected=corrected)
+def test_nothing_is_lost_or_billed_twice_now_and_after_years(env, hour, minute, left):  # noqa: F811
+    w = swapped(env)
     whole = w.month(w.old, SEP1, SEP30)["kwh"]
     w.hand_over(local(2026, 9, 15, hour, minute))
     for now in (local(2026, 10, 2), YEARS_LATER):
@@ -61,13 +61,19 @@ def test_nothing_is_lost_or_billed_twice_now_and_after_years(env, hour, minute, 
     (14, 7, "351.30"),   # and 2 of the 10 minutes of the new one
     (18, 15, "434.50"),
 ])
-def test_a_ratio_that_was_corrected_later_is_only_of_the_new_meter(env, hour, minute, left):  # noqa: F811
-    """The new meter was entered without its ratio, the place passed on, and only then the ratio was corrected from the day of the replacement."""
-    w = swapped(env, ratio=1)
-    w.hand_over(local(2026, 9, 15, hour, minute))
-    r = w.c.post(f"/api/v1/energy/meters/{w.mid}/ratio", json={
-        "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "effective_date": "2026-09-15", "ratio": 20})
-    assert r.status_code == 200, r.text
+@pytest.mark.parametrize("first", ["the replacement", "the correction"])
+def test_a_ratio_that_was_corrected_later_is_only_of_the_new_meter(env, hour, minute, left, first):  # noqa: F811
+    """The new meter was entered without its ratio, the place passed on, and only then the ratio was corrected from the day of the replacement.
+    Or the ratio was corrected from the next day, and only then the replacement was written down, with its time."""
+    if first == "the correction":
+        w = swapped(env, corrected="2026-09-16")
+        w.hand_over(local(2026, 9, 15, hour, minute))
+    else:
+        w = swapped(env, ratio=1)
+        w.hand_over(local(2026, 9, 15, hour, minute))
+        r = w.c.post(f"/api/v1/energy/meters/{w.mid}/ratio", json={
+            "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "effective_date": "2026-09-15", "ratio": 20})
+        assert r.status_code == 200, r.text
     for now in (local(2026, 10, 2), YEARS_LATER):
         if now is YEARS_LATER:
             assert energy_sampler.retention(w.db, w.settings, ts(now))["removed"]["intervals"] > 0
