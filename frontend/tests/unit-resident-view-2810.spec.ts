@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test';
+import type { ResidentViewPerson } from '../src/customer-card/resident-view';
+import { billState, hiddenText, seeing, seesLine, sinceText, waitingText, whyText } from '../src/customer-card/resident-view-words';
+import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
+
+// CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
+const some = (count: number) => ({ count, first: '2026-10-01', last: '2026-11-30' });
+const person = (over: Partial<ResidentViewPerson> = {}) => personView({ id: 'c', name: 'דנה', view: over });
+
+test('the line of a row says the one thing that decides', () => {
+  const said = (over: Partial<ResidentViewPerson>, until = '') => { const { text, tone } = seesLine(person(over), until); return `${tone}: ${text}`; };
+  expect(said({ app: true, bills: some(1) })).toBe('ok: רואה חשבון אחד');
+  expect(said({ app: true, bills: some(12) })).toBe('ok: רואה 12 חשבונות');
+  expect(said({ app: true, bills: some(2), until: '2026-11-30' })).toBe('ok: רואה 2 חשבונות, עד 30.11.2026');
+  expect(said({ app: true, bills: some(2) }, '2026-12-31'), 'a mark with a last day').toBe('ok: רואה 2 חשבונות, עד 31.12.2026');
+  expect(said({ why: ['not_marked', 'no_app', 'no_bills'] })).toBe('calm: לא מסומן כמקבל חשבונות');
+  expect(said({ why: ['no_number'], bills: some(1) })).toBe('warn: לא רואה: אין מספר טלפון');
+  expect(said({ why: ['no_app'], bills: some(1) })).toBe('calm: עוד לא התחבר, חשבון אחד מחכה לו');
+  expect(said({ why: ['no_app', 'no_bills'] })).toBe('calm: עוד לא התחבר לאפליקציה');
+  expect(said({ why: ['no_app', 'new_number'], waiting: some(2) })).toBe('warn: לא רואה: 2 חשבונות מחכים לאישור המספר');
+  expect(said({ app: true, why: ['new_number'], bills: some(1), waiting: some(1) })).toBe('warn: רואה חשבון אחד, ועוד אחד מחכה לאישור המספר');
+  expect(said({ app: true, why: ['new_number'], bills: some(3), waiting: some(2) })).toBe('warn: רואה 3 חשבונות, ועוד 2 מחכים לאישור המספר');
+  expect(said({ app: true, why: ['no_unit'] })).toMatch(/^warn: לא רואה: לא ידוע של איזו יחידה/);
+  expect(said({ app: true, why: ['no_days'] })).toMatch(/^warn: לא רואה: לא רשום ממתי/);
+  expect(said({ app: true, why: ['other_days'] })).toBe('calm: אין עדיין חשבון מהתקופה שלו');
+  expect(said({ app: true, why: ['no_bills'] })).toBe('calm: אין עדיין חשבונות');
+  expect(said({ why: ['left'] })).toBe('calm: עזב, ולא רואה חשבונות');
+});
+
+test('every reason has a sentence of its own, and the mark says what it would open', () => {
+  const p = person({ with_mark: some(3) });
+  const all = (['left', 'not_marked', 'no_number', 'no_app', 'no_bills', 'no_days', 'no_unit', 'other_days'] as const).map((w) => whyText(w, p));
+  expect(new Set(all).size).toBe(8);
+  expect(whyText('not_marked', p)).toContain('אחרי הסימון יראה 3 חשבונות, מ־01.10.2026 עד 30.11.2026');
+  expect(whyText('not_marked', person({ with_mark: some(1) }))).toContain('יראה חשבון אחד');
+  expect(whyText('not_marked', person({ with_mark: { count: 0, first: null, last: null } }))).toContain('אין כרגע חשבון להציג לו');
+  expect(waitingText(person({ waiting: some(1), opens_on: '2026-12-29T08:00:00Z' }))).toBe('חשבון אחד ייפתח ב־29.12.2026');
+  expect(waitingText(person({ waiting: some(2) }))).toContain('2 חשבונות מחכים עד שמנהל הדיירים יאשר');
+});
+
+test('the line over the panel, the count of a phone, and the bills that nobody is shown', () => {
+  expect(sinceText(person())).toBe('כרגע לא מוצג לו דבר');
+  expect(sinceText(person({ since: '2026-10-01' }))).toBe('רואה מיום הכניסה, 01.10.2026');
+  expect(sinceText(person({ since: '2026-10-01', until: '2026-11-30' }))).toBe('רואה את הימים שלו, 01.10.2026 עד 30.11.2026');
+  expect(seeing(cardView(FAMILY)), 'whoever is not connected does not see').toBe('2 מהם רואים חשבונות');
+  expect(seeing(cardView(FAMILY.slice(0, 1)))).toBe('אחד מהם רואה חשבונות');
+  expect(seeing(cardView([]))).toBe('אף אחד עוד לא רואה חשבונות');
+  const h = { kind: 'electricity' as const, customer_id: 'e', customer_number: '1', customer_name: 'n', reason: 'no_place' as const, meters: [] };
+  expect(hiddenText([{ ...h, bills: 1 }])).toContain('עוד חשבון אחד');
+  expect(hiddenText([{ ...h, bills: 1 }, { ...h, bills: 2 }])).toContain('עוד 3 חשבונות');
+});
+
+test('the state of a bill is what the app says of it', () => {
+  const at = (over: object) => billState(appBill({ id: 'b', month: '2026-11', total: '1.00', ...over }), '2026-12-22').text;
+  expect(at({})).toBe('לתשלום');
+  expect(at({ due_on: '2026-12-21' })).toBe('באיחור');
+  expect(at({ due_on: '2026-12-22' })).toBe('לתשלום');
+  expect(at({ state: 'paid' })).toBe('שולם');
+  expect(at({ state: 'corrected_after_payment', due_on: null })).toBe('תוקן אחרי ששולם');
+  expect(at({ report: { state: 'waiting', on: '2026-12-20' } })).toBe('דיווח ששילם');
+  expect(at({ report: { state: 'declined', on: '2026-12-20' } })).toBe('לתשלום');
+});

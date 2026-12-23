@@ -57,6 +57,19 @@ export const customerCss = css`
   .turned .tx { flex: 1 1 11em; }
   .turned .keys { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); }
   .turned .keys:empty { display: none; }
+  /* one of his people, with what he sees in the residents' app: the line that says it leads to it, under the name and as wide as the row */
+  .person { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--sw-s-2); padding-block: var(--sw-s-1h); }
+  .person > sw-avatar { grid-row: span 2; }
+  .person .ttl b { display: inline; }
+  .person .to { color: inherit; text-decoration: none; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--sw-r-xs); }
+  .person .ttl small { flex: 0 1 auto; min-inline-size: 2em; }
+  .fit .well.person .ttl small { white-space: nowrap; }
+  .person .see { grid-column: 2 / -1; justify-self: start; font-weight: var(--sw-fw-medium); }
+  .person .see > span { white-space: normal; overflow-wrap: anywhere; }
+  .person .see[data-sees='calm'] { color: var(--sw-text-2); }
+  .person .see[data-sees='warn'] { color: var(--sw-warning-text); }
+  .person .see sw-icon { color: inherit; }
+  @media (hover: hover) and (pointer: fine) { .person .to:hover b, .person .see:hover > span { text-decoration: underline; text-underline-offset: 0.2em; } }
   /* an amount that leaves no room for the name of the bill goes under it */
   [data-part='bills'] .well { flex-wrap: wrap; }
   [data-part='bills'] .well .tx { flex: 1 1 6em; }

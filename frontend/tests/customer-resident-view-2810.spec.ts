@@ -1,0 +1,251 @@
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { bills } from './customer-card-bills-mock';
+import { gotoApp } from './helpers/app-ready';
+import { newNumber } from './helpers/new-number-data';
+import { FAMILY, HOME, appBill, serveView, usageOf, type OneOfThem, type ViewServer } from './helpers/resident-view-data';
+import { settle } from './helpers/settle';
+import { nameOf } from './helpers/unit-types';
+import { at } from './page-access-mock';
+
+// CUSTOMER-CARD-RESIDENT-VIEW-2810: on the card of a customer, what the residents' app shows each of his people. The built app at three sizes, invented
+// people only. SW_VIEW_OUT=<folder> keeps a picture of the extreme ones.
+const CARD = 'customer-card-view';
+const PEOPLE = `${CARD} [data-part="people"]`;
+const PANEL = 'customer-resident-view';
+const phone = () => test.info().project.name === 'mobile';
+const picture = async (page: Page, name: string) => {
+  if (!process.env.SW_VIEW_OUT) return;
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(process.env.SW_VIEW_OUT, `${name}-${test.info().project.name}.png`) });
+};
+interface Asked { people?: readonly OneOfThem[]; lang?: 'he' | 'en'; before?: (s: ViewServer) => void; person?: Parameters<typeof bills>[3]; over?: Parameters<typeof serveView>[2] }
+async function open(page: Page, { people = FAMILY, lang = 'he', before, person, over }: Asked = {}): Promise<ViewServer> {
+  await (person ? bills(page, lang, true, person) : bills(page, lang));
+  const s = await serveView(page, people, over);
+  before?.(s);
+  await gotoApp(page, at('/infra/electricity/customers/e-c2'));
+  await expect(page.locator(`${CARD} [data-customer]`)).toBeVisible({ timeout: 20_000 });
+  if (phone()) await page.locator(`${CARD} [data-open="people"]`).click();
+  await expect(page.locator(`${PEOPLE} [role="listitem"], ${PEOPLE} .none`).first()).toBeVisible();
+  return s;
+}
+/** The row of one of them, on whichever page of the list it is. */
+async function rowOf(page: Page, id: string) {
+  const row = page.locator(`${PEOPLE} [data-person="${id}"]`);
+  await expect(page.locator(`${PEOPLE} [data-sees]`).first()).toBeVisible();
+  for (let i = 0; i < 6 && !(await row.count()); i += 1) await page.locator(`${PEOPLE} sw-pager button`).last().click();
+  return row;
+}
+async function watch(page: Page, id: string) {
+  await (await rowOf(page, id)).locator('[data-sees]').click();
+  await expect(page.locator(`${PANEL} .since`)).toBeVisible();
+  await expect(page.locator(`${PANEL} sw-state-panel[state="loading"]`)).toHaveCount(0);
+  await settle(page);
+  return page.locator(PANEL);
+}
+/** Nothing scrolls and nothing is cut: not the page, not the panel, not a row in it. */
+const whole = (page: Page) => page.evaluate(() => {
+  const bad: string[] = [];
+  if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('the page scrolls sideways');
+  const all = (root: Document | ShadowRoot | Element): Element[] => [...root.querySelectorAll('*')].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
+  for (const host of all(document).filter((e) => e.localName === 'customer-resident-view' || e.localName === 'customer-card-view')) {
+    const body = host.assignedSlot?.closest('.body');
+    if (body && body.scrollHeight > body.clientHeight + 1) bad.push(`the panel scrolls by ${body.scrollHeight - body.clientHeight}`);
+    for (const e of host.shadowRoot!.querySelectorAll<HTMLElement>('.well, .note-box, h3, .since, .see, section')) {
+      const box = e.getBoundingClientRect();
+      if (!box.width) continue;
+      if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') bad.push(`${e.className || e.localName} is wider than its place`);
+      const list = e.closest('.fit')?.getBoundingClientRect();
+      if (list && box.bottom > list.bottom + 1) bad.push(`${e.className} is cut below`);
+      if (box.right > innerWidth + 1 || box.left < -1) bad.push(`${e.className} is off the screen`);
+    }
+  }
+  return [...new Set(bad)];
+});
+
+test('one request for the whole card, however many people it has, and none for each of them', async ({ page }) => {
+  const many = Array.from({ length: 200 }, (_, i): OneOfThem => ({ id: `c2-x${i}`, name: `אדם ${i + 1}`, channel: 'app', marked: true, view: { app: true, since: '2026-03-01', bills: { count: 1, first: '2026-11-01', last: '2026-11-30' },
+    ...(i % 4 ? {} : { why: ['new_number'], waiting: { count: 1, first: '2026-10-01', last: '2026-10-31' }, new_number: newNumber({ card_id: `c2-x${i}`, bills: { count: 1, first: '2026-10-01', last: '2026-10-31' } }) }) } }));
+  const s = await open(page, { people: many });
+  await expect(page.locator(`${PEOPLE} [data-sees]`).first()).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(s.calls).toEqual(['card']);
+  expect(await whole(page)).toEqual([]);
+  await picture(page, '200-people');
+});
+
+test('each row says what he sees, his name still leads to his own card, and the line opens the panel', async ({ page }) => {
+  await open(page);
+  const said = { 'c2-p1': 'רואה 3 חשבונות', 'c2-p2': 'רואה 2 חשבונות, ועוד אחד מחכה לאישור המספר', 'c2-p4': 'עוד לא התחבר, 3 חשבונות מחכים לו', 'c2-p3': 'לא מסומן כמקבל חשבונות', 'c2-p5': 'עזב, ולא רואה חשבונות' };
+  for (const [id, text] of Object.entries(said)) {
+    const row = await rowOf(page, id);
+    await expect(row.locator('[data-sees]')).toHaveText(text);
+    await expect(row.locator('[data-sees]')).toHaveAttribute('aria-label', `${FAMILY.find((p) => p.id === id)!.name}: ${text}`);
+  }
+  expect(await whole(page)).toEqual([]);
+  if (phone()) await page.locator(`${PEOPLE} sw-pager button`).first().click({ trial: true }).catch(() => undefined);
+});
+
+test('the panel draws the answer of the app: the bills, the consumption, and each bill leads to its own page', async ({ page }) => {
+  const s = await open(page);
+  const panel = await watch(page, 'c2-p1');
+  await expect(page.locator('sw-drawer [role="dialog"], sw-drawer dialog')).toContainText('מה נועה ברקת רואה');
+  await expect(panel.locator('.since')).toHaveText('רואה מיום הכניסה, 01.03.2026');
+  await expect(panel.locator('[data-why]')).toHaveCount(0);
+  await expect(panel.locator('[data-bill="b1"]')).toContainText('חשמל · נובמבר 2026');
+  await expect(panel.locator('[data-bill="b1"]')).toContainText('287.30 ₪');
+  await expect(panel.locator('[data-bill="b1"]')).toHaveAttribute('href', /b1$/);
+  await expect(panel.locator('section.use')).toBeVisible();
+  await panel.locator('section.use sw-segmented').getByText('מים').click();
+  await expect(panel.locator('section.use [role="listitem"]').last()).toHaveAttribute('aria-label', 'נובמבר 2026: 11 מ״ק');
+  expect(s.calls).toEqual(['card', 'one c2-p1']);
+  expect(await whole(page)).toEqual([]);
+});
+
+test('a new number is confirmed from the panel; what he sees is read again, and the word can be taken back from there', async ({ page }) => {
+  const s = await open(page);
+  s.card.people.forEach((p) => { if (p.card_id === 'c2-p2') p.why = ['new_number']; });
+  const panel = await watch(page, 'c2-p2');
+  await expect(panel.locator('[data-why="new_number"]')).toContainText('חשבון אחד מחכה לאישור שזה אותו דייר');
+  expect(await whole(page)).toEqual([]);
+  await panel.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(panel.locator('[data-why="new_number"]')).toContainText('אושר שזה אותו דייר');
+  await expect(panel.locator('[data-bill]'), 'the bill that was opened is there').toHaveCount(3);
+  await expect(panel.locator('[data-number-withdraw]'), 'the keyboard is on the key that came').toBeFocused();
+  expect(s.calls).toEqual(['card', 'one c2-p2', 'confirm c2-p2', 'card', 'one c2-p2']);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(PANEL)).toHaveCount(0);
+  await expect((await rowOf(page, 'c2-p2')).locator('[data-sees]')).toHaveText('רואה 3 חשבונות');
+});
+
+test('whoever is not marked: what the mark would open, and the way to the window where it is put', async ({ page }) => {
+  await open(page);
+  const panel = await watch(page, 'c2-p3');
+  await expect(panel.locator('[data-why="not_marked"]')).toContainText('אחרי הסימון יראה 3 חשבונות, מ־01.10.2026 עד 30.11.2026');
+  await expect(panel.locator('.none')).toContainText('אין חשבונות באפליקציה שלו.');
+  await panel.locator('[data-fix="not_marked"]').click();
+  await expect(page.locator(PANEL)).toHaveCount(0);
+  await expect(page.locator('customer-card-changes sw-dialog')).toContainText('אנשי הקשר של הלקוח');
+});
+
+test('every other reason is said, with its way out where there is one', async ({ page }) => {
+  const why = (id: string, view: OneOfThem['view']): OneOfThem => ({ id, name: `דייר ${id}`, channel: 'app', marked: true, view: { app: true, ...view } });
+  await open(page, { over: { hidden: [{ kind: 'electricity', customer_id: 'e-c2', customer_number: '1067', customer_name: 'נועה ברקת', bills: 2, reason: 'no_place', meters: [{ id: 'm7', name: 'מונה 7' }] }] },
+    people: [why('unit', { why: ['no_unit'], since: '2026-03-01' }), why('days', { why: ['no_days'] }), why('phone', { app: false, why: ['no_number'], bills: { count: 1, first: '2026-11-01', last: '2026-11-30' }, since: '2026-11-01' }), why('other', { why: ['other_days'], since: '2026-12-01' }),
+      why('sees', { bills: { count: 1, first: '2026-11-01', last: '2026-11-30' }, since: '2026-11-01' })] });
+  for (const [id, key, fix] of [['unit', 'no_unit', 'למונה מונה 7'], ['days', 'no_days', 'תאריך כניסה'], ['phone', 'no_number', 'לכרטיס הדייר'], ['other', 'other_days', ''], ['sees', 'hidden', 'למונה מונה 7']] as const) {
+    const panel = await watch(page, id);
+    const line = panel.locator(`[data-why="${key}"]`);
+    await expect(line).toBeVisible();
+    if (fix) await expect(line.locator('.pill')).toHaveText(fix);
+    else await expect(line.locator('.pill')).toHaveCount(0);
+    expect(await whole(page), id).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(PANEL)).toHaveCount(0);
+  }
+});
+
+test('the keyboard: the line opens the panel, it stays inside, Escape closes it, and the focus is back on the line', async ({ page }) => {
+  await open(page);
+  const key = (await rowOf(page, 'c2-p1')).locator('[data-sees]');
+  await key.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`${PANEL} [data-bill]`).first()).toBeVisible();
+  const inside = () => page.evaluate(() => {
+    let e: Element | null = document.activeElement;
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+    for (let n: Node | null = e; n; n = (n as Element).assignedSlot ?? n.parentNode ?? (n as ShadowRoot).host ?? null) if ((n as Element).localName === 'sw-drawer') return true;
+    return false;
+  });
+  for (let i = 0; i < 14; i += 1) {
+    expect(await inside(), `after ${i} steps`).toBe(true);
+    await page.keyboard.press('Tab');
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator(PANEL)).toHaveCount(0);
+  await expect(key).toBeFocused();
+});
+
+test('a screen reader hears whose view it is, the reasons as a list and every bill in one line', async ({ page }) => {
+  await open(page);
+  await watch(page, 'c2-p2');
+  const tree = await page.locator('sw-drawer').ariaSnapshot();
+  expect(tree).toMatch(/dialog "מה איתן ברקת רואה/);
+  expect(tree).toContain('list "למה לא הכול מוצג לו"');
+  expect(tree).toMatch(/region "החשבונות שלו באפליקציה"/);
+  expect(tree).toMatch(/link "חשמל · נובמבר 2026[^"]*287\.30 ₪[^"]*לתשלום"/);
+});
+
+test('whoever sees no bills asks nothing, and his card is as it was', async ({ page }) => {
+  const s = await open(page, { person: { id: 'dana', name: 'דנה', permissions: ['energy.view', 'energy.manage', 'tenants.view', 'tenants.manage'] } });
+  await expect(page.locator(`${PEOPLE} [data-sees]`)).toHaveCount(0);
+  await expect(page.locator(`${PEOPLE} [role="listitem"]`).first()).toContainText('נועה ברקת');
+  expect(s.calls).toEqual([]);
+});
+
+test('residents get no bills here: the card is as it was; a reading that failed says so and is tried again', async ({ page }) => {
+  const s = await open(page, { before: (x) => { x.refuse = { status: 404 }; } });
+  await expect(page.locator(`${PEOPLE} [role="listitem"]`).first()).toContainText('מקבל חשבונות');
+  await expect(page.locator(`${PEOPLE} [data-sees], ${PEOPLE} [data-view-lost]`)).toHaveCount(0);
+  s.refuse = { status: 500 };
+  await page.reload();
+  await expect(page.locator(`${PEOPLE} [data-view-lost]`)).toContainText('לא נטען מה הדיירים רואים');
+  delete s.refuse;
+  await page.locator(`${PEOPLE} [data-view-lost] button`).click();
+  await expect(page.locator(`${PEOPLE} [data-sees]`).first()).toHaveText('רואה 3 חשבונות');
+  await expect(page.locator(`${PEOPLE} [data-view-lost]`)).toHaveCount(0);
+  s.refuse = { status: 500, only: 'one' };
+  await (await rowOf(page, 'c2-p1')).locator('[data-sees]').click();
+  await expect(page.locator(`${PANEL} sw-state-panel[state="error"]`)).toContainText('מה שמוצג לו לא נטען');
+  delete s.refuse;
+  await page.locator(`${PANEL} sw-state-panel button`).click();
+  await expect(page.locator(`${PANEL} [data-bill]`).first()).toBeVisible();
+});
+
+test('the app is closed: it is said once over the people, and in the panel', async ({ page }) => {
+  await open(page, { over: { app_on: false } });
+  await expect(page.locator(`${PEOPLE} [data-app-off]`)).toHaveText('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.');
+  const panel = await watch(page, 'c2-p1');
+  await expect(panel.locator('[data-why="app_off"]')).toBeVisible();
+});
+
+test('nobody: a customer without people says so, and nothing is asked about one', async ({ page }) => {
+  const s = await open(page, { people: [] });
+  await expect(page.locator(`${PEOPLE} .none`)).toContainText('אין עדיין אנשי קשר.');
+  expect(s.calls.filter((c) => c !== 'card')).toEqual([]);
+  await picture(page, '0-people');
+});
+
+/** The longest that people really write: names of 60 letters, thirty bills of a tower, a unit with a name of its own. */
+const LONG = 'אלכסנדרה-מרגריטה ויסנייבסקה-קובלצ׳יק (משמרת לילה, קומה 11 אגף צפוני)';
+const WORST: readonly OneOfThem[] = [
+  { id: 'w1', name: LONG, role: 'business', channel: 'app', marked: true, billsUntil: '2027-12-31', view: { app: true, since: '2019-07-15', bills: { count: 120, first: '2019-08-01', last: '2026-11-30' }, waiting: { count: 87, first: '2019-08-01', last: '2025-10-31' }, why: ['new_number'],
+    new_number: newNumber({ card_id: 'w1', bills: { count: 87, first: '2019-08-01', last: '2025-10-31' }, may_confirm: false, why_not: 'wrote_the_number' }) },
+    one: { bills: { since: '2019-07-15', until: null, more: true, latest: { electricity: 'q0', water: null },
+      items: Array.from({ length: 60 }, (_, i) => appBill({ id: `q${i}`, month: `${2026 - Math.floor((i + 1) / 12)}-${String(12 - ((i + 1) % 12)).padStart(2, '0')}`, total: i ? '98412.40' : '1284310.55', kind: i % 2 ? 'water' : 'electricity', due_on: '2026-12-15',
+        places: i % 3 ? [HOME] : [{ id: 'u9', name: nameOf('shop', 'פינתית בכניסה הצפונית, ליד המעליות'), kind: 'shop' }, HOME] })),
+      unbilled: [{ kind: 'electricity', places: [HOME], period: { start: '2019-07-15', end: '2019-07-31' } }] },
+      usage: [...Array.from({ length: 6 }, (_, i) => usageOf('electricity', [912280, 902410, 992590, null, 902210, 892050, 1012330, 1192780, 1293120, 1303240, 1152690, 982140], [{ id: `s${i}`, name: nameOf('shop', `${i + 1} פינתית בכניסה הצפונית`), kind: 'shop' }])), usageOf('water', [0, 0, 0])] } },
+  { id: 'w2', name: 'ג׳ו', channel: 'none', view: { why: ['not_marked', 'no_number', 'no_bills'], with_mark: { count: 0, first: null, last: null } } },
+  { id: 'w3', name: 'Bartholomew Fitzgerald-Montgomery III', channel: 'wa', marked: true, view: { why: ['no_app', 'no_days'] } },
+];
+
+for (const lang of ['he', 'en'] as const) {
+  test(`the extreme ones are whole, ${lang}`, async ({ page }) => {
+    await open(page, { people: WORST, lang });
+    await expect(page.locator(`${PEOPLE} [data-sees]`).first()).toBeVisible();
+    expect(await whole(page)).toEqual([]);
+    await picture(page, `worst-row-${lang}`);
+    for (const id of ['w1', 'w2', 'w3']) {
+      const panel = await watch(page, id);
+      if (id === 'w1') await expect(panel.locator('[data-bill]').first()).toContainText('1,284,310.55');
+      expect(await whole(page), id).toEqual([]);
+      if (lang === 'en') expect((await panel.locator('.note-box, h3, .since').allTextContents()).join(' ').replace(LONG, '')).not.toMatch(/[א-ת]{2}/);
+      await picture(page, `worst-${id}-${lang}`);
+      await page.keyboard.press('Escape');
+      await expect(page.locator(PANEL)).toHaveCount(0);
+    }
+  });
+}

@@ -4,8 +4,8 @@ import '../components/sw-avatar';
 import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import './meter-use';
-import type { NewNumberSaid } from './new-number';
-import './new-number';
+import '../components/sw-drawer';
+import './resident-view-panel';
 import './use-bars';
 import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { IconName } from '../components/sw-icon';
@@ -14,7 +14,8 @@ import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
-import { newNumbers, type CustomerResidentView } from './resident-view';
+import { personOf, type CustomerResidentView } from './resident-view';
+import { seeing, seesLine } from './resident-view-words';
 import { matchHref } from './routes';
 import { customerCss } from './styles';
 import { turnedRow, type TurnCan } from './turned-row';
@@ -38,6 +39,8 @@ interface CardCan {
   /** CUSTOMER-FIXUPS-2790: the first day of a stay, and a match with the bills that was wrong. */
   entry?: boolean;
   apart?: boolean;
+  /** Who receives the bills in the residents' app is his to say. */
+  mark?: boolean;
   /** What a place that passed on still lets him do. */
   turned?: TurnCan;
 }
@@ -60,6 +63,10 @@ export class CustomerCardView extends CustomerScreen {
   /** CUSTOMER-CARD-RESIDENT-VIEW-2810: what the residents' app shows his people; null while it is not known, or for whoever may not see it. */
   @property({ attribute: false }) view: CustomerResidentView | null = null;
   @property({ type: Boolean }) viewLost = false;
+  /** His number among the customers of the bills' own ids, for the way back from a meter. */
+  @property() billing = '';
+  /** Whose view of the app is open beside the card. */
+  @state() private watching = '';
   /** A phone's open part ('' : the hub); a tablet's pair follows it. */
   @property() open: Part | '' = '';
   @state() private utility: 'power' | 'water' = 'power';
@@ -163,20 +170,42 @@ export class CustomerCardView extends CustomerScreen {
       }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 
-  /** One row for each of his people whose new number still says something of his bills; all of them came in one answer. */
-  private newNumbers(c: Customer) {
-    if (this.viewLost) return html`<div class="note-box" data-view-lost><span>${tr('לא נטען אילו חשבונות מחכים לאישור מספר.')}</span><button type="button" class="pill mini" @click=${() => this.say('card-view-read')}>${tr('לנסות שוב')}</button></div>`;
-    const marked = new Map(c.contacts.filter((p) => p.bills && !p.left).map((p) => [p.id, p.name]));
-    return newNumbers(this.view).filter((n) => marked.has(n.card_id)).map((n) => html`<new-number-bills card-id=${n.card_id} name=${marked.get(n.card_id) ?? ''} .value=${n}
-      @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.written ? this.say('card-view-read') : this.requestUpdate())}></new-number-bills>`);
+  /** One of his people. Where the server says what the residents' app shows him, his row says it, and leads to it; his name leads to his own card. */
+  private person(p: Contact) {
+    const reach = html`<span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`;
+    const role = p.words ?? roleText(p.role);
+    const seen = personOf(this.view, p.id);
+    if (!seen) {
+      return this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
+        <div class="tx"><b title=${p.name}>${p.name}</b><small>${role}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>${reach}`, p.left ? 'past' : '');
+    }
+    const { text, tone } = seesLine(seen, p.billsUntil);
+    return html`<div class="well person ${p.left ? 'past' : ''}" role="listitem" data-person=${p.id}><sw-avatar decorative name=${p.name} size="28"></sw-avatar>
+      <div class="tx ttl">${p.href ? html`<a class="to" href=${p.href} title=${p.name}><b>${p.name}</b></a>` : html`<b title=${p.name}>${p.name}</b>`}${role ? html`<small>${role}</small>` : nothing}</div>${reach}
+      <button type="button" class="meter see" data-sees=${tone} aria-haspopup="dialog" aria-label=${tr('{name}: {what}', { name: p.name, what: text })} @click=${() => (this.watching = p.id)}><sw-icon name=${tone === 'ok' || seen.bills.count ? 'eye' : 'eyeOff'} size="15"></sw-icon><span>${text}</span></button></div>`;
+  }
+
+  /** What one of them sees, beside the card. Whatever is put right from there opens its own window, so it closes first. */
+  private watched(c: Customer) {
+    const p = c.contacts.find((x) => x.id === this.watching);
+    const seen = p && personOf(this.view, p.id);
+    if (!p || !seen) return nothing;
+    const shut = () => (this.watching = '');
+    return html`<sw-drawer modal open heading=${tr('מה {name} רואה', { name: p.name })} subheading=${tr('באפליקציית הדיירים')} data-watched=${p.id} @close=${shut} @card-add-person=${shut} @card-entry=${shut}>
+      <customer-resident-view .customerId=${c.id} .billing=${this.billing} .contact=${p} .person=${seen} .card=${this.view} .can=${{ mark: this.can.mark ?? this.can.places, entry: this.can.entry ?? false }} .layout=${this.layout} today=${this.today}></customer-resident-view></sw-drawer>`;
+  }
+
+  /** What is said over the rows of his people about all of them. */
+  private overPeople() {
+    if (this.view) return this.view.app_on ? nothing : html`<div class="note-box" data-app-off><span>${tr('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.')}</span></div>`;
+    if (this.viewLost) return html`<div class="note-box" data-view-lost><span>${tr('לא נטען מה הדיירים רואים באפליקציה.')}</span><button type="button" class="pill mini" @click=${() => this.say('card-view-read')}>${tr('לנסות שוב')}</button></div>`;
+    return nothing;
   }
 
   private people(c: Customer) {
     return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר'), 'card-add-person'))}
-      ${this.newNumbers(c)}
-      ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
-        <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>
-        <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''))
+      ${this.overPeople()}
+      ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.person(p))
         : this.nothingHere('users', tr('אין עדיין אנשי קשר.'))}`;
   }
 
@@ -248,7 +277,7 @@ export class CustomerCardView extends CustomerScreen {
       units: () => line('units', 'floor', tr('יחידות'), whereText(now)),
       bills: () => line('bills', 'list', tr('חשבונות ותשלומים'), c.billsLost ? tr('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.') : late ? tr('יש חשבון באיחור') : unpaid(c.bills).length ? tr('{n} לתשלום', { n: unpaid(c.bills).length }) : c.partial && !c.owed ? tr('אין תשלומי ועד.') : tr('אין מה לשלם'), c.billsLost || (c.without && !c.owed) ? '' : money(toPay)),
       use: () => line('use', 'activity', tr('צריכה'), use ? monthText(use.month) : tr('אין קריאות'), use ? html`${whole(use.value)} ${tr('קוט״ש')}` : ''),
-      people: () => line('people', 'users', tr('אנשי קשר'), c.contacts[0]?.name ?? tr('אין עדיין'), c.contacts.length ? String(c.contacts.length) : ''),
+      people: () => line('people', 'users', tr('אנשי קשר'), this.view?.people.length ? seeing(this.view) : c.contacts[0]?.name ?? tr('אין עדיין'), c.contacts.length ? String(c.contacts.length) : ''),
       inquiries: () => line('inquiries', 'ticket', tr('פניות'), c.inquiries[0]?.title ?? tr('אין פניות'), open ? tr('{n} פתוחות', { n: open }) : '', 'warn'),
     };
     const shown = this.shownPairs(c).flatMap((k) => PAIRS[k.id as Pair]).filter((p) => this.has(c, p));
@@ -262,11 +291,11 @@ export class CustomerCardView extends CustomerScreen {
       const one = ALL.find((p) => p === this.open && this.has(c, p));
       if (!one) return html`${this.strip(c)}${this.hub(c)}`;
       return html`<button type="button" class="pill back" data-card-back @click=${() => this.show('')}>${tr('חזרה לכרטיס')}</button>
-        <div class="board one">${this.panel(one, c)}</div>`;
+        <div class="board one">${this.panel(one, c)}</div>${this.watched(c)}`;
     }
     if (this.layout === 'wide') {
       const parts = ALL.filter((p) => this.has(c, p));
-      return html`${this.strip(c)}${this.kpis(c)}<div class="board" data-parts=${parts.length}>${parts.map((p) => this.panel(p, c))}</div>`;
+      return html`${this.strip(c)}${this.kpis(c)}<div class="board" data-parts=${parts.length}>${parts.map((p) => this.panel(p, c))}</div>${this.watched(c)}`;
     }
     const part = this.open;
     const pairs = this.shownPairs(c);
@@ -274,7 +303,7 @@ export class CustomerCardView extends CustomerScreen {
     const shown = pair ? PAIRS[pair].filter((p) => this.has(c, p)) : [];
     return html`${this.strip(c)}${this.kpis(c)}
       ${pairs.length > 1 ? this.partTabs('customers.card', tr('חלקי הכרטיס'), pairs, pair ?? '', (id) => this.show(PAIRS[id as Pair].find((p) => this.has(c, p)) ?? ''), 'parts') : nothing}
-      <div class="board ${shown.length > 1 ? 'two' : 'one'}" id="parts">${shown.map((p) => this.panel(p, c))}</div>`;
+      <div class="board ${shown.length > 1 ? 'two' : 'one'}" id="parts">${shown.map((p) => this.panel(p, c))}</div>${this.watched(c)}`;
   }
 }
 

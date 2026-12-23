@@ -229,12 +229,13 @@ export class CustomerCardPage extends LitElement {
     const can = {
       edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().keeps) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
       account: energy.keeps, match: energy.keeps,
+      mark: this.parts.can.places && !!this.card.may?.gives_bills,
       entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
       turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && mayDraft(waterAccess()) : mayDraft(energy)) },
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
-      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .view=${this.view} .viewLost=${this.viewLost} @card-view-read=${() => void this.readView()} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
+      <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .billing=${this.card.billing?.id ?? ''} .view=${this.view} .viewLost=${this.viewLost} @card-view-read=${() => void this.readView()} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
         @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-entry=${() => (this.correct = 'entry')} @card-apart=${() => (this.correct = 'apart')} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.wrote(e.detail.card)}></customer-card-changes>
       <customer-card-corrections .card=${this.card} .open=${this.correct} ?tall=${this.layout === 'phone'} @close=${() => (this.correct = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.corrected(e.detail.card)}></customer-card-corrections>
