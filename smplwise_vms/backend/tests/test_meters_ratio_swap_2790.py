@@ -458,10 +458,10 @@ def test_a_correction_from_the_day_of_a_replacement_says_the_ratio_of_the_new_me
     m.walk(OCT, 11 * 48 + 18, 1)
     m.replace(SWAP, m.face[1] + 0.1, 0, 40)
     m.walk(SWAP, 48, 1)
-    assert m.fix("2026-10-12", 40, 409)["error"]["code"] == "ratio_same"
+    assert m.fix("2026-10-12", 40, 409)["code"] == "ratio_same"
     assert m.fix("2026-10-12", 80, dry_run=True)["preview"]["ratio_before"] == 40
     m.fix("2026-10-12", 80)
-    assert m.fix("2026-10-12", 80, 409)["error"]["code"] == "ratio_same"
+    assert m.fix("2026-10-12", 80, 409)["code"] == "ratio_same"
     m.fix("2026-10-12", 1)
     log = ok(m.c.get(f"{E}/meters/{m.id}/ratio"))["changes"]
     assert [(x["ratio_before"], x["ratio"], x["voided_at"] is None) for x in log] == [(80, 1, True), (40, 80, False)]
