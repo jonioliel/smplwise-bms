@@ -4,6 +4,7 @@ there has as well. Where the log does not say whose a mail, an identity number o
 answer of the erasure and on the customer's card, never with the value. Every name and number is invented."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 
 import pytest
@@ -11,7 +12,8 @@ from tenants_gate_world import API, crid
 from test_customer_restore_2790 import restore, rows
 from test_customers_2780 import PHONE_A, ask, before_the_switch, create, erase, g, unit  # noqa: F401 - the customers' world
 
-from smplwise.services import backup
+from smplwise.services import backup, customers
+from smplwise.services import energy_billing as eb
 
 DANA, ORI, HERS, HIS = "דנה לוי", "אורי כהן", "dana@example.com", "ori@example.com"
 OTHER, TAX, PLACE, NEXT = "050-000-0177", "000000018", "דירה 5", "דירה 9"
@@ -96,6 +98,19 @@ def test_a_number_that_somebody_there_has_as_well_stays(g, contact):  # noqa: F8
     was = rows(g, "SELECT * FROM customers")
     erase(g, g.cards[DANA]["id"])
     assert rows(g, "SELECT * FROM customers") == was
+
+
+def test_a_number_of_somebody_who_went_out_an_hour_ago_does_not_stay(g):  # noqa: F811
+    """The customer left the neighbour's place at an hour of today: nobody of his has the number any more."""
+    neighbour(g, PHONE_A, "a6")
+    made = of_dana(g)
+    ask(g, "POST", f"/{made['id']}/holdings", unit(g, "a6"))
+    change(g, made, name=ORI)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE customer_holdings SET ends_on = ?, ends_at = ? WHERE unit_id = ?", (
+            customers._today(conn), eb._iso(eb.now_utc() - dt.timedelta(minutes=1)), g.ids["a6"]))
+    erase(g, g.cards[DANA]["id"])
+    assert says(g) == [(ORI, "", "", "", "")] and asked(g, made) == []
 
 
 @pytest.mark.parametrize("how", ["from the beginning", "since the name was changed"])

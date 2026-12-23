@@ -343,6 +343,12 @@ NOTES: dict[str, tuple[str, str]] = {
     # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
     "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",
                    "Final bill: the usage is charged until {day}, and the account is closed after that day."),
+    # TURNOVER-HOUR-AND-CARD-2800: a day that is split between the one who left and the one who entered
+    "bill.final_at": ("חשבון סופי: הצריכה מחויבת עד {at}, ואחרי השעה הזו החשבון סגור.",
+                      "Final bill: the usage is charged until {at}, and the account is closed after that hour."),
+    "bill.begins_at": ("החשבון מתחיל ב-{at}. מה שנצרך לפני כן באותו יום לא נכלל בו.", "The bill begins on {at}. What was used earlier that day is not in it."),
+    "bill.split_by_time": ("הערכה: {at} היא באמצע רבע שעה של מדידה, מ-{start} עד {end}. הצריכה של רבע השעה הזה חולקה לפי הזמן.",
+                           "An estimate: {at} is inside a measured quarter of an hour, from {start} to {end}. The usage of that quarter was split by time."),
     "bill.final_last_reading": ("המונה {name} לא דיווח עד סוף התקופה. החשבון נסגר לפי הקריאה האחרונה שהתקבלה, ב-{at}.",
                                 "Meter {name} did not report until the end of the period. The account is closed by the last reading that was received, "
                                 "on {at}."),
@@ -352,6 +358,13 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.never": ("מעולם", "at all"),
     "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",
                         "The readings of meter {name} are calibrated to the physical meter from {day} (factor {factor})."),
+    # METERS-RATIO-2790: a corrected transformer ratio inside the period; `face` = the number written on the meter that day, in kWh
+    "bill.ratio_changed": ("יחס השנאי של המונה {name} הוא {ratio} מ-{day}, במקום {before}.",
+                           "The transformer ratio of meter {name} is {ratio} from {day}, instead of {before}."),
+    "bill.ratio_changed_face": ("יחס השנאי של המונה {name} הוא {ratio} מ-{day}, במקום {before}. באותו יום היה כתוב על המונה {face} קוט״ש.",
+                                "The transformer ratio of meter {name} is {ratio} from {day}, instead of {before}. The meter showed {face} kWh on that day."),
+    "bill.swap_estimated": ("המונה {name} הוחלף ב-{day}. הצריכה של רבע השעה שבה הוחלף חולקה בין שני המונים לפי הערכה.",
+                            "Meter {name} was replaced on {day}. The consumption of the quarter hour of the replacement was divided between the two meters by an estimate."),
     "bill.manual_reading": ("כולל קריאה ידנית של המונה {name} מ-{at}.", "Includes a manual reading of meter {name} from {at}."),
     "bill.carried_in_kwh": ("כולל {amount} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
                             "Includes {amount} kWh of {name} from an earlier period that were reported late."),

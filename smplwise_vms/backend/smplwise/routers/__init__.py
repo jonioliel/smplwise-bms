@@ -357,6 +357,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_payments", "tenants"),  # TENANTS-PAY-2690: payment demands, the state of every unit, the treasurer's marks, the export
     Mount("tenants_file", "tenants"),  # TENANTS-FILE-2690: the resident file and the apartment file (six parts, paged; the logged reveal and export)
     Mount("tenants_privacy", "tenants"),  # TENANTS-PRIVACY-2690: residents' privacy requests (copy, erasure), erasure, the retention view
+    Mount("resident_bills", "customers"),  # RESIDENT-BILLS-2790: residents' "I paid" waiting for whoever keeps the bills (404 while off)
     Mount("tenants_committee", "tenants"),  # TENANTS-COMMITTEE-SCREEN-2740: committee membership, phone approval for committee mode, "recently done"
     Mount("tenants_committee_items", "tenants"),  # TENANTS-COMMITTEE-SCHEDULES-2740: schedule values exposed to the committee, approvals, undo
     Mount("customer_parts", "customers"),  # CUSTOMER-CARD-2780: his bills, charges and inquiries, the unit's customer, the list (before /customers/{id})

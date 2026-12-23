@@ -1,1 +1,0 @@
-import{A as i,dE as t,b as e}from"./index-BaZ-K5CK.js";function l(a){return a?e`<details class="wk-technical" data-wk-technical><summary>${t()}</summary><bdi dir="ltr"><code>${a}</code></bdi></details>`:i}export{l as t};

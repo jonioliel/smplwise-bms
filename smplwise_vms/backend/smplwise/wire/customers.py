@@ -35,7 +35,8 @@ class CustomerHead(ExactModel):
 
 
 class CustomerHolding(ExactModel):
-    """One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included."""
+    """One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. `starts_time` / `ends_time`
+    (HH:MM): only of a stay that begins or ends inside a day."""
     id: str
     unit_id: str | None
     floor_id: str | None
@@ -47,6 +48,8 @@ class CustomerHolding(ExactModel):
     building_name: str | None
     starts_on: str | None
     ends_on: str | None
+    starts_time: str | None = None
+    ends_time: str | None = None
     running: bool
     together: bool
 

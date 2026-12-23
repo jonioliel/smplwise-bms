@@ -364,7 +364,7 @@ def test_account_history_reads_the_bills_once_and_equals_the_per_period_reading(
     sep = next(r for r in got["periods"] if r["from"] == "2026-09-01")
     assert (sep["m3"], sep["source"], sep["bill"]["revision"], sep["bill"]["state"]) == ("36.000", "bill", 2, "draft")
     bill_reads = [q for q in trace if "FROM water_bills" in q]
-    assert len(bill_reads) == 1, bill_reads  # was 2 per period
+    assert len(bill_reads) == 2, bill_reads  # whose they are once, the periods once (was 2 per period)
 
 
 # ---------------------------------------------------------------- automatic generation

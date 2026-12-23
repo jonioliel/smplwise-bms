@@ -285,7 +285,7 @@ export class ElecSettingsRetention extends LitElement {
       ${h ? html`<h3>${tr('היסטוריה כללית')}</h3><div class="list"><div class="rowx" data-retention-fixed><div class="grow"><div class="t1">${tr('היסטוריית המצבים של המונים')}</div>
         <div class="t2">${tr('{n} חיישנים', { n: h.sensors })} · ${tr('עד')} <span class="num">${fmtMb(h.bytes)}</span> ${tr('ל־{t}', { t: tr('{n} יום', { n: h.days }) })}</div></div><span class="fixed">${tr('{t}, קבוע', { t: tr('{n} יום', { n: h.days }) })}</span></div></div>` : nothing}
       ${this.saveError ? html`<div class="alert err" role="alert" style="margin-block-start:12px" data-save-error>${this.saveError}</div>` : nothing}
-      <div class="foot"><span class="mut">${tr('נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים.')}</span><span class="sp"></span>
+      <div class="foot"><span class="mut" data-retention-kept>${d.split_days ? tr('נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים, וגם לא רבעי השעה של יום שהתחלק בין שני לקוחות.') : tr('נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים.')}</span><span class="sp"></span>
         ${this.saved ? html`<span class="ok" role="status" data-saved>${tr('נשמר')}</span>` : nothing}
         <sw-button variant="primary" data-retention-save ?disabled=${!hasChange || anyProblem || this.saving} @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>
     </div>`;

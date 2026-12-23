@@ -11,7 +11,7 @@ import { customerCard, customerParts, openBilling, patchCustomer } from '../api/
 import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { CustomerCard } from '../api/generated/wire-customers';
 import type { CustomerParts } from '../api/generated/wire-customer-parts';
-import { billsAccess, billsOpen } from '../electricity/access';
+import { billsAccess, billsOpen, mayDraft } from '../electricity/access';
 import { canTurnover, turnoverDialog } from './turnover';
 import { href } from '../electricity/elec-routes';
 import { onRouteChange, parseRoute, pushRoute, replaceRoute } from '../router';
@@ -158,7 +158,7 @@ export class CustomerCardPage extends LitElement {
   /** The details of a customer of the bills are kept in the form he always had (his number, notes, accounts, removing him). */
   private edit() {
     const billing = this.card?.billing;
-    if (billing && this.form && waterAccess().manage) window.location.hash = this.form;
+    if (billing && this.form && waterAccess().keeps) window.location.hash = this.form;
     else if (billing && billsAccess().bills) window.location.hash = `${href.customer(billing.id)}?edit=1`;
     else this.change = 'details';
   }
@@ -224,10 +224,10 @@ export class CustomerCardPage extends LitElement {
     const now = this.card.holdings.filter((h) => h.running);
     const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
     const can = {
-      edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().manage) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
-      account: energy.manage, match: energy.manage,
+      edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().keeps) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
+      account: energy.keeps, match: energy.keeps,
       entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
-      turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && waterAccess().manage : energy.manage) },
+      turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && mayDraft(waterAccess()) : mayDraft(energy)) },
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}

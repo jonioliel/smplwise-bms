@@ -87,7 +87,7 @@ export function managedByRefusal(me: Me, f: Failure): boolean {
   return me.consent_editable === undefined && !f.offline && f.status === 404;
 }
 
-type Exchange = 'ok' | 'signedOut' | 'pending' | 'offline' | 'down' | 'gone';
+type Exchange = 'ok' | 'signedOut' | 'pending' | 'early' | 'offline' | 'down' | 'gone';
 
 /** What the session exchange said about this device. */
 export function exchangeOutcome(f: Failure | null): Exchange {
@@ -95,6 +95,7 @@ export function exchangeOutcome(f: Failure | null): Exchange {
   if (f.offline) return 'offline';
   if (f.status === 401 || f.status === 422) return 'signedOut';
   if (f.status === 403 && f.code === 'pending_approval') return 'pending';
+  if (f.status === 403 && f.code === 'not_yet') return 'early';
   if (f.status === 404) return 'gone';
   return 'down';
 }

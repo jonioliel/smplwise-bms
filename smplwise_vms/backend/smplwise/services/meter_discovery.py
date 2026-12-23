@@ -40,7 +40,7 @@ MEASURES: dict[str, tuple[str, dict[str, float], str | None]] = {
     "frequency": ("frequency", {"Hz": 1.0, "kHz": 1000.0}, "Hz"),
 }
 COUNTERS = ("energy_import", "energy_export", "tariff")
-SCALED = {"power", "reactive_power", "apparent_power", "current", *COUNTERS}  # what a current-transformer ratio multiplies
+SCALED = {"power", "reactive_power", "apparent_power", "current", *COUNTERS}  # what a transformer ratio multiplies
 ROLES = (*MEASURES, *COUNTERS, "diagnostics")
 _ORDER = {r: i for i, r in enumerate(ROLES)}
 

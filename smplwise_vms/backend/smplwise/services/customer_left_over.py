@@ -158,9 +158,9 @@ def somebody_has(conn: sqlite3.Connection, customer_id: str, card_id: str, phone
         "SELECT t.phone FROM tenant_cards t WHERE t.id != :card AND t.purged_at IS NULL AND t.phone != '' AND ("
         "t.id IN (SELECT card_id FROM customer_contacts WHERE customer_id = :customer) OR (t.removed_at IS NULL AND EXISTS ("
         "SELECT 1 FROM customer_holdings h JOIN tenant_units u ON u.id = h.unit_id OR u.floor_id = h.floor_id "
-        "WHERE h.customer_id = :customer AND (h.ends_on IS NULL OR h.ends_on >= :today) "
+        f"WHERE h.customer_id = :customer AND {customers.NOT_OVER} "
         "AND (u.id = t.unit_id OR u.id IN (SELECT unit_id FROM tenant_card_units WHERE card_id = t.id)))))",
-        {"card": card_id, "customer": customer_id, "today": customers._today(conn)}).fetchall())
+        {"card": card_id, "customer": customer_id, **customers.today_now(conn)}).fetchall())
 
 
 def forget(conn: sqlite3.Connection, card: Mapping[str, Any], left: Iterable[str]) -> None:

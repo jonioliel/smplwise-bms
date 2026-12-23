@@ -142,3 +142,14 @@ class CustomerRow(ExactModel):
 
 class CustomerRows(ExactModel):
     items: list[CustomerRow]
+
+
+class AccountChoice(ExactModel):
+    id: str
+    name: str
+
+
+class AccountChoices(ExactModel):
+    """What an account of the electricity or of the water is made of, by name only (CUSTOMER-ROLE-2800)."""
+    tariffs: list[AccountChoice]
+    meters: list[AccountChoice]

@@ -19,12 +19,10 @@ from typing import Any
 from ..db import now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import register, t
-from ..rbac import require
 from . import account_span, customers
 from . import customer_doors as doors
 from . import customer_turnover as turnover
 from .customers import Reach
-from .tenants.model import MANAGE as TENANTS_MANAGE
 
 DOOR = {"energy": doors.ELECTRICITY, "water": doors.WATER}  # the medium as services/meter_places.py says it
 
@@ -211,7 +209,7 @@ def separate(reach: Reach, c: Mapping[str, Any], revision: int, name: str, kind:
     reach.needs("energy.manage")
     held, people = customers.holdings(conn, c["id"]), customers.contacts(conn, c["id"])
     for building_id in sorted({x["building_id"] for x in (*held, *people) if x["building_id"]}):
-        require(conn, reach.principal, TENANTS_MANAGE, ("building", building_id))
+        reach.needs_keeper(building_id)
     customers._fresh(c, revision)
     if not eid or c["billing_closed"] or not (held or people):  # a number that was removed is nobody's to give back
         raise conflict("customer_nothing_to_separate", msg("nothing_to_separate"))

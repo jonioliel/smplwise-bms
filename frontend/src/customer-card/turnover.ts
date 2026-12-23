@@ -10,7 +10,7 @@ import { tr } from '../i18n/msg/customer-card';
 
 export const canTurnover = (residents: boolean): boolean => {
   const energy = billsAccess();
-  return residents && energy.manage && energy.bills;
+  return residents && energy.keeps && energy.bills;
 };
 
 export const turnoverKey = (press: () => void, mini = false) => html`<button type="button" class="pill ${mini ? 'mini' : ''}" data-turnover @click=${press}><sw-icon name="users" size="15"></sw-icon>${tr('החלפת לקוח')}</button>`;

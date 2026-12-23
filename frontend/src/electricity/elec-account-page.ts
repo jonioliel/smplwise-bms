@@ -10,8 +10,11 @@ import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
 import { elec, elecErrorText, type AccountHistory, type AccountStatus, type BillSummary, type HistoryRow } from '../api/electricity-billing';
+import type * as Wire from '../api/generated/wire-consumption';
 import { energyAccess, type EnergyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, takeFlash, type LoadState } from './elec-ui';
+import './bill-gaps';
+import type { GapActions } from './bill-gaps';
 import './elec-bill-create';
 import './elec-chart';
 import { billsTable } from './elec-bills-table';
@@ -19,7 +22,7 @@ import { billCellChip } from './elec-ui';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { NO_VALUE, customerName, f0or, f2, f2or, f4, fmtDate, periodLabel, readingText } from './elec-format';
-import { href } from './elec-routes';
+import { go, href, route } from './elec-routes';
 import { INFRA_ELECTRICITY_ACCOUNT_PARTS } from '../shell/nav';
 import { TabRowController } from '../shell/tab-row';
 import { hasComparison } from './elec-chart-data';
@@ -98,7 +101,7 @@ export class ElecAccountPage extends ElecBase {
           <div class="mut">${a ? html`${perms.bills && a.customer ? html`<a data-content class="lnk" href=${href.customer(a.customer.id)}>${a.customer.name}</a>` : customerName(a)} · ${periodLabel(a.period_months, a.period_anchor_day, a.period_anchor_month)}` : ''}</div></div>
         <span class="sp"></span>
         ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חיוב')}</sw-button>` : nothing}
-        ${perms.manage && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
+        ${perms.keeps && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
       </div>
       ${this.tabRow.row({ section: 'infra.electricity.account', label: tr('חלקי החשבון'), at: this.tab,
         items: INFRA_ELECTRICITY_ACCOUNT_PARTS.filter((t) => t.id !== 'bills' || perms.bills).map((t) => ({ ...t, href: href.account(this.accountId, t.id === 'status' ? '' : (t.id as 'history' | 'bills')), attrs: { 'data-tab': t.id } })) })}`;
@@ -106,7 +109,7 @@ export class ElecAccountPage extends ElecBase {
 
   render() {
     const perms = energyAccess();
-    if (!perms.view) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בחשבון'))}</div>`;
+    if (!perms.accounts) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בחשבון'))}</div>`;
     if (this.tab === 'bills' && !perms.bills) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחיובים'))}</div>`;
     if (this.st === 'loading') return html`<div class="page" data-elec="account" data-state="loading">${skeleton(5)}</div>`;
     if (this.st === 'error' || !this.status)
@@ -154,6 +157,17 @@ export class ElecAccountPage extends ElecBase {
     return cols;
   }
 
+  // ---------------------------------------------------------------- the days on no bill
+  private readonly gapActions: GapActions = {
+    draft: async (days) => go(route.bill((await elec().createBill(this.accountId, { kind: 'range', ...days })).id)),
+    giveUp: (days, reason) => elec().giveDaysUp(this.accountId, days, reason),
+    takeBack: (days) => elec().takeDaysBack(this.accountId, days),
+  };
+  private gaps(s: AccountStatus, perms: EnergyAccess, settled: boolean) {
+    return html`<bill-gaps .gaps=${s.gaps} .givenUp=${s.given_up} .actions=${perms.bills ? this.gapActions : null} ?settles=${perms.settles} ?settled=${settled}
+      @changed=${(e: CustomEvent<Wire.EnergyMissingDays>) => (this.status = { ...s, gaps: e.detail.billing_gaps, given_up: e.detail.days_given_up })}></bill-gaps>`;
+  }
+
   // ---------------------------------------------------------------- status
   private renderStatus(s: AccountStatus, perms: EnergyAccess) {
     const hasReadings = s.rows.some((r) => r.start !== null);
@@ -166,7 +180,7 @@ export class ElecAccountPage extends ElecBase {
       : html`<div class="tile" data-no-period><div class="k">${tr('תקופה')}</div><div class="v mut">${tr('אין עדיין תקופה פעילה')}</div></div>`;
     const main = html`${s.error ? alertBox('warn', s.error) : nothing}${s.stale ? alertBox('warn', html`<b>${s.stale.meter}</b> ${tr('לא מדווח')}${s.stale.since ? html` ${tr('מאז')} ${n(s.stale.since)}` : ''}. ${tr('הצריכה תיספר כשהמונה יחזור לדווח.')}`) : nothing}
       ${s.notes.map((t) => alertBox('warn', t.text ?? t.text_he))}
-      ${s.gaps.map((g) => alertBox('warn', html`<span data-billing-gap=${g.from}>${tr('פער בחיובים: הימים {from} - {to} נמצאים בין חיובים שהונפקו ואינם כלולים באף חיוב.', { from: fmtDate(g.from), to: fmtDate(g.to) })}</span>`))}
+      ${this.gaps(s, perms, false)}
       <div class="tiles" data-elec-tiles>
         <div class="tile"><div class="k">${tr('צריכה בתקופה')}</div><div class="v">${n(f2or(s.kwh))}<span class="u">${tr('קוט״ש')}</span></div></div>
         ${dayTile}
@@ -189,7 +203,7 @@ export class ElecAccountPage extends ElecBase {
           ? html`<div class="card" data-card="price" data-kind="tou"><div class="hd"><b class="h3">${tr('מחיר')}</b></div><dl class="kv"><dt>${tr('תעריף')}</dt><dd>${s.account.tariff.name}</dd><dt>${tr('חישוב')}</dt><dd>${tr('לפי שעות (תעו״ז)')}</dd></dl></div>`
           : nothing}
       <div class="card" data-card="next"><div class="hd"><b class="h3">${tr('חיוב הבא')}</b></div>${s.next ? this.nextBill(s.next, s.account.auto_mode) : html`<div class="mut" data-no-next>${tr('אין עדיין תקופה הבאה')}</div>`}</div>`;
-    return html`<div class="cols side-l"><div class="col">${main}</div><div class="col">${side}</div></div>`;
+    return html`<div class="cols side-l"><div class="col">${main}${this.gaps(s, perms, true)}</div><div class="col">${side}</div></div>`;
   }
   private nextBill(x: NonNullable<AccountStatus['next']>, auto: AccountStatus['account']['auto_mode']) {
     return html`<dl class="kv"><dt>${tr('תקופה')}</dt><dd>${n(fmtDate(x.from))} - ${n(fmtDate(x.to))}</dd><dt>${tr('מספר צפוי')}</dt><dd>${n(x.number)}</dd>${auto !== 'off' ? html`<dt>${auto === 'issue' ? tr('הנפקה אוטומטית') : tr('טיוטה אוטומטית')}</dt><dd>${n(fmtDate(x.draft_on))}</dd>` : nothing}</dl>`;

@@ -19,7 +19,7 @@ test('nobody limited: the access is the one of the permissions', () => {
 test('all the pages of the bills closed: no bills and nothing to change, the meters as before', () => {
   limit('#/tenants/residents', '#/infra/electricity/meters');
   expect([billsOpen(), billsOpen('water')]).toEqual([false, false]);
-  expect(billsAccess()).toEqual({ ...energyAccess(), bills: false, manage: false });
+  expect(billsAccess()).toEqual({ ...energyAccess(), bills: false, manage: false, accounts: false, keeps: false });
 });
 
 for (const page of ['accounts', 'bills', 'customers'])

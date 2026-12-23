@@ -12,9 +12,10 @@ const cardsOf = (unit: string) => peopleOf(unit, 'demo').map((c, i) => ({
   app: { state: c.app ? 'paired' : 'none', link_sent_at: null, devices: c.app ? 1 : 0 },
 }));
 
-/** `more`: what the person may do beside the residents. */
-export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = []) {
-  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...more], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
+/** `more`: what the person may do beside the residents. `only`: exactly what he may do, without changing the residents (CUSTOMER-ROLE-2800). */
+export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = [], only?: readonly string[]) {
+  const keeps = !only || only.includes('tenants.manage');
+  await installGeneratorMock(page, { perms: only ? [...only] : ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...more], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
   if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] }));
   await page.route('**/api/v1/customers/units/**', (route) => json(route, unitWire(new URL(route.request().url()).pathname.split('/').pop() ?? '')));
   await page.route('**/api/v1/customers/overview', (route) => json(route, rowsWire()));
@@ -28,12 +29,12 @@ export async function residents(page: Page, customers: boolean, lang: 'he' | 'en
   await page.route('**/api/v1/tenants/**', async (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     if (p === 'tenants/summary') {
-      return json(route, { kind: 'mixed', buildings: [{ id: 'b1', name: BUILDING, site_id: 's1', site_name: BUILDING, kind: 'mixed', floors: FLOORS.length, units: units.length, cards, committee: false, can_manage: true, sees_phones: true }],
-        can: { view: true, manage: true, structure: true, phones: true, file: false, file_export: false, reveal: true, messages_send: false, messages_urgent: false, receipts: false, inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: false } });
+      return json(route, { kind: 'mixed', buildings: [{ id: 'b1', name: BUILDING, site_id: 's1', site_name: BUILDING, kind: 'mixed', floors: FLOORS.length, units: units.length, cards, committee: false, can_manage: keeps, sees_phones: keeps }],
+        can: { view: true, manage: keeps, structure: keeps, phones: keeps, file: false, file_export: false, reveal: keeps, messages_send: false, messages_urgent: false, receipts: false, inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: false } });
     }
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: FLOORS });
     if (p === 'tenants/buildings/b1/residents') {
-      return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: true, committee: false, counts: { units: units.length, cards, app: by('app'), wa: by('wa'), none: by('none'), link_sent: 2, former: 1 }, units: [...reachOf('demo').values()] });
+      return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: keeps, can_manage: keeps, committee: false, counts: { units: units.length, cards, app: by('app'), wa: by('wa'), none: by('none'), link_sent: 2, former: 1 }, units: [...reachOf('demo').values()] });
     }
     const of = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
     if (of) {

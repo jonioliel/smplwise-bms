@@ -78,7 +78,10 @@ export interface CustomerHead {
   address?: string;
 }
 
-/** One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. */
+/**
+ * One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. `starts_time` / `ends_time`
+ * (HH:MM): only of a stay that begins or ends inside a day.
+ */
 export interface CustomerHolding {
   id: string;
   unit_id: string | null;
@@ -91,6 +94,8 @@ export interface CustomerHolding {
   building_name: string | null;
   starts_on: string | null;
   ends_on: string | null;
+  starts_time?: string | null;
+  ends_time?: string | null;
   running: boolean;
   together: boolean;
 }

@@ -15,6 +15,7 @@ import { zonedDayKey, zonedMinutes, zonedParts } from '../../water/zone-time';
 import { waterCss } from '../../water/styles';
 import { nightText, store, stored, waterBarChart, type Bar } from '../../water/ui';
 import { fmtM3 } from '../../water/billing-format';
+import { spotOf } from '../../electricity/unit-name';
 import { addHour, emptyDay, isGapDay, partialNote, type DayTotals } from '../../water/usage-gaps';
 import { wt, wtLang } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -90,7 +91,7 @@ function usageColumns(o: {
 }): TableColumn<UsageItem>[] {
   return [
     { key: 'name', label: wt('colName'), render: (i) => html`<b>${i.display_name}</b>` },
-    { key: 'area', label: wt('colArea'), render: (i) => html`${i.area_name ?? '-'}<span class="mut hb-tablet">${i.floor_name ? ` · ${i.floor_name}` : ''}</span>` },
+    { key: 'area', label: wt('colArea'), render: (i) => html`${spotOf(i).name ?? '-'}<span class="mut hb-tablet">${i.place || i.floor_name ? ` · ${i.place?.floor_name ?? i.floor_name}` : ''}</span>` },
     { key: 'usage', label: wt('colUsage'), kind: 'num', render: (i) => fmtM3(i.litres === null ? null : i.litres / 1000) },
     {
       key: 'share',
@@ -272,7 +273,7 @@ export class WaterUsagePage extends LitElement {
         .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-meter': String(r.meter_id) })}></sw-table>
       <div class="list phone-only" style="flex-direction:column" data-usage-rows>${items.map((i) => {
         const ch = change(i.litres, i.previous_litres);
-        return html`<div class="li"><div class="grow"><div class="t1">${i.display_name}</div><div class="t2">${i.area_name ?? ''} · <span class="num">${i.share === null ? 0 : Math.round(i.share * 100)}%</span> · ${wt('vsPrevShort')} <span class="num ${cls(ch)}">${sign(ch)}</span> · ${wt('night')} ${nightText(this.night[i.meter_id])}</div></div>
+        return html`<div class="li"><div class="grow"><div class="t1">${i.display_name}</div><div class="t2">${spotOf(i).name ?? ''} · <span class="num">${i.share === null ? 0 : Math.round(i.share * 100)}%</span> · ${wt('vsPrevShort')} <span class="num ${cls(ch)}">${sign(ch)}</span> · ${wt('night')} ${nightText(this.night[i.meter_id])}</div></div>
           <div class="amt num">${fmtM3(i.litres === null ? null : i.litres / 1000)} ${wt('m3')}</div></div>`;
       })}</div>
     </div>`;

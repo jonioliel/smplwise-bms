@@ -6,12 +6,15 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/sw-icon';
 import '../../components/sw-state-panel';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
-import { describeError } from '../../api/client';
+import { ApiError, describeError } from '../../api/client';
+import '../../customer-card/resident-bills-desk';
+import { residentBillsOn } from '../../customer-card/switch';
 import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { BILL_STATE, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
+import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -31,13 +34,13 @@ const HOW_KEY = { email: 'howEmail', hand: 'howHand', other: 'howOther' } as con
 const ACTION_KEY: Record<string, 'aRecalc' | 'aIssue' | 'aSent' | 'aPaid' | 'aCorrect' | 'aVoid' | 'aDelete'> = {
   recalculate: 'aRecalc', issue: 'aIssue', sent: 'aSent', paid: 'aPaid', correct: 'aCorrect', void: 'aVoid', delete: 'aDelete',
 };
-const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', voided: 'evVoided', void: 'evVoided', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
+const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', resident_reported: 'evReported', resident_report_declined: 'evDeclined', voided: 'evVoided', void: 'evVoided', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
 
 /**
  * תשתיות › מים › חיובים (CR-WATER78 section 16): the electricity bills (elec-bills-list.ts / elec-bill-page.ts) with water content - the list
  * (the state filter with counts, search, CSV of the shown rows, tiles טיוטות / ממתינים לתשלום / שולמו / באיחור), one bill with the paper
  * (a water line and a sewage line per piece, subtotal, VAT, total), the details and the log, and the lifecycle actions the server offers
- * (recalculate, issue, sent, paid, correct, void, delete draft). The PDF is not built for water yet: the button says so. water.bills only.
+ * (recalculate, issue, sent, paid, correct, void, delete draft), and the PDF, which the server draws at every request. water.bills only.
  */
 @customElement('water-bills-page')
 export class WaterBillsPage extends LitElement {
@@ -58,6 +61,8 @@ export class WaterBillsPage extends LitElement {
   @state() private how: How = 'email';
   @state() private ref = '';
   @state() private busy = false;
+  /** the last PDF request of this bill failed */
+  @state() private pdfFail: { text: string; again: boolean } | null = null;
   @state() private error = '';
   /** the bill (or '' for the list) on screen; null until the first route arrives (a '' start skipped the first list load) */
   private shown: string | null = null;
@@ -81,12 +86,14 @@ export class WaterBillsPage extends LitElement {
     this.shown = id;
     this.dlg = '';
     this.error = '';
+    this.pdfFail = null;
     if (id) void this.loadBill(id);
     else void this.loadList();
   }
 
-  private async loadList() {
-    this.st = 'loading';
+  /** `again`: the list is read once more in its place, so what the user is doing over it stays. */
+  private async loadList(again = false) {
+    if (!again) this.st = 'loading';
     try {
       const r = await waterBilling.listBills();
       this.all = r.items;
@@ -147,6 +154,35 @@ export class WaterBillsPage extends LitElement {
     }
   }
 
+  /** A draft opens beside the page, an issued bill is saved with its number. */
+  private async pdf(b: Bill) {
+    if (this.busy) return;
+    this.busy = true;
+    this.pdfFail = null;
+    try {
+      const url = URL.createObjectURL(await waterBilling.billPdf(b.id));
+      if (b.state === 'draft') window.open(url, '_blank', 'noopener');
+      else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${b.number ?? b.id}.pdf`;
+        a.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (e) {
+      if (this.shown === b.id) this.pdfFail = { text: describeError(e), again: e instanceof ApiError && e.body.retryable };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private pdfNotice(b: Bill) {
+    const off = b.pdf?.state === 'unavailable';
+    const fail = this.pdfFail ?? (off ? { text: wt('pdfUnavailable'), again: false } : null);
+    if (!fail) return nothing;
+    return html`<div class="alert ${fail.again ? 'err' : 'warn'}" role="alert" data-pdf-error><span class="x" aria-hidden="true">!</span><div>${fail.text}</div>${fail.again ? html`<sw-button size="sm" data-pdf-retry ?disabled=${this.busy} @click=${() => void this.pdf(b)}>${wt('pdfAgain')}</sw-button>` : nothing}</div>`;
+  }
+
   private exportCsv(list: BillSummary[]) {
     const head = [wt('colNumber'), wt('colCustomer'), wt('colAccount'), wt('colPeriod'), wt('colM3'), wt('colTotal'), wt('colDue'), wt('colState')];
     const rows = list.map((b) => [b.number ?? '', b.customer.name ?? '', b.account_name, range(b.period), b.m3 ?? '', b.total ?? '', b.due_date ?? '', BILL_STATE[b.state].label]);
@@ -170,6 +206,7 @@ export class WaterBillsPage extends LitElement {
     const t = today();
     const late = this.all.filter((b) => isLate(b, t)).length;
     return html`<div class="page" data-water="bills" data-state=${list.length ? 'ready' : 'filtered-empty'}>
+      ${residentBillsOn() ? html`<resident-bills-desk kind="water" @resident-bills-changed=${() => void this.loadList(true)}></resident-bills-desk>` : nothing}
       <div class="row head">
         <sw-segmented label=${wt('stateFilter')} data-bill-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as typeof this.filter)}
           .options=${[{ value: '', label: wt('fAll'), count: String(this.all.length), attrs: { 'data-filter': '' } }, ...STATES.map((s) => ({ value: s, label: BILL_STATE[s].label, count: String(cnt(s)), attrs: { 'data-filter': s } }))]}></sw-segmented>
@@ -247,10 +284,11 @@ export class WaterBillsPage extends LitElement {
         ${b.replaces_bill_id && b.snapshot.bill?.replaces ? html`<span class="mut">${wt('replaces', { no: '' })}<a class="lnk num" href=${`#${BASE}/${b.replaces_bill_id}`}>${b.snapshot.bill.replaces.number ?? ''}</a></span>` : nothing}
         ${b.replaced_by_bill_id ? html`<a class="lnk mut" href=${`#${BASE}/${b.replaced_by_bill_id}`}>${wt('replacedBy')}</a>` : nothing}
         <span class="sp"></span>${acts.map(btn)}
-        <button type="button" class="btn" disabled title=${wt('pdfLater')} aria-describedby="wpdf" data-pdf><sw-icon name="download" size="15"></sw-icon>${wt('pdf')}</button></div>
-      <div class="mut" id="wpdf" data-pdf-reason>${wt('pdfLater')}</div>
+        <sw-button icon=${b.state === 'draft' ? 'eye' : 'download'} data-act="pdf" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b)}>${wt(b.state === 'draft' ? 'pdfView' : 'pdfDownload')}</sw-button></div>
+      ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? html`<div class="alert err" role="alert"><span class="x" aria-hidden="true">!</span><div><b>${BILL_STATE.void.label}:</b> ${b.void.reason}</div></div>` : nothing}
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
+      ${billCustomerNotes(b)}
       <div class="cols side"><div style="min-inline-size:0">${this.paper(b)}</div>${side}</div>
       ${this.dialogs(b)}
     </div>`;

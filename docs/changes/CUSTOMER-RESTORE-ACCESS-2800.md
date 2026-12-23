@@ -8,7 +8,8 @@ setting that anybody sets.
 After a merge the people of a customer who is here are the ones of today, with what each of them may see today. A resident who is here and is
 not on the customer's card stays off it. A resident or a customer who is not here comes in, and the log of here says who was taken off since
 and who does not see the bills any more: the log stays through every restore. The answer, the log and the sentence on the backup screen count
-who stayed off (`contacts`): `services/customer_restore.py` `_Merge.removed`.
+who stayed off (`contacts`) and who came in without the mark that he receives the bills (`marks`): `services/customer_restore.py`
+`_Merge.removed`, `_Merge.unmarked`.
 
 A backup from before the customers keeps the customers of today over its own residents. A card that says another person after it (the name or
 the number, however they are written) does not see the bills. The log counts them (`sees_bills` in `customers.restore.after`): `settle`.
@@ -52,7 +53,7 @@ For a private customer without bills that is not named after the resident who wa
 
 | Detail | Goes | Stays | The office is asked |
 |---|---|---|---|
-| Telephone | it is his number | somebody of the customer, or who lives in his places, has the same number; or the log shows that it was typed for who is written there today | - |
+| Telephone | it is his number | somebody of the customer, or who lives now in his places (a stay may end at an hour of the day), has the same number; or the log shows that it was typed for who is written there today | - |
 | Mail, identity number, address | his telephone goes, and the log shows that they were typed before the name was changed | the log shows that they were typed for who is written there today | the log does not say |
 | Name | he was in it until now, his telephone goes, and the name was never changed: it takes the name of who stays | otherwise | - |
 | Places, people | - | always | - |
