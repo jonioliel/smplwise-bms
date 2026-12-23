@@ -218,6 +218,7 @@ test.describe('who receives the bills after a turnover', () => {
     await page.locator('customer-card-view [data-add="card-add-person"]').click();
     const row = page.locator('customer-card-changes [data-person]').first();
     await expect(row).toContainText(`עד ${fmtDate('2026-09-14')}`);
+    for (const text of await row.locator('.tx > *').all()) expect(await text.evaluate((e) => e.scrollWidth - e.clientWidth), 'who it is, and up to when, is read whole').toBeLessThanOrEqual(0);
     await row.getByRole('button', { name: 'להסיר את ההגבלה' }).click();
     await expect.poll(() => sent).toMatchObject([{ sees_bills: true }]);
     await expect(row.getByRole('button', { name: 'להסיר את ההגבלה' })).toHaveCount(0);
