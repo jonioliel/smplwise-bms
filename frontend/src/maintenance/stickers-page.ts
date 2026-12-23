@@ -124,14 +124,15 @@ export class MaintStickersPage extends ControlScreen {
       <sw-button iconOnly size="sm" variant="ghost" icon="more" label=${tr('פרטים: {n}', { n: s.name })} @click=${() => { this.open = s; }}></sw-button></div>`;
   }
 
-  /** A label in real proportions; `span` is how many millimetres its container is wide (the sheet: 210, the enlarged one: the label itself). */
+  /** A label in real proportions; `span` is how many millimetres its container is wide (the sheet: 210, the enlarged one: the label itself). The printed
+      words do not follow the screen's language: Hebrew always, English beside it when asked. */
   private label(s: Sticker, z: (typeof SIZES)[number], span = 210): TemplateResult {
     const mm = (n: number) => `${(n / span) * 100}cqw`;
     const q = qrPath(`https://example.test/s#s.${s.token}`);
     const side = mm(z.h * 0.72);
     return html`<div class="label" style=${`inline-size:${mm(z.w)};block-size:${mm(z.h)};font-size:${mm(z.h / 12)}`}>
       ${svg`<svg style=${`inline-size:${side};block-size:${side}`} viewBox=${`0 0 ${q.size} ${q.size}`} role="img" aria-label=${s.name} shape-rendering="crispEdges"><rect width=${q.size} height=${q.size} fill="#fff"></rect><path d=${q.d} fill="#000"></path></svg>`}
-      <div><div class="n">${s.name}</div><div class="p">${s.place}</div>${s.scan === 'all' ? html`<div class="a">${tr('תקלה? סרקו')}${this.words === 'both' ? html`<br><bdi dir="ltr">Fault? Scan</bdi>` : nothing}</div>` : nothing}</div></div>`;
+      <div><div class="n">${s.name}</div><div class="p">${s.place}</div>${s.scan === 'all' ? html`<div class="a"><bdi dir="rtl" lang="he">תקלה? סרקו</bdi>${this.words === 'both' ? html`<br><bdi dir="ltr">Fault? Scan</bdi>` : nothing}</div>` : nothing}</div></div>`;
   }
   private printCard(): TemplateResult {
     const z = SIZES.find((x) => x.id === this.size) ?? SIZES[1];

@@ -306,6 +306,7 @@ export class LiveOnCall extends ControlScreen {
     const asked = this.view || (this.params.get('view') as View | null) || 'now';
     const view: View = asked === 'week' || asked === 'swaps' ? asked : 'now';
     const phone = this.layout === 'phone';
+    const coming = d.duties.find((x) => x.slot === 'main' && at(x.from) > this.now); // nothing to swap on an empty roster
     const parts = this.layout === 'wide'
       ? html`<div class="col">${this.nowCard(d)}${this.alertCard(d)}</div><div class="col">${this.weekCard(d)}<div class="pair">${this.swapsCard(d)}${this.gapsCard(d)}</div></div>`
       : phone
@@ -314,7 +315,7 @@ export class LiveOnCall extends ControlScreen {
     const views = this.layout === 'mid' ? ONCALL_VIEWS.filter((v) => v.id !== 'now') : ONCALL_VIEWS;
     return html`<sw-page heading=${tr('תורנות')} data-on-call-page>
       ${phone && view !== 'week' ? nothing : html`<sw-button slot="actions" icon="calendar" label=${tr('השבוע הבא')}>${phone ? tr('הבא') : tr('השבוע הבא')}</sw-button>`}
-      ${phone && view !== 'swaps' ? nothing : html`<sw-button slot="primary" variant="primary" icon="refresh" @click=${() => this.ask(d.duties.find((x) => x.slot === 'main' && at(x.from) > this.now) as Duty)}>${tr('חילוף חדש')}</sw-button>`}
+      ${!coming || (phone && view !== 'swaps') ? nothing : html`<sw-button slot="primary" variant="primary" icon="refresh" @click=${() => this.ask(coming)}>${tr('חילוף חדש')}</sw-button>`}
       ${this.layout === 'wide' ? nothing : html`<div class="rows">${this.tabRow('security.live.on-call', views, this.layout === 'mid' && view === 'now' ? 'week' : view, tr('תורנות'), (id) => { this.view = id as View; })}</div>`}
       <div class="body">${parts}</div>
     </sw-page>

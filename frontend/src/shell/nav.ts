@@ -1383,6 +1383,7 @@ export function activeAreaTab(r: RouteState | null): string {
     case 'security': {
       const sec = sectionOf(r);
       if (sec === 'live' && s[1] === 'on-call') return 'on-call'; // MOCKUP-2820
+      if (sec === 'live' && s[1] === 'shift') return 'shift'; // MOCKUP-2820: 2.77 marks the overview on this page - a defect of its own, reported
       if (sec === 'live') return s[1] === 'views' ? 'views' : s[1] === 'wall' || s[1] === 'cameras' ? (addressOpen('#/live/wall') ? 'wall' : 'views') : 'overview'; // PAGE-ACCESS-2770: a saved view on the wall, for a person whose wall page is closed
       if (sec === 'investigate') return s[1] === 'floors' ? 'history' : s[1] === 'playback' ? (s[2] === 'sync' ? 'sync' : 'playback') : (s[1] ?? 'events');
       return sec === 'alarm' ? 'alarm' : '';

@@ -1233,7 +1233,7 @@ export class SystemNotifications extends LitElement {
       <div class="chain ${on ? '' : 'dis'}"><div class="steps">
         <div class="frow"><div class="l"><b>${m28('אילו התראות')}</b></div><div class="r"><sw-segmented size="sm" label=${m28('אילו התראות')} value=${this.chainAll ? 'all' : 'critical'} @change=${(ev: CustomEvent<SegmentedChange>) => (this.chainAll = ev.detail.value === 'all')}
           .options=${[{ value: 'critical', label: m28('קריטיות') }, { value: 'all', label: m28('גם רגילות') }]}></sw-segmented></div></div>
-        ${this.steps28.map((x, i) => html`<div class="frow"><div class="l"><b>${m28('שלב {n}', { n: i + 1 })}</b><small>${i ? m28('בלי אישור') : m28('ברגע שהתראה מגיעה')}</small></div><div class="r">${i ? stepper(x, i) : html`<span class="tag">${m28('מיד')}</span>`}
+        ${this.steps28.map((x, i) => html`<div class="frow"><div class="l"><b>${m28('שלב {n}', { n: i + 1 })}</b><small>${i ? m28('{n} דק׳ מההתראה, בלי אישור', { n: x.after }) : m28('ברגע שהתראה מגיעה')}</small></div><div class="r">${i ? stepper(x, i) : html`<span class="tag">${m28('מיד')}</span>`}
           <sw-dropdown block label=${m28('אל')} .items=${to} .value=${x.to} @change=${(ev: CustomEvent<{ id: string }>) => set(i, { to: ev.detail.id as Step['to'] })}></sw-dropdown></div></div>`)}
         <div class="frow"><div class="l"><b>${m28('אין תורן')}</b><small>${m28('או שאין לו ערוץ שעובד')}</small></div><div class="r"><span class="tag ok">${nIcon('lock')}${m28('ישר לשלב הבא')}</span></div></div>
         <div class="frow"><div class="l"><b>${tr('נעצרת באישור')}</b></div><div class="r"><span class="tag ok">${nIcon('lock')}${tr('תמיד')}</span></div></div>
@@ -1241,7 +1241,7 @@ export class SystemNotifications extends LitElement {
       <div class="escprev" data-esc-preview>
         <div class="pvh"><b>${m28('כך זה יוצא עכשיו')}</b><sw-segmented size="sm" label=${m28('צוות')} value=${this.chainTeam} .options=${d.teams.map((t) => ({ value: t.id, label: t.name }))} @change=${(ev: CustomEvent<SegmentedChange>) => (this.chainTeam = String(ev.detail.value))}></sw-segmented></div>
         <div class="tl">${lines.map((l, i) => html`<div class="ev ${i ? 'escalated' : 'created'}"><span class="t">${clock(l.minute)}</span><span class="d"><i></i></span><span class="b"><b>${l.who ? name(l.who) : tr('מנהלי התראות')}</b><small>${l.to === 'on_call' ? m28('תורן') : l.to === 'backup' ? m28('גיבוי') : i && !l.who && this.steps28[i]?.to !== 'managers' ? m28('אין גיבוי בצוות הזה') : m28('כולם יחד')}</small></span></div>`)}
-          <div class="ev acknowledged"><span class="t">—</span><span class="d"><i></i></span><span class="b"><b>${tr('אישור')}</b><small>${tr('עוצר את ההסלמה')}</small></span></div></div>
+          <div class="ev acknowledged"><span class="t">—</span><span class="d"><i></i></span><span class="b"><b>${tr('אישור')}</b><small>${m28('עוצר את ההסלמה')}</small></span></div></div>
         <a class="lnkb" href="#/mockup/live/on-call">${nIcon('calendar')}${m28('לוח התורנות')}</a>
       </div></div></section>`;
   }

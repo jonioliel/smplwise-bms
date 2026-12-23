@@ -38,7 +38,7 @@ export async function installTenants(page: Page, lang: Lang): Promise<void> {
   const compose = {
     buildings: [{ id: 'b1', name: 'בניין הדקל', site_name: 'אתר לדוגמה' }], building_id: 'b1', rules: ['all', 'owners', 'tenants', 'committee', 'business'], templates: [],
     limits: { title: 120, body: 850, board_days: [1, 30, 7], remind: 3 },
-    floors: [2, 1, 0].map((f) => ({ id: `f${f}`, name: String(f), level: f, units: [unit(`u${f * 2 + 1}`, String(f * 2 + 1)), unit(`u${f * 2 + 2}`, String(f * 2 + 2))] })),
+    floors: [[3, 21, 27], [2, 14, 20], [1, 7, 13], [0, 1, 6]].map(([f, a, b]) => ({ id: `f${f}`, name: String(f), level: f, units: Array.from({ length: b - a + 1 }, (_, i) => unit(`u${a + i}`, String(a + i))) })), // the 27 apartments of the documents' screen
     boards: [{ id: 'bd1', name: 'לובי' }], notices_on: true, whatsapp: { mode: 'unpaired_or_urgent', share_pct: 50, mapped: true }, may_urgent: true, receipts: 'names', confirm_over: 1, may_templates: true, author: 'management',
   };
   const message = {
@@ -50,6 +50,10 @@ export async function installTenants(page: Page, lang: Lang): Promise<void> {
   await page.route('**/api/v1/tenants/**', (r) => {
     const p = new URL(r.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     if (p === 'tenants/messages/compose') return json(r, compose);
+    if (p === 'tenants/messages/preview') {
+      return json(r, { building_id: 'b1', people: 52, units: 27, in_app: 41, by_whatsapp: 9, on_board: 1, boards: [{ id: 'bd1', name: 'לובי' }], not_reached: [{ reason: 'no_phone', n: 2 }],
+        whatsapp: { count: 9, mapped: true, minutes: 4, share_pct: 50, urgent: false, late: false }, confirm_needed: true, token: 't1' });
+    }
     if (p === 'tenants/messages') return json(r, { messages: [message], total: 1, offset: 0, limit: 8 });
     return json(r, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });
@@ -61,6 +65,12 @@ const prefs = (page: Page, lang: Lang) => page.route('**/api/v1/me/prefs', (r) =
 export async function installMaint(page: Page, lang: Lang, tickets: boolean): Promise<void> {
   await page.clock.setFixedTime(new Date(NOW));
   await installMaintenanceMock(page, { role: 'mgr', tickets, extraPerms: ['tenants.view', 'notices.view', 'live.view', 'map.read', 'devices.read'] });
+  // today's tags are the team's stickers of the mockup, scanned at the same times (stickers-data.ts)
+  const tag = (n: number, label: string, target: string, kind: string, scanned: string, medium = 'qr') => ({ id: `g${n}`, token: `TokMockup28200000000${n}`, path: `#/m/TokMockup28200000000${n}`, target_kind: kind, target_id: `x${n}`, label, medium,
+    created_at: `2026-11-0${n}T08:00:00Z`, revoked_at: null, last_scan_at: scanned, target_name: target, target_task_kind: kind === 'task' ? 'round' : null });
+  await page.route('**/api/v1/maintenance/tags', (r) => (r.request().method() === 'GET' ? json(r, { base_url: 'https://arx.example.test', items: [
+    tag(1, 'ארון חשמל ראשי', 'בדיקת חשמל חודשית', 'task', '2026-12-19T07:10:00Z'), tag(2, 'חדר משאבות', 'סבב בוקר, חדר משאבות', 'task', '2026-12-22T06:15:00Z'),
+    tag(3, 'גנרטור', 'גנרטור ראשי', 'entity', '2026-12-17T08:00:00Z'), tag(4, 'מזגן גג 3', 'מזגן גג 3', 'entity', '2026-12-12T10:30:00Z', 'nfc')] }) : r.fallback()));
   await prefs(page, lang);
 }
 
@@ -71,6 +81,12 @@ export async function demo(page: Page, lang: Lang): Promise<void> {
     sessionStorage.setItem('sw-notify-mock', JSON.stringify({}));
     localStorage.setItem('sw.ui.lang', l);
   }, lang);
+  // the static demo's own user becomes the invented one of the other pictures
+  await page.route(/\/src\/(api\/notifications-mock|components\/notify-logic|shell\/sw-app|screens\/system-notifications)\.ts/, async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: (await res.text()).replaceAll('אורי', 'נועה').replaceAll('יוני', lang === 'en' ? 'Uri' : 'אורי')
+      .replaceAll('MOCKUP_2820 && i === 0 ?', 'i === 0 ?').replaceAll('דליפת מים · מטבח', 'דליפת מים · חדר משאבות').replaceAll(/(["'])דליפת מים\1/g, lang === 'en' ? '"Water leak"' : '$&') }); // the same alert on both sides
+  });
 }
 
 /** The shift screen as it is today: the summary of the shift that ended and the note of the person who left. */
@@ -95,13 +111,13 @@ export async function installShift(page: Page, lang: Lang): Promise<void> {
 
 /** One report that waits for approval: the same fault as a WhatsApp message (today) and from the elevator's sticker (after). */
 export async function installIntake(page: Page, sticker: boolean): Promise<void> {
-  await page.clock.setFixedTime(new Date('2026-10-13T13:42:00+03:00'));
+  await page.clock.setFixedTime(new Date('2026-10-13T14:05:00+03:00'));
   await installTicketsMock(page, { persona: 'manager' });
   const none = { value: null, confidence: 'none', evidence: [] };
   const text = sticker ? 'נעצרת בין קומות. נעצרה פעמיים היום, בפעם השנייה דקה שלמה.' : 'שלום, המעלית שוב נתקעת. מישהו יכול לבוא?';
-  const thing = { name: 'מעלית 2', place: 'בניין א׳, קומה 3', reports: 3, last: '13:35', photo: true };
+  const thing = { name: 'מעלית 2', place: 'בניין א׳, קומה 3', reports: 3, last: '13:52', photo: true };
   const draft = {
-    id: 'i1', state: 'open', revision: 1, received_at: '2026-10-13T10:20:00Z', last_message_at: '2026-10-13T10:35:00Z', message_count: 1, urgency: 'high', flags: [], first_line: text, ticket_id: null, reject_reason: null,
+    id: 'i1', state: 'open', revision: 1, received_at: '2026-10-13T10:40:00Z', last_message_at: '2026-10-13T10:52:00Z', message_count: 1, urgency: 'high', flags: [], first_line: text, ticket_id: null, reject_reason: null,
     requester: sticker ? { name: 'מי שסרק השאיר טלפון', org: '', phone_masked: '050•••4567' } : { name: 'דנה לוי', org: '', phone_masked: '050•••4567' }, department_id: 'dept-maintenance', category_id: null, ...(sticker ? { sticker: thing } : {}),
   };
   const more = [

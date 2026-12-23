@@ -24,4 +24,6 @@ Pictures: `tests/evidence-mockup-2820.spec.ts` (`SW_EVIDENCE=1`), served by `vit
 
 - The new section id `documents` is in the residents' vocabulary table of the interface only; the server's table
   (`services/tenants/vocabulary.py`) and the test that compares them are part of the work.
+- `src/shell/nav.ts` marks the tab "shift" on its own page. The product marks "overview" there today; that is a defect of its own and
+  needs its own row, the line here only keeps the "today" picture true.
 - The report page skips the token check of the public listener; Arabic and Russian words are not written.

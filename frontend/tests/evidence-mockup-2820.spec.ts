@@ -10,6 +10,8 @@ import type { Lang } from './page-access-fixtures';
 //   SW_EVIDENCE=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-mockup-2820.spec.ts --workers=1
 const OUT = process.env.SW_SHOTS || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'design', 'evidence', 'MOCKUP-2820');
 test.skip(process.env.SW_EVIDENCE !== '1', 'pictures only on request');
+// software drawing: the same picture on every machine
+test.use({ launchOptions: { args: ['--disable-gpu', '--disable-gpu-rasterization', '--disable-partial-raster'] } });
 const LANGS = (process.env.SW_LANGS ?? 'he').split(',') as Lang[];
 
 /** Boxes whose content is taller or wider than they are, through every shadow root of the named element. */
@@ -56,12 +58,16 @@ const APP: readonly Shot[] = [
   { name: 'docs-version', hash: '/mockup/tenants/documents?doc=d1&dlg=version', tag: DOCS, set: installTenants },
   { name: 'docs-worst', hash: '/mockup/tenants/documents?data=worst&doc=d1', tag: DOCS, set: installTenants },
   { name: 'docs-empty', hash: '/mockup/tenants/documents?data=empty', tag: DOCS, set: installTenants },
-  { name: 'docs-today', hash: '/tenants/messages', tag: 'tenants-messages', set: installTenants, ready: (page) => page.locator('sw-app tenants-messages :is(input, textarea, [data-steps])').first().waitFor() },
+  { name: 'docs-today', hash: '/tenants/messages', tag: 'tenants-messages', set: installTenants, ready: async (page) => {
+    await page.locator('sw-app tenants-messages [data-subject]').fill('התקנון החדש אצל אב הבית');
+    await page.locator('sw-app tenants-messages [data-body]').fill('אפשר לקבל עותק מודפס בלובי, בימי חול בין 8:00 ל־16:00.');
+  } },
 ];
 const save = async (page: Page, info: TestInfo, name: string, lang: Lang) => {
   mkdirSync(OUT, { recursive: true });
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: path.join(OUT, `${name}-${info.project.name}${lang === 'he' ? '' : '-en'}.png`) });
+  await page.waitForTimeout(2500); // the page's own entrance must be over: a pale square stays in the corner while it fades
+  await page.screenshot({ animations: 'disabled' });
+  await page.screenshot({ animations: 'disabled', path: path.join(OUT, `${name}-${info.project.name}${lang === 'he' ? '' : '-en'}.png`) });
 };
 for (const lang of LANGS) {
   for (const s of APP) {
@@ -69,6 +75,7 @@ for (const lang of LANGS) {
       test.skip(!!s.only && !s.only.includes(info.project.name), 'another size shows it beside the rest');
       await (s.set ?? shell)(page, lang);
       await gotoApp(page, `/?design=a&skin=classic&scheme=light#${s.hash}`);
+      await page.locator(`sw-app ${s.tag}`).first().waitFor(); // a busy PC may still be loading the screen's own file
       await s.ready?.(page);
       await save(page, info, s.name, lang);
       if (s.hash.startsWith('/mockup')) expect.soft(await cut(page, s.tag)).toEqual([]);

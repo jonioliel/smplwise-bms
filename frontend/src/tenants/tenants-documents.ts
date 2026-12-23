@@ -128,8 +128,8 @@ export class TenantsDocuments extends ControlScreen {
     const close = () => { this.dialog = ''; this.params = new URLSearchParams(); };
     return html`<sw-dialog open wide heading=${tr('מסמך חדש')} data-doc-new @close=${close}><div class="two">
       <div class="form">
-        <div class="file"><span class="di"><sw-icon name="check" size="18"></sw-icon></span><span class="tx"><b class="cut" dir="auto">house-rules-2026.pdf</b><small>${tr('{n} עמודים', { n: 12 })}</small></span><span class="sp"></span><sw-button size="sm">${tr('החלפה')}</sw-button></div>
-        <sw-field label=${tr('שם')}><input maxlength="80" .value=${tr('תקנון הבית')}></sw-field>
+        <div class="file"><span class="di"><sw-icon name="check" size="18"></sw-icon></span><span class="tx"><b class="cut" dir="auto">garden-rules.pdf</b><small>${tr('{n} עמודים', { n: 4 })}</small></span><span class="sp"></span><sw-button size="sm">${tr('החלפה')}</sw-button></div>
+        <sw-field label=${tr('שם')}><input maxlength="80" .value=${tr('כללי הגינה והחצר')}></sw-field>
         <sw-field label=${tr('סוג')}><sw-segmented block label=${tr('סוג')} value="rules" .options=${(['rules', 'minutes', 'guide'] as const).map((k) => ({ value: k, label: kindName(k) }))}></sw-segmented></sw-field>
         <div>${this.toggle(tr('לבקש אישור "קראתי"'), this.ask, (v) => { this.ask = v; })}${this.toggle(tr('לשלוח הודעה לדיירים'), this.tell, (v) => { this.tell = v; })}</div>
       </div>
@@ -146,8 +146,8 @@ export class TenantsDocuments extends ControlScreen {
     const close = () => { this.dialog = ''; this.params = new URLSearchParams(); };
     const n = (d.versions[0]?.n ?? 1) + 1;
     return html`<sw-dialog open heading=${tr('גרסה {n}', { n })} subheading=${d.title} data-doc-version @close=${close}><div class="form">
-      <div class="file"><span class="di"><sw-icon name="check" size="18"></sw-icon></span><span class="tx"><b class="cut" dir="auto">house-rules-2027.pdf</b><small>${tr('{n} עמודים', { n: 13 })}</small></span></div>
-      <sw-field label=${tr('מה השתנה')} hint=${tr('הדיירים רואים את זה לפני המסמך')}><input maxlength="160" .value=${tr('שעות המנוחה בשבת הוארכו עד 16:00')}></sw-field>
+      <div class="file"><span class="di"><sw-icon name="check" size="18"></sw-icon></span><span class="tx"><b class="cut" dir="auto">house-rules-v4.pdf</b><small>${tr('{n} עמודים', { n: 13 })}</small></span></div>
+      <sw-field label=${tr('מה השתנה')} hint=${tr('הדיירים רואים את זה לפני המסמך')}><input maxlength="160" .value=${tr('שעות המנוחה בשבת הוארכו עד 17:00')}></sw-field>
       ${this.toggle(tr('לבקש מכולם לקרוא שוב'), this.again, (v) => { this.again = v; })}</div>
       <sw-button slot="footer" @click=${close}>${tr('ביטול')}</sw-button><sw-button slot="footer" variant="primary" @click=${() => { close(); this.toaster.show(tr('הגרסה החדשה פורסמה. הקודמת נשמרה.')); }}>${tr('פרסום הגרסה')}</sw-button></sw-dialog>`;
   }

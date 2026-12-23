@@ -24,4 +24,4 @@ export function documents(set: string): Doc[] {
     d('d8', tr('כללי חניון'), 'rules', tr('כל הדיירים'), 52, 44, true, 3, '2.5.2026', [{ n: 1, date: '2.5.2026', what: tr('גרסה ראשונה') }]),
   ];
 }
-export const FLOORS = [{ id: 'f3', name: '3', units: ['10', '11', '12'] }, { id: 'f2', name: '2', units: ['7', '8', '9'] }, { id: 'f1', name: '1', units: ['4', '5', '6'] }, { id: 'f0', name: '0', units: ['1', '2', '3'] }];
+export const FLOORS = [{ id: 'f3', name: '3', units: ['21', '27'] }, { id: 'f2', name: '2', units: ['14', '20'] }, { id: 'f1', name: '1', units: ['7', '13'] }, { id: 'f0', name: '0', units: ['1', '6'] }];
