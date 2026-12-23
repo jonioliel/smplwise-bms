@@ -77,7 +77,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   abilities of 2.77 and 67 of the home page and the meters page passed; types, lint and build 0. The tablet and the phone after the merge: NOT_RUN on the branch.
 * SMALL-FINDINGS-ROW-2790: [FILL: the refresh of the pixel pictures that hold the state row: the run, how many changed, and that each was looked at]
 <!-- entry checks of the waiting rows -->
-* TURNOVER-SEAL-2790: test server: its 30 tests, electricity and water, and the 130 of CUSTOMER-TURNOVER-2780 passed; the turnover screen on the desktop with its unit file: 104 passed, 1 skipped.
+* TURNOVER-SEAL-2790: test server: its 32 tests and 18 of the change of the customer of an account, electricity and water, and the 130 of CUSTOMER-TURNOVER-2780 passed; the turnover screen on the desktop with its unit file: 104 passed, 1 skipped.
 * CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. [FILL: the last round on the head that is merged, with the correction of the second review]
 * CUSTOMER-REVIEW-2790: [FILL: its document had no results when this was written]
 * CUSTOMERS-SPEED-2790: test server: its own tests and the files of the customers, the energy, the water, the meters and the bills pass; 35 answers are the same as before, byte for byte. One route of the

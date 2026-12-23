@@ -33680,7 +33680,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "cd smplwise_vms/backend && python -m pytest tests/test_turnover_seal_2790.py"
+      "cd smplwise_vms/backend && python -m pytest tests/test_turnover_seal_2790.py smplwise_vms/backend/tests/test_account_customer_change_2790.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
