@@ -1,7 +1,8 @@
 # A11Y-EXTREME-2800 - the card of a customer, the turnover and the meter pages with the data of real installations
 
 Row `A11Y-EXTREME-2800`, version 2.80. Branch `pilot/A11Y-EXTREME-2800` on the customers of 2.79 (`c9233b494`), with the train of 2.79 merged in
-(`7fe7b947f`, through `pilot/METER-NOW-FIT-2790`).
+(`7fe7b947f`, through `pilot/METER-NOW-FIT-2790`), and since 2026-12-23 evening `pilot/EMPTY-DAYS-SUM-2800` with the train of 2.80 (`9c38334ef`).
+The changes 1 to 3 and 5 to 10 board with that row; what this branch adds to the train is change 4 and the meter pages.
 Frontend only: no migration, no server code, no setting, no permission. Nothing was run against a site, a meter or the lab. All the data is invented.
 
 The second part of `METERS-A11Y-EXTREME-2790`, by the same method: the customer's card and the turnover get a customer of 17 places, names of 60 letters,
@@ -48,15 +49,17 @@ before its change, by a red test, a picture or the automatic accessibility check
 | 14 | What a screen reader was told: a dash without its reason, a chart that told of its first line only, and the wizard, the tree and the limits with fields that did not say whose they are | Each says it. `parts.ts`, `chart.ts`, `connect-wizard.ts`, `settings-tree.ts`, `settings-alerts.ts` |
 | 15 | The focus was lost when a meter was opened and closed, from board to board, and between the steps of the wizard | It goes to the name of what was opened, and on the way back to the link it came from. `control-page.ts`, `diagram.ts`, `connect-wizard.ts` |
 | 16 | The numbers of the axis were written over each other in a low chart | Every line stays; only the numbers that have room are written. `chart.ts` |
-| 17 | On an upright tablet the words of an alert were cut at the edge of the list with the counters | The mark stays, and says the alert as a hint and to a reader. `overview.ts` |
+| 17 | The table of all the meters was wider than its card: on an upright tablet the words of an alert were cut at its edge, and in English at 1366 x 768 and 1024 x 768 the hour of the reading was out of sight | The table is measured, and what gives way goes one step at a time: the words of an alert (its mark stays, and says them as a hint and to a reader), then the line of the day and the hour. `overview.ts` |
 | 18 | Long names, areas and states were cut without their whole text: the alerts, the diagram of a phone, the tiles | The whole text is a hint; a state that does not fit in its tile ends with dots. `alerts.ts`, `diagram.ts`, `overview.ts` |
 | 19 | On a phone, two headings of the comparison touched each other | They are as small as the unit beside them. `compare.ts` |
 | 20 | On a phone (360 x 740) the frequency and the counters of a meter hung out of the bottom of their card | The rows come closer, and the card holds what is in it. `meter-now.ts` |
+| 21 | On an upright tablet, with the tabs shown as a menu, the menu of a meter was pressed to its arrow without a word; the large menu of the capsule look lay on the two keys beside it and made the page wider than the screen | The menu keeps its words and the name of the meter gives way; where there is no room for both, the menu goes to a second line. `meter-page.ts` |
+| 22 | The kvar beside the triangle of the powers was cut for a meter of thousands of kW | The triangle leaves the number its room, and keeps its true angle. `meter-now.ts` |
+| 23 | "No readings" was written over the whole month of a meter that is read once a day | A reading that stands alone ends one gap and starts the next. `chart.ts` |
 
-## Waits for the owner
+## The sum of the empty days
 
-The consumption of the empty days as one sum of electricity and one of water, with the accounts by name on a press, is a new part of an approved screen. It is
-a commit of its own on `pilot/EMPTY-DAYS-SUM-2800` and is not to be merged before the owner has seen the pictures (today and after, three sizes).
+It was a commit apart until the owner saw it. It was approved on 2026-12-23 and is the row `EMPTY-DAYS-SUM-2800`, with a document of its own.
 
 ## Tests
 
