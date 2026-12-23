@@ -1,0 +1,56 @@
+# VIRTUAL-METER-UI-2810 - the screens of the virtual meters
+
+Row `VIRTUAL-METER-UI-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-UI-2810` on `pilot/VIRTUAL-METER-2810` (the server, `docs/changes/VIRTUAL-METER-2810.md`), with `pilot/TRAIN-2800` merged
+in. No server code and no migration of its own. The owner approved the mockup on 2026-12-23.
+
+A virtual meter is a sum of meters with a name: "all the shops", "the main meter less the units". There is no device behind it, so it says "virtual" wherever it stands.
+
+## Where it stands
+
+| Address | What | Permission |
+| --- | --- | --- |
+| `#/infra/electricity/meters` | a group on top of the list, an entry among the areas (`area=_virtual`), the button that makes one (`dlg=virtual`) | `energy.view`; the button `energy.manage` |
+| `#/infra/electricity/control` | a group on top of the list and of the tiles, an entry among the places (`place=_virtual`), the comparison (`ids=vm-...`) | `energy.view` |
+| `#/infra/electricity/control?meter=vm-...` | the page of one: `part` = now, charts, use. `dlg=virtual` opens the dialog on it | `energy.view`; the dialog `energy.manage` |
+| the formula step of the account wizard | a menu "virtual meter" that copies the formula | as the wizard |
+| the page of an account | "show as a virtual meter" | `energy.manage` |
+
+It is the address of a meter (`href.meter`), so no new page is in the catalogue. The id tells the two apart: a virtual meter begins with `vm-`.
+
+**It is never counted with meters.** Not in the tiles of the meters page, "reporting", the numbers on top of meter control, the scale of the tiles, the counts of a floor, the diagram or the alerts. The modules that count
+meters do not import it, and a test keeps it so (`tests/unit-virtual-meters-2810.spec.ts`).
+
+## The modules
+
+| File | What |
+| --- | --- |
+| `api/electricity-virtual.ts` | the only module that asks `/energy/virtual-meters*`; the types are the generated ones |
+| `virtual-meters/store.ts` | the list, read once for every page and again every minute; the lines every five minutes. 404, 501 and 403 are "there are none" |
+| `virtual-meters/model.ts`, `words.ts` | the shapes and the sentences, with no DOM |
+| `virtual-meters/marks.ts` | the word "virtual" and "7 of 8 counted" |
+| `virtual-meters/dialog.ts`, `page.ts`, `bars.ts` | making and changing one; its page; its days |
+| `electricity/virtual-mock.ts` | the demo without a server, by the contract |
+
+The frontend adds no meters up: every sum is the server's. The two exceptions are inside one virtual meter: a meter times its factor, and the line "apartments, 48" of "what is counted" when it has more than twelve meters.
+
+## What is said about a number
+
+- `counted` of `of`, orange when somebody is missing. Under it: who, why, since when, and which way the real number lies (`actual`).
+- The chart of its load tints the time in which a meter is missing and names it. In a chart of several lines its own line is broken there (`ChartLine.lacks`). A meter that was not measured in the whole time is said once, under the chart.
+- A day in which not every meter is counted is hatched. A day nobody read has no bar.
+- Nothing known is a dash. A value below zero is shown as it is.
+- After a change of the meters the charts of the past follow the new definition, and a line under them says when it was changed.
+
+## Decisions made here
+
+1. **The group comes first in every grouping** (floor, kind, board): a sum belongs to no board.
+2. **A state filter hides them.** "Not reporting" is a state of a meter; a sum has "7 of 8".
+3. **Under "phases" and "quality" they are not in the list.** In their own entry the page says why and offers the load.
+4. **"All the shops" stands as one mark** in the dialog while all of it is there, and leaves with one press.
+5. **The name an offer gave is replaced by the next offer; a name a person typed stays.**
+6. **The offer is sent as the source only while the sum still is that offer.** With other meters it is a sum of its own, and the system has nothing to ask about it later.
+7. **A sum with a meter counted twice can be saved.** The dialog warns and offers to take the meter out, and the page goes on saying it.
+8. **Copying into an account keeps the meters of step 1** beside those that came with the formula.
+9. **The dialog that removes a meter says in which virtual meters it is counted.**
+10. **The invented building has no virtual meters unless the address asks** (`?mockup=meters&virtual=some|new|twice|off`), so the pictures and the tests of the other rows did not change.
+
