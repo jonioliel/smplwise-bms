@@ -75,12 +75,15 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
         return {"samples": 0}
     samples: list[st.Sample] = []
     unit_changed: list[str] = []
+    scale: dict[str, float] = {}  # of a meter whose ratio was corrected: from what its counter counts to what it measures
     for r in rows:
         value = None
         last_reset = None
         ratio = float(r["ratio"])
         counted = float(r["counted"] or ratio)  # METERS-RATIO-2790: a corrected meter goes on being counted as it began (services/meter_ratio.py)
         max_kw = float(r["max_kw"] or 100)
+        if counted != ratio:
+            scale[r["id"]] = ratio / counted
         if r["e_unit"] is not None and r["removed_at"] is None:
             if (r["e_unit"] or "").strip().lower() != (r["unit"] or "").lower():
                 unit_changed.append(r["id"])
@@ -94,7 +97,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
         samples.append(st.Sample(r["id"], ts, value, max_kw if counted == ratio else max_kw * counted / ratio, last_reset, r["epoch_id"]))
     store = st.store_for(settings)
     result = store.apply(samples, tz)
-    meter_limits.record(db, "electricity", meter_limits.proven(result))
+    meter_limits.record(db, "electricity", {m: (at, pace * scale.get(m, 1.0)) for m, (at, pace) in meter_limits.proven(result).items()})
     if unit_changed:
         with db.connection(label="energy.sampler.unit_changed") as conn:
             for mid in unit_changed:

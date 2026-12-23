@@ -50,7 +50,8 @@ that 490 kWh is not counted and is told. For the same reason the jump in `test_a
 fifth of the counter.
 
 **The alert** `limit` (`GET /energy/control/alerts`, and the counts of the control page): one for each meter, with the pace that was measured, the limit, and since when. It
-stands until a person sets the limit, and comes back only when the meter proves more than the new one. It is on the screen only and has no message.
+stands until a person sets the limit, replaces the meter or corrects its transformer ratio (`METERS-RATIO-2790`), and comes back only when the meter proves more than the new
+one, within a week. The pace of a meter whose ratio was corrected is on the scale of its limit, and not of its counter. It is on the screen only and has no message.
 Water: `measured_lph` and `measured_at` of the meter; its flow alert (`burst`) is as it was.
 
 **A reading that waits** is in the answer of the meter: `held` with its time and number.

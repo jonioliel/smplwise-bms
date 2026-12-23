@@ -1,7 +1,7 @@
 """METER-LEVEL-MEMORY-2800: a meter whose limit is probably too low.
 
 The limit of a meter (`max_kw`, `max_flow_lph`) says what it can measure, and a reading above it waits for the next one. A meter that really measures
-more proves its own pace (services/energy_counter.py); that pace is kept here until a person sets the limit. One alert for each meter, and not one
+more proves its own pace (services/energy_counter.py); that pace is kept here until a person sets the limit, replaces the meter or corrects its ratio. One alert for each meter, and not one
 for each reading. Electricity and water, the same way."""
 from __future__ import annotations
 

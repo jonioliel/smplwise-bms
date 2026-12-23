@@ -1,7 +1,7 @@
 -- METER-LEVEL-MEMORY-2800 (docs/changes/METER-LEVEL-MEMORY-2800.md): a meter that measured more than its limit allows.
 --   measured_kw / measured_lph  the highest pace the readings proved since the limit was set, above it. NULL = none.
 --   measured_at                 since when.
--- Written by the samplers (services/meter_limits.py), cleared when a person sets the limit.
+-- Written by the samplers (services/meter_limits.py), cleared when a person sets the limit, replaces the meter or corrects its ratio.
 -- Guarded: db.GUARDED_MIGRATIONS.
 -- Backup: columns of tables that travel with electricity and with water already.
 -- Rollback: an older version ignores the columns.

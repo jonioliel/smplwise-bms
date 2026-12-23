@@ -180,5 +180,5 @@ def save(conn: sqlite3.Connection, meter: sqlite3.Row, p: Plan, *, note: str | N
     conn.execute("UPDATE energy_meter_epochs SET ratio = ? WHERE id = ?", (p.began, p.epoch_id))
     if p.before is not None:
         em.set_before(conn, p.epoch_id, p.before.quarter_wh, p.before.day_wh, p.before.estimated)
-    conn.execute("UPDATE energy_meters SET ratio = ?, max_kw = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (v["ratio"], v["max_kw"], now, meter["id"]))
+    conn.execute("UPDATE energy_meters SET measured_kw = NULL, measured_at = NULL, ratio = ?, max_kw = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (v["ratio"], v["max_kw"], now, meter["id"]))
     return cid

@@ -4,18 +4,22 @@ level only what is missing is added; a load above the limit proves its own pace;
 Invented meters only, with the helpers of METER-FALSE-READING-2790."""
 from __future__ import annotations
 
+import datetime as dt
+
 import meter_oracle as mo
 import pytest
 import test_water_billing_s3 as s3
 from meter_control_world import ENERGY
 from test_meter_false_reading_2790 import BASE, LOADS, LOOKS, MEDIA, READ, T0, TZ, between, counted, field, loaded, run, true_at, water  # noqa: F401 - two are fixtures
-from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
+from test_meters_easy_connect_2780 import state, tick, w  # noqa: F401 - one is the fixture
+from test_meters_ratio_2780 import forty, now  # noqa: F401 - one is a fixture
 from test_water_billing_s3 import app  # noqa: F401 - the fixture
 
 from smplwise import db as dbmod
 from smplwise.db import Database
 from smplwise.services import energy_counter as ec
 from smplwise.services import energy_store, meter_limits, water_meters
+from smplwise.services.energy_store import local_date
 
 GOES_ON = {  # a false number that goes on for an hour, at its own pace
     "a phase is missing": lambda v, base: v - v // 3, "a phase twice": lambda v, base: v + v // 3, "a thousandth": lambda v, base: v // 1000, "a tenth": lambda v, base: v // 10,
@@ -279,6 +283,50 @@ def test_a_meter_that_was_replaced_proved_nothing_yet(field):
     field.minutes(61, watch=True)
     m = field.get(f"{ENERGY}/meters/{mid}")
     assert (m["measured_kw"], m["value_kwh"], m["held"] and m["held"]["value_kwh"]) == (None, 61.0, 77.0) and field.get(f"{ENERGY}/control/alerts")["counts"]["limit"] == 0
+
+
+def corrected(w, mid: str, ratio: float) -> dict:  # noqa: F811
+    """The ratio is corrected from today on (METERS-RATIO-2790). The meter of `forty` goes on being counted with 40."""
+    m = w["c"].get(f"{ENERGY}/meters/{mid}").json()
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/ratio", json={"revision": m["revision"], "effective_date": local_date(int(now().timestamp()), TZ).isoformat(), "ratio": ratio})
+    assert r.status_code == 200, r.text
+    return w["c"].get(f"{ENERGY}/meters/{mid}").json()
+
+
+def measures(w, mid: str, t0: dt.datetime, face: float, kw: float, ratio: float, minutes: range) -> dict:  # noqa: F811
+    """A reading each five minutes of a load of `kw`, on a face that shows it divided by `ratio`."""
+    for i, m in enumerate(minutes):
+        state(w, "sensor.r_energy", f"{face + kw / ratio / 12 * i:.4f}")
+        tick(w, t0 + dt.timedelta(minutes=m))
+    return w["c"].get(f"{ENERGY}/meters/{mid}").json()
+
+
+@pytest.mark.parametrize("ratio", [4, 80])
+def test_the_pace_of_a_meter_whose_ratio_was_corrected_is_on_the_scale_of_its_limit(w, forty, ratio):  # noqa: F811
+    """Until the two rows met, it was kept as the counter counts it: ten times too high with 4, and with 80 half of it, which is under the limit."""
+    mid, t0 = forty
+    limit = corrected(w, mid, ratio)["max_kw"]
+    m = measures(w, mid, t0, 1000, 1.7 * limit, ratio, range(10, 60, 5))
+    assert m["measured_kw"] == pytest.approx(1.7 * limit, rel=0.01)
+    [alert] = [a for a in w["c"].get(f"{ENERGY}/control/alerts").json()["items"] if a["kind"] == "limit"]
+    assert (alert["value"], alert["limit"]) == (m["measured_kw"], limit)
+
+
+def test_a_corrected_ratio_asks_again_what_the_meter_measures(w, forty):  # noqa: F811
+    """What was measured with the ratio before is not on the scale of the limit any more."""
+    mid, t0 = forty
+    limit = w["c"].get(f"{ENERGY}/meters/{mid}").json()["max_kw"]
+    assert measures(w, mid, t0, 1000, 1.7 * limit, 40, range(10, 60, 5))["measured_kw"] > limit
+    m = corrected(w, mid, 4)
+    assert (m["max_kw"], m["measured_kw"], m["measured_at"]) == (limit, None, None) and w["c"].get(f"{ENERGY}/control/alerts").json()["counts"]["limit"] == 0
+
+
+def test_a_reading_that_waits_is_shown_with_the_ratio_of_the_meter(w, forty):  # noqa: F811
+    mid, t0 = forty
+    state(w, "sensor.r_energy", "5000")
+    tick(w, t0 + dt.timedelta(minutes=10))
+    m = corrected(w, mid, 4)
+    assert (m["value_kwh"], m["held"]["value_kwh"]) == (4_000.0, 20_000.0)
 
 
 def test_a_page_of_alerts_goes_on_from_the_one_before(field):
