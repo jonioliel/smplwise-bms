@@ -1,6 +1,6 @@
 # PRE-UPGRADE-COPY-2800: an upgrade without its safety copy is said on the health page
 
-Branch `pilot/PRE-UPGRADE-COPY-2800`, on the 2.79.0 release commit `067c3220c`. No migration, no route, no new screen. Found by UPGRADE-PROOF-2790.
+Branch `pilot/PRE-UPGRADE-COPY-2800`, on `067c3220c` of the 2.79.0 train; it merges into the tag `v2.79.0` without a conflict. No migration, no route, no new screen. Found by UPGRADE-PROOF-2790.
 
 The first start of a new version writes a copy of the data before it changes anything (`auto-pre-upgrade-<date>.zip`); it is the way back. Three things
 about it are different now.
@@ -33,7 +33,11 @@ about it are different now.
 | Backup cards, startup warm-up, sensitive backups, public health lines | PC | 58 passed |
 | `test_report_uptime_2650.py`, in two halves | PC | 27 + 27 passed |
 | `scripts/i18n_backend_errors.py` | PC | exit 0 |
-| ruff, `test_offbox_sftp.py`, the branch on a real 2.78 database | test server | NOT_RUN, waiting in the queue |
+| The branch on a database made by 2.78.0: a write that fails with "no space left", the next start, copies dated ahead of the clock | test server | all held: the start goes on, the orange line names the reason, the copy just made stays |
+| `test_pre_upgrade_copy_2800.py` | test server | 25 passed |
+| `test_offbox_sftp.py` | test server | 6 passed |
+| ruff, the blocking lint of the gate | test server | 0 findings |
+| `test_report_uptime_2650.py` | test server | 1 failed: `test_the_preview_says_it_in_the_same_words` reads `frontend/`, which the uploaded tree did not have; it passes on the PC with the whole tree |
 | Wire ratchet | PC | NOT_RUN to its end: cut by the time limit; no route was changed |
 | Full gate, browser, a disk that is really full | - | NOT_RUN; the full disk is played by a write that fails |
 
