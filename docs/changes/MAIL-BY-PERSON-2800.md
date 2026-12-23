@@ -51,7 +51,10 @@ The test mail goes to every address: it has no data. Reports, tickets and other 
 
 ## 5. Tests
 
-@@RESULTS@@
+On the test server, all pass: the mail and its neighbours 117, the texts, the health report and the routes 120, the ledger 25; the types of the app and of the tests; 98 screen tests in
+three sizes (10 skipped by their size). On the workstation: 73 unit tests, lint. Of the 22 new tests of the rule 11 failed before it.
+
+`bill_ledger_b_sql_golden.json` has two statements more: the ordinary policy of the new notification source, written at the start.
 
 ## 6. For the register
 
