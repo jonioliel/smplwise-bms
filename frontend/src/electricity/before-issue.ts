@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { billedText, readingsText, uncheckedText, type BeforeIssue } from './before-issue-text';
+import { BOTH, billedText, readingsText, uncheckedText, type BeforeIssue } from './before-issue-text';
 import { tr } from '../i18n/msg/electricity';
 
 export type { BeforeIssue };
@@ -13,8 +13,9 @@ export const asks = (found: BeforeIssue | null): boolean => !!found?.revision;
 
 export function beforeIssueNotice(found: BeforeIssue | null, medium: 'energy' | 'water'): TemplateResult | typeof nothing {
   if (!found) return nothing;
-  const t = billedText(found.billed, medium);
-  const r = readingsText(found.readings, medium);
+  const most = found.billed.length && found.readings.length ? BOTH : undefined;
+  const t = billedText(found.billed, medium, most);
+  const r = readingsText(found.readings, medium, most);
   return html`${found.billed.length
     ? html`<div data-same-days>${alertBox('warn', html`<div>${t.lead}</div>
         ${t.rows.map((x) => html`<div data-same-days-row=${x.id}><b>${x.who}</b> · <span class="num">${x.number}</span> · ${x.days}${x.meters ? html` · ${x.meters}` : nothing}</div>`)}

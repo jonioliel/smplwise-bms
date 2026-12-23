@@ -12,6 +12,8 @@ type Step = BeforeIssue['readings'][number];
 /** More lines than these would make the dialog scroll: the rest is a number. */
 const ROWS = 4;
 const STEPS = 3;
+/** Lines of each of the two when both are said together. */
+export const BOTH = 2;
 
 const day = (iso: string) => String(Number(iso.slice(8, 10)));
 const month = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1];
@@ -37,7 +39,7 @@ interface BilledText {
   ratio: string;
 }
 
-export function billedText(items: Item[], medium: 'energy' | 'water'): BilledText {
+export function billedText(items: Item[], medium: 'energy' | 'water', most = ROWS): BilledText {
   const meters = unique(items.flatMap((i) => i.meters.map((m) => m.name)));
   const ratio = !items.some((i) => i.multiplied)
     ? ''
@@ -50,10 +52,10 @@ export function billedText(items: Item[], medium: 'energy' | 'water'): BilledTex
   }
   return {
     lead: meters.length === 1 ? tr('המונה {meter} כבר חויב בימים האלה ב־{n} חשבונות אחרים:', { meter: meters[0], n: unique(items.map((i) => i.bill_id)).length }) : tr('הימים האלה כבר חויבו בחשבונות אחרים:'),
-    rows: items.slice(0, ROWS).map((i) => ({
+    rows: items.slice(0, most).map((i) => ({
       id: `${i.bill_id}:${i.from}`, who: who(i), number: i.number ?? '', days: days(i).text, meters: meters.length === 1 ? '' : i.meters.map((m) => m.name).join(', '),
     })),
-    more: items.length > ROWS ? tr('ועוד {n}', { n: items.length - ROWS }) : '',
+    more: items.length > most ? tr('ועוד {n}', { n: items.length - most }) : '',
     ratio,
   };
 }
@@ -72,7 +74,7 @@ function stepText(s: Step, unit: string): string {
 export const uncheckedText = (until: string): string =>
   tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { date: tr('{a} ב{m}', { a: day(until), m: month(until) }) });
 
-export function readingsText(steps: Step[], medium: 'energy' | 'water'): { rows: string[]; more: string } {
+export function readingsText(steps: Step[], medium: 'energy' | 'water', most = STEPS): { rows: string[]; more: string } {
   const unit = medium === 'energy' ? tr('קוט״ש') : tr('מ״ק');
-  return { rows: steps.slice(0, STEPS).map((s) => stepText(s, unit)), more: steps.length > STEPS ? tr('ועוד {n}', { n: steps.length - STEPS }) : '' };
+  return { rows: steps.slice(0, most).map((s) => stepText(s, unit)), more: steps.length > most ? tr('ועוד {n}', { n: steps.length - most }) : '' };
 }
