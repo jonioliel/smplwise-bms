@@ -6,7 +6,7 @@ version (the table below).
 
 | Page (he, en) | About | What this branch changed |
 |---|---|---|
-| `53-meter-control` | the meters, reporting time, how long the data is kept, one number for one meter; the transformer ratio | nothing here: METER-SETTINGS-2790 and METER-TOTALS-2790 brought their parts to the train, METERS-RATIO-2790 brings its own |
+| `53-meter-control` | the meters, reporting time, how long the data is kept, one number for one meter | nothing here: METER-SETTINGS-2790 and METER-TOTALS-2790 brought their parts to the train. The section on correcting a transformer ratio is on METERS-RATIO-2790 and goes with it to 2.80 |
 | `54-customers` | the customer card | the name of one button (`דייר ליחידה`) |
 | `55-customer-turnover` | a unit passes from one customer to the next | a draft over the last day stops it; days on no bill are named, a line for each stretch; a draft is checked again when it is issued; the key on a phone; a backup that is restored after a turnover |
 | `56-unit-types` | the types of the units | a restored older backup gets its types by the rule of the update (the page said "Apartment until a type is set") |
