@@ -14,9 +14,9 @@ import type { TenantsEditorFloor, TenantsImportRow, TenantsStructurePlan } from 
 const unit = (id: string, label: string, cards = 0, kind: 'apartment' | 'shop' | 'vacant' = 'apartment') =>
   ({ id, floor_id: 'f', label, kind, entrance: '', sort_order: 0, cards, state: cards ? 'occupied' : 'empty', revision: 1 }) as const;
 const FLOORS: TenantsEditorFloor[] = [
-  { id: 'f0', name: 'קרקע', level: 0, removable: false, units: [unit('u1', '1')] },
-  { id: 'f2', name: 'קומה 2', level: 2, removable: false, units: [unit('u2', '2', 3), unit('u3', '3')] },
-  { id: 'f1', name: 'קומה 1', level: 1, removable: true, units: [] },
+  { id: 'f0', name: 'קרקע', level: 0, cards: 0, removable: false, units: [unit('u1', '1')] },
+  { id: 'f2', name: 'קומה 2', level: 2, cards: 3, removable: false, units: [unit('u2', '2', 3), unit('u3', '3')] },
+  { id: 'f1', name: 'קומה 1', level: 1, cards: 0, removable: true, units: [] },
 ];
 const FORM: WizardForm = { perFloor: 4, topCount: null, ground: 'same', numbering: 'run', addFloors: [] };
 
@@ -91,7 +91,7 @@ test('cards move to any other unit of the building, never to the unit itself', (
   expect(t.map((x) => x.id)).toEqual(['u3', 'u1']);
   expect(t[0].floor).toBe('קומה 2');
   // a vacant unit takes no card (review 2026-12-15): it is never offered as the place the cards move to
-  const withVacant = storedRows([...FLOORS.slice(0, 2), { id: 'f1', name: 'קומה 1', level: 1, removable: false, units: [unit('u9', '9', 0, 'vacant')] }]);
+  const withVacant = storedRows([...FLOORS.slice(0, 2), { id: 'f1', name: 'קומה 1', level: 1, cards: 0, removable: false, units: [unit('u9', '9', 0, 'vacant')] }]);
   expect(moveTargets(withVacant, 'u2').map((x) => x.id)).toEqual(['u3', 'u1']);
 });
 

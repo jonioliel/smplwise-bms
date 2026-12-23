@@ -83,7 +83,7 @@ async function install(page: Page, o: { manage?: boolean; existing?: boolean; ro
     if (search && method === 'POST') {
       const b = body as { q?: string; offset: number; limit: number };
       const hits = RESIDENTS.filter((r) => !b.q || r.name.includes(b.q) || r.unit_label === b.q);
-      return json(route, { total: hits.length, offset: 0, limit: b.limit, rows: hits.slice(0, b.limit) });
+      return json(route, { total: hits.length, people: hits.length, offset: 0, limit: b.limit, rows: hits.slice(0, b.limit) });
     }
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });

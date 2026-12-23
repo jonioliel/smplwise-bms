@@ -20,11 +20,12 @@ export interface TenantUnit {
   area_centi?: number | null;
 }
 
-/** One floor of the site's tree with its units in their place order. */
+/** One floor of the site's tree with its units in their place order. `cards`: the people on it, each once. */
 export interface TenantsEditorFloor {
   id: string;
   name: string;
   level: number;
+  cards: number;
   removable: boolean;
   units: TenantUnit[];
 }

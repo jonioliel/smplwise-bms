@@ -100,7 +100,7 @@ def _editor(conn: sqlite3.Connection, v: Viewer, building: sqlite3.Row) -> dict[
     removable = structure.removable_floors(conn, view["floors"]) if can_edit else set()
     return {"building_id": bid, "building_name": building["name"], "site_kind": vocabulary.site_kind(conn, bid, doc=v.doc), "revision": view["revision"],
             "can_edit": can_edit, "can_manage": v.holds(MANAGE, bid), "units": view["units"], "cards": view["cards"],
-            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "removable": f["id"] in removable,
+            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "cards": f["cards"], "removable": f["id"] in removable,
                         "units": [_unit_view(u) for u in f["units"]]} for f in view["floors"]],
             "limits": {"per_floor": structure.PER_FLOOR_MAX, "add_floors": structure.ADD_FLOORS_MAX, "level_min": structure.LEVEL_MIN,
                        "level_max": structure.LEVEL_MAX, "label_max": LABEL_MAX, "import_bytes": importer.MAX_FILE_BYTES,
