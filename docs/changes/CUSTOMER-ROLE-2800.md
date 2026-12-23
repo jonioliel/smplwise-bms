@@ -67,6 +67,10 @@ on a customer's card, and a write that belongs to the bills is refused. The elec
 are open, the places and the people of a customer are still kept by the role. With the pages of both closed the two permissions are withdrawn with
 them, like every permission whose pages are all closed (`page_access.Choice.withdrawn`): what is left is `tenants.view`, and nothing is changed.
 
+The same holds on every route of the electricity and the water, whichever other page a route is served to as well: one of the two permissions
+stands instead of `energy.*` or `water.*` only while a page of the bills of that utility is open to the person (`customer_rights.instead`). Whoever
+holds the permission itself is not asked this. `test_a_closed_utility_is_closed_on_every_route_of_it` goes over the application's own routes.
+
 The role has no page of the meters. What it reads of them on a card, their names and what the last bill counted, goes by the pages of the bills
 (`Reach.reads_use`). Whoever holds `energy.view` or `water.view` goes by the pages of the meters, as before.
 

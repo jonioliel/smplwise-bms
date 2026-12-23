@@ -11,7 +11,7 @@ import pytest
 from conftest import as_user
 from tenants_gate_world import API
 from test_customer_page_access_2800 import HOME, POWER, RESIDENTS, SIDE, WATERS
-from test_customer_role_2800 import bill_of, rona  # noqa: F401 (she holds the role, and nothing else)
+from test_customer_role_2800 import ANY, OPENS, bill_of, rona, told  # noqa: F401 (she holds the role, and nothing else)
 from test_customer_turnover_2780 import OLD_TAX, URL, w, water, with_permissions  # noqa: F401 (the turnover's world)
 from test_page_access_2770 import _choose
 
@@ -91,3 +91,16 @@ def test_an_open_page_opens_no_more_than_the_role(w, water, rona):  # noqa: F811
     assert w.ask("GET", f"{API}/energy/bills/{draft['id']}", user=rona)["state"] == "draft"
     for path in ("/energy/meters", "/energy/tariffs"):
         assert w.ask("GET", API + path, user=rona, expect=403)["code"] == "forbidden"
+
+
+@pytest.mark.parametrize(("closed", "family"), [(POWER, "/energy"), (WATERS, "/infra/water")], ids=["the electricity", "the water"])
+def test_a_closed_utility_is_closed_on_every_route_of_it(w, water, rona, closed, family):  # noqa: F811
+    """Over the application's own list of routes: with the pages of one utility closed the role opens nothing of it, wherever else a route is
+    served, and the other utility and the customers answer as before."""
+    before = told(w, rona)
+    limit(w, rona, mode="except", closed=closed)
+    now = told(w, rona)
+    of_it = {r for r, opens in OPENS.items() if r.split()[1].startswith(family + "/") and opens and opens != ANY}
+    assert len(of_it) > 10 and {r: now[r] for r in of_it if now[r] != 403} == {}
+    kept = {r for r in OPENS if not r.split()[1].startswith((family + "/", "/customers"))}
+    assert {r: (before[r], now[r]) for r in kept if now[r] != before[r]} == {}

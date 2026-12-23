@@ -119,7 +119,7 @@ def is_sure(reasons: list[str]) -> bool:
 
 # ---------------------------------------------------------------- who sees and changes what
 
-_BILLS = {"energy": "/energy/bills", "water": "/infra/water/bills"}  # the routes of the bills' screens and of the meters', by the module of a permission
+_BILLS = rights.BILLS_ROUTES  # the routes of the bills' screens and of the meters', by the module of a permission
 _METERS = {"energy": "/energy/meters", "water": "/infra/water/meters"}
 
 
@@ -167,7 +167,7 @@ class Reach:
 
     def _opened(self, permission: str, scope: tuple[str, str]) -> bool:
         if (permission, scope) not in self._instead:
-            self._instead[permission, scope] = rights.instead(self.conn, self._judge, permission, scope) is not None
+            self._instead[permission, scope] = rights.instead(self.conn, self.principal, self._judge, permission, scope) is not None
         return self._instead[permission, scope]
 
     def needs(self, permission: str) -> None:
