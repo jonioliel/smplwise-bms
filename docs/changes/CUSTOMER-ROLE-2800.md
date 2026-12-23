@@ -81,7 +81,7 @@ The role has no page of the meters. What it reads of them on a card, their names
 - The form of an account shows the tariffs by name, without "new tariff" and without automatic issue.
 - The card of a customer: what the last bill counted instead of the chart of the meters, and the name of a meter leads nowhere.
 - The residents' screen: the customer beside the unit, with the turnover. The residents' telephones and their file stay closed.
-- The roles screen: one sentence under the name of the role.
+- The roles screen: two sentences under the name of the role: what it opens, and what is left of it when all the pages of the bills are closed.
 
 ## 3. For whoever adds a route
 

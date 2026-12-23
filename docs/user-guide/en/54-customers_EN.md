@@ -257,7 +257,8 @@ While the "Customer card" switch is off, the tab opens only to whoever sees bill
 action in the table except the switch and creating a resident card. The holder adds and edits customers, matches them with residents, changes
 the customer of a unit, opens electricity and water accounts with a tariff chosen by its name, prepares and issues bills, and marks them
 as sent. It stays closed for deleting a customer or an account, for registering a new resident, for marking a bill as paid, voiding or correcting it,
-for automatic issue, and for tariff prices, meters, settings, roles, cameras and doors. While the customers are switched off it opens nothing here. For now it is given for the whole installation only. "Tenant Relations:
+for automatic issue, and for tariff prices, meters, settings, roles, cameras and doors. While the customers are switched off it opens nothing here. Somebody to whom all the pages of accounts, bills and customers are closed, of
+the electricity and of the water, only sees the residents and changes nothing. For now it is given for the whole installation only. "Tenant Relations:
 management company" has no electricity or water permissions, and the site administrator has no residents permissions.
 
 When the screen says "Somebody you may not see could already be registered here.", ask someone who may see it before creating another

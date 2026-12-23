@@ -221,7 +221,8 @@ def test_nobody_holds_it_until_somebody_gives_it(w):  # noqa: F811
     assert ROLE not in delegation["delegable_roles"]
 
 
-def test_its_name_and_its_sentence_in_both_languages(w):  # noqa: F811
+def test_its_name_and_what_it_says_in_both_languages(w):  # noqa: F811
+    """Two sentences: what it opens, and what is left of it for somebody to whom the pages of the bills are closed."""
     def shown(lang: str) -> dict:
         w.ask("PUT", f"{API}/me/prefs", {"ui.lang": lang})
         cat = w.ask("GET", f"{API}/access/roles")
@@ -230,10 +231,10 @@ def test_its_name_and_its_sentence_in_both_languages(w):  # noqa: F811
         return {**role, "labels": [cat["labels"][p] for p in (MANAGE, BILLS)]}
 
     he = shown("he")
-    assert he["name"] == "ניהול לקוחות" and he["description"].count(".") == 1 and re.search("[א-ת]", he["description"])
+    assert he["name"] == "ניהול לקוחות" and he["description"].count(".") == 2 and "רואה דיירים בלבד" in he["description"]
     assert set(he["sensitive_included"]) == BOTH and he["system_role"] is False and he["delegable"] is False
     en = shown("en")
-    assert en["name"] == "Customer management" and en["description"].count(".") == 1
+    assert en["name"] == "Customer management" and en["description"].count(".") == 2 and "only sees the residents" in en["description"]
     assert not re.search("[א-ת]", en["name"] + en["description"] + "".join(en["labels"]))
 
 
