@@ -127,8 +127,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     names = any(authorize(conn, principal, perm, INSTALLATION).allowed for perm in (es.BILLS, es.MANAGE))
     accounts, customers = _accounts(conn, names)
     facts, connected = _facts(conn), ha_sync.connected()
-    yesterday = dict(zip(scope.ids, mt.measured(p, scope.ids, *mt.until_this_hour(p)), strict=True))
-    read = Reading(conn, p, scope, shown=shown, yesterday=yesterday)
+    read = Reading(conn, p, scope, shown=shown)
     alerts = ma.open_alerts(conn, set(scope.ids))
     kinds: dict[str, set[str]] = {}
     for a in alerts:
@@ -138,7 +137,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
         mid, below = r["id"], tree.children.get(r["id"], [])
         meters.append({"meter_id": mid, "name": r["display_name"], "role": role_of(r, tree), "parent_id": tree.above(mid), "placed": mid in tree.parent, "feeds": len(below),
                        "model": facts[mid][0], "address": facts[mid][1], "customer": customers.get(mid), "accounts": accounts.get(mid, []),
-                       "yesterday_kwh": _kwh(yesterday[mid]),
+                       "yesterday_kwh": _kwh(read.wh["yesterday"][mid]),
                        "gap": ma.gap_of(shown[mid].power, [(shown.get(c) or beyond[c]).power for c in below]) if below else None,
                        "alerts": [k for k in ma.KINDS if k in kinds.get(mid, ())], **({"buildings": scope.buildings[mid]} if mid in scope.buildings else {})})
     more = any(s.has - {("energy_import", None), ("energy_export", None)} for s in shown.values())
