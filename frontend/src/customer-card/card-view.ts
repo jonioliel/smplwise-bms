@@ -14,7 +14,8 @@ import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
 import { matchHref } from './routes';
 import { customerCss } from './styles';
-import { lastTurns, turnedRow, type TurnCan } from './turned-row';
+import { turnedRow, type TurnCan } from './turned-row';
+import { lastTurns } from './turnover-logic';
 import { turnoverKey } from './turnover';
 import { billTitle, billsText, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
 
