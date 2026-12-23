@@ -21,6 +21,7 @@ PHONE_PARTNER = "050-000-0104"
 PHONE_BEFORE = "050-000-0105"
 PHONE_NEW = "050-000-0106"
 DANA, ELI, PARTNER, BEFORE = "דנה לוי", "אלי מזרחי", "אורי לוי", "פז אלון"
+PARKING = "חניה 17"
 TAX_ID = "000000018"  # invented; must never leave the server towards a resident
 WATER = "/infra/water"
 SEP, OCT, NOV = ("2026-09-01", "2026-09-30"), ("2026-10-01", "2026-10-31"), ("2026-11-01", "2026-11-30")
@@ -124,6 +125,32 @@ class World:
         for k, v in patch.items():
             self.sql(f"UPDATE customer_holdings SET {k} = ? WHERE id = ?", v, self.customers[customer]["holdings"][0]["id"])
 
+    def stand(self, meter: str, unit: str | None, floor: str | None = None) -> None:
+        """Where a meter stands, as the meters' screen writes it (the fake readings store has meters without a row)."""
+        self.sql("INSERT OR IGNORE INTO energy_meters(id, source_ref, display_name, unit, unit_factor, created_at, updated_at) "
+                 "VALUES (?, ?, ?, 'kWh', 1000, '2026-07-01T00:00:00Z', '2026-07-01T00:00:00Z')", meter, f"sensor.{meter}", meter)
+        for table in ("energy_meters", "water_meters"):
+            self.sql(f"UPDATE {table} SET unit_id = ?, floor_id = ? WHERE id = ?", unit, floor, meter)
+
+    def parking(self, *, until: str | None = None) -> str:
+        """A parking space of דנה beside A-5, on her card and at her customer, with a meter and an account of its own (`PARKING`). Both
+        meters are told where they stand."""
+        from smplwise.services.tenants import store
+        from smplwise.services.tenants.activity import SYSTEM
+
+        with self.g.db.connection() as conn:
+            unit = store.create_unit(conn, floor_id=self.g.ids["floor2"], label="17", kind="parking", actor=SYSTEM)["id"]
+        self.api("POST", f"/customers/{self.customers[DANA]['id']}/holdings", {"unit_id": unit, "starts_on": "2026-10-01"})
+        self.sql("UPDATE customer_holdings SET ends_on = ? WHERE unit_id = ?", until, unit)
+        self.sql("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES ('p17', ?, ?, '2026-10-01', '2026-10-01T08:00:00Z')",
+                 self.g.cards[DANA]["id"], unit)
+        self.readings.add_meter("m3", "מונה 17")
+        self.readings.linear("m3", utc(2026, 6, 30, 21), NOW, 1_000_000, 500, dt.timedelta(hours=6))
+        self.account(PARKING, "מונה 17", "2026-10-01", self.customers[DANA]["billing"]["id"])
+        self.stand("m1", self.g.ids["a5"])
+        self.stand("m3", unit)
+        return unit
+
     def sql(self, statement: str, *args: Any) -> None:
         with self.g.db.connection() as conn:
             conn.execute(statement, args)
@@ -198,5 +225,5 @@ def close() -> None:
     water_billing.reset()
 
 
-__all__ = ["BEFORE", "DANA", "ELI", "NOV", "NOW", "OCT", "PARTNER", "PHONE_A", "PHONE_B", "PHONE_BEFORE", "PHONE_PARTNER", "SEP", "TAX_ID", "WATER", "World", "build",
+__all__ = ["BEFORE", "DANA", "ELI", "NOV", "NOW", "OCT", "PARKING", "PARTNER", "PHONE_A", "PHONE_B", "PHONE_BEFORE", "PHONE_PARTNER", "SEP", "TAX_ID", "WATER", "World", "build",
            "close"]

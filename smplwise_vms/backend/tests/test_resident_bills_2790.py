@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
+from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARKING, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
 from tenants_gate_world import API, crid, set_switch
 
 from smplwise.wire import resident_bills as RW
@@ -498,6 +498,116 @@ def test_a_month_without_readings_is_not_zero(w):
     w.readings.m["m1"].readings.clear()
     w.sign_in(DANA, PHONE_A)
     assert [(m["quantity"], m["complete"]) for m in w.get(DANA, "/usage")["items"][0]["months"]] == [(None, False)] * 3
+
+
+# ---------------------------------------------------------------- the unit of a bill
+
+def place_of(answer) -> str | None:
+    return answer["place"] and answer["place"]["id"]
+
+
+def used(w, card: str) -> dict[str | None, list[str]]:
+    """{the unit: its months}, every unit once."""
+    items = w.get(card, "/usage")["items"]
+    assert len({(u["kind"], place_of(u)) for u in items}) == len(items)
+    return {place_of(u): [m["month"] for m in u["months"]] for u in items}
+
+
+def test_a_bill_and_a_consumption_name_the_unit_they_are_of(w):
+    unit, home = w.parking(), w.g.ids["a5"]
+    flat, space = w.bill(DANA, OCT), w.bill(PARKING, OCT)
+    w.sign_in(DANA, PHONE_A)
+    got = {b["id"]: b["place"] for b in w.get(DANA)["items"]}
+    assert got == {flat["id"]: {"id": home, "kind": "apartment", "name": {"he": "דירה 5", "en": "Apartment 5", "ar": "شقة 5", "ru": "Квартира 5"}},
+                   space["id"]: {"id": unit, "kind": "parking", "name": {"he": "חניה 17", "en": "Parking 17", "ar": "موقف 17", "ru": "Парковка 17"}}}
+    assert w.get(DANA, f"/electricity/{space['id']}")["bill"]["place"] == got[space["id"]]
+    assert w.report(DANA, space["id"]).json()["bill"]["place"] == got[space["id"]]
+    me = w.g.get(w.phones[DANA], "/api/me").json()
+    assert {p["id"] for p in got.values()} <= {u["id"] for c in me["cards"] for u in c["units"]}, "nothing he was not told of"
+    assert used(w, DANA) == {home: ["2026-10", "2026-11", "2026-12"], unit: ["2026-10", "2026-11", "2026-12"]}
+    months = {place_of(u): u["months"][0]["quantity"] for u in w.get(DANA, "/usage")["items"]}
+    assert months == {home: "745.00", unit: "372.50"}
+
+
+def test_a_unit_is_named_only_when_every_meter_says_so(w):
+    unit, home = w.parking(), w.g.ids["a5"]
+    flat, space = w.bill(DANA, OCT)["id"], w.bill(PARKING, OCT)["id"]
+    w.sign_in(DANA, PHONE_A)
+
+    def places():
+        return {b["id"]: place_of(b) for b in w.get(DANA)["items"]}
+
+    w.stand("m3", None)
+    assert places() == {flat: home, space: None} and set(used(w, DANA)) == {home, None}
+    w.stand("m1", None)
+    assert places() == {flat: None, space: None}
+    assert [m["quantity"] for m in w.get(DANA, "/usage")["items"][0]["months"]][:1] == ["1117.50"] and set(used(w, DANA)) == {None}, "one item, as one sum"
+    w.stand("m1", None, w.g.ids["floor2"])
+    assert places()[flat] is None, "a meter the whole floor shares is of no unit"
+    w.stand("m1", home)
+    w.sql("UPDATE energy_accounts SET formula_json = ? WHERE id = ?", json.dumps({"op": "+", "args": [{"m": "m1"}, {"m": "m3"}]}), w.accounts[DANA]["id"])
+    w.sql("INSERT INTO energy_account_meters(account_id, meter_id) VALUES (?, 'm3')", w.accounts[DANA]["id"])
+    w.stand("m3", unit)
+    assert set(used(w, DANA)) == {unit, None}, "an account of two units is of neither"
+    w.stand("m3", None, w.g.ids["floor2"])
+    assert home in used(w, DANA), "a shared meter beside his own changes nothing"
+
+
+def test_a_unit_that_is_not_his_any_more_opens_nothing_of_the_days_after(w):
+    unit, home = w.parking(until="2026-10-31"), w.g.ids["a5"]
+    flat = [w.bill(DANA, OCT)["id"], w.bill(DANA, NOV)["id"]]
+    space = [w.bill(PARKING, OCT)["id"], w.bill(PARKING, NOV)["id"]]
+    w.sign_in(DANA, PHONE_A)
+    assert {b["id"]: place_of(b) for b in w.get(DANA)["items"]} == {flat[0]: home, flat[1]: home, space[0]: unit}
+    assert ask_all(w, DANA, space[1]) == nothing_there(w, DANA)
+    assert used(w, DANA) == {home: ["2026-10", "2026-11", "2026-12"], unit: ["2026-10"]}
+    w.sql("DELETE FROM tenant_card_units WHERE unit_id = ?", unit)  # what taking it off the card does
+    assert w.ids(DANA) == flat[::-1], "the bills of the flat are hers as before"
+    for bill in space:
+        assert ask_all(w, DANA, bill) == nothing_there(w, DANA)
+    assert set(used(w, DANA)) == {home}
+    for path in ("", "/usage", f"/electricity/{flat[0]}"):
+        assert unit not in w.g.get(w.phones[DANA], f"/api/bills{path}").text
+
+
+def test_a_bill_whose_meter_stands_in_a_unit_of_somebody_else_is_not_his(w):
+    bill = w.bill(DANA, OCT)["id"]
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [bill]
+    w.stand("m1", w.g.ids["a9"])
+    assert w.ids(DANA) == [] and ask_all(w, DANA, bill) == nothing_there(w, DANA)
+    assert w.get(DANA, "/usage")["items"] == []
+
+
+def test_a_meter_of_a_unit_that_was_merged_is_of_the_unit_it_became(w):
+    unit, home = w.parking(), w.g.ids["a5"]
+    space = w.bill(PARKING, OCT)["id"]
+    w.sign_in(DANA, PHONE_A)
+    w.sql("DELETE FROM tenant_card_units WHERE unit_id = ?", unit)
+    w.sql("UPDATE customer_holdings SET ends_on = '2026-11-30' WHERE unit_id = ?", unit)
+    w.sql("UPDATE tenant_units SET merged_into = ?, deleted_at = '2026-12-01T08:00:00Z' WHERE id = ?", home, unit)
+    assert ask_all(w, DANA, space) == nothing_there(w, DANA), "both were held, and nobody knows of which one she was"
+    w.holding(DANA, starts_on="2026-12-01")
+    assert {b["id"]: place_of(b) for b in w.get(DANA)["items"]} == {space: home}
+
+
+def test_the_days_without_a_bill_name_their_unit(w):
+    unit = w.parking()
+    for name in (DANA, PARKING):
+        w.opened(name, "2026-11-20T09:00:00Z")
+    w.sign_in(DANA, PHONE_A)
+    assert {place_of(u): u["period"] for u in w.get(DANA)["unbilled"]} == {p: {"start": OCT[0], "end": OCT[1]} for p in (w.g.ids["a5"], unit)}
+
+
+def test_a_water_bill_names_its_unit_too(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    bill = w.water_bill(DANA, OCT)
+    with w.g.db.connection() as conn:
+        meter = conn.execute("SELECT meter_id FROM water_account_meters WHERE account_id = ?", (w.waters[DANA]["id"],)).fetchone()[0]
+    w.stand(meter, w.g.ids["a5"])
+    w.sign_in(DANA, PHONE_A)
+    assert [place_of(b) for b in w.get(DANA)["items"] if b["id"] == bill["id"]] == [w.g.ids["a5"]]
+    assert [place_of(u) for u in w.get(DANA, "/usage")["items"] if u["kind"] == "water"] == [w.g.ids["a5"]]
 
 
 # ---------------------------------------------------------------- water
