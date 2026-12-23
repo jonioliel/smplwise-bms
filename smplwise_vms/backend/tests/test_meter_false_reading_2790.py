@@ -360,10 +360,10 @@ def test_a_restart_under_a_load_above_the_limit_is_counted_or_told(tmp_path, med
 
 @pytest.mark.parametrize("medium", MEDIA)
 def test_a_false_number_right_after_a_restart_is_not_its_pace(medium):
-    """The counter shows 0, once a thousand times too much, and goes on from 0."""
+    """The counter shows 0, once far more than the meter can have measured since, and goes on from 0."""
     base, step = MEDIA[medium][2:]
     use = lambda m: step * ((m - 100) // READ)  # noqa: E731
-    wh, state, events = run(medium, lambda m: true_at(medium, m) if m < 100 else 50 * step if 105 <= m < 110 else use(m))
+    wh, state, events = run(medium, lambda m: true_at(medium, m) if m < 100 else 80 * step if 105 <= m < 110 else use(m))
     assert (wh, state.held_ts) == (true_at(medium, 99) - base + use(LOOKS - 1), None) and [k for k, _d in events].count("reset") == 1, events
 
 
