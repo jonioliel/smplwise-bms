@@ -441,9 +441,9 @@ export class SystemWiskeyValidation extends LitElement {
             <p class="warn" role="alert" data-lv-physical>${tr('לחיצה על "פתח את הדלת" שולחת לעמדה פקודת פתיחה אחת.')} <b>${tr('הדלת תיפתח באמת.')}</b> ${tr('ודאו שהעד עומד ליד הדלת ושאין סכנה לאיש. הפקודה לא נשלחת שוב אוטומטית.')}</p>
             ${p.station.doors.length > 1
               ? html`<sw-field label=${tr('דלת')}><select data-lv-door @change=${(e: Event) => (this.pulse = { ...p, door: Number((e.target as HTMLSelectElement).value) })}>
-                  ${p.station.doors.map((x) => html`<option value=${x.door} ?selected=${x.door === p.door}>${x.name ? `${x.name} (${x.door})` : tr('דלת {door}', { door: x.door })}</option>`)}
+                  ${p.station.doors.map((x) => html`<option value=${x.door} ?selected=${x.door === p.door}>${x.name ? `${x.name} (${x.door})` : tr('מנעול {door}', { door: x.door })}</option>`)}
                 </select></sw-field>`
-              : html`<p class="muted">${tr('דלת:')} ${p.station.doors[0]?.name ?? tr('דלת {door}', { door: p.door })}</p>`}
+              : html`<p class="muted">${tr('דלת:')} ${p.station.doors[0]?.name ?? tr('מנעול {door}', { door: p.door })}</p>`}
             <sw-field label=${tr('שם העד')} hint=${tr('מי שעומד ליד הדלת ומאשר מה ראה.')}><input data-lv-witness-name maxlength="80" autocomplete="off" .value=${p.witness} @input=${(e: Event) => (this.pulse = { ...p, witness: (e.target as HTMLInputElement).value })} /></sw-field>
             <sw-field label=${tr('להמשך הקלידו את שם העמדה: {name}', { name: p.station.name || p.station.id })}><input data-lv-confirm autocomplete="off" .value=${p.typed} @input=${(e: Event) => (this.pulse = { ...p, typed: (e.target as HTMLInputElement).value })} /></sw-field>
             ${this.pulseError ? html`<p class=${this.pulseUnknown ? 'unknown' : 'err'} role="alert" data-lv-pulse-error data-lv-pulse-unknown=${this.pulseUnknown ? 'true' : 'false'}>${this.pulseError}</p>` : nothing}

@@ -49,9 +49,9 @@ test.describe('doors', () => {
     // the server withholds `technical` from a caller without access.stations.read on the station: no door of it is listed
     const withheld = STATIONS.map((s) => (s.id === 'entry-b' ? { ...s, technical: null } : s));
     expect(doorsOf(withheld).map((d) => d.key)).toEqual(['entry-a:1', 'entry-c:1']);
-    // no integrated lock: no door; a relay without a name is "דלת <n>"; relays in their physical order
+    // no integrated lock: no door; a relay without a name is "מנעול <n>"; relays in their physical order
     const odd = [{ ...STATIONS[1], lock_enabled: false }, { ...STATIONS[0], id: 'x', locks: [{ physical_index: 2, name: null }, { physical_index: 1, name: '  ' }] }];
-    expect(doorsOf(odd as AccessStation[]).map((d) => [d.key, d.doorName])).toEqual([['x:1', 'דלת 1'], ['x:2', 'דלת 2']]);
+    expect(doorsOf(odd as AccessStation[]).map((d) => [d.key, d.doorName])).toEqual([['x:1', 'מנעול 1'], ['x:2', 'מנעול 2']]);
   });
 
   test('door keys survive a station id with a colon; a bad key is nothing', () => {
