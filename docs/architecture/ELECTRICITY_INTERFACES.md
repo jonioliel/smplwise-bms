@@ -391,6 +391,9 @@ METER-CONTROL-SERVER-2780 adds the times the measurements are kept (`energy.meas
 1-120, both system.configure) and the limits of the alerts (`energy.alert_*`, energy.manage): the table is in
 `docs/changes/METER-CONTROL-SERVER-2780.md`.
 
+METER-SUM-SETTINGS-2800 adds two words, both energy.manage: `energy.unplaced_mains` (`units`, or `dash`) and `energy.place_sums` (`place`, or `building`). They say how a sum
+is shown and never what is counted: `docs/changes/METER-SUM-SETTINGS-2800.md`. `values` of `/energy/settings` may therefore be text.
+
 ## 6. Storage estimate formula (shown in Settings)
 
 Per meter: raw ≤ 1440 rows/day (once a minute when changing; ~96/day when idle), ~32 bytes/row; intervals 96 rows/day,
@@ -419,6 +422,7 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   brings; the ratio and the measurements only while the meter reads the same source (METER-RESTORE-KEEP-2790).
 
 ## Change log
+- 2026-12-23 (METER-SUM-SETTINGS-2800): settings `energy.unplaced_mains` and `energy.place_sums`, `unplaced_dash`, `as_set` and `whole_building` of `GET /energy/totals`.
 - 2026-12-23 (METER-SETTINGS-2790): migration `meter_own_time`; `stale_after_minutes` on a meter and `not_reporting_after_seconds` on each measured
   meter; `storage` of the settings adds `oldest_at` per class, `disk_free_bytes` and `state_history`.
 - 2026-12-23 (METER-TOTALS-2790): section 3.8, `GET /energy/totals`, `summary.totals` in `GET /energy/control`.
