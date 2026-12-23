@@ -51411,7 +51411,7 @@
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
-      "The empty days of a turnover are said as one sum of electricity and one of water; A press shows the accounts by name"
+      "With several accounts the head of the preview has one sum for each unit, and an account that stays is not in it; A press opens the accounts by name; Escape and a press elsewhere close the list and leave the window open; An account without a reading is said and is not counted as 0; Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole"
     ],
     "requirement_ids": [
       "R-EMPTY-DAYS-SUM-2800-1"
@@ -51419,7 +51419,7 @@
     "test_ids": [
       "AT-EMPTY-DAYS-SUM-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -51429,10 +51429,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "frontend/src/customer-card/turnover-dialog.ts",
+      "frontend/src/customer-card/turnover-logic.ts",
+      "frontend/src/customer-card/*",
       "docs/changes/EMPTY-DAYS-SUM-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, by the release lead; it boards only after its tests are green and a short review"
+      "docs/changes/EMPTY-DAYS-SUM-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 9ead078fe (branch head 43cc297cb)"
     ],
     "owner": null,
     "commit": null,

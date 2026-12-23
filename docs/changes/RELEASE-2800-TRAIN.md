@@ -30,6 +30,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
+| 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb` | `9ead078fe` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -110,7 +111,7 @@ After them, each on a head that holds what it stands on:
 | CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
 | PRE-UPGRADE-COPY-2800 (`d8c82bf63`) | any | `services/backup.py` is changed by 5 too; `d8c82bf63` and 5 (`66b62d2e3`) merge without a conflict in either order, so it boards before 5 |
-| EMPTY-DAYS-SUM-2800 (`83fd3ae6d`; its tests are running and its review is open) | 7, 8, 8b, 10 | the customer's card. It holds the corrections of A11Y-EXTREME-2800 for the card of a large customer. No migration. One file conflicts, already with 2.79 (section 2) |
+| EMPTY-DAYS-SUM-2800 (`43cc297cb`; approved, in the train) | 7, 8, 8b, 10 | the customer's card. It holds the corrections of A11Y-EXTREME-2800 for the card of a large customer. No migration. One file conflicts, already with 2.79 (section 2) |
 | MAIL-BY-PERSON-2800 | any | no branch to read yet |
 
 ## 2. The conflicts and how each is solved
