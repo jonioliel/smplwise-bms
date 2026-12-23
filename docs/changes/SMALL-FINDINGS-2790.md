@@ -115,12 +115,13 @@ After the change (green):
 | `vite build`; `tsc` of the client and of the tests | server, `5d15cfe7e` | done; 0 errors |
 | Neighbours of finding 1: the people, intercom writes and capture, access control and projection files | server, `5d15cfe7e` | 342 passed |
 | Neighbours of finding 1: every `test_wire_*.py` and the people screens' files | server, `5d15cfe7e` | 632 passed |
-| Neighbours of findings 2 and 3 without a screen: 23 unit files, among them those that import a changed file | server, `5d15cfe7e` | RUNNING, the result follows in the next commit |
-| The recorder form and the plan editor in a browser: `evidence-nvr-connection`, `evidence-st7-ui`, desktop | server, `5d15cfe7e` | RUNNING, the result follows in the next commit |
+| Neighbours of findings 2 and 3 without a built page: 22 unit files, among them those that import a changed file | server, `5d15cfe7e` | 274 passed, 0 failed |
+| The recorder form and the plan editor in a browser: `evidence-nvr-connection` (27), `evidence-st7-ui` (7), desktop | server, `5d15cfe7e` | 34 passed, 0 failed |
 
 NOT_RUN on this branch, to be covered by the full gate of 2.79:
 
 - `npx eslint` on the changed files, `ruff`, `scripts/wire_ratchet.py`, `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check`, `scripts/i18n_backend_errors.py --missing`.
+- `unit-plan-editor-hot-2436`: it needs a built page (`SW_UNIT_PAGES=1`, the command is at the top of the file).
 - The screens in a browser: `evidence-provision-connection`, `evidence-multi-nvr`, `evidence-provision-test-clarity-2590`, `evidence-recorder-push-help-2600`, `evidence-setup-wizard`,
   `evidence-sharedui-295`, `evidence-grants3-295`, `evidence-grantsmin-295`, `evidence-secfix2-295`, `layout-st7-ui`, `evidence-read-back-2780`, and the phone project of
   `evidence-nvr-connection` and `evidence-st7-ui`.
