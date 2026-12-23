@@ -63,13 +63,6 @@ export interface CustomerDetailDiffers {
   residents: string;
 }
 
-/** One detail that the two sides write differently. After the match the one of the bills stays. */
-export interface CustomerDetailDiffers {
-  field: string;
-  bills: string;
-  residents: string;
-}
-
 /** One customer. The contact details are absent for a caller who may not see them. */
 export interface CustomerHead {
   id: string;

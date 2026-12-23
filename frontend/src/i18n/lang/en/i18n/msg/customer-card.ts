@@ -373,7 +373,7 @@ export const en = {
   'אין עדיין תעריף. אפשר לפתוח חשבון אחרי שמגדירים תעריף.': 'There is no tariff yet. An account can be opened once a tariff is set.',
   'ב{unit} רשום כבר לקוח אחר: {name}. כדי להחליף אותו פותחים את הכרטיס שלו.': '{unit} already has another customer: {name}. For a customer turnover, open their card.',
   'גם {name} שייך ללקוח הזה': '{name} also belongs to this customer',
-  'הימים מ־{first} עד {last} כבר הסתיימו, ולכן ההרצה האוטומטית לא תכין להם חשבון. אחרי השמירה צריך להכין אותו ידנית, בחשבון של הלקוח.': "The days from {first} to {last} are already over, so the automatic run makes no bill for them. After saving, make it by hand, on the customer's account.",
+  'כבר הסתיימו הימים מ־{first} עד {last}, ולכן ההרצה האוטומטית לא תכין להם חשבון. אחרי השמירה צריך להכין אותו ידנית, בחשבון של הלקוח.': "The days from {first} to {last} are already over, so the automatic run makes no bill for them. After saving, make it by hand, on the customer's account.",
   'המונה הראשי של הקומה, "{meter}", לא נספר, כדי שלא יחויבו פעמיים.': "The floor's main meter, \"{meter}\", is not counted, so nobody is charged twice.",
   'הערות': 'Notes',
   'יחידה נוספת': 'Another unit',

@@ -18,6 +18,10 @@ away: it never was.
 - where residents who live there are registered with him, and the residents are in use, he stays their customer, with his places, his
   telephone and his mail. When he gets bills again (from the card, or from the creation form) he has the number he had, beside his old bills.
 
+What a match with the residents had kept aside (`before_bills`) goes by the same rule: of a customer who stays theirs only the name, the
+telephone and the mail are left, of the others nothing. From a number that was removed there is nothing to separate (`may.separate`, and 409
+`customer_nothing_to_separate`).
+
 The log of the removal has `stays_ended`. The question before the removal says it.
 
 ### 1.2 Two units become one
