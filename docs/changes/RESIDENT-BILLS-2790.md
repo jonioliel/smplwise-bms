@@ -19,6 +19,7 @@
    The mark belongs to the number it was given for: a new number on the card ends it, in the same transaction, and whoever keeps the bills marks
    the person again. The same number written otherwise changes nothing; a confirmation that it is the same person does not bring the mark back.
    The card says whether it is marked (`TenantCardDetail.sees_bills`, the management's only), and the editor says so before a new number is saved.
+   Whoever does not see bills is not told who receives them (null, the customer card's own rule); the editor then says only what the rule is.
 3. **Only issued bills** (issued, sent, paid). A draft and a cancelled bill do not exist here.
 4. **Only a bill whose whole period is inside the stay.** The stay begins on the later of the customer's entry to a place and the person's
    own first day there (the date on the card, else the day the card was made - the payments tab's rule), and ends on the earlier of the

@@ -190,6 +190,14 @@ export class TenantsResidentEditor extends LitElement {
     }
   }
 
+  /** RESIDENT-BILLS-2790: a new number ends the mark "receives bills". Null: this user is not told who has it, so only the rule is said. */
+  private billsNote(): unknown {
+    const marked = this.card?.sees_bills;
+    if (marked === undefined || marked === false) return nothing;
+    return html` <span data-bills-note>${marked ? tr('הסימון ״מקבל חשבונות״ יוסר, עד שמי שאחראי על החשבונות יסמן שוב.')
+      : tr('אם הכרטיס מסומן ״מקבל חשבונות״, הסימון יוסר, עד שמי שאחראי על החשבונות יסמן שוב.')}</span>`;
+  }
+
   private field(name: FieldName): unknown {
     const own = this.errors[name] ? this.errorText(this.errors[name], name) : this.refusal?.field === name ? this.refusalText(this.refusal) : '';
     return own ? html`<span slot="message" class="err" role="alert" data-field-error=${name}>${own}</span>` : nothing;
@@ -236,8 +244,7 @@ export class TenantsResidentEditor extends LitElement {
         </div>
         ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
           <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}${opensNumberWatch(creating, f)
-            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}${this.card?.sees_bills
-            ? html` <span data-bills-note>${tr('הסימון ״מקבל חשבונות״ יוסר, עד שמי שאחראי על החשבונות יסמן שוב.')}</span>` : nothing}</span></div>` : nothing}
+            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}${this.billsNote()}</span></div>` : nothing}
         <div class="full named"><span class="cap" aria-hidden="true">${tr('הסכמה לוואטסאפ')}</span>
           <sw-segmented label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
             @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented></div>

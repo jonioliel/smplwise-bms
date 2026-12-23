@@ -148,6 +148,7 @@ export const en = {
   // TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changes a card's number
   'שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.': 'A number change opens 7 days of watch over privacy requests.',
   // RESIDENT-BILLS-2790: the mark belongs to the number it was given for
+  'אם הכרטיס מסומן ״מקבל חשבונות״, הסימון יוסר, עד שמי שאחראי על החשבונות יסמן שוב.': 'If this card is marked "Receives bills", the mark is taken off until whoever is in charge of the bills marks the person again.',
   'הסימון ״מקבל חשבונות״ יוסר, עד שמי שאחראי על החשבונות יסמן שוב.': 'The "Receives bills" mark is taken off until whoever is in charge of the bills marks the person again.',
   'המספר שונה': 'Number changed',
   'אושר שזה אותו דייר': 'Confirmed as the same resident',
