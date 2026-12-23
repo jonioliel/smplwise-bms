@@ -205,7 +205,7 @@ for (const lang of ['he', 'en'] as const) {
     await shot(page, info, `${lang}-6-list`);
     // the corrected bill: what was paid and what is right, nothing to pay; back returns to the list where it was
     const from = page.locator('[data-view="list"] [data-bill="w202607"]');
-    await from.scrollIntoViewIfNeeded();
+    await from.evaluate((el) => el.scrollIntoView({ block: 'center' })); // clear of the bar at the bottom: the tap itself scrolls nothing
     const y = await page.evaluate(() => window.scrollY);
     await from.click();
     await expect(page.locator('[data-card="details"]')).toBeVisible();

@@ -112,6 +112,13 @@ test.describe('RESIDENT-BILLS-UI-2800 what the screens decide', () => {
     expect(L.periodText('he', { start: '2026-11-01', end: '2026-12-31' })).not.toMatch(/נובמבר 2026$/);
   });
 
+  test('a Russian date has no "г." that falls alone to the next line of a phone', async () => {
+    const { loadPack } = await import('../src/resident/text');
+    await loadPack('ru');
+    expect(L.periodText('ru', wholeMonth('2026-12'))).toBe('декабрь 2026');
+    expect(L.dayText('ru', '2027-01-20')).toMatch(/янв\.? 2027$/);
+  });
+
   test('two months are compared only when both are whole months, measured on every day, one after the other', () => {
     const m = (month: string, quantity: string | null, over = {}) => ({ month, quantity, complete: quantity !== null, period: wholeMonth(month), ...over });
     expect(L.changeOf([m('2026-10', '350.8'), m('2026-11', '302.4')], 1)).toBeCloseTo(-48.4);
