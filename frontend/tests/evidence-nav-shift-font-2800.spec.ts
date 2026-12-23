@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
 import { installGeneratorMock, url } from './generator-mocks';
 
-// NAV-SHIFT-FONT-2800 (invented data only). 1: the tab row marks the page that is open - the shift and the announcements pages used to mark the
-// first tab of their row. 2: the residents' app and the public request page draw every Hebrew word in the device's own sans: no text is
+// NAV-SHIFT-FONT-2800 (invented data only). 1: the tab row marks the page that is open - the shift page, the announcements page and the map at its
+// short address used to mark the first tab of their row. 2: the residents' app and the public request page draw every Hebrew word in the device's own sans: no text is
 // heavier than bold, the heaviest weight whose Hebrew letters every device has (Windows drew the titles in a serif).
 // Part 1 runs on any build. Part 2 reads the two pages from their sources, so it needs the dev server:
 //   SW_EVIDENCE=1 SW_BASE_URL=http://127.0.0.1:<vite port>/ npx playwright test tests/evidence-nav-shift-font-2800.spec.ts --workers=1
@@ -31,7 +31,7 @@ const latest = {
 
 async function shell(page: Page): Promise<void> {
   await installGeneratorMock(page, {
-    perms: ['reports.shift', 'video.live', 'events.read', 'devices.read', 'schedule.view', 'media.announce'], count: 0,
+    perms: ['reports.shift', 'video.live', 'events.read', 'devices.read', 'schedule.view', 'media.announce', 'map.read'], count: 0,
     modules: { tickets: false, shift: true, announce: true } as unknown as { tickets: boolean },
   });
   await page.route('**/api/v1/reports/shift**', (r) => json(r, {
@@ -53,7 +53,8 @@ async function shell(page: Page): Promise<void> {
   }));
 }
 
-for (const [name, address, tag, label] of [['shift', '/live/shift', 'live-shift', 'משמרת'], ['announce', '/devices/announce', 'devices-announce', 'הכרזות']] as const) {
+for (const [name, address, tag, label] of [['shift', '/live/shift', 'live-shift', 'משמרת'], ['announce', '/devices/announce', 'devices-announce', 'הכרזות'],
+  ['map', '/explore', 'explore-floor-map', 'מפת קומה']] as const) {
   test(`the ${name} page marks its own tab`, async ({ page }, info) => {
     await shell(page);
     await page.goto(url(address));
@@ -152,7 +153,7 @@ async function letters(page: Page): Promise<Array<{ text: string; weight: number
 async function sameLetters(page: Page, info: TestInfo, name: string): Promise<void> {
   const all = await letters(page);
   if (process.env.SW_LETTERS) console.log(`${name} ${info.project.name}\n${all.map((w) => `  ${w.weight} ${w.faces.join(' + ')} | ${w.text}`).join('\n')}`);
-  expect(all.length).toBeGreaterThan(2);
+  expect(all.length).toBeGreaterThan(1); // the page of a link that ended has two lines
   expect.soft(all.filter((w) => w.weight > 700), `${name}: nothing is heavier than bold`).toEqual([]);
   // Windows is the device whose heaviest face has no Hebrew; elsewhere the device's sans has another name
   if (process.platform === 'win32') expect.soft(all.filter((w) => w.faces.some((f) => !f.startsWith('Segoe UI'))), `${name}: one family draws every word`).toEqual([]);

@@ -4,6 +4,7 @@ import {
   AREA_TABS, INFRA_ELECTRICITY_PAGES, SECTION_TABS, TAB_SECTIONS, TICKETS_TABS, activeAreaTab, areaOf, crumbsOf, ticketsAllPages, ticketsPageOf, ticketsSectionOfPage,
 } from '../src/shell/nav';
 import type { TabItem } from '../src/components/sw-tabs';
+import { pagesAt } from '../src/shell/page-gate';
 import { applyTenants } from '../src/tenants/shell';
 
 // NAV-SHIFT-FONT-2800: a tab marks itself. Every tab of every area is opened at its own address and must be the marked one; the rule is the
@@ -80,10 +81,10 @@ test('a page with no tab of its own marks the tab it belongs to', () => {
   const owners: Array<[string, string]> = [
     ['#/live', 'overview'],
     ['#/live/cameras/cam-1', 'wall'],
-    ['#/investigate', 'events'],
+    ['#/investigate', 'playback'],
     ['#/investigate/playback/cam-1', 'playback'],
     ['#/investigate/floors/f3/history', 'history'],
-    ['#/explore', 'sites'],
+    ['#/explore', 'floors'],
     ['#/explore/buildings/b1', 'floors'],
     ['#/explore/floors/f3/edit', 'floors'],
     ['#/devices', 'building'],
@@ -105,6 +106,15 @@ test('a page with no tab of its own marks the tab it belongs to', () => {
     ...INFRA_ELECTRICITY_PAGES.map((p): [string, string] => [p.href ?? '', 'electricity']),
   ];
   for (const [href, id] of owners) expect(activeAreaTab(at(href)), href).toBe(id);
+});
+
+test('the bare address of an area marks the page that opens there (the page gate names it)', () => {
+  // `#/explore` is what the "map" button and the presence card open: the floor map, not the list of sites
+  for (const href of ['#/live', '#/explore', '#/investigate', '#/devices', '#/multimedia', '#/system']) {
+    const r = at(href);
+    const row = r.mode === 'live' || r.mode === 'investigate' ? SECTION_TABS[r.mode] : AREA_TABS[r.mode as Area];
+    expect(pagesAt(href), href).toContain(row.find((t) => t.id === activeAreaTab(r))?.href);
+  }
 });
 
 test('every row of the settings registry that has addresses: one address, one tab', () => {

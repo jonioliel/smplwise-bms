@@ -141,7 +141,7 @@ const CSS = `.cm-list{list-style:none;margin:0;padding:0;display:flex;flex-direc
 .cm-msg{display:flex;flex-direction:column;gap:.125rem;inline-size:100%;padding:.5rem .75rem;border-radius:var(--sw-r-md);border:var(--sw-hair) solid var(--sw-border);background:var(--sw-surface-3);text-align:start;font-size:.9375rem}
 .cm-msg.us{background:var(--sw-accent-soft)}.cm-msg.full .cm-clamp{-webkit-line-clamp:10}
 .cm-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-block-size:2.75rem}
-.cm-bar h2{font-size:1.1875rem;font-weight:800}.cm-bar h2:focus{outline:none}
+.cm-bar h2{font-size:1.1875rem;font-weight:700}.cm-bar h2:focus{outline:none}
 .cm-pick{border-radius:var(--sw-r-lg)}.cm-pick .seg-btn{flex:1 1 0;min-inline-size:0;padding:.375rem .625rem;border-radius:var(--sw-r-md);white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 .cm-where{font-size:.9375rem;overflow-wrap:anywhere}.cm-choose b,.cm-choose .cm-row{overflow-wrap:anywhere}.cm-choose .cm-row[aria-pressed="true"]{border-color:var(--sw-accent);color:var(--sw-accent-text)}
 textarea.field,select.field{font-family:inherit;color:inherit}textarea.field{resize:none}
