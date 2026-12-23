@@ -1,0 +1,360 @@
+"""CUSTOMER-ROLE-2800 (docs/changes/CUSTOMER-ROLE-2800.md): the built-in role "customer management".
+
+What it gives is one table over the application's own list of routes: a route that is added to the electricity, the water or the customers
+and is not decided here fails the first test. Then: nobody else gets more or less than before, the role is given for the whole
+installation only, nobody holds it by itself, and the work of a day done from beginning to end by somebody who holds nothing else.
+Every name, number and reading is invented."""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from pathlib import Path
+
+import pytest
+from conftest import as_user
+from customer_role_world import API, FAMILIES, NOTHING, PEOPLE, answers, ask, before, enter, routes
+from test_customer_turnover_2780 import AUGUST, NEW, OLD, URL, WATER, w, water  # noqa: F401 (the world: Dana holds A-5, electricity and water)
+
+import smplwise
+from smplwise.rbac import ROLES
+from smplwise.services import rbac_admin
+
+ROLE = "customers_manager"
+MANAGE, BILLS = "customers.manage", "customers.bills"
+BOTH = {MANAGE, BILLS}
+PACKAGE = Path(smplwise.__file__).parent
+
+# what opens each route: the permissions of which any one is enough. Empty: closed to the role.
+SHUT: set[str] = set()
+ANY = {"signed in"}  # tells what the caller may do, to everybody
+OPENS: dict[str, set[str]] = {
+    # ---------------------------------------------------------------- the customers
+    "GET /customers": BOTH, "POST /customers": {MANAGE}, "GET /customers/{customer_id}": BOTH, "PATCH /customers/{customer_id}": {MANAGE},
+    "GET /customers/overview": BOTH, "GET /customers/units/{unit_id}": BOTH, "GET /customers/{customer_id}/parts": BOTH,
+    "GET /customers/account-choices": {MANAGE}, "POST /customers/preview": {MANAGE},
+    "GET /customers/suggestions": {MANAGE}, "POST /customers/suggestions": {MANAGE},
+    "POST /customers/{customer_id}/billing": {MANAGE}, "POST /customers/{customer_id}/separate": {MANAGE},
+    "POST /customers/{customer_id}/holdings": {MANAGE}, "PATCH /customers/{customer_id}/holdings/{holding_id}": {MANAGE},
+    "POST /customers/{customer_id}/contacts": {MANAGE}, "DELETE /customers/{customer_id}/contacts/{card_id}": {MANAGE},
+    "GET /customers/{customer_id}/turnovers": BOTH, "POST /customers/{customer_id}/turnovers/preview": {MANAGE},
+    "POST /customers/{customer_id}/turnovers": {MANAGE}, "POST /customers/{customer_id}/turnovers/{turnover_id}/undo": {MANAGE},
+    # ---------------------------------------------------------------- the electricity
+    "GET /energy/customers": BOTH, "GET /energy/customers/{cid}": BOTH, "GET /energy/customers/next-number": {MANAGE},
+    "POST /energy/customers": {MANAGE}, "PATCH /energy/customers/{cid}": {MANAGE}, "DELETE /energy/customers/{cid}": SHUT,
+    "GET /energy/accounts": BOTH, "GET /energy/accounts/{aid}": BOTH, "GET /energy/accounts/{aid}/periods": BOTH,
+    "GET /energy/accounts/{aid}/history": BOTH, "GET /energy/accounts/{aid}/status": BOTH,
+    "POST /energy/accounts": {MANAGE}, "PATCH /energy/accounts/{aid}": {MANAGE}, "DELETE /energy/accounts/{aid}": SHUT,
+    "POST /energy/formula/check": {MANAGE}, "POST /energy/formula/preset": {MANAGE},
+    "GET /energy/accounts/{aid}/bills": {BILLS}, "POST /energy/accounts/{aid}/bills": {BILLS},
+    "GET /energy/bills": {BILLS}, "GET /energy/bills/state": {BILLS}, "GET /energy/bills/{bid}": {BILLS}, "GET /energy/bills/{bid}/events": {BILLS},
+    "GET /energy/bills/{bid}/pdf": {BILLS}, "POST /energy/bills/{bid}/recalculate": {BILLS}, "DELETE /energy/bills/{bid}": {BILLS},
+    "POST /energy/bills/{bid}/issue": {BILLS}, "POST /energy/bills/{bid}/sent": {BILLS},
+    "POST /energy/bills/{bid}/paid": SHUT, "POST /energy/bills/{bid}/void": SHUT, "POST /energy/bills/{bid}/correct": SHUT, "GET /energy/auto-runs": SHUT,
+    "GET /energy/billing-settings/logo": {BILLS},  # the picture at the head of a bill
+    **{r: SHUT for r in (
+        "GET /energy/tariffs", "POST /energy/tariffs", "PATCH /energy/tariffs/{tid}", "DELETE /energy/tariffs/{tid}", "POST /energy/tariffs/{tid}/versions",
+        "DELETE /energy/tariffs/{tid}/versions/{vid}", "GET /energy/tou/templates", "POST /energy/tou/check", "GET /energy/vat-rates", "POST /energy/vat-rates",
+        "DELETE /energy/vat-rates/{vid}", "GET /energy/billing-settings", "PUT /energy/billing-settings",
+        "PUT /energy/billing-settings/logo", "DELETE /energy/billing-settings/logo", "GET /energy/calendar", "PUT /energy/calendar/days/{day}",
+        "DELETE /energy/calendar/days/{day}", "PUT /energy/calendar/settings", "GET /energy/settings", "PATCH /energy/settings",
+        "GET /energy/candidates", "GET /energy/meters", "GET /energy/meters/{meter_id}", "POST /energy/meters", "PATCH /energy/meters/{meter_id}",
+        "DELETE /energy/meters/{meter_id}", "POST /energy/meters/{meter_id}/replace/preview", "POST /energy/meters/{meter_id}/replace",
+        "GET /energy/meters/{meter_id}/manual-readings", "POST /energy/meters/{meter_id}/manual-readings",
+        "POST /energy/meters/{meter_id}/manual-readings/{reading_id}/undo", "POST /energy/meters/{meter_id}/calibrations",
+        "POST /energy/meters/{meter_id}/calibrations/{calibration_id}/undo", "GET /energy/meters/{meter_id}/series", "GET /energy/meters/{meter_id}/readings",
+        "GET /energy/consumption", "GET /energy/connect", "GET /energy/connect/places", "POST /energy/connect/check", "POST /energy/connect",
+        "POST /energy/connect/clocks", "GET /energy/measurements", "GET /energy/meter-tree", "PUT /energy/meter-tree", "GET /energy/control",
+        "GET /energy/totals", "GET /energy/control/lines", "GET /energy/control/history", "GET /energy/control/alerts")},
+    # ---------------------------------------------------------------- the water
+    "GET /infra/water/status": ANY,
+    "GET /infra/water/customers": BOTH, "GET /infra/water/customers/{cid}": BOTH, "GET /infra/water/customers/next-number": {MANAGE},
+    "POST /infra/water/customers": {MANAGE}, "PATCH /infra/water/customers/{cid}": {MANAGE}, "DELETE /infra/water/customers/{cid}": SHUT,
+    "GET /infra/water/accounts": BOTH, "GET /infra/water/accounts/{aid}": BOTH, "GET /infra/water/accounts/{aid}/status": BOTH,
+    "GET /infra/water/accounts/{aid}/history": BOTH, "POST /infra/water/accounts": {MANAGE}, "PATCH /infra/water/accounts/{aid}": {MANAGE},
+    "DELETE /infra/water/accounts/{aid}": SHUT, "POST /infra/water/formula/preset": {MANAGE},
+    "GET /infra/water/accounts/{aid}/bills": {BILLS}, "POST /infra/water/accounts/{aid}/bills": {BILLS}, "GET /infra/water/bills": {BILLS},
+    "GET /infra/water/bills/{bid}": {BILLS}, "GET /infra/water/bills/{bid}/events": {BILLS}, "GET /infra/water/bills/{bid}/pdf": {BILLS},
+    "POST /infra/water/bills/{bid}/recalculate": {BILLS}, "DELETE /infra/water/bills/{bid}": {BILLS}, "POST /infra/water/bills/{bid}/issue": {BILLS},
+    "POST /infra/water/bills/{bid}/sent": {BILLS},
+    "POST /infra/water/bills/{bid}/paid": SHUT, "POST /infra/water/bills/{bid}/void": SHUT, "POST /infra/water/bills/{bid}/correct": SHUT,
+    **{r: SHUT for r in (
+        "GET /infra/water/billing/shared", "GET /infra/water/tariffs", "POST /infra/water/tariffs", "PATCH /infra/water/tariffs/{tid}",
+        "DELETE /infra/water/tariffs/{tid}", "POST /infra/water/tariffs/{tid}/versions", "PATCH /infra/water/tariffs/{tid}/versions/{vid}",
+        "DELETE /infra/water/tariffs/{tid}/versions/{vid}", "GET /infra/water/candidates", "GET /infra/water/meters", "GET /infra/water/meters/{meter_id}",
+        "POST /infra/water/meters", "PATCH /infra/water/meters/{meter_id}", "DELETE /infra/water/meters/{meter_id}",
+        "POST /infra/water/meters/{meter_id}/replace/preview", "POST /infra/water/meters/{meter_id}/replace", "GET /infra/water/meters/{meter_id}/series",
+        "GET /infra/water/meters/{meter_id}/readings", "GET /infra/water/consumption", "GET /infra/water/consumption.csv",
+        "GET /infra/water/meters/{meter_id}/manual-readings", "POST /infra/water/meters/{meter_id}/manual-readings",
+        "POST /infra/water/meters/{meter_id}/manual-readings/{reading_id}/undo", "GET /infra/water/settings", "PUT /infra/water/settings",
+        "GET /infra/water/events", "GET /infra/water/events/summary", "POST /infra/water/events/{event_id}/ack", "POST /infra/water/meters/{meter_id}/mute",
+        "DELETE /infra/water/meters/{meter_id}/mute", "POST /infra/water/events/{event_id}/snooze", "DELETE /infra/water/events/{event_id}/snooze",
+        "GET /infra/water/alerts", "PUT /infra/water/alerts")},
+}
+
+
+@pytest.fixture()
+def rona(w) -> str:  # noqa: F811
+    """She holds the role over the whole installation, and nothing else."""
+    w.c.get(f"{API}/me", headers=as_user("rona"))
+    w.g.bind("rona", ROLE)
+    return "rona"
+
+
+def holder_of(w, name: str, *sensitive: str, permissions: tuple[str, ...] = ()) -> str:  # noqa: F811
+    w.c.get(f"{API}/me", headers=as_user(name))
+    made = w.ask("POST", f"{API}/access/roles", {"name": f"role {name}", "permissions": list(permissions), "sensitive": list(sensitive)}, expect=201)
+    w.g.bind(name, made["id"])
+    return name
+
+
+# ================================================================ every route
+
+def test_every_route_is_decided_here(w):  # noqa: F811
+    here = {f"{m} {p}" for m, p in routes(w.c.app)}
+    assert here - set(OPENS) == set(), f"a new route of {FAMILIES}: say here whether the role 'customer management' opens it"
+    assert set(OPENS) - here == set(), "a route that is no longer there"
+
+
+def test_the_role_opens_these_routes_and_no_other(w, water, rona):  # noqa: F811
+    """An open route gives the holder the administrator's answer; a closed one 403, also with every permission it needs but one."""
+    chief, hers = answers(w, None), answers(w, rona)
+    wrong = {r: (hers[r], chief[r]) for r, opens in OPENS.items() if hers[r] != (chief[r] if opens else 403)}
+    assert wrong == {}
+    assert {r for r, opens in OPENS.items() if opens and chief[r] == 403} == set(), "the question itself was refused"
+
+
+@pytest.mark.parametrize("one", sorted(BOTH))
+def test_each_of_the_two_permissions_opens_its_own_part(w, water, one):  # noqa: F811
+    chief, hers = answers(w, None), answers(w, holder_of(w, "ori", one, permissions=("tenants.view",)))
+    wrong = {r: (hers[r], chief[r]) for r, opens in OPENS.items() if opens != ANY and hers[r] != (chief[r] if one in opens else 403)}
+    assert wrong == {}
+
+
+def test_nobody_else_gets_more_or_less_than_before(w, water):  # noqa: F811
+    was = before()
+    assert set(was) == set(PEOPLE)
+    for name in PEOPLE:
+        now = answers(w, enter(w, name))
+        assert {r: (now[r], was[name][r]) for r in was[name] if now.get(r) != was[name][r]} == {}, name
+
+
+def test_a_refusal_is_the_same_for_what_is_there_and_for_what_is_not(w, water, rona):  # noqa: F811
+    """Without a permission nobody learns that a customer, an account or a bill exists; nor does the holder from a closed route."""
+    w.c.get(f"{API}/me", headers=as_user("stranger"))
+
+    def said(r) -> tuple[int, dict]:
+        return r.status_code, {k: v for k, v in r.json().items() if k not in ("request_id", "correlation_id")}
+
+    seen = 0
+    for m, p in routes(w.c.app):
+        if m == "GET" and "{" in p:
+            for user in ("stranger", *(() if OPENS[f"{m} {p}"] else (rona,))):
+                assert said(ask(w, user, m, p)) == said(ask(w, user, m, p, known=False)), (user, m, p)
+                seen += 1
+    assert seen > 30
+
+
+def test_a_refusal_is_in_the_log(w, rona):  # noqa: F811
+    assert ask(w, rona, "POST", "/energy/bills/{bid}/void").status_code == 403
+    assert [r["action"] for r in w.g.rows("SELECT action FROM audit_log WHERE decision = 'denied' AND actor_username = 'rona'")] == ["energy.bills"]
+
+
+# ================================================================ the role itself
+
+def test_what_the_role_holds():
+    assert set(ROLES[ROLE]) == {MANAGE, BILLS, "tenants.view"}
+    assert BOTH <= set(rbac_admin.SENSITIVE), "an own role carries them only when they are named"
+    assert not BOTH & rbac_admin.SYSTEM_PERMISSIONS
+    assert [r for r, held in ROLES.items() if BOTH & set(held)] == [ROLE], "no other built-in role changed, the administrator's included"
+
+
+def test_only_these_files_know_the_two_permissions():
+    """Everything else in the server - settings, roles, cameras, doors - cannot be opened by them, because it does not ask for them."""
+    word = re.compile(r"[\"']customers\.(manage|bills)[\"']|customer_rights")
+    knows = {p.relative_to(PACKAGE).as_posix() for p in PACKAGE.rglob("*.py") if word.search(p.read_text(encoding="utf-8"))}
+    assert knows == {"services/customer_rights.py", "services/rbac_admin.py", "services/rbac_admin_text.py", "services/demo_mode.py", "services/customers.py", "services/customer_doors.py", "services/customer_parts.py",
+                     "services/customer_turnover.py", "services/customer_corrections.py", "routers/energy_billing.py", "routers/water_billing.py",
+                     "routers/customer_parts.py", "routers/access_custom_roles.py"}
+
+
+def test_nobody_holds_it_until_somebody_gives_it(w):  # noqa: F811
+    assert w.g.rows("SELECT id FROM bindings WHERE role_id = ?", ROLE) == []
+    delegation = w.ask("GET", f"{API}/access/delegation")
+    assert ROLE not in delegation["delegable_roles"]
+
+
+def test_its_name_and_its_sentence_in_both_languages(w):  # noqa: F811
+    def shown(lang: str) -> dict:
+        w.ask("PUT", f"{API}/me/prefs", {"key": "ui.lang", "value": lang}, expect=None)
+        cat = w.ask("GET", f"{API}/access/roles")
+        role = next(r for r in cat["roles"] if r["id"] == ROLE)
+        assert {r["description"] for r in cat["roles"] if not r["custom"] and r["id"] != ROLE} == {""}, "the others say what they said"
+        return {**role, "labels": [cat["labels"][p] for p in (MANAGE, BILLS)]}
+
+    he = shown("he")
+    assert he["name"] == "ניהול לקוחות" and he["description"].count(".") == 1 and re.search("[א-ת]", he["description"])
+    assert set(he["sensitive_included"]) == BOTH and he["system_role"] is False and he["delegable"] is False
+    en = shown("en")
+    assert en["name"] == "Customer management" and en["description"].count(".") == 1
+    assert not re.search("[א-ת]", en["name"] + en["description"] + "".join(en["labels"]))
+
+
+# ================================================================ the whole installation, or nothing
+
+@pytest.mark.parametrize("effect", ["allow", "deny"])
+@pytest.mark.parametrize("scope", ["site", "building", "floor"])
+def test_it_is_not_given_for_a_part_of_the_installation(w, scope, effect):  # noqa: F811
+    """The bills are not told apart by building yet. A quiet "yes" would either open every building or none."""
+    w.c.get(f"{API}/me", headers=as_user("rona"))
+    sid = {"site": w.g.rows("SELECT id FROM sites")[0]["id"], "building": w.ids["building"], "floor": w.ids["floor2"]}[scope]
+    own = w.ask("POST", f"{API}/access/roles", {"name": "own", "permissions": ["tenants.view"], "sensitive": [BILLS]}, expect=201)["id"]
+    for role in (ROLE, own):
+        body = {"subject_kind": "user", "subject_id": "dev-rona", "role_id": role, "scope_type": scope, "scope_id": sid, "effect": effect}
+        r = w.ask("POST", f"{API}/access/bindings", body, expect=422)
+        assert (r["code"], r["details"]["role_id"]) == ("scope_not_allowed_for_role", role)
+        assert "כל ההתקנה" in r["message"]
+    assert w.g.rows("SELECT id FROM bindings WHERE subject_id = 'dev-rona'") == []
+
+
+def test_a_role_of_one_building_does_not_take_the_permissions_in_later(w):  # noqa: F811
+    """The other way to the same place: the binding is there already, and the role is changed under it."""
+    own = w.ask("POST", f"{API}/access/roles", {"name": "own", "permissions": ["tenants.view"], "sensitive": []}, expect=201)
+    w.c.get(f"{API}/me", headers=as_user("ori"))
+    w.g.bind("ori", own["id"], "building", w.ids["building"])
+    change = {"name": "own", "permissions": ["tenants.view"], "sensitive": [MANAGE], "revision": own["revision"]}
+    r = w.ask("PATCH", f"{API}/access/roles/{own['id']}", change, expect=422)
+    assert r["code"] == "scope_not_allowed_for_role" and "כל ההתקנה" in r["message"]
+    assert w.g.rows("SELECT sensitive_json FROM custom_roles WHERE id = ?", own["id"])[0]["sensitive_json"] == "[]"
+
+
+# ================================================================ a day's work, by somebody who holds nothing else
+
+def bill_of(w, user: str, account: str, days: dict = AUGUST, base: str = f"{API}/energy") -> dict:  # noqa: F811
+    return w.ask("POST", f"{base}/accounts/{account}/bills", {"period": days, "client_request_id": uuid.uuid4().hex}, user=user, expect=201)
+
+
+def test_a_customer_enters_leaves_and_is_billed(w, water, rona):  # noqa: F811
+    asks = lambda method, url, body=None, expect=200: w.ask(method, url, body, user=rona, expect=expect)  # noqa: E731
+    draft = bill_of(w, rona, w.acc["id"], {"from": "2026-09-01", "to": "2026-09-14"})
+    assert asks("DELETE", f"{API}/energy/bills/{draft['id']}", expect=204) is None
+    turned = w.save(user=rona)
+    assert w.next_card()["billing"], "the next customer has a number and an account"
+    finals = [b for b in asks("GET", f"{API}/energy/bills")["items"] if b["state"] == "draft"]
+    final = asks("GET", f"{API}/energy/bills/{finals[0]['id']}")
+    issued = asks("POST", f"{API}/energy/bills/{final['id']}/issue", {"row_version": final["row_version"], "client_request_id": uuid.uuid4().hex})
+    sent = asks("POST", f"{API}/energy/bills/{final['id']}/sent", {"row_version": issued["row_version"]})
+    assert sent["state"] == "sent" and sent["total"]
+    for action in ("paid", "void", "correct"):
+        asks("POST", f"{API}/energy/bills/{final['id']}/{action}", {"row_version": sent["row_version"], "client_request_id": uuid.uuid4().hex}, 403)
+    assert w.ask("GET", f"{API}/energy/bills/{final['id']}")["state"] == "sent"
+    assert turned["id"]
+
+
+def test_her_own_turnover_is_taken_back(w, rona):  # noqa: F811
+    was = w.state()
+    w.undo(w.save(user=rona), user=rona)
+    assert w.state() == was
+
+
+def test_a_customer_is_opened_matched_and_put_right(w, rona):  # noqa: F811
+    asks = lambda method, url, body=None, expect=200: w.ask(method, url, body, user=rona, expect=expect)  # noqa: E731
+    made = asks("POST", f"{API}/energy/customers", {"name": "Tamar Niv", "phone": "050-000-0109", "customer": {}}, 201)
+    card = asks("GET", f"{URL}/{made['customer']['id']}")
+    assert card["phone"] == "050-000-0109", "the customer's own number"
+    card = asks("PATCH", f"{URL}/{card['id']}", {"revision": card["revision"], "email": "tamar@example.test", "address": "Example 1"})
+    assert (card["email"], card["address"]) == ("tamar@example.test", "Example 1")
+    assert asks("GET", f"{URL}/suggestions")["items"] == []
+    apart = asks("POST", f"{URL}/{w.old['id']}/separate", {"revision": asks("GET", f"{URL}/{w.old['id']}")["revision"], "name": OLD})
+    found = asks("GET", f"{URL}/suggestions")["items"]
+    assert [s["energy_customer_id"] for s in found] == [apart["billing"]["id"]]
+    answer = {k: found[0][k] for k in ("energy_customer_id", "unit_id", "card_ids")}
+    assert asks("POST", f"{URL}/suggestions", {"items": [{**answer, "same": True}]}) == {"linked": 1, "refused": 0}
+
+
+# ---------------------------------------------------------------- what an account asks for, and no more
+
+def test_the_form_of_an_account_gets_names_and_no_prices(w, water, rona):  # noqa: F811
+    for medium, tariff, meter in (("electricity", "תעריף לדוגמה", "מונה 5"), ("water", "מים וביוב לדוגמה", None)):
+        r = w.c.get(f"{URL}/account-choices", params={"medium": medium}, headers=as_user(rona))
+        assert r.status_code == 200, r.text
+        out = r.json()
+        assert [set(t) for t in out["tariffs"]] == [{"id", "name"}] and out["tariffs"][0]["name"] == tariff
+        assert out["meters"] and all(set(m) == {"id", "name"} for m in out["meters"])
+        assert meter is None or [m["name"] for m in out["meters"]] == [meter]
+        for hidden in ("0.5", "10.00", "5.00", "price", "sensor.", "rate"):
+            assert hidden not in r.text
+
+
+def new_account(w, **more) -> dict:  # noqa: F811
+    return {"name": "חשמל נוסף", "customer_id": w.old["billing"]["id"], "formula": {"text": "[מונה 5]"}, "tariff_id": w.tariff, "period_months": 1,
+            "period_anchor_day": 1, "first_period_start": "2026-10-01", **more}
+
+
+def test_automatic_issue_stays_with_the_administrator(w, rona):  # noqa: F811
+    """She issues a bill herself; that bills go out with nobody looking is another decision."""
+    before_ = w.dump()
+    w.ask("POST", f"{API}/energy/accounts", new_account(w, auto_mode="issue"), user=rona, expect=403)
+    now = w.ask("GET", f"{API}/energy/accounts/{w.acc['id']}", user=rona)
+    w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": now["revision"], "auto_mode": "issue"}, user=rona, expect=403)
+    after = w.dump()
+    assert after["energy_accounts"] == before_["energy_accounts"]
+    changed = w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": now["revision"], "name": "חשמל דירה 5", "auto_mode": now["auto_mode"]}, user=rona)
+    assert (changed["name"], changed["auto_mode"]) == ("חשמל דירה 5", now["auto_mode"])
+
+
+def test_an_account_that_issues_by_itself_is_still_edited_and_can_be_stopped(w, rona):  # noqa: F811
+    now = w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": w.acc["revision"], "auto_mode": "issue"})
+    now = w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": now["revision"], "name": "חשמל 5א", "auto_mode": "issue"}, user=rona)
+    assert now["auto_mode"] == "issue"
+    assert w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": now["revision"], "auto_mode": "draft"}, user=rona)["auto_mode"] == "draft"
+
+
+def test_after_her_turnover_the_next_account_starts_with_drafts(w, rona):  # noqa: F811
+    w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": w.acc["revision"], "auto_mode": "issue"})
+    shown = w.preview(user=rona)
+    assert [a["opens"]["auto_mode"] for a in shown["accounts"] if a.get("opens")] == ["draft"], "the preview says what the save does"
+    w.save(user=rona, plan=shown["plan"])
+    assert [a["auto_mode"] for a in w.accounts(w.next_card())] == ["draft"]
+
+
+# ---------------------------------------------------------------- the residents' side
+
+def test_of_the_residents_she_has_the_list_and_not_their_telephones(w, rona):  # noqa: F811
+    """The customers' own telephones are hers. What the residents' module keeps apart - telephones, files, payments, the application on
+    their phones - stays with the residents' manager."""
+    listed = w.c.get(f"{API}/tenants/buildings/{w.ids['building']}/residents", headers=as_user(rona))
+    assert listed.status_code == 200 and OLD in listed.text
+    assert "050-000-0104" not in listed.text, "the telephone of somebody who is no customer"
+    dana = w.g.cards[OLD]["id"]
+    for method, path, body in (("POST", "/tenants/cards", {"unit_id": w.ids["a5"], "name": "X", "role": "tenant"}), ("DELETE", f"/tenants/cards/{dana}", None),
+                               ("PATCH", f"/tenants/cards/{dana}", {"name": "X"}), ("GET", f"/tenants/cards/{dana}/phone", None),
+                               ("GET", f"/tenants/units/{w.ids['a5']}/file", None), ("DELETE", f"/tenants/units/{w.ids['a5']}", None)):
+        r = w.c.request(method, API + path, json=body, headers=as_user(rona))
+        assert r.status_code in (403, 404, 405, 422) and "050-000" not in r.text, (method, path, r.status_code)
+        assert r.status_code != 422 or w.c.request(method, API + path, json=body).status_code == 422
+    assert w.g.rows("SELECT name FROM tenant_cards WHERE id = ?", dana)[0]["name"] == OLD
+
+
+def test_nothing_of_the_system_is_hers(w, rona):  # noqa: F811
+    held = set(w.ask("GET", f"{API}/me", user=rona)["permissions"])
+    assert held == {MANAGE, BILLS, "tenants.view"}
+    for path in ("/access/roles", "/access/bindings", "/settings", "/audit", "/cameras", "/recorders", "/doors"):
+        r = w.c.get(API + path, headers=as_user(rona))
+        assert r.status_code in (403, 404) or r.json() in ([], {"items": []}, {"cameras": []}) or not json.dumps(r.json()).count('"id"'), (path, r.status_code, r.text[:200])
+
+
+def test_the_water_is_off(w, rona):  # noqa: F811
+    """No water: its routes are not there for her either, and the electricity's bills are enough to give somebody the bills."""
+    assert {ask(w, rona, m, p).status_code for m, p in routes(w.c.app) if p.startswith("/infra/water/") and p != "/infra/water/status"} <= {403, 404}
+    path = f"{URL}/{w.old['id']}/contacts"
+    assert w.ask("POST", path, {"card_id": w.g.cards[OLD]["id"], "sees_bills": True}, user=rona)["contacts"][0]["sees_bills"] is True
+
+
+def test_with_the_residents_off_only_the_bills_side_is_left(w, rona):  # noqa: F811
+    from tenants_gate_world import set_switch
+
+    set_switch(w.db, "tenants.enabled", False)
+    assert w.ask("GET", f"{URL}/{w.old['id']}", user=rona)["contacts"] == []
+    assert w.ask("GET", f"{API}/energy/bills", user=rona)["items"]
+    assert NOTHING and NEW and WATER
