@@ -21543,5 +21543,21 @@
     "test_ids": [
       "AT-BILL-PAPER-2790-1"
     ]
+  },
+  {
+    "id": "R-METERS-RATIO-2790-1",
+    "title": "The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter",
+    "statement": "A ratio that was typed wrong is corrected from a date on, and what changes is shown before it is saved; An issued bill never changes; a date inside its period is refused with the first date that can be used; drafts are computed again; A replacement asks for the ratio of the new meter; A bill of a meter with a ratio also says the number written on the meter; the bill of any other meter is the same to the letter; A counter life that ended before there were ratios is not multiplied by the ratio of the meter of today; A water meter says its floor and unit wherever an electricity meter does",
+    "task_ids": [
+      "METERS-RATIO-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-RATIO-2790-1"
+    ]
   }
 ]
