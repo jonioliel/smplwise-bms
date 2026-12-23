@@ -29,6 +29,9 @@
    too, that is not of this person's card, is closed. The gate works this out by itself on every request.
    A unit that was merged into another is the unit it became, and two periods of one place that follow each other are one stay.
    A mark may have a last day of its own (`customer_contacts.bills_until`, CUSTOMER-TURNOVER-2780): it is included, and nothing after it is open.
+   **Where the meters stand decides, once it is known** (METERS-EASY-CONNECT-2780 keeps it on the meter). When every meter of a bill has a
+   place, the bill is his exactly on his own days in that unit while the customer held it, whatever else the customer held then; a bill of
+   a unit that is not his is not his on any day. A meter that a whole floor shares is of no unit. While one meter has no place, the rule of the days above holds.
    In the week after the card's number was changed only the days after the change count, until a manager confirms that it is the same person.
 5. **Everything else is one answer**: the uniform 404 of the gate, the same bytes for a bill of somebody else, a bill of other days, a
    draft, an id that does not exist and an installation that keeps it off. Whoever has no bills at all gets it from the list as well.
@@ -56,7 +59,7 @@ On the residents' gate (`services/tenants/gate_bills.py`), models in `wire/tenan
 | `GET /api/bills` | `ResidentBills`: `since` (the first day of the stay), `until` (its last day, once it is over), the bills newest first (at most 120, `more`), the latest id of each kind, the days that wait for a bill (`unbilled`) |
 | `GET /api/bills/{kind}/{id}` | `ResidentBill`: the bill, its lines, the first and last reading of each meter (without its name), before VAT, VAT |
 | `GET /api/bills/{kind}/{id}/file` | the PDF. 409 `file_unavailable` / `file_failed`, 429 `rate_limited` |
-| `GET /api/bills/usage` | `ResidentUsage`: 13 calendar months at most, each with the days it covers and whether every day was measured |
+| `GET /api/bills/usage` | `ResidentUsage`: for each kind and unit 13 calendar months at most, each with the days it covers and whether every day was measured |
 | `POST /api/bills/{kind}/{id}/report` | `{client_request_id, means?}` -> `ResidentBillReported`: the bill as it is now |
 
 For the management (`routers/resident_bills.py`, pages: the electricity and the water bills): `GET /resident-bills/reports` - what waits,
@@ -68,7 +71,10 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
 * `services/resident_bills.py` computes no money: a bill is read as it was sealed, consumption by `energy_billing.period_kwh` and
   `water_billing.period_m3` (the number of a sealed bill for exactly that month, else the readings). It knows no operator.
 * `services/tenants/gate_bills.py` decides whose bills and which days (`stays`), from the database, on every request.
-* **An account does not say which place it measures.** While a customer held only one of two places (the same place under a new contract
+* **`place`** (on a bill, on consumption, on the days without a bill): `{id, name, kind}` of a unit of his own card, the `id` he already has in
+  `GET /api/me`. Null when the server does not know it for certain: a meter without a place, meters of two units, a shared meter alone.
+  Consumption is one item for a kind and a unit; the accounts of no certain unit are one more item, with `place` null.
+* **An account whose meters have no place does not say which place it measures.** While a customer held only one of two places (the same place under a new contract
   is one place), a month is told by a sealed bill or not at all (`quantity: null`), never by readings.
 * **The file.** Its chart shows periods of the stay only. When nothing has to be left out the stored PDF is sent as it is, else the file is
   drawn from the sealed snapshot; the money, the lines and the short id in the footer are the sealed bill's either way. The stored PDF is
@@ -85,16 +91,17 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
 
 1. A bill that crosses the entry or the exit is not shown at all: it carries days of somebody else.
 2. When the card is removed at the exit the phone is signed out, so the last bill has to reach the person another way.
-3. Accounts are not linked to units yet, hence the rule of two places above. A person whose customer also holds a parking space, a storage room or
-   another home sees the bills of those days only when that place is on his card too (an extra unit, with its first day). A card that
-   moved keeps nothing of its former place.
+3. While the meters have no place: a person whose customer also holds a parking space, a storage room or another home sees the bills of those
+   days only when that place is on his card too (an extra unit, with its first day). In any case a card that moved, or that a unit was
+   taken off, keeps nothing of the former place: the card does not remember it.
 4. A report does not notify the management by itself; it waits in the list.
 5. A customer without a billing customer, or a person nobody dated and nobody marked, sees nothing.
 6. **The payment of a corrected bill is not carried over, and there is no credit.** The app only avoids asking for the money twice. The full
    solution (a credit note, and the payment moved to the correction) changes the ledger and waits for the owner's decision. Until then the
    file of the correction still prints its full amount and its due date.
-7. No answer names the place of a bill, a meter or a day without a bill, for the reason of limit 3. Where a meter stands comes with
-   METERS-EASY-CONNECT-2780.
+7. The unit of a bill is where its meters stand **today**: nothing records since when. A meter that was given to another unit takes its old bills
+   along, for the name and for who sees them; a meter that really moved has to be registered again. Until the installation gives its meters
+   a place, every `place` is null and nothing else changes.
 8. There is no setting that says how to pay: only the general footer note of the bill, which the file prints.
 9. A report that waited on a bill does not follow it into a correction: the corrected bill is to pay again, and may be reported again.
 
