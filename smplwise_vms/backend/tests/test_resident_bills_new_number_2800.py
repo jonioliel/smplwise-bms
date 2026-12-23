@@ -159,9 +159,11 @@ def test_whoever_wrote_the_number_does_not_confirm_it(w):
     assert say(w, "withdraw")["state"] == "withdrawn"
 
 
-def test_nobody_confirms_a_number_when_it_is_not_known_who_wrote_it(w, noa):
+@pytest.mark.parametrize("writer", ["", "user", "system", "somebody"])
+def test_nobody_confirms_a_number_when_it_is_not_known_who_wrote_it(w, noa, writer):
+    """What stands there may be no user of this installation."""
     renew(w, noa)
-    w.sql("UPDATE tenant_cards SET phone_changed_by = '' WHERE id = ?", w.g.cards[DANA]["id"])
+    w.sql("UPDATE tenant_cards SET phone_changed_by = ? WHERE id = ?", writer, w.g.cards[DANA]["id"])
     got = state(w)
     assert (got["may_confirm"], got["why_not"], got["changed_by"]) == (False, "writer_unknown", None)
     assert say(w, "confirm", 409)["code"] == "tenants_same_person_changer"
@@ -264,6 +266,24 @@ def test_a_confirmation_that_was_taken_back_closes_the_days_under_both_settings(
 
 # ---------------------------------------------------------------- the setting
 
+def on_the_card(w, headers=None) -> tuple[int, str | None]:
+    """The same word on the card itself, which any other manager of the residents says in the watch week."""
+    card = w.g.card_now(DANA)
+    r = w.g.c.post(f"/api/v1/tenants/cards/{card['id']}/same-person", json={"revision": card["revision"]}, headers=headers or {})
+    return r.status_code, r.json().get("code")
+
+
+def test_after_it_was_taken_back_only_who_keeps_the_bills_confirms_it_on_the_card_too(w, noa):
+    w.bill(DANA, OCT)
+    renew(w, noa, at=None)
+    gil = w.g.bind("gil", "tenants_manager")
+    assert on_the_card(w, gil) == (200, None), "nobody took it back"
+    say(w, "withdraw")
+    assert on_the_card(w, gil) == (409, "tenants_same_person_bills_office")
+    assert state(w)["state"] == "withdrawn"
+    assert on_the_card(w) == (200, None) and state(w)["state"] == "confirmed"
+
+
 def test_the_office_opens_them_unless_the_system_administrator_says_otherwise(w, noa):
     from smplwise.services.tenants import settings_doc as sd
 
@@ -331,7 +351,10 @@ def test_a_restore_keeps_what_was_confirmed_after_the_archive(w, noa):
     assert (now["state"], now["said_at"], now["said_by"]) == ("confirmed", said["said_at"], said["said_by"])
 
 
-def test_a_restore_that_brings_another_number_brings_no_confirmation_of_it(w, noa):
+@pytest.mark.parametrize("rule", ["office", "after_week"])
+def test_a_number_that_a_restore_brings_back_is_closed_until_the_office_confirms_it(w, noa, rule):
+    """Its confirmation does not come with it, and it does not open by itself: what became of it since is not known any more."""
+    w.g.put_settings(values={"bills.new_number": rule})
     w.bill(DANA, OCT)
     renew(w, noa)
     say(w, "confirm")
@@ -339,7 +362,8 @@ def test_a_restore_that_brings_another_number_brings_no_confirmation_of_it(w, no
     renew(w, noa, OTHER)
     restore(w, path)
     got = state(w)
-    assert (got["number"], got["state"], got["said_at"], got["said_by"]) == (PHONE_NEW[-2:], "waiting", None, None)
+    assert (got["number"], got["state"], got["said_at"], got["said_by"]) == (PHONE_NEW[-2:], "withdrawn", None, None)
+    assert say(w, "confirm")["state"] == "confirmed"
     trace = w.g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.restore.after' ORDER BY rowid")
     assert json.loads(trace[-1]["details_json"])["new_numbers"] == 1
 
@@ -356,14 +380,51 @@ def test_a_restore_does_not_forget_that_the_number_was_written_again(w, noa):
     assert (got["state"], got["changed_at"], got["bills"]["count"]) == ("waiting", LONG_AGO, 1)
 
 
+def test_after_a_restore_the_last_writing_of_the_number_counts(w, noa):
+    """The archive knows an earlier writing of the number that is on the card today: the days and the writer are of the last one."""
+    w.bill(DANA, OCT)
+    w.bill(DANA, NOV)
+    renew(w, noa)
+    path = archive(w)
+    renew(w, noa, OTHER)
+    renew(w, at="2026-11-30T08:00:00Z")
+    before = state(w)
+    assert (before["state"], before["why_not"], before["bills"]["count"]) == ("waiting", "wrote_the_number", 2)
+    restore(w, path)
+    after = state(w)
+    assert {k: after[k] for k in ("state", "why_not", "changed_at", "changed_by", "bills")} == {k: before[k] for k in ("state", "why_not", "changed_at", "changed_by", "bills")}
+
+
+def test_a_request_from_before_the_last_writing_ends_again_in_a_restore(w, noa):
+    """A new number ends the privacy requests of its card. An open request is therefore never older than the number: neither after a restore."""
+    renew(w, noa)
+    card = w.g.cards[DANA]["id"]
+    w.api("POST", "/tenants/privacy/requests", {"card_id": card, "kind": "copy", "attested": True, "channel": "in_person"}, 200)
+    w.sql("UPDATE tenant_privacy_requests SET created_at = '2026-11-02T08:00:00Z', created_us = NULL")
+    path = archive(w)
+    renew(w, noa, OTHER)
+    renew(w, noa, at="2026-11-30T08:00:00Z")
+    restore(w, path)
+    assert [(r["state"], r["withdrawn_why"]) for r in w.g.rows("SELECT state, withdrawn_why FROM tenant_privacy_requests")] == [("withdrawn", "number_changed")]
+
+
+def test_a_request_of_the_number_as_it_stands_stays_in_a_restore(w, noa):
+    renew(w, noa)
+    w.api("POST", "/tenants/privacy/requests", {"card_id": w.g.cards[DANA]["id"], "kind": "copy", "attested": True, "channel": "in_person"}, 200)
+    path = archive(w)
+    say(w, "confirm")
+    restore(w, path)
+    assert [r["state"] for r in w.g.rows("SELECT state FROM tenant_privacy_requests")] == ["open"]
+
+
 def test_a_card_that_was_not_here_comes_as_the_archive_has_it(w, noa):
     from smplwise.services.tenants import gate_bills_store as store
 
     renew(w, noa)
     say(w, "confirm")
     with w.g.db.connection() as conn:
-        assert store.new_numbers_after_restore(conn, {}) == 0
-        assert store.new_numbers_after_restore(conn, store.new_numbers(conn)) == 0, "a merge leaves the card as it is"
+        assert store.new_numbers_after_restore(conn, {}) == (0, {})
+        assert store.new_numbers_after_restore(conn, store.new_numbers(conn)) == (0, {}), "a merge leaves the card as it is"
     assert state(w)["state"] == "confirmed"
 
 
