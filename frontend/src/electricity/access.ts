@@ -7,10 +7,17 @@
  *   bills  energy.bills   money, bills, customers
  *   manage energy.manage  configure meters, accounts, customers, prices
  *   system system.configure the retention values
+ * CUSTOMER-ROLE-2800: the role "customer management" holds two narrower permissions instead (services/customer_rights.py). They open a part of
+ * what `bills` and `manage` open, so the screens ask by what is done:
+ *   accounts  the accounts and their usage are read
+ *   keeps     customers and accounts are created and edited (deleting one stays with `manage`)
+ *   bills     amounts, and the bills until they were sent
+ *   prices    the tariffs and the VAT themselves: whoever has none sees their names only
  * Without a backend (static preview, design review, the Playwright harness) everything is shown, except for a demo persona: `?perm=view` in the
  * hash route, or `persona` in localStorage `sw.demo.electricity` (`view` | `bills_only` | `full`, the billing mock's control).
  */
 import { canAnywhere, isApi, onSession } from '../api/session';
+import { customersOn } from '../customer-card/switch';
 import { tr } from '../i18n/msg/electricity';
 
 export interface EnergyAccess {
@@ -18,7 +25,19 @@ export interface EnergyAccess {
   bills: boolean;
   manage: boolean;
   system: boolean;
+  accounts: boolean;
+  keeps: boolean;
+  prices: boolean;
 }
+
+/** Whether a bill can be prepared for an account: the account and its amounts both. */
+export const mayDraft = (a: { manage: boolean; keeps: boolean; bills: boolean }): boolean => a.manage || (a.keeps && a.bills);
+
+/** The two permissions of the role "customer management" (CUSTOMER-ROLE-2800), for the electricity and the water alike. */
+export const CUSTOMERS_MANAGE = 'customers.manage';
+export const CUSTOMERS_BILLS = 'customers.bills';
+/** Whether this person holds one of them. While the customers are switched off they open nothing (services/customer_rights.instead). */
+export const holdsCustomers = (permission: string): boolean => customersOn() && canAnywhere(permission);
 
 export const ENERGY_PERMISSIONS = ['energy.view', 'energy.bills', 'energy.manage'] as const;
 type EnergyPermission = (typeof ENERGY_PERMISSIONS)[number];
@@ -47,9 +66,11 @@ function demoPersona(): 'full' | 'view' | 'bills_only' {
 export function energyAccess(): EnergyAccess {
   if (!isApi()) {
     const p = demoPersona();
-    return { view: true, bills: p !== 'view', manage: p === 'full', system: p === 'full' };
+    return { view: true, bills: p !== 'view', manage: p === 'full', system: p === 'full', accounts: true, keeps: p === 'full', prices: p !== 'view' };
   }
-  return { view: canAnywhere('energy.view'), bills: canAnywhere('energy.bills'), manage: canAnywhere('energy.manage'), system: canAnywhere('system.configure') };
+  const [view, manage, bills] = [canAnywhere('energy.view'), canAnywhere('energy.manage'), canAnywhere('energy.bills')];
+  const [keeps, amounts] = [holdsCustomers(CUSTOMERS_MANAGE), holdsCustomers(CUSTOMERS_BILLS)];
+  return { view, bills: bills || amounts, manage, system: canAnywhere('system.configure'), accounts: view || keeps || amounts, keeps: manage || keeps, prices: bills || manage };
 }
 
 /** Calls `fn` now and whenever the session (and so the permissions) changes. Returns the stop function. */

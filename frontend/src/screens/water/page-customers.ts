@@ -83,7 +83,7 @@ export class WaterCustomersPage extends LitElement {
   }
   /** The bills; with the customer card on also whoever keeps the customers (shell/nav.ts infraPageNeeds). */
   private get opens(): boolean {
-    return this.access.bills || (customersOn() && this.access.manage);
+    return this.access.bills || (customersOn() && this.access.keeps);
   }
   disconnectedCallback() {
     this.stop?.();
@@ -206,7 +206,7 @@ export class WaterCustomersPage extends LitElement {
 
   private field(k: keyof Form, label: WtKey, o: { wide?: boolean; ltr?: boolean; area?: boolean } = {}) {
     return customerField(k, {
-      idPrefix: 'wc-', label: wt(label), value: this.form[k], error: this.errs[k], readonly: !this.access.manage, wide: o.wide, ltr: o.ltr, area: o.area,
+      idPrefix: 'wc-', label: wt(label), value: this.form[k], error: this.errs[k], readonly: !this.access.keeps, wide: o.wide, ltr: o.ltr, area: o.area,
       onInput: (v) => {
         this.form = { ...this.form, [k]: v };
         if (this.errs[k]) this.errs = { ...this.errs, [k]: '' };
@@ -227,8 +227,8 @@ export class WaterCustomersPage extends LitElement {
             <div class="list" data-customer-accounts>${(c.accounts ?? []).map((a) => html`<a class="li" href=${`#/infra/water/accounts/${a.id}`}><div class="grow"><div class="t1">${a.name}</div></div>${a.status === 'paused' ? html`<span class="chip c-mut">${wt('accPaused')}</span>` : nothing}</a>`)}${c.accounts?.length ? nothing : html`<div class="mut">${wt('cNoAccounts')}</div>`}</div>
             ${c.bills?.length ? html`<b class="h3">${wt('cRecentBills')}</b>${billsTable(c.bills.slice(0, 4), true)}` : nothing}` : nothing}
           ${this.error ? html`<div class="alert err" role="alert" data-customer-error>${this.error}</div>` : nothing}
-          ${this.access.manage ? html`<div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
-            ${c ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div>` : nothing}`}
+          ${this.access.keeps ? html`<div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${wt('save')}</sw-button><span class="sp"></span>
+            ${c && this.access.manage ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${wt('cDelete')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${wt('cDeleteBody')}</div>
           ${customersOn() ? html`<div data-delete-places>${wt('cDeletePlaces')}</div>` : nothing}
@@ -271,7 +271,7 @@ export class WaterCustomersPage extends LitElement {
     const head = html`<div class="row head">
       <label class="inp"><sw-icon name="search" size="16"></sw-icon><input type="search" data-cust-search placeholder=${wt('custSearch')} aria-label=${wt('custSearch')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
       <span class="sp"></span>
-      ${this.access.manage ? html`<sw-button variant="primary" icon="plus" data-new-customer @click=${() => navigate(`${BASE}/new`)}>${wt('newCustomer')}</sw-button>` : nothing}
+      ${this.access.keeps ? html`<sw-button variant="primary" icon="plus" data-new-customer @click=${() => navigate(`${BASE}/new`)}>${wt('newCustomer')}</sw-button>` : nothing}
     </div>`;
     let body;
     if (this.st === 'loading') body = skeletonCard(5);
@@ -284,7 +284,7 @@ export class WaterCustomersPage extends LitElement {
         <div class="list phone-only" style="flex-direction:column" data-cust-rows>${list.map((c) => html`<a class="li" href=${`#${BASE}/${c.id}`} data-customer-row=${c.id}>
           <div class="grow"><div class="t1">${c.name}${c.customer_number ? html` · <span class="num">${c.customer_number}</span>` : nothing}</div><div class="t2">${c.address ?? ''}${c.phone ? html` · <span class="num">${c.phone}</span>` : nothing}</div></div>
           <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div></div></a>`)}</div>`;
-    return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.manage && customersOn() ? this.renderNew() : key && !(customersOn() && this.st === 'loading') ? this.renderCard() : nothing}</div>`;
+    return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.keeps && customersOn() ? this.renderNew() : key && !(customersOn() && this.st === 'loading') ? this.renderCard() : nothing}</div>`;
   }
 }
 

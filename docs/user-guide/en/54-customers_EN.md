@@ -253,8 +253,12 @@ While the "Customer card" switch is off, the tab opens only to whoever sees bill
 | Matching | `energy.manage`, and also `tenants.manage` in the building |
 | Customer turnover, and undoing it | `tenants.manage` in the building, `energy.manage` and `energy.bills`. With a water account: also `water.manage` and `water.bills` |
 
-**Of the built-in roles** only the system administrator holds both sides. "Tenant Relations: management company" has no electricity or
-water permissions, and the site administrator has no residents permissions. Whoever has to match or replace customers needs both roles.
+**Of the built-in roles** the system administrator and **"Customer management"** (2.80) hold both sides. "Customer management" opens every
+action in the table except the switch and creating a resident card. The holder adds and edits customers, matches them with residents, changes
+the customer of a unit, opens electricity and water accounts with a tariff chosen by its name, prepares and issues bills, and marks them
+as sent. It stays closed for deleting a customer or an account, for registering a new resident, for marking a bill as paid, voiding or correcting it,
+for automatic issue, and for tariff prices, meters, settings, roles, cameras and doors. While the customers are switched off it opens nothing here. For now it is given for the whole installation only. "Tenant Relations:
+management company" has no electricity or water permissions, and the site administrator has no residents permissions.
 
 When the screen says "Somebody you may not see could already be registered here.", ask someone who may see it before creating another
 customer.

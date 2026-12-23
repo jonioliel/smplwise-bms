@@ -4,9 +4,11 @@
  */
 import { api, get, patch, path, post } from './client';
 import type { CustomerAnswers, CustomerCard, CustomerSeparated, CustomerSuggestions } from './generated/wire-customers';
-import type { CustomerParts, CustomerRows, UnitCustomer } from './generated/wire-customer-parts';
+import type { AccountChoices, CustomerParts, CustomerRows, UnitCustomer } from './generated/wire-customer-parts';
 
 export const customersOverview = () => get<CustomerRows>('customers/overview');
+/** CUSTOMER-ROLE-2800: what an account is made of, by name: the tariffs without their prices, and the meters. */
+export const accountChoices = (medium: 'electricity' | 'water') => get<AccountChoices>(`customers/account-choices?medium=${medium}`);
 export const customerCard = (id: string) => get<CustomerCard>(path`customers/${id}`);
 export const customerParts = (id: string) => get<CustomerParts>(path`customers/${id}/parts`);
 export const unitCustomer = (unitId: string) => get<UnitCustomer>(path`customers/units/${unitId}`);

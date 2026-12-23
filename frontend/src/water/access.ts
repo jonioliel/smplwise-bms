@@ -7,11 +7,14 @@
  *   manage     water.manage      add / edit meters, accounts, tariffs, customers
  *   configure  system.configure  the snooze settings (PUT /alerts)
  *   bills      water.bills       money, bills, customers' contact fields
+ * CUSTOMER-ROLE-2800: the role "customer management" opens a part of them (electricity/access.ts says which): `accounts` (read), `keeps` (customers and
+ * accounts, created and edited) and `bills`; deleting stays with `manage`, the tariffs themselves (`prices`) with `manage` and water.bills.
  * Without a backend (static preview, design review) everything is shown and the module is on; the data calls answer empty lists
  * (api/water.ts), so each page shows its empty state - no invented demo data.
  */
 import { get } from '../api/client';
 import { isApi, onSession } from '../api/session';
+import { CUSTOMERS_BILLS, CUSTOMERS_MANAGE, holdsCustomers } from '../electricity/access';
 import { applyInfraWater } from '../shell/nav';
 import { anyPageOpen } from '../shell/page-gate';
 import type * as Wire from '../api/generated/wire-consumption';
@@ -30,6 +33,9 @@ export interface WaterAccess {
   manage: boolean;
   configure: boolean;
   bills: boolean;
+  accounts: boolean;
+  keeps: boolean;
+  prices: boolean;
   meters: number;
   /** FIX-FE3-2571 (FE3-12): the installation's IANA zone (`time_zone` of the status; Asia/Jerusalem from an older server) */
   zone: string;
@@ -39,15 +45,17 @@ export interface WaterAccess {
 }
 
 const WATER_DEFAULT_ZONE = 'Asia/Jerusalem';
-const DEMO: WaterAccess = { loaded: true, failed: false, enabled: true, view: true, ack: true, manage: true, configure: true, bills: true, meters: 0, zone: WATER_DEFAULT_ZONE, night: null };
-const BLANK: WaterAccess = { loaded: false, failed: false, enabled: false, view: false, ack: false, manage: false, configure: false, bills: false, meters: 0, zone: WATER_DEFAULT_ZONE, night: null };
+const DEMO: WaterAccess = { loaded: true, failed: false, enabled: true, view: true, ack: true, manage: true, configure: true, bills: true, accounts: true, keeps: true, prices: true, meters: 0, zone: WATER_DEFAULT_ZONE, night: null };
+const BLANK: WaterAccess = { loaded: false, failed: false, enabled: false, view: false, ack: false, manage: false, configure: false, bills: false, accounts: false, keeps: false, prices: false, meters: 0, zone: WATER_DEFAULT_ZONE, night: null };
 
 let current: WaterAccess = BLANK;
 let pending: Promise<WaterAccess> | null = null;
 const listeners = new Set<(a: WaterAccess) => void>();
 
 export function accessOf(s: WaterStatus): WaterAccess {
-  return { loaded: true, failed: false, enabled: !!s.enabled, view: !!s.can_view, ack: !!s.can_ack, manage: !!s.can_manage, configure: !!s.can_configure, bills: !!s.can_bills, meters: s.meters ?? 0, zone: zoneOrDefault(s.time_zone), night: nightOf(s) };
+  const [keeps, amounts] = [holdsCustomers(CUSTOMERS_MANAGE), holdsCustomers(CUSTOMERS_BILLS)];
+  return { loaded: true, failed: false, enabled: !!s.enabled, view: !!s.can_view, ack: !!s.can_ack, manage: !!s.can_manage, configure: !!s.can_configure, bills: !!s.can_bills || amounts,
+    accounts: !!s.can_view || keeps || amounts, keeps: !!s.can_manage || keeps, prices: !!s.can_manage || !!s.can_bills, meters: s.meters ?? 0, zone: zoneOrDefault(s.time_zone), night: nightOf(s) };
 }
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -75,8 +83,8 @@ export function waterToday(now = new Date(), zone = waterZone()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
-/** The tab is offered only while the module is on AND the viewer may see water meters (section 3). */
-export const tabOffered = (a: WaterAccess): boolean => a.loaded && !a.failed && a.enabled && a.view;
+/** The tab is offered only while the module is on AND the viewer may see water meters, or the accounts (section 3). */
+export const tabOffered = (a: WaterAccess): boolean => a.loaded && !a.failed && a.enabled && (a.view || a.accounts);
 /** The settings page (section 16): water.manage (tariffs) or system.configure (the snooze). */
 export const canSettings = (a: WaterAccess): boolean => a.manage || a.configure;
 
