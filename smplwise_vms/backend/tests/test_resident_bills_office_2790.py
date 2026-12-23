@@ -115,26 +115,15 @@ def test_the_hidden_bills_are_for_whoever_keeps_the_bills(w):
 # ---------------------------------------------------------------- whose a corrected bill is
 
 @pytest.mark.parametrize("kind", ["electricity", "water"])
-def test_a_bill_that_is_corrected_stays_of_the_customer_it_was_made_for(w, monkeypatch, kind):
-    """The account is another customer's by now, and he lived elsewhere on those days."""
-    base, table = ("/energy", "energy_bills") if kind == "electricity" else (WATER, "water_bills")
+def test_a_corrected_bill_is_shown_to_the_customer_it_was_made_for(w, monkeypatch, kind):
+    """The account is another customer's by now, and he lived elsewhere on those days (whose the bill is: test_bill_correct_customer_2800)."""
+    base = "/energy" if kind == "electricity" else WATER
     if kind == "water":
         w.turn_water_on(monkeypatch)
     bill, account = (w.bill(DANA, OCT), w.accounts[DANA]) if kind == "electricity" else (w.water_bill(DANA, OCT), w.waters[DANA])
     w.hand(account, ELI, base)
     draft = w.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
-    dana = w.customers[DANA]["billing"]["id"]
-
-    def whose() -> tuple[str, str, str]:
-        (row,) = w.g.rows(f"SELECT customer_id, snapshot_json FROM {table} WHERE id = ?", draft["id"])
-        told = json.loads(row["snapshot_json"])["customer"]
-        return row["customer_id"], told["id"], told["name"]
-
-    assert whose() == (dana, dana, DANA)
-    now = w.api("POST", f"{base}/bills/{draft['id']}/recalculate", {"row_version": draft["row_version"]})
-    assert whose() == (dana, dana, DANA)
-    w.api("POST", f"{base}/bills/{draft['id']}/issue", {"row_version": now["row_version"], "client_request_id": crid()})
-    assert whose() == (dana, dana, DANA)
+    w.api("POST", f"{base}/bills/{draft['id']}/issue", {"row_version": draft["row_version"], "client_request_id": crid()})
     w.sign_in(DANA, PHONE_A)
     w.sign_in(ELI, PHONE_B)
     assert w.ids(DANA) == [draft["id"]] and w.ids(ELI) == []
@@ -289,10 +278,11 @@ def archive(w, change=None):
     return path
 
 
-def restore(w, path) -> None:
+def restore(w, path, mode: str = "replace") -> dict:
     with w.g.db.connection() as conn:
-        backup.restore(w.g.settings, conn, path, mode="replace")
+        said = backup.restore(w.g.settings, conn, path, mode=mode)
     set_switch(w.g.db, "customers.enabled", True)
+    return said["customers_left_out"]
 
 
 def test_how_to_pay_is_in_the_backup(w):
@@ -338,6 +328,46 @@ def test_a_mark_does_not_pass_to_the_number_a_restore_brings_back(w):
     path = archive(w)
     restore(w, path)
     assert marked() == {ids[ELI], ids[PARTNER]}, "an archive that knows the marks brings its own"
+
+
+def test_a_contact_that_a_merge_adds_again_comes_without_the_mark(w):
+    """He was taken off the customer, and his card has another number by now. Whoever is a contact today keeps what today says."""
+    w.mark(DANA, PARTNER)
+    path = archive(w)
+    card = w.g.card_now(PARTNER)
+    w.api("PATCH", f"/tenants/cards/{card['id']}", {"revision": card["revision"], "phone": PHONE_NEW})
+    w.sql("DELETE FROM customer_contacts WHERE card_id = ?", card["id"])
+    w.mark(ELI, ELI, False)
+
+    def contacts():
+        return {r["card_id"]: r["sees_bills"] for r in w.g.rows("SELECT card_id, sees_bills FROM customer_contacts")}
+
+    ids = {name: w.g.cards[name]["id"] for name in (DANA, ELI, PARTNER)}
+    assert contacts() == {ids[DANA]: 1, ids[ELI]: 0}
+    assert restore(w, path, "merge") == {"marks": 1}
+    assert contacts() == {ids[DANA]: 1, ids[ELI]: 0, ids[PARTNER]: 0}
+    assert restore(w, path, "merge") == {}, "the second time he is here"
+
+
+def test_the_contact_of_an_erased_resident_is_told_once(w):
+    """His card stays out, and his contact with it."""
+    w.mark(DANA, PARTNER)
+    path, card = archive(w), w.g.cards[PARTNER]["id"]
+    w.sql("DELETE FROM customer_contacts WHERE card_id = ?", card)
+    w.sql("UPDATE tenant_cards SET removed_at = '2026-12-01T08:00:00Z', purged_at = '2026-12-01T08:00:00Z' WHERE id = ?", card)
+    assert restore(w, path, "merge") == {"residents": 1}
+    assert w.g.rows("SELECT 1 FROM customer_contacts WHERE card_id = ?", card) == []
+
+
+def test_a_card_that_a_merge_adds_brings_its_own_mark(w):
+    """The number on it and the mark are of one time."""
+    from smplwise.services import customer_restore
+
+    dana, card = w.customers[DANA]["id"], w.g.cards[ELI]["id"]
+    data = {"customer_contacts": [{"customer_id": dana, "card_id": "not-here", "sees_bills": 1}, {"customer_id": dana, "card_id": card, "sees_bills": 1}, "not a row"]}
+    with w.g.db.connection() as conn:
+        assert customer_restore.leave_out(conn, data) == {"marks": 1}
+    assert [r["sees_bills"] for r in data["customer_contacts"][:2]] == [1, 0]
 
 
 # ---------------------------------------------------------------- a resident's file

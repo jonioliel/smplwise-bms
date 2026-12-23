@@ -4,6 +4,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 import { installGeneratorMock, url } from './generator-mocks';
 import { named, unitTypes } from './helpers/unit-types';
+import { settle } from './helpers/settle';
 
 // CUSTOMER-REVIEW-2790: a unit with a customer in the structure screen. It is not removed before his name was seen and his stay was ended by a yes,
 // and two units of two customers are not merged (invented building and names).
@@ -72,6 +73,7 @@ async function building(page: Page, lang: Lang, units: U[]) {
   };
   const still = async () => {
     await expectNoSidewaysScroll(page, 'the structure screen');
+    await settle(page);
     expect(await page.evaluate(() => {
       const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main') as HTMLElement | null;
       return main ? main.scrollHeight - main.clientHeight : 0;

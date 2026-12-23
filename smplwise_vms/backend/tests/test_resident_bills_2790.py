@@ -563,16 +563,54 @@ def test_a_file_that_cannot_be_made_is_a_refusal_not_a_failure_of_the_server(w):
     assert w.get(DANA)["items"][0]["file"] is False, "the page offers no file it cannot give"
 
 
-def test_the_files_are_limited_for_one_phone_and_for_the_installation(w, monkeypatch):
+def test_the_files_are_limited_for_each_person_on_all_his_phones(w):
+    """Ten a minute. Whoever asked for more waits; the others get theirs."""
+    bill, elis = w.bill(DANA, OCT), w.bill(ELI, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.sign_in("her other phone", PHONE_A)
+    w.sign_in(ELI, PHONE_B)
+    path = f"/electricity/{bill['id']}/file"
+    for _ in range(10):
+        w.get(DANA, path)
+    for phone in (DANA, "her other phone"):
+        r = w.g.get(w.phones[phone], f"/api/bills{path}")
+        assert r.status_code == 429 and r.json()["code"] == "rate_limited" and int(r.headers["retry-after"]) == r.json()["retry_after_s"] > 0
+    assert w.ids(DANA) == [bill["id"]], "the list itself is still there"
+    w.get(ELI, f"/electricity/{elis['id']}/file")
+
+
+def test_consumption_is_limited_for_each_person_on_all_his_phones(w):
+    w.sign_in(DANA, PHONE_A)
+    w.sign_in("her other phone", PHONE_A)
+    w.sign_in(ELI, PHONE_B)
+    for _ in range(20):
+        w.get(DANA, "/usage")
+    w.get("her other phone", "/usage", 429)
+    w.get(ELI, "/usage")
+
+
+def test_a_person_has_one_file_drawn_at_a_time(w, monkeypatch):
+    """The places to draw are few: nobody holds them all."""
+    from smplwise.services import energy_billing_pdf as pdfseam
     from smplwise.services import resident_bills as rb
 
-    bill = w.bill(DANA, OCT)
-    w.sign_in(DANA, PHONE_A)
-    for _ in range(rb.FILES_PER_DEVICE):
-        w.get(DANA, f"/electricity/{bill['id']}/file")
-    r = w.g.get(w.phones[DANA], f"/api/bills/electricity/{bill['id']}/file")
-    assert r.status_code == 429 and r.json()["code"] == "rate_limited" and int(r.headers["retry-after"]) == r.json()["retry_after_s"] > 0
-    assert w.ids(DANA) == [bill["id"]], "the list itself is still there"
+    drawing, said = rb.Drawing(), []
+
+    def another(person: str) -> str:
+        try:
+            return rb.draw(drawing, person, {"of": "the other"}, None).decode()
+        except rb.FileRefused as exc:
+            return exc.code
+
+    def render(snapshot, **_kw):
+        if snapshot["of"] == "dana":
+            said.extend([another("dana"), another("eli")])
+        return b"%PDF"
+
+    monkeypatch.setattr(pdfseam, "render", render)
+    for _ in range(2):  # the place is free again after each
+        assert rb.draw(drawing, "dana", {"of": "dana"}, None) == b"%PDF"
+    assert said == ["busy", "%PDF"] * 2
 
 
 def test_consumption_by_month_from_the_entry(w):

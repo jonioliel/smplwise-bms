@@ -274,8 +274,8 @@ page tells when a building's or the installation's join window was full in the l
 | Session exchange, per device | 12 an hour |
 | Writes (inquiry, reply, "I paid", consent), per device | 20 an hour; photos 10 an hour |
 | Reads, per device | 120 a minute |
-| Files of the resident's bills (section 16) | 10 a minute per device, 30 a minute for the installation; two drawn at the same moment |
-| Consumption by month (section 16) | 20 a minute per device, 60 a minute for the installation |
+| Files of the resident's bills (section 16) | 10 a minute per number, on all its phones, 60 a minute for the installation; two drawn at the same moment, one for each number |
+| Consumption by month (section 16) | 20 a minute per number, on all its phones, 60 a minute for the installation |
 | App package download, per client network | 30 an hour (the value in `GateLimits.download_net`; each file address serves 3 fetches) |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
 | Lobby poster PDF (operator side, 5.5), per manager | 6 a minute, the same per-user window as the reveals and exports (`NumberSearches`); one render at a time installation-wide, a busy renderer answers `pdf_busy` at once (TENANTS-LOBBY-QR-2750) |
@@ -888,6 +888,7 @@ session see, and on which days. It is answered from the database on every reques
   than its row is seen by nobody.
 * **The log**: rows of bills in a resident's file are read by whoever keeps the bills of that kind.
 * **A restore** that keeps the customers and brings back older cards ends the mark of every card whose number is another one after it.
+  A merge adds a contact to a card of today without the mark.
 * **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
   no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
 * **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.
