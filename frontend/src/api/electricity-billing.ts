@@ -564,6 +564,10 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       return tr('סומן כנשלח {v}', { v: how[String(d.how)] ?? '' }).trim();
     case 'paid':
       return d.reference ? tr('סומן כשולם, אסמכתה {reference}', { reference: String(d.reference) }) : tr('סומן כשולם');
+    case 'resident_reported':
+      return tr('הדייר דיווח ששילם');
+    case 'resident_report_declined':
+      return tr('דיווח הדייר נדחה');
     case 'correct':
       return tr('נוצרה טיוטה מתוקנת');
     case 'void':

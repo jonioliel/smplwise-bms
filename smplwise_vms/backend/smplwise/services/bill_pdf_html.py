@@ -225,7 +225,7 @@ def chart_section(s: BillSnapshot) -> str:
                 tag = " (נוכחית)" if kind == "cur" else " (אשתקד)" if kind == "ly" else ""
                 cls = ' class="cur"' if kind == "cur" else ""
                 ncls = "n cur" if kind == "cur" else "n"
-                cells.append(f"<td{cls}>{label}{E(tag)}</td><td class='{ncls}'>{E(kwh(value))}{"+" if partial else ""}</td>")
+                cells.append(f"<td{cls}>{label}{E(tag)}</td><td class='{ncls}'>{E(s.qty(value))}{"+" if partial else ""}</td>")
             else:
                 cells.append("<td></td><td></td>")
         trs.append("<tr>" + "".join(cells) + "</tr>")
@@ -235,7 +235,7 @@ def chart_section(s: BillSnapshot) -> str:
         '<span><i class="sw prev"></i>תקופות קודמות</span>' +
         ('<span><i class="sw ly"></i>אותה תקופה אשתקד</span>' if ly is not None else "") +
         ('<span>+ נתונים חלקיים (חסרים נתונים בחלק מהתקופה)</span>' if any_partial else "") + "</div>")
-    return (f'<section class="chartbox"><h2>צריכה בתקופות קודמות (קוט״ש)</h2>{legend}{chart_svg(s, prev, ly)}'
+    return (f'<section class="chartbox"><h2>צריכה בתקופות קודמות ({s.unit})</h2>{legend}{chart_svg(s, prev, ly)}'
             f'<table class="mini"><colgroup>{"<col class='c1'><col class='c2'>" * 3}</colgroup><tbody>{"".join(trs)}</tbody></table></section>')
 
 
@@ -398,10 +398,10 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
             star = " *"
         share = m.share_text
         rows.append(f"<tr><td>{typed(m.name)}{star}{under(ratio_text(m.start_face, m.end_face))}</td><td class='n'>{E(reading(m.start_reading))}{on_meter(m.start_face)}</td>"
-                    f"<td class='n'>{E(reading(m.end_reading))}{on_meter(m.end_face)}</td><td class='n'>{E(kwh(m.consumption_kwh))}</td>"
-                    f"<td class='n'>{E(share)}</td><td class='n'>{E(kwh(m.billed_kwh))}</td></tr>")
+                    f"<td class='n'>{E(reading(m.end_reading))}{on_meter(m.end_face)}</td><td class='n'>{E(s.qty(m.consumption_kwh))}</td>"
+                    f"<td class='n'>{E(share)}</td><td class='n'>{E(s.qty(m.billed_kwh))}</td></tr>")
     meters = ("<table><thead><tr><th>מונה</th><th class='r'>קריאה בתחילת התקופה</th><th class='r'>קריאה בסוף התקופה</th>"
-              "<th class='r'>צריכה (קוט״ש)</th><th class='r'>חלק</th><th class='r'>לחיוב (קוט״ש)</th></tr></thead><tbody>"
+              f"<th class='r'>צריכה ({s.unit})</th><th class='r'>חלק</th><th class='r'>לחיוב ({s.unit})</th></tr></thead><tbody>"
               + "".join(rows) + "</tbody></table>")
     formula = f'<div class="note">נוסחת החשבון: {typed(s.formula_text)}</div>' if s.formula_text else ""
 
@@ -411,9 +411,9 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     pieces = {(c.period_start, c.period_end) for c in s.charges}
     for c in s.charges:
         label = E(c.label)
-        if (len(pieces) > 1 or (many and not c.band)) and c.period_start and c.period_end:
+        if (len(pieces) > 1 or (many and not c.band and not c.name)) and c.period_start and c.period_end:
             label += f" {rng(c.period_start, c.period_end)}"
-        crow.append(f"<tr><td>{label}</td><td class='r'>{num(kwh(c.kwh))} קוט״ש</td>"
+        crow.append(f"<tr><td>{label}</td><td class='r'>{num(s.qty(c.kwh))} {s.unit}</td>"
                     f"<td class='n'>{E(price(c.price_per_kwh))} ₪</td><td class='n'>{E(money(c.amount))}</td></tr>")
     crow.append(f"<tr><td>סה״כ לפני מע״מ</td><td></td><td></td><td class='n'>{E(money(s.subtotal))}</td></tr>")
     by_rate: dict[Decimal, Decimal] = {}

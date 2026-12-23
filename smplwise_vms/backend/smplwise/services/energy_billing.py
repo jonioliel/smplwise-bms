@@ -33,6 +33,7 @@ from .. import sysnote
 from ..sysnote import note, notes_join
 from . import account_span
 from . import bill_ledger as bl
+from . import how_to_pay
 from . import energy_calendar as ecal
 from . import energy_formula as fx
 from . import energy_meters
@@ -41,6 +42,7 @@ from . import energy_pricing as px
 from . import energy_settings as es
 from . import energy_tou as tou
 from . import meter_ratio as mr
+from . import safe_paths
 from .energy_billing_provider import BillingReadings, get_provider
 from .energy_consumption import Anchor, MeterWindow, data_until, is_held, meter_window
 from ..test_reset import register_reset
@@ -120,6 +122,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6},
     "logo": None,
+    "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: the residents' app shows it beside a bill that is to pay
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 # One registry of energy.* settings (services/energy_settings.py): the billing document is registered there with its own route.
@@ -156,7 +159,8 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     return out
 
 
-def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None) -> tuple[dict[str, Any], list[str]]:
+def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None, by: str = "") -> tuple[dict[str, Any], list[str]]:
+    """`by`: the name of whoever saves, kept beside "how to pay"."""
     cur = read_settings(conn)
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
@@ -190,6 +194,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
             raise _err(422, "validation", "ההשהיה היא 0 עד 72 שעות.", fields=["auto.delay_hours"])
         cur["auto"]["delay_hours"] = h
         changed.append("auto")
+    if "how_to_pay" in patch:
+        cur["how_to_pay"] = how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
+        changed.append("how_to_pay")
     cur["revision"] += 1
     _store_settings(conn, cur)
     return cur, changed
@@ -262,6 +269,19 @@ def logo_bytes(conn: sqlite3.Connection, data_dir: Path, sha: str | None) -> byt
     except OSError:
         return None
     return data if hashlib.sha256(data).hexdigest() == sha else None
+
+
+def stored_pdf(data_dir: Path, bill: sqlite3.Row) -> bytes | None:
+    """The stored PDF of an issued bill, as it was sealed; None when there is none, it is not the file that was stored, or the row names a
+    path outside energy/bills/ (CR-PATH-CONFINE-2438, 05:P2-13: treated like a missing file - the bill is drawn again from its snapshot)."""
+    if not bill["pdf_path"] or not bill["pdf_sha256"]:
+        return None
+    path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
+    try:
+        data = path.read_bytes() if path is not None else None
+    except OSError:
+        return None
+    return data if data is not None and hashlib.sha256(data).hexdigest() == bill["pdf_sha256"] else None
 
 
 # ====================================================================== customers

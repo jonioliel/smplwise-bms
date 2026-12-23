@@ -497,6 +497,20 @@ class EnergyPdfEngine(WireModel):
     fallback_after_s: int | float
 
 
+class EnergyHowToPay(WireModel):
+    """How a resident pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, never printed or sealed.
+    An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any."""
+    text: str
+    payee: str
+    bank: str
+    branch: str
+    account: str
+    link: str
+    phone: str
+    updated_at: str | None
+    updated_by: str | None
+
+
 class EnergyBillingSettings(WireModel):
     """The billing settings (shared with water); `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
@@ -506,6 +520,7 @@ class EnergyBillingSettings(WireModel):
     numbering: EnergyNumbering
     auto: EnergyAutoSettings
     logo: EnergyLogo | None
+    how_to_pay: EnergyHowToPay
     pdf_engine: EnergyPdfEngine | None = None
 
 

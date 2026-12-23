@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, bill_gaps, customers
+from ..services import account_span, bill_gaps, customers, how_to_pay
 from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
@@ -202,6 +202,17 @@ class AutoIn(_Body):
     delay_hours: int = Field(ge=0, le=72)
 
 
+class HowToPayIn(_Body):
+    """The limits of each field are services/how_to_pay.LIMITS: its refusal names the field and says why."""
+    text: str | None = None
+    payee: str | None = None
+    bank: str | None = None
+    branch: str | None = None
+    account: str | None = None
+    link: str | None = None
+    phone: str | None = None
+
+
 class SettingsPut(_Body):
     base_revision: int | None = None
     default_price_mode: Literal["ex_vat", "inc_vat"] | None = None
@@ -209,6 +220,7 @@ class SettingsPut(_Body):
     business: BusinessIn | None = None
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
+    how_to_pay: HowToPayIn | None = None
 
 
 class BillCreate(_Body):
@@ -803,8 +815,12 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     body = _parse(request, raw, SettingsPut)
     patch = body.model_dump(exclude_unset=True, exclude_none=True)
     base = patch.pop("base_revision", None)
-    out, changed = eb.update_settings(conn, patch, base)
+    before = eb.read_settings(conn)["how_to_pay"]
+    out, changed = eb.update_settings(conn, patch, base, principal.display_name or principal.username)
     audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
+    said = how_to_pay.logged(before, out["how_to_pay"])
+    if said:  # RESIDENT-BILLS-2790: its own row, because it is where residents are told to send money
+        audit(conn, actor=principal, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay", request_id=_rid(request), details=said)
     return out
 
 
@@ -1043,17 +1059,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
     data_dir = settings_of(request).data_dir
     snap = json.loads(bill["snapshot_json"])
     watermark = "draft" if bill["state"] == "draft" else ("void" if bill["state"] == "void" else ("copy" if copy else None))
-    content: bytes | None = None
-    if watermark is None and bill["pdf_path"] and bill["pdf_sha256"]:
-        # CR-PATH-CONFINE-2438 (05:P2-13): the stored PDF only from energy/bills/ - a restored row naming another folder is
-        # treated like a missing file (the bill is rendered again from its snapshot)
-        stored_path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
-        try:
-            stored = stored_path.read_bytes() if stored_path is not None else None
-            if stored is not None and hashlib.sha256(stored).hexdigest() == bill["pdf_sha256"]:
-                content = stored
-        except OSError:
-            content = None
+    content = eb.stored_pdf(data_dir, bill) if watermark is None else None
     if content is None:
         limits.take_pdf(request.app, _user_key(principal))  # ELECBILL77: only a render is counted, never a stored file
         logo = eb.logo_bytes(conn, data_dir, ((snap.get("business") or {}).get("logo") or {}).get("sha256"))

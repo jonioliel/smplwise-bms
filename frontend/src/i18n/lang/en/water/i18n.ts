@@ -344,6 +344,8 @@ export const en = {
   evIssued: 'Issued',
   evSent: 'Marked sent',
   evPaid: 'Marked paid',
+  evReported: 'Resident reported a payment',
+  evDeclined: 'Resident report declined',
   evVoided: 'Voided',
   evCorrected: 'Correction created',
   evDeleted: 'Deleted',
