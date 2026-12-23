@@ -72,6 +72,9 @@ const paceText = (s: Step, medium: Medium): string => {
   return medium === 'energy' ? tr('{n} קילוואט', { n }) : tr('{n} ליטר לשעה', { n });
 };
 
+/** What was counted too much or too little is said of the meter. The bill of a meter that its formula takes off has it the other way round. */
+const ofMeter = (s: Step, text: string): string => (s.subtracted && s.kind !== 'low_limit' ? `${text} ${tr('המונה הזה מוחסר בחשבון.')}` : text);
+
 function stepText(s: Step, unit: string, medium: Medium): string {
   const p = stepWords(s, unit);
   if (s.kind === 'low_limit') return tr('המגבלה של המונה {meter} כנראה נמוכה מדי: הוא מודד {pace}, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.', { ...p, pace: paceText(s, medium) });
@@ -79,13 +82,13 @@ function stepText(s: Step, unit: string, medium: Medium): string {
   if (s.count > 1 && s.amount !== null && s.kind === 'jump') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות נספרו בחשבון.', p);
   if (s.count > 1 && s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות לא נספרו בחשבון.', p);
   if (s.kind === 'level_down') return s.count > 1
-    ? tr('המונה {meter} ירד {count} פעמים ({days}), {n} {unit} בסך הכול. אם הוא הראה לפני כן מספרים שגויים, בחשבון יש עד {n} {unit} יותר ממה שהוא מדד.', p)
-    : tr('המונה {meter} ירד ב־{day} ב־{n} {unit}. אם הוא הראה לפני כן מספר שגוי, בחשבון יש עד {n} {unit} יותר ממה שהוא מדד.', p);
+    ? tr('המונה {meter} ירד {count} פעמים ({days}), {n} {unit} בסך הכול. אם המספרים שלפני כן היו שגויים, נספרו בו עד {n} {unit} יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.', p)
+    : tr('המונה {meter} ירד ב־{day} ב־{n} {unit}. אם המספר שלפני כן היה שגוי, נספרו בו עד {n} {unit} יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.', p);
   if (s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה לא נספרה בחשבון.', p);
-  if (s.count > 1 && s.kind === 'maybe_reset') return tr('המונה {meter} הראה {count} פעמים מספר נמוך וחזר לרמה שלו ({days}). אם הוא התאפס אז, חסרים בחשבון עד {n} {unit}.', p);
-  if (s.count > 1 && s.kind === 'overcounted') return tr('המונה {meter} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו ({days}). בחשבון יש {n} {unit} יותר ממה שהוא מדד.', p);
-  if (s.kind === 'maybe_reset') return tr('המונה {meter} הראה ב־{day} מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים בחשבון {n} {unit}.', p);
-  if (s.kind === 'overcounted') return tr('המונה {meter} הראה מספרים שגויים וחזר לרמה שלו ב־{day}. בחשבון יש {n} {unit} יותר ממה שהוא מדד.', p);
+  if (s.count > 1 && s.kind === 'maybe_reset') return tr('המונה {meter} הראה {count} פעמים מספר נמוך וחזר לרמה שלו ({days}). אם הוא התאפס אז, חסרים עד {n} {unit} ממה שהוא מדד.', p);
+  if (s.count > 1 && s.kind === 'overcounted') return tr('המונה {meter} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו ({days}). נספרו בו עד {n} {unit} יותר ממה שהוא מדד.', p);
+  if (s.kind === 'maybe_reset') return tr('המונה {meter} הראה ב־{day} מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים {n} {unit} ממה שהוא מדד.', p);
+  if (s.kind === 'overcounted') return tr('המונה {meter} הראה מספרים שגויים וחזר לרמה שלו ב־{day}. נספרו בו עד {n} {unit} יותר ממה שהוא מדד.', p);
   if (s.kind === 'jump') return s.amount === null ? tr('המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.', p) : tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.', p);
   return s.amount === null
     ? tr('המונה {meter} שלח ב־{day} קריאה נמוכה מהקודמת. היא עוד לא נספרה.', p)
@@ -109,8 +112,8 @@ function smallText(s: Step, unit: string, medium: Medium): string {
 const cut = <T>(steps: T[], most: number, text: (s: T) => string) => ({ rows: steps.slice(0, most).map(text), more: steps.length > most ? tr('ועוד {n}', { n: steps.length - most }) : '' });
 export const unitOf = (medium: Medium) => (medium === 'energy' ? tr('קוט״ש') : tr('מ״ק'));
 
-export const jumpText = (s: Step, medium: Medium): string => stepText(s, unitOf(medium), medium);
-export const readingsText = (steps: Step[], medium: Medium, most = STEPS): { rows: string[]; more: string } => cut(steps, most, (s) => stepText(s, unitOf(medium), medium));
+export const jumpText = (s: Step, medium: Medium): string => ofMeter(s, stepText(s, unitOf(medium), medium));
+export const readingsText = (steps: Step[], medium: Medium, most = STEPS): { rows: string[]; more: string } => cut(steps, most, (s) => jumpText(s, medium));
 /** False jumps that were taken off, here or by the bill before. */
 export const removedText = (list: Removed[], medium: Medium): { rows: string[]; more: string } =>
   cut(list, STEPS, (r) => {
@@ -131,4 +134,4 @@ export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'me
     default: return tr('מחכה לאישור: בתקופה יש קריאה חריגה של מונה');
   }
 }
-export const smallSteps = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, SMALL, (s) => smallText(s, unitOf(medium), medium));
+export const smallSteps = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, SMALL, (s) => ofMeter(s, smallText(s, unitOf(medium), medium)));

@@ -110,6 +110,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     small: dict[tuple[str, str], _Line] = {}
     gone: list[dt.datetime | None] = []
     removed: list[dict[str, Any]] = []
+    minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
     beyond = counted = Decimal(0)
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
@@ -163,7 +164,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         amount = None if line.amount is None else str((Decimal(line.amount) / whole).quantize(places))
         return {"meter": line.meter, "kind": line.kind, "at": iso(line.first),
                 "day": line.first.astimezone(tz).date().isoformat(), "last_day": line.last.astimezone(tz).date().isoformat(),
-                "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False}
+                "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False, "subtracted": line.meter["id"] in minus}
 
     def span(meter_id: str) -> tuple[dict[str, Any], dt.datetime, dt.datetime]:
         m = next(m for m in snapshot["meters"] if m["meter_id"] == meter_id)

@@ -119,9 +119,10 @@ From version 2.80: when a meter showed unusual numbers in the days of a bill, th
 |---|---|
 | The jump is counted in the bill | The meter rose faster than its limit, and the amount is inside the bill |
 | The jump is not counted in the bill | The jump is too large to be use, for example more than 50 times the limit of the meter. If it was real, it is missing from the bill |
-| Showed a low number and went back to its level | If the meter was reset then, the amount is missing from the bill |
-| Showed wrong numbers and went back to its level | The amount was counted although the meter did not measure it |
-| Fell | The meter fell and stayed low. If the number before that was wrong, the bill is too high by up to the amount |
+| Showed a low number and went back to its level | If the meter was reset then, the amount was not counted |
+| Showed wrong numbers and went back to its level | Up to the amount was counted beyond what the meter measured |
+| Fell | The meter fell and stayed low. If the number before that was wrong, up to the amount was counted beyond what the meter measured. If it was right, for example when the meter began again or a phase is no longer measured, part of what the meter measured is missing |
+| This meter is subtracted in the bill | The sentences speak about the meter. A meter that the formula subtracts works the other way round: what was counted too much makes the bill lower, and what is missing makes it higher |
 
 **When a bill waits for a person:** in the automatic generation a bill stays a draft when the jumps and the doubts together are more than a hundredth (1%) of the rest of the
 bill, and always when the meter fell or began again. It is issued with a reason. **Below a hundredth the bill is issued by itself**, and the amount is still in the dialog and on the

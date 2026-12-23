@@ -747,8 +747,9 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
             notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
-        notes.extend(eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"))
-        notes.extend(eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))))
+        steps = [*eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
+                 *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))))]
+        notes += [*steps, *eb.subtracted_note(mid, name, coef, steps)]
         notes.extend(eb.removed_notes(KIND, mid, name, w, tz))
     if len(pieces) > 1:
         notes.append(eb.period_split_note(pieces))

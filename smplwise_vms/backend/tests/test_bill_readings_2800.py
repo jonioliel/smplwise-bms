@@ -41,7 +41,7 @@ def test_a_counted_jump_is_said_with_its_day_and_amount_and_the_issue_stops_once
     seen = _days(w, d)
     assert seen["billed"] == [] and seen["revision"]
     assert seen["readings"] == [{"meter": {"id": "m1", "name": "לוח ראשי"}, "kind": "jump", "at": "2026-09-10T09:00:00Z", "day": "2026-09-10",
-                                 "last_day": "2026-09-10", "amount": "412.50", "count": 1, "pace": None, "take_off": None, "partly": False}]  # the fake says no parts
+                                 "last_day": "2026-09-10", "amount": "412.50", "count": 1, "pace": None, "take_off": None, "partly": False, "subtracted": False}]  # the fake says no parts
     r = _issue(w, d)
     assert r.status_code == 409 and r.json()["code"] == "issue_needs_confirmation" and r.json()["details"]["readings"] == seen["readings"]
     assert _issue(w, d, seen["revision"], reason="נבדק מול המונה").status_code == 200
@@ -193,7 +193,8 @@ def test_the_real_store_ordinary_readings_say_nothing(app):
 
 
 T0, WH = 1_760_000_400, 1_000_000
-UP, DROP = 900_000, -400_000
+# 10 kW allow 10 x 0.25 x 1.5 + 0.05 = 3.8 kWh in a quarter of an hour, and fifty times that is 190: a jump of 150 is counted (METER-LEVEL-MEMORY-2800; it was 900)
+UP, DROP = 150_000, -400_000
 
 
 def _steps(app, rows: list[tuple]) -> list[tuple[str, int, int | None]]:
@@ -215,11 +216,14 @@ BEFORE = [(0, 0), (900, 100), (1800, 200)]
 
 
 @pytest.mark.parametrize("rows,step", [
-    ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 2699, 900_100)),
-    ([(2700, 300 + UP)], ("held", 2700, 900_100)),
+    ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 2699, 150_100)),
+    ([(2700, 300 + UP)], ("held", 2700, 150_100)),
     ([(2700, 300 + DROP)], ("held", 2700, None)),                             # lower than the reading before it
-    ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 2699, 10_300)),  # METER-LEVEL-MEMORY-2800: at the reading that showed it
-    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("level_down", 2699, -100 - DROP)),  # a lower level that stayed, METER-LEVEL-MEMORY-2800: by how much it fell
+    # METER-LEVEL-MEMORY-2800, by hand. The last number is 1,000,200 Wh and the next 1,000,300 - 990,000 = 10,300: a register that began again and measured
+    # 10,300 Wh by then. The step is at the reading that showed it. In 2.79 it was at the one that confirmed it, 10,400: the same energy, in one step.
+    ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 2699, 10_300)),
+    # A lower level that stayed: 1,000,200 and then 600,300, so it fell by 399,900 Wh. In 2.79 the step was told as a reset of 0; nothing is counted in both.
+    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("level_down", 2699, -100 - DROP)),
 ])
 def test_the_electricity_provider_tells_each_kind_of_step(app, rows, step):
     assert _steps(app, BEFORE + rows) == [step]
@@ -273,6 +277,7 @@ def test_a_jump_that_an_earlier_version_counted_at_once_is_not_told_for_the_days
 def test_the_same_number_sent_again_stays_held_from_the_day_it_was_first_sent(app):
     same = [(2700 + 3600 * i, 300 - 990_000) for i in range(5)]
     assert _raw(app, BEFORE + same) == [("held", 2700, None)]
+    # by hand: as above, 10,300 Wh at the first of the five; the 100 Wh of the reading that confirmed it are ordinary use (in 2.79: 10,400, at 8:00)
     assert _raw(app, [(8 * 3600, 400 - 990_000)]) == [("reset", 2699, 10_300)]
 
 

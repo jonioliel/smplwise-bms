@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import pytest
 
+from smplwise.services import energy_store
+from smplwise.services import water_meters as wm
 from smplwise.services.energy_provider import odd_events
-from test_bill_jump_hold_2800 import T0, T1, WHY, _auto, _bill, _events, _one
-from test_bill_same_days_2800 import _days, _draft, _issue
+from test_bill_jump_hold_2800 import T0, T1, TZ, WHY, _auto, _bill, _events, _one
+from test_bill_same_days_2800 import MAIN, WAPI, _days, _draft, _issue
 from test_energy_billing_api import w  # noqa: F401 - the fixture
-from test_meter_level_memory_2800 import GOES_ON, MEDIA, READ, counted, seen, true_at
+from test_meter_level_memory_2800 import GOES_ON, MEDIA, PROFILE, READ, counted, seen, true_at
 from test_meter_level_memory_2800 import T0 as START
+from test_water_billing_s3 import account, app, local  # noqa: F401 - `app` is the fixture
+from test_water_billing_s3 import setup_billing as water_world
 
 KINDS = ("maybe_reset", "overcounted")
 
@@ -41,6 +45,63 @@ def test_a_meter_that_fell_and_stayed_low_is_said_with_how_much(w):  # noqa: F81
     a = _one(w, ("m1", T0, T1, "level_down", 5_000))
     said = _days(w, _draft(w, a["id"]))
     assert [(r["kind"], r["day"], r["amount"]) for r in said["readings"]] == [("level_down", "2026-09-10", "5.00")] and said["small"] == [] and said["reason_required"]
+
+
+@pytest.mark.parametrize("kind", [*KINDS, "level_down"])
+def test_a_meter_that_the_bill_takes_off_is_marked(w, kind):  # noqa: F811
+    """What was counted is said of the meter. 60 kWh too much of a meter that is subtracted make this bill 60 kWh lower, so its line says that it is."""
+    a = _one(w, ("m1", T0, T1, kind, 60_000), ("m2", T0, T1, kind, 60_000), formula=f"{MAIN} - [מזגן לובי]")
+    said = _days(w, _draft(w, a["id"]))
+    assert {r["meter"]["id"]: r["subtracted"] for r in said["readings"] + said["small"]} == {"m1": False, "m2": True}
+
+
+@pytest.mark.parametrize("meter", ["m1", "m2"])
+def test_the_bill_says_that_such_a_meter_is_subtracted(w, meter):  # noqa: F811
+    """The counter of one of the two begins again in the middle of the month, and goes on from there with the same use."""
+    a = _one(w, formula=f"{MAIN} - [מזגן לובי]")
+    rows = w.r.m[meter].readings
+    rows[1:] = [(at, wh - rows[0][1], i == 0) for i, (at, wh, _reset) in enumerate(rows[1:])]
+    notes = [(n["code"], n["meter_id"]) for n in _draft(w, a["id"])["snapshot"]["notes"] if n["code"] in ("meter_reset", "meter_subtracted")]
+    assert notes == [("meter_reset", "m1")] if meter == "m1" else notes == [("meter_reset", "m2"), ("meter_subtracted", "m2")]
+
+
+def test_a_water_meter_that_fell_and_is_subtracted(app):  # noqa: F811
+    """The main meter counts 80 L an hour and the apartment 50; the bill is what is left. At 8:00 on 5.10 the apartment's meter falls by 20 m3.
+
+    By hand: 240 h x 30 L = 7.200 m3 were used. The meter fell by 20.000 - 0.050 = 19.950, and the use of that hour, 0.050, is not known. It is missing of
+    a meter that is subtracted, so the bill has 0.050 more: 7.250."""
+    c, settings = app
+    ids = water_world(c, settings)
+    a = account(c, ids, "גינה", {"op": "-", "args": [{"m": ids["main"]}, {"m": ids["apt"]}]})
+    for ts in range(local(10, 1) + 3600, local(10, 12) + 1, 3600):
+        h = (ts - local(9, 1)) // 3600
+        shown = {"main": h * 80_000, "apt": h * 50_000 - (20_000_000 if ts >= local(10, 5, 8) else 0)}
+        wm.store_for(settings).apply([energy_store.Sample(ids[m], ts, 1_000_000 + v, 20_000.0) for m, v in shown.items()], TZ)
+    d = c.post(f"{WAPI}/accounts/{a['id']}/bills", json={"period": {"from": "2026-10-01", "to": "2026-10-10"}, "client_request_id": "fell-0001"}).json()
+    [line] = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["readings"]
+    assert (d["m3"], line["kind"], line["amount"], line["subtracted"]) == ("7.250", "level_down", "19.950", True)
+    assert [n["code"] for n in d["snapshot"]["notes"] if n["meter_id"] == ids["apt"]] == ["meter_reset", "meter_subtracted"]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("why", ["a register that began again in a silence", "a phase that is missing from now on"])
+def test_a_meter_that_fell_can_have_measured_more_than_was_counted(tmp_path, medium, why):
+    """Nothing before the fall was false in these two, so some of the use is missing. What is told is the fall and its size, and the sentence says both.
+
+    By hand (electricity): the register shows 200 + 19 kWh, is silent for three hours and shows 30: 219 - 30 = 189 kWh down, and the 30 are missing. The
+    phase: 150,019 and then two thirds of 150,020; each reading after it adds two thirds of a kWh and not one."""
+    limit, base, step = MEDIA[medium][1:]
+    if why.startswith("a register"):
+        shown = lambda m: 200 * step + step * (m // READ) if m < 100 else None if m < 280 else 30 * step + step * ((m - 280) // READ)  # noqa: E731
+        missing, fell = 30 * step, 219 * step - 30 * step
+    else:
+        shown = lambda m: true_at(medium, m) if m < 100 else true_at(medium, m) - true_at(medium, m) // 3  # noqa: E731
+        missing, fell = None, true_at(medium, 99) - shown(100)
+    store = energy_store.EnergyStore(tmp_path / "m.db", PROFILE[medium])
+    store.apply([energy_store.Sample("m", START + 60 * m, shown(m), limit) for m in range(400) if shown(m) is not None], TZ)
+    used = step * (399 // READ) if missing is None else step * 19 + 30 * step + step * (119 // READ)
+    assert [(x.kind, x.detail_wh) for x in odd_events(store, "m", START, START + 60 * 400, limit / 3.6)] == [("level_down", fell)]
+    assert used - counted(store) == missing if missing is not None else used - counted(store) > 15 * step
 
 
 @pytest.mark.parametrize("medium", MEDIA)

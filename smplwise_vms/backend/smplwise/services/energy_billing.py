@@ -982,6 +982,12 @@ def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: 
     return out
 
 
+def subtracted_note(mid: str, name: str, coef: Decimal, said: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the notes say was counted too much or not at all is said of the meter; the bill of a meter that is taken off has it the other way round
+    (both bills, METER-LEVEL-MEMORY-2800)."""
+    return [bill_note("meter_subtracted", note("bill.meter_subtracted", name=name), meter_id=mid)] if said and coef < 0 else []
+
+
 def removed_notes(kind: bl.BillKind, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
     """BILL-JUMP-REMOVE-2800: what was taken off this bill, and in a jump over midnight of the period, that the rest is in the bill beside it (both bills)."""
     out = []
@@ -1092,8 +1098,9 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
-        notes.extend(reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"))
-        notes.extend(jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))))
+        steps = [*reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
+                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
+        notes += [*steps, *subtracted_note(mid, name, coef, steps)]
         notes.extend(removed_notes(KIND, mid, name, w, tz))
         for g0, g1 in w.long_gaps:
             notes.append(bill_note("allocated_by_time", note("bill.allocated_by_time", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))

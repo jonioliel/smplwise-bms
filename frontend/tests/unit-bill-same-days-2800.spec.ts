@@ -55,7 +55,7 @@ test('a customer without a name falls back to the account', () => {
   expect(billedText(found(item({ customer: { id: 'c1', customer_number: '0007', name: null as unknown as string } })), 'energy').lead).toContain('אצל דירה 12');
 });
 
-const step = (o: Partial<BeforeIssue['readings'][number]> = {}): BeforeIssue['readings'][number] => ({ meter: { id: 'm1', name: 'לוח ראשי' }, kind: 'jump', at: '2026-09-10T09:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, ...o });
+const step = (o: Partial<BeforeIssue['readings'][number]> = {}): BeforeIssue['readings'][number] => ({ meter: { id: 'm1', name: 'לוח ראשי' }, kind: 'jump', at: '2026-09-10T09:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
 
 test('a step of the counter: what happened, the day, the amount, and whether it is in the bill', () => {
   expect(readingsText([step()], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר ב־412.50 קוט״ש. הקפיצה נספרה בחשבון.']);
@@ -64,19 +64,30 @@ test('a step of the counter: what happened, the day, the amount, and whether it 
   expect(readingsText([step({ kind: 'held', amount: null })], 'energy').rows).toEqual(['המונה לוח ראשי שלח ב־10 בספטמבר קריאה נמוכה מהקודמת. היא עוד לא נספרה.']);
   expect(readingsText([step({ kind: 'uncounted', amount: '150066.00' })], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר ב־150066.00 קוט״ש. הקפיצה לא נספרה בחשבון.']);
   // METER-LEVEL-MEMORY-2800: what is missing if the counter began again, and what false numbers added
-  expect(readingsText([step({ kind: 'maybe_reset', amount: '63.47' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה ב־10 בספטמבר מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים בחשבון 63.47 קוט״ש.']);
-  expect(readingsText([step({ kind: 'overcounted', amount: '9.00' })], 'water').rows).toEqual(['המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב־10 בספטמבר. בחשבון יש 9.00 מ״ק יותר ממה שהוא מדד.']);
-  expect(smallSteps([step({ kind: 'overcounted', amount: '0.30' })], 'energy').rows[0]).toContain('בחשבון יש 0.30 קוט״ש יותר');
+  expect(readingsText([step({ kind: 'maybe_reset', amount: '63.47' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה ב־10 בספטמבר מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים 63.47 קוט״ש ממה שהוא מדד.']);
+  expect(readingsText([step({ kind: 'overcounted', amount: '9.00' })], 'water').rows).toEqual(['המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב־10 בספטמבר. נספרו בו עד 9.00 מ״ק יותר ממה שהוא מדד.']);
+  expect(smallSteps([step({ kind: 'overcounted', amount: '0.30' })], 'energy').rows[0]).toContain('נספרו בו עד 0.30 קוט״ש יותר');
   expect(readingsText([step()], 'water').rows[0]).toContain('412.50 מ״ק');
-  expect(readingsText([step({ kind: 'level_down', amount: '900.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד ב־10 בספטמבר ב־900.00 מ״ק. אם הוא הראה לפני כן מספר שגוי, בחשבון יש עד 900.00 מ״ק יותר ממה שהוא מדד.']);
+  expect(readingsText([step({ kind: 'level_down', amount: '900.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד ב־10 בספטמבר ב־900.00 מ״ק. אם המספר שלפני כן היה שגוי, נספרו בו עד 900.00 מ״ק יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.']);
 });
 
 test('METER-LEVEL-MEMORY-2800: several of one kind say how many, and between which days', () => {
   const many = { count: 3, amount: '90.00', last_day: '2026-09-14' };
-  expect(readingsText([step({ ...many, kind: 'maybe_reset' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספר נמוך וחזר לרמה שלו (10 עד 14 בספטמבר). אם הוא התאפס אז, חסרים בחשבון עד 90.00 קוט״ש.']);
-  expect(smallSteps([step({ ...many, kind: 'overcounted' })], 'water').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספרים שגויים וחזר לרמה שלו (10 עד 14 בספטמבר). בחשבון יש 90.00 מ״ק יותר ממה שהוא מדד.']);
+  expect(readingsText([step({ ...many, kind: 'maybe_reset' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספר נמוך וחזר לרמה שלו (10 עד 14 בספטמבר). אם הוא התאפס אז, חסרים עד 90.00 קוט״ש ממה שהוא מדד.']);
+  expect(smallSteps([step({ ...many, kind: 'overcounted' })], 'water').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספרים שגויים וחזר לרמה שלו (10 עד 14 בספטמבר). נספרו בו עד 90.00 מ״ק יותר ממה שהוא מדד.']);
   expect(readingsText([step({ ...many, kind: 'overcounted', last_day: '2026-09-10' })], 'energy').rows[0]).toContain('(10 בספטמבר)');
-  expect(readingsText([step({ kind: 'level_down', count: 4, amount: '3500.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד 4 פעמים (10 בספטמבר), 3500.00 מ״ק בסך הכול. אם הוא הראה לפני כן מספרים שגויים, בחשבון יש עד 3500.00 מ״ק יותר ממה שהוא מדד.']);
+  expect(readingsText([step({ kind: 'level_down', count: 4, amount: '3500.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד 4 פעמים (10 בספטמבר), 3500.00 מ״ק בסך הכול. אם המספרים שלפני כן היו שגויים, נספרו בו עד 3500.00 מ״ק יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד.']);
+});
+
+test('METER-LEVEL-MEMORY-2800: a meter that the bill takes off says so in every line, and its limit is as of any meter', () => {
+  const said = 'המונה הזה מוחסר בחשבון.';
+  for (const kind of ['jump', 'uncounted', 'reset', 'held', 'level_down', 'maybe_reset', 'overcounted'] as const)
+    for (const count of [1, 3]) {
+      expect(readingsText([step({ kind, count, subtracted: true })], 'energy').rows[0]).toMatch(new RegExp(`\\. ${said}$`));
+      expect(readingsText([step({ kind, count })], 'energy').rows[0]).not.toContain('מוחסר');
+    }
+  expect(smallSteps([step({ kind: 'overcounted', amount: '0.30', subtracted: true })], 'water').rows[0]).toContain(said);
+  expect(readingsText([step({ kind: 'low_limit', pace: 640_000, subtracted: true })], 'energy').rows[0]).not.toContain('מוחסר');
 });
 
 test('BILL-JUMP-HOLD-2800: the jumps of one day are one sentence', () => {

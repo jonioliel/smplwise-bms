@@ -71,13 +71,16 @@ def test_spike_then_return_is_dropped():
 
 
 def test_jump_that_persists_is_accepted():
+    """By hand: 10 kW allow 10 / 60 x 1.5 + 0.05 = 0.3 kWh in a minute, and fifty times that is 15 kWh. The meter rose by 2 kWh and then by 5 Wh, and both
+    are counted. It was 490 kWh until 2.79 (the next test)."""
     st, spans, flags, events = feed([(T0, 10_000), (T0 + 60, 12_000), (T0 + 120, 12_005)], max_kw=10)
     assert flags[2] & ec.F_JUMP_ACCEPTED
     assert energy(spans) == 2_000 + 5 and st.last_value_wh == 12_005
 
 
 def test_jump_that_no_meter_can_have_measured_is_told_and_not_counted():
-    """METER-LEVEL-MEMORY-2800: 490 kWh in a minute, at a limit of 10 kW. Until 2.79 it was energy."""
+    """METER-LEVEL-MEMORY-2800: 490 kWh in a minute, at a limit of 10 kW, is more than the 15 kWh above. Until 2.79 it was energy (490,005 Wh); now
+    only the 5 Wh after it are, and the 490 kWh are told."""
     st, spans, flags, events = feed([(T0, 10_000), (T0 + 60, 500_000), (T0 + 120, 500_005)], max_kw=10)
     assert flags[2] & ec.F_REBASE and not flags[1] & ec.F_POSSIBLE
     assert energy(spans) == 5 and st.last_value_wh == 500_005 and events[-1] == (T0 + 60, "rebase", 490_000)

@@ -216,16 +216,34 @@ def test_what_waited_is_counted_when_a_person_raises_the_limit(tmp_path, medium)
     assert told(store) in ([], [("jump_accepted", one)])
 
 
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("announced", [False, True])
+def test_a_jump_that_waited_when_the_counter_began_again_is_told(tmp_path, medium, announced):
+    """The answer whether it was true goes with the counter, so it is not counted. 2.79 said so on the bill, also when the meter announces the restart.
+    By hand (electricity): 100 kW allow 12.5 kWh in five minutes; the reading before the restart is 300 kWh above the one before it, and waits."""
+    _p, limit, base, step = MEDIA[medium]
+    jump = int(3 * limit * 1000)
+    old, new = "2026-01-01T00:00:00Z", "2026-12-01T00:55:00Z"
+    rows = [(5 * i, base + step * i, old) for i in range(10)] + [(50, base + 9 * step + jump, old), (55, step // 2, new), (60, step, new)]
+    store = energy_store.EnergyStore(tmp_path / "m.db", PROFILE[medium])
+    for m, v, at in rows:
+        store.apply([energy_store.Sample("m", T0 + 60 * m, v, limit, at if announced else None)], TZ)
+    assert [(p, held) for _ts, _f, p, held in store.steps("m", T0, T0 + 86_400) if held is not None and held > p] == [(base + 9 * step, base + 9 * step + jump)]
+
+
 # ---------------------------------------------------------------- the server
 
 def test_a_drop_and_a_restart_are_told_on_the_bill_with_the_amount(field):
-    """Until 2.79 the bill said only that the counter began again, also when it only went down."""
+    """Until 2.79 the bill said only that the counter began again, also when it only went down.
+
+    By hand: the reading 99 is 150,099 kWh and the reading 100 shows 150,100 - 50,000 = 100,100, so the meter fell by 49,999. The reading 199 is 100,199
+    and the reading 200 shows 3, so it began again and 3 kWh are counted since."""
     field.wrong = lambda k: field.true() - 50_000 if 100 <= k < 200 else float(k - 197) if k >= 200 else None
     account = field.account()
     field.minutes(24 * 60 + 5)
     [down, again] = [n for n in field.bill(account, 1)["snapshot"]["notes"] if n["code"] == "meter_reset"]
-    assert (down["text_i18n"]["k"], float(down["text_i18n"]["p"]["amount"])) == ("bill.level_down_kwh", 49_999.0), down
-    assert (again["text_i18n"]["k"], float(again["text_i18n"]["p"]["amount"])) == ("bill.meter_reset_counted_kwh", 3.0), again
+    assert (down["text_i18n"]["k"], float(down["text_i18n"]["p"]["amount"])) == ("note.bill.level_down_kwh", 49_999.0), down
+    assert (again["text_i18n"]["k"], float(again["text_i18n"]["p"]["amount"])) == ("note.bill.meter_reset_counted_kwh", 3.0), again
 
 
 def test_a_meter_that_measures_above_its_limit_is_one_alert_until_a_person_sets_the_limit(field):

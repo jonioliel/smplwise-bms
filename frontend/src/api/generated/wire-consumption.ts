@@ -930,6 +930,7 @@ export interface EnergyOddReading {
   pace: number | null;
   take_off: string | null;
   partly: boolean;
+  subtracted: boolean;
 }
 
 export interface EnergyPaymentTerms {

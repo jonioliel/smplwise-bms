@@ -33,8 +33,16 @@ too. It holds also for the two meters that 2.79 counted whole and this version d
 person when the rest of its bill is more than 383 m³, the one with 63.47 kWh when it is more than 6,347 kWh.
 
 A meter that fell and stayed low (`level_down`) always waits for a person, as a restart does. The dialog said of it "began again, 0 counted", which was wrong when the
-numbers before the fall were the false ones. It now says by how much the meter fell, and that the bill can have up to that much more than it measured. Several of one kind
-on one meter are one sentence, with how many and between which days.
+numbers before the fall were the false ones. It now says by how much the meter fell, and both that it can mean: up to that much was counted too much if the number before it
+was wrong, and otherwise part of what the meter measured is missing (a counter that began again in a silence, a phase that is not measured any more). Several of one kind on
+one meter are one sentence, with how many and between which days.
+
+**The sentences speak about the meter and not about the bill.** In a formula that takes a meter off, what was counted too much makes the bill lower. A line of such a meter
+has `subtracted: true` (`EnergyOddReading`, from the sign of its coefficient on the bill), and the dialog adds "This meter is subtracted in the bill". The bill itself has the note
+`meter_subtracted` beside the notes of that meter.
+
+**A jump that waited when the counter began again** is told as not counted, also when the meter announces the restart itself. The first version of this row told it only when
+the restart was not announced, and 2.79 told both. A restart that waited with its own first number is told as a restart, and that number is not told a second time.
 
 **The last line but one changes a meaning**, and was approved before it was made. `test_energy_counter.py::test_jump_that_persists_is_accepted` had 490 kWh in one minute
 on a limit of 10 kW counted, because the number stayed. No meter of 10 kW measures that. The test now has 2 kWh, which is still counted, and a new test beside it proves
@@ -59,6 +67,40 @@ The independent check compares case by case since then, and not only totals. Eac
 
 The pace that a meter proved, which was the first guess, was the cause of none. The second run found three more, of the first rule and of the way back to a level
 from a number that was stuck. All eleven are `test_what_2_79_counted_right_is_counted_right`.
+
+## The tests whose expected number changed
+
+What 2.79 counts was measured with the code of `v2.79.0` (`274dab673`) on the same readings. "By hand" is beside each number in the test.
+
+| Test | The readings | Really used | 2.79 | Now | Why |
+|---|---|---|---|---|---|
+| `test_meter_false_reading_2790`: `test_a_drop_of_an_hour_adds_nothing_to_the_bill` | 1 kWh each five minutes for a day; for an hour half the number | 288 kWh | 75,287 | 288, nothing told | The way back to the level of the meter adds what was measured since, 13 kWh, and not 75,001 |
+| the same: `test_false_water_readings_that_go_on_add_nothing_to_the_bill` | 50 L an hour for 720 hours; two readings of half the number | 36.000 m³ | 545.950 | 36.000, nothing told | The same: 0.150 m³ and not 510.075 |
+| `test_bill_jump_remove_2800`: `test_water_from_the_reading_to_the_bill` | 50 L an hour for 240 hours, limit 20 L an hour; 3 m³ too much at one reading | 12.000 m³ | 15.000 | 11.950, and 3.050 told as not counted | More than fifty times the limit (2.5 m³ in an hour). The hour of the jump, 0.050, is in what is not counted |
+| | The test has 1 m³ now, which is below it | 12.000 m³ | 13.000 | 13.000 (12.000 after it is taken off) | The same in both. The test is about taking off a jump that was counted |
+| the same: `test_what_is_taken_off_is_what_the_counter_counted_hour_by_hour`, the four cases without a gap: `[0-0]`, `[1-0]`, `[2-0]`, `[3-0]` | 25 Wh in a quarter of an hour, limit 10 kW; 1,000 kWh too much at one reading | the ordinary use | 1,000 kWh too much | not counted, 1,000.025 told | More than fifty times the limit (190 kWh in a quarter of an hour) |
+| | The four cases have 150 kWh now | the ordinary use | 150 too much | 150 too much, and it can be taken off | The same in both |
+| `test_bill_jump_hold_2800`: `test_water_waits_for_a_false_jump_also_when_the_limit_is_too_low` | As the water above, 3 m³ too much; 2 m³ now | 12.000 m³ | 15.000; with 2 m³ 14.000 | 11.950; with 2 m³ 14.000 | The same limit of 2.5 m³. With both the bill waits for a person. The 3 m³ are a test of their own: `test_a_jump_above_fifty_times_the_limit_is_not_counted_and_waits_all_the_same` |
+| the same: `test_the_real_store_of_electricity_tells_a_false_jump_from_a_low_limit`, `5_000-5_000_000` | 5 kWh an hour for 240 hours, limit 10 kW; 5,000 kWh too much | 1,200 kWh | 6,200 | 1,195, and 5,005 told as not counted | More than fifty times the limit (752.5 kWh in an hour) |
+| `test_energy_counter`: `test_jump_that_no_meter_can_have_measured_is_told_and_not_counted` | 490 kWh in a minute and then 5 Wh, limit 10 kW | unknown | 490.005 kWh | 0.005, and 490 told | More than fifty times the limit (15 kWh in a minute). `test_jump_that_persists_is_accepted` has 2 kWh now: 2.005 in both |
+| `test_meter_false_reading_2790`: `test_a_real_jump_is_counted_when_the_meter_goes_on` | The meter rises in a minute by a fifth of its counter | unknown | 30,034 kWh; 181.700 m³ | 34; 1.700, and the jump told | The same. The test has thirty times the limit now: 84 kWh and 11.700 m³ in both |
+| `test_meters_easy_connect_2780`: `test_five_minute_readings_are_counted_whole_and_never_called_a_fault` | 300 kW on a limit of 100 kW, a reading each five minutes for an hour | 300 kWh | 250 in the minutes 56 to 59, and 300 at minute 60 | 275, and 300 at minute 60 | A load above the limit is counted at once when its pace is proven. In 2.79 the reading of minute 55 waited for the next one |
+| `test_meter_pace_2800`: `test_one_wrong_value_that_stays_is_found_with_its_amount`, the steady load, 0.9, 3, 12 and 50 times the limit | A month of one load, and one value that is a twentieth of the month too high: 36 hours of the load | the month | the month and 36 hours, told as a jump | the month, and the 36 hours told as not counted | More than fifty times what the load allows in a quarter of an hour (18.75 hours of it). The three other loads have 12 hours or less: counted and told, as in 2.79 |
+| `test_meter_oracle_2790`: the loads above the limit | 3, 12 and 50 times the limit | all of it | up to 2.1 readings late | 0.1 | The same |
+| the same: a restart under such a load | 2, 12 and 50 times the limit | all of it | up to 4.1 readings lost | 1.0 | Only what nobody saw is lost, from the last reading to the restart |
+| the same: `KNOWN`, the invented meters whose total is wrong | A false number that goes on, two meters that changed places, two faults in one meter | known for each | 50 of electricity, 43 of water | 4 and 3 | What is left is as plausible as a true number (the list below) |
+
+These say something else and count the same:
+
+| Test | 2.79 | Now |
+|---|---|---|
+| `test_bill_readings_2800`: a counter that began again (two tests) | 10,400 Wh, at the reading that confirmed it | 10,300 at the reading that showed it, and 100 of ordinary use after it. 10,600 in all in both |
+| the same: a jump, and one that waits | 900.1 kWh, counted | The test has 150.1 now, counted in both: 900.1 in a quarter of an hour is more than fifty times the limit of 10 kW (190) and is not counted |
+| the same: a lower number that stayed | "Began again", 0 | Fell by 399,900 Wh. 300 in all in both |
+| `test_meter_false_reading_2790`: another meter with a half and with a twentieth of the number; the file | A drop without an amount | Fell by 75,019, 142,519 and 75,109 kWh. 94 kWh in all in the first two in both |
+| the same: a thousand times the number for an hour, water | 4.750 m³, nothing told | 4.750, and 849.750 told as not counted: a young meter can have measured that in the hour at fifty times its limit |
+| `test_meter_level_memory_2800`: `test_a_drop_and_a_restart_are_told_on_the_bill_with_the_amount` | "Began again" twice, without an amount | Fell by 49,999 kWh; began again, 3 counted since |
+| `test_meters_ratio_2780`: every answer is the one of 2.77 | | Three new fields of a meter, empty on this one |
 
 ## The migration
 
@@ -90,14 +132,20 @@ are bits that an older version does not look at.
   thirteenth, a meter that was replaced while its last reading waits, the 0.23 m³ too much that are told are right, and the 1.2 m³ of the refused final reading are not on the bill
   (the next line). The largest: a water meter
   that stood still for 12 hours and then showed a thousandth for an hour. 2.79 counted 9.6 m³ too much; now 250.3 m³ are missing, and the dialog says that a jump of 259.9 m³ was
-  not counted. Where false numbers added energy (`overcounted`) the amount is exact.
+  not counted.
+- Where false numbers added energy (`overcounted`) the amount is what they added in all, and the sentence says "up to". A bill that begins in the middle of such an hour says
+  the whole of it, also what is in the days before (in the test of the review 9 kWh, or 0.45 m³, of which none was in that bill).
 - A meter that is replaced while its last reading waits: the final reading that is typed is not counted when it is above the limit. The list of
-  the typed readings of the meter says that no usage was added; the bill does not say how much. A row of its own: `METER-REPLACE-REFUSED-READING-2800`.
+  the typed readings of the meter says that no usage was added; the bill does not say how much. In one case
+  of the check 1.2 m³ are missing this way. It stays for 2.81, a row of its own: `METER-REPLACE-REFUSED-READING-2800`.
 - 640 healthy meters with a limit that is too low: none is counted above its use, none is counted less than in 2.79. In 24 of the 320 whose use is small more than 1% is
   missing and no alert says so, as in 2.79.
+- An independent check of 320 other healthy meters, with a limit 1, 12, 20 and 50 times too low: none is counted above its use. More than 1% was missing without an alert in 82 of
+  them in 2.79, and in none now. 16 are counted less than in 2.79: water meters that announce a restart, where 2.79 counted the whole number of the register as use (5,166 m³ for a
+  use of 96 m³). They are right now.
 - A clock of the server that jumps far ahead and comes back stops the count until the clock has passed that time. A row of its own.
-- The screens: the alert, the field of the limit (settings of the meter and the connection wizard, with a suggestion), the button from the alert to it, and the mark of a
-  reading that waits. Not written yet.
+- The screens: the field of the limit on the card of a meter, with a suggestion, is `METER-LIMIT-FIELD-2800`. The button from the alert to it, the mark of a reading that
+  waits, and the same for water are not written yet.
 
 ## Register rows
 

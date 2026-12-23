@@ -934,8 +934,8 @@ class EnergyStore:
             (mid, start, EVENT_FLAGS, mid, end, NOT_ACCEPTED, end)).fetchall()]  # the first accepted one after the end confirms what was held at the end
         if mid is not None and (undone := self._undone(conn, mid, [r for r in rows if r[2] & ec.F_RETURNED])):
             rows = [r for r in rows if not (r[2] & (ec.F_RESET | ec.F_REBASE | ec.F_JUMP_ACCEPTED) and any(a < r[0] < b for a, b, _over, _level in undone))]
-        for i, (ts, _value, flags) in enumerate(rows):
-            if flags & ec.F_RESET and not flags & (ec.F_LAST_RESET | ec.F_MANUAL) and (h := self._was_held(conn, mid, ts)) is not None:
+        for i, (ts, value, flags) in enumerate(rows):  # what was held may be a jump that has nothing to do with it: 2.78 believed a restart at once
+            if flags & ec.F_RESET and not flags & (ec.F_LAST_RESET | ec.F_MANUAL) and (h := self._was_held(conn, mid, ts)) is not None and h[1] <= value:
                 rows[i] = (h[0] - 1, h[1], flags)
         return sorted(r for r in rows if start <= r[0] < end)
 
@@ -974,7 +974,7 @@ class EnergyStore:
         out += [(ts - 1, ec.F_MAYBE_RESET, level, 0) for _then, ts, _wh, level in undone if level is not None]
         out += [(h[0] - 1, r["flags"], r["p"], h[1]) if h is not None else (r["ts"], r["flags"], r["p"], None) for r, h in rows if not r["flags"] & ec.F_RESET]
         for r, h in rows:
-            if r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (h is not None and h[1] > r["p"]) and (up := conn.execute(
+            if r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (r["flags"] & ec.F_REBASE and h is not None and h[1] > r["p"]) and (up := conn.execute(
                     """SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ?
                          AND ((flags & ?) != 0 OR value_wh <= ?) ORDER BY value_wh DESC LIMIT 1""",
                     (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], ec.F_POSSIBLE, int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
