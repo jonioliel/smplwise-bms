@@ -106,7 +106,7 @@ Each part was red first (`d343efc46`, `5a02fece8`, `11c5cb052`, `c8bbed07c`, `44
 | the unit specs of the residents' page, the residents' module, the customers, electricity, water and i18n, with this row's 42 and 4 | PC, on the last code | 630 passed, 1 skipped (no built operator bundle here) |
 | the neighbours on the built page: `resident`, `lang`, `same-person`, `frame-redraw`, `inbox` | PC, on the last code | 60, 18, 12, 12 and 12 passed |
 | the four of the committee | PC, on the last code | 39, 6, 27 and 15 passed |
-| types: the app, and the test files of this branch with all they import | PC, on the last code | no error |
+| types: the app and every test file (`tsconfig.tests.json`) | PC, on the last code | no error |
 | lint of the 33 files this branch changed | PC | 0 errors |
 | design ratchet, unused exports, i18n keys | PC, on the last code | no count above its baseline; no new unused export; none of the 20 keys that lack an English text is of this row |
 
