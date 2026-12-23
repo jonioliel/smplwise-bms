@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from conftest import as_user
 from tenants_gate_world import API, set_switch
+from test_customer_corrections_2790 import kept, matched, separate  # noqa: F401 (matched: one customer of two sides that wrote him differently)
 from test_customer_doors_2780 import FIRST, WATER, at, bill, g, look, meter, person, role, saved, tariff  # noqa: F401 (g: the world of the two doors)
 
 URL, ENERGY, UNITS = f"{API}/customers", f"{API}/energy", f"{API}/tenants/units"
@@ -121,6 +122,33 @@ def test_whoever_stayed_gets_the_same_number_again(g, niv):  # noqa: F811
     now = card(g, own)
     assert now["billing"]["closed"] is False and (now["phone"], now["tax_id"]) == ("050-555-0183", "000000067")
     assert days(g, own) == [("6", SINCE, None)] and len(g.rows("SELECT id FROM energy_customers WHERE name = 'Tamar Niv'")) == 1
+
+
+def test_a_removed_number_leaves_no_copy_of_what_was_erased(g, matched):  # noqa: F811
+    """The match kept what the residents had written: of it only what that side still keeps is left, the telephone and the mail."""
+    remove(g, matched.billing)
+    assert "000000067" not in kept(g, matched.id) and "t@niv.example" in kept(g, matched.id)
+    now = card(g, matched.id)
+    assert (now["phone"], now["email"], now["tax_id"]) == ("050-555-0183", "bills@niv.example", "")
+    got = ask(g, "POST", f"{URL}/{matched.id}/billing", {"revision": now["revision"]})
+    assert (got["phone"], got["email"], got["tax_id"]) == ("050-555-0183", "bills@niv.example", "")
+    out = separate(g, customer=matched.id, name="Tamar Niv")["customer"]
+    assert (out["phone"], out["email"], out["tax_id"]) == ("050-555-0183", "t@niv.example", "")
+
+
+def test_whoever_is_gone_leaves_nothing_behind_the_match(g, matched):  # noqa: F811
+    [k] = card(g, matched.id)["contacts"]
+    ask(g, "DELETE", f"{URL}/{matched.id}/contacts/{k['card_id']}")
+    remove(g, matched.billing)
+    assert kept(g, matched.id) == "None"
+
+
+def test_from_a_removed_number_there_is_nothing_to_separate(g, matched):  # noqa: F811
+    assert card(g, matched.id)["may"]["separate"] is True
+    remove(g, matched.billing)
+    assert card(g, matched.id)["may"]["separate"] is False
+    assert separate(g, customer=matched.id, name="Tamar Niv", expect=409)["code"] == "customer_nothing_to_separate"
+    assert card(g, matched.id)["email"] == "bills@niv.example"
 
 
 def test_the_same_number_again_from_his_card(g, niv):  # noqa: F811
