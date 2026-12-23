@@ -33642,5 +33642,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-ANNOUNCE-TARGET-2790-1",
+    "requirement_ids": [
+      "R-ANNOUNCE-TARGET-2790-1"
+    ],
+    "task_ids": [
+      "ANNOUNCE-TARGET-2790"
+    ],
+    "title": "A chosen target stays the chosen one, more than one station is confirmed, and a door question says which door",
+    "kind": "e2e",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-announce-target-2790.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-announce-target-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

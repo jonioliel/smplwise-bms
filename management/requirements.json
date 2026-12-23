@@ -21575,5 +21575,21 @@
     "test_ids": [
       "AT-METER-SETTINGS-2790-1"
     ]
+  },
+  {
+    "id": "R-ANNOUNCE-TARGET-2790-1",
+    "title": "What a person chose does not change under the finger, and a door question says which door",
+    "statement": "The targets of the announcement dialog keep their places and their identity while it is open; a target that goes away is not replaced; An announcement to more than one station is confirmed by the target's name and the number of stations, and goes to exactly those; Every screen that opens a door says which door, on the button and in the question, whenever the station has more than one, in the same words",
+    "task_ids": [
+      "ANNOUNCE-TARGET-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ANNOUNCE-TARGET-2790-1"
+    ]
   }
 ]

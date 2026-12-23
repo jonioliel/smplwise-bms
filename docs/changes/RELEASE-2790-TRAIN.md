@@ -52,6 +52,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | METERS-RATIO-2790 | `pilot/METERS-RATIO-2790` | METER-RESTORE-KEEP-2790; migration 0265 |
 | METER-SETTINGS-2790 | `pilot/METER-SETTINGS-2790` | HISTORY-SIZE-2790; migration 0266 |
 | BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
+| ANNOUNCE-TARGET-2790 | `pilot/ANNOUNCE-TARGET-2790` | nothing else |
 <!-- end of the waiting rows -->
 
 **Not in the train:** RESIDENT-BILLS and its screen (2.80), the deletion of old history (2.80).

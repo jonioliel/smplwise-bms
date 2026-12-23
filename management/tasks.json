@@ -49095,5 +49095,46 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "ANNOUNCE-TARGET-2790",
+    "title": "What a person chose does not change under the finger, and a door question says which door",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The targets of the announcement dialog keep their places and their identity while it is open; a target that goes away is not replaced; An announcement to more than one station is confirmed by the target's name and the number of stations, and goes to exactly those; Every screen that opens a door says which door, on the button and in the question, whenever the station has more than one, in the same words"
+    ],
+    "requirement_ids": [
+      "R-ANNOUNCE-TARGET-2790-1"
+    ],
+    "test_ids": [
+      "AT-ANNOUNCE-TARGET-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/access-control/door-question.ts",
+      "frontend/src/screens/wiskey-stations-logic.ts",
+      "docs/changes/ANNOUNCE-TARGET-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/ANNOUNCE-TARGET-2790.md",
+      "docs/design/evidence/ANNOUNCE-TARGET-2790/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
