@@ -3402,13 +3402,16 @@ def header_comments(header):
 
 
 SCAN_READ = re.compile(r"readdirSync|ls-files")                               # reads the source tree (gate2_select.TREE_SCAN_FE_RE)
+SCAN_NAMED = re.compile(r"readFileSync")                                       # reads source files by their names
 SCAN_PAGE = re.compile(r"\(\s*\{[^}]*\b(?:page|browser|context)\b")            # a test with a browser fixture
 
 
 def scans_source(name, text):
-    """GATE-SHORTER-2780: a unit spec that only reads the source tree (a lint written as a test: a missing English text, a browser dialog).
-    It costs seconds, needs no page, and any change can turn it red."""
-    return name.startswith("unit-") and bool(SCAN_READ.search(text)) and not SCAN_PAGE.search(text)
+    """GATE-SHORTER-2780: a unit spec that only reads the source (a lint written as a test: a missing English text, a browser dialog).
+    It costs seconds and needs no page. 2 = it reads the whole tree, any change can turn it red; 1 = it reads files by name; 0 = neither."""
+    if not name.startswith("unit-") or SCAN_PAGE.search(text):
+        return 0
+    return 2 if SCAN_READ.search(text) else 1 if SCAN_NAMED.search(text) else 0
 
 
 def classify(fe, tier):
@@ -3448,7 +3451,7 @@ def classify(fe, tier):
             out["pixel"].append(f.name)
         out[kind][f.name] = {"projects": projs, "workers1": workers1, "one": one}
         if kind == "rest" and scans_source(f.name, text):
-            out[kind][f.name]["scan"] = True   # GATE-SHORTER-2780: the static round
+            out[kind][f.name]["scan"] = scans_source(f.name, text)   # GATE-SHORTER-2780: the static round
     # the fixture lane: per group, its specs that exist here with the group's projects (the JSON's list wins, else the header's)
     for gname, g in fx_groups.items():
         runs = {n: list(s.get("projects") or out["fixture"][n]["projects"]) for n, s in g["specs"].items() if n in out["fixture"]}
@@ -4878,7 +4881,8 @@ def pick_early(cls, costs):
 
 def pick_static(cls, costs):
     """GATE-SHORTER-2780: {spec file: classification entry} of the static round: the specs scans_source() marked, each under
-    `max_file_seconds` of recorded cost (10 s for one nobody timed), the cheapest first until `max_worker_seconds` ("static" in
+    `max_file_seconds` of recorded cost (10 s for one nobody timed), the readers of the whole tree before the readers of named files,
+    the cheapest first, until `max_worker_seconds` ("static" in
     gate_early_layout.json; no such entry = no round). GATE_EARLY_STATIC=0: they run in the pool as before."""
     if os.environ.get("GATE_EARLY_LAYOUT", "1") == "0" or os.environ.get("GATE_EARLY_STATIC", "1") == "0" or LANE or TIER == "S":
         return {}
@@ -4888,7 +4892,7 @@ def pick_static(cls, costs):
     except (OSError, ValueError, KeyError, TypeError):
         return {}
     out = {}
-    for sec, name in sorted((float(costs.get(n, 10.0)), n) for n, v in cls["rest"].items() if v.get("scan")):
+    for _, sec, name in sorted((-v["scan"], float(costs.get(n, 10.0)), n) for n, v in cls["rest"].items() if v.get("scan")):
         if sec > per_file or sec > room:
             continue
         out[name] = cls["rest"][name]

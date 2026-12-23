@@ -7,7 +7,7 @@
     "evidence-mobile*.spec.ts", "evidence-wall-phone.spec.ts", "evidence-home-phonefloors-*.spec.ts",
     "layout-header-logo-*.spec.ts", "layout-bubble*.spec.ts", "layout-a11y-*.spec.ts"
   ],
-  "static": {"max_file_seconds": 45, "max_worker_seconds": 300},
+  "static": {"max_file_seconds": 45, "max_worker_seconds": 900},
   "max_worker_seconds": 3300,
   "slots": 12
 }

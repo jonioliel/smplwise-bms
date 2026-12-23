@@ -80,13 +80,16 @@ runner, follow after the full 2.78 gate, and a file that gains nothing goes back
 
 The full 2.77 gate ran 195 minutes and was red because of four specs. Three of them needed seconds: a key without its English text
 (`unit-i18n-en-ratchet-2490`, 2.4 s), a browser dialog (`unit-no-native-dialogs`, 3.9 s) and one picture file (`pixel-mfa-screens-2510`,
-29 s). None was in the early stage; the pictures ran two hours after the start.
+29 s). None was in the early stage; the pictures ran two hours after the start. The first full 2.78 gate (197 minutes) was red with four more
+of the first kind: `unit-empty-state-icons`, `unit-i18n-en-ratchet-2490`, `unit-i18n-cal-elec-completeness`, `unit-a11y-r4-leftovers-2380`.
 
-* **Static round**, before the early layout stage: every `unit-*` spec that reads the source tree and uses no page. They are found by their
-  text (`scans_source()`), so a new one is in without a list. 51 files, 248 worker-seconds (recorded), about 65 s on four workers
-  (calculated), so its answer comes about three minutes after the start (type check and build take the first 90 s). A red one is retried once
-  alone, then the gate stops with the early report, as the layout stage does. Limits in `gate_early_layout.json` (`static`: 45 s a file, 300 s
-  in all); one file is over it and stays in the pool (`unit-dark-polish-beds`, 151 s). It delays the layout stage by about a minute.
+* **Static round**, before the early layout stage: every `unit-*` spec that reads the source and uses no page. They are found by their
+  text (`scans_source()`), so a new one is in without a list: first the 51 that read the whole tree (any change can turn them red), then the
+  readers of named files. Together 323 files, 476 worker-seconds (recorded), about two minutes on four workers (calculated), so the answer
+  comes about three and a half minutes after the start (type check and build take the first 85-90 s, measured). A red one is retried once
+  alone, then the gate stops with the early report, as the layout stage does. Limits in `gate_early_layout.json` (`static`: 45 s a file, 900 s
+  in all); over the first one and still in the pool: `unit-dark-polish-beds` (151 s). The round makes the time before the pool about two minutes
+  longer and the pool about a minute shorter (calculated). All six static specs that were red in the 2.77 and 2.78 gates are in it.
 * **Pictures are not in the first five minutes.** All 78 files are 2,800-3,200 worker-seconds, and the choice by changed files does not help a
   train (70 of 78 for 2.77). Their jobs now start first in the pool, and a picture that differs is written at once to the log and to
   `gate_<tag>_<sha>.early_pixel.md`. The gate goes on; the verdict is still the retry alone at the end.
@@ -97,6 +100,7 @@ The full 2.77 gate ran 195 minutes and was red because of four specs. Three of t
 | 2.75, day | minute 149 | minute 23 | +0.2 min |
 | 2.76 | minute 135 | minute 33 | -0.7 min |
 | **2.77** | minute 162 | minute 25 | +0.2 min |
+| **2.78**, first run | minute 162 | minute 32 | +0.7 min |
 | nightly of 22.12 | minute 120 | minute 44 | +1.4 min |
 
 | knob | default | meaning |
@@ -106,9 +110,9 @@ The full 2.77 gate ran 195 minutes and was red because of four specs. Three of t
 
 ## 2. Expected saving of one full gate
 
-### Step 1: 6-8 minutes a train gate (calculated)
+### Step 1: 6-11 minutes a train gate (calculated)
 
-A replay of the pool (`simulate_pool()` of the engine) on five recorded reports, with the recorded job times and shard ends. The simulator
+A replay of the pool (`simulate_pool()` of the engine) on six recorded reports, with the recorded job times and shard ends. The simulator
 gives the real pool time of these runs within 1 %.
 
 | run | slots while the shards live, before -> now | pool, recorded | saved (calculated) | reserved -> now | held together, measured |
@@ -117,13 +121,26 @@ gives the real pool time of these runs within 1 %.
 | 2.75, day | 3 -> 4 | 177 min | 6.2 min | 8,012 -> 6,512 MB | 4,345 MB |
 | 2.76 | 4 -> 5 | 175 min | 8.2 min | 7,008 -> 6,007 MB | 4,394 MB |
 | **2.77** | 3 -> 4 | 189 min | 6.8 min | 7,762 -> 6,262 MB | 4,635 MB |
+| **2.78**, first run | 3 -> 5 | 190 min | 11.3 min | 7,335 -> 6,007 MB | 4,297 MB |
 | nightly of 22.12 (4 shards) | 2 -> 2 | 183 min | 0.3 min | 9,971 -> 8,471 MB | 6,224 MB |
 
-The 2.77 run came after the rule and its table were written and is a blind check of them: its shards held at most 4,635 MB together, under
-the 4,805 MB already recorded for three, so the table did not move and `joint_off` would not have been set.
+The 2.77 and 2.78 runs came after the rule and its table were written and are a blind check of them: their shards held at most 4,635 and
+4,297 MB together, under the 4,805 MB already recorded for three, so the table did not move and `joint_off` would not have been set.
 
 Free memory with every slot of the new cap full, the lowest minute of each run (calculated on the measured shard series): 3,616 MB,
-4,083 MB, 3,747 MB, 3,988 MB and 3,968 MB; with the old cap 3,935-4,083 MB. The live guard holds jobs at 2,000 MB.
+4,083 MB, 3,747 MB, 3,988 MB, 3,919 MB and 3,968 MB; with the old cap 3,935-4,083 MB. The live guard holds jobs at 2,000 MB.
+
+**What limits the gate** (measured: the runner's own counters, read every 5-10 minutes during the full 2.78 gate):
+
+| part of the gate | slots | processor | disk busy | I/O pressure (`some`) | free memory |
+|---|---|---|---|---|---|
+| minute 8-78, the backend shards live | 3 | 36-73 %, the rest idle | 1-12 %, once 49 % | 0-4 %, once 17 % | 7.3-9.6 GB |
+| minute 78-185, only the pool | 8, then 10 | 91-96 % | 1-22 % | 0-6 % | 5.4-7.9 GB |
+
+So the first part waits for the memory reservation, and step 1 gives it two more slots while a third of the processor and 7 GB are free. The
+second part is limited by the processor: there a removed wait frees a slot but no processor time, so the saving of step 3 below is an upper
+bound. The disk is the limit only when many other jobs run on the runner (I/O pressure up to 54 % over five minutes in the hours before the
+gate, 57-77 % at single moments), not in a gate that has the machine for itself.
 
 ### Step 3
 
@@ -134,7 +151,7 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 
 | what | machine | result |
 |---|---|---|
-| `selftest_gate_shorter_2780.py` | PC | PASSED, 53 checks |
+| `selftest_gate_shorter_2780.py` | PC | PASSED, 55 checks |
 | `selftest_gate_fast`, `_pool_chunks`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync` | PC | PASSED |
 | all `selftest_*.py` and `tests/test_gate_*.py` with the static round | runner | NOT_RUN yet (they passed on the runner before the static round: 15 self-tests, about 415 tests) |
 | the 51 files of the static round, without a browser, one worker | PC | 432 passed |
