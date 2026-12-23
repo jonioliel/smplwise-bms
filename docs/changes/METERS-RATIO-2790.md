@@ -97,12 +97,10 @@ The results of this head are written here when they have run; until then: NOT_RU
 
 ## For the merge
 
-- **The numbers.** `0263` and `0264` are `CUSTOMERS-2790` and `UNIT-TYPES-2780`, `0265` is `METER-SETTINGS-2790`. Until they are in the same tree, the two checks that the
-  sequence has no gap (`test_water_meters_s1`, `test_migration_numbers_2750`) are red here. In `GUARDED_MIGRATIONS` keep both sides. `CUSTOMERS-2790` also adds lines at the end of
-  `frontend/src/i18n/lang/en/i18n/msg/electricity.ts`: keep both there too.
-- **`BILL-PAPER-2790`** changes the same row of the meters table in `bill_pdf_html.py`: the name is `typed(m.name)` followed by `under(ratio_text(...))`, the two
-  readings are followed by `on_meter(...)`. It changes the page of every bill on purpose, so write the recorded pages again
-  (`SW_RECORD_BILL_PAGES=1 pytest tests/test_meters_ratio_2790.py -k same_to_the_letter`) and review the difference; the numbers are never written again.
+- **The numbers.** `0266` follows `0265` (`METER-SETTINGS-2790`) of 2.79, without a gap. In `GUARDED_MIGRATIONS` keep both sides.
+- **The pages of the bills.** `BILL-PAPER-2790` changed the page of every bill, so the twelve recorded pages were written again on the code of 2.79 without this row, and
+  compared with the ones of this row. The numbers of the bills are still the first record. A later row that changes the page on purpose does the same: put the test and its
+  story on the code before that row, run `SW_RECORD_BILL_PAGES=1 pytest tests/test_meters_ratio_2790.py -k same_to_the_letter`, and review the difference.
 - **`RESIDENT-BILLS-2790`** prints a quantity with `s.qty(...)` in the same row and in the plain PDF: keep it, with the additions of this row.
 - `docs/user-guide/GUIDE_ALL_HE.html` and `CHANGELOG.md` are the release train's.
 

@@ -299,20 +299,22 @@ def feeder(app) -> Meter:
 
 
 def test_a_merge_leaves_a_meter_that_is_here_with_one_ratio(app):
+    """The archive of before the correction is restored, and then the later one is merged into it."""
     c, db, settings = app
+    world = SimpleNamespace(db=db, settings=settings)
     m = feeder(app)
-    tables = ("energy_meters", "energy_meter_epochs")
-    with db.connection(mode="read") as conn:
-        was = {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t}")] for t in tables}
+
+    def archive(name: str):
+        with db.connection() as conn:
+            made = backup.backups_dir(settings) / backup.create(settings, conn)["name"]
+        return made.rename(made.with_name(name))
+
+    first, before = archive("first.zip"), surfaces(m, OCT, NOV)
     m.fix("2026-10-01", 80)
-    with db.connection() as conn:
-        path = backup.backups_dir(settings) / backup.create(settings, conn)["name"]
-        conn.execute("DELETE FROM energy_meter_ratio_changes")
-        for t, rows in was.items():
-            for r in rows:
-                conn.execute(f"UPDATE {t} SET " + ", ".join(f"{k} = ?" for k in r if k != "id") + " WHERE id = ?", (*[v for k, v in r.items() if k != "id"], r["id"]))
-    before = surfaces(m, OCT, NOV)
-    restore(SimpleNamespace(db=db, settings=settings), path, "merge")
+    later = archive("later.zip")
+    restore(world, first)
+    assert surfaces(m, OCT, NOV) == before
+    restore(world, later, "merge")
     assert surfaces(m, OCT, NOV) == before
     assert (ok(c.get(f"{E}/meters/{m.id}"))["ratio"], ok(c.get(f"{E}/meters/{m.id}/ratio"))["changes"]) == (60, [])
 

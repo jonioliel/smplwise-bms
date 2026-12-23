@@ -83,7 +83,7 @@ def stored(f: dict) -> list[tuple]:
 
 def no_face(html: str) -> str:
     """The page without what this row adds to it."""
-    return re.sub(r"<div class='face'>.*?</div>", "", html).replace(bill_pdf_html.FACE_CSS, "")
+    return re.sub(r"<div class='face'>.*?</div>", "", html).replace(getattr(bill_pdf_html, "FACE_CSS", ""), "")
 
 
 def no_seal(html: str) -> str:
