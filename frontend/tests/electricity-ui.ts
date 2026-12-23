@@ -22,6 +22,8 @@ export interface Ctl {
   tou?: boolean;
   /** BILL-start-reading: the draft's meters lack a plain opening reading */
   opening?: boolean;
+  /** METERS-RATIO-2790: the draft's meters have a transformer ratio */
+  ratio?: boolean;
 }
 export interface Opts {
   skin?: SkinId;

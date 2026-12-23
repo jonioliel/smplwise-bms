@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import type { MeterPlace } from '../src/api/generated/wire-consumption';
 
 // WKWATER-POLISH-2331: a mock backend for the water module pages (תשתיות › מים) - invented meters, accounts, bills and customers of an
 // invented building, no real device. It answers the WIRE shapes of src/api/water.ts and src/api/water-billing.ts through page.route, so the
@@ -17,6 +18,8 @@ export interface WaterMockOptions {
   gaps?: { from: string; to: string }[];
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
   history?: number;
+  /** METERS-RATIO-2790: the places given to meters, by meter id */
+  places?: Record<string, MeterPlace>;
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -200,12 +203,13 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'infra.water.enabled': true }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
     if (p === 'devices/tree') return json(route, { floors: FLOORS.map((f, i) => ({ floor_id: f.id, name: f.name, level: i, icon: null, areas: f.areas.map((a) => ({ area_id: a.id, name: a.name })) })), unassigned: { area_id: 'unassigned', name: 'ללא שיוך' }, scoped: false, can_bulk: false });
+    const placed = (id: string) => (opts.places?.[id] ? { place: opts.places[id] } : {}); // the server names a place only where one was given
     if (!p.startsWith('infra/water/')) return err(route, 404, 'not_found', 'לא נמצא');
     const w = p.slice('infra/water/'.length);
     if (w === 'status') return json(route, { enabled: true, ...rights, meters: empty ? 0 : METERS.length });
     if (opts.data === 'slow') await new Promise((r) => setTimeout(r, 20_000));
     if (opts.data === 'error' && !['alerts'].includes(w)) return err(route, 500, 'internal', 'השרת לא ענה');
-    if (w === 'meters') return json(route, { items: empty ? [] : METERS.map(wireMeter) });
+    if (w === 'meters') return json(route, { items: empty ? [] : METERS.map((m) => ({ ...wireMeter(m), place: opts.places?.[m.id] ?? null })) });
     const one = /^meters\/([^/]+)(?:\/(series|manual-readings))?$/.exec(w);
     if (one) {
       const m = METERS.find((x) => x.id === one[1]);
@@ -218,7 +222,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return json(route, { items });
       }
       if (one[2] === 'manual-readings') return json(route, { items: [] });
-      return json(route, { ...wireMeter(m), epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      return json(route, { ...wireMeter(m), place: opts.places?.[m.id] ?? null, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));
@@ -233,7 +237,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const sum = METERS.reduce((s, m) => s + m.month, 0);
       return json(route, {
         from: new Date(from).toISOString(), to: new Date(to).toISOString(), bucket: '1h', series, total_litres: empty ? null : total, previous_total_litres: empty ? null : Math.round(total * 0.92),
-        items: empty ? [] : METERS.map((m) => ({ meter_id: m.id, display_name: m.name, kind: m.kind, area_name: areaName(m.area), floor_name: floorOf(m.area).name, litres: Math.round((total * m.month) / sum), previous_litres: Math.round(((total * m.month) / sum) * (0.8 + (m.id.charCodeAt(1) % 4) / 10)), share: m.month / sum, coverage: m.state === 'not_reporting' ? 'partial' : 'full' })),
+        items: empty ? [] : METERS.map((m) => ({ meter_id: m.id, display_name: m.name, kind: m.kind, area_name: areaName(m.area), floor_name: floorOf(m.area).name, ...placed(m.id), litres: Math.round((total * m.month) / sum), previous_litres: Math.round(((total * m.month) / sum) * (0.8 + (m.id.charCodeAt(1) % 4) / 10)), share: m.month / sum, coverage: m.state === 'not_reporting' ? 'partial' : 'full' })),
       });
     }
     if (w.startsWith('events')) {
@@ -243,7 +247,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const summary = { open: open.length, acked: open.filter((e) => e.ack_at).length, last_7d: items.filter((e) => Date.parse(e.opened_at) >= week).length, open_leaks: open.filter((e) => e.kind === 'night_flow').length, snoozed: 0,
         closed_7d: items.filter((e) => e.closed_at && Date.parse(e.closed_at) >= week).length };
       const page = eventsPage(url.searchParams.get('state') === 'open' ? open : items, Number(url.searchParams.get('limit') ?? 200), url.searchParams.get('before'));
-      return json(route, { ...page, summary });
+      return json(route, { ...page, items: page.items.map((x) => ({ ...x, ...placed(x.meter_id) })), summary });
     }
     if (w === 'settings') {
       const key = 'water.alert_log_retention_days';
