@@ -100,6 +100,7 @@ for (const [name, [width, height]] of Object.entries(SIZES)) {
       await expect(steps.nth(3)).toHaveText(w.step);
       await expect(steps.nth(4)).toContainText(w.recheck); // the button's own step comes after the switch, where the button is back
       // nothing of the card leaves it: the text wraps inside the row
+      await settle(page); // the help opened with an animation
       const wide = await s.locator('[data-sched-connection]').evaluate((c) => [c, ...c.querySelectorAll('.row, .lbl, ol')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.localName));
       expect(wide).toEqual([]);
       if (lang === 'he' || name === '1440') {

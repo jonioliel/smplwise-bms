@@ -25,7 +25,7 @@ from ..db import get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, conflict, not_found
 from ..i18n import lang_of, localize, register, t
 from ..rbac import INSTALLATION, require
-from . import account_span, customers
+from . import account_span, bill_gaps, customers
 from . import energy_billing as eb
 from . import energy_billing_provider as readings
 from . import energy_formula as fx
@@ -58,6 +58,7 @@ register("customer_turnover", {
                     "There are days after {day} in the draft of \"{name}\" for {first} to {last}. Delete it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
     "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב. אפשר גם לבחור יום אחר.",
                          "There are days after {day} in the correction draft of bill {number}, for {first} to {last}. Delete it on the bills screen and check again. Or choose another day."),
+    "place_gone": ("המקום הזה הוסר, ולכן אף לקוח לא יכול להיכנס אליו.", "This place was removed, so no customer can enter it."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
     "customer_same": ("יש כבר לקוח עם אותם פרטים. זה אותו לקוח?", "There is already a customer with the same details. Is it the same customer?"),
     "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו חשבון.", "The billing card of the entering customer is closed, so no account can be opened on it."),
@@ -379,8 +380,8 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
             blockers.append(_issue("customer_same"))
     try:
         customers._held(reach, {**h, "starts_on": first.isoformat(), "ends_on": None}, h["id"])
-    except ApiError:
-        blockers.append(_issue("place_held"))
+    except ApiError as e:
+        blockers.append(_issue("place_gone" if e.code == "customer_place_gone" else "place_held"))
     return {**who, "opens_billing": accounts and not billing}, about, same, blockers
 
 
@@ -482,7 +483,7 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     if (end - start).days > per.MAX_PERIOD_DAYS:
         start = per.period_containing(cycle, last).start  # type: ignore[union-attr] - first_start <= start < end
     missing += [_issue("unbilled_before", {**about, "days": _days(p)}, name=row["name"], first=_he(p.start), last=_he(p.last_day))
-                for p in _holes(kept, cycle.first_start, start)]
+                for p in _holes([*(_period(b) for b in kept), *bill_gaps.given_up_days(m.kind, conn, row["id"])], cycle.first_start, start)]
     waiting = next((b for b in kept if closed and b["state"] == "draft" and _day(b["period_end"]) == end), None)
     if waiting is not None:  # he left before, and his last draft still waits
         a.bill_id = waiting["id"]
@@ -501,10 +502,10 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     return a.comp.snapshot
 
 
-def _holes(bills: Iterable[Mapping[str, Any]], first: dt.date, until: dt.date) -> list[per.Period]:
-    """The days from `first` until `until` that none of the bills covers. The bills may come in any order."""
+def _holes(covered_days: Iterable[per.Period], first: dt.date, until: dt.date) -> list[per.Period]:
+    """The days from `first` until `until` that none of the periods covers. They may come in any order."""
     out, covered = [], first
-    for start, stop in [*sorted((_day(b["period_start"]), _day(b["period_end"])) for b in bills), (until, until)]:
+    for start, stop in [*sorted((p.start, p.end) for p in covered_days), (until, until)]:
         if start > covered:
             out.append(per.Period(covered, start))
         covered = max(covered, stop)
@@ -862,6 +863,7 @@ def _by_hand(conn: sqlite3.Connection, kind: Any, account: Mapping[str, Any]) ->
         return None
     opened = per.local_date(eb._parse_iso(account["created_at"]) or eb.now_utc(), account["timezone"])
     bills = [_period(b) for b in conn.execute(f"SELECT period_start, period_end FROM {kind.table} WHERE account_id = ? AND state != 'void'", (account["id"],)).fetchall()]
+    bills += bill_gaps.given_up_days(kind, conn, account["id"])
     out: per.Period | None = None
     for p in per.regular_periods(eb.cycle_of(account), min(opened, _day(customers._today(conn)))):
         free = not any(b.start < p.end and b.end > p.start for b in bills)

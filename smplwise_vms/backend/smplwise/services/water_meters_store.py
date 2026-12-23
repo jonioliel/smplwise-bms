@@ -7,7 +7,8 @@ import sqlite3
 from typing import Any
 
 # the alert log row with the meter's name, kind and place and the acknowledging user's display name
-EVENTS_SQL = """SELECT e.*, m.display_name, m.kind AS meter_kind, m.source_ref, COALESCE(a.name, x.area_name) AS area_name,
+EVENTS_SQL = """SELECT e.*, m.display_name, m.kind AS meter_kind, m.source_ref, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id,
+                       COALESCE(a.name, x.area_name) AS area_name,
                        CASE WHEN a.area_id IS NOT NULL THEN f.name ELSE x.ha_floor_name END AS floor_name,
                        COALESCE(NULLIF(u.display_name, ''), u.username) AS ack_by_display
                 FROM water_alert_events e JOIN water_meters m ON m.id = e.meter_id

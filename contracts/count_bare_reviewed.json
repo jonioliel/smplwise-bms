@@ -63,7 +63,8 @@
     "שוחזרו {n}, {k} לא שוחזרו: {why}": "automation items (פריטים, masculine)",
     "{n} כבר היו מחוברים.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
     "{n} לא נשמרו.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
-    "{n} לא היו מוכנים ונשארו בחוץ.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own"
+    "{n} לא היו מוכנים ונשארו בחוץ.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
+    "פער בחיובים: הימים {from} - {to} אינם כלולים באף חיוב, כי החיוב שלהם בוטל.": "not a count: the first and the last day of a gap (dates)"
   },
   "server": {
     " · {n} לא יתנגנו": "main streams (זרמים, masculine)",

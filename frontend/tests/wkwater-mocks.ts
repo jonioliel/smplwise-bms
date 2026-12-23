@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import type { MeterPlace } from '../src/api/generated/wire-consumption';
 
 // WKWATER-POLISH-2331: a mock backend for the water module pages (תשתיות › מים) - invented meters, accounts, bills and customers of an
 // invented building, no real device. It answers the WIRE shapes of src/api/water.ts and src/api/water-billing.ts through page.route, so the
@@ -9,16 +10,26 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const err = (route: Route, status: number, code: string, user_message: string) => json(route, { code, user_message, retryable: false, correlation_id: 'mock', details: {} }, status);
 
 export interface WaterMockOptions {
+  /** RESIDENT-BILLS-UI-2800: the modules the session reports (`/me`); default: none */
+  modules?: Record<string, unknown>;
   /** the meters list (and so the usage and accounts data): ready, empty, error (500), slow (answers after 20 s - the loading state) */
   data?: 'ready' | 'empty' | 'error' | 'slow';
   /** the viewer's water rights; default: all */
   rights?: Partial<{ can_view: boolean; can_manage: boolean; can_configure: boolean; can_ack: boolean; can_bills: boolean }>;
   /** DATA-RULES-2-2550: the account status names days between issued bills that no bill covers (`billing_gaps`); absent = none */
-  gaps?: { from: string; to: string }[];
+  gaps?: { from: string; to: string; cancelled?: boolean }[];
+  /** BILL-DRAFT-CLEANUP-2800: the days that get no bill by decision (`days_given_up`); the two calls below move days between the lists */
+  givenUp?: { from: string; to: string; reason: string; at: string; by: string | null }[];
+  /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
+  draft?: Record<string, unknown>;
+  /** BILL-PAPER-WATER-2800: the code every request of a bill's PDF is refused with; `pdf_unavailable` also makes the bill say so */
+  pdfError?: { code: string; user_message: string; retryable: boolean };
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
   history?: number;
   /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
   waits?: boolean;
+  /** METERS-RATIO-2790: the places given to meters, by meter id */
+  places?: Record<string, MeterPlace>;
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -192,22 +203,25 @@ function bill(b: (typeof BILLS)[number]) {
 export async function installWaterMock(page: Page, opts: WaterMockOptions = {}): Promise<void> {
   const rights = { can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, ...opts.rights };
   const empty = opts.data === 'empty';
+  let gaps = opts.gaps;
+  let givenUp = opts.givenUp ?? [];
   const perms = PERMS.filter((p) => (p !== 'water.view' || rights.can_view) && (p !== 'water.manage' || rights.can_manage) && (p !== 'water.bills' || rights.can_bills) && (p !== 'water.ack' || rights.can_ack) && (p !== 'system.configure' || rights.can_configure));
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const p = url.pathname.replace(/^.*\/api\/v1\//, '');
-    if (p === 'me') return json(route, me(perms));
+    if (p === 'me') return json(route, opts.modules ? { ...me(perms), modules: opts.modules } : me(perms));
     if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'infra.water.enabled': true }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
     if (p === 'devices/tree') return json(route, { floors: FLOORS.map((f, i) => ({ floor_id: f.id, name: f.name, level: i, icon: null, areas: f.areas.map((a) => ({ area_id: a.id, name: a.name })) })), unassigned: { area_id: 'unassigned', name: 'ללא שיוך' }, scoped: false, can_bulk: false });
+    const placed = (id: string) => (opts.places?.[id] ? { place: opts.places[id] } : {}); // the server names a place only where one was given
     if (!p.startsWith('infra/water/')) return err(route, 404, 'not_found', 'לא נמצא');
     const w = p.slice('infra/water/'.length);
     if (w === 'status') return json(route, { enabled: true, ...rights, meters: empty ? 0 : METERS.length });
     if (opts.data === 'slow') await new Promise((r) => setTimeout(r, 20_000));
     if (opts.data === 'error' && !['alerts'].includes(w)) return err(route, 500, 'internal', 'השרת לא ענה');
-    if (w === 'meters') return json(route, { items: empty ? [] : METERS.map(wireMeter) });
+    if (w === 'meters') return json(route, { items: empty ? [] : METERS.map((m) => ({ ...wireMeter(m), place: opts.places?.[m.id] ?? null })) });
     const one = /^meters\/([^/]+)(?:\/(series|manual-readings))?$/.exec(w);
     if (one) {
       const m = METERS.find((x) => x.id === one[1]);
@@ -220,7 +234,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return json(route, { items });
       }
       if (one[2] === 'manual-readings') return json(route, { items: [] });
-      return json(route, { ...wireMeter(m), epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      return json(route, { ...wireMeter(m), place: opts.places?.[m.id] ?? null, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));
@@ -235,7 +249,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const sum = METERS.reduce((s, m) => s + m.month, 0);
       return json(route, {
         from: new Date(from).toISOString(), to: new Date(to).toISOString(), bucket: '1h', series, total_litres: empty ? null : total, previous_total_litres: empty ? null : Math.round(total * 0.92),
-        items: empty ? [] : METERS.map((m) => ({ meter_id: m.id, display_name: m.name, kind: m.kind, area_name: areaName(m.area), floor_name: floorOf(m.area).name, litres: Math.round((total * m.month) / sum), previous_litres: Math.round(((total * m.month) / sum) * (0.8 + (m.id.charCodeAt(1) % 4) / 10)), share: m.month / sum, coverage: m.state === 'not_reporting' ? 'partial' : 'full' })),
+        items: empty ? [] : METERS.map((m) => ({ meter_id: m.id, display_name: m.name, kind: m.kind, area_name: areaName(m.area), floor_name: floorOf(m.area).name, ...placed(m.id), litres: Math.round((total * m.month) / sum), previous_litres: Math.round(((total * m.month) / sum) * (0.8 + (m.id.charCodeAt(1) % 4) / 10)), share: m.month / sum, coverage: m.state === 'not_reporting' ? 'partial' : 'full' })),
       });
     }
     if (w.startsWith('events')) {
@@ -245,7 +259,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const summary = { open: open.length, acked: open.filter((e) => e.ack_at).length, last_7d: items.filter((e) => Date.parse(e.opened_at) >= week).length, open_leaks: open.filter((e) => e.kind === 'night_flow').length, snoozed: 0,
         closed_7d: items.filter((e) => e.closed_at && Date.parse(e.closed_at) >= week).length };
       const page = eventsPage(url.searchParams.get('state') === 'open' ? open : items, Number(url.searchParams.get('limit') ?? 200), url.searchParams.get('before'));
-      return json(route, { ...page, summary });
+      return json(route, { ...page, items: page.items.map((x) => ({ ...x, ...placed(x.meter_id) })), summary });
     }
     if (w === 'settings') {
       const key = 'water.alert_log_retention_days';
@@ -265,11 +279,19 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       return json(route, { ...c, tax_id: '515550101', notes: '', accounts: ACCOUNTS.filter((a) => a.cust === c.id).map((a) => ({ id: a.id, name: a.name, status: 'active' })), bills: BILLS.filter((b) => ACCOUNTS.find((a) => a.id === b.acc)?.cust === c.id).map(billSummary) });
     }
     if (w === 'accounts') return json(route, { items: empty ? [] : ACCOUNTS.map(account), summary: { active: ACCOUNTS.length, drafts: 1 } });
-    const ac = /^accounts\/([^/]+)(?:\/(status|history|bills))?$/.exec(w);
+    const ac = /^accounts\/([^/]+)(?:\/(status|history|bills|days-without-bill))?$/.exec(w);
     if (ac) {
       const a = ACCOUNTS.find((x) => x.id === ac[1]);
       if (!a) return err(route, 404, 'not_found', 'לא נמצא');
-      if (ac[2] === 'status') return json(route, opts.gaps ? { ...status(a), billing_gaps: opts.gaps } : status(a));
+      if (ac[2] === 'days-without-bill') {
+        const days = req.method() === 'POST' ? (req.postDataJSON() as { from: string; to: string; reason: string }) : { from: url.searchParams.get('from')!, to: url.searchParams.get('to')!, reason: '' };
+        const same = (g: { from: string; to: string }) => g.from === days.from && g.to === days.to;
+        if (req.method() === 'POST') [gaps, givenUp] = [(gaps ?? []).filter((g) => !same(g)), [...givenUp, { ...days, at: '2026-10-04T09:30:00Z', by: 'דנה' }]];
+        else [gaps, givenUp] = [[...(gaps ?? []), { from: days.from, to: days.to, cancelled: true }], givenUp.filter((g) => !same(g))];
+        return json(route, { billing_gaps: gaps, days_given_up: givenUp });
+      }
+      if (ac[2] === 'status') return json(route, { ...status(a), ...(gaps ? { billing_gaps: gaps } : {}), ...(givenUp.length && rights.can_bills ? { days_given_up: givenUp } : {}) });
+      if (ac[2] === 'bills' && req.method() === 'POST') return json(route, bill(BILLS.find((b) => b.state === 'draft')!), 201);
       if (ac[2] === 'history') return json(route, { periods: [{ ...PERIOD, m3: a.m3, status: 'open', source: 'readings', bill: null }, ...[9, 8, 7, 6, 5].map((mo) => ({ from: `2026-${String(mo).padStart(2, '0')}-01`, to: `2026-${String(mo).padStart(2, '0')}-28`, m3: (Number(a.m3) * (0.85 + mo / 40)).toFixed(2), status: 'measured', source: 'bill', bill: null }))] });
       if (ac[2] === 'bills') return json(route, { items: BILLS.filter((b) => b.acc === a.id).map(billSummary) });
       return json(route, account(a));
@@ -279,13 +301,19 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const items = empty ? [] : BILLS.map(billSummary).map(waiting);
       return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: { open: '1696.90', paid: '548.21' } });
     }
-    const bi = /^bills\/([^/]+)(?:\/(events|before-issue))?$/.exec(w);
+    const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
       if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], unchecked_until: null, revision: null });
-      return json(route, waiting(bill(b)));
+      if (bi[2] === 'pdf') {
+        const no = opts.pdfError;
+        if (no) return json(route, { ...no, correlation_id: 'x', details: {} }, no.retryable || no.code === 'pdf_unavailable' ? 503 : 422);
+        return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
+      }
+      const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
+      return json(route, waiting({ ...bill(b), pdf, ...(b.state === 'draft' ? opts.draft : {}) }));
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

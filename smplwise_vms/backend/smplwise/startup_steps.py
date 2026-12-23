@@ -146,7 +146,7 @@ def mark_uptime_rules(app: FastAPI, settings: Settings, applied: list[int] | Non
 def record_version(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     from .services import backup as backup_svc
 
-    backup_svc.record_version(app.state.db)
+    backup_svc.record_version(app.state.db, getattr(app.state, "pre_upgrade_failed", None))
 
 
 def settle_update_run(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:

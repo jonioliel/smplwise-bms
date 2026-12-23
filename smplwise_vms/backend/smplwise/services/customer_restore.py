@@ -21,10 +21,10 @@ from typing import Any
 from ..audit import audit
 from ..db import now_iso, set_setting
 from ..i18n import register, t
-from . import account_span
+from . import account_span, customer_places
 from . import energy_periods as per
 from .customer_turnover import KEY as TURNOVERS
-from .customers import DETAILS, forget_card
+from .customers import DETAILS, PLACE_GONE, _today, forget_card
 
 Archive = dict[str, list[dict[str, Any]]]
 TURNED = {"from", "to", "accounts", "new_holding", "contacts", "next_made", "number_made", "moved"}  # what is read of a turnover here
@@ -186,6 +186,20 @@ class _Merge:
         self.drop("settings", lambda r: r.get("key") == f"{account_span.KEY}{medium}.{a['new']}")
         return False
 
+    def place_gone(self) -> None:
+        """SITE-DELETE-CUSTOMER-2790: a stay of today or later in a place that was removed. A place that is here is as today says, one that is
+        not comes in as the archive says."""
+        def live(table: str) -> dict[Any, dict[str, Any]]:
+            rows = {r.get("id"): r for r in _rows(self.data, table)} | {r["id"]: dict(r) for r in self.conn.execute(f"SELECT * FROM {table}").fetchall()}
+            return {i: r for i, r in rows.items() if not r.get("deleted_at")}
+
+        buildings, units, today = live("buildings"), live("tenant_units"), _today(self.conn)
+        floors = {i for i, f in live("floors").items() if f.get("building_id") in buildings}
+        out = {h["id"] for h in self.new("customer_holdings") if (not h.get("ends_on") or h["ends_on"] >= today)
+               and (units.get(h["unit_id"], {}).get("floor_id") if h.get("unit_id") else h.get("floor_id")) not in floors}
+        self.drop("customer_holdings", lambda r: r.get("id") in out)
+        self.left["holdings"] += len(out)
+
     def held(self) -> None:
         """A stay over a stay of today in the same place. `together` was said about the two who were there: it lets nobody in beside another one."""
         said = {h.get("id"): h for h in _rows(self.data, "customer_holdings")}
@@ -245,18 +259,31 @@ class _Merge:
         gone = {(x["from"], m["card"]) for x in self.turnovers.values() for m in x["moved"]}
         self.drop("customer_contacts", lambda r: (r.get("customer_id"), r.get("card_id")) in gone)
 
+    def unmarked(self) -> None:
+        """RESIDENT-BILLS-2790: whoever is not a contact today is added again without the mark "receives bills". It was given to the person of
+        the number that stood on the card then, and the card is the one of today. A card that comes in with the merge brings its own."""
+        here = {tuple(r) for r in self.conn.execute("SELECT customer_id, card_id FROM customer_contacts").fetchall()}
+        erased = {r[0]: r[1] is not None for r in self.conn.execute("SELECT id, purged_at FROM tenant_cards").fetchall()}
+        for r in _rows(self.data, "customer_contacts"):
+            if r.get("sees_bills") and r.get("card_id") in erased and (r.get("customer_id"), r["card_id"]) not in here:
+                r["sees_bills"] = 0
+                self.left["marks"] += not erased[r["card_id"]]  # an erased one stays out with his card, and is told with it
+
 
 def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     """A merge only adds rows, so a row that says something else than today about a place, about the days of an account or about whose a bill
     is stays out: today wins, and no two customers are in one place or pay for one day after it. In place; returns how many there were of
-    each (`accounts`: they came in, and rest; `numbers`: customers who came in without their number)."""
+    each (`accounts`: they came in, and rest; `numbers`: customers who came in without their number; `marks`: contacts who came in without
+    the mark "receives bills")."""
     m = _Merge(conn, data)
     m.other_billing()
     m.undone()
     m.same_number()
+    m.place_gone()
     m.held()
     m.own_days()
     m.moved()
+    m.unmarked()
     return {k: n for k, n in m.left.items() if n}
 
 
@@ -279,6 +306,8 @@ def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> dic
             conn.execute(f"UPDATE customers SET energy_customer_id = NULL, before_bills = NULL, bills_lost_at = :now, updated_at = :now, revision = revision + :seen + 1, "
                          f"{', '.join(f'{k} = :{k}' for k in DETAILS)} WHERE id = :id", {**c, "now": now_iso()})
     counts = {"billing": len(gone), **{name: conn.execute(f"DELETE FROM {table} WHERE {lost}").rowcount for name, table, lost in _LINKS}}
+    counts["holdings"] += customer_places._end(conn, conn.execute(f"SELECT h.* FROM customer_holdings h WHERE {customer_places._NOT_OVER} AND {PLACE_GONE}",
+                                                                  {"today": _today(conn)}).fetchall())  # the unit or the floor is there, removed
     if any(counts.values()):
         audit(conn, actor=None, action="customers.restore.after", decision="allowed", resource_type="customer", resource_id="*", details=counts)
     return _own_days_again(conn)

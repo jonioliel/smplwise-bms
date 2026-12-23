@@ -263,12 +263,15 @@ def borrowed_rows(v: Viewer, s: Subject, part_id: str) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- the activity rows: details (history) and activity (the log)
 
-def _names(conn: sqlite3.Connection, user_ids: set[str]) -> dict[str, str]:
+def user_names(conn: sqlite3.Connection, user_ids: set[str]) -> dict[str, str]:
     if not user_ids:
         return {}
     ids = sorted(user_ids)
     rows = conn.execute(f"SELECT id, display_name, username FROM users WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()
     return {r["id"]: (r["display_name"] or r["username"] or "") for r in rows}
+
+
+BILL_KEEPERS = {"electricity": "energy.bills", "water": "water.bills"}  # who keeps the bills of each kind, for the whole installation
 
 
 def _building_rules(v: Viewer, b: str) -> tuple[list[str], list[Any]]:
@@ -280,6 +283,9 @@ def _building_rules(v: Viewer, b: str) -> tuple[list[str], list[Any]]:
         cond.extend(f"a.action NOT LIKE '{p}%'" for p in COMMITTEE_HIDDEN_PREFIXES)
     if not payments_visible(v, b):
         cond.append("a.action NOT LIKE 'payment.%' AND a.action NOT LIKE 'charge.%'")
+    kept = [kind for kind, permission in BILL_KEEPERS.items() if v.holds_installation(permission)]  # RESIDENT-BILLS-2790: who receives bills is theirs to know
+    cond.append(f"(a.action NOT LIKE 'bill.%' OR json_extract(a.detail_json, '$.kind') IN ({','.join('?' * len(kept))}))")
+    args.extend(kept)
     from .messages import receipts_mode
 
     if receipts_mode(v, b) != "names":
@@ -426,7 +432,7 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
     for r in rows:
         if r["card_id"] in erased:
             r["detail"] = without_values(r["detail"])
-    names = _names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
+    names = user_names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
     about = _about(conn, rows, allowed, lang)
     if any(r["action"].startswith("unit.") for r in rows):
         namer = unit_words(conn)
@@ -536,12 +542,14 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "consent.changed": "שינוי הסכמה לוואטסאפ", "message.delivered": "הודעה התקבלה", "message.read": "הודעה נקראה",
         "message.whatsapp": "הודעת וואטסאפ", "inquiry.opened": "פנייה חדשה", "inquiry.replied": "תשובה בפנייה", "inquiry.closed": "פנייה נסגרה",
         "inquiry.to_ticket": "נפתחה קריאת שירות", "payment.reported": "דיווח תשלום", "payment.approved": "תשלום אושר",
+        "bill.opened": "חשבון נפתח", "bill.file": "קובץ חשבון נפתח", "bill.reported": "דיווח על תשלום חשבון", "bill.report_declined": "דיווח תשלום נדחה",
         "payment.exempt": "פטור מתשלום", "payment.reset": "תשלום הוחזר ללא שולם", "charge.created": "דרישת תשלום נפתחה",
         "charge.closed": "דרישת תשלום נסגרה", "charge.deleted": "דרישת תשלום נמחקה", "link.sent": "קישור לאפליקציה נשלח",
         "link.replaced": "קישור הבניין הוחלף", "link.poster": "הוכנה כרזה ללובי", "link.posters_replaced": "סומן שהכרזות בלובי הוחלפו", "reveal.phone": "הצגת מספר הטלפון", "reveal.code": "הצגת הקוד", "file.exported": "ייצוא התיק",
         "privacy.requested": "בקשת פרטיות", "privacy.export": "ייצוא המידע של הדייר", "privacy.erase": "מחיקת המידע של הדייר",
         "privacy.ready": "עותק המידע מוכן", "privacy.declined": "בקשת פרטיות נדחתה", "search.phone": "חיפוש לפי מספר טלפון",
         "privacy.withdrawn": "בקשה בוטלה",  # RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
+        "privacy.same_person": "אושר שהמספר החדש של אותו דייר", "privacy.same_person_undone": "בוטל האישור למספר החדש",
         "pair.held": "הצימוד הושהה",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
     "en": {
@@ -552,12 +560,14 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "device.approved": "Phone approved", "consent.changed": "WhatsApp consent changed", "message.delivered": "Message delivered",
         "message.read": "Message read", "message.whatsapp": "WhatsApp message", "inquiry.opened": "New inquiry", "inquiry.replied": "Inquiry answered",
         "inquiry.closed": "Inquiry closed", "inquiry.to_ticket": "Service ticket opened", "payment.reported": "Payment reported",
+        "bill.opened": "Bill opened", "bill.file": "Bill file opened", "bill.reported": "Bill payment reported", "bill.report_declined": "Payment report declined",
         "payment.approved": "Payment approved", "payment.exempt": "Exempt from payment", "payment.reset": "Payment back to unpaid",
         "charge.created": "Payment demand opened", "charge.closed": "Payment demand closed", "charge.deleted": "Payment demand deleted",
         "link.sent": "App link sent", "link.replaced": "Building link replaced", "link.poster": "Lobby poster made", "link.posters_replaced": "Lobby posters marked replaced", "reveal.phone": "Phone number shown", "reveal.code": "Code shown",
         "file.exported": "File exported", "privacy.requested": "Privacy request", "privacy.export": "Resident's data exported",
         "privacy.erase": "Resident's data erased", "privacy.ready": "Data copy ready", "privacy.declined": "Privacy request declined",
         "search.phone": "Search by phone number", "privacy.withdrawn": "Request withdrawn",
+        "privacy.same_person": "New number confirmed as the same resident", "privacy.same_person_undone": "Confirmation of the new number taken back",
         "pair.held": "Pairing paused",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
 }

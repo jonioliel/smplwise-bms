@@ -28,7 +28,7 @@ log = logging.getLogger("smplwise.energy")
 
 # The ONE list of electricity tables in the main DB that join the project backup (meters + billing). energy_bill_numbers stays
 # OUT on purpose: the ledger of used bill numbers is never restored or emptied, so a restore can never make a number reusable.
-MAIN_TABLES = ["energy_meters", "energy_meter_epochs", "energy_meter_sensors", "energy_meter_manual_readings", "energy_meter_calibrations",
+MAIN_TABLES = ["energy_meters", "energy_meter_epochs", "energy_meter_sensors", "energy_meter_manual_readings", "energy_meter_calibrations", "energy_meter_ratio_changes",
                "energy_customers", "energy_tariffs", "energy_tariff_versions", "energy_vat_rates", "energy_accounts", "energy_account_meters",
                "energy_bills", "energy_bill_events", "energy_auto_runs", "energy_assets", "energy_meter_feeds", "energy_meter_alerts"]
 # Issued bills are financial records and accounts reference meters by id: a `replace` restore of an archive written before the
@@ -46,12 +46,19 @@ DB_MEMBER = "energy/energy.db"
 MAX_DB_BYTES = 4 * 1024 * 1024 * 1024
 
 
-def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]], aside: dict[str, list[dict[str, Any]]]) -> None:
+def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]], aside: dict[str, list[dict[str, Any]]], *, merge: bool = False) -> None:
     """METER-RESTORE-KEEP-2790, before anything is deleted: fill the archive's meters (`data`) with what it is too old to know, from the meters as
     they are now, and make the rows that will be put back (`aside`) fit the meters it brings.
     The place, the main mark and the tree are of the meter. The transformer ratio and the other measurements are of the physical meter: they are kept
-    only while the archive's meter reads the same source. A counter life that ended before there were ratios had none."""
+    only while the archive's meter reads the same source. A counter life that ended before there were ratios had none.
+    METERS-RATIO-2790: an archive that says the ratio says the one of its day - the corrections that came later go with it. One that knows no
+    ratio leaves the meter its own, with the corrections and with what its open counter is counted with. `merge`: a meter that is here stays as it is,
+    so the corrections the archive has for it are not taken either - one of them alone would change what it used and not the ratio on its card."""
+    if merge and "energy_meter_ratio_changes" in data:
+        here = {r[0] for r in conn.execute("SELECT id FROM energy_meters").fetchall()}
+        data["energy_meter_ratio_changes"] = [r for r in data["energy_meter_ratio_changes"] if r.get("meter_id") not in here]
     moved: set[str] = set()
+    said = {str(r.get("id")) for r in data.get("energy_meters", []) if "ratio" in r}
     for table, cols in METER_COLUMNS.items():
         now = {r["id"]: r for r in conn.execute(f"SELECT * FROM {table}").fetchall()} if table in data else {}
         for row in data.get(table, []):
@@ -61,9 +68,22 @@ def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[st
             if row.get("source_ref") != cur["source_ref"]:
                 moved.add(cur["id"])
             row.update({c: cur[c] for c in cols if c not in row and (c != "ratio" or cur["id"] not in moved)})
-    for life in data.get("energy_meter_epochs", []):
-        if life.get("ended_at") and "ratio" not in life:
+    lives = data.get("energy_meter_epochs", [])
+    last: dict[Any, str] = {}
+    for life in lives:
+        last[life.get("meter_id")] = max(last.get(life.get("meter_id"), ""), str(life.get("started_at") or ""))
+    for life in lives:
+        # 2.78 has the column and left it empty in a life that was replaced before it (migration 0266 does the same to the database)
+        over = life.get("ended_at") and life.get("ratio") is None and str(life.get("started_at") or "") < last[life.get("meter_id")]
+        if over or (life.get("ended_at") and "ratio" not in life):
             life["ratio"] = 1
+        elif "ratio" not in life and life.get("meter_id") not in moved:
+            cur = conn.execute("SELECT ratio, counted, before_quarter_wh, before_day_wh, before_estimated FROM energy_meter_epochs WHERE id = ? AND ended_at IS NULL",
+                               (life.get("id"),)).fetchone()
+            if cur is not None:
+                life.update(dict(cur))
+    if "energy_meter_ratio_changes" in aside:
+        aside["energy_meter_ratio_changes"] = [r for r in aside["energy_meter_ratio_changes"] if r["meter_id"] not in moved | said]
     if "energy_meter_sensors" in aside:
         aside["energy_meter_sensors"] = [r for r in aside["energy_meter_sensors"] if r["meter_id"] not in moved]
     if feeds := aside.get("energy_meter_feeds"):

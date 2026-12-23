@@ -20,6 +20,7 @@ from typing import Any, Callable, Iterable, Literal, Protocol, Sequence
 from zoneinfo import ZoneInfo
 
 from . import energy_calibration as cal
+from . import meter_ratio as mr
 from . import energy_counter as ec
 from . import energy_meters as meters
 from . import energy_settings as es
@@ -217,6 +218,7 @@ class EnergyProvider:
         self.tz: ZoneInfo = zone(self.tz_name)
         self._now = now
         self._segs: dict[str, list[cal.Segment]] = {}
+        self._ratios: dict[str, mr.Line] = {}
 
     def now(self) -> int:
         return int(self._now if self._now is not None else time.time())
@@ -229,12 +231,26 @@ class EnergyProvider:
             segs = self._segs[meter_id] = cal.segments(self.conn, meter_id)
         return segs
 
+    def ratios(self, meter_id: str) -> mr.Line:
+        """METERS-RATIO-2790: the transformer ratios of the meter over time."""
+        got = self._ratios.get(meter_id)
+        if got is None:
+            got = self._ratios[meter_id] = mr.line(self.conn, meter_id)
+        return got
+
+    def with_ratios(self, meter_id: str, line: mr.Line) -> EnergyProvider:
+        """The same readings, one meter read with other ratios than the saved ones (a correction that is only shown)."""
+        out = EnergyProvider(self.conn, self.store, tz_name=self.tz_name, now=self.now())
+        out._ratios[meter_id] = line
+        out._segs[meter_id] = cal.segments(self.conn, meter_id, line)
+        return out
+
     def _calibrated(self, meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:
         """The store's consumption of [a, b) with the factor of each calibration segment applied (Decimal, rounded half up once)."""
         with self.store.reading(tz=self.tz, interval_floor=floor) as read:
-            return self._calibrated_by(read, meter_id, a, b)
+            return self._calibrated_by(read, meter_id, a, b, floor)
 
-    def _calibrated_by(self, read: Callable[[str, int, int], dict[str, Any]], meter_id: str, a: int, b: int) -> dict[str, Any]:
+    def _calibrated_by(self, read: Callable[[str, int, int], dict[str, Any]], meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:
         segs = self.segments(meter_id)
         if cal.all_identity(segs, a, b):
             return read(meter_id, a, b)
@@ -242,26 +258,67 @@ class EnergyProvider:
         cov = 0
         known = False
         source = "intervals"
-        for x, y, s in cal.pieces(segs, a, b):
+        for x, y, s in self._parts(segs, a, b, floor):
             r = read(meter_id, x, y)
             if r["source"] == "daily":
                 source = "daily"
             if r["wh"] is not None:
                 known = True
-                exact += s.energy(int(r["wh"]))
-                cov += int(r["covered_s"])
+                energy, seconds = self._energy_in(segs, x, y, s, r, a, b)
+                exact += energy
+                cov += seconds
         return {"wh": cal.round_int(exact) if known else None, "covered_s": min(cov, max(0, b - a)), "total_s": max(0, b - a), "source": source}
+
+    def _parts(self, segs: Sequence[cal.Segment], a: int, b: int, floor: int | None) -> list[tuple[int, int, cal.Segment | None]]:
+        """[a, b) as it is read from the store: [(from, to, segment)]. Without a segment: a quarter hour or a day that two meters share (cal.swaps). It is
+        read whole, also where [a, b) ends inside it."""
+        out: list[tuple[int, int, cal.Segment | None]] = []
+        at = a
+        for lo, hi in cal.swaps(segs, a, b, self.tz, floor):
+            if at < lo:
+                out.extend(cal.pieces(segs, at, lo))
+            out.append((lo, hi, None))
+            at = max(at, hi)
+        if at < b:
+            out.extend(cal.pieces(segs, at, b))
+        return out
+
+    @staticmethod
+    def _energy_in(segs: Sequence[cal.Segment], x: int, y: int, s: cal.Segment | None, r: dict[str, Any], a: int, b: int) -> tuple[Decimal, int]:
+        """(the energy, the covered seconds) that one read of `_parts` brings to [a, b)."""
+        if s is not None:
+            return s.energy(int(r["wh"])), int(r["covered_s"])
+        energy, inside = Decimal(0), 0
+        for p, q, seg, wh in cal.shared(segs, x, y, int(r["wh"]), day=y - x > st.BUCKET_S):
+            n = min(q, b) - max(p, a)
+            if n > 0:
+                energy += seg.energy(wh if n == q - p else Decimal(wh) * n / (q - p))
+                inside += n
+        return energy, int(r["covered_s"]) if inside == y - x else round(int(r["covered_s"]) * inside / (y - x))
 
     def consumption_live_many(self, asks: Iterable[tuple[str, int, int]]) -> list[int | None]:
         """Calibrated Wh of each (meter, start, end) from the quarter-hour buckets (today, yesterday and the month on the meters screens), in
         the order they were asked and in one read of the store (METER-READ-SPEED-2790)."""
         with self.store.reading(tz=self.tz, interval_floor=None) as read:
-            return [self._calibrated_by(read, m, a, b)["wh"] for m, a, b in asks]
+            return [self._calibrated_by(read, m, a, b, None)["wh"] for m, a, b in asks]
 
     def physical_at(self, meter_id: str, ts: int | None, raw_wh: int | None) -> int | None:
         if ts is None or raw_wh is None:
             return raw_wh
         return cal.segment_at(self.segments(meter_id), ts).physical(raw_wh)
+
+    def read_as_of(self, meter_id: str, ts: int) -> int:
+        """The instant whose ratio the last reading of the counter, from `ts`, is read with: a meter that has been silent since before its ratio was
+        corrected has the ratio of now, and so does its reading. The last reading of a meter that was replaced since is its own."""
+        segs, now = self.segments(meter_id), self.now()
+        a, b = cal.segment_at(segs, ts), cal.segment_at(segs, now)
+        if (a.ratio, a.counted) == (b.ratio, b.counted) or self.ratios(meter_id).at(ts).epoch_id != self.ratios(meter_id).at(now).epoch_id:
+            return ts
+        return now
+
+    def reading_now(self, meter_id: str, ts: int | None, raw_wh: int | None) -> int | None:
+        """The last reading of the counter, from `ts`, as the meter is read now."""
+        return self.physical_at(meter_id, None if ts is None else self.read_as_of(meter_id, ts), raw_wh)
 
     def factor_at(self, meter_id: str, ts: int) -> Decimal:
         return cal.segment_at(self.segments(meter_id), ts).factor
@@ -285,11 +342,16 @@ class EnergyProvider:
     def calibrations(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[cal.Segment]:
         """The non-identity calibration segments that overlap [start, end) (bill notes)."""
         a, b = _ts(start), _ts(end)
-        return [s for _x, _y, s in cal.pieces(self.segments(meter_id), a, b) if not s.identity]
+        out: list[cal.Segment] = []
+        for _x, _y, s in cal.pieces(self.segments(meter_id), a, b):
+            if s.calibrated and not (out and out[-1].calibration_id == s.calibration_id):  # once, also when the ratio was corrected under it
+                out.append(s)
+        return out
 
     def manual_readings(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[tuple[dt.datetime, int, str]]:
         """Manual readings (not undone) inside [start, end): (instant, physical Wh, effect)."""
-        return [(parse_utc(r["read_at"]), int(r["value_wh"]), r["effect"]) for r in cal.readings_between(self.conn, meter_id, _ts(start), _ts(end))]
+        rows, line = cal.readings_between(self.conn, meter_id, _ts(start), _ts(end)), mr.corrected(self.conn, meter_id)
+        return [(parse_utc(r["read_at"]), int(cal.valued(r, line)["value_wh"]), r["effect"]) for r in rows]
 
     # meters
     @staticmethod
@@ -335,7 +397,7 @@ class EnergyProvider:
                 state = "reporting"
             else:
                 state = "not_reporting"
-            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale)
+            out[mid] = MeterStatus(mid, state, _dt(reported), self.reading_now(mid, seen, c.seen_value_wh) if c else None, stale)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:
@@ -356,11 +418,12 @@ class EnergyProvider:
         a, b = _ts(start), _ts(end)
         if b < a:
             raise ValueError("range_invalid")
-        with self.store.reading(tz=self.tz, interval_floor=self.interval_floor()) as read:
-            used = {m: self._calibrated_by(read, m, a, b) for m in meter_ids}
-        marks = self.store.events_many(used, a, b)
+        floor = self.interval_floor()
+        with self.store.reading(tz=self.tz, interval_floor=floor) as read:
+            used = {m: self._calibrated_by(read, m, a, b, floor) for m in meter_ids}
+        marks = self.store.marks_many(used, a, b)
         return {m: Consumption(m, start.astimezone(UTC), end.astimezone(UTC), res["wh"], coverage_of(res["covered_s"], res["total_s"], res["wh"]),
-                               int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self._events(m, marks[m], a, b))) for m, res in used.items()}
+                               int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self._events(m, *marks[m], a, b))) for m, res in used.items()}
 
     def consumption_windows(self, meter_id: str, windows: Sequence[tuple[dt.datetime, dt.datetime]]) -> list[Consumption]:
         """EL5: `consumption` of many windows of one meter (time-of-use band segments) with one read of the quarter-hour
@@ -392,17 +455,18 @@ class EnergyProvider:
         """`consumption_windows` with calibration: each window cut at the segment edges, ONE read of the buckets for all the parts,
         the factor applied per part; windows that follow each other (a bill's segments) are rounded on the cumulative line, so their
         sum equals the rounded calibrated energy of the whole run (no drift over hundreds of time-of-use segments)."""
-        parts: list[tuple[int, int, cal.Segment, int]] = []
+        parts: list[tuple[int, int, cal.Segment | None, int]] = []
         for i, (a, b) in enumerate(spans):
-            for x, y, s in (cal.pieces(segs, a, b) if b > a else [(a, b, cal.IDENTITY)]):
+            for x, y, s in (self._parts(segs, a, b, None) if b > a else [(a, b, cal.IDENTITY)]):
                 parts.append((x, y, s, i))
         raw = self.store.consumption_windows(meter_id, [(x, y) for x, y, _s, _i in parts])
         exact: list[Decimal | None] = [None] * len(spans)
         cov = [0] * len(spans)
         for (x, y, s, i), r in zip(parts, raw):
             if r["wh"] is not None:
-                exact[i] = (exact[i] or Decimal(0)) + s.energy(int(r["wh"]))
-                cov[i] += int(r["covered_s"])
+                energy, seconds = self._energy_in(segs, x, y, s, r, *spans[i])
+                exact[i] = (exact[i] or Decimal(0)) + energy
+                cov[i] += seconds
         out: list[dict[str, Any]] = []
         run_exact, run_rounded, prev_end = Decimal(0), 0, None
         for i, (a, b) in enumerate(spans):
@@ -432,9 +496,9 @@ class EnergyProvider:
 
     def events(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         a, b = _ts(start), _ts(end)
-        return self._events(meter_id, self.store.events(meter_id, a, b), a, b)
+        return self._events(meter_id, *self.store.marks_many([meter_id], a, b)[meter_id], a, b)
 
-    def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], a: int, b: int) -> list[MeterEvent]:
+    def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], steps: Iterable[tuple[int, int, int, int | None]], a: int, b: int) -> list[MeterEvent]:
         out: list[MeterEvent] = []
         for ts, value, flags in marks:
             if flags & ec.F_MANUAL:
@@ -442,7 +506,7 @@ class EnergyProvider:
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
                     out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
-        for ts, flags, p, held in self.store.steps(meter_id, a, b):
+        for ts, flags, p, held in steps:
             kind, wh = ec.step_event(flags, p, held)
             out.append(MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))))
         for e in meters.epochs(self.conn, meter_id):
@@ -463,8 +527,33 @@ class EnergyProvider:
         return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))
 
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
-        t = _ts(at)
+        return self._reading_at(meter_id, at)
+
+    def closing_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
+        """METERS-RATIO-2790: `reading_at` for the end of a period. Where a corrected ratio begins at that instant, the period ends with the
+        reading at the ratio that was in force until then; everywhere else the two are the same."""
+        return self._reading_at(meter_id, at, closing=True)
+
+    def face_of(self, meter_id: str, at: dt.datetime, value_wh: int | Decimal | None, *, closing: bool = False) -> tuple[Decimal, float] | None:
+        """(the number written on the meter in Wh, its ratio) for a reading of a meter with a transformer ratio; None without one."""
+        if value_wh is None or all(s.ratio == 1 for s in self.ratios(meter_id).spans):
+            return None
+        ratio = self._ratio_of(meter_id, _ts(at), self.store.reading_around(meter_id, _ts(at))[0], closing).ratio
+        return None if ratio == 1 else (mr.face_wh(value_wh, ratio), ratio)
+
+    def _ratio_of(self, meter_id: str, t: int, before: tuple[int, int] | None, closing: bool) -> mr.Span:
+        """The ratio a reading at an instant has: the one in force - of the counter it was last read on, when the next one gave no reading yet."""
+        line = self.ratios(meter_id)
+        now = line.at(t, closing=closing)
+        read = now if before is None else line.at(before[0])
+        return now if read.epoch_id == now.epoch_id else read
+
+    def _reading_at(self, meter_id: str, at: dt.datetime, *, closing: bool = False) -> BoundaryReading:
+        t = scale_at = _ts(at)
         before, after = self.store.reading_around(meter_id, t)
+        if self.ratios(meter_id).corrected:
+            until = self._ratio_of(meter_id, t, before, closing).end
+            scale_at = t if until is None else min(t, until - 1)
         value: int | None = None
         exact = False
         if before is not None and t - before[0] <= EXACT_S:
@@ -484,7 +573,7 @@ class EnergyProvider:
         # EL6: every counter value leaves on the physical meter's scale (the calibration in force at its own instant)
         return BoundaryReading(meter_id, at.astimezone(UTC), _dt(before[0]) if before else None, self.physical_at(meter_id, before[0], before[1]) if before else None,
                                _dt(after[0]) if after else None, self.physical_at(meter_id, after[0], after[1]) if after else None,
-                               self.physical_at(meter_id, t, value), exact, epoch_id)
+                               self.physical_at(meter_id, scale_at, value), exact, epoch_id)
 
     def epochs(self, meter_id: str, start: dt.datetime | None = None, end: dt.datetime | None = None) -> list[EpochInfo]:
         out: list[EpochInfo] = []
@@ -495,8 +584,15 @@ class EnergyProvider:
                 continue
             if start is not None and f is not None and f <= start:
                 continue
-            out.append(EpochInfo(e["id"], s, f, e["start_reading_wh"], e["end_reading_wh"], e["reason"], e["note"]))
+            out.append(EpochInfo(e["id"], s, f, self.started_with(meter_id, e), e["end_reading_wh"], e["reason"], e["note"]))
         return out
+
+    def started_with(self, meter_id: str, epoch: sqlite3.Row) -> int | None:
+        """The start reading of a counter life: it was typed with the ratio the life began with, and follows a correction from its first day."""
+        wh = epoch["start_reading_wh"]
+        line = mr.corrected(self.conn, meter_id) if wh is not None else None
+        s = None if line is None else line.at(_ts(parse_utc(epoch["started_at"])))
+        return wh if s is None or s.ratio == s.began else cal.primary_wh(cal.round_int(mr.face_wh(wh, s.began)), s.ratio)
 
     # daily / monthly / history
     def hours(self, meter_ids: Sequence[str], start: int, end: int) -> dict[str, dict[int, int]]:
@@ -509,24 +605,24 @@ class EnergyProvider:
             if m in out:
                 continue
             exact: dict[int, Decimal] = {}
+            segs = self.segments(m)
             for bucket, wh, covered, _quality in self.store.intervals(m, start, end):
                 if covered > 0:
                     hour = bucket - (bucket - start) % 3600
-                    exact[hour] = exact.get(hour, Decimal(0)) + cal.segment_at(self.segments(m), bucket).energy(wh)
+                    exact[hour] = exact.get(hour, Decimal(0)) + cal.quarter_energy(segs, bucket, wh)
             out[m] = {h: cal.round_int(v) for h, v in exact.items()}
         return out
 
     def daily_rows(self, meter_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """The store's daily totals with the calibration factor of each day (calibrations start at a local midnight, so a day has one
-        factor; on the day of a meter replacement the factor in force at the day's start is used)."""
+        factor; the day of a meter replacement is divided between the two meters, cal.shared)."""
         rows = self.store.daily(meter_id, start, end)
         segs = self.segments(meter_id)
         if all(s.identity for s in segs) or not rows:
             return rows
         out: dict[dt.date, tuple[int, int, int]] = {}
         for d, (wh, cov, day_s) in rows.items():
-            f = cal.segment_at(segs, st.day_bounds(d, self.tz)[0]).factor
-            out[d] = (wh if f == 1 else cal.round_int(f * wh), cov, day_s)
+            out[d] = (cal.round_int(cal.day_energy(segs, *st.day_bounds(d, self.tz), wh)), cov, day_s)
         return out
 
     def daily(self, meter_id: str, start: dt.date, end: dt.date) -> list[tuple[dt.date, int | None]]:

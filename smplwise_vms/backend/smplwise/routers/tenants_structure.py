@@ -266,10 +266,12 @@ def add_floor(request: Request, building_id: str, body: NewFloorIn, principal: P
 def remove_floor(request: Request, floor_id: str, principal: Principal = Depends(current_principal),
                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """TENANTS-STRUCT-2690 (review F-03): remove an empty floor this screen added to the site's tree - holding no unit and used by
-    nothing else on the site; any other floor is removed in the tree itself (409)."""
+    nothing else on the site; any other floor is removed in the tree itself (409). A floor somebody holds is refused with the name
+    (409 floor_held), here as in the tree."""
     v = Viewer(conn, principal)
     b = _readable_floor(v, floor_id)
     _may_edit(v, principal, b["id"])
+    customer_places.check_floor(conn, principal, floor_id)
     try:
         structure.check_floor_removable(conn, floor_id)
         _step_up_gate(request, conn, principal)

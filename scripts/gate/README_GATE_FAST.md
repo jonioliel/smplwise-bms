@@ -243,6 +243,35 @@ slots for the first ~54 minutes. Details, the measurements and the expected savi
 
 Self-test: `python3 scripts/gate/selftest_gate_recycle.py` (installed as `~/gate2/selftest_gate_recycle.py`).
 
+### The slot cap keeps what the shards hold together (GATE-SHORTER-2780)
+
+Why: the cap reserved the sum of the shards' separate peaks, but recycled shards are not at their peaks at the same moment: the four
+recorded full runs reserved 6.6-10.0 GB and held 4.3-6.2 GB at their highest moment, and the pool ran on 3-4 of 10 slots for ~75 of 175
+minutes. Details, the replay and the expected saving: `docs/changes/GATE-SHORTER-2780.md`.
+
+- `GATE_MEM_JOINT` (1; 0 = the sum, as in 2.76): the cap keeps the highest sum any recorded run held at one moment, per number of live
+  recycled shards, x `GATE_MEM_JOINT_MARGIN` (1.25). Source: `environment.guard.shard_rss_series` / `shards_rss_sum_max_mb` of the newest
+  `GATE_MEM_CAL_REPORTS` runs whose balanced shards were all recycled.
+- Limits: never above the sum; never so low that less than `GATE_MEM_JOINT_HARD_MB` (500) is left with every shard at its own peak at once
+  and every slot full; only with `GATE_MEM_JOINT_MIN_RUNS` (3) recorded runs of at least 0.9 of this run's backend files; back to the sum for
+  the rest of the run (`joint_off` in the report's memory section) when the shards hold more together than any record.
+- Only the cap and its plan use it. The live guard (no job starts under `GATE_MEM_FLOOR_MB`) still counts every shard at its own peak, and
+  the shard count is still chosen by the separate peaks.
+
+### The checks that cost seconds run first (GATE-SHORTER-2780)
+
+- **Static round**, before the early layout stage: every `unit-*` spec that reads the source and uses no page: first those that read the whole
+  tree (`readdirSync`, `git ls-files`), then those that read named files (`readFileSync`), up to 45 s each and 900 s together (`static` in
+  `gate_early_layout.json`; found by their text, no list to keep). A red one stops the gate before the pool, with the same early report. `GATE_EARLY_STATIC=0`: they run in the pool as before.
+- **Unit and tab round**, after the early layout stage and under the pool's slot cap: the tab specs and the page access screen whatever
+  they cost (`named`), and every other `unit-*` spec up to 120 s (`units` in `gate_early_layout.json`). `GATE_EARLY_UNITS=0`: in the pool as before.
+- A red spec of any early round is written at once to `gate_<b>_<sha>.early.md`; the early rounds left still run, then the gate stops with the
+  whole list. More than `GATE_EARLY_STOP_FILES` (8) red files in one round: it stops right there.
+- **Pixel jobs start first in the pool** (`GATE_PIXEL_FIRST`, 1). A picture that differs is written at once to the log and to
+  `gate_<b>_<sha>.early_pixel.md`; the gate goes on, and the verdict is still the retry alone at the end.
+
+Self-test: `python3 scripts/gate/selftest_gate_shorter_2780.py` (installed as `~/gate2/selftest_gate_shorter_2780.py`).
+
 ### Wide Playwright jobs in chunks of 1-2 workers (GATE-POOL-CHUNKS)
 
 Why: in the 2.73 full gate (`935d17395`) the one 6-worker preview job (1,129 spec files) could start only when six slots were free at

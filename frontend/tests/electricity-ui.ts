@@ -12,6 +12,8 @@ export const EL = '/infra/electricity';
 
 export interface Ctl {
   persona?: 'full' | 'view' | 'bills_only';
+  /** RESIDENT-BILLS-UI-2800: the installation has residents and customer cards (read by the harness page) */
+  resident_bills?: boolean;
   empty?: boolean;
   fail?: string;
   pdf_failed?: boolean;
@@ -24,6 +26,8 @@ export interface Ctl {
   opening?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
   sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked';
+  /** METERS-RATIO-2790: the draft's meters have a transformer ratio */
+  ratio?: boolean;
 }
 export interface Opts {
   skin?: SkinId;

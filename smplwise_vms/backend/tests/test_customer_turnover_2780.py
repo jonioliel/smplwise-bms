@@ -869,8 +869,8 @@ def test_a_contact_of_another_unit_can_enter(w):
 
 @pytest.mark.parametrize("turned", [False, True])
 def test_a_draft_a_person_made_is_still_billed_after_the_turnover(w, turned):
-    """An older draft by hand is removed after a month. On an open account the automatic run makes those days again; a closed account has no
-    such run, so its draft waits for a person."""
+    """An older draft by hand is removed after a month, but not while it is the only one that bills the days of a cancelled bill: the account
+    has the same draft before a turnover (BILL-DRAFT-CLEANUP-2800) and after it."""
     from smplwise.services import energy_billing as eb
 
     with w.db.connection() as conn:
@@ -888,7 +888,7 @@ def test_a_draft_a_person_made_is_still_billed_after_the_turnover(w, turned):
     eb.retention(w.db, None, now=w.clock.at)
     eb.auto_generate(w.db)
     august = [b for b in w.bills(w.old) if b["state"] == "draft" and b["period"]["from"] == "2026-08-01"]
-    assert [(b["period"]["to"], b["id"] == hand["id"]) for b in august] == [("2026-08-31", turned)]
+    assert [(b["period"]["to"], b["id"] == hand["id"]) for b in august] == [("2026-08-31", True)]
 
 
 def test_a_correction_that_was_left_is_cleaned_away_also_after_a_turnover(w):

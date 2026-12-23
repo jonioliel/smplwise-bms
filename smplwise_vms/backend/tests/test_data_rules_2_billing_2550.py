@@ -52,7 +52,7 @@ def test_a_gap_between_issued_bills_is_named_in_the_account_status(w):
     _issue(w, aid, {"from": "2026-09-01", "to": "2026-09-10"})
     assert _status(w, aid)["billing_gaps"] == []  # one bill: nothing between bills
     _issue(w, aid, {"from": "2026-09-21", "to": "2026-09-30"})  # 11-20 September were never billed
-    assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-20"}]
+    assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-20", "cancelled": False}]
     # a draft of the missing days covers them (the period is being billed): no warning
     d = draft(w, aid, {"from": "2026-09-11", "to": "2026-09-20"})
     assert d.status_code == 201, d.text
@@ -70,10 +70,10 @@ def test_a_void_bill_leaves_a_gap_and_a_partial_gap_names_its_exact_days(w):
     _issue(w, aid, {"from": "2026-09-01", "to": "2026-09-10"})
     mid = _issue(w, aid, {"from": "2026-09-11", "to": "2026-09-20"})
     _issue(w, aid, {"from": "2026-09-26", "to": "2026-09-30"})
-    assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-21", "to": "2026-09-25"}]
+    assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-21", "to": "2026-09-25", "cancelled": False}]
     r = w.c.post(f"{API}/bills/{mid['id']}/void", json={"reason": "טעות"})
     assert r.status_code == 200, r.text
-    assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-25"}]
+    assert _status(w, aid)["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-25", "cancelled": True}]
 
 
 # ---------------------------------------------------------------- (3) a person's expired draft reopens the automatic period

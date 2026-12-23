@@ -1406,39 +1406,49 @@ export function areaOf(r: RouteState | null): AreaId | null {
   return r.mode;
 }
 
+/** NAV-SHIFT-FONT-2800: the pages whose address is under no tab's own, and the tab each belongs to. Every other page is marked by the tabs'
+ * own addresses (`tabAtAddress`), so a tab that joins a row needs no line here. */
+const PAGE_OWNERS: Readonly<Record<string, string>> = {
+  'live/cameras': 'wall',
+  'explore/buildings': 'floors',
+  'devices/automations': 'automations', // 0.1.154: a segment of קברניט, whose own address is the schedules
+};
+/** What an area shows at its bare address and on a page no tab claims (an area of the home, "my screens for casting"). The settings and
+ * Tenant Relations have pages of their own without a tab: those mark nothing. */
+const AREA_SHOWS: Readonly<Record<string, string>> = { explore: 'floors', investigate: 'playback', devices: 'building', infra: 'electricity', multimedia: 'screens' };
+
+/** The tab an address belongs to: the one whose address shares the most leading segments with it - all of its own, or at least the area and the
+ * page (`explore/floors/f3` belongs to the tab that opens `explore/floors/f0`). Of two equals the tab the address is wholly under wins
+ * (`playback/cam-1`: הקלטות, not `playback/sync`). null = no tab claims it. */
+function tabAtAddress(tabs: readonly TabItem[], s: readonly string[]): string | null {
+  let best: { id: string; same: number; whole: boolean } | null = null;
+  for (const t of tabs) {
+    const own = segmentsOfHref(t.href ?? '');
+    let same = 0;
+    while (same < own.length && own[same] === s[same]) same += 1;
+    const whole = same > 0 && same === own.length;
+    if (!whole && same < 2) continue;
+    if (!best || same > best.same || (same === best.same && whole && !best.whole)) best = { id: t.id, same, whole };
+  }
+  return best?.id ?? null;
+}
+
+/** The marked tab of the row the shell draws for a route ('' = none). */
 export function activeAreaTab(r: RouteState | null): string {
   const a = areaOf(r);
   if (!a || !r) return '';
   const s = r.segments;
-  switch (a) {
-    case 'security': {
-      const sec = sectionOf(r);
-      if (sec === 'live') return s[1] === 'views' ? 'views' : s[1] === 'wall' || s[1] === 'cameras' ? (addressOpen('#/live/wall') ? 'wall' : 'views') : 'overview'; // PAGE-ACCESS-2770: a saved view on the wall, for a person whose wall page is closed
-      if (sec === 'investigate') return s[1] === 'floors' ? 'history' : s[1] === 'playback' ? (s[2] === 'sync' ? 'sync' : 'playback') : (s[1] ?? 'events');
-      return sec === 'alarm' ? 'alarm' : '';
-    }
-    case 'explore':
-      return s[1] === 'buildings' || s[1] === 'floors' ? 'floors' : s[1] === 'presence' ? 'presence' : 'sites';
-    case 'system':
-      if (s[1] === 'readiness' && r.params.get('tab') === 'handover') return 'handover'; // SITE-HANDOVER-TABS-2640: the readiness row's second tab
-      return !s[1] || s[1] === 'diagnostics' ? 'general' : s[1];
-    case 'wiskey':
-      return wiskeyActiveTab(r);
-    case 'devices':
-      return s[1] === 'schedules' || s[1] === 'automations' ? 'automations' : s[1] === 'synoptic' ? 'synoptic' : s[1] === 'calendars' ? 'calendars' : 'building'; // 0.1.154: the schedules are a segment of קברניט
-    case 'infra':
-      return s[1] === 'generator' ? 'generator' : s[1] === 'elevators' ? 'elevators' : s[1] === 'temperature' ? 'temperature' : s[1] === 'water' ? 'water' : 'electricity';
-    case 'tickets':
-      // SERVICEIA1-295: the level-1 row is the SECTION (ticketsPageOf names the page); the full-screen detail (#/tickets/<id>) belongs to
-      // the requests section with no page active
-      return ticketsSectionOf(r);
-    case 'multimedia':
-      return s[1] === 'players' ? 'players' : s[1] === 'groups' ? 'groups' : 'screens';
-    case 'tenants':
-      return r.mode === 'devices' ? 'board' : (s[1] ?? ''); // TENANTS-CORE-2690: the notice board keeps its own address
-    default:
-      return '';
-  }
+  if (a === 'wiskey') return wiskeyActiveTab(r); // the location the panel confirmed
+  // SERVICEIA1-295: the level-1 row is the SECTION (ticketsPageOf names the page); the full-screen detail (#/tickets/<id>) belongs to
+  // the requests section with no page active
+  if (a === 'tickets') return ticketsSectionOf(r);
+  if (a === 'tenants' && r.mode === 'devices') return 'board'; // TENANTS-CORE-2690: the notice board keeps its own address
+  if (a === 'system' && s[1] === 'readiness' && r.params.get('tab') === 'handover') return 'handover'; // SITE-HANDOVER-TABS-2640: the readiness row's second tab
+  const sec = sectionOf(r);
+  if (a === 'security' && !sec) return '';
+  const tabs = sec ? SECTION_TABS[sec] : AREA_TABS[a];
+  const id = PAGE_OWNERS[`${s[0]}/${s[1]}`] ?? tabAtAddress(tabs, s) ?? AREA_SHOWS[s[0]] ?? (s[1] ? '' : tabs[0]?.id ?? '');
+  return sec === 'live' && id === 'wall' && !addressOpen('#/live/wall') ? 'views' : id; // PAGE-ACCESS-2770: a saved view on the wall, for a person whose wall page is closed
 }
 
 /** SERVICEIA1-295: the section of a tickets route - a page's own section, a section entry address its section, anything else (the bare
