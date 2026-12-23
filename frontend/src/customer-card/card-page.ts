@@ -11,7 +11,7 @@ import { customerCard, customerParts, openBilling } from '../api/customers';
 import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { CustomerCard } from '../api/generated/wire-customers';
 import type { CustomerParts } from '../api/generated/wire-customer-parts';
-import { energyAccess, mayDraft } from '../electricity/access';
+import { billsAccess, billsOpen, mayDraft } from '../electricity/access';
 import { canTurnover, turnoverDialog } from './turnover';
 import { href } from '../electricity/elec-routes';
 import { onRouteChange, parseRoute, pushRoute, replaceRoute } from '../router';
@@ -157,7 +157,7 @@ export class CustomerCardPage extends LitElement {
   private edit() {
     const billing = this.card?.billing;
     if (billing && this.form && waterAccess().keeps) window.location.hash = this.form;
-    else if (billing && energyAccess().bills) window.location.hash = `${href.customer(billing.id)}?edit=1`;
+    else if (billing && billsAccess().bills) window.location.hash = `${href.customer(billing.id)}?edit=1`;
     else this.change = 'details';
   }
 
@@ -202,14 +202,14 @@ export class CustomerCardPage extends LitElement {
     if (this.error) return html`${back}<sw-state-panel state="error" heading=${tr('כרטיס הלקוח לא נטען')} hint=${this.error} actionLabel=${tr('לנסות שוב')} @action=${() => void this.load()}></sw-state-panel>`;
     const c = this.customer;
     if (!c || !this.card || !this.parts) return html`${back}<sw-state-panel state="loading"></sw-state-panel>`;
-    const energy = energyAccess();
+    const energy = billsAccess();
     const now = this.card.holdings.filter((h) => h.running);
     const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
     const can = {
       edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().keeps) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
       account: energy.keeps, match: energy.keeps,
       entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
-      turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => mayDraft(medium === 'water' ? waterAccess() : energy) },
+      turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && mayDraft(waterAccess()) : mayDraft(energy)) },
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}

@@ -9,7 +9,8 @@ Rules held here, on the caller's write transaction:
 * a purged resident leaves his customer; a private customer without bills goes with his last resident.
 Who sees and changes what: `Reach`, which asks through `holds` and `keeps`, so that whoever holds the role "customer management" is let in
 everywhere alike (services/customer_rights.py). The tenants' part follows the building's `tenants.*` permissions and the billing part the
-installation's `energy.*` ones, so a customer card never shows more than the two screens it joins."""
+installation's `energy.*` ones, and a page of the bills that is closed to somebody is closed here too (`BillsViewer`), so a customer card never
+shows more than the two screens it joins."""
 from __future__ import annotations
 
 import json
@@ -27,7 +28,7 @@ from ..i18n import Msg, register, t
 from ..rbac import INSTALLATION, Evaluator, Principal, require
 from . import customer_rights as rights
 from . import energy_billing as eb
-from . import water_settings
+from . import page_access, page_routes, water_settings
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
 from .tenants import settings_doc as tenants_settings
 from .tenants.access import Viewer
@@ -118,11 +119,32 @@ def is_sure(reasons: list[str]) -> bool:
 
 # ---------------------------------------------------------------- who sees and changes what
 
+_BILLS = {"energy": "/energy/bills", "water": "/infra/water/bills"}  # the routes of the bills' screens and of the meters', by the module of a permission
+_METERS = {"energy": "/energy/meters", "water": "/infra/water/meters"}
+
+
+class BillsViewer(Viewer):
+    """The residents' viewer, who also knows which screens of the bills are open to this person (services/page_access.py). The customers are
+    reached from the residents' page too, so the route of the request does not say it."""
+
+    @cached_property
+    def _routes(self) -> frozenset[str]:
+        return page_access.routes_open(self.conn, self.principal, (*_BILLS.values(), *_METERS.values()))
+
+    def bills_open(self, permission: str) -> bool:
+        """Whether what `energy.*` / `water.*` opens of the bills is open to this person by the pages."""
+        return _BILLS[permission.partition(".")[0]] in self._routes
+
+    def meters_open(self, module: str) -> bool:
+        """The same for the meters and what they counted, which have screens of their own."""
+        return _METERS[module] in self._routes
+
+
 class Reach:
     """One caller inside one request."""
 
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
-        self.conn, self.principal, self.viewer = conn, principal, Viewer(conn, principal)
+        self.conn, self.principal, self.viewer = conn, principal, BillsViewer(conn, principal)
         self._judge, self._instead = Evaluator(conn, principal).authorize, dict[tuple[str, tuple[str, str]], bool]()
         self.tenants = tenants_settings.module_on(conn)
         self.bills_view = self.holds("energy.view") or self.holds("energy.bills")
@@ -133,8 +155,15 @@ class Reach:
         self._gone: set[str] | None = None
 
     def holds(self, permission: str) -> bool:
-        """A permission of the bills' side for the whole installation, or the one that stands instead of it."""
-        return self.viewer.holds_installation(permission) or self._opened(permission, INSTALLATION)
+        """A permission of the bills' side (`energy.*`, `water.*`) for the whole installation, or the one that stands instead of it, while the
+        pages of the bills are open to this person."""
+        return (self.viewer.holds_installation(permission) or self._opened(permission, INSTALLATION)) and self.viewer.bills_open(permission)
+
+    def reads_use(self, module: str) -> bool:
+        """The meters and what they counted, which have pages of their own. Whoever keeps the customers has none of those: he reads them with
+        the bills, by the pages of the bills."""
+        view = f"{module}.view"
+        return (self.viewer.holds_installation(view) and self.viewer.meters_open(module)) or (self._opened(view, INSTALLATION) and self.viewer.bills_open(view))
 
     def _opened(self, permission: str, scope: tuple[str, str]) -> bool:
         if (permission, scope) not in self._instead:
@@ -142,8 +171,10 @@ class Reach:
         return self._instead[permission, scope]
 
     def needs(self, permission: str) -> None:
-        """As `holds`, with the audited 403."""
+        """As `holds`, with the audited 403: of the permission, or of the closed page."""
         rights.need(self.conn, self.principal, permission)
+        if not self.viewer.bills_open(permission):
+            page_access.enforce(self.conn, self.principal, page_routes.API_PREFIX + _BILLS[permission.partition(".")[0]])
 
     def keeps(self, building_id: str) -> bool:
         """The residents' side of a customer in this building: its residents' manager, or whoever keeps the customers and sees its residents."""
@@ -726,7 +757,8 @@ def _answer(reach: Reach, energy_customer_id: str, unit_id: str, card_ids: list[
 def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
     """A resident card is purged (an erasure, or the retention after he left; services/tenants/privacy.purge_card, before the card's own
     columns are cleared). He leaves his customers. A private customer without bills goes with his last resident; one that was named after
-    him takes the name of who stays. The details of a billing customer stay: the bills must be kept by law."""
+    him takes the name of who stays. The details of a billing customer stay: the bills must be kept by law. A private customer without bills
+    and without people that was made from his card, or that he was in before, goes with him too (`_former`)."""
     for (cid,) in conn.execute("SELECT customer_id FROM customer_contacts WHERE card_id = ?", (card["id"],)).fetchall():
         conn.execute("DELETE FROM customer_contacts WHERE customer_id = ? AND card_id = ?", (cid, card["id"]))
         c = conn.execute("SELECT * FROM customers WHERE id = ?", (cid,)).fetchone()
@@ -743,3 +775,20 @@ def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
     for cid, was in conn.execute("SELECT id, before_bills FROM customers WHERE before_bills IS NOT NULL").fetchall():  # he was taken off the customer before
         if "phone" in shared(facts(json.loads(was)["was"]), {"phone": card["phone"]}):
             conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
+    for cid in _former(conn, card):
+        conn.execute("DELETE FROM customers WHERE id = ?", (cid,))
+
+
+def _former(conn: sqlite3.Connection, card: Mapping[str, Any]) -> list[str]:
+    """The private customers without bills and without people that are still this resident: his name, with his number or with the log saying
+    that he was taken off. The name alone is not enough, and a customer made after the resident was erased is somebody who is here now."""
+    was_in = {r[0] for r in conn.execute("SELECT resource_id FROM audit_log WHERE action = 'customers.contact.remove' AND json_extract(details_json, '$.card') = ?",
+                                         (card["id"],)).fetchall()}
+    gone_at = conn.execute("SELECT MIN(at) FROM tenant_activity WHERE card_id = ? AND action = 'card.purged'", (card["id"],)).fetchone()[0]
+    out = []
+    for c in conn.execute("SELECT * FROM customers c WHERE kind = 'person' AND energy_customer_id IS NULL AND created_at <= COALESCE(?, created_at) "
+                          "AND NOT EXISTS (SELECT 1 FROM customer_contacts k WHERE k.customer_id = c.id)", (gone_at,)).fetchall():
+        same = shared(facts(dict(c)), {"name": card["name"], "phone": card["phone"]})
+        if "name" in same and ("phone" in same or c["id"] in was_in):
+            out.append(c["id"])
+    return out

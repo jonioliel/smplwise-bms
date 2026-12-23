@@ -19,6 +19,7 @@
 import { canAnywhere, isApi, onSession } from '../api/session';
 import { customersOn } from '../customer-card/switch';
 import { tr } from '../i18n/msg/electricity';
+import { anyPageOpen } from '../shell/page-gate';
 
 export interface EnergyAccess {
   view: boolean;
@@ -71,6 +72,18 @@ export function energyAccess(): EnergyAccess {
   const [view, manage, bills] = [canAnywhere('energy.view'), canAnywhere('energy.manage'), canAnywhere('energy.bills')];
   const [keeps, amounts] = [holdsCustomers(CUSTOMERS_MANAGE), holdsCustomers(CUSTOMERS_BILLS)];
   return { view, bills: bills || amounts, manage, system: canAnywhere('system.configure'), accounts: view || keeps || amounts, keeps: manage || keeps, prices: bills || manage };
+}
+
+/** BILLS-PAGE-ACCESS-2800: is one of the pages open that show the bills of this medium? The rule of the bills' own routes on the server
+ * (page_routes.json: /energy/bills, /infra/water/bills); always for whoever's pages are not limited. */
+export const billsOpen = (medium: 'electricity' | 'water' = 'electricity'): boolean =>
+  anyPageOpen(...['accounts', 'bills', 'customers'].map((p) => `#/infra/${medium}/${p}`));
+
+/** The caller's access where the bills are shown beside something else (a customer's card, the residents): with all those pages closed to him
+ * it is the one of whoever has no bills, as the server answers there (services/customers.py Reach.holds). */
+export function billsAccess(): EnergyAccess {
+  const a = energyAccess();
+  return billsOpen() ? a : { ...a, bills: false, manage: false, accounts: false, keeps: false };
 }
 
 /** Calls `fn` now and whenever the session (and so the permissions) changes. Returns the stop function. */

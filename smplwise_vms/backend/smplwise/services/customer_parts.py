@@ -31,9 +31,9 @@ BILLS_SHOWN = 60
 
 
 def _open(reach: Reach, permission: str) -> list[str]:
-    """The utilities whose screens this caller may open with `<module>.<permission>`."""
-    return [u for u, (module, _) in UTILITIES.items()
-            if reach.holds(f"{module}.{permission}") and (u != "water" or water_settings.enabled(reach.conn))]
+    """The utilities whose screens this caller may open with `<module>.<permission>`: the bills, or (`view`) the meters and the consumption."""
+    holds = reach.reads_use if permission == "view" else lambda module: reach.holds(f"{module}.{permission}")
+    return [u for u, (module, _) in UTILITIES.items() if holds(module) and (u != "water" or water_settings.enabled(reach.conn))]
 
 
 def _last_day(period_end: str) -> str:
