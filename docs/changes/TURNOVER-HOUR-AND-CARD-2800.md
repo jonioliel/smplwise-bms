@@ -58,7 +58,7 @@ A turnover may have an hour. Without one everything is as in 2.79, to the letter
   that this is an estimate, and of which quarter of an hour.
 * A meter that was replaced on that day: each bill has the reading of the meter that was there for its customer. When both changes are in one quarter
   of an hour, that quarter is still split by the time, so one of the two can pay for some minutes of the other meter. A bill that ends at the very
-  instant of a replacement ends with the last number of the old meter (`energy_consumption.closing_on`); this holds for every bill, of electricity and of water, also one that
+  instant of a replacement ends with the last number of the old meter (`energy_consumption.closing_on`), typed or measured; one that is older than a quarter hour is marked as an estimate; this holds for every bill, of electricity and of water, also one that
   ends at midnight.
 * An account that has an hour shows it on the bill: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
   a day that is split between two customers.

@@ -146,12 +146,13 @@ def _anchor(at: dt.datetime, br: Any) -> Anchor:
 
 def closing_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Any:
     """The boundary reading a bill ends with. A meter that was replaced at that very instant ends with the last number of the old one: the
-    first number of the new one is the opening reading of whoever comes next."""
+    first number of the new one is the opening reading of whoever comes next, and no line is drawn from the one to the other."""
     br = provider.reading_at(meter_id, at)
     if getattr(br, "before_at", None) == at:
         old = provider.reading_at(meter_id, at - dt.timedelta(seconds=1))
         if getattr(old, "epoch_id", None) != getattr(br, "epoch_id", None):
-            return old
+            near = old.before_at is not None and at - old.before_at <= dt.timedelta(seconds=QUARTER_S)
+            return dataclasses.replace(old, value_wh=old.before_wh, after_at=None, after_wh=None, exact=near)
     return br
 
 
