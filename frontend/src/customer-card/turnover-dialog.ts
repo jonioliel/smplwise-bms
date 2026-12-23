@@ -638,7 +638,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const now = (this.card?.holdings ?? []).filter((h) => h.running);
     const label = (h: CustomerHolding) => (h.unit_id ? placeLine(h) : tr('כל הקומה: {place}', { place: placeLine(h) }));
     const hint = now.some((h) => !h.unit_id) ? tr('הלקוח מחזיק בכל הקומה. ההחלפה אפשרית רק לכל הקומה, ולא ליחידה אחת ממנה.') : now.length ? tr('בחרו באיזה מקום מתחלף הלקוח.') : tr('אין ללקוח עכשיו יחידה או קומה.');
-    return html`<div class="center"><sw-state-panel state="empty" bare heading=${tr('הלקוח לא מחזיק במקום הזה')} hint=${hint}></sw-state-panel>
+    return html`<div class="center"><sw-state-panel state="empty" bare icon="floor" heading=${tr('הלקוח לא מחזיק במקום הזה')} hint=${hint}></sw-state-panel>
       ${now.length ? html`<sw-dropdown block dd-style=${this.tabs.ddStyle} dd-size=${this.tabs.ddSize} dd-ring=${this.tabs.ddRing} dd-panel=${this.tabs.ddPanel} label=${tr('המקום')} placeholder=${tr('בחירת מקום')} .items=${now.map((h) => ({ id: h.id, label: label(h) }))} @change=${(e: CustomEvent<{ id: string }>) => { const h = now.find((x) => x.id === e.detail.id); if (h) this.take(h, null); }}></sw-dropdown>` : nothing}</div>`;
   }
 

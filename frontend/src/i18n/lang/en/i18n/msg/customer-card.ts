@@ -440,7 +440,7 @@ export const en = {
   'ללקוח יש עוד מקומות. סמנו אילו חשבונות שייכים למקום הזה, והם יתחילו מאותו יום.': 'This customer has more places. Mark the accounts that belong to this one, and they start on the same day.',
   'החשבונות והצריכה של הלקוח מתחילים מהיום הזה. חשבון שכבר הופק לא משתנה.': 'The customer\'s accounts and usage start on this day. A bill that was already issued does not change.',
   'לחשבון {n}': 'Bill {n}',
-  'לטיוטה': 'Open the draft',
+  'לטיוטה': 'Open draft',
   'הכרטיסים הופרדו. לקוח {n}, {name}, הוא עכשיו לקוח נפרד עם החשבונות שלו.': 'The two are separate now. Customer {n}, {name}, is a customer of its own, with its bills.',
   'ללקוח {n}': 'Open customer {n}',
   'נשאר בכרטיס הזה': 'Stays on this card',
