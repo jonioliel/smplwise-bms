@@ -392,7 +392,7 @@ export const en = {
   'להתאמת הלקוחות הקיימים לדיירים': 'Match the existing customers to the residents',
   'להחלפת לקוח באחת היחידות, פותחים את היחידה.': 'For a customer turnover in one of the units, open the unit.',
   'הלקוח הקודם עוזב, והחשבונות שלו נשארים אצלו.': 'The previous customer leaves and keeps its own bills.',
-  'השם, הטלפון והתאריך שמילאתם עוברים למסך ההחלפה, ושם רושמים קריאת מונה וחשבון סיום.': 'The name, phone and date you filled in go on to the turnover, where the meter reading and the final bill are recorded.',
+  'השם, הטלפון והתאריך שמילאתם עוברים למסך ההחלפה, ושם רושמים קריאת מונה וחשבון סיום.': 'The name, phone and date go on to the turnover, which records the reading and the final bill.',
   'המשך להחלפת לקוח': 'Continue to the turnover',
   'החלפת הלקוח {name}': 'Customer turnover: {name}',
   'ההחלפה נשמרה. נשאר ליצור את כרטיס הדייר.': 'The turnover is saved. The resident card is still to be created.',
