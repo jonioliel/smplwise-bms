@@ -39,6 +39,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | Row | Branch | Stands on |
 |---|---|---|
 <!-- waiting rows -->
+
 <!-- end of the waiting rows -->
 
 **Not in the train:** RESIDENT-BILLS and its screen (2.80), the deletion of old history (2.80).

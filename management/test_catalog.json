@@ -33291,5 +33291,54 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-METER-TOTALS-2790-1",
+    "requirement_ids": [
+      "R-METER-TOTALS-2790-1"
+    ],
+    "task_ids": [
+      "METER-TOTALS-2790"
+    ],
+    "title": "The same building has the same sum in GET /energy/totals, on the control page and in the monthly report; a silent, replaced or late main meter; a bill that does not change",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_meter_parts_2790.py tests/test_meter_totals_2790.py tests/test_meter_totals_bills_2790.py tests/test_damaged_file_closed_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ELEC-ONE-PLACE-2790-1",
+    "requirement_ids": [
+      "R-ELEC-ONE-PLACE-2790-1"
+    ],
+    "task_ids": [
+      "ELEC-ONE-PLACE-2790"
+    ],
+    "title": "The use of a building is one number on every screen, with the units and the difference beside it",
+    "kind": "e2e",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/elec-one-number-2790.spec.ts tests/unit-energy-totals-2790.spec.ts tests/unit-home-energy-2790.spec.ts",
+      "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py"
+    ],
+    "expected": "All tests pass on the desktop, tablet and mobile projects",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

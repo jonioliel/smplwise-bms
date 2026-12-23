@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T05:21:38.647517+00:00
+Generated: 2026-12-23T05:35:10.089270+00:00
 
-Tasks: 1154 | Requirements: 1270 | Tests: 1287 | Screens: 32
+Tasks: 1156 | Requirements: 1272 | Tests: 1289 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 541
+- REVIEW: 543
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 185
+- V2: 187
 - V3: 3
 
 ## Blockers
@@ -1209,3 +1209,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SMALL-FINDINGS-2790](tasks/SMALL-FINDINGS-2790.md) | V2 | REVIEW | Four small faults: withheld fields of a person, seven places that said done too early, the words of a refusal, the names in the rollback guide | SMALL-FINDINGS-2780, TRUE-RESULTS-2780 |
 | [FLAKY-LOAD-2790](tasks/FLAKY-LOAD-2790.md) | V2 | REVIEW | Tests that fail only on a busy server: the cause of each, and the app's own files no longer wait for their stored copy | FLAKY-CAPTURE-SCREENSHOT-2490 |
 | [CAMERA-DENY-REST-2790](tasks/CAMERA-DENY-REST-2790.md) | V2 | REVIEW | A deny that takes a camera out of the camera list takes the camera | CAMERA-DENY-REPORTS-2780 |
+| [METER-TOTALS-2790](tasks/METER-TOTALS-2790.md) | V2 | REVIEW | One place on the server that adds the electricity meters: the same sum, its units, its difference and what is missing, on every screen and in the monthly report | METER-CONTROL-SERVER-2780, METER-RESTORE-KEEP-2790 |
+| [ELEC-ONE-PLACE-2790](tasks/ELEC-ONE-PLACE-2790.md) | V2 | REVIEW | How much a building used is one number on the meters page, the control page, the home page and the monthly report, with the units and the difference beside it | METER-TOTALS-2790, ELEC-METERS-2780 |
