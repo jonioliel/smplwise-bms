@@ -23,6 +23,7 @@ from ..audit import audit
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
 from ..rbac import INSTALLATION, Principal, require
+from . import account_span
 from . import customers as cs
 from . import energy_billing as eb
 from . import energy_billing_store as energy_store
@@ -221,8 +222,8 @@ def _held_now(reach: Door, customer_id: str) -> list[dict[str, Any]]:
 
 def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[str, Any]]:
     """Everybody who may be the customer that was typed, the surest first. Compared is only what this caller may read of him. For whoever has
-    no part in the bills that is the name, the telephone of a contact and the number of a business, whether or not he has bills: the
-    question does not tell the two apart."""
+    no part in the bills that is the name, the telephone, the mail and the number of a business, whether or not he has bills: the question
+    does not tell the two apart."""
     conn, no, found = reach.conn, set(skip), []
     tied = set(_customers_of(reach, plan.cards)) if plan.cards else set()
     holders = {h["customer_id"] for h in plan.holders if not any(p["together"] for p in plan.places)}
@@ -244,7 +245,7 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
     for c in conn.execute(f"{cs._SQL} ORDER BY c.rowid").fetchall():
         if not reach.sees(c):
             continue
-        shown = cs.details(reach, c) if reach.bills_contact else {"tax_id": c["tax_id"]} if c["kind"] == "company" else {}
+        shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
         more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
         add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
             door == RESIDENTS or not c["billing_closed"], partial(_held_now, reach, c["id"]))
@@ -298,10 +299,13 @@ def _new_links(conn: sqlite3.Connection, plan: Plan) -> None:
 
 # ---------------------------------------------------------------- the accounts
 
-def _accounts_counting(conn: sqlite3.Connection, medium: str, meter_id: str) -> list[dict[str, Any]]:
+def _accounts_counting(conn: sqlite3.Connection, medium: str, meter_id: str, starts_on: str | None) -> list[dict[str, Any]]:
+    """The accounts that count a meter from `starts_on`: one that was closed with a last day before it counts no more."""
     table = "energy" if medium == ELECTRICITY else "water"
-    return [dict(r) for r in conn.execute(f"SELECT a.id, a.name FROM {table}_account_meters m JOIN {table}_accounts a ON a.id = m.account_id "
-                                          "WHERE m.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name", (meter_id,)).fetchall()]
+    rows = conn.execute(f"SELECT a.id, a.name FROM {table}_account_meters m JOIN {table}_accounts a ON a.id = m.account_id "
+                        "WHERE m.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name", (meter_id,)).fetchall()
+    last = {r["id"]: account_span.of(conn, table, r["id"]).last for r in rows}
+    return [dict(r) for r in rows if starts_on is None or last[r["id"]] is None or last[r["id"]].isoformat() >= starts_on]  # type: ignore[union-attr]
 
 
 def _last_readings(conn: sqlite3.Connection, settings: Any, medium: str, ids: list[str]) -> dict[str, tuple[float | None, str | None]]:
@@ -332,7 +336,10 @@ def _tariffs(conn: sqlite3.Connection, medium: str) -> tuple[list[dict[str, Any]
 
 def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """For each medium this caller may open accounts of: the one account over the meters of the place."""
-    found = {m.id: m for h in places for m in placed_meters(reach.conn, unit_id=h["unit_id"], floor_id=h["floor_id"])}
+    found, since = {}, {}
+    for h in places:
+        for m in placed_meters(reach.conn, unit_id=h["unit_id"], floor_id=h["floor_id"]):
+            found[m.id], since[m.id] = m, h["starts_on"]
     out = []
     for medium in (ELECTRICITY, WATER):
         meters = [m for m in found.values() if m.medium == medium]
@@ -345,7 +352,7 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
         for m in meters:
             value, at = read.get(m.id, (None, None))
             row = {"id": m.id, "name": m.name, "unit_id": m.unit_id, "value": value, "read_at": at}
-            counted = _accounts_counting(reach.conn, medium, m.id)
+            counted = _accounts_counting(reach.conn, medium, m.id, since[m.id])
             why = "charged" if counted else "paused" if m.status == "paused" else "shared" if m.unit_id is None and not alone else None
             if why:
                 left_out.append({**row, "why": why, "account": counted[0] if counted else None})
@@ -424,7 +431,7 @@ def _settle(reach: Door, plan: Plan, door: str) -> None:
     if plan.customer and (door != RESIDENTS or plan.accounts) and reach.customer(plan.customer)["billing_closed"]:
         raise conflict("customer_closed", msg("closed"))
     for h in plan.missing:
-        other = next((o for o in h["over"] if o["customer_id"] != plan.customer and not (h["together"] or o["together"])), None)
+        other = next((o for o in h["over"] if o["customer_id"] != plan.customer and not cs.shares(reach.conn, h, o)), None)
         if other:
             raise _held_by_another(reach, h, other)
 

@@ -93,6 +93,7 @@ class CustomerParts(ExactModel):
     can: CustomerCan
     people: list[CustomerReached]
     bills: CustomerBills | None
+    bills_lost: bool
     use: CustomerUse
     meters: list[CustomerMeter]
     dues: list[CustomerDue] | None

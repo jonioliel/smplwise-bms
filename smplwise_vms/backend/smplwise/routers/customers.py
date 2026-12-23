@@ -12,9 +12,10 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, S
 from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
-from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light
+from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light, settings_of
 from ..errors import not_found
 from ..rbac import Principal
+from ..services import customer_corrections as corrections
 from ..services import customers as svc
 from ..wire import customers as W
 from ..wire import wire
@@ -97,10 +98,17 @@ class CustomerPatch(_Details):
     name: Name | None = None
 
 
+class AccountRef(_Body):
+    medium: Literal["energy", "water"]
+    id: Id
+
+
 class HoldingPatch(_Body):
+    """`accounts`: which of the accounts that the refusal `customer_accounts_needed` named belong to this place."""
     revision: StrictInt
     starts_on: Day | None = None
     ends_on: Day | None = None
+    accounts: list[AccountRef] | None = Field(None, max_length=50)
 
 
 class ContactIn(_Body):
@@ -110,6 +118,13 @@ class ContactIn(_Body):
 
 class BillingOpen(_Body):
     revision: StrictInt
+
+
+class Separation(_Body):
+    """`name`: the customer who stays with the places and the people. The billing customer keeps the name on its bills."""
+    revision: StrictInt
+    name: Name
+    kind: Literal["person", "company"] | None = None
 
 
 class Answer(_Body):
@@ -194,10 +209,22 @@ def add_holding(customer_id: str, body: HoldingIn, request: Request, principal: 
 @router.patch("/customers/{customer_id}/holdings/{holding_id}", **wire(W.CustomerCard))
 def patch_holding(customer_id: str, holding_id: str, body: HoldingPatch, request: Request, principal: Principal = Depends(current_principal),
                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The days of a stay that were typed wrong (services/customer_corrections.py)."""
     reach = svc.Reach(conn, principal)
-    svc.change_holding(reach, reach.customer(customer_id), holding_id, body.revision, body.model_dump(exclude={"revision"}, exclude_unset=True))
-    _log(reach, request, "holding.change", customer_id, holding=holding_id)
+    patch = body.model_dump(exclude={"revision"}, exclude_unset=True)
+    moved = corrections.change_stay(reach, settings_of(request), reach.customer(customer_id), holding_id, body.revision, patch)
+    _log(reach, request, "holding.change", customer_id, holding=holding_id, fields=sorted(patch.keys() - {"accounts"}), accounts=moved)
     return svc.view(reach, customer_id)
+
+
+@router.post("/customers/{customer_id}/separate", **wire(W.CustomerSeparated))
+def separate_customer(customer_id: str, body: Separation, request: Request, principal: Principal = Depends(current_principal),
+                      conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """It was not the same customer after all."""
+    reach = svc.Reach(conn, principal)
+    billing = corrections.separate(reach, reach.customer(customer_id), body.revision, body.name, body.kind)
+    _log(reach, request, "separate", customer_id, billing=billing["id"])
+    return {"customer": svc.view(reach, customer_id), "billing": billing}
 
 
 @router.post("/customers/{customer_id}/contacts", **wire(W.CustomerCard))

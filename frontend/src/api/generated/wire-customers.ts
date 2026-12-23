@@ -15,7 +15,16 @@ export interface CustomerBilling {
   closed: boolean;
 }
 
-/** `elsewhere`: he also has places or people this caller may not see. */
+export interface CustomerBillsSide {
+  id: string;
+  customer_number: string;
+  name: string;
+}
+
+/**
+ * `elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
+ * customer alike.
+ */
 export interface CustomerCard {
   id: string;
   kind: string;
@@ -29,6 +38,8 @@ export interface CustomerCard {
   holdings: CustomerHolding[];
   contacts: CustomerContact[];
   elsewhere: boolean;
+  may?: CustomerMay | null;
+  partial?: boolean;
 }
 
 export interface CustomerContact {
@@ -72,6 +83,23 @@ export interface CustomerHolding {
 
 export interface CustomerList {
   items: CustomerHead[];
+}
+
+/**
+ * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
+ * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ */
+export interface CustomerMay {
+  details: string[];
+  gives_bills: boolean;
+  entry_day: boolean;
+  separate: boolean;
+}
+
+/** Two customers again: the one of the places and the people, and the one of the bills. */
+export interface CustomerSeparated {
+  customer: CustomerCard;
+  billing: CustomerBillsSide;
 }
 
 /** A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree. */
@@ -119,6 +147,7 @@ export interface CustomersRoutes {
   "POST /api/v1/customers/{customer_id}/billing": CustomerCard;
   "POST /api/v1/customers/{customer_id}/holdings": CustomerCard;
   "PATCH /api/v1/customers/{customer_id}/holdings/{holding_id}": CustomerCard;
+  "POST /api/v1/customers/{customer_id}/separate": CustomerSeparated;
   "POST /api/v1/customers/{customer_id}/contacts": CustomerCard;
   "DELETE /api/v1/customers/{customer_id}/contacts/{card_id}": CustomerCard;
 }

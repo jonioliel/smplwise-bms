@@ -79,7 +79,7 @@ export const cardWire = (c: Customer) => ({
 export const partsWire = (c: Customer) => ({
   can: { details: true, places: true }, people: c.contacts.map((p) => ({ card_id: `${c.id}-${p.id}`, channel: channelOf(p) })),
   bills: { ...owedOf(c), items: c.bills.filter((b) => b.utility !== 'house').map((b) => ({ id: b.id, utility: b.utility, account_id: 'a1', number: b.number, starts_on: b.from, ends_on: b.to, due_date: b.due || null, total: b.amount.toFixed(2), state: b.state })) },
-  use: useOf(c), meters: metersWire(c),
+  bills_lost: false, use: useOf(c), meters: metersWire(c),
   dues: c.bills.filter((b) => b.utility === 'house').map((b) => ({ id: b.id, charge_id: b.id, title: b.title ?? '', unit_id: '', label: '', unit_name: null, due_date: b.due || b.to, amount_minor: Math.round(b.amount * 100), currency: 'ILS', state: b.state })),
   inquiries: c.inquiries.filter((i) => i.kind === 'ticket').map((i) => ({ id: i.id, subject: i.title, state: i.open ? 'open' : 'closed', open: i.open, created_at: `${i.when}T08:00:00Z` })),
 });
