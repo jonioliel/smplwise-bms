@@ -70,7 +70,7 @@ function stepText(s: Step, unit: string): string {
 
 /** Days whose readings were deleted already: nobody can say whether one of them was unusual. */
 export const uncheckedText = (until: string): string =>
-  tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { day: tr('{a} ב{m}', { a: day(until), m: month(until) }) });
+  tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { date: tr('{a} ב{m}', { a: day(until), m: month(until) }) });
 
 export function readingsText(steps: Step[], medium: 'energy' | 'water'): { rows: string[]; more: string } {
   const unit = medium === 'energy' ? tr('קוט״ש') : tr('מ״ק');
