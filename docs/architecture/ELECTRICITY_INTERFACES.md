@@ -266,7 +266,7 @@ money anywhere in these routes. All routes work on the remote channel with the s
 | POST | `/energy/meters` | energy.manage | `{source_ref, display_name?, area_id?, max_kw?}` | 201 `Meter` |
 | PATCH | `/energy/meters/{id}` | energy.manage | `{revision, display_name?, area_id?, max_kw?, status?: 'active'\|'paused'}` | `Meter` |
 | DELETE | `/energy/meters/{id}?revision=N` | energy.manage | - | `Meter` (status `retired`; data kept) |
-| POST | `/energy/meters/{id}/replace` | energy.manage | `{revision, at?, old_final_reading_kwh?, new_start_reading_kwh?, new_source_ref?, note?}` | `Meter` + `epochs` |
+| POST | `/energy/meters/{id}/replace` | energy.manage | `{revision, at?, old_final_reading_kwh?, new_start_reading_kwh, new_source_ref?, note?}` | `Meter` + `epochs`; without the start reading 422 `start_reading_required` (METER-REPLACE-START-2800) |
 | GET | `/energy/meters/{id}/manual-readings` | energy.view | - | EL6 log: `{items, calibrations, calibration, suggestion, billed_until, first_calibration_date, undo_window_hours, units}` |
 | POST | `/energy/meters/{id}/manual-readings` | energy.manage | `{read_at, value, unit, note?, dry_run?}` | `{dry_run, reading, log?}` |
 | POST | `/energy/meters/{id}/manual-readings/{rid}/undo` | energy.manage | `{reason?}` | the log |
@@ -318,9 +318,10 @@ in `docs/changes/METERS-EASY-CONNECT-2780.md`.
 physical meter, so it changes with it and not on a running one).
 
 Every reading a person types (`old_final_reading_kwh`, `new_start_reading_kwh`, `manual-readings` `value`) is the number on the face of the meter;
-the server multiplies it by the ratio of that meter, and every reading it answers is energy. `typed_value` keeps what was typed. With a ratio the
-preview of a replacement has `start` (`{ratio, reading_kwh, shown_kwh, added_kwh}`) and may have the warning `start_jump`, and the dry run of a
-manual reading has `ratio`.
+the server multiplies it by the ratio of that meter, and every reading it answers is energy. `typed_value` keeps what was typed. The
+preview of a replacement has `start` (`{ratio, reading_kwh, shown_kwh, added_kwh, old_meter_shown}`) and may have the warning `start_jump`, and the
+dry run of a manual reading has `ratio`. `new_meter_kwh` of one meter is a number on the face too: what the source shows once it is not a number of
+the registered meter any more, to be offered as the start reading of the new one (METER-REPLACE-START-2800; water has `new_meter_l`).
 
 Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
 
