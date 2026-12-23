@@ -1,0 +1,25 @@
+import{a as f,A as r,b as l,n as v,E as u,o as b,q as $}from"./index-BK3WaSAh.js";import{r as g}from"./residents-styles-NjixlFka.js";import{t}from"./customer-card-BLVcJoed.js";import{b as m}from"./doors-DWmwTbuY.js";import{c as x}from"./styles-Dk6mNB7g.js";import{p as y}from"./words-BHtRbd8c.js";import"./sw-logo-art-PLtEZJxU.js";import"./elec-format-DiVZDuhX.js";import"./day-key-Btb2mbNZ.js";import"./pad-CImDeuHV.js";import"./unit-name-UbH9ZpKS.js";var _=Object.defineProperty,z=Object.getOwnPropertyDescriptor,d=(s,e,i,o)=>{for(var n=o>1?void 0:o?z(e,i):e,h=s.length-1,p;h>=0;h--)(p=s[h])&&(n=(o?p(e,i,n):p(n))||n);return o&&n&&_(e,i,n),n};let c=class extends f{constructor(){super(...arguments),this.open=!1,this.typed={name:""},this.hits=[],this.at=0,this.seen=new Set}willUpdate(s){(s.has("hits")||s.has("open")&&this.open)&&(this.at=0,this.seen=new Set);const e=this.hits[this.at];this.open&&e&&this.seen.add(m(e))}line(s,e,i,o){return l`<div role="row" ?data-same=${e}><span role="rowheader">${s}</span><span role="cell"><bdi>${i||"-"}</bdi></span><span role="cell"><b><bdi>${o||"-"}</bdi></b>${e?l`<span class="tag ok"><sw-icon name="check" size="12"></sw-icon>${t("זהה")}</span>`:r}</span></div>`}other(){const s=this.hits.findIndex(e=>!this.seen.has(m(e)));s<0?this.answer(""):this.at=s}answer(s){this.dispatchEvent(new CustomEvent("answer",{detail:{id:s}}))}render(){const s=this.hits[Math.min(this.at,this.hits.length-1)];if(!this.open||!s)return r;const e=this.typed,i=(...a)=>a.some(w=>s.reasons.includes(w)),o=a=>a.customer_number?t("לקוח {n}",{n:a.customer_number}):a.name,n=!!e.phone&&!!s.phone&&!i("phone")||!!e.taxId&&!!s.tax_id&&!i("tax"),h=s.places.map(a=>a.unit_id?y(a):a.floor_name??"").join(", "),p=Math.max(0,Math.min(this.at-1,this.hits.length-3));return l`<sw-dialog open wide heading=${t("זה אותו לקוח?")} subheading=${t("כבר רשום לקוח עם פרטים זהים.")} @close=${()=>this.dispatchEvent(new CustomEvent("close"))}>
+      <div class="body" data-same-question=${m(s)}>
+        ${this.hits.length>1?l`<sw-segmented block label=${t("לקוחות דומים")} .options=${this.hits.slice(p,p+3).map((a,w)=>({value:String(p+w),label:o(a)}))} .value=${String(this.at)}
+          @change=${a=>this.at=Number(a.detail.value)}></sw-segmented><p class="count" role="status" data-of>${t("{i} מתוך {n} לקוחות דומים",{i:this.at+1,n:this.hits.length})}</p>`:r}
+        <div class="rows" role="table" aria-label=${t("זה אותו לקוח?")}><div role="row"><span></span><span role="columnheader">${t("מה שהקלדתם")}</span><span role="columnheader">${t("הלקוח הקיים")}</span></div>
+          ${this.line(t("שם"),i("name"),e.name,s.name)}${this.line(t("טלפון"),i("phone"),e.phone??"",s.phone??"")}${e.taxId||s.tax_id?this.line(t("מספר עוסק"),i("tax"),e.taxId??"",s.tax_id??""):r}
+            ${e.place||h?this.line(t("איפה"),i("unit","person"),e.place??"",h):r}${this.line(t("מספר לקוח"),!1,"",s.customer_number??"")}</div>
+        ${s.can_link?e.place?l`<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${t("אם זה אותו לקוח, הוא יקבל גם את {place} ולא ייווצר כרטיס שני.",{place:e.place})}</span></div>`:r:l`<div class="note-box" data-cannot><sw-icon name="lock" size="16"></sw-icon><span>${t("אי אפשר לצרף ללקוח הזה: המספר שלו נסגר, או שאין לכם הרשאה לחשבונות שלו.")}</span></div>`}
+        ${s.can_link&&n?l`<div class="note-box calm" data-other-details><sw-icon name="info" size="16"></sw-icon><span>${t("פרט שונה יישאר כמו אצל הלקוח הקיים.")}</span></div>`:r}
+      </div>
+      <div class="foot" slot="footer"><button type="button" class="pill ${s.can_link?"":"primary"}" data-other @click=${()=>this.other()}>${t("לא, לקוח אחר")}</button>
+        ${s.can_link?l`<button type="button" class="pill primary" data-same @click=${()=>this.answer(m(s))}><sw-icon name="check" size="16"></sw-icon>${t("כן, אותו לקוח")}</button>`:r}</div>
+    </sw-dialog>`}};c.styles=[g,x,v`
+    :host { display: contents; }
+    .rows > div { display: grid; grid-template-columns: 24% minmax(0, 1fr) minmax(0, 1fr); border-block-end: thin solid var(--sw-border); }
+    .rows > div > span { padding: var(--sw-s-2) var(--sw-s-3); font-size: var(--sw-fs-base); overflow-wrap: anywhere; min-inline-size: 0; }
+    .rows [role='columnheader'], .rows [role='rowheader'] { color: var(--sw-text-2); }
+    .rows [role='columnheader'] { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); }
+    .rows b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); margin-inline-end: var(--sw-s-2); }
+    .rows [data-same] [role='cell'] { background: var(--sw-success-soft); }
+    .body { display: flex; flex-direction: column; gap: var(--sw-s-3); }
+    .count { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .foot { inline-size: 100%; }
+    .foot .pill { flex: 1 1 auto; justify-content: center; padding-inline: var(--sw-s-2); }
+  `];d([u({type:Boolean})],c.prototype,"open",2);d([u({attribute:!1})],c.prototype,"typed",2);d([u({attribute:!1})],c.prototype,"hits",2);d([b()],c.prototype,"at",2);c=d([$("customer-same-dialog")],c);export{c as CustomerSameDialog};

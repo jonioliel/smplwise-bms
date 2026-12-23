@@ -1,0 +1,1 @@
+import{A as i,dF as t,b as e}from"./index-BK3WaSAh.js";function l(a){return a?e`<details class="wk-technical" data-wk-technical><summary>${t()}</summary><bdi dir="ltr"><code>${a}</code></bdi></details>`:i}export{l as t};
