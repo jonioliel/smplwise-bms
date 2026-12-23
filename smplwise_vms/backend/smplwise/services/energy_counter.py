@@ -57,7 +57,8 @@ RESET_ABS_WH = 1000
 NOISE_FRACTION = 0.10
 NOISE_ABS_WH = 1000
 JUMP_FRACTION = 0.10  # a jump of more than this part of the counter is never accepted because time passed
-JUMP_TIMES = 100  # and a jump to more than this many times the counter is a false number (x1000) whatever its pace
+JUMP_TIMES = 100  # a jump to more than this many times the counter may be a false number (x1000) with a pace of its own,
+PACE_S = 6 * 3600  # and waits until the last accepted reading is this old: a real load is late then, and never lost
 CEILING = 10  # times the cap: what a counter that began again can have measured by its first reading, unless its own pace explains more
 CAP_FACTOR = 1.5
 CAP_SLACK_WH = 50
@@ -139,7 +140,8 @@ def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: Cou
 
 def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> bool:
     """Does this reading continue from the held one? A greater number does when the meter can have measured the difference, or when it goes on at the
-    pace of the jump itself (a load above the meter's limit, however far above, but never a thousand times the counter). The same number does only for a jump that the time since P explains by now."""
+    pace of the jump itself (a load above the meter's limit, however far above; what looks like a thousand times the counter waits for hours). The same
+    number does only for a jump that the time since P explains by now."""
     t0, p, hts, hv = state.last_ts, state.last_value_wh, state.held_ts, state.held_value_wh
     assert t0 is not None and p is not None and hts is not None and hv is not None
     step, jump = value_wh - hv, hv - p
@@ -148,7 +150,8 @@ def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile
     if step < 0:
         return False
     pace, before = step * (hts - t0), jump * (ts - hts)
-    return step <= cap_wh(max_kw, hts, ts, profile) or (0 < before <= 2 * pace <= 4 * before and (p == 0 or jump <= max(JUMP_TIMES * p, CEILING * cap_wh(max_kw, t0, hts, profile)))) or _restarted_at_pace(state, ts, value_wh, profile)
+    possible = p == 0 or hts - t0 >= PACE_S or jump <= max(JUMP_TIMES * p, CEILING * cap_wh(max_kw, t0, hts, profile))
+    return step <= cap_wh(max_kw, hts, ts, profile) or (0 < before <= 2 * pace <= 4 * before and possible) or _restarted_at_pace(state, ts, value_wh, profile)
 
 
 def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
