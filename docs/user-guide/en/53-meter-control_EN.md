@@ -99,8 +99,16 @@ already issued do not change, and replacements made before 2.80 stay as they wer
 **A meter with a calibration.** If a calibration was set to put the same wrong ratio right, set a new one with factor 1 from the same date: otherwise the difference is counted twice. The screen reminds you of it
 before you save.
 
+**Power and current (from version 2.81).** The charts and the files of power and current show the corrected ratio too, from the date of the correction. In the hour in which the
+correction was saved a value can be missing, when its readings were already deleted.
+
 When a meter with a transformer ratio is replaced, the screen also asks for the ratio of the new meter. In a bill of such a meter, the number written on the meter is
 beside the reading at the start and at the end of the period.
+
+## The place of a meter
+
+The unit or the floor of an electricity meter is set on the page of the meter: Infrastructure > Electricity meters > Meters, press the meter, **Place** (`energy.manage`). From
+version 2.81 it is the same for a water meter: Infrastructure > Water > Meters, press the meter, **Place** (`water.manage`). A meter without a unit is shared, for example irrigation.
 
 ## Setting: how long the data is kept (`system.configure`)
 

@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import type { MeterPlace } from '../src/api/generated/wire-consumption';
+import type { ConnectPlaces, MeterPlace } from '../src/api/generated/wire-consumption';
 
 // WKWATER-POLISH-2331: a mock backend for the water module pages (תשתיות › מים) - invented meters, accounts, bills and customers of an
 // invented building, no real device. It answers the WIRE shapes of src/api/water.ts and src/api/water-billing.ts through page.route, so the
@@ -30,6 +30,10 @@ export interface WaterMockOptions {
   history?: number;
   /** METERS-RATIO-2790: the places given to meters, by meter id */
   places?: Record<string, MeterPlace>;
+  /** METERS-RATIO-REST-2810: the floors and the units a meter can be put on (`infra/water/places`); a PATCH of a meter with a place moves it there.
+   * `stale`: somebody else changed the meter first, and the save is refused once */
+  placeList?: ConnectPlaces;
+  stale?: boolean;
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -205,6 +209,9 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
   const empty = opts.data === 'empty';
   let gaps = opts.gaps;
   let givenUp = opts.givenUp ?? [];
+  const places: Record<string, MeterPlace | null> = { ...opts.places };
+  const revisions: Record<string, number> = {};
+  let stale = opts.stale;
   const perms = PERMS.filter((p) => (p !== 'water.view' || rights.can_view) && (p !== 'water.manage' || rights.can_manage) && (p !== 'water.bills' || rights.can_bills) && (p !== 'water.ack' || rights.can_ack) && (p !== 'system.configure' || rights.can_configure));
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request();
@@ -215,13 +222,14 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'infra.water.enabled': true }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
     if (p === 'devices/tree') return json(route, { floors: FLOORS.map((f, i) => ({ floor_id: f.id, name: f.name, level: i, icon: null, areas: f.areas.map((a) => ({ area_id: a.id, name: a.name })) })), unassigned: { area_id: 'unassigned', name: 'ללא שיוך' }, scoped: false, can_bulk: false });
-    const placed = (id: string) => (opts.places?.[id] ? { place: opts.places[id] } : {}); // the server names a place only where one was given
+    const placed = (id: string) => (places[id] ? { place: places[id] } : {}); // the server names a place only where one was given
     if (!p.startsWith('infra/water/')) return err(route, 404, 'not_found', 'לא נמצא');
     const w = p.slice('infra/water/'.length);
     if (w === 'status') return json(route, { enabled: true, ...rights, meters: empty ? 0 : METERS.length });
     if (opts.data === 'slow') await new Promise((r) => setTimeout(r, 20_000));
     if (opts.data === 'error' && !['alerts'].includes(w)) return err(route, 500, 'internal', 'השרת לא ענה');
-    if (w === 'meters') return json(route, { items: empty ? [] : METERS.map((m) => ({ ...wireMeter(m), place: opts.places?.[m.id] ?? null })) });
+    if (w === 'meters') return json(route, { items: empty ? [] : METERS.map((m) => ({ ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null })) });
+    if (w === 'places') return json(route, opts.placeList ?? { floors: [], units: [] });
     const one = /^meters\/([^/]+)(?:\/(series|manual-readings))?$/.exec(w);
     if (one) {
       const m = METERS.find((x) => x.id === one[1]);
@@ -234,7 +242,19 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return json(route, { items });
       }
       if (one[2] === 'manual-readings') return json(route, { items: [] });
-      return json(route, { ...wireMeter(m), place: opts.places?.[m.id] ?? null, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      if (req.method() === 'PATCH') {
+        const b = req.postDataJSON() as { revision: number; floor_id?: string | null; unit_id?: string | null };
+        if (stale) {
+          stale = false;
+          revisions[m.id] = b.revision + 1;
+        }
+        if (b.revision !== (revisions[m.id] ?? 1)) return err(route, 409, 'revision_conflict', 'המונה השתנה בינתיים');
+        const f = opts.placeList?.floors.find((x) => x.id === b.floor_id);
+        const u = opts.placeList?.units.find((x) => x.id === b.unit_id);
+        if ('floor_id' in b) places[m.id] = f ? { floor_id: f.id, floor_name: f.name, building_id: f.building_id, building_name: f.building_name, unit_id: u?.id ?? null, unit_label: u?.label ?? null, unit_kind: u?.kind ?? null } : null;
+        revisions[m.id] = b.revision + 1;
+      }
+      return json(route, { ...wireMeter(m), revision: revisions[m.id] ?? 1, place: places[m.id] ?? null, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));

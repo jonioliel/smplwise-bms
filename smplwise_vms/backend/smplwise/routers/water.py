@@ -47,6 +47,7 @@ from ..services import water_settings as ws
 from ..services.energy_provider import coverage_of
 from ..services.timeutil import parse_utc
 from ..wire import water as W, wire
+from ..wire.energy_connect import ConnectPlaces
 from ._common import is_json as _is_json, raw_body as _raw_body, rid as _rid
 from ..test_reset import register_reset
 from ..error_text import tpl
@@ -275,6 +276,12 @@ def list_candidates(q: str | None = Query(None, max_length=80), area_id: str | N
                     limit: int = Query(50, ge=1, le=200), principal: Principal = Depends(_manager), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Infrastructure sensors that could be water meters, with the volume / flow-rate verdict (water.manage)."""
     return {"items": wm.candidates(conn, q, area_id, include_rejected, limit)}
+
+
+@router.get(f"{API}/places", **wire(ConnectPlaces))
+def list_places(principal: Principal = Depends(_manager), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The floors and the units a water meter can be put on (water.manage)."""
+    return mp.Reader(conn, principal).offer()
 
 
 @router.get(f"{API}/meters", **wire(W.WaterMeterList))
