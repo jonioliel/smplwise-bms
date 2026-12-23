@@ -134,15 +134,26 @@ def _gate(*perms: str):
     return read_gate(check)
 
 
+def _part(*permissions: str, alone: tuple[str, ...] = ()):
+    """As `_part` of routers/energy_billing.py, while the water is on."""
+    def check(conn: sqlite3.Connection, principal: Principal) -> None:
+        if not ws.enabled(conn):
+            raise module_off()
+        if not any(_has(conn, principal, p) for p in alone) and not rights.has(conn, principal, *permissions):
+            require(conn, principal, (*alone, *permissions)[0], INSTALLATION)
+
+    return read_gate(check)
+
+
 _manage = _gate(MANAGE)
 _money_read = _gate(MANAGE, BILLS)
 _bills = _gate(BILLS)
 # CUSTOMER-ROLE-2800: the same, also for whoever keeps the customers (services/customer_rights.py; as in routers/energy_billing.py)
-_accounts_read = _gate(VIEW, MANAGE, BILLS, rights.MANAGE, rights.BILLS)
-_customers_read = _gate(BILLS, MANAGE, rights.MANAGE, rights.BILLS)
-_form = _gate(VIEW, MANAGE, BILLS, rights.MANAGE)
-_keep = _gate(MANAGE, rights.MANAGE)
-_issuing = _gate(BILLS, rights.BILLS)
+_accounts_read = _part(VIEW, MANAGE, BILLS)
+_customers_read = _part(BILLS, MANAGE)
+_form = _part(MANAGE, alone=(VIEW, BILLS))
+_keep = _part(MANAGE)
+_issuing = _part(BILLS)
 
 
 def _money(conn: sqlite3.Connection, principal: Principal) -> bool:

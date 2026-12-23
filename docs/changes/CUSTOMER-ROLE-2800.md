@@ -83,3 +83,50 @@ ask with `customer_rights.need` / `has` (or `Reach.needs` / `holds` inside the c
 - A person who holds `energy.manage` and the like beside the role keeps everything these open.
 - "Paid", void and a correction of a bill are asked of whoever holds `energy.bills` / `water.bills`. To open one of them to the role: take it out of
   `ISSUED_ACTS` and ask with `rights.need` in its route (services/customer_rights.py), and move the route in `OPENS`.
+
+## 5. Tests
+
+State of 2026-12-23, 13:20. The head with the gates of the routes (the commit after `219328df5`) was not run yet.
+
+| What | Where | Result |
+|---|---|---|
+| `test_customer_role_2800.py` at `219328df5` (with 2.79.0 merged in) | server, by the independent reviewer | 39 passed, 4 failed. Two of the failures are the gates of the routes, corrected in the next commit; two were a mistake in the test, corrected there too |
+| customers, turnover, doors, corrections, removing a floor, at `219328df5` | server, by the independent reviewer | 374 passed |
+| `tsc -p tsconfig.json`, before the last changes of the screens (the switch of the customers, the form of a water account) | workstation | passed |
+
+NOT_RUN at the head:
+
+- `python -m pytest tests/test_customer_role_2800.py`, and the neighbours: `test_custom_roles.py`, `test_rbac*.py`, `test_page_routes_2770.py`, `test_page_access_2770*.py`,
+  `test_energy_billing_api.py`, `test_water_billing_s3.py`, `test_energy_tou_billing.py`, `test_wire_drift_2550.py`, `test_wire_route_coverage_2460.py`,
+  `test_wire_ratchet_2480.py`, `test_error_contract_inventory_2490.py`, the demo mode and the i18n tests of the backend
+- `python scripts/gen_wire_types.py --check`
+- `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` and `-p tsconfig.tests.json`
+- `npx playwright test tests/unit-page-catalogue-2770.spec.ts -c playwright.unit.config.ts` and the unit specs of the page gate and the customer card
+- `node node_modules/vite/bin/vite.js build`, then `npx playwright test tests/customer-role-2800.spec.ts --workers=1`
+- `node scripts/i18n_missing_keys.mjs`
+
+## 6. For the register
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMER-ROLE-2800", "title": "The built-in role \"customer management\": customers, matching, turnover, accounts and bills, for the whole installation", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["CUSTOMER-CARD-2780", "CUSTOMER-TWO-DOORS-2780", "CUSTOMER-TURNOVER-2780", "CUSTOMER-FIXUPS-2790"], "chapters": [],
+ "screens": ["#/infra/electricity/accounts", "#/infra/electricity/customers", "#/infra/water/accounts", "#/infra/water/customers", "#/tenants/residents"],
+ "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["The role opens the routes of the table and no other; a new route is closed until it is decided", "Nobody holds it after an update, and nobody else gets more or less than before", "Paid, void, corrections, automatic issue, tariffs, meters, new residents and settings stay with whoever held them", "It is given for the whole installation; less is refused with a sentence"],
+ "requirement_ids": ["R-CUSTOMER-ROLE-2800-1"], "test_ids": ["AT-CUSTOMER-ROLE-2800-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/customer_rights.py", "docs/security/HA_IDENTITY_RBAC_HE.md", "docs/changes/CUSTOMER-ROLE-2800.md"],
+ "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMER-ROLE-2800-1", "requirement_ids": ["R-CUSTOMER-ROLE-2800-1"], "task_ids": ["CUSTOMER-ROLE-2800"],
+ "title": "The role \"customer management\": every route, what stays outside, who else is not touched, and its screens", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customer_role_2800.py", "npx playwright test tests/customer-role-2800.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```

@@ -463,7 +463,8 @@ def test_an_account_that_was_stopped_goes_on_with_drafts(w, water, rona, medium)
 
     for sent in ({}, {"auto_mode": "issue"}):
         assert change(auto_mode="issue", status="paused")["auto_mode"] == "issue"
-        assert [change(rona, status="active", **sent)[k] for k in ("status", "auto_mode")] == ["active", "draft"]
+        after = change(rona, status="active", **sent)
+        assert (after["status"], after["auto_mode"]) == ("active", "draft")
     change(auto_mode="issue", status="paused")
     assert change(status="active")["auto_mode"] == "issue"
 

@@ -278,17 +278,26 @@ def _need_any(*perms: str):
     return check
 
 
+def _part(*permissions: str, alone: tuple[str, ...] = ()):
+    """Any of `permissions`, or what stands instead of it (services/customer_rights.has). `alone`: nothing stands instead of these."""
+    def check(conn: sqlite3.Connection, principal: Principal) -> None:
+        if not any(_has(conn, principal, p) for p in alone) and not rights.has(conn, principal, *permissions):
+            require(conn, principal, (*alone, *permissions)[0], INSTALLATION)
+
+    return read_gate(check)
+
+
 _view = read_gate(_need_any(VIEW, MANAGE, BILLS))
 _manage = read_gate(_need_any(MANAGE))
 _money_read = read_gate(_need_any(MANAGE, BILLS))
 _bills = read_gate(_need_any(BILLS))
 # CUSTOMER-ROLE-2800: the same, also for whoever keeps the customers (services/customer_rights.py). A route takes one of these only when it is decided;
 # the prices, the settings, removing, and an issued bill's paid / void / correct stay with the gates above.
-_accounts_read = read_gate(_need_any(VIEW, MANAGE, BILLS, rights.MANAGE, rights.BILLS))
-_form = read_gate(_need_any(VIEW, MANAGE, rights.MANAGE))
-_keep = read_gate(_need_any(MANAGE, rights.MANAGE))
-_logo = read_gate(_need_any(MANAGE, BILLS, rights.BILLS))
-_issuing = read_gate(_need_any(BILLS, rights.BILLS))
+_accounts_read = _part(VIEW, MANAGE, BILLS)
+_form = _part(MANAGE, alone=(VIEW,))
+_keep = _part(MANAGE)
+_logo = _part(BILLS, alone=(MANAGE,))
+_issuing = _part(BILLS)
 
 
 def _money(conn: sqlite3.Connection, principal: Principal) -> bool:
