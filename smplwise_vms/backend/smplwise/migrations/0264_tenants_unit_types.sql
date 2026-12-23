@@ -48,6 +48,6 @@ CREATE TABLE IF NOT EXISTS tenant_unit_type_defaults (
 
 ALTER TABLE tenant_units ADD COLUMN type_key TEXT;
 
-UPDATE tenant_units SET type_key = 'unit' WHERE kind = 'apartment' AND floor_id IN (
+UPDATE tenant_units SET type_key = 'unit' WHERE type_key IS NULL AND kind = 'apartment' AND floor_id IN (
   SELECT f.id FROM floors f JOIN (SELECT value AS doc FROM settings WHERE key = 'tenants.settings' AND json_valid(value)) s
   WHERE COALESCE(json_extract(s.doc, '$.buildings."' || f.building_id || '"."site.kind"'), json_extract(s.doc, '$.values."site.kind"')) = 'commercial');

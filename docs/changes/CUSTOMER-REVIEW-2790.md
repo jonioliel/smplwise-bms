@@ -1,7 +1,7 @@
 # CUSTOMER-REVIEW-2790 - a customer lets go of a place when the place, or the customer, goes
 
 Behind `customers.enabled` (off). Base: CUSTOMERS-2790 and CUSTOMER-FIXUPS-2790. No migration.
-Rules: `services/customer_places.py`, `services/customers.py`. Tests: `tests/test_customer_review_2790.py`,
+Rules: `services/customer_places.py`, `services/customers.py`. Tests: `tests/test_customer_review_2790.py`, `tests/test_hours_of_meters_2790.py`,
 `frontend/tests/customer-review-2790.spec.ts`, `frontend/tests/customer-review-structure-2790.spec.ts`.
 
 ## 1. The rules
@@ -67,6 +67,11 @@ back. In a restore that merges, only the units the archive brought are touched.
 - An account from a day in the past: the form says which days are over already, because the automatic run makes no bill for them
   (`accounts[].by_hand` of `POST /customers/preview`: `from`, `to`, both included).
 
+### 1.7 The hours of several meters
+
+`EnergyStore.hours` answers each meter by itself. The chart of the electricity compares the main meter with the units; the chart of the water
+adds up what its meters measured, and an hour in which none of them was read stays empty (`tests/test_hours_of_meters_2790.py`).
+
 ## 2. Limits
 
 - The turnover still refuses a customer whose number was closed (409 `customer_closed`).
@@ -74,7 +79,42 @@ back. In a restore that merges, only the units the archive brought are touched.
 
 ## 3. Tests
 
-@@RESULTS@@
+Run on 2026-12-23 on the Linux server, the screens on the built app. The branch holds CUSTOMERS-2790, CUSTOMERS-SPEED-2790, this row and the
+train of 2.79 at `4c372dfd1`. Between `637ab95f1` and `8b4a46039` the only product file of the backend that changed is
+`services/customer_restore.py`, so its tests ran again and the rest did not.
+
+| What | Head | Result |
+|---|---|---|
+| The rules of this row before the change (backend, screens) | `2780e6165`, `7378cfb85` | red, as they should: 37 of 41, 16 of 16 |
+| Customers, turnover, the seal, the hours of meters | `637ab95f1` | 425 passed |
+| Structure, unit types, import, residents | `637ab95f1` | 251 passed |
+| Bills, customers of the bills, backup, restore | `637ab95f1` | 309 passed, 2 skipped |
+| Meters, electricity, water | `637ab95f1` | 557 passed |
+| Turnover, the opening reading of a bill | `572828f0a` | 143 passed |
+| Restore of the customers, also in a merge | `c9233b494` | 35 passed |
+| Wire, routes, migrations, documents, languages | `572828f0a` | 907 passed, 2 skipped (no `v2.48.0` and `v2.43.0` tags there), 1 failed: `test_no_ip_literals.py` ran in a copy without git. In a checkout, `8b4a46039`: passed |
+| Unit tests of the frontend | `8b4a46039` | 416 passed |
+| Build, types, eslint of the 237 changed files, backend lint, waits of the specs, wire types, design and language ratchets, count forms | `8b4a46039` | clean |
+| The structure screens and the import | `572828f0a` | desktop 76, tablet 64, phone 76 passed |
+| The totals and the charts of the electricity | `572828f0a` | desktop 21, tablet 20, phone 23 passed |
+| Every screen of the customers, and the abilities of the electricity and the water (`customer*.spec.ts`, `evidence-customers-2790`, `evidence-customer-turnover-2780`, `elec-existing-abilities-2780`) | `8b4a46039` | desktop 197, tablet 120, phone 121 passed; 10, 87, 86 skipped by their own size rule |
+| The water pages (`evidence-wkwater-2331`) | `8b4a46039` | 9 passed in each size |
+| The accounts and the bills of the electricity, on the development server | `8b4a46039` | 48 passed in each size |
+| Layout check of the electricity meters, desktop | `8b4a46039` | passed |
+
+In the first run of the customer screens on `8b4a46039` four tests failed on a wait of five seconds, each in one size, while the load of
+the server was 35 to 42 on 16 cores: `customer-review-2790.spec.ts:70` and `customer-turnover-2780.spec.ts:310` (tablet), `customer-card-on-2780.spec.ts:94`
+(desktop), `customers-2790.spec.ts:148` (phone). Each passed when it ran again; the table counts them once. That run was also ended early, since
+`evidence-electricity-ui-bills.spec.ts` needs the development server; what had not run yet ran after it.
+
+The list of the customers after a turnover from the card (`customers-2790.spec.ts`) failed before `58ce96747`: electricity and water, three
+sizes, 6 of 6. It can still fail now and then on this head: the window of the turnover can be closed before the server answered its undo.
+`b6d4aae06` settles that and joins the train after this branch.
+
+NOT_RUN: this head on the PC, the full gate, and the switch turned on with real data.
+
+`tests/customers_before_2790.py`, the copy of the old code that the fast answers are compared with, was moved to the rules that changed; the
+rule and the reason stand beside each place.
 
 ## 4. Register rows
 

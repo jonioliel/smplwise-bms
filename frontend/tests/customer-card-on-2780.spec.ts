@@ -247,7 +247,7 @@ for (const look of LOOKS) {
     await form.locator('[data-together]').click();
     await form.locator('[data-to-turnover]').click();
     const turnover = form.locator('customer-turnover-dialog');
-    await expect(turnover.locator('[data-stage]')).toBeVisible();
+    await expect(turnover.locator('[data-stage]')).toBeVisible({ timeout: 20_000 }); // the window is fetched first
     expect(await turnover.evaluate((e) => (e as unknown as { start: unknown }).start), 'what was typed goes with him').toMatchObject({ name: 'תמר ניב', phone: '050-555-0199' });
     expect(mock.writes).toEqual([]);
 

@@ -307,6 +307,63 @@ test.describe('the action', () => {
   });
 });
 
+test('who left before has his final bill already: the end does not say that none was made', async ({ page }) => {
+  const m = await open(page, 'preview', { set: (x) => {
+    const [preview, save] = [x.source.preview.bind(x.source), x.source.save.bind(x.source)];
+    x.source.preview = async (id, ask) => { const v = await preview(id, ask); return { ...v, accounts: v.accounts.map((a) => ({ ...a, final: a.final && { ...a.final, bill_id: `b-${a.id}` } })) }; };
+    x.source.save = async (id, ask) => ({ ...(await save(id, ask)), finals: [] });
+  } });
+  await fill(page);
+  await look(page);
+  await approve(page).click();
+  const end = page.locator('[data-stage=saved]');
+  await expect(end).toContainText('החשבון הסופי כבר קיים.');
+  await expect(end).not.toContainText('לא נוצר חשבון סופי');
+  expect(calls(m, 'save')).toHaveLength(1);
+});
+
+test.describe('while the server is asked to write, nothing in the window can be pressed: it could leave the window, or ask for something else', () => {
+  /** What can be pressed now, by its words. Turning a page of a list changes nothing, and a link that opens beside the window leaves it as it is. */
+  const pressable = (page: Page) => page.locator('customer-turnover-dialog').locator('[data-stage] button:enabled, [data-stage] a[href]:not([target]), .foot button:enabled, .foot a[href]:not([target])')
+    .evaluateAll((all) => all.filter((e) => !e.matches('[data-pager-next], [data-pager-prev]')).map((e) => e.getAttribute('aria-label') ?? e.textContent?.trim() ?? ''));
+  const held = () => {
+    let answer = () => {};
+    return { wait: new Promise<void>((done) => (answer = done)), answer: () => answer() };
+  };
+
+  test('a save, with a reading that is missing', async ({ page }) => {
+    const m = await open(page, 'missing');
+    await fill(page);
+    await look(page);
+    await page.locator('[data-accept]').click();
+    await expect(page.locator('[data-manual]').first()).toBeVisible();
+    const { wait, answer } = held();
+    m.hold.save = wait;
+    await approve(page).click();
+    await expect(approve(page)).toContainText('שומרים...');
+    expect(await pressable(page)).toEqual([]);
+    answer();
+    await expect(stage(page, 'saved')).toBeVisible();
+  });
+
+  test('an undo, from a place that stayed empty', async ({ page }) => {
+    const m = await open(page);
+    await page.getByRole('button', { name: 'היחידה נשארת ריקה' }).click();
+    await look(page);
+    await approve(page).click();
+    await page.locator('[data-undo]').click();
+    await expect(page.locator('button[data-enter]')).toBeEnabled();
+    await expect(page.locator('[data-bill] a').first()).toBeVisible();
+    const { wait, answer } = held();
+    m.hold.undo = wait;
+    await page.locator('[data-undo-yes]').click();
+    await expect(page.locator('[data-undo-yes]')).toBeDisabled();
+    expect(await pressable(page)).toEqual([]);
+    answer();
+    await expect(page.locator('[data-undone]')).toBeVisible();
+  });
+});
+
 test.describe('every code of the contract', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'the codes do not depend on the size'));
 

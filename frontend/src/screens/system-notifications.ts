@@ -273,7 +273,8 @@ export class SystemNotifications extends LitElement {
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
         gap: 12px 14px;
       }
-      .fgrid label {
+      .fgrid label,
+      .fgrid .w2 {
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -282,8 +283,12 @@ export class SystemNotifications extends LitElement {
         color: var(--dv-text-2);
         min-inline-size: 0;
       }
-      .fgrid label.w2 {
+      .fgrid .w2 {
         grid-column: span 2;
+      }
+      .fgrid small {
+        font-size: inherit;
+        font-weight: var(--sw-fw-regular);
       }
       .errline {
         color: var(--dv-danger);
@@ -875,7 +880,7 @@ export class SystemNotifications extends LitElement {
         font-size: var(--sw-fs-md);
       }
       @media (max-width: 1099px) {
-        .fgrid label.w2 {
+        .fgrid .w2 {
           grid-column: span 1;
         }
         .lphone:not(.sel) {
@@ -1254,7 +1259,7 @@ export class SystemNotifications extends LitElement {
         <label>${tr('משתמש')}<input class="inp ltr" data-mail-user .value=${m.user} @input=${(ev: Event) => set({ user: (ev.target as HTMLInputElement).value })} /></label>
         <label>${tr('סיסמה')}<span style="display:flex;gap:8px"><input class="inp ltr" type="password" autocomplete="new-password" data-mail-password style="flex:1" .value=${m.pwEdit ? m.password : '••••••••••'} ?readonly=${!m.pwEdit} @input=${(ev: Event) => set({ password: (ev.target as HTMLInputElement).value })} />${e.password_set && !m.pwEdit ? html`<button type="button" class="btn quiet sm" data-mail-pw-change @click=${() => set({ pwEdit: true, password: '' })}>${tr('החלפה')}</button>` : nothing}</span></label>
         <label>${tr('מאת')}<input class="inp ltr" data-mail-from .value=${m.from} @input=${(ev: Event) => set({ from: (ev.target as HTMLInputElement).value })} /></label>
-        <label class="w2">${tr('נמענים')}<input class="inp ltr" data-mail-recipients .value=${m.recipients} @input=${(ev: Event) => set({ recipients: (ev.target as HTMLInputElement).value })} /></label>
+        <div class="w2"><label>${tr('נמענים')}<input class="inp ltr" data-mail-recipients aria-describedby="mail-recipients-note" .value=${m.recipients} @input=${(ev: Event) => set({ recipients: (ev.target as HTMLInputElement).value })} /></label><small id="mail-recipients-note" data-mail-recipients-note>${tr('מקבלות את כל ההתראות של ההתקנה')}</small></div>
         <label class="w2">${tr('כתובת Arx לקישור')}<input class="inp ltr" data-mail-linkbase placeholder="https://" .value=${m.linkBase} @input=${(ev: Event) => set({ linkBase: (ev.target as HTMLInputElement).value })} /></label>
       </div>
       ${this.mailError ? html`<div class="errline" data-mail-error role="alert">${this.mailError}</div>` : nothing}

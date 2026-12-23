@@ -97,7 +97,7 @@ test('off: the inquiries open on their list, whatever the address says', async (
     return route.fulfill({ status: body ? 200 : 404, contentType: 'application/json', body: JSON.stringify(body ?? { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }) });
   });
   await gotoApp(page, at('/tenants/inquiries?inquiry=q1'));
-  await expect(page.locator('sw-app tenants-inbox [data-inquiry="q1"]')).toBeVisible();
+  await expect(page.locator('sw-app tenants-inbox [data-inquiry="q1"]')).toBeVisible({ timeout: 20_000 }); // the page is fetched first
   await expect(page.locator('sw-app tenants-inbox [data-conversation]')).toHaveCount(0);
   expect(read, 'no inquiry is opened by itself').toEqual([]);
   expect(calls).toEqual([]);

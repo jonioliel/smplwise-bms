@@ -207,6 +207,30 @@ def test_days_between_two_bills_that_no_bill_covers_are_said(w):  # noqa: F811
     assert w.issue(w.draft(w.acc["id"], AUGUST))["state"] == "issued", "a bill of their own, also after the turnover"
 
 
+def test_a_late_correction_of_an_early_month_covers_its_days(w):  # noqa: F811
+    """The correction of August is the last one that was made, after a bill of September: August is not said to be on no bill."""
+    w.issue(w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-05"}))
+    fix = correction(w, w.august)
+    void(w, w.august)
+    p = w.preview()
+    assert said(p["missing"]) == [("draft_waits", fix["id"], "2026-08-01", "2026-08-31")]
+    assert p["accounts"][0]["final"]["period"]["from"] == "2026-09-06"
+    w.issue(fix)
+    assert w.preview()["ready"] is True
+
+
+def test_the_days_on_no_bill_do_not_depend_on_the_order_of_the_bills():
+    from itertools import permutations
+
+    from smplwise.services.customer_turnover import _holes
+
+    day = dt.date.fromisoformat
+    bills = [{"period_start": a, "period_end": b} for a, b in (("2026-08-01", "2026-08-11"), ("2026-08-05", "2026-08-08"), ("2026-08-13", "2026-09-01"),
+                                                               ("2026-09-01", "2026-09-06"))]
+    for some in permutations(bills):
+        assert [(str(p.start), str(p.end)) for p in _holes(some, day("2026-08-01"), day("2026-09-08"))] == [("2026-08-11", "2026-08-13"), ("2026-09-06", "2026-09-08")]
+
+
 def test_days_that_the_final_bill_covers_are_not_said(w):  # noqa: F811
     void(w, w.august)
     p = w.preview()

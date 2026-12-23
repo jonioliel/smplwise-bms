@@ -25,6 +25,7 @@ import { buildScene, isoPoint, isoProjection, keepIsos, type IsoScene } from '..
 import { floorLinks, type FloorLinkDoc } from '../map/connector-targets';
 import { DEFAULT_FLOOR_HEIGHT_M, floorHeight } from '../map/geometry';
 import { PhoneWidth } from '../shell/phone';
+import { wayBack } from '../shell/way-back';
 import { canAnywhere, isApi } from '../api/session';
 import { parseRoute } from '../router';
 import { xt } from '../i18n/xsection';
@@ -955,6 +956,7 @@ export class ExploreFloors extends LitElement {
     const tree = this.tree;
     return html`
       <sw-page heading=${building.name} subheading=${`${site.address || site.name} · ${tr('{n} קומות', { n: floors.length })}${tree.source === 'demo' ? tr(' · נתוני הדגמה') : ''}`} crumbs=${`${tr('אתרים')} | ${site.name} | ${building.name}`}>
+        ${wayBack()}
         ${this.sectionBeside() ? nothing : html`<div slot="actions" class="pic"><sw-scene kind="building"></sw-scene></div>`}
         <div class="tabsrow"><sw-tabs .items=${[{ id: 'floors', label: tr('קומות'), count: floors.length }, { id: 'cameras', label: tr('מצלמות'), count: totalCams }, { id: 'details', label: tr('פרטים') }]} .active=${this.tab} @change=${(e: CustomEvent<{ id: string }>) => (this.tab = e.detail.id)}></sw-tabs>
           ${this.phone.matches && this.tab === 'floors' && this.xsEff().phone_place === 'sheet' && floors.length ? html`<sw-button class="xsbtn" size="sm" variant="ghost" data-xs-sheet-btn @click=${() => (this.sheetOpen = true)}>${xt('sectionOpenBtn')}</sw-button>` : nothing}

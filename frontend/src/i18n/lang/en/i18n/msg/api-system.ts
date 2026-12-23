@@ -20,6 +20,8 @@ export const en = {
   'טיוטות': 'drafts',
   'חשבון אחד הוחזר מושהה': 'one account came back paused',
   'חשבונות הוחזרו מושהים': 'accounts came back paused',
+  'לקוח אחד הוחזר בלי מספר לקוח, כי המספר ניתן ללקוח אחר': 'one customer came back without a customer number, because it was given to another customer',
+  'לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר': 'customers came back without a customer number, because it was given to another customer',
   'לא הוחזרו, כי היום רשום אחרת: {list}': 'not brought back, because something else is on record today: {list}',
   'אתרים': 'Sites',
   'מבנים': 'Buildings',

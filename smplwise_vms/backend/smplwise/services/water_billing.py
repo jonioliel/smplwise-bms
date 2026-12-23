@@ -45,7 +45,7 @@ from . import energy_store as st
 from . import water_meters as wm
 from . import water_settings as ws
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
-from .energy_consumption import MeterWindow, data_until, meter_window
+from .energy_consumption import MeterWindow, data_until, is_held, meter_window
 from .energy_provider import coverage_of
 from ..test_reset import register_reset
 
@@ -118,7 +118,12 @@ class WaterReadings:
         c = self.store.cursor_info([meter_id]).get(meter_id)
         if c is None:
             return None
-        return _dt(max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
+        return _dt(c.last_ts if c.held else max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
+
+    def held(self, meter_id: str) -> bool:
+        """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
+        c = self.store.cursor_info([meter_id]).get(meter_id)
+        return c is not None and c.held
 
     def consumption(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> Consumption:
         a, b = int(start.timestamp()), int(end.timestamp())
@@ -129,6 +134,7 @@ class WaterReadings:
 
     def events(self, meter_id: str, a: int, b: int) -> list[MeterEvent]:
         out = [MeterEvent(_dt(ts), "reset", value) for ts, value, flags in self.store.events(meter_id, a, b) if flags & ec.F_RESET and not flags & ec.F_MANUAL]
+        out += [MeterEvent(_dt(ts), *ec.step_event(flags, p, held)) for ts, flags, p, held in self.store.steps(meter_id, a, b)]
         for e in wm.epochs(self.conn, meter_id):
             if e["reason"] != "first":
                 at = _parse_iso(e["started_at"]) if e["started_at"].endswith("Z") else dt.datetime.fromisoformat(e["started_at"])
@@ -697,10 +703,12 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = m3(w.wh)
+        held = is_held(provider, mid)
+        patience = dt.timedelta(0) if held else stale  # METER-FALSE-READING-2790
         coef = comp.coefficients[mid]
         last_report = provider.last_report_at(mid)
         known_to = data_until(provider, mid)
-        if known_to is None or (last_report is not None and last_report > known_to):
+        if known_to is None or (last_report is not None and last_report > known_to and not held):
             known_to = last_report
         manual = provider.manual_readings(mid, w.start.at, w_end + dt.timedelta(seconds=1))
         meters_out.append({
@@ -709,7 +717,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             "end": {"at": _iso(w.end.at), "reading_m3": _reading(w.end.reading_wh), "kind": w.end.kind},
             "consumption_m3": s3(cons), "contribution_m3": s3(cons * coef), "carried_in_m3": s3(m3(w.carried_in_wh)),
             "resets": [{"at": _iso(r)} for r in w.resets], "last_report_at": _iso(last_report),
-            "reported_to_end": bool(known_to is not None and known_to >= w_end - stale),
+            "reported_to_end": bool(known_to is not None and known_to >= w_end - patience),
         })
         if w.start.kind == "pruned":  # CAL-BILL-2580 (CU4-04): raw readings pruned; the measured quarter-hour data are billed
             notes.append(eb.pruned_note(mid, name))
@@ -717,7 +725,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.first_reading_note(mid, name, w.start.at, tz))
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
-        if known_to is None or known_to < w_end - stale:
+        if known_to is None or known_to < w_end - patience:
             notes.append(eb.not_reporting_note(mid, name, known_to, tz, final))
         if any(eff == "allocation" for _a, _v, eff in manual):
             at = next(a for a, _v, eff in manual if eff == "allocation")
@@ -726,6 +734,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
         for r in w.resets:
             notes.append(eb.bill_note("meter_reset", note("bill.meter_reset_or_replaced", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
+        notes.extend(eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))))
     if len(pieces) > 1:
         notes.append(eb.period_split_note(pieces))
     terms = settings["payment_terms"]

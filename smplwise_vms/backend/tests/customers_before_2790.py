@@ -1,6 +1,9 @@
 """CUSTOMERS-SPEED-2790: how the customers, their form and the water meters were read before the row, copied as it was: every customer, resident
 and meter was asked about one by one. `as_it_was` puts these functions in place of the product's, so a test asks one route twice and compares
-the two answers byte for byte. Only names of the product that did not change are taken from it."""
+the two answers byte for byte. Only names of the product that did not change are taken from it.
+
+Where a later row changed the answer itself, the copy gives the new one, and says beside it which rule changed and why ("Rule:"). The rules are
+in docs/changes/CUSTOMER-REVIEW-2790.md, and each has a test of its own that does not use this file."""
 from __future__ import annotations
 
 import datetime as dt
@@ -39,6 +42,13 @@ from smplwise.services.tenants.model import MANAGE as TENANTS_MANAGE
 
 svc = cs
 
+
+def _in_lists(reach: Reach, c: Mapping[str, Any]) -> bool:
+    """Rule 1.1 (CUSTOMER-REVIEW-2790): removing the billing customer ends his stays, so he is in no list, in no part of a place and not in the
+    question "is it the same customer?", unless residents who live there keep him. Before the rule he stayed in all of them."""
+    return reach.sees(c) and not reach.gone(c)
+
+
 # ---------------------------------------------------------------- services/customers.py
 def sees(self, c: Mapping[str, Any]) -> bool:
     return self.bills_view or any(self.building(h["building_id"]) for h in holdings(self.conn, c["id"]))
@@ -69,7 +79,7 @@ def _reasons(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
     rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
     want = plain_name(q or "")
-    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c)]
+    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and _in_lists(reach, c)]
 
 
 def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) -> list[dict[str, Any]]:
@@ -80,7 +90,7 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
             out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
     for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
-        if reach.sees(r):
+        if _in_lists(reach, r):
             out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
     found = []
     for cid, eid, row in out:
@@ -151,7 +161,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
         v = svc._holding_view(h, today)
         if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
-    rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c)]
+    rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if _in_lists(reach, c)]
     if reach.bills_view:
         rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()]
@@ -222,12 +232,14 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
                           "places": places(), **({k: shown[k] for k in ("phone", "email", "tax_id") if k in shown} if reach.bills_contact else {})})
 
     for c in conn.execute(f"{cs._SQL} ORDER BY c.rowid").fetchall():
-        if not reach.sees(c):
+        if not _in_lists(reach, c):
             continue
         shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
         more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
         add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
-            door == RESIDENTS or not c["billing_closed"], partial(_held_now, reach, c["id"]))
+            True, partial(_held_now, reach, c["id"]))
+        # `can_link`, rule 1.1 (CUSTOMER-REVIEW-2790): who is still shown after his number was removed is chosen also at the door of the bills, and
+        # has the number he had, so his old bills stay his. Before the rule he could be chosen only at the door of the residents
     if reach.bills_view:
         for e in conn.execute("SELECT * FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers c "
                               "WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
@@ -271,7 +283,10 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
             else:
                 take.append(row)
         tariffs, tariff_id = _tariffs(reach.conn, medium)
-        out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id})
+        out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id,
+                    "by_hand": doors._over_already(places[0]["starts_on"], cs._today(reach.conn)) if take else None})
+        # `by_hand`, rule 1.6 (CUSTOMER-REVIEW-2790): the form says which days are over already, because the automatic run makes no bill for them.
+        # A new field; the others are as they were
     return out
 
 
@@ -420,15 +435,18 @@ def _daily_many(store: Any, ids: Iterable[str], start: Any, end: Any) -> dict[st
     return {m: store.daily(m, start, end) for m in ids}
 
 
-def _hours(store: Any, ids: Iterable[str], start: int, end: int) -> dict[int, int]:
-    """As the route added the hours of the total."""
-    sums: dict[int, int] = {}
+def _hours(store: Any, ids: Iterable[str], start: int, end: int) -> dict[str, dict[int, int]]:
+    """The hours of the total, read as the route read them. Rule 1.7 (CUSTOMER-REVIEW-2790): each meter by itself, because the chart of the electricity
+    needs the main meter apart from the units (METER-TOTALS-2790) and there is one such function; the route of the water adds them up. What the
+    route answers did not change."""
+    out: dict[str, dict[int, int]] = {}
     for m in ids:
+        sums = out.setdefault(m, {})
         for bk, ml, cov, _q in store.intervals(m, start, end):
             if cov > 0:
                 h = bk // 3600 * 3600
                 sums[h] = sums.get(h, 0) + ml
-    return sums
+    return out
 
 
 def _one_consumption(self: EnergyProvider, meter_id: str, start: dt.datetime, end: dt.datetime) -> Consumption:

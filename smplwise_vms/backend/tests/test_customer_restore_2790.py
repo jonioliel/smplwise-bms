@@ -156,3 +156,28 @@ def test_a_merge_leaves_out_a_customer_whose_bills_are_of_another_by_now(g):  # 
     assert rows(g, "SELECT COUNT(*) FROM customer_holdings WHERE customer_id = ?", was["id"]) == [(0,)]
     back = ask(g, "GET", f"/{gone['id']}")
     assert back["billing"]["customer_number"] == "1077" and len(back["holdings"]) == 1, "whose bills are still his comes back whole"
+
+
+@pytest.mark.parametrize("taken", [True, False], ids=["the number is of another today", "the number is free"])
+def test_a_merge_brings_a_customer_who_had_no_account(g, taken):  # noqa: F811
+    """A number is given once, so when his belongs to another customer today his billing customer does not come in. He had no account (one
+    with accounts refuses the merge: test_customer_restore_merge_2790), so nothing of the bills is lost: he comes back with his name, his
+    details and his place, points at nobody, and the answer counts him. While the number is free he comes back with it."""
+    other = energy_customer(g, "1077", "דפוס מנטה", **LATER)
+    was = create(g, "דפוס מנטה", kind="company", energy_customer_id=other["id"], holdings=[unit(g, "a6")])
+    with g.db.connection() as conn:
+        made = backup.backups_dir(g.settings) / backup.create(g.settings, conn)["name"]
+        conn.execute("DELETE FROM customers WHERE id = ?", (was["id"],))
+        conn.execute("DELETE FROM energy_customers WHERE id = ?", (other["id"],))
+    now = create(g, "מאפיית הגפן", energy_customer_id=energy_customer(g, "1077" if taken else "1078", "מאפיית הגפן")["id"])
+    for said in ({"numbers": 1} if taken else {}, {}):  # the second time he is there already
+        assert restore(g, made, mode="merge")["customers_left_out"] == said
+        assert rows(g, "SELECT id FROM customers WHERE energy_customer_id NOT IN (SELECT id FROM energy_customers)") == []
+        back = ask(g, "GET", f"/{was['id']}")
+        assert {k: back[k] for k in ("name", *LATER)} == {"name": "דפוס מנטה", **LATER}
+        assert (back["billing"] or {}).get("customer_number") == (None if taken else "1077")
+        assert [h["unit_id"] for h in back["holdings"]] == [g.ids["a6"]]
+        assert ask(g, "GET", f"/{now['id']}")["billing"]["customer_number"] == ("1077" if taken else "1078")
+    assert ask(g, "GET", f"/{was['id']}/parts")["bills_lost"] is False, "he had none"
+    if taken:
+        assert ask(g, "POST", f"/{was['id']}/billing", {"revision": back["revision"]})["billing"]["customer_number"] not in (None, "1077")

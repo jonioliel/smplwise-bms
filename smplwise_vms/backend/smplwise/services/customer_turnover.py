@@ -502,9 +502,9 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
 
 
 def _holes(bills: Iterable[Mapping[str, Any]], first: dt.date, until: dt.date) -> list[per.Period]:
-    """The days from `first` until `until` that none of the bills covers. They come in the order of their first day."""
+    """The days from `first` until `until` that none of the bills covers. The bills may come in any order."""
     out, covered = [], first
-    for start, stop in [*((_day(b["period_start"]), _day(b["period_end"])) for b in bills), (until, until)]:
+    for start, stop in [*sorted((_day(b["period_start"]), _day(b["period_end"])) for b in bills), (until, until)]:
         if start > covered:
             out.append(per.Period(covered, start))
         covered = max(covered, stop)
@@ -797,6 +797,11 @@ def _records(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every turnover that was not undone, the newest first."""
     rows = conn.execute("SELECT value FROM settings WHERE key >= ? AND key < ?", (KEY, KEY[:-1] + "/")).fetchall()  # '/' follows '.'
     return sorted((json.loads(r[0]) for r in rows), key=lambda r: -r["n"])
+
+
+def turned_over(conn: sqlite3.Connection) -> set[str]:
+    """The stays that somebody else entered after: none of them is turned over again."""
+    return {r["holding"] for r in _records(conn) if r["to"]}
 
 
 def _keep(conn: sqlite3.Connection, record: Mapping[str, Any]) -> None:

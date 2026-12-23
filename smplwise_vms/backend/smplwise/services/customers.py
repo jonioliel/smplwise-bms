@@ -16,6 +16,7 @@ import re
 import sqlite3
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from functools import cached_property
 from typing import Any
 
 from ..audit import audit
@@ -137,6 +138,10 @@ class Reach:
         finally:
             self._once, self._all, self._gone = False, None, None
 
+    @cached_property
+    def _day(self) -> str:
+        return _today(self.conn)
+
     def _stays(self, c: Mapping[str, Any]) -> list[tuple[Any, str | None]]:
         """(the building, the last day) of every stay of his, in the order of `holdings`."""
         if not self._once:
@@ -193,7 +198,7 @@ class Reach:
     def keepers(self, c: Mapping[str, Any]) -> set[str]:
         """The buildings that keep his details: where he holds a place, now or later; once he left them all, the last one. A building he left
         keeps his name and the days he was there."""
-        held, today = [(b, ends_on) for b, ends_on in self._stays(c) if b], _today(self.conn)
+        held, today = [(b, ends_on) for b, ends_on in self._stays(c) if b], self._day
         return {b for b, ends_on in held if ends_on is None or ends_on >= today} or {b for b, _ in held[:1]}
 
     def sees_details(self, c: Mapping[str, Any]) -> bool:

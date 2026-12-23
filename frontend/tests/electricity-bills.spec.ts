@@ -54,6 +54,43 @@ test.describe('bill page: every state', () => {
     errs.expectNone();
   });
 
+  test('an address in Latin letters keeps its house number in front, and one in Hebrew stays as it is', async ({ page }) => {
+    // BILL-PAPER-2790: the paper is a Hebrew page, and what a person typed keeps its own direction, as on the PDF
+    await open(page, bill('b102'));
+    await screen(page, 'bill');
+    const place = (address: string) =>
+      page.evaluate(async (text) => {
+        const deep = (root: Document | ShadowRoot): Element | null => {
+          for (const el of root.querySelectorAll('*')) {
+            if (el.localName === 'elec-bill-paper') return el;
+            const inner = el.shadowRoot && deep(el.shadowRoot);
+            if (inner) return inner;
+          }
+          return null;
+        };
+        const paper = deep(document) as HTMLElement & { snapshot: { customer: { address: string } }; updateComplete: Promise<unknown> };
+        paper.snapshot = { ...paper.snapshot, customer: { ...paper.snapshot.customer, address: text } };
+        await paper.updateComplete;
+        const walk = document.createTreeWalker(paper.shadowRoot as ShadowRoot, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+          const node = walk.currentNode as Text;
+          if (node.data !== text) continue;
+          const at = (from: number, to: number) => {
+            const r = document.createRange();
+            r.setStart(node, from);
+            r.setEnd(node, to);
+            return r.getBoundingClientRect().left;
+          };
+          return { number: at(0, 2), word: at(3, 5) };
+        }
+        return null;
+      }, address);
+    const latin = await place('12 Example Street');
+    expect(latin!.number).toBeLessThan(latin!.word);
+    const hebrew = await place('12 רחוב הדוגמה');
+    expect(hebrew!.number).toBeGreaterThan(hebrew!.word);
+  });
+
   test('opening readings: a meter that began reporting inside the period shows its first reading, a missing one says "not captured", an administrator can type it', async ({ page }, info) => {
     const errs = watchErrors(page);
     await open(page, bill('b101'), { ctl: { opening: true } });

@@ -216,7 +216,7 @@ export class ElecCustomersPage extends ElecBase {
     if (key === 'match') return html`<customer-match-page back=${href.customers()} .numbers=${new Map(this.list.map((c) => [c.id, c.customer_number]))} @customers-changed=${() => void this.loadList(true)}></customer-match-page>`;
     const own = key === 'card' ? id : this.overview?.find((r) => r.energy_customer_id === key)?.id;
     const edit = this.params.get('edit') === '1';
-    if (own) return html`<customer-card-page customerId=${own} .version=${this.saves} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')} @customer-apart=${() => { go(`${route.customers()}/card/${own}`); void this.loadList(true); }}></customer-card-page>${edit ? this.renderCard() : nothing}`;
+    if (own) return html`<customer-card-page customerId=${own} .version=${this.saves} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')} @customer-apart=${() => { go(`${route.customers()}/card/${own}`); void this.loadList(true); }} @customers-changed=${() => void this.loadList(true)}></customer-card-page>${edit ? this.renderCard() : nothing}`;
     const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
       : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} .kept=${this.listPlace} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
     if (key === 'new' && manage) {
