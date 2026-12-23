@@ -151,12 +151,15 @@ test('customer: the same row stands over his people, with the name of whose numb
 test('in English, on a dark screen: the row and the question', async ({ page }) => {
   await openResident(page, { changed_by: 'Example Manager' }, BILLS, 'en', 'dark');
   const r = page.locator(row);
-  await expect(r).toContainText('2 bills wait for the word that it is the same resident');
-  await whole(page, r);
+  await expect(r).toContainText('2 earlier bills wait for confirmation');
   await picture(page, 'resident-en');
+  await whole(page, r);
   await r.locator('[data-number-confirm]').click();
   await expect(page.locator(dlg)).toContainText('Is it the same resident?');
   await expect(page.locator(dlg)).not.toContainText(/[א-ת]/);
   await picture(page, 'resident-question-en');
+  await page.locator('[data-confirm-ok]').click();
+  await expect(r).toContainText('Confirmed: same resident, 2 bills are open');
+  await whole(page, r);
 });
 
