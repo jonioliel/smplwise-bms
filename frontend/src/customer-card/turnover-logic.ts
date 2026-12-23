@@ -6,7 +6,7 @@
 import { addDays, daysInclusive } from '../format/day-key';
 import type { AccountRef, NextAsk, TurnoverAsk } from '../api/customer-turnover';
 import type { CustomerHolding } from '../api/generated/wire-customers';
-import type { Turnover, TurnoverIssue, TurnoverManual, TurnoverPreview, TurnoverSame } from '../api/generated/wire-customer-turnover';
+import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverManual, TurnoverPreview, TurnoverSame } from '../api/generated/wire-customer-turnover';
 import type { TurnoverStart } from './turnover';
 
 export type Who = 'new' | 'known' | 'none';
