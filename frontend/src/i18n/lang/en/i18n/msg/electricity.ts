@@ -600,7 +600,6 @@ export const en = {
   'כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.': 'Every change is recorded in the log, including a change of this setting.',
   'לשנות את פרטי התשלום?': 'Change the payment details?',
   'אישור השינוי': 'Confirm the change',
-  'עכשיו': 'Now',
   'אחרי השינוי': 'After the change',
   'לא רשום': 'Not set',
   'יימחק': 'Will be deleted',

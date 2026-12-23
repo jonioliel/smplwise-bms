@@ -71,7 +71,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | clean |
 | 2 | NAV-SHIFT-FONT-2800 | `67e37342d` | clean |
 | 3 | TENANT-COUNT-2800 | `7ef0139b3` | 3 files, against UNIT-TYPES-2780 |
-| 4 | HISTORY-DELETE-2800 | `160e2e9a0` | `db.py` |
+| 4 | HISTORY-DELETE-2800 | `04730dba2`; moved to 2.81 by the release lead on 24 December | `db.py`. It changes how a database is locked, and was not measured on its last head |
 | 5 | METERS-RATIO-2790, migration 0266 | `2b901cd75`; approved | in the train, clean |
 | 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
 | 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own: `pilot/BILL-CORRECT-CUSTOMER-2800-ONLY` | `074a0f5c2` | in the train, with 8b |
@@ -102,7 +102,7 @@ After them, each on a head that holds what it stands on:
 | ANNOUNCE-CARD-SAVE-2800 (`bb0137e78`; approved) | any | in the train, clean. The maps of the source of a published version are not replaced by a build of a branch any more |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-PAPER-WATER-2800, for the staff (`pilot/BILL-PAPER-WATER-2800-STAFF`, `4324adde3`; approved) | 9 | in the train. `API_INVENTORY.md`, made again, and the imports of `screens/water/page-bills.ts`: `ApiError` of this row with both imports of the residents' bills |
-| PAY-DETAILS-CONFIRM-2800 and BILL-PAPER-HOW-TO-PAY-2800 (`3a300aed3`, which holds both; approved). With them all of BILL-HOW-TO-PAY-2800 is in | 9 | in the train. `bill_ledger.py` and `bill_pdf_model.py`: both sides. `routers/energy_billing.py`: the imports of the train, without `how_to_pay`, whose row in the log is written by `energy_notify.pay_details_saved` now. `wkwater-mocks.ts`: the answers of the PDF stay, and the bill in them takes `opts.pay`. `wire-consumption.ts`: made again |
+| PAY-DETAILS-CONFIRM-2800 and BILL-PAPER-HOW-TO-PAY-2800 (`3a300aed3`, which holds both; approved). With them all of BILL-HOW-TO-PAY-2800 is in | 9 | in the train. `bill_ledger.py` and `bill_pdf_model.py`: both sides. `routers/energy_billing.py`: the imports of the train, without `how_to_pay`, whose row in the log is written by `energy_notify.pay_details_saved` now. `wkwater-mocks.ts`: the answers of the PDF stay, and the bill in them takes `opts.pay`. `wire-consumption.ts`: made again. Two rows brought the same English key (`'עכשיו'`), and git kept both: one is left. The Hebrew kept on purpose goes from 1005 to 1012, for the printed bill |
 | BILL-JUMP-HOLD-2800, then BILL-JUMP-REMOVE-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |

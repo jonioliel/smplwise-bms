@@ -50024,7 +50024,8 @@
       "docs/changes/HISTORY-DELETE-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/HISTORY-DELETE-2800. Nothing of it is in 2.79"
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/HISTORY-DELETE-2800. Nothing of it is in 2.79",
+      "2026-12-24: Moved to 2.81 by the release lead. It changes how a database is locked and was not measured on its last head (04730dba2). It does not board 2.80"
     ],
     "owner": null,
     "commit": null,
