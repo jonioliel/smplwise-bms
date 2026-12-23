@@ -43,6 +43,77 @@ test('the meters page says the number of the server, of the place that is chosen
   expect(await noSideScroll(page)).toBe(true);
 });
 
+/** The dots that part the sentence under a number, as the eye sees them: how many are seen, and the lines that begin with one. `cut` = words out of their box. */
+const dots = (page: Page) =>
+  page.locator('[data-below]').evaluateAll((list) => {
+    const out = { sentences: 0, inText: 0, seen: 0, begins: [] as string[], cut: [] as string[] };
+    for (const e of list as HTMLElement[]) {
+      if (!e.getClientRects().length) continue;
+      const box = e.matches('span') ? e.parentElement! : e; // on the home page it goes on after the words before it
+      const { left, right } = box.getBoundingClientRect();
+      const rtl = getComputedStyle(box).direction === 'rtl';
+      const marks: { c: string; x0: number; x1: number; y: number; h: number }[] = [];
+      const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        for (let i = 0; i < (n.nodeValue ?? '').length; i += 1) {
+          if (!n.nodeValue![i]!.trim()) continue;
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + 1);
+          const b = r.getBoundingClientRect();
+          if (b.width) marks.push({ c: n.nodeValue![i]!, x0: b.left, x1: b.right, y: (b.top + b.bottom) / 2, h: b.height });
+        }
+      }
+      out.sentences += 1;
+      out.inText += marks.filter((m) => m.c === '·').length;
+      const seen = marks.filter((m) => (m.x0 + m.x1) / 2 > left && (m.x0 + m.x1) / 2 < right);
+      for (const d of seen.filter((m) => m.c === '·')) {
+        out.seen += 1;
+        if (!seen.some((m) => Math.abs(m.y - d.y) < d.h / 2 && (rtl ? m.x0 >= d.x1 - 1 : m.x1 <= d.x0 + 1))) out.begins.push(box.textContent!.trim());
+      }
+      if (marks.some((m) => m.c !== '·' && (m.x0 < left - 1 || m.x1 > right + 1)) || box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY === 'hidden') out.cut.push(box.textContent!.trim());
+    }
+    return out;
+  });
+
+for (const lang of ['he', 'en']) {
+  test(`no line under a number begins with the dot that parts its words: a phone, ${lang}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'the widths of a phone');
+    test.slow(); // two widths of three buildings and the home page
+    if (lang === 'en') await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+    await mockHome(page);
+    await page.route('**/api/v1/energy/totals?**', (r) => {
+      const q = new URL(r.request().url()).searchParams;
+      const step = q.get('by') === 'day' ? 86_400_000 : 3_600_000;
+      const points = [];
+      for (let t = Date.parse(q.get('from') ?? ''); t < Date.parse(q.get('to') ?? ''); t += step) points.push({ t: new Date(t).toISOString(), total: 90 + (new Date(t).getHours() % 5) });
+      return r.fulfill(json({ ...answer(one(2617, 2384), one(98_960, 92_332)), points }));
+    });
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('about:blank');
+      await page.goto('/#/home/energy');
+      await expect(page.locator('sw-home [data-below]')).toContainText('2,384', { timeout: 60_000 });
+      const home = await dots(page);
+      expect(home.inText, 'the home page has something to part').toBeGreaterThan(0);
+      expect([...home.begins, ...home.cut], `home ${width}`).toEqual([]);
+      expect(await noSideScroll(page)).toBe(true);
+      for (const data of ['', 'mainsilent', 'extreme']) {
+        await page.goto('about:blank');
+        await page.goto(`/?mockup=meters${data ? `&data=${data}` : ''}#${EL}/meters`);
+        await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
+        if (!(await page.locator('[data-mockup]').count())) break; // a build has the home page only
+        await expect(page.locator('[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
+        const list = await dots(page);
+        expect(list.sentences, `${data} ${width}`).toBe(2);
+        if (!data) expect(list.inText, 'the building has a unit without a number').toBeGreaterThan(0);
+        expect([...list.begins, ...list.cut], `meters ${data} ${width}`).toEqual([]);
+        expect(await noSideScroll(page), `${data} ${width}`).toBe(true);
+      }
+    }
+  });
+}
+
 test('the home page says the same number, with the same words', async ({ page }) => {
   await mockHome(page);
   await page.route('**/api/v1/energy/totals**', (r) => r.fulfill(json({ ...answer(one(160, 150), one(1600, 1500)), points: [], areas: [{ id: 'unit:1', name: null, floor_id: 'f1', floor_name: 'קומה 1', unit_kind: 'apartment', unit_label: '4', today: 150, missing: 0 }] })));
@@ -93,6 +164,14 @@ test.describe('the invented building: the meters page and the control page', () 
     for (const mark of ['הפרש בלוח', 'מקדם נמוך']) await expect(page.locator('[data-meter-alert]').filter({ hasText: mark, visible: true }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-tiles] [data-silent-alerts]')).toBeVisible();
     await expect(page.locator('[data-tiles] [data-silent-alerts]')).toHaveAttribute('href', /view=alerts/);
+  });
+
+  test('two parts on one line under a number have the dot between them', async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1400, 'on a narrow screen each part has its own line');
+    await said(page, 'meters', METERS);
+    const list = await dots(page);
+    expect(list.seen).toBeGreaterThan(0);
+    expect([...list.begins, ...list.cut]).toEqual([]);
   });
 
   test('what stands beside the number takes no row from the table of the control page', async ({ page }) => {
