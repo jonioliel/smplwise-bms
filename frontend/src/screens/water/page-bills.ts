@@ -7,6 +7,8 @@ import '../../components/sw-icon';
 import '../../components/sw-state-panel';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
 import { describeError } from '../../api/client';
+import '../../customer-card/resident-bills-desk';
+import { residentBillsOn } from '../../customer-card/switch';
 import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
@@ -85,8 +87,9 @@ export class WaterBillsPage extends LitElement {
     else void this.loadList();
   }
 
-  private async loadList() {
-    this.st = 'loading';
+  /** `again`: the list is read once more in its place, so what the user is doing over it stays. */
+  private async loadList(again = false) {
+    if (!again) this.st = 'loading';
     try {
       const r = await waterBilling.listBills();
       this.all = r.items;
@@ -170,6 +173,7 @@ export class WaterBillsPage extends LitElement {
     const t = today();
     const late = this.all.filter((b) => isLate(b, t)).length;
     return html`<div class="page" data-water="bills" data-state=${list.length ? 'ready' : 'filtered-empty'}>
+      ${residentBillsOn() ? html`<resident-bills-desk kind="water" @resident-bills-changed=${() => void this.loadList(true)}></resident-bills-desk>` : nothing}
       <div class="row head">
         <sw-segmented label=${wt('stateFilter')} data-bill-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as typeof this.filter)}
           .options=${[{ value: '', label: wt('fAll'), count: String(this.all.length), attrs: { 'data-filter': '' } }, ...STATES.map((s) => ({ value: s, label: BILL_STATE[s].label, count: String(cnt(s)), attrs: { 'data-filter': s } }))]}></sw-segmented>

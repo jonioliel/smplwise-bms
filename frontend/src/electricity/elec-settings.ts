@@ -20,6 +20,7 @@ import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './ele
 import './elec-bill-paper';
 import './elec-tou-editor';
 import { addDays, f4, fmtDate, fmtDateTime, isIsoDate } from './elec-format';
+import { residentBillsOn } from '../customer-card/switch';
 import { HOW_FIELDS, howBody, howFormOf, payLinkOk, type HowField, type HowForm } from './how-to-pay';
 import { cloneDef, heOrEn, israelTemplate, type TouDefinition, touName } from './elec-tou';
 import { tariffEditPlan } from './tariff-edit';
@@ -457,7 +458,7 @@ export class ElecSettingsBusiness extends ElecBase {
   }
   /** What every resident sees about paying, on a bill that is not paid; and who changed it last, so that a changed account number does not pass unseen. */
   private howBlock(saved: BillingSettings['how_to_pay']) {
-    if (!this.how || !saved) return nothing;
+    if (!this.how || !saved || !residentBillsOn()) return nothing;
     const when = saved.updated_at ? fmtDateTime(saved.updated_at) : '';
     return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:1px solid var(--sw-border);padding-block-start:16px;margin-block-start:4px">
       <b class="h3" id="hp">${tr('איך משלמים')}</b>
