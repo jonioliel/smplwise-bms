@@ -11,6 +11,7 @@ import type { GapActions } from '../../electricity/bill-gaps';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
 import type * as Wire from '../../api/generated/wire-consumption';
 import { describeError } from '../../api/client';
+import { accountChoices } from '../../api/customers';
 import { water, type Meter } from '../../api/water';
 import { waterBilling, type Account, type AccountStatus, type AutoMode, type BillSummary, type Customer, type HistoryPeriod, type Tariff } from '../../api/water-billing';
 import { navigate } from '../../router';
@@ -107,7 +108,7 @@ export class WaterAccountsPage extends LitElement {
   @state() private acc: Account | null = null;
   /** FIX-FE3-2571 (FE3-05): the account whose stored values the edit form now shows, with the revision they were read at; null while
    * they load (or when the read failed) - Save is off then, so another account's values are never written onto this one */
-  @state() private formOf: { id: string; revision: number } | null = null;
+  @state() private formOf: { id: string; revision: number; was: Pick<Form, 'auto_mode' | 'status'> } | null = null;
   private formSeq = 0;
   @state() private accSt: 'loading' | 'ready' | 'error' = 'loading';
   @state() private status: AccountStatus | null = null;
@@ -119,8 +120,8 @@ export class WaterAccountsPage extends LitElement {
   @state() private form: Form = blank();
   @state() private errs: Record<string, string> = {};
   @state() private customers: Customer[] = [];
-  @state() private tariffs: Tariff[] = [];
-  @state() private meters: Meter[] = [];
+  @state() private tariffs: Pick<Tariff, 'id' | 'name'>[] = [];
+  @state() private meters: (Pick<Meter, 'id' | 'display_name'> & { kind?: Meter['kind'] })[] = [];
   @state() private confirmDel = false;
   private shown = '';
   private stop?: () => void;
@@ -212,14 +213,17 @@ export class WaterAccountsPage extends LitElement {
     this.error = '';
     this.form = blank(); // FIX-FE3-2571 (FE3-05): an edit starts blank too, never with the previously edited account's values
     this.formOf = null;
+    const { prices, view } = this.access;
+    const names = prices && view ? { tariffs: [], meters: [] } : await accountChoices('water').catch(() => ({ tariffs: [], meters: [] })); // CUSTOMER-ROLE-2800
+    if (seq !== this.formSeq) return;
     const [c, t, m] = await Promise.all([
       waterBilling.listCustomers().then((r) => r.items).catch(() => [] as Customer[]),
-      waterBilling.listTariffs().then((r) => r.items).catch(() => [] as Tariff[]),
-      water.listMeters().catch(() => [] as Meter[]),
+      prices ? waterBilling.listTariffs().then((r) => r.items).catch(() => []) : names.tariffs,
+      view ? water.listMeters().then((r) => r.filter((x) => x.status !== 'retired')).catch(() => []) : names.meters.map((x) => ({ id: x.id, display_name: x.name })),
     ]);
     this.customers = c;
     this.tariffs = t;
-    this.meters = m.filter((x) => x.status !== 'retired');
+    this.meters = m;
     if (seq !== this.formSeq) return; // another form was opened meanwhile
     if (id) {
       const a = this.acc?.id === id ? this.acc : await waterBilling.account(id).catch(() => null);
@@ -230,9 +234,18 @@ export class WaterAccountsPage extends LitElement {
           name: a.name, customer_id: a.customer?.id ?? '', terms: terms ?? [], keepAst: terms ? null : a.formula.ast, tariff_id: a.tariff.id, period_months: a.period_months,
           period_anchor_day: a.period_anchor_day, first_period_start: a.first_period_start, auto_mode: a.auto_mode, status: a.status,
         };
-        this.formOf = { id, revision: a.revision };
+        this.formOf = { id, revision: a.revision, was: { auto_mode: a.auto_mode, status: a.status } };
       } else this.error = wt('accFormLoadError');
     } else if (!this.form.tariff_id && t.length === 1) this.form = { ...this.form, tariff_id: t[0].id };
+  }
+
+  /** CUSTOMER-ROLE-2800: an account that was stopped goes on with drafts, unless whoever holds the administration of the accounts lets it issue. */
+  private wakes(status: Form['status']): boolean {
+    return !this.access.manage && this.formOf?.was.status === 'paused' && status === 'active';
+  }
+
+  private setStatus(status: Form['status']) {
+    this.form = { ...this.form, status, auto_mode: this.wakes(status) && this.form.auto_mode === 'issue' ? 'draft' : this.form.auto_mode };
   }
 
   private setF<K extends keyof Form>(k: K, v: Form[K]) {
@@ -352,14 +365,14 @@ export class WaterAccountsPage extends LitElement {
             .options=${[{ value: '1', label: wt('accMonthly') }, { value: '2', label: wt('accBimonthly') }]}></sw-segmented></div>
           ${this.fld('period_anchor_day', wt('accAnchorDay'), html`<input id="wa-period_anchor_day" type="number" min="1" max="31" class="ltr" .value=${String(f.period_anchor_day)} @input=${(e: Event) => this.setF('period_anchor_day', Math.min(31, Math.max(1, Number((e.target as HTMLInputElement).value) || 1)))} />`)}
           ${this.fld('first_period_start', wt('accFirstStart'), html`<input id="wa-first_period_start" type="date" lang=${dateInputLang()} class="ltr ${this.errs.first_period_start ? 'err' : ''}" .value=${f.first_period_start} @change=${(e: Event) => this.setF('first_period_start', (e.target as HTMLInputElement).value)} />`)}
-          ${this.fld('auto_mode', wt('accAuto'), html`<select id="wa-auto_mode" @change=${(e: Event) => this.setF('auto_mode', (e.target as HTMLSelectElement).value as AutoMode)}>${(['off', 'draft', 'issue'] as AutoMode[]).map((m) => html`<option value=${m} ?selected=${m === f.auto_mode}>${AUTO_LABEL[m]}</option>`)}</select>`)}
-          ${id ? html`<div class="fld"><span class="lbl">${wt('accStatus')}</span><sw-segmented label=${wt('accStatus')} value=${f.status} @change=${(e: CustomEvent<SegmentedChange>) => this.setF('status', e.detail.value as 'active' | 'paused')}
+          ${this.fld('auto_mode', wt('accAuto'), html`<select id="wa-auto_mode" @change=${(e: Event) => this.setF('auto_mode', (e.target as HTMLSelectElement).value as AutoMode)}>${(['off', 'draft', 'issue'] as AutoMode[]).filter((m) => m !== 'issue' || this.access.manage || (this.formOf?.was.auto_mode === 'issue' && !this.wakes(f.status))).map((m) => html`<option value=${m} ?selected=${m === f.auto_mode}>${AUTO_LABEL[m]}</option>`)}</select>`)}
+          ${id ? html`<div class="fld"><span class="lbl">${wt('accStatus')}</span><sw-segmented label=${wt('accStatus')} value=${f.status} @change=${(e: CustomEvent<SegmentedChange>) => this.setStatus(e.detail.value as 'active' | 'paused')}
             .options=${[{ value: 'active', label: wt('accActive') }, { value: 'paused', label: wt('accPaused') }]}></sw-segmented></div>` : nothing}
         </div>
         ${this.error ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
         <div class="row formacts"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save(id)}>${wt('save')}</sw-button>
           <sw-button @click=${() => navigate(id ? `${BASE}/${id}` : BASE)}>${wt('cancel')}</sw-button><span class="sp"></span>
-          ${id ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${wt('accDelete')}</sw-button>` : nothing}</div>
+          ${id && this.access.manage ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${wt('accDelete')}</sw-button>` : nothing}</div>
       </div>
       <elec-dialog heading=${wt('accDelete')} ?open=${this.confirmDel} data-dialog="delete-account" @close=${() => (this.confirmDel = false)}>
         <div>${wt('accDeleteBody')}</div>
@@ -377,12 +390,12 @@ export class WaterAccountsPage extends LitElement {
     const head = html`<div class="row head">
       <label class="inp"><sw-icon name="search" size="16"></sw-icon><input type="search" data-acc-search placeholder=${wt('accSearch')} aria-label=${wt('accSearch')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
       <span class="sp"></span>
-      ${this.access.manage ? html`<sw-button variant="primary" icon="plus" data-new-account @click=${() => navigate(`${BASE}/new`)}>${wt('newAccount')}</sw-button>` : nothing}
+      ${this.access.keeps ? html`<sw-button variant="primary" icon="plus" data-new-account @click=${() => navigate(`${BASE}/new`)}>${wt('newAccount')}</sw-button>` : nothing}
     </div>`;
     if (this.st === 'loading') return html`<div class="page" data-water="accounts" data-state="loading">${head}${skeletonCard()}</div>`;
     if (this.st === 'error') return html`<div class="page" data-water="accounts" data-state="error"><sw-state-panel state="error" heading=${wt('loadAccountsError')} actionLabel=${wt('retry')} @action=${() => void this.loadList()}></sw-state-panel></div>`;
     if (!this.rows.length) {
-      return html`<div class="page" data-water="accounts" data-state="empty"><sw-state-panel icon="drop" state="empty" heading=${wt('emptyAccounts')}>${this.access.manage ? html`<sw-button variant="primary" data-new-account @click=${() => navigate(`${BASE}/new`)}>${wt('newAccount')}</sw-button>` : nothing}</sw-state-panel></div>`;
+      return html`<div class="page" data-water="accounts" data-state="empty"><sw-state-panel icon="drop" state="empty" heading=${wt('emptyAccounts')}>${this.access.keeps ? html`<sw-button variant="primary" data-new-account @click=${() => navigate(`${BASE}/new`)}>${wt('newAccount')}</sw-button>` : nothing}</sw-state-panel></div>`;
     }
     const st = this.statuses;
     // CR-RESPONSE-MODELS-FOLLOWUP-2450: no account with a value (no period yet, the status read failed) -> a dash, not 0
@@ -433,7 +446,7 @@ export class WaterAccountsPage extends LitElement {
       <div class="card"><div class="hd"><b>${wt('tNextBill')}</b></div><dl class="kv"><dt>${wt('colPeriod')}</dt><dd class="num">${range(a.next_period)}</dd><dt>${wt('accPeriod')}</dt><dd>${periodLabel(a.period_months, a.period_anchor_day)}</dd></dl></div>
     </div>`;
     // DATA-RULES-2-2550, BILL-DRAFT-CLEANUP-2800: days on no bill - a warning on the account, never inside a bill
-    const gaps = (settled: boolean) => (s ? html`<bill-gaps .gaps=${s.billing_gaps ?? []} .givenUp=${s.days_given_up ?? []} .actions=${money ? this.gapActions : null} ?settled=${settled}
+    const gaps = (settled: boolean) => (s ? html`<bill-gaps .gaps=${s.billing_gaps ?? []} .givenUp=${s.days_given_up ?? []} .actions=${money ? this.gapActions : null} ?settles=${this.access.settles} ?settled=${settled}
       @changed=${(e: CustomEvent<Wire.EnergyMissingDays>) => (this.status = { ...s, ...e.detail })}></bill-gaps>` : nothing);
     return html`${tiles}${(s?.stale ?? []).map((x) => html`<div class="alert warn" role="status"><span class="x" aria-hidden="true">!</span><div>${wt('staleNote', { name: x.name })}</div></div>`)}${gaps(false)}<div class="cols side"><div class="col"><div class="mut">${a.formula.sentence_he}</div>${meters}${gaps(true)}</div>${side}</div>`;
   }
@@ -496,7 +509,7 @@ export class WaterAccountsPage extends LitElement {
     return html`<div class="page" data-water="account" data-state="ready" data-account-id=${a.id}>
       <div class="backrow"><a class="btn ghost sm" href=${`#${BASE}`} data-back><sw-icon name="chevronBack" size="13"></sw-icon>${wt('accounts')}</a><b class="h3">${a.name}</b>${chip(accountChip(a))}<span class="sp"></span>
         ${this.access.bills ? html`<sw-button data-create-bill ?disabled=${this.busy} @click=${() => void this.createDraft(a)}>${wt('createBill')}</sw-button>` : nothing}
-        ${this.access.manage ? html`<sw-button icon="edit" data-edit @click=${() => navigate(`${BASE}/${a.id}/edit`)}>${wt('edit')}</sw-button>` : nothing}</div>
+        ${this.access.keeps ? html`<sw-button icon="edit" data-edit @click=${() => navigate(`${BASE}/${a.id}/edit`)}>${wt('edit')}</sw-button>` : nothing}</div>
       ${this.tabRow.row({ section: 'infra.water.account', label: wt('accounts'), at: t,
         items: INFRA_WATER_ACCOUNT_PARTS.filter((p) => p.id !== 'bills' || this.access.bills).map((p) => ({ ...p, href: `#${BASE}/${a.id}${p.id === 'status' ? '' : `/${p.id}`}`, attrs: { 'data-tab': p.id } })) })}
       ${this.error && !this.segments.includes('edit') ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
@@ -505,11 +518,11 @@ export class WaterAccountsPage extends LitElement {
   }
 
   render() {
-    if (!this.access.view) return html`<sw-state-panel state="forbidden" data-water="accounts" data-state="forbidden"></sw-state-panel>`;
+    if (!this.access.accounts) return html`<sw-state-panel state="forbidden" data-water="accounts" data-state="forbidden"></sw-state-panel>`;
     const [a, b] = this.segments;
     if (!a) return this.renderList();
-    if (a === 'new') return html`${this.renderList()}${this.access.manage ? this.renderForm(null) : nothing}`;
-    return html`${this.renderAccount(a, b ?? '')}${b === 'edit' && this.access.manage ? this.renderForm(a) : nothing}`;
+    if (a === 'new') return html`${this.renderList()}${this.access.keeps ? this.renderForm(null) : nothing}`;
+    return html`${this.renderAccount(a, b ?? '')}${b === 'edit' && this.access.keeps ? this.renderForm(a) : nothing}`;
   }
 }
 

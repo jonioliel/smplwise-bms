@@ -139,6 +139,17 @@ test.describe('water: the same on its pages', () => {
     await expect(page.locator('[data-gap-draft], [data-gap-give-up], [data-given-up]')).toHaveCount(0);
   });
 
+  test('whoever keeps the customers makes a draft of the days, and is not offered what the server refuses: to leave them without a bill', async ({ page }) => {
+    const settled = { from: '2026-06-01', to: '2026-06-30', reason: 'היחידה הייתה ריקה', at: '2026-10-01T08:00:00Z', by: 'דנה' };
+    await water(page, '/infra/water/accounts/ac1', { gaps: [{ ...DAYS, cancelled: true }], givenUp: [settled], modules: { customers: true },
+      rights: { can_view: false, can_manage: false, can_configure: false, can_ack: false, can_bills: false }, holds: ['customers.manage', 'customers.bills'] });
+    await expect(gap(page)).toContainText('כי החיוב שלהם בוטל', { timeout: 30_000 });
+    await expect(page.locator('[data-given-up]')).toContainText(settled.reason);
+    await expect(page.locator('[data-gap-give-up], [data-take-back]')).toHaveCount(0);
+    await page.locator('[data-gap-draft]').click();
+    await expect(page).toHaveURL(/#\/infra\/water\/bills\/[^/]+$/);
+  });
+
   test('the draft says what changed and whose the account is today', async ({ page }) => {
     await water(page, '/infra/water/accounts/ac1', {});
     const id = await page.evaluate(async () => ((await (await fetch('/api/v1/infra/water/bills')).json()) as { items: { id: string; state: string }[] }).items.find((b) => b.state === 'draft')!.id);

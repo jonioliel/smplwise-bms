@@ -7,7 +7,7 @@ import '../components/sw-button';
 import '../components/sw-page';
 import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
-import { canSettings, onWaterAccess, refreshWaterVisibility, waterAccess, type WaterAccess } from '../water/access';
+import { canSettings, onWaterAccess, refreshWaterVisibility, tabOffered, waterAccess, type WaterAccess } from '../water/access';
 import { tabStyleOf, INFRA_SETTINGS_HREF, INFRA_WATER_MANAGE_PAGES, INFRA_WATER_MONEY_PAGES, INFRA_WATER_PAGES, infraPageNeeds, infraPageTabs } from '../shell/nav';
 import { isApi } from '../api/session';
 import { navigate } from '../router';
@@ -47,7 +47,9 @@ function waterPageOf(segments: readonly string[]): WaterPage {
 
 /** Whether this viewer may open a page (the row offers only these; a deep link to another one shows the lock panel). */
 function pageAllowed(p: Pick<PageDef, 'id' | 'money' | 'manage'>, a: WaterAccess): boolean {
-  return a.view && (!p.money || infraPageNeeds('water', p.id).some((n) => (n === 'water.manage' ? a.manage : a.bills))) && (!p.manage || canSettings(a));
+  if (!a.accounts || p.id === 'accounts') return a.accounts;
+  if (p.money) return a.bills || (infraPageNeeds('water', p.id).includes('water.manage') && a.keeps);
+  return a.view && (!p.manage || canSettings(a));
 }
 
 /**
@@ -164,7 +166,7 @@ export class InfraWater extends LitElement {
     const a = this.access;
     const page = waterPageOf(this.route?.segments ?? []);
     const def = WATER_PAGES.find((p) => p.id === page)!;
-    const on = a.loaded && !a.failed && a.enabled && a.view;
+    const on = tabOffered(a);
     // the page row: only while the module is on and the viewer may see it (the off panel stands alone); ui.tabs orders and hides it
     const offered = on ? WATER_PAGES.filter((p) => pageAllowed(p, a)) : [];
     const items: TabItem[] = infraPageTabs('infra.water', offered.map((p) => ({ id: p.id, label: p.label, href: `#/infra/water/${p.id}`, ...(p.id === 'alerts' && this.alerts ? { count: this.alerts } : {}) })), isApi());

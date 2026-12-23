@@ -70,6 +70,7 @@ export const en = {
   '{month}: {n} {unit}, {p}% פחות מלפני שנה': '{month}: {n} {unit}, {p}% less than a year ago',
   '{month}: {n} {unit}, {p}% יותר מלפני שנה': '{month}: {n} {unit}, {p}% more than a year ago',
   'אין עדיין קריאות מונה ללקוח הזה.': 'No meter readings for this customer yet.',
+  'הצריכה תופיע אחרי החשבון הראשון.': 'Usage appears after the first bill.',
   '{n} פתוחות': '{n} open',
   'פתוחה': 'Open',
   'טופלה': 'Handled',

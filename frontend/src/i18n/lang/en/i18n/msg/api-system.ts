@@ -16,6 +16,8 @@ export const en = {
   'לקוחות': 'customers',
   'שיוך אחד ליחידה': 'one stay in a unit',
   'שיוכים ליחידה': 'stays in a unit',
+  'איש קשר אחד של לקוח': 'one contact of a customer',
+  'אנשי קשר של לקוח': 'contacts of customers',
   'טיוטה אחת': 'one draft',
   'טיוטות': 'drafts',
   'חשבון אחד הוחזר מושהה': 'one account came back paused',

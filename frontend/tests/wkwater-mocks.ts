@@ -12,6 +12,8 @@ const err = (route: Route, status: number, code: string, user_message: string) =
 export interface WaterMockOptions {
   /** RESIDENT-BILLS-UI-2800: the modules the session reports (`/me`); default: none */
   modules?: Record<string, unknown>;
+  /** CUSTOMER-ROLE-2800: more permissions the session reports, beside the ones of `rights` */
+  holds?: string[];
   /** the meters list (and so the usage and accounts data): ready, empty, error (500), slow (answers after 20 s - the loading state) */
   data?: 'ready' | 'empty' | 'error' | 'slow';
   /** the viewer's water rights; default: all */
@@ -210,7 +212,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     const req = route.request();
     const url = new URL(req.url());
     const p = url.pathname.replace(/^.*\/api\/v1\//, '');
-    if (p === 'me') return json(route, opts.modules ? { ...me(perms), modules: opts.modules } : me(perms));
+    if (p === 'me') { const mine = me([...perms, ...(opts.holds ?? [])]); return json(route, opts.modules ? { ...mine, modules: opts.modules } : mine); }
     if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a', 'infra.water.enabled': true }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
@@ -290,7 +292,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         else [gaps, givenUp] = [[...(gaps ?? []), { from: days.from, to: days.to, cancelled: true }], givenUp.filter((g) => !same(g))];
         return json(route, { billing_gaps: gaps, days_given_up: givenUp });
       }
-      if (ac[2] === 'status') return json(route, { ...status(a), ...(gaps ? { billing_gaps: gaps } : {}), ...(givenUp.length && rights.can_bills ? { days_given_up: givenUp } : {}) });
+      if (ac[2] === 'status') return json(route, { ...status(a), ...(gaps ? { billing_gaps: gaps } : {}), ...(givenUp.length && (rights.can_bills || opts.holds?.includes('customers.bills')) ? { days_given_up: givenUp } : {}) });
       if (ac[2] === 'bills' && req.method() === 'POST') return json(route, bill(BILLS.find((b) => b.state === 'draft')!), 201);
       if (ac[2] === 'history') return json(route, { periods: [{ ...PERIOD, m3: a.m3, status: 'open', source: 'readings', bill: null }, ...[9, 8, 7, 6, 5].map((mo) => ({ from: `2026-${String(mo).padStart(2, '0')}-01`, to: `2026-${String(mo).padStart(2, '0')}-28`, m3: (Number(a.m3) * (0.85 + mo / 40)).toFixed(2), status: 'measured', source: 'bill', bill: null }))] });
       if (ac[2] === 'bills') return json(route, { items: BILLS.filter((b) => b.acc === a.id).map(billSummary) });
