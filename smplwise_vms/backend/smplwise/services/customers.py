@@ -13,6 +13,7 @@ installation's `energy.*` ones, and a page of the bills that is closed to somebo
 shows more than the two screens it joins."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import sqlite3
@@ -28,6 +29,7 @@ from ..i18n import Msg, register, t
 from ..rbac import INSTALLATION, Evaluator, Principal, require
 from . import customer_rights as rights
 from . import energy_billing as eb
+from . import energy_periods as per
 from . import page_access, page_routes, water_settings
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
 from .tenants import settings_doc as tenants_settings
@@ -60,11 +62,19 @@ def enabled(conn: sqlite3.Connection) -> bool:
     return get_setting(conn, SWITCH, "false") == "true"
 
 
-def _today(conn: sqlite3.Connection) -> str:
-    from . import energy_periods as per
+def _zone(conn: sqlite3.Connection) -> str:
     from .settings_store import setting_value
 
-    return per.local_date(eb.now_utc(), setting_value(conn, "time.zone")).isoformat()
+    return setting_value(conn, "time.zone")
+
+
+def _today(conn: sqlite3.Connection) -> str:
+    return per.local_date(eb.now_utc(), _zone(conn)).isoformat()
+
+
+def hours(conn: sqlite3.Connection, h: Mapping[str, Any]) -> dict[str, str]:
+    """`starts_time` and `ends_time` (HH:MM, local) of a stay that begins or ends inside a day; every other one has neither."""
+    return {f"{side}_time": dt.datetime.fromisoformat(h[f"{side}_at"]).astimezone(per.zone(_zone(conn))).strftime("%H:%M") for side in ("starts", "ends") if h[f"{side}_at"]}
 
 
 # ---------------------------------------------------------------- comparing what people typed
@@ -314,6 +324,14 @@ _HOLDING_SQL = ("SELECT h.*, u.label, u.kind, f.id AS on_floor_id, f.name AS flo
 _NEWEST_FIRST = "ORDER BY h.ends_on IS NOT NULL, h.ends_on DESC, h.rowid"
 
 
+NOT_OVER = "(h.ends_on IS NULL OR h.ends_on >= :today) AND (h.ends_at IS NULL OR h.ends_at > :now)"  # a stay of now or later
+
+
+def today_now(conn: sqlite3.Connection) -> dict[str, Any]:
+    """The arguments of `NOT_OVER`."""
+    return {"today": _today(conn), "now": eb._iso(eb.now_utc())}
+
+
 def holdings(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute(f"{_HOLDING_SQL} WHERE h.customer_id = ? {_NEWEST_FIRST}",
                                           (customer_id,)).fetchall()]
@@ -330,8 +348,8 @@ def _gone(conn: sqlite3.Connection, customer_id: str | None = None) -> set[str]:
     people = "AND NOT EXISTS (SELECT 1 FROM customer_contacts k JOIN tenant_cards t ON t.id = k.card_id WHERE k.customer_id = c.id AND t.removed_at IS NULL)"
     return {r[0] for r in conn.execute(
         "SELECT c.id FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id WHERE e.deleted_at IS NOT NULL AND (:id IS NULL OR c.id = :id) "
-        "AND NOT EXISTS (SELECT 1 FROM customer_holdings h WHERE h.customer_id = c.id AND (h.ends_on IS NULL OR h.ends_on >= :today)) "
-        + (people if tenants_settings.module_on(conn) else ""), {"id": customer_id, "today": _today(conn)}).fetchall()}
+        f"AND NOT EXISTS (SELECT 1 FROM customer_holdings h WHERE h.customer_id = c.id AND {NOT_OVER}) "
+        + (people if tenants_settings.module_on(conn) else ""), {"id": customer_id, **today_now(conn)}).fetchall()}
 
 
 def contacts(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]:
@@ -360,11 +378,10 @@ def _head(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _holding_view(h: Mapping[str, Any], today: str) -> dict[str, Any]:
+def _holding_view(conn: sqlite3.Connection, h: Mapping[str, Any], today: str) -> dict[str, Any]:
     """`h`: a stay with the name of its unit (`add_names`; None for a whole floor)."""
-    running = (h["starts_on"] is None or h["starts_on"] <= today) and (h["ends_on"] is None or h["ends_on"] >= today)
     return {**{k: h[k] for k in ("id", "unit_id", "floor_id", "label", "kind", "floor_name", "building_id", "building_name", "starts_on", "ends_on")},
-            "unit_name": h["unit_name"], "running": running, "together": bool(h["together"])}
+            "unit_name": h["unit_name"], "running": running(h, today), "together": bool(h["together"]), **hours(conn, h)}
 
 
 def view(reach: Reach, customer_id: str) -> dict[str, Any]:
@@ -380,7 +397,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
            "entry_day": bool(mine) and (reach.bills_edit or not bills_in_use(reach.conn) and any(reach.keeps(h["building_id"]) for h in mine)),
            "separate": reach.bills_edit and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
            and all(reach.keeps(x["building_id"]) for x in (*held, *people))}
-    return {**_head(reach, c), "holdings": [_holding_view(h, today) for h in mine],
+    return {**_head(reach, c), "holdings": [_holding_view(reach.conn, h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
                           "sees_bills": bool(p["sees_bills"]) if reach.bills_view else None,
                           "bills_until": p["bills_until"] if p["sees_bills"] and reach.bills_view else None} for p in seen],
@@ -444,14 +461,36 @@ def _fresh(c: Mapping[str, Any], revision: int) -> None:
         raise conflict("customer_moved", msg("moved"), current_revision=c["revision"])
 
 
+def _begins_before_end(h: Mapping[str, Any], o: Mapping[str, Any]) -> bool:
+    """Whether stay `h` begins before stay `o` is over. A day that a turnover split is in the dates of both, and their hours decide."""
+    if not h.get("starts_on") or not o.get("ends_on") or h["starts_on"] != o["ends_on"]:
+        return not h.get("starts_on") or not o.get("ends_on") or h["starts_on"] < o["ends_on"]
+    return not (h.get("starts_at") and o.get("ends_at")) or h["starts_at"] < o["ends_at"]
+
+
+def meet(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    """Whether the two stays have time in common."""
+    return _begins_before_end(a, b) and _begins_before_end(b, a)
+
+
+def left(h: Mapping[str, Any]) -> bool:
+    """Whether the hour of a turnover inside his last day is over. His day may still go on."""
+    return bool(h["ends_at"]) and h["ends_at"] <= eb._iso(eb.now_utc())
+
+
+def running(h: Mapping[str, Any], today: str) -> bool:
+    return ((h["starts_on"] is None or h["starts_on"] <= today) and (h["ends_on"] is None or h["ends_on"] >= today)
+            and not (h["starts_at"] and h["starts_at"] > eb._iso(eb.now_utc())) and not left(h))
+
+
 def overlapping(conn: sqlite3.Connection, h: Mapping[str, Any], own_id: str = "") -> list[dict[str, Any]]:
     """The other stays in the same place in the same period: of the unit and of its whole floor, or of the floor and its units."""
     unit = conn.execute("SELECT floor_id FROM tenant_units WHERE id = ?", (h["unit_id"],)).fetchone() if h["unit_id"] else None
     where, args = ("(h.unit_id = ? OR h.floor_id = ?)", (h["unit_id"], unit["floor_id"])) if unit else ("f.id = ?", (h["floor_id"],))
-    return [dict(r) for r in conn.execute(
+    return [o for o in (dict(r) for r in conn.execute(
         f"{_HOLDING_SQL} WHERE {where} AND h.id != ? AND (u.id IS NULL OR u.deleted_at IS NULL) "
         "AND (h.ends_on IS NULL OR ? IS NULL OR h.ends_on >= ?) AND (h.starts_on IS NULL OR ? IS NULL OR h.starts_on <= ?) ORDER BY h.rowid",
-        (*args, own_id, h["starts_on"], h["starts_on"], h["ends_on"], h["ends_on"])).fetchall()]
+        (*args, own_id, h["starts_on"], h["starts_on"], h["ends_on"], h["ends_on"])).fetchall()) if meet(h, o)]
 
 
 def shares(conn: sqlite3.Connection, h: Mapping[str, Any], other: Mapping[str, Any], own_id: str = "") -> bool:
@@ -460,10 +499,8 @@ def shares(conn: sqlite3.Connection, h: Mapping[str, Any], other: Mapping[str, A
     beside whoever it already had days with, when one of the two was marked."""
     if not own_id:
         return bool(h["together"])
-    was = conn.execute("SELECT starts_on, ends_on, together FROM customer_holdings WHERE id = ?", (own_id,)).fetchone()
-    met = ((was["ends_on"] is None or other["starts_on"] is None or other["starts_on"] <= was["ends_on"])
-           and (other["ends_on"] is None or was["starts_on"] is None or was["starts_on"] <= other["ends_on"]))
-    return met and bool(was["together"] or other["together"])
+    was = dict(conn.execute("SELECT starts_on, ends_on, starts_at, ends_at, together FROM customer_holdings WHERE id = ?", (own_id,)).fetchone())
+    return meet(was, other) and bool(was["together"] or other["together"])
 
 
 # SITE-DELETE-CUSTOMER-2790: of a stay `h`, that its unit, its floor or its building was removed. The days that are over stay as they were.
@@ -500,32 +537,34 @@ def _may_hold(reach: Reach, unit_id: str | None, floor_id: str | None) -> None:
 
 
 def add_holding(reach: Reach, customer_id: str, *, unit_id: str | None = None, floor_id: str | None = None, starts_on: str | None = None,
-                ends_on: str | None = None, together: bool = False) -> str:
+                ends_on: str | None = None, together: bool = False, starts_at: str | None = None) -> str:
+    """`starts_at`: the instant inside the first day he entered (the turnover)."""
     conn = reach.conn
     _may_hold(reach, unit_id, floor_id)
     _period(starts_on, ends_on)
-    h = {"customer_id": customer_id, "unit_id": unit_id, "floor_id": floor_id, "starts_on": starts_on, "ends_on": ends_on, "together": together}
+    h = {"customer_id": customer_id, "unit_id": unit_id, "floor_id": floor_id, "starts_on": starts_on, "ends_on": ends_on, "together": together, "starts_at": starts_at}
     _held(reach, h, "")
     beside = together and any(o["customer_id"] != customer_id for o in overlapping(conn, h))  # said about somebody, not about an empty place
     hid, now = new_id(), now_iso()
-    conn.execute("INSERT INTO customer_holdings(id, customer_id, unit_id, floor_id, starts_on, ends_on, together, created_at, updated_at) "
-                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (hid, customer_id, unit_id, floor_id, starts_on, ends_on, int(beside), now, now))
+    conn.execute("INSERT INTO customer_holdings(id, customer_id, unit_id, floor_id, starts_on, ends_on, together, starts_at, created_at, updated_at) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (hid, customer_id, unit_id, floor_id, starts_on, ends_on, int(beside), starts_at, now, now))
     _touch(conn, customer_id)
     return hid
 
 
 def change_holding(reach: Reach, c: Mapping[str, Any], holding_id: str, revision: int, patch: Mapping[str, Any]) -> None:
-    """Another start or end day of one stay. Ending it is how a tenant leaves: his accounts and his bills stay his."""
+    """Another start or end day of one stay. Ending it is how a tenant leaves: his accounts and his bills stay his.
+    `ends_at` of the patch: the instant inside the last day (the turnover); another day without one is a whole day again."""
     h = next((h for h in holdings(reach.conn, c["id"]) if h["id"] == holding_id), None)
     if h is None:
         raise not_found(msg("not_found"))
     reach.place(h["building_id"])
     _fresh(c, revision)
-    after = {**h, **patch}
+    after = {**h, **{f"{side}_at": None for side in ("starts", "ends") if f"{side}_on" in patch}, **patch}
     _period(after["starts_on"], after["ends_on"])
     _held(reach, after, holding_id)
-    reach.conn.execute("UPDATE customer_holdings SET starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?",
-                       (after["starts_on"], after["ends_on"], now_iso(), holding_id))
+    reach.conn.execute("UPDATE customer_holdings SET starts_on = ?, ends_on = ?, starts_at = ?, ends_at = ?, updated_at = ? WHERE id = ?",
+                       (after["starts_on"], after["ends_on"], after["starts_at"], after["ends_at"], now_iso(), holding_id))
     _touch(reach.conn, c["id"])
 
 

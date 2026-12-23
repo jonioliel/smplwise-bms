@@ -139,6 +139,7 @@ test('boot: the credential decides, the link only opens the first screen; offlin
   for (const c of ['credential_invalid', 'device_ended', 'signature_invalid', 'stale_request']) expect(exchangeOutcome(f(401, c))).toBe('signedOut');
   expect(exchangeOutcome(f(422, 'invalid_body'))).toBe('signedOut');
   expect(exchangeOutcome(f(403, 'pending_approval'))).toBe('pending');
+  expect(exchangeOutcome(f(403, 'not_yet'))).toBe('early');
   expect(exchangeOutcome(f(0, 'offline', true))).toBe('offline');
   expect(exchangeOutcome(f(503, 'busy'))).toBe('down');
   expect(exchangeOutcome(f(500, 'server_error'))).toBe('down');

@@ -46,6 +46,8 @@ const RU: Readonly<Record<string, string>> = {
   'This link is not active': 'Ссылка не активна',
   'Waiting for the management': 'Ждём одобрения управляющей компании',
   'This phone is waiting for the building management to approve it. Check again in a few minutes.': 'Этот телефон ждёт одобрения управляющей компании. Проверьте ещё раз через несколько минут.',
+  'Not open yet': 'Ещё не открыто',
+  'This phone is already connected. The page opens on the day you move in, {day}.': 'Этот телефон уже подключён. Страница откроется в день вашего въезда, {day}.',
   'Check again': 'Проверить снова',
   'The page is not available right now': 'Страница сейчас недоступна',
   'Try again later.': 'Попробуйте позже.',

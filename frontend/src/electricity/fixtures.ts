@@ -114,6 +114,7 @@ export function fixtureSettings(now: number = Date.parse(FIXTURE_NOW)): EnergySe
     unnamed: [],
     disk_free_bytes: 41.6 * 1_073_741_824,
     state_history: { days: 30, sensors: 1_284, rows: 1_110_000, bytes: 181 * 1_048_576 },
+    split_days: 0,
     meter_count: 12,
     editable: { raw_retention_days: true, interval_retention_months: true, measure_detail_days: true, measure_summary_months: true, bill_retention_years: true, draft_retention_days: true },
     ranges: { raw_retention_days: { min: 7, max: 366 }, interval_retention_months: { min: 3, max: 120 }, measure_detail_days: { min: 1, max: 366 }, measure_summary_months: { min: 1, max: 120 }, bill_retention_years: { min: 1, max: 15 }, draft_retention_days: { min: 7, max: 365 } },
