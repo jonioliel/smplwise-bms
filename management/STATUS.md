@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-23T21:52:10.245267+00:00
+Generated: 2026-12-23T23:21:14.152551+00:00
 
-Tasks: 1226 | Requirements: 1342 | Tests: 1359 | Screens: 32
+Tasks: 1228 | Requirements: 1344 | Tests: 1361 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 50
+- BACKLOG: 49
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 585
+- REVIEW: 588
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 257
+- V2: 259
 - V3: 3
 
 ## Blockers
@@ -1259,7 +1259,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TURNOVER-HOUR-AND-CARD-2800](tasks/TURNOVER-HOUR-AND-CARD-2800.md) | V2 | REVIEW | A turnover that is recorded days later has a reading of a day and an hour, and whoever enters gets a resident card | CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, TURNOVER-SEAL-2790 |
 | [MAIL-BY-PERSON-2800](tasks/MAIL-BY-PERSON-2800.md) | V2 | BACKLOG | A mail address receives only the notifications that are open to its person | CAMERA-DENY-REST-2790 |
 | [METER-TOTALS-CHOICE-2800](tasks/METER-TOTALS-CHOICE-2800.md) | V2 | BACKLOG | The settings choose what is shown for several main meters that are not arranged, and for a floor | METER-TOTALS-2790, ELEC-ONE-PLACE-2790 |
-| [BILL-HOW-TO-PAY-2800](tasks/BILL-HOW-TO-PAY-2800.md) | V2 | BACKLOG | A bill that is not paid says how to pay, with the words and the payment details of the settings | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |
+| [BILL-HOW-TO-PAY-2800](tasks/BILL-HOW-TO-PAY-2800.md) | V2 | REVIEW | A bill that is not paid says how to pay, with the words and the payment details of the settings | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |
 | [CUSTOMER-SEPARATE-DETAILS-2800](tasks/CUSTOMER-SEPARATE-DETAILS-2800.md) | V2 | BACKLOG | Taking apart a wrong match says which details were changed since, and with whom they stayed | CUSTOMER-FIXUPS-2790 |
 | [METER-LEVEL-MEMORY-2800](tasks/METER-LEVEL-MEMORY-2800.md) | V2 | BACKLOG | A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low | METER-SETTINGS-2790, METER-FALSE-READING-2790 |
 | [BILL-CORRECT-CUSTOMER-2800](tasks/BILL-CORRECT-CUSTOMER-2800.md) | V2 | REVIEW | The correction of a bill keeps the customer of the original bill | CUSTOMER-TURNOVER-2780, TURNOVER-SEAL-2790 |
@@ -1281,3 +1281,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ANNOUNCE-CARD-SAVE-2800](tasks/ANNOUNCE-CARD-SAVE-2800.md) | V2 | REVIEW | Two choices one after the other on the announcements page are both kept; a build never replaces the source maps of a published version | — |
 | [RESIDENT-BILLS-TURNOVER-HOUR-2810](tasks/RESIDENT-BILLS-TURNOVER-HOUR-2810.md) | V2 | BACKLOG | The hour of a turnover on the bill in the residents' app | RESIDENT-BILLS-2790, TURNOVER-HOUR-AND-CARD-2800 |
 | [CUSTOMER-ROLE-MIXED-RIGHTS-2810](tasks/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md) | V2 | BACKLOG | The button of a turnover for whoever holds a mix of permissions | CUSTOMER-ROLE-2800 |
+| [PAY-DETAILS-CONFIRM-2800](tasks/PAY-DETAILS-CONFIRM-2800.md) | V2 | REVIEW | A change of the bank account, the payment link or the free words of the bills is confirmed, old beside new | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |
+| [BILL-PAPER-HOW-TO-PAY-2800](tasks/BILL-PAPER-HOW-TO-PAY-2800.md) | V2 | REVIEW | The printed electricity and water bill says how to pay, as on the day it was issued | RESIDENT-BILLS-UI-2800, PAY-DETAILS-CONFIRM-2800, BILL-PAPER-2790 |
