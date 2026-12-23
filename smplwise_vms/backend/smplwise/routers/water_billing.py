@@ -24,6 +24,7 @@ from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bill_gaps, customers
+from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
 from ..services import energy_formula as fx
 from ..services import energy_periods as per
@@ -462,7 +463,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_bill
     bill = wb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
-    acc = wb.get_account(rconn, bill["account_id"])
+    acc = bl.owned(wb.get_account(rconn, bill["account_id"]), bill)
     comp = wb.compute(rconn, _provider(rconn, request), acc, _period(bill), origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     with _db(request).connection(label="water.bill.recalculate") as w:
         wb.store_recalculated(w, bill, comp, principal, _rid(request), body.row_version)
@@ -485,7 +486,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
-    acc = wb.get_account_any(rconn, bill["account_id"])
+    acc = bl.owned(wb.get_account_any(rconn, bill["account_id"]), bill)
     p = _period(bill)
     today = _today(acc["timezone"])
     if today < p.end:
@@ -545,7 +546,7 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
         return JSONResponse(status_code=200, content=wb.bill_dict(rconn, existing, lang_of(rconn, principal)))
     orig = wb.get_bill(rconn, bid)
     wb.check_correctable(rconn, orig)
-    acc = wb.get_account_any(rconn, orig["account_id"])
+    acc = bl.owned(wb.get_account_any(rconn, orig["account_id"]), orig)
     p = _period(orig)
     comp = wb.compute(rconn, _provider(rconn, request), acc, p, origin="manual", replaces=orig)
     with _db(request).connection(label="water.bill.correct") as w:

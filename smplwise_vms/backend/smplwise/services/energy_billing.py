@@ -573,7 +573,7 @@ def recompute_drafts(conn: sqlite3.Connection, provider: Any, tid: str, plan: di
     for bill in _drafts_in_range(conn, tid, lo, hi):
         conn.execute("SAVEPOINT recompute_draft")
         try:
-            acc = get_account(conn, bill["account_id"])
+            acc = bl.owned(get_account(conn, bill["account_id"]), bill)
             p = per.Period(_date(bill["period_start"]), _date(bill["period_end"]))
             replaces = get_bill(conn, bill["replaces_bill_id"]) if bill["replaces_bill_id"] else None
             comp = compute(conn, provider, acc, p, origin=bill["origin"], replaces=replaces, bill_id=bill["id"])
@@ -977,6 +977,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (bl.customer_of(account, replaces),)).fetchone()
     tariff = conn.execute("SELECT * FROM energy_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
     settings = read_settings(conn)
+    customer = bl.details_of(account, customer)
     names_all = meter_names(provider)
     try:
         comp = fx.compile_formula(json.loads(account["formula_json"]), known=names_all.keys())
@@ -1470,6 +1471,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
         "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
         "actions": bill_actions(row),
         "pdf": pdf_state(conn, row),
+        **bl.about_customer(KIND, conn, row),
     })
     return out
 

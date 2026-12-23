@@ -273,6 +273,11 @@ export interface EnergyAccount {
   last_bill: EnergyBillSummary | null;
 }
 
+export interface EnergyAccountCustomerNow {
+  id: string;
+  name: string;
+}
+
 /** The ended periods, oldest first, and the comparison of the latest one. */
 export interface EnergyAccountHistory {
   periods: EnergyHistoryPeriod[];
@@ -381,6 +386,8 @@ export interface EnergyBill {
   actions: ("correct" | "delete" | "issue" | "paid" | "pdf" | "recalculate" | "sent" | "void")[];
   pdf: EnergyBillPdf;
   notes: EnergyNote[];
+  changed_details?: EnergyChangedDetail[];
+  account_customer?: EnergyAccountCustomerNow;
 }
 
 export interface EnergyBillActor {
@@ -603,6 +610,12 @@ export interface EnergyCandidate {
 
 export interface EnergyCandidateList {
   items: EnergyCandidate[];
+}
+
+export interface EnergyChangedDetail {
+  field: "address" | "email" | "name" | "phone" | "tax_id";
+  was: string;
+  now: string;
 }
 
 /** The chart comparison of a period: the previous periods and the same period last year (absent data stays absent). */
@@ -1685,6 +1698,8 @@ export interface WaterBill {
   actions: ("correct" | "delete" | "issue" | "paid" | "recalculate" | "sent" | "void")[];
   pdf: WaterBillPdf;
   notes: EnergyNote[];
+  changed_details?: EnergyChangedDetail[];
+  account_customer?: EnergyAccountCustomerNow;
 }
 
 export interface WaterBillEvent {

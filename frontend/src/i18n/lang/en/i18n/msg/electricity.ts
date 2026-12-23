@@ -108,6 +108,8 @@ export const en = {
   'למה אין צורך בחיוב': 'Why no bill is needed',
   'סגירת האזהרה': 'Close the warning',
   'החזרת האזהרה': 'Bring the warning back',
+  'הטיוטה על שם {customer}, והחשבון שייך היום ל{now}. לחיוב של {now} מוחקים את הטיוטה ומכינים חדשה.': 'The draft is for {customer}, and the account belongs to {now} today. To bill {now}, delete the draft and prepare a new one.',
+  'פרטי הלקוח השתנו מאז החיוב המקורי': 'The customer details changed since the original bill',
   'יום': 'Day',
   'מתוך': 'of',
   'צפי לסוף התקופה': 'Forecast for the period',

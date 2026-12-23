@@ -17,6 +17,8 @@ export interface WaterMockOptions {
   gaps?: { from: string; to: string; cancelled?: boolean }[];
   /** BILL-DRAFT-CLEANUP-2800: the days that get no bill by decision (`days_given_up`); the two calls below move days between the lists */
   givenUp?: { from: string; to: string; reason: string; at: string; by: string | null }[];
+  /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
+  draft?: Record<string, unknown>;
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
   history?: number;
 }
@@ -293,7 +295,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
-      return json(route, bill(b));
+      return json(route, b.state === 'draft' ? { ...bill(b), ...opts.draft } : bill(b));
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

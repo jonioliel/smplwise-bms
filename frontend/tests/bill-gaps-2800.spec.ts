@@ -4,8 +4,8 @@ import { installWaterMock, waterUrl, type WaterMockOptions } from './wkwater-moc
 // Needs the Vite DEV server (the electricity harness page), like electricity-bills.spec.ts.
 
 // BILL-DRAFT-CLEANUP-2800: days whose bill was cancelled are named on the account until they are on another bill, or until somebody writes why
-// there will be none.
-// Fixture ids of electricity: b104 issued (account a2, September 2026).
+// there will be none. BILL-CORRECT-CUSTOMER-2800: a draft says what changed in the details of its customer, and when the account moved on.
+// Fixture ids of electricity: b103 paid, b104 issued (account a2, September 2026).
 
 const gap = (page: Page) => page.locator('[data-billing-gap]');
 type InPage = { mock: typeof import('../src/api/electricity-billing-mock').mockBackend };
@@ -76,6 +76,40 @@ test.describe('electricity: the days of a cancelled bill', () => {
   });
 });
 
+test.describe('electricity: the customer of a draft', () => {
+  test('a correction after the account moved stays with its customer and says what changed in the details', async ({ page }) => {
+    const errs = watchErrors(page);
+    await open(page, `${EL}/bills/b104`);
+    await screen(page, 'bill');
+    await server(page);
+    const d = await page.evaluate(async () => {
+      const m = (window as unknown as InPage).mock;
+      const b = await m.getBill('b104');
+      const c = await m.getCustomer(b.customer.id);
+      await m.updateCustomer(c.id, c.revision, { name: c.name, address: 'רחוב הדוגמה 7' });
+      const a = await m.getAccount(b.account_id);
+      const next = (await m.listCustomers()).find((x) => x.id !== c.id)!;
+      await m.updateAccount(a.id, a.revision, { customer_id: next.id });
+      return { id: (await m.correctBill('b104')).id, was: c.name, next: next.name };
+    });
+    await goTo(page, `${EL}/bills/${d.id}`);
+    await screen(page, 'bill');
+    await expect(page.locator('[data-elec-paper]')).toContainText(d.was);
+    await expect(page.locator('[data-elec-paper]')).not.toContainText(d.next);
+    await expect(page.locator('[data-account-customer]')).toContainText(d.was);
+    await expect(page.locator('[data-account-customer]')).toContainText(d.next);
+    await expect(page.locator('[data-changed-details] [data-field]')).toHaveCount(1);
+    await expect(page.locator('[data-changed-details] [data-field="address"]')).toContainText('רחוב הדוגמה 7');
+    errs.expectNone();
+  });
+
+  test('an ordinary draft says nothing about its customer', async ({ page }) => {
+    await open(page, `${EL}/bills/b101`);
+    await screen(page, 'bill');
+    await expect(page.locator('[data-account-customer], [data-changed-details]')).toHaveCount(0);
+  });
+});
+
 const DAYS = { from: '2026-08-01', to: '2026-08-31' };
 async function water(page: Page, hash: string, opts: WaterMockOptions) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -103,5 +137,13 @@ test.describe('water: the same on its pages', () => {
     await water(page, '/infra/water/accounts/ac1', { gaps: [{ ...DAYS, cancelled: false }], rights: { can_bills: false } });
     await expect(gap(page)).toContainText('נמצאים בין חיובים שהונפקו', { timeout: 30_000 });
     await expect(page.locator('[data-gap-draft], [data-gap-give-up], [data-given-up]')).toHaveCount(0);
+  });
+
+  test('the draft says what changed and whose the account is today', async ({ page }) => {
+    await water(page, '/infra/water/accounts/ac1', {});
+    const id = await page.evaluate(async () => ((await (await fetch('/api/v1/infra/water/bills')).json()) as { items: { id: string; state: string }[] }).items.find((b) => b.state === 'draft')!.id);
+    await water(page, `/infra/water/bills/${id}`, { draft: { changed_details: [{ field: 'tax_id', was: '', now: '000000018' }], account_customer: { id: 'x', name: 'דייר לדוגמה' } } });
+    await expect(page.locator('[data-account-customer]')).toContainText('דייר לדוגמה', { timeout: 30_000 });
+    await expect(page.locator('[data-changed-details] [data-field="tax_id"]')).toContainText('000000018');
   });
 });

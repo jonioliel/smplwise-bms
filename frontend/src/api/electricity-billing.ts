@@ -259,6 +259,9 @@ export interface Bill extends BillSummary {
   pdf?: BillPdf;
   /** I18N-SYSNOTES-2631: the snapshot's notes in the reader's language (`text`); absent from an older server: `snapshot.notes` */
   notes?: Wire.EnergyBill['notes'];
+  /** BILL-CORRECT-CUSTOMER-2800: only on a draft (see bill-customer-note.ts) */
+  changed_details?: Wire.EnergyBill['changed_details'];
+  account_customer?: Wire.EnergyBill['account_customer'];
 }
 /** POST /energy/bills/{id}/sent: `at` a date (`YYYY-MM-DD`, default today on the server) */
 interface SentBody {

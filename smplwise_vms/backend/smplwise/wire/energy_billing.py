@@ -539,6 +539,17 @@ class EnergyBillPdf(WireModel):
     engine: str | None
 
 
+class EnergyChangedDetail(WireModel):
+    field: Literal["name", "address", "phone", "email", "tax_id"]
+    was: str
+    now: str
+
+
+class EnergyAccountCustomerNow(WireModel):
+    id: str
+    name: str
+
+
 class EnergyBill(EnergyBillSummary):
     """A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF."""
     snapshot: dict[str, Any]
@@ -551,6 +562,10 @@ class EnergyBill(EnergyBillSummary):
     notes: list[EnergyNote]
     """I18N-SYSNOTES-2631: the snapshot's notes for the screens, in the reader's language (outside the sealed snapshot, whose bytes
     and hash do not change)."""
+    changed_details: list[EnergyChangedDetail] = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft of a correction): the customer's details that differ from the bill it corrects."""
+    account_customer: EnergyAccountCustomerNow = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft): whose the account is today, when that is not the customer of the draft."""
 
 
 class EnergyBillCounts(WireModel):

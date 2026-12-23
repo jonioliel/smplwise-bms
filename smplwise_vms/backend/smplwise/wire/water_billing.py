@@ -10,8 +10,8 @@ from pydantic import Field
 
 from . import WireModel
 from .customers import CustomerDone
-from .energy_billing import (AutoMode, BillState, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
-                             EnergyBillCounts, EnergyBillingGap, EnergyCustomerRef, EnergyDaysGivenUp,
+from .energy_billing import (AutoMode, BillState, EnergyAccountCustomerNow, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
+                             EnergyBillCounts, EnergyBillingGap, EnergyChangedDetail, EnergyCustomerRef, EnergyDaysGivenUp,
                              EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod,
                              PriceMode)
 
@@ -285,6 +285,10 @@ class WaterBill(WaterBillSummary):
     pdf: WaterBillPdf
     notes: list[EnergyNote]
     """I18N-SYSNOTES-2631: the snapshot's notes for the screens, in the reader's language (outside the sealed snapshot)."""
+    changed_details: list[EnergyChangedDetail] = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft of a correction): the customer's details that differ from the bill it corrects."""
+    account_customer: EnergyAccountCustomerNow = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft): whose the account is today, when that is not the customer of the draft."""
 
 
 class WaterBillEvent(WireModel):

@@ -21,7 +21,7 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,7 @@ from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
 
+DETAILS = ("address", "phone", "email", "tax_id")  # what a bill prints about its customer beside the name
 
 
 @dataclass(frozen=True)
@@ -242,6 +243,35 @@ def customer_of(account: Any, replaces: Any | None) -> str:
     """Whose bill it is: the account's customer; a correction stays of the customer the first bill was made for, whoever has the account by
     now (RESIDENT-BILLS-2790)."""
     return str((account if replaces is None else replaces)["customer_id"])
+
+
+def owned(account: Mapping[str, Any], bill: Mapping[str, Any]) -> dict[str, Any]:
+    """BILL-CORRECT-CUSTOMER-2800: the account as a bill of it sees it. A bill stays with the customer it was made for, a correction with the
+    customer of the bill it corrects, also when the account passed to somebody else by an edit and got another name."""
+    printed = json.loads(bill["snapshot_json"])
+    passed = {} if account["customer_id"] == bill["customer_id"] else {"customer_id": bill["customer_id"], "name": printed["account"]["name"]}
+    return {**dict(account), **passed, "customer_printed": printed["customer"]}
+
+
+def details_of(account: Mapping[str, Any], customer: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The customer as a bill prints it: the details of today. Those of one who was deleted are erased from the card, and a bill that was made
+    before keeps the ones it has."""
+    printed = account["customer_printed"] if "customer_printed" in account.keys() else None  # noqa: SIM118 - an sqlite3.Row iterates values
+    return {**dict(customer), **{k: printed[k] for k in DETAILS}} if printed and customer["deleted_at"] else customer
+
+
+def about_customer(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> dict[str, Any]:
+    """What whoever reads a draft should know about its customer before it is issued: the details that a correction has and the bill it
+    corrects does not, and whose the account is today when that is somebody else."""
+    if bill["state"] != "draft":
+        return {}
+    out: dict[str, Any] = {}
+    if bill["replaces_bill_id"]:
+        now, was = (json.loads(b["snapshot_json"])["customer"] for b in (bill, get_bill(kind, conn, bill["replaces_bill_id"])))
+        out["changed_details"] = [{"field": k, "was": was.get(k) or "", "now": now.get(k) or ""} for k in ("name", *DETAILS) if (was.get(k) or "") != (now.get(k) or "")]
+    today = conn.execute(f"SELECT c.id, c.name FROM {kind.accounts_table} a JOIN energy_customers c ON c.id = a.customer_id WHERE a.id = ? AND c.id != ?",
+                         (bill["account_id"], bill["customer_id"])).fetchone()
+    return {**out, "account_customer": dict(today)} if today else out
 
 
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,
