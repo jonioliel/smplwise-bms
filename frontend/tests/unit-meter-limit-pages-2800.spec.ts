@@ -111,3 +111,11 @@ test('a limit that somebody else stored meanwhile is said, and written over only
   await expect(dialog).toHaveCount(0);
   expect(await saves()).toEqual([250, 250]);
 });
+
+test('the same limit that somebody else stored meanwhile is a saved one', async ({ page }) => {
+  const { dialog, field, save, saves } = await alone(page, { value: 1000, other: 690 });
+  await field.fill('690');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await saves()).toEqual([690]);
+});

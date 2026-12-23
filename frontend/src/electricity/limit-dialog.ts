@@ -52,7 +52,7 @@ export class ElecLimitDialog extends LitElement {
     this.changed = null;
     try {
       const other = await this.save(n);
-      if (typeof other === 'number') {
+      if (typeof other === 'number' && other !== n) {
         this.value = this.changed = other;
         this.asked = null;
       } else this.dispatchEvent(new CustomEvent('saved'));
