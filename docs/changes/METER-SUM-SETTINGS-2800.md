@@ -17,6 +17,8 @@ Settings, "איזה מונה מזין איזה", the card "סכומים במסכ
 | `energy.unplaced_mains`: several main meters that nobody placed | `units`: the sum of the units, as in 2.79 | `dash`: a dash, "כמה מונים ראשיים שלא סודרו", and the sum of the units as a virtual meter |
 | `energy.place_sums`: the numbers above the list of the meters page when a floor, a unit or an area is chosen | `place`: of what was chosen, as in 2.79 | `building`: of the whole building; each number says "כל האזורים". The list, the control page and the home page are not changed by it |
 
+So that both are on the first screen of a desktop, under the list, a page of the list "which meter feeds which" has 9 meters (13 before).
+
 They change what is written and never what is counted: the sums, the history and the bills are the same with every choice.
 
 ## A virtual meter where a sum of the units was shown as a measurement
