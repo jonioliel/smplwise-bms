@@ -82,7 +82,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   Four of its load runs are NOT_RUN and named in its document.
 * ELEC-ONE-PLACE-2790 with METER-TOTALS-2790, test server: the server side on the merge with this train 26 files, 645 passed; on the desktop 11 of the one number, 22 of the
   abilities of 2.77 and 67 of the home page and the meters page passed; types, lint and build 0. The tablet and the phone after the merge: NOT_RUN on the branch.
-* SMALL-FINDINGS-ROW-2790: [FILL: the refresh of the pixel pictures that hold the state row: the run, how many changed, and that each was looked at]
+* SMALL-FINDINGS-ROW-2790: nine reference pictures that hold the state row were renewed on the merged tree (`b404d2bbd`), and each was opened beside the old one. The runs are in section 3.
 <!-- entry checks of the waiting rows -->
 * TURNOVER-SEAL-2790: test server: its 32 tests and 18 of the change of the customer of an account, electricity and water, and the 130 of CUSTOMER-TURNOVER-2780 passed; the turnover screen on the desktop with its unit file: 104 passed, 1 skipped.
 * CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. Its document, section 5.2, on the test server at several heads: 347 of the migrations, the restore and the seal, 650 of the customers and the turnover, 207 of the backup, 7,482 unit tests (one
@@ -150,6 +150,35 @@ Known before the merge, from the rows' documents:
 | The migrations 0263 to 0265 over a database of 2.78.0, with a restart in the middle of each | [FILL: commit] | [FILL] |
 | The bills of a database of 2.78.0 before and after the upgrade | [FILL: commit] | [FILL] |
 | `scripts/release_check.py` | [FILL: the commit with the built UI] | [FILL] |
+
+### Reference pictures
+
+11 of the 879 pictures were renewed on `30aaeb8e3`, in one commit, `b404d2bbd`. Each was opened beside the old one before it was accepted.
+
+| Spec | Pictures | Why they changed | Row |
+|---|---|---|---|
+| `evidence-intercom-ops` | `intercom-ops-error`, desktop and phone | (1) | SMALL-FINDINGS-ROW-2790 |
+| `pixel-access-schedules` | `schedules-classic-error`, phone | (1) | SMALL-FINDINGS-ROW-2790 |
+| `pixel-access-wiskey-status-2520` | `wkstatus-classic-rc10` and `wkstatus-classic-refused`, desktop and phone | (1) | SMALL-FINDINGS-ROW-2790 |
+| `pixel-wiskey-messaging` | `tab-error`, desktop and phone | (1) | SMALL-FINDINGS-ROW-2790 |
+| `pixel-honest-states-2540` | `honest-home-chips-dark` and `honest-home-chips-light`, desktop | (2) | ELEC-ONE-PLACE-2790 |
+
+(1) The mark of a compact state row is square again and its words begin on one line.
+(2) The electricity chip says the sum that the server returns, 10.1 and not 7.8. "1 more" is written in the singular; that is so since 2.66, and was below the limit of the comparison until now.
+
+Four more were renewed with their own row, before the train: `stations-classic-announce` and `stations-classic-announce-sent`, desktop and phone (ANNOUNCE-TARGET-2790, `cd2ebe723`).
+
+| Run, on the test server | At | Result |
+|---|---|---|
+| Every pixel spec, compare only | `7515bbd4f` | 542 tests: 531 passed, 11 failed. Nine failed on pictures of the table above; two were timeouts on a busy server and passed when run again |
+| The visual matrix | `7515bbd4f` | 67 of 72 passed, 5 timeouts; the same screens passed when run again (30 of 30) |
+| `evidence-replay-3d` | `7515bbd4f` | 6 passed |
+| The visual matrix, whole | `30aaeb8e3` | 72 of 72, no difference |
+| `layout-audit30-e-infra`, `pixel-data-rules-2-2550`, compare only | `30aaeb8e3` | 16 passed, 4 skipped |
+| The five specs of the first table with the new pictures, compare only | `30aaeb8e3` with the pictures of `b404d2bbd` | 58 passed |
+
+NOT_RUN on `30aaeb8e3`: the other pixel specs. Between `7515bbd4f` and `30aaeb8e3` three screens changed (`meter-now.ts`, `devices-schedules.ts`, `system-schedules.ts`) and one message of the backup screen; of these only
+the list of schedules is in a picture, in the matrix. The full gate runs all of them.
 
 ## 4. An independent review before the gate
 
