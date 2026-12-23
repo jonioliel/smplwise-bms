@@ -33121,5 +33121,175 @@
       "docs/changes/RELEASE-2780-TRAIN.md section 6; tag v2.78.0"
     ],
     "executed_at": "2026-12-23"
+  },
+  {
+    "id": "AT-RELEASE-2790-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2790-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2790-TRAIN"
+    ],
+    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The boarding branches merge onto 2.78.0 as published (v2.78.0, e7b0db713); the generated files are regenerated, never hand-merged; the migrations follow 0262 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-READ-SPEED-2790-1",
+    "requirement_ids": [
+      "R-METER-READ-SPEED-2790-1"
+    ],
+    "task_ids": [
+      "METER-READ-SPEED-2790"
+    ],
+    "title": "The consumption of 2.78 and the new one are the same for every kind of meter, on the days the clock changes, at midnight, and in a draft and an issued bill",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest tests/test_meter_read_speed_2790.py"
+    ],
+    "expected": "No difference in any number; the two pages open the same number of connections for two meters and for nine",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-RESTORE-KEEP-2790-1",
+    "requirement_ids": [
+      "R-METER-RESTORE-KEEP-2790-1"
+    ],
+    "task_ids": [
+      "METER-RESTORE-KEEP-2790"
+    ],
+    "title": "Restore a backup of 2.77 over 2.78: the tree, the main mark, the places, the measurements, the alerts and the ratios stay; a replaced meter does not lend its ratio",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_meter_restore_keep_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-HISTORY-SIZE-2790-1",
+    "requirement_ids": [
+      "R-HISTORY-SIZE-2790-1"
+    ],
+    "task_ids": [
+      "HISTORY-SIZE-2790"
+    ],
+    "title": "A connected meter keeps one value an hour (five minutes on a map) in the state history; every other entity, every outage, the map, the tickets, the reports and the bills are as before; what was stored before stays until it is 30 days old",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_history_size_2790.py tests/test_ha_history.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SMALL-FINDINGS-2790-1",
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-2790-1"
+    ],
+    "task_ids": [
+      "SMALL-FINDINGS-2790"
+    ],
+    "title": "Withheld fields are answered, a result is announced with the state that proves it, a refusal keeps its words, and the rollback guide names what is on the screen",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest -o addopts= tests/test_person_withheld_fields_2790.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-true-results-2790.spec.ts tests/unit-rollback-runbook-names-2790.spec.ts tests/unit-announce-after-read-2780.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FLAKY-LOAD-2790-1",
+    "requirement_ids": [
+      "R-FLAKY-LOAD-2790-1"
+    ],
+    "task_ids": [
+      "FLAKY-LOAD-2790"
+    ],
+    "title": "The next screen opens while its stored copy is late or refused; the load-dependent tests pass under the load that failed them",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-sw-shell-cache-2790.spec.ts tests/unit-sw-no-store-2790.spec.ts tests/unit-load-lab-2790.spec.ts",
+      "cd frontend && npx playwright test tests/evidence-sw-slow-disk-2790.spec.ts --project=desktop"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CAMERA-DENY-REST-2790-1",
+    "requirement_ids": [
+      "R-CAMERA-DENY-REST-2790-1"
+    ],
+    "task_ids": [
+      "CAMERA-DENY-REST-2790"
+    ],
+    "title": "A deny that takes a camera out of the camera list takes the camera",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest tests/test_camera_deny_rest_2790.py tests/test_camera_deny_reports_2780.py tests/test_rbac_camera_scope.py tests/test_page_access_2770.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

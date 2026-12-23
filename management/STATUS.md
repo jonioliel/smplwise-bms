@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T03:06:01.794876+00:00
+Generated: 2026-12-23T05:21:38.647517+00:00
 
-Tasks: 1147 | Requirements: 1263 | Tests: 1280 | Screens: 32
+Tasks: 1154 | Requirements: 1270 | Tests: 1287 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 534
+- REVIEW: 541
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 178
+- V2: 185
 - V3: 3
 
 ## Blockers
@@ -1202,3 +1202,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-CONTROL-2780](tasks/METER-CONTROL-2780.md) | V2 | REVIEW | Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780 |
 | [CAMERA-DENY-REPORTS-2780](tasks/CAMERA-DENY-REPORTS-2780.md) | V2 | REVIEW | The pages of the whole installation follow a deny on a camera | PAGE-ACCESS-2770-SWEEP |
 | [ELEC-METERS-2780](tasks/ELEC-METERS-2780.md) | V2 | REVIEW | The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |
+| [RELEASE-2790-TRAIN](tasks/RELEASE-2790-TRAIN.md) | V2 | REVIEW | Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes | — |
+| [METER-READ-SPEED-2790](tasks/METER-READ-SPEED-2790.md) | V2 | REVIEW | The meters page and the control page read the consumption of all their meters at once | METER-CONTROL-SERVER-2780 |
+| [METER-RESTORE-KEEP-2790](tasks/METER-RESTORE-KEEP-2790.md) | V2 | REVIEW | A backup from before the meter page keeps the tree, the places, the measurements and the ratios of the meters | METER-CONTROL-SERVER-2780, METERS-EASY-CONNECT-2780 |
+| [HISTORY-SIZE-2790](tasks/HISTORY-SIZE-2790.md) | V2 | REVIEW | The state history keeps the numbers of the electricity meters thinned | METER-CONTROL-SERVER-2780 |
+| [SMALL-FINDINGS-2790](tasks/SMALL-FINDINGS-2790.md) | V2 | REVIEW | Four small faults: withheld fields of a person, seven places that said done too early, the words of a refusal, the names in the rollback guide | SMALL-FINDINGS-2780, TRUE-RESULTS-2780 |
+| [FLAKY-LOAD-2790](tasks/FLAKY-LOAD-2790.md) | V2 | REVIEW | Tests that fail only on a busy server: the cause of each, and the app's own files no longer wait for their stored copy | FLAKY-CAPTURE-SCREENSHOT-2490 |
+| [CAMERA-DENY-REST-2790](tasks/CAMERA-DENY-REST-2790.md) | V2 | REVIEW | A deny that takes a camera out of the camera list takes the camera | CAMERA-DENY-REPORTS-2780 |

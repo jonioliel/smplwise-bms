@@ -48168,5 +48168,299 @@
     "owner": null,
     "commit": "d3a0f3331",
     "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2790-TRAIN",
+    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The boarding branches merge onto 2.78.0 as published (v2.78.0, e7b0db713); the generated files are regenerated, never hand-merged; the migrations follow 0262 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2790-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2790-TRAIN-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2790-all, docs/changes/RELEASE-2790-TRAIN.md, the 2.79.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-23: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2790-TRAIN.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-READ-SPEED-2790",
+    "title": "The meters page and the control page read the consumption of all their meters at once",
+    "epic": "PERF",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-SERVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "With 107 meters and a month of readings GET /energy/meters and GET /energy/control take at most half of the time of 2.78, and every consumption and bill is the same"
+    ],
+    "requirement_ids": [
+      "R-METER-READ-SPEED-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-READ-SPEED-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/METER-READ-SPEED-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-READ-SPEED-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-RESTORE-KEEP-2790",
+    "title": "A backup from before the meter page keeps the tree, the places, the measurements and the ratios of the meters",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-SERVER-2780",
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Restoring a backup of 2.77 or older keeps, for a meter that is in it, the tree, the main mark, the floor and the unit, the measurements and the alerts; The transformer ratio and the measurements stay only while the meter of the backup reads the same source; a meter that was replaced since does not lend its ratio; A backup of 2.78 and later replaces these tables as before, and a merge changes nothing that is there"
+    ],
+    "requirement_ids": [
+      "R-METER-RESTORE-KEEP-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-RESTORE-KEEP-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/energy_backup.py",
+      "smplwise_vms/backend/smplwise/services/backup.py",
+      "docs/changes/METER-RESTORE-KEEP-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-RESTORE-KEEP-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HISTORY-SIZE-2790",
+    "title": "The state history keeps the numbers of the electricity meters thinned",
+    "epic": "PERF",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-SERVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A connected meter keeps one value an hour of each measurement in the state history, or one every five minutes when its sensor is on a map, and every outage with its time; Every other entity, the map, the tickets, the reports and the bills are as before; What was stored before the rule is not rewritten and stays until it is 30 days old"
+    ],
+    "requirement_ids": [
+      "R-HISTORY-SIZE-2790-1"
+    ],
+    "test_ids": [
+      "AT-HISTORY-SIZE-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/HISTORY-SIZE-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/HISTORY-SIZE-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SMALL-FINDINGS-2790",
+    "title": "Four small faults: withheld fields of a person, seven places that said done too early, the words of a refusal, the names in the rollback guide",
+    "epic": "PLATFORM",
+    "phase": "V2",
+    "dependencies": [
+      "SMALL-FINDINGS-2780",
+      "TRUE-RESULTS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every answer that carries a person allows the fields that are withheld; A recorder, a grant and the plan editor announce a result only with the state that proves it; otherwise the screen says it was sent and not confirmed, with a key that reads again; After a refused change its reason stays on the screen, whether or not the next read succeeds; Every page and button the rollback guide names exists on the screen"
+    ],
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-2790-1"
+    ],
+    "test_ids": [
+      "AT-SMALL-FINDINGS-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/wire/access_control_*.py",
+      "frontend/src/components/nvr-connection-form.ts",
+      "frontend/src/screens/access-external.ts",
+      "frontend/src/screens/explore-plan-editor.ts",
+      "docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md",
+      "docs/changes/SMALL-FINDINGS-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/SMALL-FINDINGS-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKY-LOAD-2790",
+    "title": "Tests that fail only on a busy server: the cause of each, and the app's own files no longer wait for their stored copy",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [
+      "FLAKY-CAPTURE-SCREENSHOT-2490"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Each failure is made to happen on demand and passes after the fix, or is written down as not reproduced; A slow or full disk does not hold or fail the next screen; Every browser configuration installs the guard of a refused picture; No wait time raised, nothing quarantined"
+    ],
+    "requirement_ids": [
+      "R-FLAKY-LOAD-2790-1"
+    ],
+    "test_ids": [
+      "AT-FLAKY-LOAD-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/pwa/shell-cache.ts",
+      "frontend/src/pwa/sw.ts",
+      "frontend/tests/helpers/load-lab.ts",
+      "docs/changes/FLAKY-LOAD-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/FLAKY-LOAD-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMERA-DENY-REST-2790",
+    "title": "A deny that takes a camera out of the camera list takes the camera",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "CAMERA-DENY-REPORTS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A deny whose role carries the camera list closes the camera for every permission; a deny of another permission alone takes that one; One camera, all the cameras and the preview of permissions give the same answer; A person's own entry says that a camera is closed to him and not which; whoever gives permissions reads every entry whole; A message about several cameras shows a person the open ones and says how many more there are; Whoever has no deny, and a system administrator, reads exactly what he had"
+    ],
+    "requirement_ids": [
+      "R-CAMERA-DENY-REST-2790-1"
+    ],
+    "test_ids": [
+      "AT-CAMERA-DENY-REST-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/rbac.py",
+      "smplwise_vms/backend/smplwise/services/notify_shared.py",
+      "smplwise_vms/backend/smplwise/services/closed_names.py",
+      "docs/changes/CAMERA-DENY-REST-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/CAMERA-DENY-REST-2790.md",
+      "2026-12-23: built on pilot/CAMERA-DENY-REST-2790; Results in docs/changes/CAMERA-DENY-REST-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

@@ -21239,5 +21239,117 @@
     "test_ids": [
       "AT-ELEC-METERS-2780-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2790-TRAIN-1",
+    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes",
+    "statement": "The boarding branches merge onto 2.78.0 as published (v2.78.0, e7b0db713); the generated files are regenerated, never hand-merged; the migrations follow 0262 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
+    "task_ids": [
+      "RELEASE-2790-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2790-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-METER-READ-SPEED-2790-1",
+    "title": "The meters page and the control page read the consumption of all their meters at once",
+    "statement": "With 107 meters and a month of readings GET /energy/meters and GET /energy/control take at most half of the time of 2.78, and every consumption and bill is the same",
+    "task_ids": [
+      "METER-READ-SPEED-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-READ-SPEED-2790-1"
+    ]
+  },
+  {
+    "id": "R-METER-RESTORE-KEEP-2790-1",
+    "title": "A backup from before the meter page keeps the tree, the places, the measurements and the ratios of the meters",
+    "statement": "Restoring a backup of 2.77 or older keeps, for a meter that is in it, the tree, the main mark, the floor and the unit, the measurements and the alerts; The transformer ratio and the measurements stay only while the meter of the backup reads the same source; a meter that was replaced since does not lend its ratio; A backup of 2.78 and later replaces these tables as before, and a merge changes nothing that is there",
+    "task_ids": [
+      "METER-RESTORE-KEEP-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-RESTORE-KEEP-2790-1"
+    ]
+  },
+  {
+    "id": "R-HISTORY-SIZE-2790-1",
+    "title": "The state history keeps the numbers of the electricity meters thinned",
+    "statement": "A connected meter keeps one value an hour of each measurement in the state history, or one every five minutes when its sensor is on a map, and every outage with its time; Every other entity, the map, the tickets, the reports and the bills are as before; What was stored before the rule is not rewritten and stays until it is 30 days old",
+    "task_ids": [
+      "HISTORY-SIZE-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HISTORY-SIZE-2790-1"
+    ]
+  },
+  {
+    "id": "R-SMALL-FINDINGS-2790-1",
+    "title": "Four small faults: withheld fields of a person, seven places that said done too early, the words of a refusal, the names in the rollback guide",
+    "statement": "Every answer that carries a person allows the fields that are withheld; A recorder, a grant and the plan editor announce a result only with the state that proves it; otherwise the screen says it was sent and not confirmed, with a key that reads again; After a refused change its reason stays on the screen, whether or not the next read succeeds; Every page and button the rollback guide names exists on the screen",
+    "task_ids": [
+      "SMALL-FINDINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SMALL-FINDINGS-2790-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-LOAD-2790-1",
+    "title": "Tests that fail only on a busy server: the cause of each, and the app's own files no longer wait for their stored copy",
+    "statement": "Each failure is made to happen on demand and passes after the fix, or is written down as not reproduced; A slow or full disk does not hold or fail the next screen; Every browser configuration installs the guard of a refused picture; No wait time raised, nothing quarantined",
+    "task_ids": [
+      "FLAKY-LOAD-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-LOAD-2790-1"
+    ]
+  },
+  {
+    "id": "R-CAMERA-DENY-REST-2790-1",
+    "title": "A deny that takes a camera out of the camera list takes the camera",
+    "statement": "A deny whose role carries the camera list closes the camera for every permission; a deny of another permission alone takes that one; One camera, all the cameras and the preview of permissions give the same answer; A person's own entry says that a camera is closed to him and not which; whoever gives permissions reads every entry whole; A message about several cameras shows a person the open ones and says how many more there are; Whoever has no deny, and a system administrator, reads exactly what he had",
+    "task_ids": [
+      "CAMERA-DENY-REST-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMERA-DENY-REST-2790-1"
+    ]
   }
 ]
