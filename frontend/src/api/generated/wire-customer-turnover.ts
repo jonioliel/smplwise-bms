@@ -21,17 +21,22 @@ export interface Turnover {
   undo: TurnoverUndo;
 }
 
-/** An account of who leaves. `chosen` false: it stays as it is, and the rest is null or empty. */
+/**
+ * An account of who leaves. `chosen` false: it stays as it is, and the rest is null or empty. `paused`: a person stopped it before, so it
+ * is closed without a final bill and opens nothing. At most one of `opens` and `continues` is set.
+ */
 export interface TurnoverAccount {
   medium: "energy" | "water";
   id: string;
   name: string;
   chosen: boolean;
+  paused: boolean;
   final: TurnoverFinal | null;
   meters: TurnoverMeter[];
   replaces: TurnoverDraft[];
   empty: TurnoverEmpty | null;
   opens: TurnoverOpens | null;
+  continues: TurnoverContinues | null;
 }
 
 /** `state` null: the draft was deleted by hand since. `total` is absent without `energy.bills` / `water.bills`. */
@@ -42,6 +47,14 @@ export interface TurnoverBill {
   period: TurnoverDays;
   state: "draft" | "issued" | "paid" | "sent" | "void" | null;
   total?: string | null;
+}
+
+/** The account the next customer has on these meters already. It goes on from his first day, and no second one is opened. */
+export interface TurnoverContinues {
+  account_id: string;
+  name: string;
+  first_period_start: string;
+  auto_mode: "draft" | "issue" | "off";
 }
 
 /** Local calendar days, both ends included. */
@@ -117,6 +130,7 @@ export interface TurnoverNext {
 }
 
 /**
+ * The account the next customer is billed on here. `existing`: he had it before, and no new one was opened.
  * `by_hand`: days that were over when the turnover was told, and that are on no bill yet. The automatic run never makes them: the
  * screen offers the existing new bill of this account with exactly these days.
  */
@@ -125,6 +139,7 @@ export interface TurnoverOpened {
   account_id: string;
   name: string;
   first_period_start: string;
+  existing: boolean;
   by_hand: TurnoverDays | null;
 }
 

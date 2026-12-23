@@ -24,7 +24,7 @@ export function proposalsFrom(list: readonly CustomerSuggestion[], alone: readon
   const found = new Set(list.map((s) => s.energy_customer_id));
   return [
     ...list.map((s): Proposal => ({ id: idOf(s), customer: { name: s.name, number: s.customer_number }, person: s.people.join(', '), unit: [placeText(s), s.floor_name, s.building_name].filter(Boolean).join(' · '),
-      reasons: s.reasons.flatMap((r) => REASONS[r] ?? []), sure: s.sure && (wanted.get(s.unit_id)?.size ?? 0) < 2 })),
+      reasons: s.reasons.flatMap((r) => REASONS[r] ?? []), sure: s.sure && (wanted.get(s.unit_id)?.size ?? 0) < 2, adds: s.adds, differs: s.differs })),
     ...alone.filter((c) => !found.has(c.id)).map((c): Proposal => ({ id: c.id, customer: { name: c.name, number: c.number }, person: '', unit: '', reasons: [], sure: false })),
   ];
 }

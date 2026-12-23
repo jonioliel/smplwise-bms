@@ -619,8 +619,8 @@ def _carry_out(reach: Door, settings: Any, plan: Plan, said: Mapping[str, Any], 
             eid = _new_billing(reach, {**(plan.typed if door != RESIDENTS else {}), **known}, door, plan, log)
             cs._link_billing(reach, cid, eid)
             cs._touch(conn, cid)
-    if eid and plan.did == "known" and door != RESIDENTS:
-        _fill_in(conn, eid, plan.typed, door, log)
+    if plan.did == "known":
+        _fill_in(reach, cid, plan.typed, door, log)
     for a in plan.accounts:
         _open_account(reach, settings, a, str(eid), plan.places[0]["starts_on"], log)
     log.add({"created": "customers.create", "known": "customers.known", "joined": "customers.join"}[plan.did], "customer", cid,
@@ -639,12 +639,23 @@ def _new_billing(reach: Door, details: Mapping[str, Any], door: str, plan: Plan,
     return eid
 
 
-def _fill_in(conn: sqlite3.Connection, eid: str, typed: Mapping[str, Any], door: str, log: _Log) -> None:
-    """What was typed and he did not have yet. What he has stays: it is changed on his own card."""
-    row = eb.get_customer(conn, eid)
-    fresh = {k: typed[k] for k in eb.CONTACT_FIELDS if typed.get(k) and not row[k]}
-    if fresh:
-        log.add(_customer_action(door, "update"), "energy_customer", eid, fields=eb.update_customer(conn, eid, {**fresh, "base_revision": row["revision"]}))
+def _fill_in(reach: Door, cid: str, typed: Mapping[str, Any], door: str, log: _Log) -> None:
+    """What was typed and he did not have yet, wherever his details are. What he has stays: it is changed on his own card. From the residents'
+    door by whoever keeps his telephone and mail there."""
+    c = reach.customer(cid)
+    if door == RESIDENTS and not reach.changes(c):
+        return
+    eid = c["energy_customer_id"]
+    if eid and not c["billing_closed"]:
+        fields = cs.fill_in(reach.conn, eid, typed)
+        if fields:
+            log.add(_customer_action(door, "update"), "energy_customer", eid, fields=fields)
+    elif not eid:
+        fresh = {k: typed[k].strip() for k in cs.DETAILS if (typed.get(k) or "").strip() and not c[k]}
+        if fresh:
+            reach.conn.execute(f"UPDATE customers SET {', '.join(f'{k} = ?' for k in fresh)} WHERE id = ?", (*fresh.values(), cid))
+            cs._touch(reach.conn, cid)
+            log.add("customers.update", "customer", cid, fields=sorted(fresh))
 
 
 def _open_account(reach: Door, settings: Any, a: Mapping[str, Any], eid: str, first_day: str | None, log: _Log) -> None:

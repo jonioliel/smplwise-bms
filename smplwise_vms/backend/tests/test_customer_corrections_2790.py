@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import as_user
 from tenants_gate_world import API
-from test_customer_doors_2780 import FIRST, at, bill, g, look, person, role, saved  # noqa: F401 (g: the world of the two doors)
+from test_customer_doors_2780 import FIRST, at, bill, g, look, old_billing_customer, person, role, saved  # noqa: F401 (g: the world of the two doors)
 from test_customer_turnover_2780 import OLD, URL, WATER, known_meter, manager_of, w, water, with_permissions  # noqa: F401 (w, water: Dana holds A-5)
 
 
@@ -357,15 +357,153 @@ def test_after_a_turnover_with_accounts_the_two_stay_one(w):  # noqa: F811
     separate(w)
 
 
+# ================================================================ "yes, the same customer" loses nothing
+
+PHONE, OTHER = "050-555-0183", "050-555-0199"
+
+
+def known_in(g, unit: str, name: str = "Tamar Niv", **details) -> str:  # noqa: F811
+    """A customer of the residents' side alone, with a resident of the same name in the unit."""
+    cid = person(g, unit, name, details={"phone": details.get("phone", ""), "lives_from": "2026-01-01"})["customer"]["id"]
+    now = card(g, cid)
+    call(g, "PATCH", f"/{cid}", {"revision": now["revision"], **details})
+    return cid
+
+
+def asked(g, energy_customer_id: str) -> dict:  # noqa: F811
+    [s] = [s for s in call(g, "GET", "/suggestions")["items"] if s["energy_customer_id"] == energy_customer_id]
+    return s
+
+
+def yes(g, s: dict) -> None:  # noqa: F811
+    call(g, "POST", "/suggestions", {"items": [{k: s[k] for k in ("energy_customer_id", "unit_id", "card_ids")} | {"same": True}]})
+
+
+def of(c: dict) -> tuple:
+    return tuple(c[k] for k in ("phone", "email", "tax_id", "address"))
+
+
+def test_what_only_the_residents_had_goes_to_the_bills_with_the_match(g):  # noqa: F811
+    cid = known_in(g, "a6", phone=PHONE, email="t@niv.example", tax_id="000000067")
+    e = old_billing_customer(g, "0042", "Tamar Niv", address="4 Example St")
+    s = asked(g, e["id"])
+    assert (s["adds"], s["differs"], s["sure"]) == (["email", "phone", "tax_id"], [], False)
+    yes(g, s)
+    assert of(card(g, cid)) == (PHONE, "t@niv.example", "000000067", "4 Example St")
+    row = g.c.get(f"{ENERGY}/customers/{e['id']}").json()
+    assert (row["phone"], row["email"], row["tax_id"], row["address"], row["customer_number"]) == (PHONE, "t@niv.example", "000000067", "4 Example St", "0042")
+
+
+def test_of_two_values_the_one_of_the_bills_stays_and_the_other_is_kept(g):  # noqa: F811
+    cid = known_in(g, "a6", phone=PHONE, email="t@niv.example", tax_id="000000067")
+    e = old_billing_customer(g, "0042", "Tamar Niv", phone=PHONE, tax_id="000000018")
+    s = asked(g, e["id"])
+    assert s["differs"] == [{"field": "tax_id", "bills": "000000018", "residents": "000000067"}] and s["adds"] == ["email"]
+    assert set(s["reasons"]) == {"phone", "name"} and s["sure"] is False, "two facts agree and one does not: somebody looks at it"
+    yes(g, s)
+    assert of(card(g, cid)) == (PHONE, "t@niv.example", "000000018", "")
+    [log] = g.rows("SELECT resource_id, details_json FROM audit_log WHERE action = 'customers.details.joined'")
+    assert log["resource_id"] == cid and '"tax_id"' in log["details_json"] and '"email"' in log["details_json"]
+    assert "000000067" not in log["details_json"] and "niv" not in log["details_json"], "the log says which, never what"
+    out = separate(g, customer=cid, name="Tamar Niv")["customer"]
+    assert of(out) == (PHONE, "t@niv.example", "000000067", ""), "it was not the same customer: each has his own again"
+    row = g.c.get(f"{ENERGY}/customers/{e['id']}").json()
+    assert (row["phone"], row["email"], row["tax_id"]) == (PHONE, "", "000000018"), "and the bills do not go to somebody else's mail"
+
+
+def test_what_was_changed_since_the_match_stays_with_the_bills(g):  # noqa: F811
+    cid = known_in(g, "a6", phone=PHONE, email="t@niv.example")
+    e = old_billing_customer(g, "0042", "Tamar Niv", phone=PHONE)
+    yes(g, asked(g, e["id"]))
+    call(g, "PATCH", f"/{cid}", {"revision": card(g, cid)["revision"], "email": "bills@niv.example"})
+    assert separate(g, customer=cid, name="Tamar Niv")["customer"]["email"] == "t@niv.example"
+    assert g.c.get(f"{ENERGY}/customers/{e['id']}").json()["email"] == "bills@niv.example"
+
+
+def test_a_phone_that_is_written_in_another_way_is_no_difference(g):  # noqa: F811
+    known_in(g, "a6", phone="0505550183")
+    e = old_billing_customer(g, "0042", "Tamar Niv", phone="+972 50-555-0183")
+    s = asked(g, e["id"])
+    assert (s["differs"], s["adds"], s["sure"]) == ([], [], True)
+
+
+@pytest.mark.parametrize("known", [False, True])
+def test_what_is_typed_at_the_residents_door_is_kept_too(g, known):  # noqa: F811
+    e = old_billing_customer(g, "0042", "Tamar Niv", email="t@niv.example")
+    if known:
+        cid = bill(g, "Tamar Niv", same_as=e["id"], place=at(g, "a7"))["customer"]["id"]
+    done = person(g, "a6", "Tamar Niv", details={"phone": PHONE}, same_as=cid if known else e["id"], tax_id="000000067")["customer"]
+    assert of(done) == (PHONE, "t@niv.example", "000000067", "")
+    row = g.c.get(f"{ENERGY}/customers/{e['id']}").json()
+    assert (row["phone"], row["email"], row["tax_id"]) == (PHONE, "t@niv.example", "000000067")
+
+
+def test_a_customer_without_bills_gets_what_was_typed_and_he_did_not_have(g):  # noqa: F811
+    cid = known_in(g, "a6", email="t@niv.example")
+    done = person(g, "a7", "Tamar Niv", details={"phone": PHONE}, same_as=cid, tax_id="000000067")["customer"]
+    assert of(done) == (PHONE, "t@niv.example", "000000067", "")
+    again = person(g, "a8", "Tamar Niv", details={"phone": OTHER}, same_as=cid)["customer"]
+    assert again["phone"] == PHONE, "what he has stays"
+
+
+@pytest.fixture()
+def matched(g):  # noqa: F811
+    """Tamar of A-6 has one number at the residents and another one at the bills, and the two are one customer now."""
+    cid = known_in(g, "a6", phone=PHONE, email="t@niv.example", tax_id="000000067")
+    e = old_billing_customer(g, "0042", "Tamar Niv", phone=PHONE, tax_id="000000018", email="bills@niv.example")
+    yes(g, asked(g, e["id"]))
+    return SimpleNamespace(id=cid, billing=e["id"])
+
+
+def kept(g, customer: str) -> str:  # noqa: F811
+    return str(g.rows("SELECT before_bills FROM customers WHERE id = ?", customer)[0]["before_bills"])
+
+
+def test_who_was_erased_leaves_nothing_behind_the_match(g, matched):  # noqa: F811
+    from smplwise.services.tenants import privacy
+
+    assert "000000067" in kept(g, matched.id)
+    [k] = card(g, matched.id)["contacts"]
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET removed_at = '2026-12-01T00:00:00Z' WHERE id = ?", (k["card_id"],))
+        assert privacy.purge_card(conn, k["card_id"], why="left") == 1
+    assert kept(g, matched.id) == "None" and "000000067" not in str(g.rows("SELECT * FROM customers")) + str(g.rows("SELECT * FROM audit_log"))
+
+
+def test_what_is_kept_is_in_no_answer(g, matched):  # noqa: F811
+    g.bind("alona", "tenants_manager", "building", g.ids["building"])
+    role(g, "billy", ["energy.view"], ["energy.bills"])
+    for user in (None, "alona", "billy"):
+        for path in (f"/{matched.id}", f"/{matched.id}/parts", "", "/overview", *([] if user == "billy" else [f"/units/{g.ids['a6']}"])):
+            r = g.c.get(f"{URL}{path}", headers=as_user(user) if user else {})
+            assert r.status_code == 200 and "000000067" not in r.text and "t@niv.example" not in r.text and "before_bills" not in r.text, (user, path, r.text)
+        door = "residents" if user == "alona" else "electricity"
+        if user != "billy":
+            place = {"unit_id": g.ids["a7"]} if door == "residents" else {}
+            assert "000000067" not in str(look(g, door, user=user, name="Tamar Niv", phone=PHONE, **place))
+
+
+def test_what_is_kept_is_in_the_backup_and_comes_back_with_it(g, matched):  # noqa: F811
+    from smplwise.services import backup
+
+    with g.db.connection() as conn:
+        path = backup.backups_dir(g.settings) / backup.create(g.settings, conn)["name"]
+        conn.execute("UPDATE customers SET before_bills = NULL")
+    with g.db.connection() as conn:
+        backup.restore(g.settings, conn, path, mode="replace")
+    out = separate(g, customer=matched.id, name="Tamar Niv")["customer"]
+    assert of(out) == (PHONE, "t@niv.example", "000000067", "")
+
+
 # ================================================================ what the residents' side sees
 
 @pytest.fixture()
 def pair(g):  # noqa: F811
     """Two customers alike in A-6 and A-7, one with a number and one without; alona manages the residents of the building."""
     known = {"phone": "050-555-0183", "email": "t@niv.example"}
-    billed = bill(g, "Tamar Niv", place=at(g, "a6"), details={**known, "tax_id": "000000067", "address": "4 Example St"})["customer"]["id"]
+    billed = bill(g, "Tamar Niv", place=at(g, "a6", starts_on="2026-01-01"), details={**known, "tax_id": "000000067", "address": "4 Example St"})["customer"]["id"]
     plain = call(g, "POST", "", {"name": "Tamar Niv", **known, "tax_id": "000000067", "address": "4 Example St", "not_same": [billed],
-                                 "holdings": [{"unit_id": g.ids["a7"], "starts_on": FIRST}]}, expect=201)["id"]
+                                 "holdings": [{"unit_id": g.ids["a7"], "starts_on": "2026-01-01"}]}, expect=201)["id"]
     g.bind("alona", "tenants_manager", "building", g.ids["building"])
     return SimpleNamespace(billed=billed, plain=plain, both=(billed, plain))
 
@@ -405,8 +543,6 @@ def test_the_residents_side_changes_the_phone_and_the_mail_of_both_and_nothing_e
 
 
 def test_a_billing_customer_nobody_matched_stays_unseen(g, pair):  # noqa: F811
-    from test_customer_doors_2780 import old_billing_customer
-
     e = old_billing_customer(g, "0042", "Noa Bareket", phone="050-555-0171")
     assert "Noa Bareket" not in str(call(g, "GET", "", user="alona")) and "0042" not in str(call(g, "GET", "", user="alona"))
     call(g, "GET", f"/{e['id']}", user="alona", expect=404)
@@ -424,8 +560,8 @@ def test_without_bills_in_the_installation_the_name_is_hers_to_correct(g):  # no
     call(g, "PATCH", f"/{plain}", {"revision": now["revision"] + 1, "tax_id": "1"}, "alona", 403)
 
 
-def test_a_committee_that_sees_no_phones_sees_none(g, pair):  # noqa: F811
-    g.bind("vera", "tenants_committee", "building", g.ids["building"])
+def test_who_sees_no_phones_sees_none(g, pair):  # noqa: F811
+    role(g, "vera", ["tenants.view"], scope=("building", g.ids["building"]))
     for c in pair.both:
         seen = card(g, c, "vera")
         assert not {"phone", "email", "tax_id", "address"} & set(seen) and seen["partial"] is True and seen["may"]["details"] == []

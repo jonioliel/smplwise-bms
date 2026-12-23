@@ -246,6 +246,9 @@ export interface Proposal {
   unit: string;
   reasons: readonly Reason[];
   sure: boolean;
+  /** What only the customer of the unit has, and what the two write differently: the bills get the first, and keep their own of the second. */
+  adds?: readonly string[];
+  differs?: readonly { field: string; bills: string; residents: string }[];
   /** Since when, who was there before him, and how many bills he has - when they are known. */
   from?: string;
   before?: string;

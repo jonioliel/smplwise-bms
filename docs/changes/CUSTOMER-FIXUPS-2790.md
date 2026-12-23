@@ -12,6 +12,7 @@ Rules: `services/customer_corrections.py`, `services/customers.py`. Tests: `test
 - A new stay over another one is saved only when it says `together` itself (`POST /customers/{id}/holdings`, and `place.together` of the
   creation form). Otherwise 409 `customer_unit_held`, or `customer_turnover_needed` from the creation form, as for any held place.
 - The days of a saved stay may change beside whoever it already had days with, when one of the two was marked.
+- The mark is saved only when somebody else is in the place on those days, and the form takes it off when another place is chosen.
 
 ### 1.2 Who gives somebody the bills
 
@@ -68,8 +69,25 @@ is not seen.
 
 The creation form offers a meter whose account was closed with a last day before the first day of the new customer.
 
+### 1.7 "Yes, the same customer" loses nothing
+
+When a customer of the residents' side is matched with a billing customer that is there already (`POST /customers/suggestions`, and
+`same_as` of the creation forms):
+
+- a telephone, mail, tax number or address that the billing customer does not have goes over to it;
+- where the two differ, the one of the bills stays. The other one is kept in `customers.before_bills` (migration 0263), which no answer
+  shows, and goes with the person when he is erased. The log (`customers.details.joined`) has the names of the fields, never a value;
+- `GET /customers/suggestions` says it before the answer: `adds` (field names) and `differs` (`field`, `bills`, `residents`). A
+  suggestion with a detail that differs is not `sure`, so it is not approved together with others. A name alone does not count;
+- `POST /customers/{id}/separate` gives each side its own again: the customer of the unit gets what he had, and what the match put on the
+  billing customer is taken off it, unless it was changed since;
+- what was typed in a creation form and the existing customer did not have is filled in from the residents' door too, by whoever keeps his
+  telephone and mail there.
+
 ## 2. Limits
 
 - A turnover is undone only when nobody else entered the place since; also a customer who is to come later, marked as sharing.
 - Whoever has the water's permissions alone keeps the form of the water, and not the customer card.
 - An account of a medium that is turned off does not move with the first day.
+- Details that were equal on both sides, with none that differed or was missing, are kept once, by the bills. After such a match is taken
+  apart the customer of the unit has the telephone of his resident card, and the rest is typed again.

@@ -104,6 +104,9 @@ export class CustomerCreateDialog extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>) {
     if (this.open && (changed.has('open') || changed.has('start'))) void this.begin();
+    // "they are both there together" was said about who is in the place that was chosen then, and not about another place
+    const at = changed as Map<PropertyKey, unknown>;
+    if (['picked', 'floor', 'where', 'building'].some((k) => at.has(k))) this.together = false;
   }
 
   private async begin() {

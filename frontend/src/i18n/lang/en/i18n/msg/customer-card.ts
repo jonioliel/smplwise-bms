@@ -181,7 +181,6 @@ export const en = {
   'לא אותו לקוח': 'Not the same',
   'קבוצה': 'Group',
   'שני פרטים או יותר זהים.': 'Two or more details are the same.',
-  'רק פרט אחד זהה. כדאי להסתכל.': 'Only one detail is the same. Worth a look.',
   'לא נמצא אף פרט זהה.': 'No detail is the same.',
   'לאשר {n} מסומנות': 'Approve {n} marked',
   'מה יקרה באישור': 'What approving does',
@@ -457,4 +456,8 @@ export const en = {
   'חלק מהפרטים אינם פתוחים לך': 'Some details are not open to you',
   'אין תשלומי ועד.': 'No house charges.',
   'מי מקבל חשבונות נקבע על ידי מי שיש לו הרשאה לחשבונות.': 'Whoever has the permission for the bills decides who receives them.',
+  'יתווסף ללקוח החשבונות: {fields}.': 'Added to the customer of the bills: {fields}.',
+  '{field}: אצל לקוח החשבונות {bills}, אצל הדייר {residents}. יישאר {bills}.': '{field}: {bills} at the customer of the bills, {residents} at the resident. {bills} stays.',
+  'רק פרט אחד זהה, או שיש פרט שונה. כדאי להסתכל.': 'Only one detail is the same, or one is different. Worth a look.',
+  'פרט שונה יישאר כמו אצל הלקוח הקיים.': 'A detail that is different stays as it is at the existing customer.',
 };
