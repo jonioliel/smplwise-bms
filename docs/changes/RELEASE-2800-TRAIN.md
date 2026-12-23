@@ -1,7 +1,7 @@
 # RELEASE-2800-TRAIN - where the branches of 2.80 meet
 
 Trial merges of 2026-12-23, 10:00 to 10:55. Only git: `git merge-tree`, nothing was checked out, no merge was kept or pushed. **No test ran on a merged tree** (NOT_RUN). The heads move; the
-table says which ones were read.
+table says which ones were read. Rows 7 and 8, and what stands against them, were read again at 12:20 on `b6295bba8`, with the heads of that hour.
 
 **The base** was what 2.79 was expected to be: `pilot/TRAIN-2790` at `6c7852298`, the customers `d0e380a20`, BILL-PAPER-2790 `c7e9610a7`, METER-FALSE-READING-2790 `8c2c80a60`, ELEC-VIRTUAL-METER-2790
 `80f897167`. All of them are in the train now (`7fe7b947f`), with METER-ORACLE-2790, which left this list.
@@ -19,7 +19,8 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 5 | METERS-RATIO-2790, migration 0266 | `800b30ffe` | 5 files, against 2.79 only |
 | 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
 | 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own: `pilot/BILL-CORRECT-CUSTOMER-2800-ONLY` | `074a0f5c2` | clean on 2.79 (`7fe7b947f`) |
-| 8 | BILL-DRAFT-CLEANUP-2800 | `83240fa56` (red tests, no change yet) | `test_bill_correct_customer_2800.py`: 7 has a file of the same name; the one of 7 stays, and what is missing in it is added |
+| 8 | BILL-DRAFT-CLEANUP-2800 | `23d9bd5d0` | on 7 clean; on 2.79 only `API_INVENTORY.md`, which is made again. No migration |
+| 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `1c179b188`, not pushed, its tests still run | holds 7 and 8 and nothing conflicts |
 | 9 | RESIDENT-BILLS-2790 and RESIDENT-BILLS-UI-2800, as one: the second branch holds the first | `1462e64bf`, `e05078105` | 4 files |
 | 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
 | free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
@@ -28,6 +29,7 @@ Why this order:
 
 * METER-ORACLE-2790 is in 2.79 already, so every row that touches the counting is measured by it on its own branch.
 * BILL-CORRECT-CUSTOMER-2800 before the bills of the residents: they show a bill to the customer that it names.
+* 7, 8 and 8b in this order, as the release lead set it: 8b stands on both.
 * METERS-RATIO-2790 before the other bill rows. It changes the most shared files (35 of the server and of the meter screens), it is the only one with a migration, and its branch holds the train already.
   Boarding last it would conflict in about twice as many files (9 were counted).
 * BILL-SAME-DAYS-WARN-2800 before the bills of the residents: the reverse is no harder for git (one file between the two), and what is said before a bill is issued has to be there before residents see bills.
@@ -37,7 +39,7 @@ After them, each on a head that holds what it stands on:
 
 | Row | After | Why |
 |---|---|---|
-| BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it may still board 2.79 |
+| BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it is in 2.79 (`72d496e0f`) |
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
 | RESIDENT-BILLS-PHONE-OK-2800 (waits for the owner) | 9 | the bills of the residents |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
@@ -65,6 +67,7 @@ After them, each on a head that holds what it stands on:
 | | `services/energy_billing.py`, two places | both imports, and both conditions: `not w.uncounted and not ratio_changed` |
 | | `frontend/tests/electricity-mocks.ts` | both additions |
 | BILL-SAME-DAYS-WARN-2800 | `i18n/lang/en/i18n/msg/electricity.ts` | both additions |
+| RESIDENT-BILLS-2790 (`4021a7980`) | `services/backup.py`, `services/tenants/backup_lists.py` | both: `forget_again` and `leave_out_erased` of RESTORE-ERASED-2790, with `marked_now` / `marked` of `after_restore`. A resident who was erased stays out also with the marks |
 | RESIDENT-BILLS-2790 | `services/bill_pdf_html.py` | `class='r'`, `typed`, `num(..)` of BILL-PAPER-2790, with `s.qty(..)` and `s.unit` |
 
 ### Between two rows of 2.80
@@ -75,11 +78,17 @@ After them, each on a head that holds what it stands on:
 | METERS-RATIO-2790, RESIDENT-BILLS-2790 / -UI-2800 | the second | `bill_pdf_engine.py`, `bill_pdf_html.py`, `energy_billing.py` | the lines of the ratio (`start_face`, `end_face`), with the quantity and the unit of the bill (`s.qty(..)`, `s.unit`) in place of `kwh(..)`; both imports |
 | BILL-SAME-DAYS-WARN-2800, RESIDENT-BILLS-UI-2800 | the second | `screens/water/page-bills.ts` | one line, `EVENT_KEY`: `issue_confirmed`, `auto_held`, `readings_unchecked` and `resident_reported`, `resident_report_declined` |
 
-Every other pair of the rows of the first table merges without a conflict.
+| BILL-SAME-DAYS-WARN-2800 (`87155de2c`), BILL-DRAFT-CLEANUP-2800 | the second | the `from .. import` lines of `bill_ledger.py`, `water_billing.py`, `routers/energy_billing.py`, `routers/water_billing.py` | all the names: `before_issue`, `bill_readings` and `bill_gaps` |
+| BILL-DRAFT-CLEANUP-2800, RESIDENT-BILLS-2790 / -UI-2800 (`4021a7980`) | the second | the import line of `routers/energy_billing.py` | both names: `bill_gaps`, `how_to_pay` |
+| BILL-DRAFT-CLEANUP-2800, CUSTOMER-ROLE-2800 (`bc190bedf`) | the second | the import lines of `services/customer_turnover.py` | `bill_gaps`, and `customer_rights` in place of `require` if nothing uses `require` any more |
+
+Every other pair of the rows of the first table merges without a conflict, as read at 10:24.
 
 ### Generated files
 
-`GUIDE_ALL_HE.html`, `frontend/src/api/generated/wire-*.ts`, `contracts/API_INVENTORY.md`, STATUS, TRACEABILITY and PROJECT_BOARD are never merged by hand. They are made again after each merge.
+`GUIDE_ALL_HE.html`, `frontend/src/api/generated/wire-*.ts`, `contracts/API_INVENTORY.md`, STATUS, TRACEABILITY and PROJECT_BOARD are never merged by hand. They are made again after each merge, also after a clean one:
+with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and the tree has 2,215 (reported by its author). The same holds for `wire-consumption.ts` (`scripts/gen_wire_types.py`) and for
+`bill_ledger_b_sql_golden.json` (`SW_BILL_LEDGER_GOLDEN_WRITE=1` on `test_bill_ledger_lifecycle_b.py`).
 
 ## 3. Branches that are not merged as they are
 
@@ -99,6 +108,7 @@ Every other pair of the rows of the first table merges without a conflict.
   They read the same readings; a test that holds both together was not found in the two branches' documents.
 * **Recorded answers:** BILL-NUMBER-RESTORE-2790 wrote two statement traces again (`bill_ledger_sql_golden.json`, `bill_ledger_b_sql_golden.json`). A row of the bills that wrote them from an older head
   writes them again after it merges the train.
+* **`test_count_forms_2660.py`** fails in one case also without BILL-DRAFT-CLEANUP-2800, as its author says. The release lead checks it on the head of 2.79.
 * A search for names defined twice, calls with other arguments than the function takes, and texts with one key twice, over the tree of the whole order, found nothing but the `_consumption()` above. It ran on
   the heads of 10:24.
 

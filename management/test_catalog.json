@@ -34243,7 +34243,8 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/BILL-DRAFT-CLEANUP-2800.md when the row is built"
+      "cd smplwise_vms/backend && python -m pytest tests/test_bill_draft_cleanup_2800.py tests/test_turnover_correction_2800.py",
+      "cd frontend && npx playwright test tests/bill-gaps-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

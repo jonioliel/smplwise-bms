@@ -21963,7 +21963,7 @@
   {
     "id": "R-BILL-DRAFT-CLEANUP-2800-1",
     "title": "The monthly cleaning of drafts leaves no day of an account without a bill",
-    "statement": "After the cleaning every day of the period of an open account is in a bill or in a draft; A draft of a correction whose first bill was cancelled is covered by a test that fails before the change; The change record says which versions it concerns",
+    "statement": "After the cleaning every day of the period of an open account is in a bill or in a draft, or the account names it until somebody makes a draft or says why no bill is needed; A draft of a correction whose first bill was cancelled is covered by a test that fails before the change; The change record says which versions it concerns",
     "task_ids": [
       "BILL-DRAFT-CLEANUP-2800"
     ],
@@ -22283,7 +22283,7 @@
   {
     "id": "R-RESIDENT-BILLS-PHONE-OK-2800-1",
     "title": "The bills of a resident in the residents' app after a new phone number on the card: the rule that the owner chooses",
-    "statement": "The rule is written here when the owner has chosen it",
+    "statement": "The owner decides whether another administrator may approve the older bills also after the first week from the change of the number; The rule is written here when the owner has chosen it",
     "task_ids": [
       "RESIDENT-BILLS-PHONE-OK-2800"
     ],

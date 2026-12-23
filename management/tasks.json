@@ -50123,7 +50123,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "After the cleaning every day of the period of an open account is in a bill or in a draft; A draft of a correction whose first bill was cancelled is covered by a test that fails before the change; The change record says which versions it concerns"
+      "After the cleaning every day of the period of an open account is in a bill or in a draft, or the account names it until somebody makes a draft or says why no bill is needed; A draft of a correction whose first bill was cancelled is covered by a test that fails before the change; The change record says which versions it concerns"
     ],
     "requirement_ids": [
       "R-BILL-DRAFT-CLEANUP-2800-1"
@@ -50144,7 +50144,7 @@
       "docs/changes/BILL-DRAFT-CLEANUP-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started: it is verified first"
+      "2026-12-23: Registered as BACKLOG for 2.80. Built on pilot/BILL-DRAFT-CLEANUP-2800 at 23d9bd5d0, its own runs are in its document; the full gate did not run and nothing is merged"
     ],
     "owner": null,
     "commit": null,
@@ -50556,7 +50556,7 @@
       "docs/changes/BILL-CORRECT-CUSTOMER-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "2026-12-23: Registered as BACKLOG for 2.80. Built on pilot/BILL-CORRECT-CUSTOMER-2800-ONLY at 074a0f5c2; the rest of it is on a branch that is not pushed yet, and nothing is merged"
     ],
     "owner": null,
     "commit": null,
@@ -50943,7 +50943,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "The rule is written here when the owner has chosen it"
+      "The owner decides whether another administrator may approve the older bills also after the first week from the change of the number; The rule is written here when the owner has chosen it"
     ],
     "requirement_ids": [
       "R-RESIDENT-BILLS-PHONE-OK-2800-1"

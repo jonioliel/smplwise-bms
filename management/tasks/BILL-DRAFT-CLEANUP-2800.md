@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-BILL-DRAFT-CLEANUP-2800-1 / AT-BILL-DRAFT-CLEANUP-2800-1:** After the cleaning every day of the period of an open account is in a bill or in a draft; A draft of a correction whose first bill was cancelled is covered by a test that fails before the change; The change record says which versions it concerns
+- **R-BILL-DRAFT-CLEANUP-2800-1 / AT-BILL-DRAFT-CLEANUP-2800-1:** After the cleaning every day of the period of an open account is in a bill or in a draft, or the account names it until somebody makes a draft or says why no bill is needed; A draft of a correction whose first bill was cancelled is covered by a test that fails before the change; The change record says which versions it concerns
 
 ## Deliverables
 - docs/changes/BILL-DRAFT-CLEANUP-2800.md

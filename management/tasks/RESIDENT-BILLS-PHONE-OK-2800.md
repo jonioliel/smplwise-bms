@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-RESIDENT-BILLS-PHONE-OK-2800-1 / AT-RESIDENT-BILLS-PHONE-OK-2800-1:** The rule is written here when the owner has chosen it
+- **R-RESIDENT-BILLS-PHONE-OK-2800-1 / AT-RESIDENT-BILLS-PHONE-OK-2800-1:** The owner decides whether another administrator may approve the older bills also after the first week from the change of the number; The rule is written here when the owner has chosen it
 
 ## Deliverables
 - docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md
