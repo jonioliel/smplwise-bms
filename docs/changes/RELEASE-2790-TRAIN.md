@@ -45,6 +45,7 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 19 | ELEC-VIRTUAL-METER-2790 | `d64be9d52` | `7515bbd4f` |
 | 20 | METER-FALSE-READING-2790 | `786cc4613` | `98a4c26da` |
 | 21 | METER-ORACLE-2790 | `21f047275` | `7fe7b947f` |
+| 22 | GUIDES-2790 | `4d0ec861a` | `1121893c5` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -54,7 +55,6 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 <!-- waiting rows -->
 | Row | Branch | Stands on |
 |---|---|---|
-| GUIDES-2790 | `pilot/GUIDES-2790` | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790; text only. After it: `python scripts/build_guide.py` |
 <!-- end of the waiting rows -->
 
 **Not in the train:** METERS-RATIO-2790 (moved to 2.80 on 23 December; it takes the next free migration number there), RESIDENT-BILLS and its screen (2.80), the
