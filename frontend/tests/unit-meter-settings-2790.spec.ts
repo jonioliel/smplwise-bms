@@ -51,7 +51,7 @@ test('the times of a meter in words, and a time that was set another way stays i
   expect([15, 60, 90, 120, 1440, 1560, 2880, 11_520, 20_160].map(silentText)).toEqual(['15 דקות', '60 דקות', '90 דקות', 'שעתיים', '24 שעות', '26 שעות', 'יומיים', '8 ימים', '14 ימים']);
   const plain = silentTimes(null);
   expect(plain.map((t) => t.minutes)).toEqual([30, 60, 120, 360, 720, 1560, 11_520]);
-  expect(plain[4]?.text).toBe('26 שעות, למונה שמדווח פעם ביום');
+  expect(plain.find((t) => t.minutes === 1560)?.text).toBe('26 שעות, למונה שמדווח פעם ביום');
   expect(silentTimes(45).map((t) => t.minutes)).toEqual([30, 45, 60, 120, 360, 720, 1560, 11_520]);
   expect(silentTimes(120)).toEqual(plain);
 });
