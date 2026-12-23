@@ -76,11 +76,14 @@ const dots = (page: Page) =>
     return out;
   });
 
+const phone = async (page: Page, lang: string) => {
+  test.skip(test.info().project.name !== 'mobile', 'the widths of a phone');
+  if (lang === 'en') await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+};
 for (const lang of ['he', 'en']) {
-  test(`no line under a number begins with the dot that parts its words: a phone, ${lang}`, async ({ page }, info) => {
-    test.skip(info.project.name !== 'mobile', 'the widths of a phone');
-    test.slow(); // two widths of three buildings and the home page
-    if (lang === 'en') await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+  test(`no line under a number begins with the dot that parts its words: the home page on a phone, ${lang}`, async ({ page }) => {
+    await phone(page, lang);
+    test.slow();
     await mockHome(page);
     await page.route('**/api/v1/energy/totals?**', (r) => {
       const q = new URL(r.request().url()).searchParams;
@@ -89,20 +92,29 @@ for (const lang of ['he', 'en']) {
       for (let t = Date.parse(q.get('from') ?? ''); t < Date.parse(q.get('to') ?? ''); t += step) points.push({ t: new Date(t).toISOString(), total: 90 + (new Date(t).getHours() % 5) });
       return r.fulfill(json({ ...answer(one(2617, 2384), one(98_960, 92_332)), points }));
     });
-    for (const width of [360, 390]) {
+    // from the narrowest to a wide phone: somewhere on the way each of its dots meets the end of a line
+    for (const width of [320, 340, 360, 375, 390, 412, 430]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto('about:blank');
       await page.goto('/#/home/energy');
       await expect(page.locator('sw-home [data-below]')).toContainText('2,384', { timeout: 60_000 });
       const home = await dots(page);
-      expect(home.inText, 'the home page has something to part').toBeGreaterThan(0);
+      expect(home.inText, 'the page has something to part').toBeGreaterThan(0);
       expect([...home.begins, ...home.cut], `home ${width}`).toEqual([]);
       expect(await noSideScroll(page)).toBe(true);
+    }
+  });
+
+  test(`no line under a number begins with the dot that parts its words: the meters page on a phone, ${lang}`, async ({ page }) => {
+    await phone(page, lang);
+    test.slow(); // two widths of three buildings
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
       for (const data of ['', 'mainsilent', 'extreme']) {
         await page.goto('about:blank');
         await page.goto(`/?mockup=meters${data ? `&data=${data}` : ''}#${EL}/meters`);
         await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
-        if (!(await page.locator('[data-mockup]').count())) break; // a build has the home page only
+        test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
         await expect(page.locator('[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
         const list = await dots(page);
         expect(list.sentences, `${data} ${width}`).toBe(2);
