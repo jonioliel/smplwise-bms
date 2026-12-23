@@ -24,7 +24,7 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 1 | METER-READ-SPEED-2790 | `75e7f6704` | `014cae809` |
 | 2 | HISTORY-SIZE-2790, then only its rule for new readings: nothing that is stored is thinned or rebuilt | `c5c54c0e9`, `ef168762c` | `1ca2c8995`, `dcd083f29` |
 | 3 | METER-RESTORE-KEEP-2790 | `70d5a5986` | `8bbed4e74` |
-| 4 | METERS-A11Y-EXTREME-2790: power given back, every floor of the tree, the page of the list | `68ff13391` | `b2a9838cf` |
+| 4 | METERS-A11Y-EXTREME-2790: power given back, every floor of the tree, the page of the list; then the numbers of a big meter on a phone and an upright tablet | `68ff13391`, `b9374f5f9` | `b2a9838cf`, `270a1cc4b` |
 | 5 | SMALL-FINDINGS-2790, then its document | `b05cbb449`, `0032ea7ce` | `cc85430f2`, `837c24234` |
 | 6 | CAMERA-DENY-REST-2790 | `13ffc652a` | `f42ba55ed` |
 | 7 | FLAKY-LOAD-2790 | `c2d9324e9` | `33a3c5745` |
@@ -63,8 +63,8 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
   access, all passed; lint 0.
 * HISTORY-SIZE-2790, test server, the commit that boarded: 100 passed; 337 passed, 1 skipped (the opt-in stress test); lint 0.
 * METER-RESTORE-KEEP-2790, test server: its 8 tests; with every file that restores a backup 93 files, 2,130 passed, 3 expected failures, 0 failed.
-* METERS-A11Y-EXTREME-2790, the first three fixes, test server: 4 of 4 failed on the code before and passed after; the screens of meter control that were there: 23
-  of 23. [FILL: the lint and the types, from its document]
+* METERS-A11Y-EXTREME-2790, test server, `5363bc9e2`: its spec 10 of 10 (on the code before each change its tests failed: 4 of 4, and 5 of 6); 22 of the 23 tests of the screens
+  that were there, and the one that did not load in time at a load of 28 passed twice when it ran again; 39 unit tests, and 76 one step before it; types and lint passed.
 * SMALL-FINDINGS-2790, test server: 64 unit tests, 52 of the withheld fields, 342 and 632 neighbours on the server side, 274 unit neighbours, 34 in a browser, all passed;
   the build and the types: 0 errors. The browser screens that did not run are listed in its document.
 * CAMERA-DENY-REST-2790, test server: its 16 tests, 327 of the denies and permissions (1 skipped), 169 of the messages and reports, all passed; 767 read answers for
@@ -73,18 +73,29 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
   Four of its load runs are NOT_RUN and named in its document.
 * ELEC-ONE-PLACE-2790 with METER-TOTALS-2790, test server: the server side on the merge with this train 26 files, 645 passed; on the desktop 11 of the one number, 22 of the
   abilities of 2.77 and 67 of the home page and the meters page passed; types, lint and build 0. The tablet and the phone after the merge: NOT_RUN on the branch.
-* SMALL-FINDINGS-ROW-2790: the pixel pictures that hold the state row are refreshed on the test server and looked at. [FILL: the run and how many pictures changed]
-* [FILL: the watcher's entry check of each head, and the rows that boarded later]
+* SMALL-FINDINGS-ROW-2790: [FILL: the refresh of the pixel pictures that hold the state row: the run, how many changed, and that each was looked at]
+<!-- entry checks of the waiting rows -->
+* CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. [FILL: the last round on the head that is merged, with the correction of the second review]
+* CUSTOMER-REVIEW-2790: [FILL: its document had no results when this was written]
+* CUSTOMERS-SPEED-2790: test server: its own tests and the files of the customers, the energy, the water, the meters and the bills pass; 35 answers are the same as before, byte for byte. One route of the
+  recordings answered "busy" at a load of 30 and passes by itself. The wire models ran to 92%, then the time limit; no failure up to there.
+* METERS-RATIO-2790: test server: its 27 tests, with twelve bills that are the same to the letter, 125 and 168 neighbours, 180 more with 1 skipped and 1 failed (the sequence of the migrations, which
+  waits for 0263 and 0264), 53 and 82 in a browser, types and lint. The second run of 0265 on a trial merge with the customers: [FILL].
+* METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
+* BILL-PAPER-2790: its 13 tests passed on a workstation. [FILL: the neighbours on the test server, and the PDF looked at as a file]
+* ANNOUNCE-TARGET-2790: test server, `d1569cf0c`: 45 of the new spec in three sizes, 30 of the announcement, 62 of the doors (18 skipped), 22 of the home screen, passed; 166 unit tests
+  passed and 1 failed (the English ratchet, two keys of METERS-A11Y-EXTREME-2790 that are corrected there); four pictures of the announcement dialog were refreshed and looked at. Three tests of the
+  home screen failed once on a workstation on 2.77.0 with this change, and passed here; the cause is not established.
+<!-- end of the entry checks -->
+* The automatic entry check was paused on the morning of 23 December because of the load on the test server; the runs above stand in its place. [FILL: what it checked after it came back]
 
 ## 2. Conflicts and their resolution
 
 One so far: METER-RESTORE-KEEP-2790 and HISTORY-SIZE-2790 each added a first line to the change log of `docs/architecture/ELECTRICITY_INTERFACES.md`. Both sides
-stayed. The other merges up to row 9 have an empty `git show --remerge-diff`. [FILL: the merges after row 9]
+stayed. The other merges up to `270a1cc4b` have an empty `git show --remerge-diff`. [FILL: the merges after it]
 
 Known before the merge, from the rows' documents:
 
-* **METERS-RATIO-2790 with ELEC-ONE-PLACE-2790:** `spotOf` and `spotText` moved from `api/electricity-meters` to `electricity/unit-name.ts`. The import of the second row is taken
-  without the two names, and the new import line stays.
 * **METERS-RATIO-2790 with METER-SETTINGS-2790:** both add a button to the same card. Both stay: the reporting time, the transformer ratio, the replacement.
 * **METERS-RATIO-2790 with BILL-PAPER-2790:** the same row of the table of the meters in `bill_pdf_html.py`. The recorded pages of twelve bills are written again on
   purpose, and the difference is read; the numbers in them are never written again.
