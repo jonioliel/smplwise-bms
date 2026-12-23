@@ -54,7 +54,12 @@ def draft(c, aid: str, frm: str, to: str) -> dict:
 
 
 def issue(c, bill: dict) -> dict:
-    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex}))
+    # BILL-SAME-DAYS-WARN-2800: the accounts here charge the same meters for the same days, and that is seen (the code of the record does not ask)
+    asked = c.get(f"{E}/bills/{bill['id']}/before-issue")
+    said = asked.json() if asked.status_code == 200 else {}
+    seen = {"seen": said["revision"]} if said.get("revision") else {}
+    why = {"reason": "checked"} if said.get("reason_required") else {}
+    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, **seen, **why}))
 
 
 def page(snapshot: dict) -> str:
