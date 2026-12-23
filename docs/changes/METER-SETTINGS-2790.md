@@ -1,7 +1,7 @@
 # METER-SETTINGS-2790 - the time until a meter is not reporting, and how long the data is kept
 
 Row `METER-SETTINGS-2790`, version 2.79. Branch `pilot/METER-SETTINGS-2790` on `pilot/TRAIN-2780`, with `pilot/HISTORY-SIZE-2790` merged (its
-`ha_history.meters_estimate` is read here). Migration `0266_meter_own_time.sql`, guarded: the number
+`ha_history.meters_estimate` is read here). Migration `0265_meter_own_time.sql`, guarded: the number
 follows the order of release, and is written here, in the name of the file and in `db.GUARDED_MIGRATIONS` only. It closes the follow-up `METER-CONTROL-SETTINGS-2790` of `METER-CONTROL-2780.md`.
 
 Built by the recommendation of the two questions of `METER-CONTROL-2780` (1a, 2a), which the owner has not answered yet.
