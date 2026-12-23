@@ -138,6 +138,7 @@ export class SystemSchedules extends LitElement {
   @state() private loaded = false;
   @state() private scripts: ScheduleScriptItem[] = [];
   @state() private canMark = false;
+  private checking = false;
   private noteTimer = 0;
 
   static styles = [settingsStyles, css`
@@ -306,6 +307,20 @@ export class SystemSchedules extends LitElement {
     }
   }
 
+  /** "בדיקה מחדש": the server asks the component again before it answers. Only the status is read, so changes not saved yet stay. */
+  private async recheck() {
+    if (this.checking) return;
+    this.checking = true;
+    this.error = '';
+    try {
+      this.status = await getScheduleStatus(true);
+    } catch (err) {
+      this.error = scheduleErrorText(err);
+    } finally {
+      this.checking = false;
+    }
+  }
+
   /** The sensor the draft picks is not one of the suggested (Jewish calendar / issur melacha) candidates. */
   private get unsuggestedPick(): ConditionCandidate | null {
     const id = this.draft.shabbatSensor;
@@ -461,15 +476,18 @@ export class SystemSchedules extends LitElement {
 
   private renderConnection(s: ScheduleStatus) {
     const a = s.admin;
-    const found = a?.component === 'found';
-    const missing = a?.component === 'missing';
+    // SCHEDULES-OFF-HINT-2790: while the schedules are switched off the server does not ask the component, so what it knew is not said, and a
+    // new check could not change it: the card says what to do instead
+    const off = !s.feature_enabled || s.available === 'feature_disabled';
+    const found = !off && a?.component === 'found';
+    const missing = !off && a?.component === 'missing';
     const bridgeOld = !!a && !!a.bridge_version && versionLess(a.bridge_version, a.bridge_required);
     const bridgeMissing = !!a && !a.bridge_version;
     return html`<sw-card heading=${tr('חיבור')} data-sched-connection>
       <div class="row">
         <span class="who"><span class=${found ? 'ic' : missing ? 'ic warn' : 'ic mute'}><sw-icon name=${found ? 'check' : 'warning'} size=${16}></sw-icon></span>
-          <span class="lbl">${tr('רכיב התזמונים (Scheduler)')}<span class="muted" data-component-line>${found ? `${tr('נמצא')} · ${tr('גרסה {n}', { n: a?.component_version ?? '?' })} · ${tr('דורש Home Assistant 2024.11.0 ומעלה')}${a?.ha_version ? ` · ${tr('מותקן {version}', { version: a.ha_version })}` : ''}` : missing ? tr('לא נמצא') : tr('לא נבדק')}</span></span></span>
-        <sw-button size="sm" icon="refresh" data-recheck @click=${() => void this.load()}>${tr('בדיקה מחדש')}</sw-button>
+          <span class="lbl">${tr('רכיב התזמונים (Scheduler)')}<span class="muted" data-component-line>${found ? `${tr('נמצא')} · ${tr('גרסה {n}', { n: a?.component_version ?? '?' })} · ${tr('דורש Home Assistant 2024.11.0 ומעלה')}${a?.ha_version ? ` · ${tr('מותקן {version}', { version: a.ha_version })}` : ''}` : missing ? tr('לא נמצא') : off ? tr('התזמונים כבויים. מדליקים בכרטיס "הפעלה" ושומרים') : tr('לא נבדק')}</span></span></span>
+        ${off ? nothing : html`<sw-button size="sm" icon="refresh" data-recheck @click=${() => void this.recheck()}>${tr('בדיקה מחדש')}</sw-button>`}
       </div>
       <div class="row">
         <span class="who"><span class=${bridgeOld || bridgeMissing ? 'ic warn' : 'ic'}><sw-icon name=${bridgeOld || bridgeMissing ? 'warning' : 'check'} size=${16}></sw-icon></span>
@@ -485,6 +503,7 @@ export class SystemSchedules extends LitElement {
             <li>${tr('מתקינים את האינטגרציה המותאמת "Scheduler" (ב־HACS: "scheduler component"), או מעתיקים ידנית את התיקייה')} <code>custom_components/scheduler</code>.</li>
             <li>${tr('מפעילים מחדש את Home Assistant.')}</li>
             <li>${tr('בהגדרות ‹ מכשירים ושירותים ‹ הוספת אינטגרציה, בוחרים "Scheduler".')}</li>
+            <li>${tr('מדליקים את התזמונים בכרטיס "הפעלה" ושומרים.')}</li>
             <li>${tr('דרושה גרסת Home Assistant 2024.11.0 ומעלה. אחרי ההתקנה לוחצים "בדיקה מחדש".')}</li>
           </ol>`
         : nothing}

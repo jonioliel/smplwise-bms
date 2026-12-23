@@ -52,11 +52,12 @@ On the test server, 23.12.2026, base `a5cd8a401`. The invented building of the t
 | `electricity-meters`, `layout-electricity-meters`, `evidence-mobile-structure`, mobile | 26 passed, 2 skipped |
 | `elec-existing-abilities-2780`, the electricity part, desktop / mobile / tablet | 17 / 17 / 17 passed |
 | `electricity-meter-rename`, `evidence-mobile-structure`, `evidence-a11y-rows-2443`, `evidence-header-order-2620`, desktop | 154 passed |
-| unit specs, all four parts | 7434 passed, 36 skipped, 1 failed: `unit-local-user-create-2438` line 213, a form this change does not touch, while the machine was under load; its second run is in the queue |
+| `layout-electricity-meters`, desktop | 1 passed (10.7 minutes; its first run was cut by a limit of 570 seconds of the runner script) |
+| unit specs, all four parts | 7434 passed, 36 skipped, 1 failed: `unit-local-user-create-2438` line 213, a form this change does not touch, while the machine was under load; run again three times, 51 passed |
 | `tsc` of the source and of the tests, eslint of the changed files | 0 errors |
 | design ratchet, i18n ratchet, count forms, waits lint of the new file | 0 findings |
 
-NOT_RUN: the full gate; a real installation; the other browsers (Firefox, Safari); `npm run build:addon` (the interface was built with `vite build`); `layout-electricity-meters` on the desktop project (one long test, still running at the push).
+NOT_RUN: the full gate; a real installation; the other browsers (Firefox, Safari); `npm run build:addon` (the interface was built with `vite build`).
 
 With several buildings and no floor in any of them the button opens the floors of the first one; the others are reached from there.
 
