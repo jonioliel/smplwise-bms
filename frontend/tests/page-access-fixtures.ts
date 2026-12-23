@@ -3,6 +3,9 @@
  * PAGE-ACCESS-2770-CONTRACT.md). Nothing here is read from an installation. The permissions of the sample roles copy the shipped roles
  * (backend roles.json), so "a permission is missing" is said about the same pages it would be said about in the product.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { PageAccessDocument, PageAccessMark } from '../src/api/page-access';
 
 export type Lang = 'he' | 'en';
@@ -14,6 +17,9 @@ export const OPERATOR = [
 ];
 export const ADMIN = [...OPERATOR, 'system.configure', 'identity.directory.read', 'rbac.assign', 'rbac.roles.manage', 'audit.read', 'map.edit', 'sources.configure', 'rules.manage', 'schedule.view',
   'automations.view', 'analytics.read', 'energy.bills', 'water.manage', 'water.bills', 'tickets.manage', 'media.manage'];
+
+/** How many pages the product has, as the server counts them: a page that joins it moves the marks of the sample people with it. */
+const EVERY_PAGE = (JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../smplwise_vms/backend/smplwise/page_catalogue.json'), 'utf8')) as { pages: unknown[] }).pages.length;
 
 export const RECORDINGS = ['#/investigate/playback', '#/investigate/playback/sync', '#/investigate/floors/f0/history', '#/investigate/exports'];
 const FULL = { live: true, rec: true, exp: true };
@@ -78,7 +84,7 @@ export function sampleDocs(lang: Lang = 'he'): Record<string, PageAccessDocument
 }
 
 export const markOf = (d: PageAccessDocument): PageAccessMark => {
-  const all = 121;
+  const all = EVERY_PAGE;
   const open = d.access.mode === 'only' ? d.access.open.length : d.access.mode === 'except' ? all - d.access.closed.length : all;
   const recordings = d.access.mode === 'only' ? RECORDINGS.some((h) => d.access.open.includes(h)) : !(d.access.mode === 'except' && RECORDINGS.every((h) => d.access.closed.includes(h)));
   return { kind: d.subject.kind, id: d.subject.id, mode: d.access.mode, open, recordings, views: d.access.views.length, recorders: d.recorders.mode, limited: !d.subject.admin };

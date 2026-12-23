@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "version": "2.78.0",
- "inputs_sha256": "aa090148bf0c9694f551d2c3840f432f47f26e4406032b4dccb17f9774bf0e00",
+ "inputs_sha256": "120f5921ab7dae7413eed29fec8e0ee2c09b8e8d30abeed744b6727cdee12e57",
  "files": 2533,
  "inputs": [
   "frontend/src",
@@ -17,7 +17,7 @@
   "frontend/package-lock.json",
   "frontend/tsconfig.json"
  ],
- "source_commit": "ded5e30ce30037c50ccb6054201e2f03fd432c36",
- "built_at": "2026-12-22T22:23:30.999Z",
+ "source_commit": "08e254cde926842b85b84b242ae5623bebd017b6",
+ "built_at": "2026-12-22T23:01:53.082Z",
  "tool": "frontend/scripts/build-stamp.mjs"
 }

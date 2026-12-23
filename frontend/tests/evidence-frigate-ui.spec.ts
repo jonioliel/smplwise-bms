@@ -398,6 +398,7 @@ test.describe('settings: the Frigate management card', () => {
     await panel.locator('[data-fc-rename-input]').fill('חבילה - נסגר');
     await panel.locator('[data-fc-rename-input]').press('Enter');
     await expect.poll(() => writes(m, 'PATCH frigate/nvr-2/cases/case-arx-1').length).toBe(1);
+    await expect(panel.locator('[data-fc-row="case-arx-1"]')).toContainText('חבילה - נסגר'); // the dialog asks for the name the row shows
     await panel.locator('[data-fc-row="case-arx-1"] [data-fc-delete-btn]').click();
     await page.locator('[data-fc-delete] [data-fc-delete-typed]').fill('חבילה - נסגר');
     await page.locator('[data-fc-delete] [data-fc-delete-ok]').click();
