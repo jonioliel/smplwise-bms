@@ -115,6 +115,7 @@ test.describe('a long name on the stations screen', () => {
     await openStations(page);
     const card = `${SCREEN} [data-wk-station="lobby"]`;
     await expect(page.locator(card).first()).toBeVisible({ timeout: 30_000 });
+    await page.locator(card).first().scrollIntoViewIfNeeded();
     await shot(page, info, 'stations-long-name');
     await expect(page.locator(`${card} [title="${LONG}"]`).first()).toBeAttached();
     await page.locator(`${card} [data-wk-open="lobby"]`).first().click();
