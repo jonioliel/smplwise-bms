@@ -6,7 +6,7 @@ import '../components/sw-segmented';
 import { elecCss } from '../electricity/styles';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
-import { CustomerScreen, type ListFit } from './base';
+import { CustomerScreen } from './base';
 import { customerCss } from './styles';
 import { money } from './words';
 
@@ -35,8 +35,8 @@ export interface ListPlace {
   show: Show;
   query: string;
   page: number;
-  /** How many rows a page had: without it the same page would begin with another customer. */
-  measured?: ListFit;
+  /** The tallest rows it has drawn: with them a page holds the same customers when he comes back. */
+  tallest?: Map<string, { width: number; height: number }>;
 }
 
 /**
@@ -93,7 +93,7 @@ export class CustomerListView extends CustomerScreen {
     if (!changed.has('kept') || !this.kept) return;
     this.show = this.kept.show;
     this.query = this.kept.query;
-    this.measured = this.kept.measured ??= this.measured;
+    this.tallest = this.kept.tallest ??= this.tallest;
     super.goTo('customers', this.kept.page);
   }
 

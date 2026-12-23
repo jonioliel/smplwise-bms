@@ -180,9 +180,10 @@ export class CustomerCardChanges extends LitElement {
           : html`<p class="hint">${tr('כל מי שרשום ביחידות של הלקוח. סמנו מי מהם איש קשר שלו, ומי מקבל את החשבונות באפליקציה.')}</p>
             <div class="list" role="list">${all.map((p) => {
               const mine = his.get(p.id);
+              const name = p.place ? `${p.name}, ${p.place}` : p.name; // two people of one name, in two units of the floor he holds
               return html`<div class="well" role="listitem" data-person=${p.id}><div class="tx"><b title=${p.name}>${p.name}</b><small>${[cardRoleText(p.role), p.place].filter(Boolean).join(' · ')}</small></div>
-                <sw-checkbox label=${tr('איש קשר: {name}', { name: p.name })} labelHidden ?checked=${!!mine} ?disabled=${this.busy} @change=${(e: Event) => void this.tick(e, () => (checkedOf(e) ? setContact(c.id, p.id) : removeContact(c.id, p.id)))}>${tr('איש קשר')}</sw-checkbox>
-                <sw-checkbox label=${tr('מקבל חשבונות: {name}', { name: p.name })} labelHidden ?checked=${!!mine?.sees_bills} ?disabled=${this.busy || !mine} @change=${(e: Event) => void this.tick(e, () => setContact(c.id, p.id, checkedOf(e)))}>${tr('מקבל חשבונות')}</sw-checkbox></div>`;
+                <sw-checkbox label=${tr('איש קשר: {name}', { name })} labelHidden ?checked=${!!mine} ?disabled=${this.busy} @change=${(e: Event) => void this.tick(e, () => (checkedOf(e) ? setContact(c.id, p.id) : removeContact(c.id, p.id)))}>${tr('איש קשר')}</sw-checkbox>
+                <sw-checkbox label=${tr('מקבל חשבונות: {name}', { name })} labelHidden ?checked=${!!mine?.sees_bills} ?disabled=${this.busy || !mine} @change=${(e: Event) => void this.tick(e, () => setContact(c.id, p.id, checkedOf(e)))}>${tr('מקבל חשבונות')}</sw-checkbox></div>`;
             })}</div>`}${this.problem()}</div>
       <div class="acts" slot="footer"><sw-button variant="primary" @click=${() => this.close()}>${tr('סיום')}</sw-button></div>`;
   }

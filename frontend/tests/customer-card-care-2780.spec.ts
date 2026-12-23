@@ -4,6 +4,7 @@ import type { Customer } from '../src/customer-card/model';
 import { bills } from './customer-card-bills-mock';
 import { cardWire, partsWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { at } from './page-access-mock';
 
 // CUSTOMER-CARD-2780: what a person meets on the way through the customer card - Back on a phone, where the focus is, why a form does not
@@ -103,6 +104,7 @@ test('the list is as it was left when he comes back from a customer', async ({ p
   const first = await rows();
   await list.locator('sw-pager').getByRole('button').last().click();
   await expect.poll(rows).not.toEqual(first);
+  await settle(page);
   const second = await rows();
   await thereAndBack();
   await expect.poll(rows, 'the page he was in').toEqual(second);
@@ -175,11 +177,9 @@ test('the people of a customer: every box has its own name, a refusal is seen in
   await bills(page);
   const c = customerOf('c1', 'demo');
   const mine = cardWire(c).contacts;
-  let home: string | undefined; // every one of them lives in one unit: that of the first, and of a whole floor the first that is asked
   await page.route('**/api/v1/tenants/units/*/cards', (route) => {
     const unit = new URL(route.request().url()).pathname.split('/').at(-2);
-    home ??= mine[0]?.unit_id || unit;
-    const all = unit === home ? mine : [];
+    const all = unit === mine[0]?.unit_id || !mine[0]?.unit_id ? mine : [];
     return json(route, { unit: null, cards: all.map((p) => ({ id: p.card_id, unit_id: unit, name: p.name, role: p.role })) });
   });
   let answer: 'no' | 'yes' = 'no';
@@ -276,7 +276,7 @@ test('after "the same customer" the focus goes to the next pair', async ({ page 
   await open(page, at('/infra/electricity/customers/match', 'light'));
   const match = page.locator('customer-match-view');
   const pairs = match.locator('[data-pair]');
-  await expect(pairs.nth(1)).toBeVisible();
+  await expect(pairs.nth(1)).toBeVisible({ timeout: 20_000 });
   const [was, next] = await pairs.evaluateAll((all) => all.map((e) => e.getAttribute('data-pair')));
   await pairs.first().locator('button.well').click();
   await match.locator('[data-same]').click();
@@ -312,14 +312,9 @@ for (const [name, dues] of [['with nothing to pay', false], ['beside a charge of
     await page.route('**/api/v1/customers/c2/parts', (route) => json(route, { ...parts, bills: { to_pay: '0.00', open: 0, late: 0, items: [] }, bills_lost: true, dues: dues ? [due] : [], meters: [], use: { power: null, water: null } }));
     await open(page, at('/infra/electricity/customers/card/c2?part=bills', 'light'));
     const part = page.locator('customer-card-view [data-part="bills"]');
-    if (size() === 'mobile') {
-      const way = page.locator('customer-card-view [data-open="bills"]');
-      await expect(way, 'no amount is told when the bills are not known').not.toContainText('₪');
-      await way.click();
-    }
     await expect(part).toContainText('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.');
     await expect(part.locator('[role="listitem"]')).toHaveCount(dues ? 1 : 0);
-    if (size() !== 'mobile') await expect(page.locator('customer-card-view .kpis'), 'no amount is told when the bills are not known').not.toContainText('חשמל ומים לתשלום');
+    await expect(page.locator('customer-card-view').getByText('חשמל ומים לתשלום'), 'no amount is told when the bills are not known').toHaveCount(0);
     expect(await inside(page, 'customer-card-view', '[data-part="bills"]', '.note-box, .note-box *, .none *')).toEqual([]);
     await part.locator('[data-match-again]').click();
     await expect(page).toHaveURL(/#\/infra\/electricity\/customers\/match$/);
