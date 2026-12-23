@@ -270,15 +270,38 @@ tests were red before the code; the last six on a copy of fe3a5fa54.
 
 Third part (one account on a meter, paused accounts, the mark of two together, an older draft, a card that moves on, the last day of who
 receives the bills), on the test server on 23 December 2026: this file 131 passed, on d50d6441b. That is this branch with BILL-PAPER-2790 over
-it, which changes two files of the server, `account_span.py` and `bill_pdf_html.py`. The neighbouring files and the browser tests: NOT_RUN.
+it, which changes two files of the server, `account_span.py` and `bill_pdf_html.py`. This branch alone, 7bdf2514a: the same 131 and the 16 of
+`test_customer_parts_2780.py`. The new tests of the last day were red on 30392e1da.
+
+The direct neighbours (bills of electricity and water, customers, PDF, backup, migrations, texts), on f349f540d with BILL-PAPER-2790: 37
+files, 622 passed, 0 failed. Two of them, `test_customer_doors_2780.py` and `test_count_forms_2660.py`, had 5 failures there: the example of
+the customer card without `bills_until`, and two English sentences. They passed on db1adf7cd, after 6d8a2b1a3 put that right, and the 131 of
+this file passed again on it.
+
+NOT_RUN, covered by the full check of 2.79: the browser tests of a turnover, and these 70 files of `tests/` (`test_<name>.py`):
+
+access_control_wire, access_parity_wire, access_writes_wire, async_routes_hold_no_write_conn, async_routes_no_inline_db, backup_drill,
+backup_offbox, cal_bill_2580_calendar, cal_bill_fix6_2580, core_reliability_2540_backup, default_names_i18n_2490,
+default_names_i18n_2490b, default_names_i18n_2600, energy_api, energy_tou_engine, error_contract_inventory_2490,
+error_envelope_family678_2520, fix_fe4_2572_water, frigate_wire_0182, get_routes_read_conn, harden271_backup_keys, i18n_backend_2490b,
+i18n_backend_2490c, i18n_errors_en_2520, i18n_runtime_errors_2520, janitor, lease_wire_closed_295, migration_downgrade_check,
+migration_numbers_2750, migrations_263_upgrade, notify_recipients, page_routes_2770, path_confine_2438, pdf_ligatures_2660,
+plan_routes_unique, route, route_cache, route_char_2460, router_common_helpers, router_sql_ratchet_2620, routers_table_2440,
+safe2_backup_cards, schema_probes_2440, secfix2_pub03_pending_retention, secfix_daily_backup_2520, tariff_names_en_2440,
+tenants_file_2690, tenants_multi_unit_2700, tickets_router_common_2438, water_meters_s1, wire_access_2580, wire_calendar_2470,
+wire_doors_2470, wire_local_identity_2450, wire_local_passkeys_2470, wire_notices_2470, wire_null_times_2670, wire_plans_anchors_2450,
+wire_ratchet_2480, wire_recorders_2470, wire_route_coverage_2460, wire_routers_b_2450, wire_routers_c_2470, wire_routers_d_2470,
+wire_routers_e_2480, wire_temperature_2450, wire_tickets_costs_2470, wiskey_pairing_i18n_2520, wiskey_status_i18n_2520, wkcapwire_295.
 
 `tests/fixtures/regular_bill_2780_golden.json` holds four regular bills, electricity and water, with meters that reported and with silent
 ones, recorded from the code before the change. `SW_REGULAR_BILL_GOLDEN_WRITE=1` writes it again, on purpose only.
 
-Not run: the browser tests, the whole suite and the gate.
+Not run: the whole suite and the gate.
 
 `tests/fixtures/bill_ledger_b_sql_golden.json` was recorded again on purpose. The one difference is the read of
-`customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed.
+`customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed. It
+was recorded once more for the third part: the clean-up of old drafts reads the same setting for each draft it is about to remove, 4 lines
+added, none removed or changed.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
