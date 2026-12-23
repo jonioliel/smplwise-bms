@@ -184,7 +184,8 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
   groups were read this way on 24 December. One thing was found: the branch of CUSTOMER-ROLE-2800 holds the first four commits of CUSTOMER-RESTORE-ACCESS-2800. `a843bc1e7` (CUSTOMER-RESTORE-CONTACT-2800) and `569038654`
   (BILLS-PAGE-ACCESS-2800) have no open finding. `6eee110fc` and `b2fb482b6` (CUSTOMER-ERASE-FORMER-2800) had no
   approval, their review is open, and they were taken out in `29696372c` by the rule of the release lead. The whole row boards in 2.80 when its reviewer approves it by 25 December, 10:00; else it goes to 2.81.
-  **When it boards:** git holds the two commits as merged, so a merge of the branch does not bring them back. First `git revert 29696372c` in the train, and then the merge. The tests of the row say whether both are there.
+  **When it boards:** git holds the two commits as merged, so a merge of the branch does not bring them back. First `git revert 29696372c` in the train, and then the merge; the files of the row
+  are compared with the head that was approved. Then `customer_left_over.somebody_has` runs beside TURNOVER-HOUR-AND-CARD-2800: who lives in a place is asked by the hour (`customers.NOT_OVER` with `today_now`), and git does not mark it.
 * **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
   the two adapts the test, and no amount changes.
 * **CUSTOMER-ROLE-2800 on the merged tree.** Its test asks for a decision on every route, also on those of the rows before it. The six new ones are closed to the role: `days-without-bill` (electricity and water, POST and

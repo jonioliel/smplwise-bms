@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { TURNOVER, installTurnoverMock } from './customer-turnover-mock';
 import { at } from './page-access-mock';
 import type { TurnoverAsk, TurnoverSaveAsk } from '../src/api/customer-turnover';
@@ -31,6 +32,7 @@ async function look(page: Page) {
 /** Nothing of a step is below the edge, except on a telephone. */
 async function fits(page: Page, step: string) {
   await expect(stage(page, step)).toBeVisible();
+  await settle(page);
   const box = await page.locator('customer-turnover-dialog sw-dialog').first().evaluate((dialog) => {
     const [body, stage] = [dialog.shadowRoot?.querySelector('.body'), dialog.querySelector('.stage')];
     return body && stage ? { tall: body.scrollHeight - body.clientHeight, wide: Math.max(body.scrollWidth - body.clientWidth, stage.scrollWidth - stage.clientWidth) } : null;
