@@ -78,9 +78,35 @@ The older version ignores the column: a meter with a time of its own is judged b
 
 ## Checks
 
-| What | Where | Result |
-| --- | --- | --- |
-| to be filled when they run | | NOT_RUN |
+All on the test server, 23.12.2026, with `pilot/TRAIN-2790` (`dcd083f29`) merged.
+
+| What | Result |
+| --- | --- |
+| `test_meter_settings_2790`, `test_meter_restore_keep_2790`, `test_meter_read_speed_2790`, `test_history_size_2790` and the three `test_meter_control_*` | 135 passed, 0 failed |
+| The same 20 new server tests over the train without this row | 18 failed, 2 passed (the hour as it was, the permission): as expected |
+| `unit-meter-settings-2790` | 4 passed |
+| 14 more unit files and groups: texts, lazy loading, tokens, the tab registry, the electricity pages, the announcements | 251 passed, 1 skipped (it needs a build). One failed: an old expectation of a new test here, corrected, and in the line above |
+| `unit-meter-settings-pages-2790`, on the invented building | 6 passed: 3 tests, twice in a row |
+| `unit-meter-control-pages-2780`, on the invented building | 12 passed |
+| `electricity-meters`, desktop, on the development server | 23 passed; the 5 of the retention page once more with the last words, 5 passed |
+| Types of the source and of the tests; eslint of the electricity files, unused exports, lazy tags, design ratchet, wire types, ruff | clean |
+| `count_forms_check` | 53,900 texts, 0 findings |
+| `i18n_missing_keys --ratchet` | refused for `x_long` and `x_board` of `METERS-A11Y-EXTREME-2790`, which are handled in that row; nothing of this row |
+
+NOT_RUN, covered by the full check of 2.79: every electricity test of the server, the wide server tests, a build, the screens on a tablet and a phone (they were looked at in the
+pictures), the layout check. NOT_RUN at all: an installed add-on, a real installation.
+
+Found on the way: a restore of a backup of 2.78 took the own time of a meter away (corrected, tested); the invented building of the development server started over whenever a person
+came back from the settings (corrected).
+
+### How long a deletion holds the file
+
+107 meters, 90 days, all 20 measurements in every reading (292 MB), from 90 to 30 days, one run, with the disk writes on and a load of 40 to 57 on the server: 1,848,960 rows in 50.1 s, in 94
+writes of up to 20,000 rows. One write takes 312 ms in the middle, 1.7 s at 95% and 2.4 s at most, its end included. A sample written beside it waited 7.4 s at most, and all 62 were
+stored. It happens once after a time is made shorter, in a file of its own, so it stays as it is; `HISTORY-DELETE-2800` brings a shared way to delete.
+
+The size on the page is for the 14 measurements a three-phase meter usually gives (60 bytes a reading). With all 20 at their widest a reading took about 105 bytes here, so an
+installation of such meters takes more than the page says.
 
 ## Register rows
 
