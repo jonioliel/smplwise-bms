@@ -56,6 +56,7 @@ for (const lang of ['he', 'en'] as const) {
       if (phone()) await card.locator('[data-open="units"]').click();
       await whole(page, card);
       await shot(page, 'entry-key', lang);
+      expect(await card.locator('[data-part="units"] h2 .t').evaluate((e) => e.scrollWidth <= e.clientWidth), 'the title of the units is whole').toBe(true);
       await card.locator('[data-entry-key]').click();
       const box = page.locator('customer-card-corrections [data-correct="entry"]');
       const day = box.locator('[data-entry]');
