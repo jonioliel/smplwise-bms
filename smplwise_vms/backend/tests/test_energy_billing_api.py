@@ -486,7 +486,7 @@ def test_account_history_reads_the_bills_once_and_equals_the_per_period_reading(
     assert by_from["2026-10-01"]["bill"]["state"] == "draft" and by_from["2026-10-01"]["source"] == "readings"
     assert ("total" in by_from["2026-09-01"]["bill"]) is money
     bill_reads = [q for q in trace if "FROM energy_bills" in q]
-    assert len(bill_reads) == 2, bill_reads  # the periods once, the comparison once (was 2 per period + 13)
+    assert len(bill_reads) == 3, bill_reads  # whose they are once, the periods once, the comparison once (was 2 per period + 13)
 
 
 # ---------------------------------------------------------------- permissions and money hiding

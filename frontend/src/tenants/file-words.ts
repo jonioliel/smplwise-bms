@@ -22,6 +22,7 @@ export const ACTION_TEXT = (): Record<string, string> => ({
   'consent.changed': tr('שינוי הסכמה לוואטסאפ'), 'message.delivered': tr('הודעה התקבלה'), 'message.read': tr('הודעה נקראה'),
   'message.whatsapp': tr('הודעת וואטסאפ'), 'inquiry.opened': tr('פנייה חדשה'), 'inquiry.replied': tr('תשובה בפנייה'), 'inquiry.closed': tr('פנייה נסגרה'),
   'inquiry.to_ticket': tr('נפתחה קריאת שירות'), 'payment.reported': tr('דיווח תשלום'), 'payment.approved': tr('תשלום אושר'),
+  'bill.opened': tr('חשבון נפתח'), 'bill.file': tr('קובץ חשבון נפתח'), 'bill.reported': tr('דיווח על תשלום חשבון'), 'bill.report_declined': tr('דיווח תשלום נדחה'),
   'payment.exempt': tr('פטור מתשלום'), 'payment.reset': tr('תשלום הוחזר ללא שולם'), 'charge.created': tr('דרישת תשלום נפתחה'),
   'charge.closed': tr('דרישת תשלום נסגרה'), 'charge.deleted': tr('דרישת תשלום נמחקה'), 'link.sent': tr('קישור לאפליקציה נשלח'),
   'link.replaced': tr('קישור הבניין הוחלף'), 'reveal.phone': tr('הצגת מספר הטלפון'), 'reveal.code': tr('הצגת הקוד'), 'file.exported': tr('ייצוא התיק'),
@@ -29,6 +30,7 @@ export const ACTION_TEXT = (): Record<string, string> => ({
   'privacy.ready': tr('עותק המידע מוכן'), 'privacy.declined': tr('בקשת פרטיות נדחתה'), 'search.phone': tr('חיפוש לפי מספר טלפון'),
   'privacy.withdrawn': tr('בקשה בוטלה'), // RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
   'pair.held': tr('הצימוד הושהה'), // TENANTS-GATE-PAIR-HOLD-ALERT-2750: the number's new pairings entered the hold
+  'privacy.same_person': tr('אושר שהמספר החדש של אותו דייר'), 'privacy.same_person_undone': tr('בוטל האישור למספר החדש'),
 });
 
 export const STATE_TEXT = (): Record<string, string> => ({

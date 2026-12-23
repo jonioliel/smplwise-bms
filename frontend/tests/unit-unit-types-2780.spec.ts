@@ -144,6 +144,9 @@ const ALLOWED: readonly [string, string, string][] = [
   ['i18n/tenants.ts', 'דירות', 'the word for several units that are all apartments'],
   ['i18n/tenants-structure.ts', 'דירות', 'the word for several units that are all apartments'],
   ['i18n/lang/en/i18n/tenants-screens.ts', 'Shop front', 'the name of an icon'],
+  ['i18n/tenants-screens.ts', 'אישור המשרד', 'the office that keeps the bills, not a unit (RESIDENT-BILLS-PHONE-OK-2800)'],
+  ['i18n/tenants-screens.ts', 'כשהמשרד מאשר', 'the same office'],
+  ['i18n/lang/en/i18n/tenants-screens.ts', 'the office confirms', 'the same office'],
 ];
 
 const folder = (dir: string, name: RegExp) => readdirSync(path.join(SRC, dir)).filter((f) => name.test(f)).map((f) => `${dir}/${f}`);

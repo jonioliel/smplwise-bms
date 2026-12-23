@@ -59,12 +59,22 @@ Request:
 
 ```json request:TurnoverIn
 {"holding_id": "h-1", "starts_on": "2026-09-16", "ends_on": "2026-09-14",
- "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"]}}
+ "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"], "resident": {}}}
 ```
 
 `next` of a customer that exists: `{"customer_id": "c-2", "contacts": []}`. Optional: `accounts` (`[{"medium": "energy", "id": "a-1"}]`;
 without it all of his accounts, when this is the only place he holds; an account on the same meter as a chosen one is always chosen
 too, because a meter passes on whole) and `leaving` (card ids; without it all of his people here).
+
+`next.resident` (TURNOVER-HOUR-AND-CARD-2800) is the resident card of who enters. Without the key nothing is said and nothing is made, as in
+2.79. `{}`: the server proposes. `{"make": false}`: none. `{"card_id": "card-7"}`: this card of the building is the same person and gets
+the place. `{"name": "..."}`: who is registered for a business; without a name a business gets no card.
+
+A turnover inside a day (TURNOVER-HOUR-AND-CARD-2800): `ends_time` and `starts_time`, `HH:MM` of the installation's clock, beside `ends_on` and
+`starts_on`. Without `ends_on` who leaves is gone in the instant the next one enters, so `starts_on` and `starts_time` are enough. In a night when
+the clock is moved back an hour comes twice: `ends_later` / `starts_later` mean the second time. An hour that a night skipped is refused (422).
+`typed`: what a person read on the meters, `[{"medium": "energy", "meter_id": "m-1", "side": "closing", "value": "1140.5"}]`, in the unit of the
+bill; `side` `opening` only when the two are not the same instant. All of these may be left out, and then everything is whole days, as in 2.79.
 
 Answer:
 
@@ -86,6 +96,8 @@ Answer:
     "opens": {"name": "חשמל 12", "first_period_start": "2026-09-16", "tariff_name": "תעריף לדוגמה", "auto_mode": "draft"}, "continues": null}],
  "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "leaving", "action": "disconnect", "passes": null},
             {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "entering", "action": "start", "passes": null}],
+ "resident": {"action": null, "name": null, "with_phone": false, "known": [
+   {"card_id": "card-7", "name": "דוגמה אחרת", "unit_id": "u-9", "unit_label": "9", "unit_name": {"he": "דירה 9", "en": "Apartment 9", "ar": "شقة 9", "ru": "Квартира 9"}, "building_name": "בניין לדוגמה", "can_link": true}]},
  "same": [], "blockers": [],
  "missing": [{"code": "no_opening_reading", "text": "אין קריאה של המונה \"מונה 12\" ליום הכניסה, 16.09.2026.", "medium": "energy",
               "account_id": "a-1", "meter_id": "m-1"}],
@@ -95,13 +107,22 @@ Answer:
 
 `ready` is true when there is no blocker and nothing is missing.
 
+`resident` is there only when the request has `next.resident`. `action`: `make` (a card is made: `name`, and `with_phone` when it has a
+telephone), `link` (the card that was named gets the place) or null (none, `missing` or the choice says why). `known`: the cards that may be
+the same person, in the buildings this reader reads. `can_link`: the card is in this building.
+
 `accounts[].continues` (instead of `opens`): the account of the next customer that goes on, with `account_id`, `name`,
 `first_period_start` (the first day of the stay: an account without bills is moved to it) and `auto_mode`. `accounts[].paused`: a person
 paused it before. It has no `final`, `opens` or `continues`.
 
+Only of a turnover inside a day, and never null there: `ends_time`, `starts_time`, and `from_time` / `to_time` of `empty` and of the periods of a
+bill. The day that is split is then `ends_on` and `starts_on` both. `twice`: which of the two hours came twice that night. Only for a meter that was
+in `typed`: `meters[].typed.closing` / `.opening` with `value`, `difference` from the measured reading, `limit` and `large`.
+
 | `blockers` | |
 |---|---|
-| `day_not_over` | The last day has not ended yet, so there is no last reading. |
+| `day_not_over` | The last day has not ended yet, or its hour has not come, so there is no last reading. |
+| `hour_not_kept` | The day of the hour is kept only as a total by now (after 26 months), so it cannot be split. The turnover can be told without an hour. |
 | `billed_after` | An issued bill of who leaves (`bill_id`, `days`) covers days after the last day. A person cancels it (`POST .../bills/{id}/void`) and asks for a new preview; the days until the last day then go into the final bill. Or another day. A correction keeps the days of its bill, so it does not help here. |
 | `draft_after` | A draft of who leaves (`bill_id`, `days`) covers days after the last day, also one the automatic run made. A person deletes it and asks for a new preview. Or another day. |
 | `correction_after` | The same with the draft of a correction. `text` names the bill it was to correct. When that bill was issued and not cancelled, it is in the list too (`billed_after` or `paid_after`). |
@@ -122,10 +143,14 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `no_closing_reading` / `no_opening_reading` | No reading around that midnight. `manual` says where a manual one goes. |
 | `not_reported` | The meter did not report until the last day ended: the final bill ends at its last report. |
 | `resident_unlinked` | One per resident card (`card_id`) in the place that belongs to no customer. The action does not touch it, so that phone stays connected to the place. The screen offers to link the card to the customer who leaves or enters (`POST /customers/{id}/contacts`, or `next.contacts`) and then a new preview; or the person confirms that it stays. |
+| `card_same` | A resident card of this building (`card_id`, and its unit in `resident.known`) has the same telephone, or belongs to the same customer. No second card is made. The screen offers to link it (`next.resident.card_id`) or to go on without a card. |
+| `card_taken` / `card_full` / `card_no_unit` | No card is made: the telephone is in this place already, the unit has no room for another telephone, or the floor has no units. |
+| `card_no_room` | The card that was named cannot get the place (`text` says why). It is linked to the customer all the same. |
 | `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. After saving the new customer's card has them in `opened[].by_hand`, until they are on a bill: the screen offers the existing new bill of that account (`POST /energy/accounts/{id}/bills` or `POST /infra/water/accounts/{id}/bills`) with `period` = these days. |
 | `account_continues` | Who enters has an account (`account_id`) that counts the same meters. The confirmation means: go on with it, open no second one. Without the confirmation nothing is saved. |
 | `account_paused` | A paused account (`account_id`) with a meter that no other account bills. It is closed with the rest: the days it did not bill stay without a bill, and nothing is opened from it. To bill, a person activates it first. |
 | `draft_waits` | A draft a person made (`bill_id`, `days`) of days before the final bill was never issued. A draft over days of an issued bill cannot be issued and is not here, so a correction is, only when the bill it was to correct was cancelled. The screen offers to open it. It is kept after the turnover. |
+| `reading_differs` | What was typed for a meter is far from the measurement: more than 1% of what the meter counted on that day, or 5 kWh / 0.5 m3, whichever is more. The bill follows the measurement. The save needs `reason`. |
 | `unbilled_before` | `days` are on no bill, and the final one does not cover them: between two bills, before the first one, or more than a year before the last day. One for each stretch of days. They can be billed on the closed account later, by hand. |
 
 | `permanent` | |
@@ -133,9 +158,12 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `phones_disconnected` | A resident who left is signed out; an undo does not sign them in again. |
 | `unit_left` | A resident who lives elsewhere too moves to the other unit; an undo does not move the card back. |
 | `customer_number` | A customer number that was given is not given again. |
+| `card_kept` | Only in the answers of an undo: the resident card the turnover made was changed or used since, so it stays, with its customer. |
 
 | `notes` | Only to be read: nothing is asked, and `ready` does not depend on them. |
 |---|---|
+| `card_elsewhere` | Who enters has a resident card (`card_id`) in another building this reader reads. A card belongs to one building, so a separate one is made. |
+| `reading_compared` | What was typed for a meter, beside the measurement. The difference is allowed. |
 | `contact_moves` | A card (`card_id`) that enters is on the card of who leaves today, and moves to the next customer (`people[].passes` = `moves`). |
 | `bills_until` | A card that receives the bills of who leaves does not go with them: it enters with the next customer (`people[].passes` = `both`) or stays in the place. It sees the bills of the days of the stay, up to the last day. |
 
@@ -143,7 +171,7 @@ paused it before. It has no `final`, `opens` or `continues`.
 
 ```json request:TurnoverSave
 {"holding_id": "h-1", "starts_on": "2026-09-16", "ends_on": "2026-09-14",
- "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"]},
+ "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"], "resident": {}},
  "plan": "3f0c9a51d2b84e6f7a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef", "accept_missing": true, "client_request_id": "7f1d2c3b-0001"}
 ```
 
@@ -160,6 +188,9 @@ Answer (201), and one item of the list:
  "opened": [],
  "undo": {"possible": true, "why": [], "permanent": [{"code": "phones_disconnected", "text": "הטלפונים שנותקו לא יחוברו מחדש.", "card_id": "card-1"}]}}
 ```
+
+`reason` (up to 300 characters) goes with the same body when a typed reading is far from the measured one (`meters[].typed`, `large`). Without it the save is
+refused: 409 `turnover_reason`, with the sentences in `details.missing`. It stays with the turnover, and is shown on the card of who left.
 
 On the card of who entered, `side` is `entering`, `opened` has the accounts of the place (`existing`: he had it before, and it went on),
 and `finals` and `customer` are empty. After the save the

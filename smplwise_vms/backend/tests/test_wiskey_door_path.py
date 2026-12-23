@@ -307,7 +307,8 @@ def test_d3_grant_card_switches_users_groups_and_custom_roles(world):
                                    "door_windows_manager", "door_windows_guard", "emergency_lock", "emergency_open", "security_manager",
                                    "notices_manage", "notices_push", "notices_boards", "notices_delete", "announcer",
                                    "calendar_booker", "calendar_on_behalf", "calendar_manager", "calendar_maintenance", "calendar_connect",
-                                   "tenants_manager", "tenants_committee", "tenants_treasurer")}}  # RELEASE-2690-TRAIN: the three Tenant Relations roles hold no door permission (tenants.* and notices.view only); CALENDARS-298: the calendar grants hold no door permission; ANNOUNCE-295: the announcer holds no door permission; NOTICEDEL-295: notices_delete too; CR-NOTICE106: the notice grants hold no door permission; DOORWIN2-295: the four single-permission roles hold no door-open permission
+                                   "tenants_manager", "tenants_committee", "tenants_treasurer",
+                                   "customers_manager")}}  # CUSTOMER-ROLE-2800: the role that keeps the customers holds no door permission; RELEASE-2690-TRAIN: the three Tenant Relations roles hold no door permission (tenants.* and notices.view only); CALENDARS-298: the calendar grants hold no door permission; ANNOUNCE-295: the announcer holds no door permission; NOTICEDEL-295: notices_delete too; CR-NOTICE106: the notice grants hold no door permission; DOORWIN2-295: the four single-permission roles hold no door-open permission
     assert all(not r["editable"] for r in card["roles"] if not r["custom"]), "built-in roles are read-only"
     # one switch on: a door_opener binding at installation scope, audited, the revision moves
     sw = {"subject_kind": "user", "subject_id": "dev-gil", "enabled": True}

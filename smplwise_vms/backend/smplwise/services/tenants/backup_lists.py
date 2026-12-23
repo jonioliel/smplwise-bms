@@ -26,7 +26,8 @@ services/backup.py reads these lists once (one line there); a later row edits on
   and code, so no pairing outlives the data it was made for (security document T19). TENANTS-COMMITTEE-SCREEN-2740 (security review F5
   F1): the committee approvals are deleted with the pairings, and no committee membership comes back live by itself - every live one is
   suspended (or ended when its card is gone or in another building; services/tenants/committee.after_restore), so a removal made after
-  the archive cannot return through a restore, also with `committee.app_devices` = `any`."""
+  the archive cannot return through a restore, also with `committee.app_devices` = `any`.
+* `leave_out_erased` (RESTORE-ERASED-2790): the rule of a merge, before its rows are written."""
 from __future__ import annotations
 
 import sqlite3
@@ -87,7 +88,26 @@ def rekey_cards(data_dir: Path, data: dict[str, list[dict[str, Any]]]) -> int:
     return n
 
 
-def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, int]:
+def leave_out_erased(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> int:
+    """A merge adds the rows that are not here. The card of a resident who was erased, or purged after he left, is here already and stays empty;
+    what the archive says about him stays out with it (in place). A customer who is here stays as he is; one that comes in with him:
+    services/customer_restore.forget_again. Returns how many cards of the archive stayed out."""
+    if not data.get("tenant_cards"):
+        return 0
+    gone = {r[0] for r in conn.execute("SELECT id FROM tenant_cards WHERE purged_at IS NOT NULL").fetchall()}
+    left = sum(isinstance(c, dict) and c.get("id") in gone and c.get("purged_at") is None for c in data["tenant_cards"])
+    asked = {q.get("id") for q in data.get("tenant_inquiries") or [] if isinstance(q, dict) and q.get("card_id") in gone}
+    for table in PROJECT:
+        if table in data and table.startswith("tenant_") and table not in APPEND_ONLY:
+            data[table] = [r for r in data[table] if not (isinstance(r, dict) and (r.get("card_id") in gone or r.get("inquiry_id") in asked))]
+    if data.get("customer_contacts"):
+        customers = {r[0] for r in conn.execute("SELECT id FROM customers").fetchall()}
+        data["customer_contacts"] = [r for r in data["customer_contacts"] if not (isinstance(r, dict) and r.get("card_id") in gone and r.get("customer_id") in customers)]
+    return left
+
+
+def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[str, str] | None = None,
+                  numbers: dict[str, tuple[Any, ...]] | None = None) -> dict[str, int]:
     """End every live pairing on `conn` (inside the restore's transaction); with `data_dir`, also erase / purge again the residents the
     log says were erased or purged after the archive was made (services/tenants/privacy.after_restore - review P5; a card that fails is
     tried again by the next retention pass - re-review N1), and remove again the ones it says left (TENANTS-RESTORE-REPLAYS-REMOVAL-
@@ -95,7 +115,9 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     erased, purged, removed, failed} - the restore's answer carries them; the audit row adds `held` and `withdrawn`
     (TENANTS-PRIVACY-BEHALF-HARDEN-2720), `watched` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the cards whose watch week after a
     number change was filled from the log) and `committee_suspended` / `committee_ended` (TENANTS-COMMITTEE-SCREEN-2740). Never raises
-    on a database before the module's migrations (nothing to end)."""
+    on a database before the module's migrations (nothing to end). `marked` (RESIDENT-BILLS-2790): the numbers of the cards that received
+    bills before a restore that keeps the customers; a card that has another number now receives none (`bill_marks_ended`). `numbers`
+    (RESIDENT-BILLS-PHONE-OK-2800): what was said of the numbers on the cards before it (`new_numbers`: the cards that got it back)."""
     from ...audit import audit
     from ...db import now_iso
 
@@ -107,10 +129,13 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     for t in ("tenant_device_tokens", "tenant_gate_requests", "tenant_committee_devices"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
+    from . import gate_bills_store, gate_number_watch, privacy
+
+    said, later = gate_bills_store.new_numbers_after_restore(conn, numbers) if numbers else (0, {})  # before the erased are erased again
+    for card_id, (at, us) in later.items():  # as that writing of the number did when it was made
+        privacy.withdraw_requests(conn, card_id, why="number_changed", before=gate_number_watch.card_cut(at, us))
     again: dict[str, int] = {}
     if data_dir is not None and {"tenant_cards", "tenant_activity"} <= tables:
-        from . import privacy
-
         again = privacy.after_restore(conn, data_dir)
     counts = {"phones_ended": n, **{k: int(again.get(k, 0)) for k in ("erased", "purged", "removed", "failed")}}
     committee = {"suspended": 0, "ended": 0}
@@ -125,7 +150,9 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, i
     # TENANTS-PRIVACY-BEHALF-HARDEN-2720 (R3 L2, M3): the audit row also counts the requests given the legacy wait and the ones a
     # resident's "I did not ask for this" withdrew again; TENANTS-COMMITTEE-SCREEN-2740 (review F5 F1): and the memberships the restore
     # suspended or ended. The answer keeps its counts (its wire model)
+    ended = gate_bills_store.end_marks_of_other_numbers(conn, marked) if marked else 0
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
           details={**counts, **{k: int(again.get(k, 0)) for k in ("held", "withdrawn", "watched")},
-                   "committee_suspended": committee["suspended"], "committee_ended": committee["ended"]})
+                   "committee_suspended": committee["suspended"], "committee_ended": committee["ended"],
+                   **({"bill_marks_ended": ended} if ended else {}), **({"new_numbers": said} if said else {})})
     return counts

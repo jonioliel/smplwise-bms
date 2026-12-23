@@ -275,6 +275,7 @@ INCIDENTAL = {
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
     ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
+    ("routers.energy_billing.formula_check", "energy.view"): "what the meters counted, beside the check of a formula; without it the check alone",
     ("routers.search.search", "alarm.view"): "the hits of the global search are those of the open pages",
     ("routers.search.search", "entity.state.read"): "the hits of the global search are those of the open pages",
     ("routers.search.search", "video.live"): "the hits of the global search are those of the open pages",
@@ -314,6 +315,7 @@ NOT_SEEN = {
     "camera.ptz": "read from the table of services/frigate_control_svc.py",
     "emergency.view": "asked by a method of `Viewer`, services/emergency/access.py",
     "emergency.manage": "asked by a method of `Viewer`, services/emergency/access.py",
+    "customers.manage": "stands instead of energy.manage, water.manage and tenants.manage: the table of services/customer_rights.py",
 }
 
 

@@ -11,6 +11,7 @@ import { isApi } from './session';
 import type { SnoozeSettings } from './water-billing';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
+import { spotOf } from '../electricity/unit-name';
 import { zonedInstant, zonedParts } from '../water/zone-time';
 
 /* The wire shapes are the backend's response models (smplwise_vms/backend/smplwise/wire/water.py), generated into
@@ -60,9 +61,16 @@ export const DEFAULT_SNOOZE: SnoozeSettings = { durations: [15, 60, 240, 1440], 
 export const LEAK_EVENT_KINDS = ['night_flow', 'burst'] as const;
 const EVENTS_MAX = 1000;
 
+/** METERS-RATIO-2790: the floor a meter was given comes before the floor of its device's area, as in electricity; a floor of the same name that
+ * the devices of other meters are on is the same one, so the areas tree shows it once. */
+function onFloors<T extends Pick<Meter, 'floor_id' | 'floor_name' | 'place'>>(meters: T[]): T[] {
+  const known = new Map(meters.filter((m) => m.floor_id && m.floor_name).map((m) => [m.floor_name, m.floor_id]));
+  return meters.map((m) => (m.place ? { ...m, floor_id: known.get(m.place.floor_name) ?? `place:${m.place.floor_id}`, floor_name: m.place.floor_name } : m));
+}
+
 export const water = {
-  listMeters: async (): Promise<Meter[]> => (isApi() ? (await get<Wire.WaterMeterList>(`${W}meters`)).items : []),
-  meter: (id: string) => get<MeterDetail>(`${W}meters/${encodeURIComponent(id)}`),
+  listMeters: async (): Promise<Meter[]> => (isApi() ? onFloors((await get<Wire.WaterMeterList>(`${W}meters`)).items) : []),
+  meter: async (id: string) => onFloors([await get<MeterDetail>(`${W}meters/${encodeURIComponent(id)}`)])[0],
   candidates: async (q = ''): Promise<Candidate[]> => (isApi() ? (await get<Wire.WaterCandidateList>(`${W}candidates${qs({ q, include_rejected: true })}`)).items : []),
   createMeter: (body: { source_ref: string; display_name?: string; kind?: MeterKind }) => post<MeterDetail & { warning: string | null }>(`${W}meters`, body),
   patchMeter: (m: Pick<Meter, 'id' | 'revision'>, body: Partial<Pick<Meter, 'display_name' | 'kind' | 'area_id' | 'max_flow_lph'>> & { status?: 'active' | 'paused' }) =>
@@ -241,8 +249,8 @@ export interface AreaNode {
   areas: { area_id: string; name: string; count: number }[];
 }
 
-/** The tree's key of a meter's area ('_none' for a meter without one). */
-export const areaKey = (m: Pick<Meter, 'area_id'>): string => m.area_id ?? '_none';
+/** The tree's key of where a meter is: its unit, the shared meters of its floor, or its device's area ('_none' for a meter without one). */
+export const areaKey = (m: Pick<Meter, 'area_id' | 'area_name' | 'place'>): string => spotOf(m).id ?? '_none';
 
 export function buildWaterAreaTree(meters: Meter[], noFloor = tr('ללא קומה'), noArea = tr('ללא אזור')): AreaNode[] {
   const floors = new Map<string, AreaNode>();
@@ -253,7 +261,7 @@ export function buildWaterAreaTree(meters: Meter[], noFloor = tr('ללא קומ�
     const aid = areaKey(m);
     const a = f.areas.find((x) => x.area_id === aid);
     if (a) a.count++;
-    else f.areas.push({ area_id: aid, name: m.area_name ?? noArea, count: 1 });
+    else f.areas.push({ area_id: aid, name: spotOf(m).name ?? noArea, count: 1 });
     floors.set(fid, f);
   }
   return [...floors.values()];

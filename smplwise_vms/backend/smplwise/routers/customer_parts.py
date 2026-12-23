@@ -3,11 +3,11 @@ customer of a unit, the customers list. While `customers.enabled` is off every r
 from __future__ import annotations
 
 import sqlite3
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
-from ..auth import current_principal_ro, get_read_conn
+from ..auth import current_principal_ro, get_read_conn, settings_of
 from ..rbac import Principal
 from ..services import customer_parts as svc
 from ..services.customers import Reach
@@ -21,6 +21,12 @@ router = APIRouter(route_class=SwitchFirstRoute)
 @router.get("/customers/overview", **wire(W.CustomerRows))
 def customers_overview(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     return {"items": svc.overview(Reach(conn, principal))}
+
+
+@router.get("/customers/account-choices", **wire(W.AccountChoices))
+def account_choices(request: Request, medium: Literal["electricity", "water"] = "electricity", principal: Principal = Depends(current_principal_ro),
+                    conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    return svc.account_choices(Reach(conn, principal), settings_of(request), medium)
 
 
 @router.get("/customers/units/{unit_id}", **wire(W.UnitCustomer))
