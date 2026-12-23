@@ -13,7 +13,6 @@ import pytest
 from bill_ratio_story_2790 import E, _z, account, draft, issue, ok, tariffs
 from fastapi.testclient import TestClient
 from meter_face_2790 import Meter, bills, drafts_now, surfaces, wrong
-from test_customers_speed_2790 import questions
 from test_energy_store import TZ, local
 from test_meter_restore_keep_2790 import restore
 
@@ -133,6 +132,8 @@ def test_a_month_whose_quarter_hours_are_gone_is_still_right(app, monkeypatch):
 
 def test_more_corrected_meters_do_not_mean_more_openings_of_the_counters(app, monkeypatch):
     """CUSTOMERS-SPEED-2790 reads all the meters in one opening of the store: also when each of them has a ratio of its own from the day it was put in."""
+    from test_customers_speed_2790 import questions
+
     many = [swapped(app, name=f"feeder{n}") for n in range(4)]
     for m, ratio in zip(many, (80, 40, 60, 80)):
         m.fix("2026-10-12", ratio)

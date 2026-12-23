@@ -58,6 +58,17 @@ for (const [size, width, height] of SIZES) {
       await shot(page, '4-billed');
     });
 
+    test('correcting the ratio of a meter that was replaced and calibrated', async ({ page }) => {
+      test.skip(AS === 'today', 'new in this row');
+      await card(page, { noBills: true, ratioSays: { log: { stays: '2026-12-09' }, preview: { estimated: true, calibration: { factor: '1.3333', offset_kwh: null, effective_date: '2026-12-01' } } } });
+      await press(page, '[data-meter-ratio-fix]');
+      const dlg = (s: string) => page.locator(`${CARD} elec-ratio-dialog ${s}`);
+      await dlg('[data-ratio-value]').fill('200/5');
+      await dlg('[data-ratio-date]').fill('2026-12-10');
+      await dlg('[data-ratio-calibration]').waitFor();
+      await shot(page, '9-notes');
+    });
+
     test('a long correction, dark', async ({ page }) => {
       test.skip(AS === 'today', 'new in this row');
       await card(page, { noBills: true, ratio: RATIO }, 'dark');
