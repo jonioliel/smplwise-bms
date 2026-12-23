@@ -24,8 +24,7 @@ from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import customers
-from ..services import before_issue
-from ..services.bill_readings import odd_readings
+from ..services import before_issue, bill_readings
 from ..services import energy_billing as eb
 from ..services import energy_formula as fx
 from ..services import energy_periods as per
@@ -468,7 +467,7 @@ def bill_before_issue(bid: str, request: Request, principal: Principal = Depends
     if bill["state"] != "draft":
         return before_issue.Found().api()
     snapshot = json.loads(bill["snapshot_json"])
-    return before_issue.look(wb.KIND, conn, bill, snapshot, odd_readings(_provider(conn, request), snapshot)).api()
+    return before_issue.look(wb.KIND, conn, bill, snapshot, bill_readings.read(_provider(conn, request), snapshot)).api()
 
 
 @router.post(f"{API}/bills/{{bid}}/issue", **wire(W.WaterBill))
@@ -491,7 +490,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = wb.compute(rconn, _provider(rconn, request), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     stale = comp.total != bill["total"] or comp.m3 != bill["m3"]
-    readings = odd_readings(_provider(rconn, request), comp.snapshot)
+    readings = bill_readings.read(_provider(rconn, request), comp.snapshot)
     with _db(request).connection(label="water.bill.issue") as w:
         cur = wb.get_bill(w, bid)
         if cur["state"] != "draft":
@@ -509,8 +508,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         if found.why and found.revision != body.seen:
             raise found.refusal()
         wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
-        if found.why:
-            before_issue.confirm(wb.KIND, w, bid, found, principal, _rid(request))
+        before_issue.record(wb.KIND, w, bid, found, principal, _rid(request))
         return wb.bill_dict(w, wb.get_bill(w, bid), lang_of(w, principal))
 
 

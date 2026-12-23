@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from 'lit';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { billedText, readingsText, type BeforeIssue } from './before-issue-text';
+import { billedText, readingsText, uncheckedText, type BeforeIssue } from './before-issue-text';
 import { tr } from '../i18n/msg/electricity';
 
 export type { BeforeIssue };
@@ -21,7 +21,7 @@ export function beforeIssueNotice(found: BeforeIssue | null, medium: 'energy' | 
         ${t.more ? html`<div class="mut">${t.more}</div>` : nothing}${t.ratio ? html`<div>${t.ratio}</div>` : nothing}`)}</div>`
     : nothing}${found.readings.length
     ? html`<div data-odd-readings>${alertBox('warn', html`${r.rows.map((x) => html`<div>${x}</div>`)}${r.more ? html`<div class="mut">${r.more}</div>` : nothing}`)}</div>`
-    : nothing}`;
+    : nothing}${found.unchecked_until ? html`<div class="mut" data-unchecked>${uncheckedText(found.unchecked_until)}</div>` : nothing}`;
 }
 
 /** What the server refused the issue with, when that is why it refused. */

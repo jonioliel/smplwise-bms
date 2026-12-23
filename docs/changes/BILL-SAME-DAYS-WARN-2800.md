@@ -1,6 +1,6 @@
 # BILL-SAME-DAYS-WARN-2800 - what is said before a bill is issued
 
-Electricity and water. Base: TURNOVER-SEAL-2790 on TRAIN-2790. No migration.
+Electricity and water. Base: TURNOVER-SEAL-2790 and METER-FALSE-READING-2790 on TRAIN-2790. No migration.
 Rules: `services/before_issue.py`, `services/bill_same_days.py`, `services/bill_readings.py`. Screens: `frontend/src/electricity/before-issue*.ts`.
 
 Two things are said before a draft is issued. Neither refuses for good: the person sees them once, in the issue dialog, and decides.
@@ -33,15 +33,21 @@ over from the bill before it):
 
 | `kind` | What happened | `amount` |
 |---|---|---|
-| `jump` | The counter rose by more than the meter can measure, the next reading confirmed it, and it was counted | the whole step |
+| `jump` | The counter rose by more than the meter can measure, the reading after it went on from there, and it was counted | the whole step |
+| `uncounted` | The counter rose like that from an exact 0, and it was not counted | the whole step |
 | `reset` | The counter started again, or fell to a lower level and stayed there | what was counted in that step (0 for a lower level) |
-| `held` | A reading that is still held: it was not counted, and the next reading decides | the step, or null when it is lower than the reading before it |
+| `held` | A reading that is still held: it was not counted, and the next different reading decides | the step, or null when it is lower than the reading before it |
 
-The day is the day of the reading itself, in the time zone of the bill. What counts as such a step is decided where the readings are counted
-(`services/energy_counter.py`), and it is not changed here. Ordinary, and therefore not said: a spike that was dropped, a restart that the
-source of the meter announces (`last_reset`), a meter that was replaced (the bill shows it already).
+The day is the day the reading was first sent, in the time zone of the bill. What counts as such a step is decided once, where the readings are
+counted (`services/energy_counter.py`, METER-FALSE-READING-2790): the warning reads the flags that are left on the readings and the reading that
+is held, and has no rule of its own. A restart that was counted at once, by an earlier version, is told from its own reading. Ordinary, and
+therefore not said: a spike that was dropped, a restart that the source of the meter announces (`last_reset`), a meter that was replaced (the
+bill shows it already).
 
-The steps are read from the raw readings, so they are known for as long as those are kept (`energy.raw_retention_days` and its equal in water).
+**Days whose readings were deleted.** The steps are read from the raw readings, which are kept for a while (`energy.raw_retention_days`,
+`water.raw_retention_days`). When the bill has days whose readings are gone although the meter was measured then, one sentence says until which
+day nothing could be checked (`unchecked_until`), in the dialog and in the history of the bill (`readings_unchecked`). It asks for no
+confirmation and does not hold the automatic generation. A meter that was added during the period lost nothing, and nothing is said.
 
 ### 1.3 The automatic generation
 
@@ -51,7 +57,7 @@ the same channel and in the same words for electricity and water. The row of the
 ## 2. API
 
 - `GET /energy/bills/{id}/before-issue`, `GET /infra/water/bills/{id}/before-issue` (holders of `energy.bills` / `water.bills`):
-  `{billed: [...], readings: [...], revision}`. `revision` names exactly this list, and is null when there is nothing to say.
+  `{billed: [...], readings: [...], unchecked_until, revision}`. `revision` names exactly what has to be confirmed, and is null when nothing has.
 - `POST .../bills/{id}/issue` takes `seen`, the `revision` the person saw. With something else to say it answers 409
   `issue_needs_confirmation` with the list. It is checked inside the write, so of two people who issue together the second one is told.
 - `waits_for` of a bill: `billed_days`, `meter_reading` or null. Only for who may see bills; it is not sent to anybody else.

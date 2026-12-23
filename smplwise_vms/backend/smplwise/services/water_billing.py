@@ -142,6 +142,9 @@ class WaterReadings:
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterStep]:
         return [MeterStep(_dt(t0), _dt(t1), kind, ml) for t0, t1, kind, ml in self.store.steps(meter_id, int(start.timestamp()), int(end.timestamp()))]
 
+    def kept_from(self, meter_id: str) -> dt.datetime | None:
+        return _dt(self.store.kept_from(meter_id, self.now() - int(ws.value(self.conn, "water.raw_retention_days")) * 86400))
+
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         t = int(at.timestamp())
         before, after = self.store.reading_around(meter_id, t)

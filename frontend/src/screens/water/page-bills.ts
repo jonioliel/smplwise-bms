@@ -32,7 +32,7 @@ const HOW_KEY = { email: 'howEmail', hand: 'howHand', other: 'howOther' } as con
 const ACTION_KEY: Record<string, 'aRecalc' | 'aIssue' | 'aSent' | 'aPaid' | 'aCorrect' | 'aVoid' | 'aDelete'> = {
   recalculate: 'aRecalc', issue: 'aIssue', sent: 'aSent', paid: 'aPaid', correct: 'aCorrect', void: 'aVoid', delete: 'aDelete',
 };
-const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
+const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', readings_unchecked: 'evUnchecked', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
 
 /**
  * תשתיות › מים › חיובים (CR-WATER78 section 16): the electricity bills (elec-bills-list.ts / elec-bill-page.ts) with water content - the list

@@ -61,11 +61,16 @@ export function billedText(items: Item[], medium: 'energy' | 'water'): BilledTex
 function stepText(s: Step, unit: string): string {
   const p = { meter: s.meter.name, day: tr('{a} ב{m}', { a: day(s.day), m: month(s.day) }), n: s.amount ?? '', unit };
   if (s.kind === 'reset') return tr('המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.', p);
+  if (s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה לא נספרה בחשבון.', p);
   if (s.kind === 'jump') return s.amount === null ? tr('המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.', p) : tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.', p);
   return s.amount === null
     ? tr('המונה {meter} שלח ב־{day} קריאה נמוכה מהקודמת. היא עוד לא נספרה.', p)
     : tr('המונה {meter} שלח ב־{day} קריאה שגבוהה מהקודמת ב־{n} {unit}. היא עוד לא נספרה.', p);
 }
+
+/** Days whose readings were deleted already: nobody can say whether one of them was unusual. */
+export const uncheckedText = (until: string): string =>
+  tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { day: tr('{a} ב{m}', { a: day(until), m: month(until) }) });
 
 export function readingsText(steps: Step[], medium: 'energy' | 'water'): { rows: string[]; more: string } {
   const unit = medium === 'energy' ? tr('קוט״ש') : tr('מ״ק');

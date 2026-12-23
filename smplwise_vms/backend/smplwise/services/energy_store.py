@@ -891,11 +891,15 @@ class EnergyStore:
             out.append((cur["last_ts"], cur["held_ts"], "held", more if more > 0 else None))
         return out
 
-    def kept_from(self, ext_id: str) -> int | None:
-        """BILL-SAME-DAYS-WARN-2800: the time of the oldest reading of the meter that is still kept."""
+    def kept_from(self, ext_id: str, raw_before: int) -> int | None:
+        """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no
+        reading is left. A single reading that is kept longer, because a manual reading beside it can still be undone, does not count."""
         with self.db.connection(mode="read", label="energy.kept_from") as conn:
             mid = self._mid(conn, ext_id, create=False)
-            return conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ?", (mid,)).fetchone()[0] if mid is not None else None
+            if mid is None:
+                return None
+            manual = conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) != 0 LIMIT 1", (mid, raw_before, ec.F_MANUAL_READING)).fetchone()
+            return conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ?", (mid, raw_before if manual else 0)).fetchone()[0]
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

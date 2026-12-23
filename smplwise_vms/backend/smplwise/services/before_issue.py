@@ -1,9 +1,10 @@
 """BILL-SAME-DAYS-WARN-2800: what a person is told before a bill is issued, electricity and water.
 
 Two things are told: other issued bills that charge the same meter for the same days (services/bill_same_days.py), and a step of a meter that
-was not an ordinary reading (services/bill_readings.py). Nothing is refused for good: the person sees it and decides, and `confirm` keeps who
+was not an ordinary reading (services/bill_readings.py). Nothing is refused for good: the person sees it and decides, and `record` keeps who
 and when. `revision` names exactly what was told, so whatever changed between the look and the click is seen too. The automatic generation
-never decides alone: its bill stays a draft, and `waits_for` says why."""
+never decides alone: its bill stays a draft, and `waits_for` says why. Days that could not be checked are told and kept too, and stop
+nothing."""
 from __future__ import annotations
 
 import hashlib
@@ -16,11 +17,13 @@ from typing import TYPE_CHECKING, Any
 from ..errors import ApiError, conflict
 from ..i18n import register, t
 from . import bill_same_days as same_days
+from .bill_readings import Readings
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
 HELD = "auto_held"  # the event of an automatic bill that stayed a draft
+UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose readings were deleted already
 BILLED_DAYS, METER_READING = "billed_days", "meter_reading"
 
 register("before_issue", {
@@ -32,41 +35,46 @@ register("before_issue", {
 @dataclass(frozen=True)
 class Found:
     billed: list[dict[str, Any]] = field(default_factory=list)
-    readings: list[dict[str, Any]] = field(default_factory=list)
+    readings: Readings = field(default_factory=Readings)
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
 
     @property
     def why(self) -> list[str]:
-        return [BILLED_DAYS] * bool(self.billed) + [METER_READING] * bool(self.readings)
+        return [BILLED_DAYS] * bool(self.billed) + [METER_READING] * bool(self.readings.odd)
 
     @property
     def revision(self) -> str | None:
         if not self.why:
             return None
         exact = [[i["bill_id"], i["from"], i["to"], i["multiplied"], sorted(m["id"] for m in i["meters"])] for i in self.billed]
-        exact += [[r["meter"]["id"], r["kind"], r["at"], r["amount"]] for r in self.readings]
+        exact += [[r["meter"]["id"], r["kind"], r["at"], r["amount"]] for r in self.readings.odd]
         return hashlib.sha256(json.dumps(exact).encode()).hexdigest()[:16]
 
     def api(self) -> dict[str, Any]:
-        return {"billed": self.billed, "readings": self.readings, "revision": self.revision}
+        return {"billed": self.billed, "readings": self.readings.odd, "unchecked_until": self.readings.unchecked_until, "revision": self.revision}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
 
 
-def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: list[dict[str, Any]]) -> Found:
-    """`readings` are bill_readings.odd_readings, read before the write lock."""
+def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings) -> Found:
+    """`readings` are bill_readings.read, before the write lock."""
     billed, parts = same_days.billed(kind, conn, bill, snapshot)
     return Found(billed, readings, parts)
 
 
-def confirm(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None) -> None:
-    """Issued although something was told: who and when, in the bill's events and in the audit log. Numbers and ids, no names."""
+def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None) -> None:
+    """The bill was issued. The days that could not be checked, in its events; and when it was issued although something was told, who and when,
+    in its events and in the audit log. Numbers and ids, no names."""
     from . import bill_ledger as bl
 
+    if found.readings.unchecked_until:
+        bl.event(kind, conn, bill_id, UNCHECKED, actor, {"until": found.readings.unchecked_until})
+    if not found.why:
+        return
     bills = [{"id": i["bill_id"], "number": i["number"]} for i in found.billed]
     said = {"bills": [b for n, b in enumerate(bills) if b not in bills[:n]],
-            "readings": [{"meter_id": r["meter"]["id"], "kind": r["kind"], "at": r["at"], "amount": r["amount"]} for r in found.readings]}
+            "readings": [{"meter_id": r["meter"]["id"], "kind": r["kind"], "at": r["at"], "amount": r["amount"]} for r in found.readings.odd]}
     bl.event(kind, conn, bill_id, same_days.CONFIRMED, actor, {**said, "parts": found.parts})
     bl.audit(kind, conn, actor, f"bill.{same_days.CONFIRMED}", bill_id, request_id, said)
 

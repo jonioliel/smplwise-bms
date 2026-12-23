@@ -116,5 +116,6 @@ export const en = {
   'הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}': 'Issued after confirming days that were already billed ({numbers}), {name}',
   'הונפק אחרי אישור על קריאה חריגה של מונה, {name}': 'Issued after confirming an unusual reading of a meter, {name}',
   'הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}': 'Issued after confirming days that were already billed ({numbers}) and an unusual reading of a meter, {name}',
+  'הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו': 'The days until {day} were not checked for unusual readings, because the readings were already deleted',
   'ההפקה האוטומטית השאירה טיוטה, לאישור': 'The automatic run left a draft, for approval',
 };

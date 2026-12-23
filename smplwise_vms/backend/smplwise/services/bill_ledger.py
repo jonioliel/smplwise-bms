@@ -31,7 +31,7 @@ from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from . import account_span
 from . import before_issue
-from .bill_readings import odd_readings
+from . import bill_readings
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
@@ -555,7 +555,7 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
         work = [(acc, due_periods(kind, rconn, acc, now, delay, hooks.max_per_account)) for acc in accounts]
     for acc, periods in work:
         for p in periods:
-            readings: list[dict[str, Any]] = []
+            readings = bill_readings.Readings()
             try:
                 with db.connection(mode="read", label=f"{kind.name}.auto.compute") as rconn:
                     if rconn.execute(f"SELECT 1 FROM {kind.table} WHERE account_id = ? AND period_start < ? AND period_end > ? AND state != 'void' LIMIT 1",
@@ -565,7 +565,7 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                         provider = hooks.provider(rconn)
                         comp, error = hooks.compute(rconn, provider, acc, p, now), None
                         if acc["auto_mode"] == "issue":
-                            readings = odd_readings(provider, comp.snapshot)
+                            readings = bill_readings.read(provider, comp.snapshot)
             except ApiError as e:
                 comp, error = None, e.code
             except Exception:  # noqa: BLE001 - one account never stops the others
@@ -599,11 +599,13 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                     continue
                 status, waits = "created", None
                 bill = hooks.get_bill(conn, bid) if cur["auto_mode"] == "issue" else None
-                if bill is not None and (found := before_issue.look(kind, conn, bill, comp.snapshot, readings)).why:
+                found = before_issue.look(kind, conn, bill, comp.snapshot, readings) if bill is not None else before_issue.Found()
+                if found.why:
                     waits = before_issue.hold(kind, conn, bid, found)  # BILL-SAME-DAYS-WARN-2800: a person decides
                 elif bill is not None:
                     try:
                         hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None)
+                        before_issue.record(kind, conn, bid, found, None, None)
                         status = "issued"
                         out.issued += 1
                     except ApiError as e:

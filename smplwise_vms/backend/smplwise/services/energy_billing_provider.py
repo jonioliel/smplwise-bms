@@ -49,7 +49,7 @@ class MeterStep:
 
     since: dt.datetime
     at: dt.datetime
-    kind: str  # jump (it was counted) | reset (the counter restarted; `wh` since then) | held (not counted yet)
+    kind: str  # jump (it was counted) | uncounted (a jump that was not) | reset (the counter restarted; `wh` since then) | held (not counted yet)
     wh: int | None
 
 

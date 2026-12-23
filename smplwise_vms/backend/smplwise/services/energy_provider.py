@@ -454,6 +454,9 @@ class EnergyProvider:
         return [MeterStep(_dt(t0), _dt(t1), kind, None if wh is None else cal.round_int(wh * self.factor_at(meter_id, t1)))  # type: ignore[arg-type]
                 for t0, t1, kind, wh in self.store.steps(meter_id, _ts(start), _ts(end))]
 
+    def kept_from(self, meter_id: str) -> dt.datetime | None:
+        return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))
+
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         t = _ts(at)
         before, after = self.store.reading_around(meter_id, t)

@@ -141,9 +141,10 @@ test.describe('water', () => {
     billed: [{ bill_id: 'b1', account_id: 'ac2', account_name: 'משרדים צפון', customer: { id: 'c2', customer_number: '0002', name: 'משרדי הצפון' }, number: 'W-2026-0031',
       meters: [{ id: 'w2', name: 'משרדים צפון' }], from: '2026-10-01', to: '2026-10-09', multiplied: false }],
   };
-  async function water(page: Page, hash: string) {
+  async function water(page: Page, hash: string, lang?: 'en') {
     const sent: Record<string, unknown>[] = [];
     await installWaterMock(page);
+    if (lang) await page.route(/me\/prefs$/, (r) => r.fulfill({ json: { prefs: { 'ui.lang': lang }, stored: ['ui.lang'] } }));
     await page.route(/infra\/water\/bills\/b4\/before-issue$/, (r) => r.fulfill({ json: FOUND }));
     await page.route(/infra\/water\/bills\/b4\/issue$/, (r) => {
       sent.push(r.request().postDataJSON() as Record<string, unknown>);
@@ -179,7 +180,7 @@ test.describe('water', () => {
 
   test('English', async ({ page }, info) => {
     await english(page);
-    await water(page, '/infra/water/bills/b4');
+    await water(page, '/infra/water/bills/b4', 'en');
     await page.locator('[data-act="issue"]').click();
     const d = page.locator('[data-dialog="issue"]');
     await expect(d.locator('[data-confirm]')).toHaveText('Issue anyway');

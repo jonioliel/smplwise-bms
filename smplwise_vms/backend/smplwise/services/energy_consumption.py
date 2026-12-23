@@ -65,7 +65,7 @@ def _gap(br: Any) -> tuple[dt.datetime, dt.datetime] | None:
 PRUNE_MARGIN = dt.timedelta(hours=1)  # CU4-04: data this close before the first raw row may be that row's own edge bucket
 
 
-def _measured_before(provider: BillingReadings, meter_id: str, start: dt.datetime, first_at: dt.datetime) -> bool:
+def measured_before(provider: BillingReadings, meter_id: str, start: dt.datetime, first_at: dt.datetime) -> bool:
     """CU4-04: is there measured consumption between the window start and the meter's oldest raw reading still kept? Yes = the raw
     readings were pruned (the quarter-hour buckets live 26 months, the raw rows `raw_retention_days`), not a meter added during the
     period. Read from the consumption data up to PRUNE_MARGIN before that row (its own edge bucket is prorated by time); a window
@@ -184,7 +184,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
             # was measured before it, so the energy billed starts there: the opening reading IS that first reading, at its own
             # instant - end - start then equals the consumption, instead of an empty start column.
             start = Anchor(first_at, Decimal(int(first_wh)), "first_reading")
-            if _measured_before(provider, meter_id, w_start, first_at):
+            if measured_before(provider, meter_id, w_start, first_at):
                 # CAL-BILL-2580 (CU4-04): the raw readings around the period start were pruned (`raw_retention_days`), not missing:
                 # the quarter-hour / daily data hold consumption before that "first" row, and the bill charges it. No opening reading
                 # then - kind `pruned` (a note of its own on the bill), never "consumption before it was not measured and not billed".

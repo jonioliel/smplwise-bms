@@ -364,6 +364,7 @@ const he = {
   evVoided: 'בוטל',
   evCorrected: 'נוצר תיקון',
   evIssueConfirmed: 'הונפק אחרי אישור על מה שהוצג לפני ההנפקה',
+  evUnchecked: 'חלק מהימים לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו',
   evAutoHeld: 'ההפקה האוטומטית השאירה טיוטה, לאישור',
   evDeleted: 'נמחק',
   // customers

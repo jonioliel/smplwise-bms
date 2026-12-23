@@ -348,6 +348,7 @@ export const en = {
   evPaid: 'Marked paid',
   evVoided: 'Voided',
   evIssueConfirmed: 'Issued after confirming what was shown before the issue',
+  evUnchecked: 'Some days were not checked for unusual readings, because the readings were already deleted',
   evAutoHeld: 'The automatic run left a draft, for approval',
   evCorrected: 'Correction created',
   evDeleted: 'Deleted',

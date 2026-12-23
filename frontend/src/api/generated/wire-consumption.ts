@@ -356,6 +356,7 @@ export interface EnergyAutoState {
 export interface EnergyBeforeIssue {
   billed: EnergyBilledDays[];
   readings: EnergyOddReading[];
+  unchecked_until: string | null;
   revision: string | null;
 }
 
@@ -896,7 +897,7 @@ export interface EnergyNumbering {
 /** A step of a meter that was not an ordinary reading; `amount` in kWh or m3, null when the reading was lower than the one before it. */
 export interface EnergyOddReading {
   meter: EnergyMeterRef;
-  kind: "held" | "jump" | "reset";
+  kind: "held" | "jump" | "reset" | "uncounted";
   at: string;
   day: string;
   amount: string | null;

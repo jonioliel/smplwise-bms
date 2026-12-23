@@ -611,7 +611,8 @@ const summary = (b: StoredBill): BillSummary => {
 let raced = false;
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
-  if (!ctl || id !== 'b101' || (ctl === 'race' && !raced)) return { billed: [], readings: [], revision: null };
+  if (!ctl || id !== 'b101' || (ctl === 'race' && !raced)) return { billed: [], readings: [], unchecked_until: null, revision: null };
+  if (ctl === 'unchecked') return { billed: [], readings: [], unchecked_until: '2026-09-24', revision: null };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
   const others = ctl === 'readings' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
@@ -622,7 +623,7 @@ function toldOf(id: string): BeforeIssue {
   const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both'
     ? [{ meter, kind: 'jump', at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: '412.50' }, { meter, kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', amount: '95.00' }]
     : [];
-  return { billed, readings, revision: `demo-${ctl}` };
+  return { billed, readings, unchecked_until: null, revision: `demo-${ctl}` };
 }
 const lastBill = (accountId: string): StoredBill | null => bills.filter((b) => b.account_id === accountId && b.state !== 'void').sort((x, y) => (x.period.to < y.period.to ? 1 : -1))[0] ?? null;
 
@@ -1051,6 +1052,7 @@ export const mockBackend: ElecBackend = {
     b.snapshot = { ...b.snapshot, bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
+    if (found.unchecked_until) log(b, eventText({ at: MOCK_TODAY, action: 'readings_unchecked', details: { until: found.unchecked_until } }));
     if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings }, actor: { kind: 'user', display_name: 'דנה' } }));
     if (orig && orig.state !== 'void') {
       orig.state = 'void';
