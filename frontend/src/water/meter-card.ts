@@ -16,6 +16,7 @@ import { fmtDate } from '../electricity/format';
 import { snoozedToast } from './billing-format';
 import { waterZone } from './access';
 import '../electricity/limit-dialog';
+import { storeLimit } from '../electricity/meter-limit';
 import { fromZonedInput, zonedDateTime, zonedInput, zonedParts, zonedSince, zonedUntil } from './zone-time';
 import { waterCss } from './styles';
 import { alertOf, eventKindLabel, eventValue, kindLabel, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar } from './ui';
@@ -200,9 +201,9 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   /** METER-LIMIT-FIELD-2800: the most the meter can measure. */
-  private async setLimit(lph: number, again: boolean) {
-    const d = again ? await this.fetchDetail() : this.detail;
-    if (d) await water.patchMeter(d, { max_flow_lph: lph });
+  private async setLimit(lph: number): Promise<number | null> {
+    const d = this.detail;
+    return d ? storeLimit(d, async () => (this.detail = await this.fetchDetail()), (m) => m.max_flow_lph, (m) => water.patchMeter(m, { max_flow_lph: lph })) : null;
   }
 
   private openDlg(k: 'remove' | 'replace' | 'rename' | 'reading') {
@@ -379,7 +380,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     const foot = (label: string, danger = false) => html`<sw-button slot="footer" variant=${danger ? 'danger' : 'primary'} data-dialog-save ?disabled=${this.busy} @click=${() => this.save()}>${label}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>`;
     return html`
       ${this.dlg === 'limit' && this.detail
-        ? html`<elec-limit-dialog medium="water" .value=${this.detail.max_flow_lph} .save=${(lph: number, again: boolean) => this.setLimit(lph, again)} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-limit-dialog>`
+        ? html`<elec-limit-dialog medium="water" .value=${this.detail.max_flow_lph} .save=${(lph: number) => this.setLimit(lph)} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-limit-dialog>`
         : nothing}
       <sw-dialog ?open=${this.dlg === 'remove'} heading=${wt('removeTitle')} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
         <div>${wt('removeBody')}</div>${err}${foot(wt('remove'), true)}

@@ -18,7 +18,18 @@ an offer only, and nothing is changed until a person saves.
 
 The connection wizard has no field. It sets the limit by itself, by the same rule and by three times the power the meter shows, never under 100 kW.
 
-A change holds from the next reading. What was counted, and a bill that was issued, do not change.
+A change holds from the next reading. What was counted, and a bill that was issued, do not change. The dialog says so before anything is saved.
+
+Three mistakes that the dialog does not let through:
+
+- **A number in another unit.** Ten times the limit that is stored or more, or a tenth of it or less, is said with how many times it is, and the first press (or Enter) asks
+  "Save 0.69 kW?". Only the second one saves.
+- **A decimal comma.** A comma is between thousands where one can be, as the screens show numbers (`1,000`, `1,125` = 1125), and otherwise a decimal point: `0,125` is an
+  eighth. It was read as 125.
+- **Two people.** A limit that somebody else saved since the meter was opened is said, and is replaced only when the person saves again. Another change of the meter, as
+  its name, is kept and nobody is asked.
+
+Enter on the number that is stored already saves nothing.
 
 Rules: `electricity/meter-limit.ts`. Screen: `electricity/limit-dialog.ts`, used by `electricity/meter-card.ts` and `water/meter-card.ts`. The answers of the server are the same.
 In the audit trail `energy.meter.update` and `infra.water.meter.update` have `limit_from` and `limit_to`.

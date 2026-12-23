@@ -18,6 +18,7 @@ import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from '.
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import './silent-dialog';
 import './limit-dialog';
+import { storeLimit } from './meter-limit';
 import { silentText } from './silent-time';
 import { elecCss } from './styles';
 import { getReadingLog, type ReadingLog } from '../api/electricity-readings';
@@ -310,9 +311,9 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     }
   }
 
-  private async setLimit(kw: number, again: boolean) {
-    const d = again ? await getMeter(this.meterId) : this.detail;
-    if (d) await setLimit(d, kw);
+  private async setLimit(kw: number): Promise<number | null> {
+    const d = this.detail;
+    return d ? storeLimit(d, async () => (this.detail = await getMeter(this.meterId)), (m) => m.max_kw, (m) => setLimit(m, kw)) : null;
   }
 
   private get ratio(): number {
@@ -531,7 +532,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ? html`<elec-silent-dialog .meters=${[this.detail]} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-silent-dialog>`
         : nothing}
       ${this.dlg === 'limit' && this.detail
-        ? html`<elec-limit-dialog .value=${this.detail.max_kw ?? 0} .ratio=${this.ratio} .save=${(kw: number, again: boolean) => this.setLimit(kw, again)} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-limit-dialog>`
+        ? html`<elec-limit-dialog .value=${this.detail.max_kw ?? 0} .ratio=${this.ratio} .save=${(kw: number) => this.setLimit(kw)} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-limit-dialog>`
         : nothing}
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">
