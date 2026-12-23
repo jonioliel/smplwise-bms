@@ -56,6 +56,8 @@ export interface Meter {
   ratio?: number;
   /** METER-SETTINGS-2790: the meter's own minutes until it is not reporting; null = as all the meters. */
   silent_after?: number | null;
+  /** METER-LIMIT-FIELD-2800: the most the meter can measure, kW; a reading above it waits for the next one. */
+  max_kw?: number;
 }
 
 export interface MeterEpoch {
@@ -187,6 +189,8 @@ interface MeterAdapter {
   setPlace(id: string, body: MeterPlaceBody, revision: number): Promise<Meter>;
   /** METER-SETTINGS-2790: the meter's own minutes until it is not reporting; null = as all the meters. */
   setSilentAfter(id: string, minutes: number | null, revision: number): Promise<Meter>;
+  /** METER-LIMIT-FIELD-2800: the most the meter can measure, kW. */
+  setLimit(id: string, kw: number, revision: number): Promise<Meter>;
   remove(id: string, revision: number): Promise<void>;
   replace(id: string, body: ReplaceMeterBody): Promise<MeterDetail>;
   previewReplace(id: string, body: ReplaceMeterBody): Promise<ReplacePreview>;
@@ -242,6 +246,7 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
     place: w.place,
     ratio: w.ratio,
     silent_after: w.stale_after_minutes ?? null,
+    max_kw: w.max_kw,
   };
 }
 
@@ -376,6 +381,9 @@ const http: MeterAdapter = {
   async setSilentAfter(id, minutes, revision) {
     return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, stale_after_minutes: minutes }), new Map(), new Map());
   },
+  async setLimit(id, kw, revision) {
+    return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, max_kw: kw }), new Map(), new Map());
+  },
   async remove(id, revision) {
     await del(`energy/meters/${encodeURIComponent(id)}?revision=${revision}`);
   },
@@ -468,6 +476,11 @@ const demoNow: MeterAdapter = {
     Object.assign(m, { main: body.main, place, revision: m.revision + 1 }, place ? { floor_id: place.floor_id, floor_name: place.floor_name } : {});
     return { ...m };
   },
+  setLimit: (id, kw) => {
+    const m = find(id);
+    Object.assign(m, { max_kw: kw, revision: m.revision + 1 });
+    return delay({ ...m });
+  },
   setSilentAfter: (id, minutes) => {
     const m = find(id);
     Object.assign(m, { silent_after: minutes, revision: m.revision + 1 });
@@ -534,6 +547,7 @@ export const resumeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().setSt
 export const renameMeter = (m: Pick<Meter, 'id' | 'revision'>, name: string) => meters().rename(m.id, name, m.revision);
 export const placeMeter = (m: Pick<Meter, 'id' | 'revision'>, body: MeterPlaceBody) => meters().setPlace(m.id, body, m.revision);
 export const setSilentAfter = (m: Pick<Meter, 'id' | 'revision'>, minutes: number | null) => meters().setSilentAfter(m.id, minutes, m.revision);
+export const setLimit = (m: Pick<Meter, 'id' | 'revision'>, kw: number) => meters().setLimit(m.id, kw, m.revision);
 export const removeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().remove(m.id, m.revision);
 export const replaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision'>) => meters().replace(m.id, { ...body, revision: m.revision });
 export const previewReplaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision' | 'confirm'>) => meters().previewReplace(m.id, { ...body, revision: m.revision });

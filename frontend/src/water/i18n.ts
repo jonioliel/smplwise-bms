@@ -124,6 +124,7 @@ const he = {
   effAllocation: 'הושלם פער דיווח',
   effRecorded: 'נשמרה להשוואה',
   rename: 'שינוי שם',
+  limit: 'מגבלת ספיקה',
   renameTitle: 'שינוי שם המונה',
   replace: 'החלפת מונה',
   replaceFinal: 'קריאה סופית של המונה הישן',

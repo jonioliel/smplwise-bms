@@ -21,6 +21,10 @@ The tab stands beside Meters, Accounts, Bills and Customers. Whoever has `energy
    "computed".
 4. **Compare meters:** **Compare**, up to four in one chart, in units or as percent of each one's own peak.
 5. **Check the alerts:** **Alerts**, the ones that stand now or the ones that ended, with the time they began and how long they lasted.
+6. **Set the limit of a meter** (`energy.manage`, for a water meter `water.manage`, from version 2.80): the page of the meter > Management > **Power limit**, for a water meter **Flow limit**. It is
+   the highest value the meter can measure. A reading above it waits for the next one before it is counted. For a meter behind a transformer the system offers how much
+   the transformer can carry. It is only an offer: nothing changes until it is saved. The offer is for a transformer with a 5 A output. With a 1 A output it is 5 times too
+   high.
 
 The address keeps the choices, so a link opens the same view or the same meter.
 

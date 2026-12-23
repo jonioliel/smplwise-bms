@@ -249,6 +249,8 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
         if "display_name" in changed and before is not None:  # a meter's friendly name is not a secret; the audit trail shows old and new
             details["name_from"] = before["display_name"]
             details["name_to"] = meters.require(conn, meter_id)["display_name"]
+        if "max_kw" in changed and before is not None:  # METER-LIMIT-FIELD-2800: it decides what is counted
+            details.update(limit_from=before["max_kw"], limit_to=fields["max_kw"])
         audit(conn, actor=principal, action="energy.meter.update", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
               details=details)
     return _one(request, conn, principal, meter_id, detail=True)

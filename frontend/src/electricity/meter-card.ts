@@ -8,7 +8,7 @@ import '../components/sw-checkbox';
 import '../components/sw-state-panel';
 import './meter-readings';
 import { ApiError, describeError } from '../api/client';
-import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, spotOf, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, setLimit, spotOf, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
 import { connectPlaces, type ConnectPlaces } from '../api/electricity-connect';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { placeIds, placeKey } from './connect-logic';
@@ -17,6 +17,7 @@ import './place-gap';
 import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import './silent-dialog';
+import './limit-dialog';
 import { silentText } from './silent-time';
 import { elecCss } from './styles';
 import { getReadingLog, type ReadingLog } from '../api/electricity-readings';
@@ -67,7 +68,7 @@ function barChart(data: { label: string; value: number }[], ariaLabel: string) {
  * CR-DUP-METERS-2440: the drawer, the guarded load, the range switch and the actions row are electricity/meter-card-base.ts (shared with water).
  */
 @customElement('elec-meter-card')
-export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | 'silent' | Exclude<ReadingsDialog, ''>> {
+export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | 'silent' | 'limit' | Exclude<ReadingsDialog, ''>> {
   /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
   protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
@@ -309,6 +310,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     }
   }
 
+  private async setLimit(kw: number, again: boolean) {
+    const d = again ? await getMeter(this.meterId) : this.detail;
+    if (d) await setLimit(d, kw);
+  }
+
   private get ratio(): number {
     return this.detail?.ratio || 1;
   }
@@ -431,6 +437,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
         ${d.silent_after ? html`<dt>${tr('לא מדווח אחרי')}</dt><dd data-meter-silent-after>${silentText(d.silent_after)}</dd>` : nothing}
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
+        ${d.max_kw ? html`<dt>${tr('מגבלת הספק')}</dt><dd data-meter-limit-now><span class="num">${d.max_kw.toLocaleString('en-US')}</span> ${tr('קילוואט')}</dd>` : nothing}
         ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('יחס שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
         <dt>${tr('בחשבונות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
       </dl>`;
@@ -460,6 +467,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
             rename: tr('שינוי שם'),
             place: tr('מיקום'),
             silent: tr('זמן דיווח'),
+            limit: tr('מגבלת הספק'),
             replace: tr('החלפת מונה'),
             pause: d.status === 'paused' ? tr('חידוש') : tr('השהיה'),
             remove: tr('הסרה'),
@@ -467,6 +475,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
             onRename: () => this.openRename(),
             onPlace: () => this.openPlace(),
             onSilent: () => (this.dlg = 'silent'),
+            onLimit: () => (this.dlg = 'limit'),
             onReplace: () => this.openReplace(),
             onPause: () => void this.toggleStatus(),
             onRemove: () => {
@@ -520,6 +529,9 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       </sw-dialog>
       ${this.dlg === 'silent' && this.detail
         ? html`<elec-silent-dialog .meters=${[this.detail]} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-silent-dialog>`
+        : nothing}
+      ${this.dlg === 'limit' && this.detail
+        ? html`<elec-limit-dialog .value=${this.detail.max_kw ?? 0} .ratio=${this.ratio} .save=${(kw: number, again: boolean) => this.setLimit(kw, again)} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-limit-dialog>`
         : nothing}
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">

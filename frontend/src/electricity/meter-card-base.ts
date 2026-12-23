@@ -60,6 +60,8 @@ interface MeterCardActions {
   place?: string;
   /** METER-SETTINGS-2790: the meter's own time until it is not reporting (a module without one: no button). */
   silent?: string;
+  /** METER-LIMIT-FIELD-2800: the most the meter can measure. */
+  limit: string;
   replace: string;
   pause: string;
   remove: string;
@@ -67,6 +69,7 @@ interface MeterCardActions {
   onRename: () => void;
   onPlace?: () => void;
   onSilent?: () => void;
+  onLimit: () => void;
   onReplace: () => void;
   onPause: () => void;
   onRemove: () => void;
@@ -176,6 +179,7 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
             <sw-button data-meter-rename @click=${a.onRename}>${a.rename}</sw-button>
             ${a.place ? html`<sw-button data-meter-place @click=${a.onPlace}>${a.place}</sw-button>` : nothing}
             ${a.silent ? html`<sw-button data-meter-silent @click=${a.onSilent}>${a.silent}</sw-button>` : nothing}
+            <sw-button data-meter-limit @click=${a.onLimit}>${a.limit}</sw-button>
             <sw-button data-meter-replace @click=${a.onReplace}>${a.replace}</sw-button>
             <sw-button data-meter-pause ?disabled=${a.pauseDisabled} @click=${a.onPause}>${a.pause}</sw-button>
             <span class="sp"></span>
