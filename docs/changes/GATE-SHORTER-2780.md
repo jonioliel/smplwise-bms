@@ -201,7 +201,8 @@ the merged tree (an install from here would take that line back).
 it applies without a conflict and the self-test passes there (runner, 72 checks):
 
 ```
-git diff v2.76.0 f85685f64 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
+git diff v2.76.0 f85685f64 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py | git apply --index --3way
+git fetch origin && git checkout origin/pilot/GATE-SHORTER-2780 -- docs/changes/GATE-SHORTER-2780.md   # this note, newer than the engine commit
 python3 scripts/gate/selftest_gate_shorter_2780.py && git commit
 ```
 
@@ -247,7 +248,7 @@ for b in ~/*.bak_early79 ~/gate2/*.bak_early79 ~/nightly-gate/*.bak_early79; do 
 ```
 
   A gate of the train then needs `--engine-drift-ok "<reason>"`, or the engine commit reverted in the train.
-* Install, check and way back were run on the runner, word for word, in a **copy** of the home (`HOME` changed) with the engine `f85685f64` on
+* Install, check and way back were run on the runner with these commands in a **copy** of the home (`HOME` changed) with the engine `f85685f64` on
   the train at `d9ac3cea7`: 11 installed files change, the check says "matches" (exit 0) and exit 4 against v2.78.0, the self-test passes in its
   place; after the way back the check matches v2.78.0 and every file has its old sha256 (one new self-test file stays, nothing calls it). The
   real home was not touched.
