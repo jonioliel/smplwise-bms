@@ -61,7 +61,7 @@ for (const lang of ['he', 'en'] as const) {
       await whole(page);
       await shot(page, 'role-accounts', lang);
       await gotoApp(page, at('/infra/electricity/meters'));
-      await expect(page.locator('[data-elec="meters"]')).toHaveCount(0);
+      await expect(page.locator('[data-elec="meters"]')).toHaveAttribute('data-state', 'forbidden');
       expect(asked).toEqual([]);
     });
 
@@ -108,7 +108,7 @@ for (const lang of ['he', 'en'] as const) {
     test('the card of a customer: edited, passed on, no way to a meter, and no deleting', async ({ page }) => {
       const { asked } = await world(page, lang);
       await gotoApp(page, at('/infra/electricity/customers'));
-      await expect(page.locator('[data-new]').first()).toBeVisible();
+      await expect(page.locator('[data-new-customer]').first()).toBeVisible();
       await gotoApp(page, at('/infra/electricity/customers/e-c1'));
       const card = page.locator('customer-card-view');
       await expect(card.locator('[data-customer]').first()).toBeVisible();
