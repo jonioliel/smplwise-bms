@@ -87,7 +87,7 @@ function stepText(s: Step, unit: string, medium: Medium): string {
 
 /** Days whose readings were deleted already: nobody can say whether one of them was unusual. */
 export const uncheckedText = (until: string): string =>
-  tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { day: dayText(until) });
+  tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { date: dayText(until) });
 
 /** A step that stops nothing: a rise that is ordinary for this meter, or too small to change the bill. */
 function smallText(s: Step, unit: string, medium: Medium): string {

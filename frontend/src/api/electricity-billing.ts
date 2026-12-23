@@ -581,7 +581,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
     }
     case 'readings_unchecked':
-      return tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { day: fmtDate(String(d.until ?? '')) });
+      return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });
     case 'reading_waits':
       return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
     case 'jump_removed':
