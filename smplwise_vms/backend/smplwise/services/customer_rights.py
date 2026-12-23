@@ -9,8 +9,8 @@
 An action asks for the permission it always asked for; `INSTEAD` names the one that opens it as well. An action that is not to be opened
 goes on asking by itself (`rbac.require`), so a route that is added later is closed until somebody decides otherwise.
 
-Both count for the whole installation only, and a role that carries one of them is bound to nothing smaller (`refuse_smaller`): the
-accounts and the bills are not told apart by building yet.
+Both are given for the whole installation, a site or a building, and for nothing smaller (`refuse_smaller`). Which customers, accounts and
+bills belong to a building: services/customer_span.py.
 
 Each of the two serves the electricity and the water, so it is not taken away while the pages of one of them are open (PAGE-ACCESS-2770).
 It therefore stands instead of `energy.*` or `water.*` only while a page of the bills of that utility is open to the person, whichever
@@ -18,7 +18,7 @@ other page the route is served to as well."""
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any, Iterable, Mapping
 
 from ..errors import ApiError
 from ..i18n import t
@@ -33,51 +33,36 @@ INSTEAD: dict[str, tuple[str, ...]] = {
 BILLS_ROUTES = {"energy": "/energy/bills", "water": "/infra/water/bills"}  # the route of the bills' screens, by the module of a permission
 
 
-def _other(conn: sqlite3.Connection, judge: Callable[[str, tuple[str, str]], Decision], permission: str, scope: tuple[str, str]) -> str | None:
-    """Which of the two opens what `permission` opens in `scope`. None while the customers are switched off, and for somebody who was blocked
-    from the permission itself: a block wins over whatever stands instead."""
-    from .customers import enabled
-
-    if not enabled(conn) or judge(permission, scope).reason == "explicit_deny":
-        return None
-    return next((p for p in INSTEAD.get(permission, ()) if judge(p, INSTALLATION).allowed), None)
-
-
-def instead(conn: sqlite3.Connection, principal: Principal, judge: Callable[[str, tuple[str, str]], Decision], permission: str,
-            scope: tuple[str, str] = INSTALLATION) -> str | None:
-    """Which of the two opens what `permission` opens in `scope`, while the pages of the bills of that utility are open to this person."""
-    from .page_access import routes_open
-
-    other, bills = _other(conn, judge, permission, scope), BILLS_ROUTES.get(permission.partition(".")[0])
-    return other if other is None or bills is None or routes_open(conn, principal, (bills,)) else None
-
-
 def has(conn: sqlite3.Connection, principal: Principal, *permissions: str) -> bool:
-    """Any one of them for the whole installation, or what stands instead of it."""
-    judge = Evaluator(conn, principal).authorize
-    return any(judge(p, INSTALLATION).allowed or instead(conn, principal, judge, p) is not None for p in permissions)
+    """Any one of them for the whole installation, or what stands instead of it in one building at least: `customer_span` says which part."""
+    from .customer_span import Span
+
+    return Span(conn, principal).anywhere(*permissions)
 
 
 def need(conn: sqlite3.Connection, principal: Principal, permission: str, scope: tuple[str, str] = INSTALLATION) -> None:
-    """`rbac.require` of the permission, or of what stands instead of it. The refusal, and its line in the log, name the first, or the closed
-    page of whoever holds what stands instead."""
-    from . import page_access, page_routes
+    """`rbac.require` of the permission, or of what stands instead of it (in `scope`; for the installation in one building at least, as in
+    `has`). The refusal, and its line in the log, name the first, or the closed page of whoever holds what stands instead."""
+    if not authorize(conn, principal, permission, scope).allowed:
+        from . import page_access, page_routes
+        from .customer_span import Span
 
-    judge = Evaluator(conn, principal).authorize
-    if not judge(permission, scope).allowed:
-        other, bills = _other(conn, judge, permission, scope), BILLS_ROUTES.get(permission.partition(".")[0])
+        other, bills = Span(conn, principal).grant(permission, scope, pages=False), BILLS_ROUTES.get(permission.partition(".")[0])
         if other is not None:
             if bills is not None:
                 page_access.enforce(conn, principal, page_routes.API_PREFIX + bills)
-            require(conn, principal, other, INSTALLATION)
+            require(conn, principal, *other)
             return
     require(conn, principal, permission, scope)
 
 
+GIVEN_FOR = frozenset({INSTALLATION[0], "site", "building"})
+
+
 def refuse_smaller(role_id: str, permissions: Iterable[str], scopes: Iterable[str]) -> None:
-    """A role with one of the two, for a site, a building or anything smaller: refused, an allow and a deny alike."""
-    if {MANAGE, BILLS} & set(permissions) and any(s != INSTALLATION[0] for s in scopes):
-        raise ApiError(422, "scope_not_allowed_for_role", t("rbac.customers_installation_only"), details={"role_id": role_id})
+    """A role with one of the two for a floor, a camera or anything smaller than a building: refused, an allow and a deny alike."""
+    if {MANAGE, BILLS} & set(permissions) and not set(scopes) <= GIVEN_FOR:
+        raise ApiError(422, "scope_not_allowed_for_role", t("rbac.customers_building_least"), details={"role_id": role_id})
 
 
 def itself(conn: sqlite3.Connection, principal: Principal, permission: str) -> bool:

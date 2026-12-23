@@ -106,7 +106,7 @@ def change_stay(reach: Reach, settings: Any, c: Mapping[str, Any], holding_id: s
     reach.place(h["building_id"])
     in_use = customers.bills_in_use(conn)
     if in_use:
-        reach.needs("energy.manage")
+        reach.needs_whole(c)
     customers._fresh(c, revision)
     days = {k: patch[k] for k in ("starts_on", "ends_on") if k in patch and patch[k] != h[k]}
     after = {**h, **days}

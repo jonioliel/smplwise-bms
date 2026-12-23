@@ -23,6 +23,7 @@ import sqlite3
 from typing import Any
 
 from . import notify
+from .customer_span import among
 
 log = logging.getLogger("smplwise.energy.notify")
 
@@ -76,18 +77,20 @@ def water_draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, en
         return None
 
 
-def state(conn: sqlite3.Connection) -> dict[str, Any]:
+def state(conn: sqlite3.Connection, only: frozenset[str] | None = None) -> dict[str, Any]:
     """The live state of the bills screen: counts by state, the automatic generation's runs and a `revision` that changes when any of it
-    (or any bill's version / stored PDF) changes. Money-free: counts and timestamps only."""
+    (or any bill's version / stored PDF) changes. Money-free: counts and timestamps only. `only`: of these accounts alone, for whoever keeps some of the buildings
+    (services/customer_span.py)."""
+    mine, args = among("account_id", only)
     counts = {s: 0 for s in BILL_STATES}
-    for r in conn.execute("SELECT state, COUNT(*) FROM energy_bills GROUP BY state").fetchall():
+    for r in conn.execute(f"SELECT state, COUNT(*) FROM energy_bills WHERE 1=1{mine} GROUP BY state", args).fetchall():
         counts[r[0]] = r[1]
-    agg = conn.execute("SELECT COALESCE(SUM(row_version), 0), MAX(updated_at), COUNT(pdf_path) FROM energy_bills").fetchone()
+    agg = conn.execute(f"SELECT COALESCE(SUM(row_version), 0), MAX(updated_at), COUNT(pdf_path) FROM energy_bills WHERE 1=1{mine}", args).fetchone()
     runs = {s: 0 for s in RUN_STATUSES}
-    for r in conn.execute("SELECT status, COUNT(*) FROM energy_auto_runs GROUP BY status").fetchall():
+    for r in conn.execute(f"SELECT status, COUNT(*) FROM energy_auto_runs WHERE 1=1{mine} GROUP BY status", args).fetchall():
         runs[r[0]] = r[1]
-    run_agg = conn.execute("SELECT MAX(updated_at), COALESCE(SUM(attempts), 0) FROM energy_auto_runs").fetchone()
-    retrying = conn.execute("SELECT COUNT(*) FROM energy_auto_runs WHERE status = 'failed'").fetchone()[0]
+    run_agg = conn.execute(f"SELECT MAX(updated_at), COALESCE(SUM(attempts), 0) FROM energy_auto_runs WHERE 1=1{mine}", args).fetchone()
+    retrying = conn.execute(f"SELECT COUNT(*) FROM energy_auto_runs WHERE status = 'failed'{mine}", args).fetchone()[0]
     body = {
         "counts": counts,
         "bills_changed_at": agg[1],

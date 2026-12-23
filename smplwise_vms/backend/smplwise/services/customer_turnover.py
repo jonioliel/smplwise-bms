@@ -24,6 +24,7 @@ from ..audit import audit
 from ..db import get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, conflict, not_found
 from ..i18n import lang_of, localize, register, t
+from ..rbac import INSTALLATION, require
 from . import account_span, bill_gaps, customers
 from . import customer_rights as rights
 from . import energy_billing as eb
@@ -35,6 +36,7 @@ from . import water_settings
 from .account_span import Span
 from .customers import Reach
 from .energy_consumption import Anchor, reading_on
+from .meter_places import placed_meters
 from .tenants import activity, card_units, store
 from .tenants.gate_unit_names import add_names, pick
 
@@ -160,18 +162,33 @@ def _media(conn: sqlite3.Connection, settings: Any) -> dict[str, _Medium]:
 
 def _allow(reach: Reach, building_id: str | None, media: set[str]) -> None:
     """Both sides, always. 404 for a place this caller may not see at all, then the audited 403."""
-    if building_id is None or not (reach.bills_edit or reach.building(building_id)):
+    if building_id is None or not (reach.edits_at(building_id) or reach.building(building_id)):
         raise not_found(customers.msg("not_found"))
     reach.needs_keeper(building_id)
     for medium in ("energy", *sorted(media - {"energy"})):
         for action in ("manage", "bills"):
-            reach.needs(f"{medium}.{action}")
+            reach.needs_at(building_id, f"{medium}.{action}")
 
 
 def _may(reach: Reach, building_id: str | None, media: set[str]) -> bool:
     """As `_allow`, only asked."""
     return (building_id is not None and reach.keeps(building_id)
-            and all(reach.holds(f"{m}.{a}") for m in media | {"energy"} for a in ("manage", "bills")))
+            and all(reach.holds(p) and reach.span.at(building_id, p) for m in media | {"energy"} for p in (f"{m}.manage", f"{m}.bills")))
+
+
+def _hers(reach: Reach, medium: str, row: Mapping[str, Any]) -> bool:
+    """Whether an account is this caller's: all of its meters stand in the buildings he keeps (services/customer_span.py)."""
+    return reach.span.account(medium, row["id"], f"{medium}.manage")
+
+
+def _not_split(reach: Reach, media: Mapping[str, _Medium], eid: str | None, h: Mapping[str, Any], meters: set[tuple[str, str]]) -> None:
+    """An account that counts a meter of this place together with one of another building passes on as one: only whoever keeps both of them
+    turns the place over. The audited 403 for the others, without its name."""
+    there = {({"electricity": "energy"}.get(m.medium, m.medium), m.id) for m in placed_meters(reach.conn, unit_id=h["unit_id"], floor_id=h["floor_id"])} | meters
+    for m in media.values() if eid else ():
+        for row in m.accounts(reach.conn, eid):
+            if not _hers(reach, m.name, row) and any((m.name, meter) in there for meter in account_span.counts(row)):
+                require(reach.conn, reach.principal, f"{m.name}.manage", INSTALLATION)
 
 
 # ================================================================ the plan
@@ -254,6 +271,9 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
     accounts, chosen, found = _choose(reach, c, h, held, media, body["accounts"], last, ended, today)
     blockers += found
     _allow(reach, h["building_id"], {a.medium.name for a in chosen})
+    counted = {(a.medium.name, meter) for a in chosen for meter in a.counts}
+    _not_split(reach, media, c["energy_customer_id"], h, counted)
+    _not_split(reach, media, _billing(reach, body["next"]), h, counted)
     nxt, about_next, same, found = _next(reach, c, h, body["next"], first, any(not a.paused for a in chosen))
     blockers += found
     missing: list[dict[str, Any]] = []
@@ -294,6 +314,8 @@ def _choose(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], held: list
     rested = {a["id"] for r in _records(conn) if r["holding"] == h["id"] for a in r["accounts"] if a["was"] == "paused"} if ended else set()
     for m in media.values() if c["energy_customer_id"] else ():
         for row in m.accounts(conn, c["energy_customer_id"]):
+            if not _hers(reach, m.name, row):
+                continue
             closed = account_span.of(conn, m.name, row["id"]).last
             if closed is None or (ended and closed == last and row["id"] not in rested):
                 accounts.append(_Account(m, row, paused=closed is None and row["status"] == "paused"))
@@ -371,9 +393,11 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
         who, billing, about = {"id": n["id"], "name": n["name"]}, n["energy_customer_id"], n["revision"]
         if accounts and n["billing_closed"]:
             blockers.append(_issue("customer_closed"))
+        elif accounts and not billing:
+            reach.needs_whole(n)  # he gets a number, and that is one for all his places
     else:
         billing, about = nxt["energy_customer_id"], dict(nxt)
-        name = eb.get_customer(conn, billing)["name"] if billing else nxt["name"]
+        name = customers.billing_customer(reach, billing)["name"] if billing else nxt["name"]
         who = {"id": None, "name": name}
         same = [] if billing else customers.same_as(reach, nxt, nxt["not_same"])
         if same:
@@ -822,7 +846,13 @@ def _building(conn: sqlite3.Connection, record: Mapping[str, Any]) -> str | None
 
 def listing(reach: Reach, customer_id: str) -> list[dict[str, Any]]:
     reach.customer(customer_id)
-    return [_view(reach, r, customer_id) for r in _records(reach.conn) if customer_id in (r["from"], r["to"])]
+    return [_view(reach, r, customer_id) for r in _records(reach.conn) if customer_id in (r["from"], r["to"]) and _of_hers(reach, r)]
+
+
+def _of_hers(reach: Reach, record: Mapping[str, Any]) -> bool:
+    """Whoever keeps the customers of some buildings sees the turnovers of these."""
+    building = _building(reach.conn, record)
+    return not reach.bills_view or reach.span.at(building, *reach.READS) or reach.building(building)
 
 
 def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str, Any]:
@@ -831,23 +861,24 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
     c, h = reach.customer(customer_id), _holding(conn, record)
     building = h["building_id"] if h else None
     who = {"id": c["id"], "name": c["name"]}
-    place = _place(reach.conn, {**h, "id": record["holding" if side == "leaving" else "new_holding"]}) if h and (reach.bills_edit or reach.building(building)) else None
+    place = _place(reach.conn, {**h, "id": record["holding" if side == "leaving" else "new_holding"]}) if h and (reach.edits_at(building) or reach.building(building)) else None
     finals, opened = [], []
     for a in record["accounts"]:
         m = {"energy": eb, "water": wb}[a["m"]]
-        if not reach.bills_view or (a["m"] != "energy" and not _sees_medium(reach, a["m"])):
+        if not reach.bills_view or not reach.span.account(a["m"], a["id"], *(f"{a['m']}.{p}" for p in ("view", "manage", "bills"))) or (
+                a["m"] != "energy" and not _sees_medium(reach, a["m"])):
             continue
         if side == "leaving" and a["bill"]:
             row = conn.execute(f"SELECT state, total FROM {m.KIND.table} WHERE id = ?", (a["bill"],)).fetchone()
             out = {"medium": a["m"], "account_id": a["id"], "bill_id": a["bill"], "period": _days(per.Period(*(_day(d) for d in a["days"]))),
                    "state": row["state"] if row else None}
-            finals.append({**out, "total": row["total"]} if row and reach.holds(f"{a['m']}.bills") else out)
+            finals.append({**out, "total": row["total"]} if row and reach.holds(f"{a['m']}.bills") and reach.span.account(a["m"], a["id"], f"{a['m']}.bills") else out)
         mine = a["new"] or (a["into"] or {}).get("id")
         if side == "entering" and mine and mine not in [o["account_id"] for o in opened]:
             row = m.get_account_any(conn, mine)
             opened.append({"medium": a["m"], "account_id": mine, "name": row["name"], "first_period_start": row["first_period_start"],
                            "existing": a["new"] is None, "by_hand": _by_hand(conn, m.KIND, row)})
-    may = _may(reach, building, {a["m"] for a in record["accounts"]})
+    may = _may(reach, building, {a["m"] for a in record["accounts"]}) and all(_hers(reach, a["m"], a) for a in record["accounts"])
     if side == "entering":  # his card says nothing of the other side, so the undo is not here either
         why = [_issue("other_card")]
     else:
@@ -937,6 +968,9 @@ def undo(reach: Reach, settings: Any, customer_id: str, turnover_id: str, reques
     if record is None or record["from"] != customer_id:
         raise not_found(customers.msg("not_found"))
     _allow(reach, _building(conn, record), {a["m"] for a in record["accounts"]})
+    for a in record["accounts"]:
+        if not _hers(reach, a["m"], a):
+            require(conn, reach.principal, f"{a['m']}.manage", INSTALLATION)
     why = _in_the_way(reach, record)
     if why:
         raise _refusal(reach, "turnover_kept", "kept", why=why)
