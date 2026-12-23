@@ -23,7 +23,8 @@ from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import customers
+from ..services import bill_gaps, customers
+from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
 from ..services import energy_formula as fx
 from ..services import energy_periods as per
@@ -35,7 +36,7 @@ from ..services import water_settings as ws
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
 from .customer_doors import save_bills
-from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
+from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
 from .water import module_off
 
 router = APIRouter()
@@ -356,6 +357,23 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     return wb.account_status(conn, _provider(conn, request), wb.get_account(conn, aid), _has(conn, principal, BILLS))
 
 
+@router.post(f"{API}/accounts/{{aid}}/days-without-bill", **wire(EW.EnergyMissingDays))
+def give_days_up(aid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """BILL-DRAFT-CLEANUP-2800: there will be no bill for these days, and why. The account stops naming them."""
+    body = _parse(request, raw, DaysIn)
+    acc = wb.get_account(conn, aid)
+    bill_gaps.give_up(wb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request))
+    return bill_gaps.status(wb.KIND, conn, acc, True)
+
+
+@router.delete(f"{API}/accounts/{{aid}}/days-without-bill", **wire(EW.EnergyMissingDays))
+def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias="from"), to: dt.date = Query(...), principal: Principal = Depends(_bills),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    acc = wb.get_account(conn, aid)
+    bill_gaps.take_back(wb.KIND, conn, acc, from_, to, principal, _rid(request))
+    return bill_gaps.status(wb.KIND, conn, acc, True)
+
+
 @router.get(f"{API}/accounts/{{aid}}/history", **wire(W.WaterAccountHistory))
 def account_history(aid: str, request: Request, principal: Principal = Depends(_view), conn: sqlite3.Connection = Depends(get_read_conn),
                     past: int = Query(12, ge=1, le=24)) -> dict[str, Any]:
@@ -445,7 +463,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_bill
     bill = wb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
-    acc = wb.get_account(rconn, bill["account_id"])
+    acc = bl.owned(wb.get_account(rconn, bill["account_id"]), bill)
     comp = wb.compute(rconn, _provider(rconn, request), acc, _period(bill), origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     with _db(request).connection(label="water.bill.recalculate") as w:
         wb.store_recalculated(w, bill, comp, principal, _rid(request), body.row_version)
@@ -468,7 +486,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
-    acc = wb.get_account_any(rconn, bill["account_id"])
+    acc = bl.owned(wb.get_account_any(rconn, bill["account_id"]), bill)
     p = _period(bill)
     today = _today(acc["timezone"])
     if today < p.end:
@@ -528,7 +546,7 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
         return JSONResponse(status_code=200, content=wb.bill_dict(rconn, existing, lang_of(rconn, principal)))
     orig = wb.get_bill(rconn, bid)
     wb.check_correctable(rconn, orig)
-    acc = wb.get_account_any(rconn, orig["account_id"])
+    acc = bl.owned(wb.get_account_any(rconn, orig["account_id"]), orig)
     p = _period(orig)
     comp = wb.compute(rconn, _provider(rconn, request), acc, p, origin="manual", replaces=orig)
     with _db(request).connection(label="water.bill.correct") as w:
