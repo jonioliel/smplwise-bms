@@ -15,6 +15,8 @@ export type Medium = 'energy' | 'water';
 const ROWS = 4;
 const STEPS = 3;
 const SMALL = 2;
+/** when other bills and readings are both there, with the reason below them */
+export const BOTH = 2;
 
 const day = (iso: string) => String(Number(iso.slice(8, 10)));
 const month = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1];
@@ -32,7 +34,7 @@ function days(i: Item): { text: string; at: string } {
   return { text, at: tr('ב־{days}', { days: text }) };
 }
 
-export interface BilledText {
+interface BilledText {
   lead: string;
   rows: { id: string; who: string; number: string; days: string; meters: string }[];
   more: string;
@@ -40,7 +42,7 @@ export interface BilledText {
   ratio: string;
 }
 
-export function billedText(items: Item[], medium: Medium): BilledText {
+export function billedText(items: Item[], medium: Medium, most = ROWS): BilledText {
   const meters = unique(items.flatMap((i) => i.meters.map((m) => m.name)));
   const ratio = !items.some((i) => i.multiplied)
     ? ''
@@ -53,10 +55,10 @@ export function billedText(items: Item[], medium: Medium): BilledText {
   }
   return {
     lead: meters.length === 1 ? tr('המונה {meter} כבר חויב בימים האלה ב־{n} חשבונות אחרים:', { meter: meters[0], n: unique(items.map((i) => i.bill_id)).length }) : tr('הימים האלה כבר חויבו בחשבונות אחרים:'),
-    rows: items.slice(0, ROWS).map((i) => ({
+    rows: items.slice(0, most).map((i) => ({
       id: `${i.bill_id}:${i.from}`, who: who(i), number: i.number ?? '', days: days(i).text, meters: meters.length === 1 ? '' : i.meters.map((m) => m.name).join(', '),
     })),
-    more: items.length > ROWS ? tr('ועוד {n}', { n: items.length - ROWS }) : '',
+    more: items.length > most ? tr('ועוד {n}', { n: items.length - most }) : '',
     ratio,
   };
 }
@@ -101,7 +103,7 @@ const cut = <T>(steps: T[], most: number, text: (s: T) => string) => ({ rows: st
 export const unitOf = (medium: Medium) => (medium === 'energy' ? tr('קוט״ש') : tr('מ״ק'));
 
 export const jumpText = (s: Step, medium: Medium): string => stepText(s, unitOf(medium), medium);
-export const readingsText = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, STEPS, (s) => stepText(s, unitOf(medium), medium));
+export const readingsText = (steps: Step[], medium: Medium, most = STEPS): { rows: string[]; more: string } => cut(steps, most, (s) => stepText(s, unitOf(medium), medium));
 /** False jumps that were taken off, here or by the bill before. */
 export const removedText = (list: Removed[], medium: Medium): { rows: string[]; more: string } =>
   cut(list, STEPS, (r) => {

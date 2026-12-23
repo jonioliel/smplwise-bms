@@ -99,9 +99,10 @@ test.describe('electricity', () => {
   test('both at once still fit the dialog', async ({ page }, info) => {
     const d = await elecDialog(page, 'both');
     await expect(d.locator('[data-same-days]')).toBeVisible();
+    await expect(d.locator('[data-same-days]')).toContainText('ועוד 4');
     await expect(d.locator('[data-odd-readings]')).toBeVisible();
-    expect(await fits(page)).toBe(true);
     await shot(page, info, 'elec-both');
+    expect(await fits(page)).toBe(true);
     await noOverflow(page);
   });
 

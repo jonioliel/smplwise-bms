@@ -7,7 +7,8 @@ restored (`bills_lost_at`), until he is matched again or gets a billing customer
 
 The days of each account and the turnovers stay with the customers (`KEPT_SETTINGS`, `_own_days_again`).
 
-A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today."""
+A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today. Whoever was
+erased does not come in with them (`forget_again`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -23,7 +24,7 @@ from ..i18n import register, t
 from . import account_span
 from . import energy_periods as per
 from .customer_turnover import KEY as TURNOVERS
-from .customers import DETAILS
+from .customers import DETAILS, forget_card
 
 Archive = dict[str, list[dict[str, Any]]]
 TURNED = {"from", "to", "accounts", "new_holding", "contacts", "next_made", "number_made", "moved"}  # what is read of a turnover here
@@ -281,6 +282,19 @@ def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> dic
     if any(counts.values()):
         audit(conn, actor=None, action="customers.restore.after", decision="allowed", resource_type="customer", resource_id="*", details=counts)
     return _own_days_again(conn)
+
+
+def forget_again(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
+    """After a merge: a resident who was erased since the archive was made leaves the customers that came in with him, as he left the ones of
+    then (services/customers.forget_card, with the name and the number the archive still has). Returns what went with him, as `leave_out`."""
+    def here() -> Counter[str]:
+        return Counter({k: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for k, table in (("customers", "customers"), ("holdings", "customer_holdings"))})
+
+    erased, before = {r[0] for r in conn.execute("SELECT id FROM tenant_cards WHERE purged_at IS NOT NULL").fetchall()}, here()
+    for card in _rows(data, "tenant_cards"):
+        if card.get("id") in erased and card.get("purged_at") is None:
+            forget_card(conn, {"id": card["id"], "name": card.get("name") or "", "phone": card.get("phone") or ""})
+    return dict(before - here())
 
 
 def _own_days_again(conn: sqlite3.Connection) -> dict[str, int]:

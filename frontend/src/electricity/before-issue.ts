@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import '../components/sw-button';
 import { ApiError } from '../api/client';
 import { alertBox } from './elec-ui';
-import { billedText, readingsText, removedText, smallSteps, uncheckedText, type BeforeIssue, type Medium } from './before-issue-text';
+import { BOTH, billedText, readingsText, removedText, smallSteps, uncheckedText, type BeforeIssue, type Medium } from './before-issue-text';
 import type { JumpWindow } from './bill-jump';
 import { tr } from '../i18n/msg/electricity';
 
@@ -27,8 +27,9 @@ export function reasonField(found: BeforeIssue | null, reason: string, write: (t
 /** `jump`: the window that takes a jump off, or puts it back (bill-jump.ts). */
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow): TemplateResult | typeof nothing {
   if (!found) return nothing;
-  const t = billedText(found.billed, medium);
-  const r = readingsText(found.readings, medium);
+  const most = found.billed.length && found.readings.length ? BOTH : undefined;
+  const t = billedText(found.billed, medium, most);
+  const r = readingsText(found.readings, medium, most);
   const s = smallSteps(found.small, medium);
   const gone = removedText(found.removed, medium);
   return html`${found.billed.length
