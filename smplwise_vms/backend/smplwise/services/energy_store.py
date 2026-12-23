@@ -662,10 +662,10 @@ class EnergyStore:
                 row = self._cursor(conn, mid) if mid is not None else None
                 if row is None:
                     continue
-                # METER-FALSE-READING-2790: while a reading is held nobody knows what the meter says, so its last report is the last accepted one
-                sure = row["held_ts"] is None
-                out[ext] = CursorInfo(row["seen_ts" if sure else "last_ts"], row["seen_value_wh" if sure else "last_value_wh"], row["last_ts"], row["last_value_wh"],
-                                      bool(row["unavailable"]), row["epoch_id"], not sure)
+                # METER-FALSE-READING-2790: a held reading may be false; what is shown then, and since when, is ec.reported's answer
+                held = row["held_ts"] is not None
+                seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held)
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:

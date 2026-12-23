@@ -968,14 +968,15 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     notes: list[dict[str, Any]] = []
     meters_out: list[dict[str, Any]] = []
     for mid in comp.meter_ids:
-        stale = stale_after(conn, mid, is_held(provider, mid))
+        held = is_held(provider, mid)
+        stale = stale_after(conn, mid, held)
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = _kwh(w.wh)
         coef = comp.coefficients[mid]
         last_report = provider.last_report_at(mid)
         known_to = data_until(provider, mid)  # EL6: a manual reading after the last report extends what is known (and billed)
-        if known_to is None or (last_report is not None and last_report > known_to):
+        if known_to is None or (last_report is not None and last_report > known_to and not held):
             known_to = last_report
         manual_fn = getattr(provider, "manual_readings", None)
         manual = manual_fn(mid, w.start.at, w_end + dt.timedelta(seconds=1)) if manual_fn is not None else []

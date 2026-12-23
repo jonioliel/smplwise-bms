@@ -273,6 +273,8 @@ class EnergyProvider:
         c = self.store.cursor_info([meter_id]).get(meter_id)
         if c is None:
             return None
+        if c.held:  # METER-FALSE-READING-2790: what a held reading adds is not known yet
+            return _dt(c.last_ts)
         ts = max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None)
         return _dt(ts)
 

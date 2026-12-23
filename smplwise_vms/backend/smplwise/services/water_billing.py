@@ -113,7 +113,7 @@ class WaterReadings:
         c = self.store.cursor_info([meter_id]).get(meter_id)
         if c is None:
             return None
-        return _dt(max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
+        return _dt(c.last_ts if c.held else max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
 
     def held(self, meter_id: str) -> bool:
         """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
@@ -667,11 +667,12 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = m3(w.wh)
-        patience = dt.timedelta(0) if is_held(provider, mid) else stale  # METER-FALSE-READING-2790
+        held = is_held(provider, mid)
+        patience = dt.timedelta(0) if held else stale  # METER-FALSE-READING-2790
         coef = comp.coefficients[mid]
         last_report = provider.last_report_at(mid)
         known_to = data_until(provider, mid)
-        if known_to is None or (last_report is not None and last_report > known_to):
+        if known_to is None or (last_report is not None and last_report > known_to and not held):
             known_to = last_report
         manual = provider.manual_readings(mid, w.start.at, w_end + dt.timedelta(seconds=1))
         meters_out.append({

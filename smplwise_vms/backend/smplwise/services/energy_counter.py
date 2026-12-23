@@ -10,7 +10,8 @@ measured, a gap loses nothing because the delta between readings stays correct):
 - R - P > cap: held (a possible spike).
 - R < P: a drop under 10% of P and under 1000 Wh -> noise, ignored (P stays the reference), unless R is where a counter that restarted would
   be (R <= 10% of P or R <= 1000 Wh); any other drop is held.
-- a change of `last_reset` (state_class total) -> a reset: the source itself says so.
+- a change of `last_reset` (state_class total) -> a reset, when R can have been measured since P: the source itself says so. A greater R is judged
+  like any other: the field moved, the counter did not.
 
 A held reading counts nothing until the meter itself says what it was (METER-FALSE-READING-2790). The server looks at the mirror every minute and
 a gateway reads its meters every few minutes, so the same number once more is the same reading and proves nothing. What decides is a reading
@@ -22,6 +23,8 @@ that differs:
 - neither -> R is forgotten and the new reading is judged against P, and may be held in turn.
 A number that stays as it is: a drop is held for as long as it stays. A jump of up to a tenth of P is accepted once the time that passed makes it
 possible (a counter with coarse steps, a load above the limit that was set for the meter); a greater one is held for as long as it stays.
+A limit that is set too low is real, one that is ten times too low is not: a jump confirmed by its pace, and a restart, count only up to ten times
+what the meter can have measured. A value below P that is more than that is another counter, not a restart: rebased.
 The state on the disk is the one it was: a held restart is a held drop ('down'), told apart by its value.
 """
 from __future__ import annotations
@@ -54,6 +57,7 @@ RESET_ABS_WH = 1000
 NOISE_FRACTION = 0.10
 NOISE_ABS_WH = 1000
 JUMP_FRACTION = 0.10  # a jump of more than this part of the counter is never accepted because time passed
+CEILING = 10  # times the cap: what a jump confirmed by its pace, or a restart, can have measured at the very most
 CAP_FACTOR = 1.5
 CAP_SLACK_WH = 50
 
@@ -135,7 +139,16 @@ def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile
     if step < 0:
         return False
     pace, before = step * (hts - t0), jump * (ts - hts)
-    return step <= cap_wh(max_kw, hts, ts, profile) or 0 < before <= 2 * pace <= 4 * before
+    return step <= cap_wh(max_kw, hts, ts, profile) or (0 < before <= 2 * pace <= 4 * before and jump <= CEILING * cap_wh(max_kw, t0, hts, profile))
+
+
+def reported(state: CounterState) -> tuple[int | None, int | None]:
+    """The last report of the meter that is believed: (ts, value). A held jump of up to a tenth is most likely the meter itself, at a load above its
+    limit: it is shown, from the moment it came. Any other held reading is not, and the last accepted one stands."""
+    p, hv = state.last_value_wh, state.held_value_wh
+    if state.held_ts is not None and p is not None and hv is not None and 0 < hv - p <= JUMP_FRACTION * p:
+        return state.held_ts, hv
+    return state.last_ts, p
 
 
 def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_reset: str | None = None, profile: CounterProfile = ENERGY) -> Outcome:
@@ -146,7 +159,7 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
     t0, p = state.last_ts, state.last_value_wh
     if ts <= t0 or (state.held_ts is not None and ts <= state.held_ts):
         return Outcome(state)
-    if last_reset is not None and state.last_reset is not None and last_reset != state.last_reset:
+    if last_reset is not None and state.last_reset is not None and last_reset != state.last_reset and value_wh <= cap_wh(max_kw, t0, ts, profile):
         out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None, last_reset=last_reset), accepted=True)
         out.spans.append(_span(t0, ts, max(0, value_wh)))
         out.flags |= F_RESET | F_LAST_RESET
@@ -166,7 +179,7 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
                 out.spans.append(Span(t0, hts, hv - p, Q_SPREAD))
                 out.events.append((hts, "jump_accepted", hv - p))
                 out.flags |= F_JUMP_ACCEPTED
-            elif hv < p and _restarted(p, hv, profile):  # the counter began again: what it counted since is its value
+            elif hv < p and _restarted(p, hv, profile) and hv <= CEILING * cap_wh(max_kw, t0, hts, profile):  # the counter began again: what it counted since is its value
                 out.spans.append(_span(t0, hts, hv))
                 out.events.append((hts, "reset", hv))
                 out.flags |= F_RESET
