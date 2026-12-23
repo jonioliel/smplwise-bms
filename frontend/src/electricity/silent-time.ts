@@ -2,7 +2,7 @@
 import { tr } from '../i18n/msg/electricity';
 
 /** Minutes. A meter that reports once a day gets two hours over the day, one that reports once a week a day over the week. */
-const TIMES = [30, 120, 360, 720, 1560, 11_520] as const;
+const TIMES = [30, 60, 120, 360, 720, 1560, 11_520] as const;
 
 export const silentText = (minutes: number): string =>
   minutes >= 2880 && minutes % 1440 === 0 ? tr('{n} ימים', { n: minutes / 1440 }) : minutes > 60 && minutes % 60 === 0 ? tr('{n} שעות', { n: minutes / 60 }) : tr('{n} דקות', { n: minutes });

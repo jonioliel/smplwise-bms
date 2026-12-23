@@ -36,7 +36,10 @@ test('a meter gets a time of its own from the settings, and gives it back from i
   const dialog = page.locator('elec-silent-dialog');
   await expect(dialog.locator('[data-silent-save]')).toHaveAttribute('disabled', '');
   await expect(dialog.locator('[data-silent-time] option').first()).toHaveText('כמו כל המונים, 60 דקות');
+  await dialog.locator('[data-silent-meter]').selectOption('st2');
+  await expect(dialog.locator('[data-silent-time]'), 'the time the meter has now').toHaveValue('1560');
   await dialog.locator('[data-silent-meter]').selectOption('sh4');
+  await expect(dialog.locator('[data-silent-time]'), 'never the time of the meter that was chosen before').toHaveValue('');
   await dialog.locator('[data-silent-time]').selectOption('1560');
   await dialog.locator('[data-silent-save]').click();
   await expect(dialog).toHaveCount(0);

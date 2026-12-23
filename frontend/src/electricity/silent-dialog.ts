@@ -25,6 +25,8 @@ export class ElecSilentDialog extends LitElement {
   @property({ attribute: false }) general: number | null = null;
   @state() private pick = '';
   @state() private time = '';
+  /** The person chose a time: it stays when another meter is chosen. */
+  private chose = false;
   @state() private busy = false;
   @state() private error = '';
 
@@ -44,7 +46,7 @@ export class ElecSilentDialog extends LitElement {
   }
   private choose(id: string): void {
     this.pick = id;
-    this.time = this.meter?.silent_after ? String(this.meter.silent_after) : this.time;
+    if (!this.chose) this.time = this.meter?.silent_after ? String(this.meter.silent_after) : '';
   }
   private async save(): Promise<void> {
     const m = this.meter;
@@ -76,7 +78,7 @@ export class ElecSilentDialog extends LitElement {
         ? html`<sw-field class="fld" label=${tr('מונה')}><select data-silent-meter @change=${(e: Event) => this.choose((e.target as HTMLSelectElement).value)}>
             <option value="" ?selected=${!this.pick}>${tr('בחירת מונה')}</option>${this.meters.map((m) => html`<option value=${m.id} ?selected=${m.id === this.pick}>${m.name}${spotOf(m).name && spotOf(m).name !== m.name ? ` · ${spotOf(m).name}` : ''}</option>`)}</select></sw-field>`
         : nothing}
-      <sw-field class="fld" label=${tr('לא מדווח אחרי')}><select data-silent-time @change=${(e: Event) => (this.time = (e.target as HTMLSelectElement).value)}>
+      <sw-field class="fld" label=${tr('לא מדווח אחרי')}><select data-silent-time @change=${(e: Event) => { this.chose = true; this.time = (e.target as HTMLSelectElement).value; }}>
         <option value="" ?selected=${!this.time}>${this.general ? tr('כמו כל המונים, {t}', { t: silentText(this.general) }) : tr('כמו כל המונים')}</option>
         ${silentTimes(this.meter?.silent_after).map((t) => html`<option value=${t.minutes} ?selected=${String(t.minutes) === this.time}>${t.text}</option>`)}</select></sw-field>
       ${this.error ? html`<div class="alert err" role="alert" data-silent-error>${this.error}</div>` : nothing}
