@@ -4,6 +4,8 @@ The rules are of a turnover by days (test_customer_restore_merge_2790.py): what 
 time, and no hour of a meter is on the bills of two. Here the day they share is the 12th, at 14:00. Every name and number is invented."""
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from tenants_gate_world import API, set_switch
 from test_customer_restore_2790 import archive as as_written_by
@@ -83,9 +85,12 @@ def test_the_hours_outlive_a_backup_that_does_not_know_them(w, water):  # noqa: 
     done = w.save(**NOON, leaving=[])
     assert restore(w, path, "replace") == {"drafts": 1, "accounts": 2}
     assert hours(w) == ["energy", "water"]
-    assert w.draft(w.acc["id"], UNTIL_NOON)["kwh"] == "278.00"
+    again = w.draft(w.acc["id"], UNTIL_NOON)
+    assert again["kwh"] == "278.00"
     [hers] = w.ask("GET", w.url())["items"]
     assert (hers["id"], hers["ends_time"], hers["undo"]["possible"]) == (done["id"], "14:00", True)
     w.undo(done)
-    assert hours(w) == [] and w.draft(w.acc["id"], UNTIL_NOON)["kwh"] == "288.00"
+    assert hours(w) == []
+    moved = w.ask("POST", f"{API}/energy/bills/{again['id']}/issue", {"row_version": again["row_version"], "client_request_id": uuid.uuid4().hex}, expect=409)
+    assert (moved["code"], moved["details"]["old_kwh"], moved["details"]["new_kwh"]) == ("draft_stale", "278.00", "288.00"), "the day is his again, all of it"
     assert w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] is None
