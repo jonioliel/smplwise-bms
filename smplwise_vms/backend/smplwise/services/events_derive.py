@@ -98,7 +98,7 @@ def run_once(db: Database, settings: Settings, tz_name: str, day: dt.date | None
 
 def prune(db: Database, retention_days: int) -> int:
     cutoff = iso_utc(dt.datetime.now(UTC) - dt.timedelta(days=retention_days))
-    return old_rows.delete(db, "events", "occurred_at", cutoff, label="events.prune")[0]
+    return old_rows.delete(db, "events", "occurred_at", cutoff, parts=3, label="events.prune")[0]  # few: a row changes two pages of its own
 
 
 def _reset_for_tests() -> None:

@@ -113,8 +113,9 @@ SLOW_HOLD_S = float(os.environ.get("SW_DB_SLOW_HOLD_S", "3"))  # a longer write-
 # the janitor truncates the WAL file once it grew past this (at a quiet moment); also SQLite's journal_size_limit
 WAL_TRUNCATE_BYTES = int(float(os.environ.get("SW_DB_WAL_TRUNCATE_MB", "64")) * 1024 * 1024)
 # the app's own handle: from this many pages in the WAL on a commit copies them into the file by itself, inside the write lock, and waits for the
-# disk. SQLite's default is 1000 (4 MB); the janitor copies them every 30 s outside the lock, so its turn comes first (HISTORY-DELETE-2800)
-WAL_COPY_PAGES = 4000
+# disk. SQLite's default is 1000 (4 MB). The janitor copies them every 30 s outside the lock; but the count only starts again when nobody wrote
+# during its copy, so the limit lies above WAL_TRUNCATE_BYTES, where the janitor cuts the file: its turn always comes first (HISTORY-DELETE-2800)
+WAL_COPY_PAGES = WAL_TRUNCATE_BYTES * 5 // 4 // 4096
 CHECKPOINT_BUSY_S = 0.5  # how long a TRUNCATE checkpoint waits for readers before it gives up until the next tick
 SCRUB_READER_WAIT_S = 0.5  # Database.scrub_wal: how long the TRUNCATE checkpoint after a wipe waits for open readers (then: pending, retried)
 # SW_DB_WRITE_GATE=0 turns the FIFO write gate off (SQLite's own busy handler alone, as before 2026-09-29): an
