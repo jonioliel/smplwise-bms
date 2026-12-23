@@ -307,18 +307,18 @@ const waterExtraCss = css`
   .pay {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 16px;
-    padding: 10px 14px;
-    border: 1px solid var(--sw-border-strong);
+    gap: var(--sw-s-1) var(--sw-s-4);
+    padding: var(--sw-s-2) var(--sw-s-3);
+    border: thin solid var(--sw-border-strong);
     border-radius: var(--sw-r-sm);
     overflow-wrap: anywhere;
   }
   .pay > div {
-    flex: 1 1 240px;
+    flex: 1 1 15em;
     min-inline-size: 0;
   }
   .pay .it {
-    margin-inline-end: 14px;
+    margin-inline-end: var(--sw-s-3);
   }
   .pay bdi {
     font-weight: var(--sw-fw-semibold);

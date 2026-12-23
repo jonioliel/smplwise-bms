@@ -139,12 +139,12 @@ export class ElecBillPaper extends LitElement {
     }
     .pay {
       display: flex;
-      gap: 18px;
-      margin-block-start: 10px;
-      padding: 8px 18px;
-      border: 1px solid var(--bp-rule);
-      border-radius: 10px;
-      font-size: 12px;
+      gap: 1.5em;
+      margin-block-start: 0.8em;
+      padding: 0.65em 1.5em;
+      border: thin solid var(--bp-rule);
+      border-radius: 0.8em;
+      font-size: 0.92em;
     }
     .pay > b {
       flex: none;
@@ -155,7 +155,7 @@ export class ElecBillPaper extends LitElement {
       overflow-wrap: anywhere;
     }
     .it {
-      margin-inline-end: 16px;
+      margin-inline-end: 1.3em;
     }
     .pt {
       white-space: pre-line;
