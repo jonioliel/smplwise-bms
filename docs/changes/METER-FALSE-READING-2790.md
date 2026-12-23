@@ -32,7 +32,7 @@ one sentence with their number and sum. The one exception is a counter that begi
 
 ## What is still open
 
-- A false value that goes on for several readings can still be counted, and the bill shows it. Row `METER-LEVEL-MEMORY-2800`.
+- A false value that goes on for several readings can still be counted. The bill usually shows it, not always with the whole amount. Row `METER-LEVEL-MEMORY-2800`.
 - A known difference from 2.78: when a counter begins again under a load above its limit, the readings that waited at that moment are not counted. Measured
   by the independent check: up to 3.9 times what is used between two readings, and up to 1.9 in 2.78. The bill says that the counter began again, and the
   amount that was not counted only in part: in the worst case one reading of them. Row `METER-LEVEL-MEMORY-2800`.
