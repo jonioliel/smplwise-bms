@@ -357,8 +357,8 @@ export class McDiagram extends LitElement {
 
   willUpdate(changed: Map<string, unknown>) {
     if (changed.has('params')) {
-      this.page = 1;
-      this.busPage = 0;
+      this.page = Math.max(1, Number(this.params.get('page')) || 1);
+      this.busPage = Number(this.params.get('bus')) || 0;
     }
   }
 
@@ -444,7 +444,7 @@ export class McDiagram extends LitElement {
     if (roots.length < 2 && !up && pages < 2) return nothing;
     return html`<div class="bar">${roots.length > 1 ? this.rows.menu({ icon: 'route', label: mt('mains'), value: root(head).id, items: roots.map((r) => ({ id: r.id, label: r.name })), pick: (id) => go(this, { board: id, direct: null }) }) : nothing}
       ${up ? html`<button class="linkbtn" type="button" @click=${() => go(this, { board: head.id, direct: null })}><sw-icon name="chevronBack" size="14"></sw-icon>${up.name}</button>` : nothing}
-      ${pages > 1 ? html`<sw-pager class="push" .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.busPage = e.detail.page)}></sw-pager>` : nothing}</div>`;
+      ${pages > 1 ? html`<sw-pager class="push" .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { bus: String(e.detail.page) })}></sw-pager>` : nothing}</div>`;
   }
 
   /** Where the links between the meters come from, and how many meters nobody placed. */
@@ -474,7 +474,7 @@ export class McDiagram extends LitElement {
     return html`<div class="panel" data-mc-panel><div class="phead"><h2>${b.name}</h2>
         ${g ? html`<span>${mt('onBoard')} <b class="num">${showLoad(g.own)}</b> kW</span><span>${mt('sumUnder')} <b class="num">${showLoad(g.sum)}</b> kW</span>${g.missing ? html`<span class="bad">${partSilent(g.missing)}</span>` : nothing}` : html`<span class=${b.status === 'reporting' ? '' : 'bad'}>${whole ? sayState(b, this.alerts.get(b.id) ?? []) : mt('metersN', { n: kids.length })}</span>`}
         <a class="linkbtn push" href=${meterHref(b.id)}>${mt('toMeter')}<sw-icon name="chevron" size="14"></sw-icon></a>
-        ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>
+        ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}</div>
       <div class="kids">${this.box.h ? html`<div class="cells" style="grid-template-columns:repeat(${grid.cols},minmax(0,1fr));grid-auto-rows:${cellH}px">
         ${cells.map(({ k, gap }) => (k ? html`<div class="kid"><span class="wire ${shown(k, 'power') ? '' : 'off'}" style="--w:${this.weight(shown(k, 'power'), most)}"></span>
             ${this.kid(k, tall, full)}</div>`
@@ -516,7 +516,7 @@ export class McDiagram extends LitElement {
       })}</div>
       ${this.source()}
       <div class="foot">${up ? html`<button class="linkbtn" type="button" @click=${() => go(this, { board: up === roots[0] ? null : up.id }, true)}><sw-icon name="chevronBack" size="14"></sw-icon>${up === roots[0] ? mt('allBoards') : up.name}</button>` : roots.length > 1 ? this.rows.menu({ icon: 'route', label: mt('mains'), value: head.id, items: roots.map((r) => ({ id: r.id, label: r.name })), pick: (id) => go(this, { board: id }) }) : html`<span></span>`}
-        ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>`;
+        ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}</div>`;
   }
 }
 

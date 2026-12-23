@@ -913,7 +913,7 @@ export class McOverview extends LitElement {
     const { dense, values } = this.q;
     const heat = dense && this.layout !== 'phone' && values !== 'quality';
     return html`<div class="foot">${heat ? html`<span class="scale"><span>${mt(`tl_${values}` as MeterControlKey)}</span><span class="num">0</span><i></i><span class="num">${showLoad(this.top())}</span></span>` : html`<span>${list.length === this.meters.length ? mt('metersN', { n: list.length }) : mt('ofMeters', { n: list.length, all: this.meters.length })}${this.layout === 'phone' ? nothing : html`<span style="margin-inline-start:1.25em">${this.updatedAt()}</span>`}</span>`}
-      ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>`;
+      ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}</div>`;
   }
 }
 
