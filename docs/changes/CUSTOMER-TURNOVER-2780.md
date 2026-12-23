@@ -201,6 +201,13 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
   so making a second one, activating a paused one, moving one from another customer and a formula that adds the meter are refused with
   `account_exists` (409, details: `account_id`, `meter_id`). A meter that is split between accounts (two halves) or taken off in one of
   them is charged once, and is allowed. Accounts that are there already are not touched. While the customers are off nothing is refused.
+- **An account does not pass to another customer by editing it** (`account_span.refuse_move`, electricity and water, inside the transaction
+  of the save). An edit that changes the customer is refused with `account_other_customer` (409, details: `by`) when the account has a bill
+  of somebody else that is not void, a draft too, or when days since its first one are in a stay of its customer. The sentence names a way
+  that works: `turnover` when there is a place to turn over, else `new_account` (a last bill, a pause, and a new account from the day
+  after), and for a wrong choice without an issued bill, a new account instead of this one. An account without bills and without a stay is
+  still corrected, every other field is edited as before, and while the customers are off nothing is refused. These two edits are the only
+  way to change the customer of an account: joining two cards of one person, separating them and the restore of a file leave it as it is.
 - **An account that went on** gets the same first day as a new one, so it never bills the days of who left. The undo gives back its
   earlier first day, and is refused once a bill of it was issued after the turnover.
 - **A draft a person made** is removed after 30 days when nobody touched it. On an open account the automatic run makes these days again. A
@@ -283,6 +290,12 @@ code of pilot/CUSTOMERS-2790 at aaffda955, on the test server on 23 December 202
 passed; on the code before it 24 failed, and the other 6 keep what worked. This file 130 passed (the draft that goes on after the last day moved
 to the new file). `customer-turnover-2780.spec.ts` and its unit file in the browser, desktop: 104 passed, 1 skipped.
 
+Fifth part, TURNOVER-SEAL-2790 (an account does not pass to another customer by editing it), on 33c3fa7e5, on the test server on 23 December
+2026. `tests/test_account_customer_change_2790.py`, electricity and water: 18 passed; on the code before it 13 failed, and the other 5 keep
+what worked. This file 130 passed and `tests/test_turnover_seal_2790.py` 32. The neighbours that edit an account or read its days, 18 files: 397
+passed, 1 failed on a text that is not of this change and is corrected on pilot/CUSTOMERS-2790 (`test_count_forms_2660.py`,
+`customer_corrections.billed`). `unit-fix-fe3-2571-ui.spec.ts`, where the water form shows the sentence: 9 passed, 4 skipped.
+
 NOT_RUN, covered by the full check of 2.79: these 70 files of `tests/` (`test_<name>.py`):
 
 access_control_wire, access_parity_wire, access_writes_wire, async_routes_hold_no_write_conn, async_routes_no_inline_db, backup_drill,
@@ -308,6 +321,7 @@ Not run: the whole suite and the gate.
 was recorded once more for the third part: the clean-up of old drafts reads the same setting for each draft it is about to remove, 4 lines
 added, none removed or changed. And once for the fourth part: the same read before a draft is issued and before a new computation of one is
 stored, 8 lines added, none removed or changed.
+`tests/fixtures/bill_ledger_sql_golden.json` holds the same read before a draft is issued: 4 lines added, none removed or changed.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

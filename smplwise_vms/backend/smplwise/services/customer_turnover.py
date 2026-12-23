@@ -799,6 +799,11 @@ def _records(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return sorted((json.loads(r[0]) for r in rows), key=lambda r: -r["n"])
 
 
+def turned_over(conn: sqlite3.Connection) -> set[str]:
+    """The stays that somebody else entered after: none of them is turned over again."""
+    return {r["holding"] for r in _records(conn) if r["to"]}
+
+
 def _keep(conn: sqlite3.Connection, record: Mapping[str, Any]) -> None:
     set_setting(conn, KEY + record["id"], json.dumps(record))
 
