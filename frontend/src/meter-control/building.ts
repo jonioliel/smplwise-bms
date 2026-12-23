@@ -11,8 +11,11 @@ import { demoConnectBuilding, demoFound } from '../electricity/connect-mock';
 import * as base from '../electricity/fixtures';
 import type { FormulaAst } from '../electricity/elec-formula';
 import { demoControlBuilding } from '../electricity/control-mock';
+import { demoVirtualBuilding, type Seed } from '../electricity/virtual-mock';
 import { mt } from '../i18n/meter-control';
-import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, OWN_TIME, SHOPS, counterAt, dayOf, floorName, historyAnswer, hoursOf, lastReport, linesNow, measurementsNow, nextDay, sinceOf, specs, usedIn, usedThisMonth, usedToday, usedYesterdayByNow } from './fixtures';
+import { vt } from '../i18n/virtual-meters';
+import { allOf } from '../virtual-meters/words';
+import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, OWN_TIME, SHOPS, counterAt, dayOf, floorName, historyAnswer, hoursOf, lastReport, linesNow, measurementsNow, nextDay, sinceOf, specs, typeName, usedIn, usedThisMonth, usedToday, usedYesterdayByNow } from './fixtures';
 import { standStill } from './time';
 
 const TODAY = '2026-12-22';
@@ -178,9 +181,26 @@ function found(): ReturnType<typeof demoFound> {
   };
 }
 
+// ---- the virtual meters: the five sums of the approved pictures
+export type VirtualCase = 'some' | 'new' | 'twice' | 'off' | null;
+function virtuals(kind: VirtualCase, worst: boolean): Seed[] {
+  const of = (f: (s: ReturnType<typeof specs>[number]) => boolean): string[] => specs().filter(f).map((s) => s.id);
+  const has = new Set(specs().map((s) => s.id));
+  const units = of((s) => s.role === 'unit');
+  const shops = of((s) => s.type === 'shop');
+  const all: Seed[] = [
+    { id: 'vm-shops', name: worst ? vt('d_long') : allOf(vt('many_shop')), floor: 'f0', add: kind === 'new' ? shops.slice(0, -1) : kind === 'twice' ? ['b_shop', ...shops] : shops, source: { kind: 'unit_type', ref: 'b1:shop' } },
+    { id: 'vm-offices', name: allOf(vt('many_office')), floor: '', add: of((s) => s.type === 'office'), source: { kind: 'unit_type', ref: 'b1:office' } },
+    { id: 'vm-f3', name: floorName('f3'), floor: 'f3', add: units.filter((id) => specs().some((s) => s.id === id && s.floor === 'f3')), source: { kind: 'floor', ref: 'f3' } },
+    { id: 'vm-shared', name: vt('d_shared'), floor: '', add: ['b_shared'], subtract: ['lift1', 'lift2'] },
+    { id: 'vm-rest', name: vt('minusUnits', { name: mt('n_main') }), floor: '', add: ['main'], subtract: units, source: { kind: 'main_minus_units', ref: 'main' } },
+  ];
+  return !kind || kind === 'off' ? [] : all.filter((v) => v.add.length + (v.subtract?.length ?? 0) > 1 && [...v.add, ...(v.subtract ?? [])].every((id) => has.has(id)));
+}
+
 /** Every demo store of the electricity area answers about this building from now on, and the clock stands at its moment. `placed: false`: the same
  * building before anybody said which meter feeds which. */
-export function useBuilding({ placed = true }: { placed?: boolean } = {}): void {
+export function useBuilding({ placed = true, virtual = null, worst = false }: { placed?: boolean; virtual?: VirtualCase; worst?: boolean } = {}): void {
   standStill(NOW);
   demoControlBuilding({
     now: () => NOW, measured: measurementsNow, lines: linesNow, history: historyAnswer, since: sinceOf,
@@ -197,4 +217,5 @@ export function useBuilding({ placed = true }: { placed?: boolean } = {}): void 
   demoReadingsBuilding({ log: readingLog, counter });
   seedBuilding(billing(accounts, list));
   demoConnectBuilding(found());
+  demoVirtualBuilding({ seeds: virtuals(virtual, worst), plural: { [typeName('room')]: vt('many_room') }, off: virtual === 'off' });
 }

@@ -7,7 +7,7 @@ import { STATUS_LABEL } from '../electricity/meter-card';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { INFRA_METER_PARTS } from '../shell/nav';
 import './chart';
-import { clock, type ChartLine } from './chart';
+import type { ChartLine } from './chart';
 import type { Control } from './data';
 import { HistoryController, type History } from './history';
 import { dayLine, peakOf, type Lines } from './lines';
@@ -15,8 +15,9 @@ import {
   PHASES, PHASE_KEYS, RANGES, UNITS, fixed, isLive, num, phasesOf, read, show, showLoad, shown, spread,
   type ControlMeter, type Limits, type Range, type Slot, type ValueKey,
 } from './model';
-import { ago, calc, go, noHistory, sinceText, unitOf, val, vname, whyNot } from './parts';
+import { ago, calc, go, noHistory, unitOf, val, vname, whyNot } from './parts';
 import { cardLook, mcCss, seriesCss } from './styles';
+import { clock, sinceText } from './when';
 
 const METRICS = ['power', 'voltage', 'current', 'power_factor'] as const;
 type Metric = (typeof METRICS)[number];
