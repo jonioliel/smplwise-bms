@@ -289,6 +289,7 @@ td.n, th.n {{ text-align: left; }}
 .note {{ margin-top: 2.5mm; color: #3d4a63; font-size: 9pt; overflow-wrap: anywhere; }}
 .notes-user {{ white-space: pre-line; }}
 .warn {{ border: 1px solid #1d2433; border-radius: 2mm; padding: 1.5mm 3mm; margin-top: 2.5mm; font-size: 9pt; }}
+.tail {{ break-inside: avoid; }}
 .chartbox {{ margin-top: 4mm; break-inside: avoid; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 3mm 4mm; }}
 .chart {{ display: block; width: 100%; height: auto; }}
 .legend {{ font-size: 8.5pt; margin-bottom: 1mm; display: flex; gap: 6mm; flex-wrap: wrap; }}
@@ -442,11 +443,13 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         notes_html.append(f'<div class="note">{rich(text)}</div>')
     if s.footer_note:
         notes_html.append(f'<div class="note notes-user"><b>הערות:</b> {typed(s.footer_note, rich(s.footer_note))}</div>')
-    if s.snapshot_hash:  # printed in the page footer of every page through a running element
-        notes_html.append(f'<div class="runhash">מזהה חשבון: {num(s.snapshot_hash)}</div>')
+    # printed in the page footer through a running element, which is on the pages from its own place on: first in the body, so on every page
+    runhash = f'<div class="runhash">מזהה חשבון: {num(s.snapshot_hash)}</div>' if s.snapshot_hash else ""
 
     wm = f'<div class="wm {"void" if s.mark == "void" else ""}">{E(mark)}</div>' if mark else ""
-    body = "".join([wm, header, two, big, meters, formula, charges, chart_section(s), *notes_html, tou_daily_section(s)])
+    # the past periods and the notes go to the next page together, never the notes alone
+    tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
+    body = "".join([runhash, wm, header, two, big, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>{E(title)}</title>'
             f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}</style></head>'
             f"<body>{body}</body></html>")

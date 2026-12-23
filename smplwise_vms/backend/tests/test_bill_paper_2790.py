@@ -2,17 +2,35 @@
 address in Latin letters keeps its house number in front, and every past quantity stands with its own period. All data is invented."""
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 
 import bill_pdf_samples as S
 import pytest
 
+from smplwise.services import energy_billing_pdf
 from smplwise.services.bill_pdf_html import build_html, typed
 from smplwise.services.bill_pdf_model import BillSnapshot
+
+try:
+    import weasyprint  # noqa: F401
+    WHY = "" if shutil.which("pdftotext") else "pdftotext is not here"
+except Exception as exc:  # noqa: BLE001 - the package or its native libraries
+    WHY = f"WeasyPrint is not here: {type(exc).__name__}"
 
 
 def page(data: dict) -> str:
     return build_html(BillSnapshot.from_billing_snapshot(data), False)
+
+
+def seven_meters() -> dict:
+    """As much as a page holds, but for the notes."""
+    data = S.base()
+    one = data["meters"][0]
+    data["meters"] = [{**one, "meter_id": f"m{i}", "name": f"מונה דירה {i:03}"} for i in range(1, 8)]
+    return data
 
 
 def test_the_heading_of_a_number_is_on_the_side_of_the_number():
@@ -47,3 +65,21 @@ def test_the_names_and_the_addresses_go_through_it_and_are_escaped_once():
 
 def test_a_bill_in_hebrew_gets_no_such_mark():
     assert 'class="l"' not in page(S.base())
+
+
+def test_the_notes_stay_with_the_past_periods_and_the_mark_of_the_bill_comes_first():
+    html = page(S.base())
+    tail = html[html.index("<div class='tail'>"):]
+    assert tail.index('class="chartbox"') < tail.index("הקריאות הן") < tail.index("notes-user") < tail.index("</div></body>")
+    assert ".tail { break-inside: avoid; }" in html
+    assert html.index('class="runhash"') < html.index("<h1>"), "a running element is on the pages from its own place on"
+
+
+@pytest.mark.skipif(bool(WHY) and os.environ.get("SW_REQUIRE_BILL_PDF") != "1", reason=WHY)
+def test_a_bill_of_two_pages_has_no_page_of_two_lines_and_its_mark_is_on_both():
+    pdf = energy_billing_pdf.render(seven_meters(), logo=None, watermark=None)
+    pages = subprocess.run(["pdftotext", "-", "-"], input=pdf, capture_output=True, check=True).stdout.decode().rstrip("\f\n").split("\f")
+    assert len(pages) == 2
+    mark = BillSnapshot.from_billing_snapshot(seven_meters()).snapshot_hash
+    assert mark and [mark in p for p in pages] == [True, True]
+    assert ["31.10.2025" in p for p in pages] == [False, True], "the past periods and the notes are together"
