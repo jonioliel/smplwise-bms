@@ -73,4 +73,15 @@ built, the correction has to follow the card that stays.
 | the accounts, the bills and the water pages | 50 passed, 1 skipped |
 | types of the application and of the tests, lint, the static checks | no error |
 
+The rule of the past (points 5 and 6) was added after that, and ran on a workstation, because the runner was busy with a gate:
+
+| what | result |
+|---|---|
+| `tests/test_bill_history_passed_2800.py`, the paper and one rule for both, before the change | 3 of the paper failed, 2 passed (2 more need the new function) |
+| the same file with the page of the account, after it, and the history tests of both billing APIs | 22 passed |
+| the correction and its details, the past of an account that went on, the clean-up, the typed readings | 60 passed |
+| accounts and corrections in both billing APIs, the routes of consumption, the size of a history, the integration | 51 passed; 3 that count the reads of the bills failed, and pass since (one read more for a whole page, and the tests say so); 2 needed files that were not in that checkout, and pass with them |
+| the corrections by the customer, the data rules of the bills | 50 passed |
+| ten unit files of the billing pages and of the texts; types of the application | passed; one file and one test needed a second run (a file that was not in the checkout, and more time to build the page) |
+
 The full gate did not run (NOT_RUN).
