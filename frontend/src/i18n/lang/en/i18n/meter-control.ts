@@ -351,7 +351,7 @@ export const en = {
   w_customer: 'Dawn Bakery and Sons Trading, Import and Marketing (2019) Ltd.',
   w_short: 'A',
   w_code: 'QF-GF-03/B-EXT.RETAIL_0003',
-  x_long: 'Shop 12 מונה ראשי QF-12/B, cold rooms and the east wing A/C',
-  x_board: 'Rooftop MCC-07/B לוח מכונות, cooling and air of the complex',
+  x_long: 'Shop 12 meter, main feeder QF-12/B, cold rooms and the east wing A/C',
+  x_board: 'Rooftop plant board MCC-07/B, cooling and air of the complex',
   x_unit: 'Room 304 / East wing',
 };
