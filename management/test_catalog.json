@@ -34660,5 +34660,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CAMERA-DENY-SESSIONS-2800-1",
+    "requirement_ids": [
+      "R-CAMERA-DENY-SESSIONS-2800-1"
+    ],
+    "task_ids": [
+      "CAMERA-DENY-SESSIONS-2800"
+    ],
+    "title": "Live denied, recordings denied, both and neither: each list of sessions follows its own permission",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CAMERA-DENY-SESSIONS-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

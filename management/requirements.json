@@ -22247,5 +22247,21 @@
     "test_ids": [
       "AT-BILL-JUMP-HOLD-2800-1"
     ]
+  },
+  {
+    "id": "R-CAMERA-DENY-SESSIONS-2800-1",
+    "title": "Each list of the live and the playback sessions of a camera is checked by its own permission",
+    "statement": "A person whose recordings permission of a camera is denied still sees the list of its live sessions, when the live permission is open; A list whose own permission is denied stays closed",
+    "task_ids": [
+      "CAMERA-DENY-SESSIONS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CAMERA-DENY-SESSIONS-2800-1"
+    ]
   }
 ]

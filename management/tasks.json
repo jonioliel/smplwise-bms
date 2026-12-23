@@ -50849,5 +50849,45 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CAMERA-DENY-SESSIONS-2800",
+    "title": "Each list of the live and the playback sessions of a camera is checked by its own permission",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "CAMERA-DENY-REST-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A person whose recordings permission of a camera is denied still sees the list of its live sessions, when the live permission is open; A list whose own permission is denied stays closed"
+    ],
+    "requirement_ids": [
+      "R-CAMERA-DENY-SESSIONS-2800-1"
+    ],
+    "test_ids": [
+      "AT-CAMERA-DENY-SESSIONS-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CAMERA-DENY-SESSIONS-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started. No date is set"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
