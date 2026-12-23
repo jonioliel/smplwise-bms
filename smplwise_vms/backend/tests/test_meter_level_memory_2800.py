@@ -4,6 +4,7 @@ level only what is missing is added; a load above the limit proves its own pace;
 Invented meters only, with the helpers of METER-FALSE-READING-2790."""
 from __future__ import annotations
 
+import meter_oracle as mo
 import pytest
 import test_water_billing_s3 as s3
 from meter_control_world import ENERGY
@@ -71,6 +72,19 @@ def test_a_load_above_the_limit_proves_its_pace(tmp_path, medium, load, times, a
     shown = loaded(medium, load, times, MEDIA[medium][2], 60)
     store = seen(tmp_path / "m.db", medium, lambda m: shown[m // READ], READ * len(shown), again=again)
     assert counted(store) == shown[-1] - shown[0] and len(told(store)) <= 2
+
+
+# the independent check (25,200 invented faults, case by case): counted right by 2.79 and wrong by the first version of this row
+RIGHT_IN_2790 = [("water", "unit_up", 295), ("water", "x1000_hour", 134), ("water", "x1000_hour", 184), ("water", "x1000_hour", 52), ("electricity", "unit_up", 276),
+                 ("electricity", "unit_up", 71), ("electricity", "gap_week+x1000_hour", 1516), ("electricity", "zero_hour", 225)]
+
+
+@pytest.mark.parametrize("medium,kinds,index", RIGHT_IN_2790)
+def test_what_2_79_counted_right_is_counted_right(medium, kinds, index):
+    """A thousand times too much on a counter that has only just begun rises like a load. It is not enough that three readings rise at one pace."""
+    m = {"electricity": mo.ELECTRICITY, "water": mo.WATER}[medium]
+    r = mo.run(mo.make(20261223, index, m, tuple(kinds.split("+"))), lambda c: mo.Counter(ec, PROFILE[medium], c.max_rate))
+    assert (r.verdict, r.counted) == ("right", r.truth), r.events
 
 
 DOUBT = {  # what the counter shows at each reading, and what the bill is told: near zero a false number and a restart look alike
