@@ -278,7 +278,12 @@ files, 622 passed, 0 failed. Two of them, `test_customer_doors_2780.py` and `tes
 the customer card without `bills_until`, and two English sentences. They passed on db1adf7cd, after 6d8a2b1a3 put that right, and the 131 of
 this file passed again on it.
 
-NOT_RUN, covered by the full check of 2.79: the browser tests of a turnover, and these 70 files of `tests/` (`test_<name>.py`):
+Fourth part, TURNOVER-SEAL-2790 (a draft over the last day, a draft that is checked again when it is issued, days without a bill), on the
+code of pilot/CUSTOMERS-2790 at aaffda955, on the test server on 23 December 2026. `tests/test_turnover_seal_2790.py`, electricity and water: 30
+passed; on the code before it 24 failed, and the other 6 keep what worked. This file 130 passed (the draft that goes on after the last day moved
+to the new file). `customer-turnover-2780.spec.ts` and its unit file in the browser, desktop: 104 passed, 1 skipped.
+
+NOT_RUN, covered by the full check of 2.79: these 70 files of `tests/` (`test_<name>.py`):
 
 access_control_wire, access_parity_wire, access_writes_wire, async_routes_hold_no_write_conn, async_routes_no_inline_db, backup_drill,
 backup_offbox, cal_bill_2580_calendar, cal_bill_fix6_2580, core_reliability_2540_backup, default_names_i18n_2490,
@@ -301,7 +306,8 @@ Not run: the whole suite and the gate.
 `tests/fixtures/bill_ledger_b_sql_golden.json` was recorded again on purpose. The one difference is the read of
 `customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed. It
 was recorded once more for the third part: the clean-up of old drafts reads the same setting for each draft it is about to remove, 4 lines
-added, none removed or changed.
+added, none removed or changed. And once for the fourth part: the same read before a draft is issued and before a new computation of one is
+stored, 8 lines added, none removed or changed.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

@@ -180,7 +180,8 @@ def test_a_draft_over_days_of_an_issued_bill_waits_for_nobody(w):  # noqa: F811
 
     old = correction(w, w.august)
     void(w, w.august)
-    w.issue(w.draft(w.acc["id"], AUGUST))
+    for days in ({"from": "2026-08-01", "to": "2026-08-20"}, {"from": "2026-08-21", "to": "2026-08-31"}):
+        w.issue(w.draft(w.acc["id"], days))
     long, short = (w.draft(w.acc["id"], {"from": "2026-09-01", "to": to}) for to in ("2026-09-12", "2026-09-05"))
     w.issue(short)
     p = w.preview()
