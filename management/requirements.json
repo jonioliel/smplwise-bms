@@ -21591,5 +21591,21 @@
     "test_ids": [
       "AT-ANNOUNCE-TARGET-2790-1"
     ]
+  },
+  {
+    "id": "R-METERS-A11Y-EXTREME-2790-1",
+    "title": "Meter control with the numbers of real installations: power given back, many floors, big meters on a phone and a tablet",
+    "statement": "Power that is given back has a line, a triangle and a scale by its size, its number keeps the minus, and a building that gives back shows no shares; Every floor of the tree can be reached in a building of 15 floors at 1366 x 768; Back from a meter returns to the page of the list, of the alerts or of the board it was opened from; At 360, 390, 768 and 1024 every number of a big meter stays in its card and covers no other, the page does not move, and no number is smaller than 11 px",
+    "task_ids": [
+      "METERS-A11Y-EXTREME-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-A11Y-EXTREME-2790-1"
+    ]
   }
 ]

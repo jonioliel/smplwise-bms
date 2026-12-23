@@ -49136,5 +49136,48 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-A11Y-EXTREME-2790",
+    "title": "Meter control with the numbers of real installations: power given back, many floors, big meters on a phone and a tablet",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Power that is given back has a line, a triangle and a scale by its size, its number keeps the minus, and a building that gives back shows no shares; Every floor of the tree can be reached in a building of 15 floors at 1366 x 768; Back from a meter returns to the page of the list, of the alerts or of the board it was opened from; At 360, 390, 768 and 1024 every number of a big meter stays in its card and covers no other, the page does not move, and no number is smaller than 11 px"
+    ],
+    "requirement_ids": [
+      "R-METERS-A11Y-EXTREME-2790-1"
+    ],
+    "test_ids": [
+      "AT-METERS-A11Y-EXTREME-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/meter-control/*",
+      "frontend/tests/unit-meters-a11y-extreme-2790.spec.ts",
+      "docs/changes/METERS-A11Y-EXTREME-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METERS-A11Y-EXTREME-2790.md",
+      "docs/design/evidence/METERS-A11Y-EXTREME-2790/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
