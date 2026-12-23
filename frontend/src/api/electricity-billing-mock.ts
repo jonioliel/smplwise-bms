@@ -16,6 +16,7 @@
  *     "pdf_failed": true, "pdf_error": "pdf_timeout|...", "create_error": "formula_negative|tariff_missing|vat_missing|period_overlap", "latency": 0 }
  * "today" is fixed at 2026-10-04 (the mockup's today).
  */
+import type * as Wire from './generated/wire-consumption';
 import { ApiError } from './client';
 import { buildHistory, buildStatus, demoControl, ERROR_TEXT, PDF_RETRYABLE } from './electricity-billing';
 import type {
@@ -491,8 +492,9 @@ function nextNumber(to: string, customerNo: string, revisionOf: string | null, r
   return taken ? `${base}/${taken + 1}` : base;
 }
 
-function pushBill(o: { a: string; from: string; to: string; kwh: number; state: BillState; issued: string | null; number: string | null; revision?: number; replaces?: StoredBill | null; reason?: string; events?: StoredBill['_events']; origin?: 'manual' | 'auto' }): StoredBill {
-  const a = accOf(o.a);
+function pushBill(o: { a: string; from: string; to: string; kwh: number; state: BillState; issued: string | null; number: string | null; revision?: number; replaces?: StoredBill | null; reason?: string; events?: StoredBill['_events']; origin?: 'manual' | 'auto'; customer?: string }): StoredBill {
+  const a = { ...accOf(o.a) };
+  if (o.customer) a.customer_id = o.customer; // a correction stays with the customer of its bill
   const c = custOf(a.customer_id);
   const id = `b${++billSeq}`;
   const rep = o.replaces ? { bill_id: o.replaces.id, number: o.replaces.number as string } : null;
@@ -642,8 +644,19 @@ function pdfOf(b: StoredBill): BillPdf {
 const full = (b: StoredBill): Bill => {
   const { _events: _e, ...rest } = b;
   void _e;
-  return { ...rest, actions: ACTIONS[b.state], total: b.total, pdf: pdfOf(b) };
+  return { ...rest, actions: ACTIONS[b.state], total: b.total, pdf: pdfOf(b), ...(b.state === 'draft' ? aboutCustomer(b) : {}) };
 };
+/** BILL-CORRECT-CUSTOMER-2800: what the server says on a draft about its customer */
+function aboutCustomer(b: StoredBill): Pick<Bill, 'changed_details' | 'account_customer'> {
+  const out: Pick<Bill, 'changed_details' | 'account_customer'> = {};
+  const was = bills.find((x) => x.id === b.replaces_bill_id)?.snapshot.customer;
+  const now = b.snapshot.customer;
+  const changed = was ? (['name', 'address', 'phone', 'email', 'tax_id'] as const).filter((k) => (was[k] ?? '') !== (now[k] ?? '')) : [];
+  if (was && changed.length) out.changed_details = changed.map((field) => ({ field, was: was[field] ?? '', now: now[field] ?? '' }));
+  const owner = custOf(accOf(b.account_id).customer_id);
+  if (owner.id !== now.id) out.account_customer = { id: owner.id, name: owner.name };
+  return out;
+}
 const log = (b: StoredBill, text: string): void => {
   b._events.push({ at: `${MOCK_TODAY}T09:30`, text });
   b.row_version += 1;
@@ -663,6 +676,20 @@ function validateCustomer(c: { name: string; email?: string; customer_number?: s
 
 // ------------------------------------------------------------------------------------------------ the backend
 
+/** BILL-DRAFT-CLEANUP-2800: the days of the cancelled bills that no other bill covers, without those that were given up */
+const givenUp = new Map<string, Wire.EnergyDaysGivenUp[]>();
+const missingDays = (accountId: string): Wire.EnergyMissingDays => {
+  const mine = bills.filter((b) => b.account_id === accountId);
+  const covered = [...mine.filter((b) => b.state !== 'void').map((b) => b.period), ...(givenUp.get(accountId) ?? [])];
+  return {
+    billing_gaps: mine
+      .filter((b) => b.state === 'void' && !covered.some((p) => p.from <= b.period.to && b.period.from <= p.to))
+      .map((b) => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .sort((x, y) => x.from.localeCompare(y.from)),
+    days_given_up: givenUp.get(accountId) ?? [],
+  };
+};
+
 const statusWire = (a: MA): AccountStatusWire => {
   const per = periodContaining(MOCK_TODAY, a.months, a.anchor_day, a.anchor_month);
   const ids = meterIdsOf(a.ast);
@@ -676,7 +703,9 @@ const statusWire = (a: MA): AccountStatusWire => {
       return { meter_id: id, name: m.name, kwh: dec(use), last_report_at: building ? building.lastReport(id) : m.status === 'stale' ? STALE_AT : `${MOCK_TODAY}T21:49:00Z`, reporting: m.status !== 'stale', start_reading_kwh: dec(r2(m.reading - use)), end_reading_kwh: dec(m.reading) };
     }),
     notes: [],
+    ...missingDays(a.id),
   };
+  if (!moneyAllowed()) delete w.days_given_up;
   if (moneyAllowed()) w.amount_so_far = amountOf(a, per.from, MOCK_TODAY, kwh);
   return w;
 };
@@ -742,6 +771,7 @@ export const mockBackend: ElecBackend = {
     const a = getAccWire(id);
     if (a.revision !== revision) throw err(409, 'revision_conflict', 'החשבון השתנה בינתיים. רעננו ונסו שוב.');
     if (body.name !== undefined) a.name = body.name;
+    if (body.customer_id) a.customer_id = body.customer_id;
     if (body.formula) a.ast = body.formula.ast;
     if (body.tariff_id) a.tariff_id = body.tariff_id;
     if (body.auto_mode) a.auto = body.auto_mode;
@@ -990,12 +1020,25 @@ export const mockBackend: ElecBackend = {
     bills = [b, ...bills.filter((x) => x !== b)];
     return full(b);
   },
+  async giveDaysUp(accountId, days, reason) {
+    await tick();
+    guardMoney();
+    if (!reason.trim()) throw err(422, 'reason_required', 'צריך לכתוב סיבה.');
+    givenUp.set(accountId, [...(givenUp.get(accountId) ?? []), { ...days, reason: reason.trim(), at: `${MOCK_TODAY}T09:30:00Z`, by: 'רונית' }]);
+    return missingDays(accountId);
+  },
+  async takeDaysBack(accountId, days) {
+    await tick();
+    guardMoney();
+    givenUp.set(accountId, (givenUp.get(accountId) ?? []).filter((g) => g.from !== days.from || g.to !== days.to));
+    return missingDays(accountId);
+  },
   async recalcBill(s) {
     await tick();
     guardMoney();
     const b = getBillRaw(s.id);
     if (b.state !== 'draft') throw err(409, 'bill_not_draft', 'אפשר לחשב מחדש רק טיוטה.');
-    b.snapshot = { ...buildSnapshot(accOf(b.account_id), b.period.from, b.period.to, null, 'draft', null, null, b.revision), bill: { ...b.snapshot.bill } };
+    b.snapshot = { ...buildSnapshot({ ...accOf(b.account_id), customer_id: b.snapshot.customer.id }, b.period.from, b.period.to, null, 'draft', null, null, b.revision), bill: { ...b.snapshot.bill } };
     log(b, 'חושב מחדש');
     return full(b);
   },
@@ -1063,7 +1106,7 @@ export const mockBackend: ElecBackend = {
     if (b.state === 'draft' || b.state === 'void') throw err(409, 'bill_state', 'אפשר לתקן רק חיוב שהונפק.', { state: b.state });
     const exists = bills.find((x) => x.replaces_bill_id === b.id && x.state === 'draft');
     if (exists) throw err(409, 'bill_state', 'כבר קיימת טיוטה מתוקנת לחיוב הזה.', { bill_id: exists.id });
-    const n = pushBill({ a: b.account_id, from: b.period.from, to: b.period.to, kwh: periodKwh(accOf(b.account_id), b.period.from, b.period.to), state: 'draft', issued: null, number: null, revision: b.revision + 1, replaces: b, events: [{ at: `${MOCK_TODAY}T09:30`, text: `טיוטה מתוקנת של ${b.number}` }] });
+    const n = pushBill({ a: b.account_id, from: b.period.from, to: b.period.to, kwh: periodKwh(accOf(b.account_id), b.period.from, b.period.to), state: 'draft', issued: null, number: null, revision: b.revision + 1, replaces: b, customer: b.snapshot.customer.id, events: [{ at: `${MOCK_TODAY}T09:30`, text: `טיוטה מתוקנת של ${b.number}` }] });
     n.snapshot.history = b.snapshot.history;
     bills = [n, ...bills.filter((x) => x !== n)];
     return full(n);

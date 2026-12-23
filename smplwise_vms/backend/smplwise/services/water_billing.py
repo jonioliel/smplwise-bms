@@ -34,7 +34,7 @@ from ..db import Database, has_table, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import DEFAULT_LANG
 from ..sysnote import note
-from . import account_span
+from . import account_span, bill_gaps
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_counter as ec
@@ -497,6 +497,7 @@ def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, 
     if f:
         sets = ", ".join(f"{k} = ?" for k in f)
         conn.execute(f"UPDATE water_accounts SET {sets}, revision = revision + 1, updated_at = ? WHERE id = ?", (*f.values(), now_iso(), aid))
+        account_span.moved(conn, KIND.name, row, changed, now_utc())
     if meters is not None:
         _set_meters(conn, aid, meters)
     return changed
@@ -663,6 +664,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (bl.customer_of(account, replaces),)).fetchone()
     tariff = conn.execute("SELECT * FROM water_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
     settings = read_settings(conn)
+    customer = bl.details_of(account, customer)
     names_all = eb.meter_names(provider)
     try:
         comp = fx.compile_formula(json.loads(account["formula_json"]), known=names_all.keys())
@@ -774,7 +776,7 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
     today = per.local_date(now, tz)
     p = per.period_containing(c, max(today, c.first_start))
     out: dict[str, Any] = {"period": p.as_api() if p else None, "day_of_period": None, "days": None, "m3_so_far": None, "meters": [], "stale": [],
-                           "billing_gaps": [g.as_api() for g in bl.billing_gaps(KIND, conn, acc["id"])]}  # DATA-RULES-2-2550
+                           **bill_gaps.status(KIND, conn, acc, money)}
     last = account_span.of(conn, KIND.name, acc["id"]).last
     if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         out["period"] = p = None
@@ -877,7 +879,7 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
         return {"periods": []}
     rows: list[dict[str, Any]] = []
     started = [p for p in per.previous_like(ref, cycle, past) + [ref] if p.start <= today]
-    started = account_span.own(conn, KIND.name, account).clip(started)  # CUSTOMER-TURNOVER-2780
+    started = account_span.told_office(conn, KIND.name, account).clip(account_span.own(conn, KIND.name, account).clip(started))  # CUSTOMER-TURNOVER-2780
     sealed, shown = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
     for p in started:
         entry = period_m3(conn, provider, account, p, comp, sealed)
@@ -926,7 +928,8 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
                 "sent": {"at": row["sent_at"], "how": row["sent_how"], "note": row["sent_note"]} if row["sent_at"] else None,
                 "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,
                 "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
-                "actions": bill_actions(row), "pdf": {"state": "unavailable", "error_code": "pdf_later"}})
+                "actions": bill_actions(row), "pdf": {"state": "unavailable", "error_code": "pdf_later"},
+                **bl.about_customer(KIND, conn, row)})
     return out
 
 
@@ -969,7 +972,7 @@ def recompute_drafts(conn: sqlite3.Connection, provider: WaterReadings, tid: str
     for bill in drafts_on_tariff(conn, tid):
         conn.execute("SAVEPOINT water_recompute")
         try:
-            acc = get_account(conn, bill["account_id"])
+            acc = bl.owned(get_account(conn, bill["account_id"]), bill)
             p = per.Period(_date(bill["period_start"]), _date(bill["period_end"]))
             replaces = get_bill(conn, bill["replaces_bill_id"]) if bill["replaces_bill_id"] else None
             store_recalculated(conn, bill, compute(conn, provider, acc, p, origin=bill["origin"], replaces=replaces, bill_id=bill["id"]), actor, request_id, bill["row_version"])

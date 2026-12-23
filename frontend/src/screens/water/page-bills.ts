@@ -12,6 +12,7 @@ import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
 import { waterCss } from '../../water/styles';
 import { BILL_STATE, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
+import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -251,6 +252,7 @@ export class WaterBillsPage extends LitElement {
       <div class="mut" id="wpdf" data-pdf-reason>${wt('pdfLater')}</div>
       ${b.state === 'void' && b.void ? html`<div class="alert err" role="alert"><span class="x" aria-hidden="true">!</span><div><b>${BILL_STATE.void.label}:</b> ${b.void.reason}</div></div>` : nothing}
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
+      ${billCustomerNotes(b)}
       <div class="cols side"><div style="min-inline-size:0">${this.paper(b)}</div>${side}</div>
       ${this.dialogs(b)}
     </div>`;

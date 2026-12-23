@@ -212,3 +212,68 @@ def refuse_second(conn: sqlite3.Connection, medium: str, account: Mapping[str, A
 
 def _days(span: Span) -> dict[str, str | None]:
     return {"first_day": span.first.isoformat() if span.first else None, "last_day": span.last.isoformat() if span.last else None}
+
+
+# ---------------------------------------------------------------- the past of an account that passed on by an edit
+
+MOVED = "billing.account_moved."  # the first day of the customer an edit gave the account to
+
+
+@dataclass(frozen=True)
+class Told:
+    """What of the past of an account is told as one customer's. `since`: the first day its readings speak of him ('' when nobody else had it).
+    `own`: the periods before that day that were sealed for him, as (first day, last day)."""
+    since: str
+    own: frozenset[tuple[str, str]]
+
+    def shows(self, first: str, last: str, sealed: bool = True) -> bool:
+        return first >= self.since or (sealed and (first, last) in self.own)
+
+    def clip(self, periods: Iterable[per.Period]) -> list[per.Period]:
+        """The part of each period that may be told; a period without one is left out."""
+        out = []
+        for p in periods:
+            if self.shows(p.start.isoformat(), p.last_day.isoformat()):
+                out.append(p)
+            elif p.last_day.isoformat() >= self.since:
+                out.append(per.Period(dt.date.fromisoformat(self.since), p.end))
+        return out
+
+    def chart(self, history: Mapping[str, Any]) -> dict[str, Any]:
+        """The past as a bill has it, without the periods that may not be told."""
+        def shown(p: Mapping[str, Any]) -> bool:
+            return self.shows(p["from"], p["to"], p.get("source") == "bill")
+
+        year = history.get("same_period_last_year")
+        return {**history, "previous": [p for p in history.get("previous") or [] if shown(p)], "same_period_last_year": year if year and shown(year) else None}
+
+
+def told(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], customer_id: str) -> Told:
+    """What a paper of `customer_id` shows of the account's past, whoever has the account today. The office's paper and the residents' file
+    both ask here, for electricity and for water."""
+    return Told(since(conn, medium, {**account, "customer_id": customer_id}) or "", _his(_sealed(conn, medium, account["id"]), customer_id))
+
+
+def told_office(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> Told:
+    """What the page of the account shows of its past. The office may know all of it, so only what is another customer's is left out; when the
+    account began to count something else, or was only saved again, the periods without a bill stay."""
+    sealed = _sealed(conn, medium, account["id"])
+    return Told(max([get_setting(conn, f"{MOVED}{medium}.{account['id']}") or "", *(r["period_end"] for r in sealed if r["customer_id"] != account["customer_id"])]),
+                _his(sealed, account["customer_id"]))
+
+
+def moved(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], changed: Iterable[str], now: dt.datetime) -> None:
+    """An edit gave the account to another customer (`changed`: what `edited` said). It is his from the day after."""
+    if "customer_id" in changed:
+        set_setting(conn, f"{MOVED}{medium}.{account['id']}", _day_after(now, account["timezone"]))
+
+
+def _sealed(conn: sqlite3.Connection, medium: str, account_id: str) -> list[sqlite3.Row]:
+    """The issued bills of an account; of one period, the last one is the one that counts."""
+    return conn.execute(f"SELECT period_start, period_end, customer_id FROM {medium}_bills WHERE account_id = ? AND state IN ('issued', 'sent', 'paid') "
+                        "ORDER BY revision, rowid DESC", (account_id,)).fetchall()
+
+
+def _his(sealed: Iterable[sqlite3.Row], customer_id: str) -> frozenset[tuple[str, str]]:
+    whose = {(r["period_start"], r["period_end"]): r["customer_id"] for r in sealed}
+    return frozenset((a, (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()) for (a, b), c in whose.items() if c == customer_id)

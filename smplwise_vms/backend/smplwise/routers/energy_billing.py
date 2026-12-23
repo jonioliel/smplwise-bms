@@ -23,7 +23,8 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, customers, how_to_pay
+from ..services import account_span, bill_gaps, customers, how_to_pay
+from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -254,6 +255,13 @@ class CorrectIn(_Body):
     client_request_id: str = RID
 
 
+class DaysIn(_Body):
+    """The days of one gap, `to` inclusive, as the account status names them."""
+    from_: dt.date = Field(alias="from")
+    to: dt.date
+    reason: str = Field(default="", max_length=300)
+
+
 class VoidIn(_Body):
     reason: str = Field(default="", max_length=300)
     row_version: int | None = None
@@ -452,7 +460,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
-                           "billing_gaps": eb.billing_gaps(conn, aid)}  # DATA-RULES-2-2550: days between issued bills that no bill covers
+                           **bill_gaps.status(eb.KIND, conn, acc, _has(conn, principal, BILLS))}
     if p is None:
         return out
     try:
@@ -469,6 +477,23 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     if _has(conn, principal, BILLS):
         out["amount_so_far"] = snap["totals"]["total"]
     return out
+
+
+@router.post("/energy/accounts/{aid}/days-without-bill", **wire(W.EnergyMissingDays))
+def give_days_up(aid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """BILL-DRAFT-CLEANUP-2800: there will be no bill for these days, and why. The account stops naming them."""
+    body = _parse(request, raw, DaysIn)
+    acc = eb.get_account(conn, aid)
+    bill_gaps.give_up(eb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request))
+    return bill_gaps.status(eb.KIND, conn, acc, True)
+
+
+@router.delete("/energy/accounts/{aid}/days-without-bill", **wire(W.EnergyMissingDays))
+def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias="from"), to: dt.date = Query(...), principal: Principal = Depends(_bills),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    acc = eb.get_account(conn, aid)
+    bill_gaps.take_back(eb.KIND, conn, acc, from_, to, principal, _rid(request))
+    return bill_gaps.status(eb.KIND, conn, acc, True)
 
 
 @router.get("/energy/accounts/{aid}/bills", **wire(W.EnergyBillList))
@@ -907,7 +932,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_bill
     bill = eb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
-    acc = eb.get_account(rconn, bill["account_id"])
+    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     with limits.recompute(request.app, _user_key(principal), bid):  # ELECBILL77: per user + installation window, and one computation per bill at a time
         comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
@@ -932,7 +957,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
-    acc = eb.get_account(rconn, bill["account_id"])
+    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     today = _today(acc["timezone"])
     if today < p.end:
@@ -993,7 +1018,7 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
         return JSONResponse(status_code=200, content=eb.bill_dict(rconn, existing, lang_of(rconn, principal)))
     orig = eb.get_bill(rconn, bid)
     eb.check_correctable(rconn, orig)
-    acc = eb.get_account_any(rconn, orig["account_id"])
+    acc = bl.owned(eb.get_account_any(rconn, orig["account_id"]), orig)
     p = per.Period(eb._date(orig["period_start"]), eb._date(orig["period_end"]))
     comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin="manual", replaces=orig)
     with _db(request).connection(label="energy.bill.correct") as w:

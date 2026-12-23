@@ -14,7 +14,11 @@ export interface WaterMockOptions {
   /** the viewer's water rights; default: all */
   rights?: Partial<{ can_view: boolean; can_manage: boolean; can_configure: boolean; can_ack: boolean; can_bills: boolean }>;
   /** DATA-RULES-2-2550: the account status names days between issued bills that no bill covers (`billing_gaps`); absent = none */
-  gaps?: { from: string; to: string }[];
+  gaps?: { from: string; to: string; cancelled?: boolean }[];
+  /** BILL-DRAFT-CLEANUP-2800: the days that get no bill by decision (`days_given_up`); the two calls below move days between the lists */
+  givenUp?: { from: string; to: string; reason: string; at: string; by: string | null }[];
+  /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
+  draft?: Record<string, unknown>;
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
   history?: number;
 }
@@ -190,6 +194,8 @@ function bill(b: (typeof BILLS)[number]) {
 export async function installWaterMock(page: Page, opts: WaterMockOptions = {}): Promise<void> {
   const rights = { can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, ...opts.rights };
   const empty = opts.data === 'empty';
+  let gaps = opts.gaps;
+  let givenUp = opts.givenUp ?? [];
   const perms = PERMS.filter((p) => (p !== 'water.view' || rights.can_view) && (p !== 'water.manage' || rights.can_manage) && (p !== 'water.bills' || rights.can_bills) && (p !== 'water.ack' || rights.can_ack) && (p !== 'system.configure' || rights.can_configure));
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request();
@@ -263,11 +269,19 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       return json(route, { ...c, tax_id: '515550101', notes: '', accounts: ACCOUNTS.filter((a) => a.cust === c.id).map((a) => ({ id: a.id, name: a.name, status: 'active' })), bills: BILLS.filter((b) => ACCOUNTS.find((a) => a.id === b.acc)?.cust === c.id).map(billSummary) });
     }
     if (w === 'accounts') return json(route, { items: empty ? [] : ACCOUNTS.map(account), summary: { active: ACCOUNTS.length, drafts: 1 } });
-    const ac = /^accounts\/([^/]+)(?:\/(status|history|bills))?$/.exec(w);
+    const ac = /^accounts\/([^/]+)(?:\/(status|history|bills|days-without-bill))?$/.exec(w);
     if (ac) {
       const a = ACCOUNTS.find((x) => x.id === ac[1]);
       if (!a) return err(route, 404, 'not_found', 'לא נמצא');
-      if (ac[2] === 'status') return json(route, opts.gaps ? { ...status(a), billing_gaps: opts.gaps } : status(a));
+      if (ac[2] === 'days-without-bill') {
+        const days = req.method() === 'POST' ? (req.postDataJSON() as { from: string; to: string; reason: string }) : { from: url.searchParams.get('from')!, to: url.searchParams.get('to')!, reason: '' };
+        const same = (g: { from: string; to: string }) => g.from === days.from && g.to === days.to;
+        if (req.method() === 'POST') [gaps, givenUp] = [(gaps ?? []).filter((g) => !same(g)), [...givenUp, { ...days, at: '2026-10-04T09:30:00Z', by: 'דנה' }]];
+        else [gaps, givenUp] = [[...(gaps ?? []), { from: days.from, to: days.to, cancelled: true }], givenUp.filter((g) => !same(g))];
+        return json(route, { billing_gaps: gaps, days_given_up: givenUp });
+      }
+      if (ac[2] === 'status') return json(route, { ...status(a), ...(gaps ? { billing_gaps: gaps } : {}), ...(givenUp.length && rights.can_bills ? { days_given_up: givenUp } : {}) });
+      if (ac[2] === 'bills' && req.method() === 'POST') return json(route, bill(BILLS.find((b) => b.state === 'draft')!), 201);
       if (ac[2] === 'history') return json(route, { periods: [{ ...PERIOD, m3: a.m3, status: 'open', source: 'readings', bill: null }, ...[9, 8, 7, 6, 5].map((mo) => ({ from: `2026-${String(mo).padStart(2, '0')}-01`, to: `2026-${String(mo).padStart(2, '0')}-28`, m3: (Number(a.m3) * (0.85 + mo / 40)).toFixed(2), status: 'measured', source: 'bill', bill: null }))] });
       if (ac[2] === 'bills') return json(route, { items: BILLS.filter((b) => b.acc === a.id).map(billSummary) });
       return json(route, account(a));
@@ -281,7 +295,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
-      return json(route, bill(b));
+      return json(route, b.state === 'draft' ? { ...bill(b), ...opts.draft } : bill(b));
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

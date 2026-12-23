@@ -145,7 +145,7 @@ export interface AccountBody {
 export type StatusMeterWire = Wire.EnergyStatusMeter & { start_reading_kwh?: string; end_reading_kwh?: string };
 /** The open period so far (the server sends note objects, like BillSnapshot.notes). `period` null = the cycle has no period yet (kWh null, no
  * meters); `error_code` = the period could not be computed (kWh null, no meters: e.g. `tariff_missing`). */
-export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_so_far' | 'notes' | 'amount_so_far' | 'error_code' | 'billing_gaps'> & { meters: StatusMeterWire[] };
+export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_so_far' | 'notes' | 'amount_so_far' | 'error_code' | 'billing_gaps' | 'days_given_up'> & { meters: StatusMeterWire[] };
 
 /** A bill in a list. `total` is absent from the reads answered without energy.bills (money-free): the screens show a dash then. */
 export type BillSummary = Pick<
@@ -259,6 +259,9 @@ export interface Bill extends BillSummary {
   pdf?: BillPdf;
   /** I18N-SYSNOTES-2631: the snapshot's notes in the reader's language (`text`); absent from an older server: `snapshot.notes` */
   notes?: Wire.EnergyBill['notes'];
+  /** BILL-CORRECT-CUSTOMER-2800: only on a draft (see bill-customer-note.ts) */
+  changed_details?: Wire.EnergyBill['changed_details'];
+  account_customer?: Wire.EnergyBill['account_customer'];
 }
 /** POST /energy/bills/{id}/sent: `at` a date (`YYYY-MM-DD`, default today on the server) */
 interface SentBody {
@@ -346,8 +349,10 @@ export interface AccountStatus {
   stale: { meter: string; since: string } | null;
   /** I18N-SYSNOTES-2631: `text` is the note in the reader's language (absent from an older server: show `text_he`) */
   notes: { code: string; text_he: string; text?: string }[];
-  /** DATA-RULES-2-2550: days between the account's issued bills that no bill covers (`to` inclusive), oldest first. */
-  gaps: { from: string; to: string }[];
+  /** DATA-RULES-2-2550: days that should be on a bill and are on none (`to` inclusive), oldest first. */
+  gaps: Wire.EnergyBillingGap[];
+  /** BILL-DRAFT-CLEANUP-2800: days that get no bill by decision; empty for a reader who may not see bills. */
+  given_up: Wire.EnergyDaysGivenUp[];
   next: { from: string; to: string; number: string; draft_on: string } | null;
   customer: Customer | null;
   price?: { tariff: string; ex_vat: string; inc_vat: string; vat: string };
@@ -456,6 +461,8 @@ export interface ElecBackend {
   getBill(id: string): Promise<Bill>;
   billEvents(id: string): Promise<BillEvent[]>;
   createBill(accountId: string, period: PeriodChoice): Promise<Bill>;
+  giveDaysUp(accountId: string, days: { from: string; to: string }, reason: string): Promise<Wire.EnergyMissingDays>;
+  takeDaysBack(accountId: string, days: { from: string; to: string }): Promise<Wire.EnergyMissingDays>;
   recalcBill(b: BillSummary): Promise<Bill>;
   deleteDraft(b: BillSummary): Promise<void>;
   issueBill(b: BillSummary): Promise<Bill>;
@@ -515,7 +522,8 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
     rows,
     stale: stale ? { meter: stale.name, since: stale.last_report_at ? stale.last_report_at.slice(11, 16) : '' } : null,
     notes: w.notes,
-    gaps: (w.billing_gaps ?? []).map((g) => ({ from: g.from, to: g.to })),
+    gaps: w.billing_gaps ?? [],
+    given_up: w.days_given_up ?? [],
     next: nf ? { from: nf.from, to: nf.to, number: billNumber(nf.to, account.customer?.customer_number ?? '', ''), draft_on: addDays(nf.to, 1) } : null,
     customer: ctx.customer,
   };
@@ -700,6 +708,8 @@ const rest: ElecBackend = {
   issueBill: (b) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid() }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
+  giveDaysUp: (accountId, days, reason) => post<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),
+  takeDaysBack: (accountId, days) => api<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),
   voidBill: (id, reason) => post<Bill>(`${E}bills/${id}/void`, { reason }),
   fetchPdf: async (id) => {
