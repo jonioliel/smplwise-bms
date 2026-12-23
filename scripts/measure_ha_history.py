@@ -45,7 +45,7 @@ def iso(t: float) -> str:
 
 
 def build(path: Path, meters: int) -> tuple[Database, list[tuple[str, float, int]]]:
-    db = Database(path, pool=True)  # as the app opens it: without the pool every write opens the file again
+    db = Database(path)
     db.migrate()
     out = []
     with db.connection() as conn:

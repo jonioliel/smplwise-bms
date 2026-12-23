@@ -6,7 +6,6 @@ from typing import Any
 
 import datetime as dt
 
-from . import old_rows
 from .db import Database, database_of, now_iso, permission_revision, read_mode
 
 RESOURCE_ID_MAX = 128  # the longest `resource_id` an audit row keeps
@@ -79,10 +78,15 @@ def _write_audit(
     ).lastrowid
 
 
-def prune_db(db: Database, days: int = RETENTION_DAYS) -> int:
-    """The housekeeping step (every 30 s): up to 500 of the audit rows older than `days`, in short transactions (old_rows). Returns the number removed."""
+def prune(conn: sqlite3.Connection, days: int = RETENTION_DAYS) -> int:
+    """Delete audit rows older than `days`. Returns the number removed."""
     cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return old_rows.delete(db, "audit_log", "at", cutoff, label="audit.prune")[0]
+    return conn.execute("DELETE FROM audit_log WHERE at < ?", (cutoff,)).rowcount
+
+
+def prune_db(db: Database, days: int = RETENTION_DAYS) -> int:
+    with db.connection() as conn:
+        return prune(conn, days)
 
 
 def audit(

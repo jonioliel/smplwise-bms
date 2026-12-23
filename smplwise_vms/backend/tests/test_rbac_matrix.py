@@ -164,8 +164,7 @@ def test_revocation_in_open_session_and_audit_retention(settings):
     with app.state.db.connection() as conn:
         conn.execute("INSERT INTO audit_log(at, action, decision) VALUES ('2020-01-01T00:00:00Z', 'old.thing', 'allowed')")
         before = conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
-    removed = audit_mod.prune_db(app.state.db, audit_mod.RETENTION_DAYS)
-    with app.state.db.connection() as conn:
+        removed = audit_mod.prune(conn, audit_mod.RETENTION_DAYS)
         after = conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
         assert removed == 1 and after == before - 1
         assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'old.thing'").fetchone()[0] == 0

@@ -46,11 +46,6 @@ turns, in one process, on two databases of the same 199,020 old rows, so both me
 | before | 22.9 ms | 54 ms | 229 ms | 24.04 ms | 3,000 |
 | after | 23.1 ms | 50 ms | 282 ms | 23.96 ms | 1,284 |
 
-Correction of 23.12 (HISTORY-DELETE-2800): the script opened the database without the connection pool of the app, so these times contain opening the file (about 22 ms),
-and so do the waits "next to it" below. Measured again with the pool, 3,000 writes each, 107 meters, waiting for the disk 17 to 19%: before 0.8 ms in half of them,
-mean 3.77, longest 2,081; after 1.0 ms, mean 3.02, longest 1,958. A second run at 35 to 51%: 1.1 ms and mean 11.37 before, 1.2 ms and 10.04 after. The conclusion
-stands: the rule costs 0.1 to 0.2 ms a write and saves more than that on average. The times the deletion holds the lock do not contain the opening.
-
 **The deletion after 30 days** (`prune_db`, one transaction in every pass of 30 seconds, in every published version; this row does not change it). `--aged`, 107 meters,
 test runner, real fsync, load 20 to 24, waiting for the disk 0.4 to 3%, one state of the feed written all the time next to it:
 
