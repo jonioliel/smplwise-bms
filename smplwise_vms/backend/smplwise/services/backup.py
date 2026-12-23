@@ -7,20 +7,24 @@ database, the add-on options or any other path is ignored (CR-022 security revie
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
+import errno
 import io
 import json
 import logging
 import re
 import shutil
 import sqlite3
+import time
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from .. import __version__
 from ..config import Settings
-from ..db import Database, bump_permission_revision, get_setting, set_setting
+from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
 from . import backup_sensitive as sens
 from . import safe_paths
 
@@ -189,6 +193,8 @@ if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES[
 FILE_COLUMNS = {"plan_assets": ["storage_path"], "plan_versions": ["image_path", "stylized_path"], "floor_images": ["path"], "plan_bakes": ["path"], **_energy_backup.FILE_COLUMNS}
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.zip$")
 KEEP = {"auto-pre-upgrade": 5, "auto-daily": 7, "auto-pre-restore": 3, "auto-pre-legacy-import": 5}  # OFFBOX-RESTORE-2300: the safety archive written before a restore from an off-box copy
+CLOCK_SLACK_S = 600  # a folder on another machine may be dated a little ahead of the clock here
+PART = ".tmp"  # beside the name of an archive that is being written
 SETTINGS_KEEP = {"permission_revision", "instance_id", "installation_id", "app.version", "bridge.secret", "bridge.pairing_code", "bridge.paired_at",
                  # BRIDGE-STALE-DISCOVERY-2383: which Supervisor discovery messages THIS installation posted - local infrastructure state
                  "bridge.discovery_messages", "bridge.discovery_swept_at",
@@ -407,6 +413,9 @@ SETTINGS_TRAVEL = frozenset({"remote.default_profile", "remote.wall_profile", "r
 # copies - runtime state of THIS installation (an archive's older record would make the next copy late), never exported or restored
 DAILY_STATE_KEY = "backup.daily.state"
 SETTINGS_KEEP = SETTINGS_KEEP | {DAILY_STATE_KEY}
+# PRE-UPGRADE-COPY-2800: {"to", "at", "reason"} of an upgrade that went on without its safety copy; speaks of the files of THIS installation
+PRE_UPGRADE_KEY = "backup.pre_upgrade.failed"
+SETTINGS_KEEP = SETTINGS_KEEP | {PRE_UPGRADE_KEY}
 # REPORT-UPTIME-2650 (review F1): when THIS installation first ran the recorder alerts of 2.64.1 (building_report_extra.UPGRADE_KEY) - it speaks of
 # this installation's notifications, which no archive carries, and a restore does not restart the backend to mark it again: never exported or restored
 SETTINGS_KEEP = SETTINGS_KEEP | {"report.uptime.upgrade"}
@@ -610,6 +619,19 @@ def restorable(rel: str | None) -> bool:
     return _NEVER_RESTORED_NAME.search(parts[-1]) is None
 
 
+@contextlib.contextmanager
+def _whole(out: Path) -> Iterator[Path]:
+    """PRE-UPGRADE-COPY-2800: an archive is written beside its name and takes it only when it is whole. A write that failed leaves nothing."""
+    tmp = out.with_name(out.name + PART)
+    try:
+        yield tmp
+        tmp.replace(out)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
+
+
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
               backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
@@ -629,8 +651,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
         out = backups_dir(settings) / f"{kind}-{stamp}-{n}.zip"
     files = 0
     missing: list[str] = []
-    tmp = out.with_name(out.name + ".tmp")
-    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    with _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
         for ref in _file_refs(data):
@@ -664,7 +685,6 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "sensitive": sealed[0] if sealed is not None else sens.omitted_header(payload),
         }
         z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
-    tmp.replace(out)
     return out
 
 
@@ -722,10 +742,12 @@ def list_backups(settings: Settings) -> list[dict[str, Any]]:
 
 
 def prune(settings: Settings) -> list[str]:
-    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here."""
+    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. PRE-UPGRADE-COPY-2800: one that is
+    dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays."""
     removed: list[str] = []
+    ahead = time.time() + CLOCK_SLACK_S
     for kind, keep in KEEP.items():
-        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: p.stat().st_mtime, reverse=True)
+        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: ((m := p.stat().st_mtime) <= ahead, m), reverse=True)
         for p in rows[keep:]:
             try:
                 p.unlink()
@@ -1420,9 +1442,8 @@ def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
     while out.exists():
         n += 1
         out = backups_dir(settings) / f"upload-{stamp}-{n}.zip"
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_bytes(content)
-    tmp.replace(out)
+    with _whole(out) as tmp:
+        tmp.write_bytes(content)
     return entry(out)
 
 
@@ -1430,34 +1451,71 @@ def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
 
 
 def pre_upgrade(settings: Settings) -> Path | None:
+    """The file of `pre_upgrade_copy`, or None when nothing was needed or it could not be written."""
+    return pre_upgrade_copy(settings)[0]
+
+
+def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | None]:
     """Before migrations run: if the stored application version differs from this build, write a backup of the
-    existing data so a bad upgrade can be undone (T036). Returns the file, or None when nothing was needed."""
+    existing data so a bad upgrade can be undone (T036). Returns the file, or None when nothing was needed; and, when it was needed and
+    could not be written, what `record_version` keeps of that (PRE-UPGRADE-COPY-2800). Nobody else writes archives yet: a part of one
+    that is here was left by a process that was cut."""
     if not settings.db_path.exists():
-        return None
+        return None, None
     try:
+        for part in backups_dir(settings).glob(f"*.zip{PART}"):
+            with contextlib.suppress(OSError):
+                part.unlink()
         conn = sqlite3.connect(settings.db_path, timeout=10)
         conn.row_factory = sqlite3.Row
         try:
             if "settings" not in _tables(conn):
-                return None
+                return None, None
             stored = get_setting(conn, "app.version")
             if stored == __version__:
-                return None
+                return None, None
             data = snapshot(conn)
             out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}")
         finally:
             conn.close()
-        prune(settings)
-        return out
-    except (sqlite3.Error, OSError, ValueError) as exc:  # never block start-up because of the safety copy
+        with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones
+            prune(settings)
+        return out, None
+    except Exception as exc:  # noqa: BLE001 - never block start-up because of the safety copy
         log.warning("pre-upgrade backup skipped: %s", exc)
-        return None
+        return None, {"to": __version__, "at": now_iso(), "reason": _why(exc)}
 
 
-def record_version(db: Database) -> None:
+def _why(exc: Exception) -> str:
+    """The kind of a failed write, for the texts `health.pre_upgrade.<kind>`; the error itself, with its paths, is only in the log."""
+    if getattr(exc, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+        return "no_space"
+    if getattr(exc, "errno", None) in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "denied"
+    return "unread" if isinstance(exc, sqlite3.Error) else "failed"
+
+
+def record_version(db: Database, failed: dict[str, str] | None = None) -> None:
+    """The version that ran, and with it whether its upgrade had a safety copy (`failed` of `pre_upgrade_copy`): one write, so the start
+    that did not get here asks for the copy again."""
     with db.connection() as conn:
         if get_setting(conn, "app.version") != __version__:
             set_setting(conn, "app.version", __version__)
+            if failed:
+                set_setting(conn, PRE_UPGRADE_KEY, json.dumps(failed, sort_keys=True))
+            else:
+                conn.execute("DELETE FROM settings WHERE key = ?", (PRE_UPGRADE_KEY,))
+
+
+def no_pre_upgrade_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> dict[str, str] | None:
+    """The upgrade that has no safety copy, until a good backup was made here after it (`backups`: list_backups)."""
+    try:
+        r = json.loads(get_setting(conn, PRE_UPGRADE_KEY) or "null")
+        if not r or any(b["created_at"] >= r["at"] and b.get("valid", True) and not b["name"].startswith("upload-") for b in backups):
+            return None
+        return {"to": str(r["to"]), "reason": r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"}
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 DAILY_START_DELAY_S = 600  # CORE-02: the first look after start-up - a restart loop never writes a copy per start
