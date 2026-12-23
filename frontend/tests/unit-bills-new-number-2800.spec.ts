@@ -10,11 +10,12 @@ test('each state has its words, one bill and many', () => {
   const said = (over: Parameters<typeof n>[0]) => numberWords(n(over))!.text;
   expect(said({})).toBe('2 חשבונות מחכים לאישור שזה אותו דייר');
   expect(said({ rule: 'after_week', opens_on: '2026-12-08T08:00:00Z' })).toBe('2 חשבונות ייפתחו ב־08.12.2026');
-  expect(said({ state: 'withdrawn' })).toBe('2 חשבונות סגורים, האישור הוסר');
+  expect(said({ state: 'withdrawn', said_by: 'מנהל לדוגמה' })).toBe('2 חשבונות סגורים, האישור הוסר');
+  expect(said({ state: 'withdrawn' }), 'a restored backup brought the number: nobody took anything back').toBe('2 חשבונות סגורים עד שיאושר שזה אותו דייר');
   expect(said(SAID)).toBe('אושר שזה אותו דייר, 2 חשבונות פתוחים');
   expect(said({ state: 'open', rule: 'after_week' })).toBe('2 חשבונות נפתחו לבד, שבוע אחרי ההחלפה');
   const one = { bills: { count: 1, first: '2026-10-01', last: '2026-10-31' } };
-  for (const over of [{}, { opens_on: '2026-12-08T08:00:00Z' }, { state: 'withdrawn' }, SAID, { state: 'open' }] as const) expect(said({ ...over, ...one })).toMatch(/חשבון אחד/);
+  for (const over of [{}, { opens_on: '2026-12-08T08:00:00Z' }, { state: 'withdrawn' }, { state: 'withdrawn', said_by: 'מנהל לדוגמה' }, SAID, { state: 'open' }] as const) expect(said({ ...over, ...one })).toMatch(/חשבון אחד/);
 });
 
 test('no number was replaced, or no bill is of the days before it: nothing is said', () => {

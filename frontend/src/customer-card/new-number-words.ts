@@ -15,7 +15,10 @@ const state = (n: BillsNewNumber): string => {
     case 'waiting':
       if (n.opens_on) return one ? tr('חשבון אחד ייפתח ב־{d}', { d: day(n.opens_on) }) : tr('{n} חשבונות ייפתחו ב־{d}', { ...c, d: day(n.opens_on) });
       return one ? tr('חשבון אחד מחכה לאישור שזה אותו דייר') : tr('{n} חשבונות מחכים לאישור שזה אותו דייר', c);
-    case 'withdrawn': return one ? tr('חשבון אחד סגור, האישור הוסר') : tr('{n} חשבונות סגורים, האישור הוסר', c);
+    case 'withdrawn':
+      // nobody took it back: a backup that was restored brought the number
+      if (!n.said_by) return one ? tr('חשבון אחד סגור עד שיאושר שזה אותו דייר') : tr('{n} חשבונות סגורים עד שיאושר שזה אותו דייר', c);
+      return one ? tr('חשבון אחד סגור, האישור הוסר') : tr('{n} חשבונות סגורים, האישור הוסר', c);
     case 'confirmed': return one ? tr('אושר שזה אותו דייר, חשבון אחד פתוח') : tr('אושר שזה אותו דייר, {n} חשבונות פתוחים', c);
     default: return one ? tr('חשבון אחד נפתח לבד, שבוע אחרי ההחלפה') : tr('{n} חשבונות נפתחו לבד, שבוע אחרי ההחלפה', c);
   }

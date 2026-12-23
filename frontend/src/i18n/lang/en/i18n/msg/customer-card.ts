@@ -464,6 +464,8 @@ export const en = {
   '{n} חשבונות ייפתחו ב־{d}': '{n} bills open on {d}',
   'חשבון אחד מחכה לאישור שזה אותו דייר': 'One bill waits for the word that it is the same resident',
   '{n} חשבונות מחכים לאישור שזה אותו דייר': '{n} bills wait for the word that it is the same resident',
+  'חשבון אחד סגור עד שיאושר שזה אותו דייר': 'One bill is closed until it is confirmed as the same resident',
+  '{n} חשבונות סגורים עד שיאושר שזה אותו דייר': '{n} bills are closed until it is confirmed as the same resident',
   'חשבון אחד סגור, האישור הוסר': 'One bill is closed, the confirmation was removed',
   '{n} חשבונות סגורים, האישור הוסר': '{n} bills are closed, the confirmation was removed',
   'אושר שזה אותו דייר, חשבון אחד פתוח': 'Confirmed as the same resident, one bill is open',

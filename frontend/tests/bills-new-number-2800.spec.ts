@@ -10,6 +10,7 @@ import { at } from './page-access-mock';
 // the bills of the days before are shown to the new number, and who may say that it is the same resident. The built app; invented data only.
 // SW_BILLS_OUT=<folder> keeps a picture.
 const BILLS = ['energy.view', 'energy.bills', 'water.view', 'water.bills'];
+const KEEPER = { id: 'dana', name: 'דנה לוי', permissions: [...BILLS, 'energy.manage', 'tenants.view', 'tenants.manage'] };
 const RESIDENT = '/tenants/residents?building=b1&unit=u412';
 const row = 'new-number-bills [data-new-number]';
 const dlg = '[data-confirm-dialog]';
@@ -107,6 +108,15 @@ test('resident: no number was replaced, he may not see it, or residents get no b
 test('resident: who does not keep the bills does not ask at all', async ({ page }) => {
   const s = await serveNumber(page);
   await openResident(page, 'he', []);
+  await expect(page.locator(row)).toHaveCount(0);
+  expect(s.calls).toEqual([]);
+});
+
+test('customer: who has the card without the residents\' page does not ask', async ({ page }) => {
+  await bills(page, 'he', true, { ...KEEPER, page_access: { open: ['#/infra/electricity/customers', '#/infra/electricity/bills'], home: '', recordings: false, views: null, sources_limited: false } });
+  const s = await serveNumber(page);
+  await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+  await expect(page.locator('customer-card-view [data-customer], customer-card-view [data-part]').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(row)).toHaveCount(0);
   expect(s.calls).toEqual([]);
 });
