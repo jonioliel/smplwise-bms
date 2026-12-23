@@ -2,7 +2,7 @@ import { ApiError } from '../api/client';
 import type { Meter, RatioLog } from '../api/electricity-meters';
 import type { EnergyRatioChange, EnergyRatioSaved } from '../api/generated/wire-consumption';
 import { fmtDate } from './format';
-import { tr } from '../i18n/msg/api-electricity';
+import { tr } from '../i18n/msg/electricity';
 
 /**
  * METERS-RATIO-2790: the demo's transformer ratio (no backend). Every month before the running one is billed, the meter uses the same every day, and a

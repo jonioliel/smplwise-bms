@@ -791,6 +791,8 @@ export const en = {
   'זה מונה של אנרגיה שחוזרת לרשת': 'This is a meter of energy returned to the grid',
   'יחובר בלי קריאה': 'Will be connected without a reading',
   'ההספק לא מתאים לזרם. בדקו את יחס השנאי': 'The power does not fit the current. Check the transformer ratio',
+  'החשבון {number} של {account} ({start} - {end}) כבר הופק. אפשר לתקן את יחס השנאי מ-{first} והלאה.': 'Bill {number} of {account} ({start} - {end}) was already issued. The transformer ratio can be corrected from {first} on.',
+  'המונה הנוכחי נספר מ-{day}. אפשר לתקן מהתאריך הזה והלאה.': 'The current meter is counted from {day}. It can be corrected from that date on.',
   'המונה לא מתאים לחיבור': 'The meter cannot be connected',
   'הספק': 'Power',
   'זרם': 'Current',
