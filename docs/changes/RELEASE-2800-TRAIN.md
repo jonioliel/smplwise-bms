@@ -79,7 +79,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; approved | in the train; it holds 7 and 8. Only `API_INVENTORY.md`, made again |
 | 9 | RESIDENT-BILLS-PHONE-OK-2800, which holds all of RESIDENT-BILLS-2790 (`eac27cd30`), and RESIDENT-BILLS-UI-2800 with it | `2db1da498`, `0b071dc97`; approved | in the train. `API_INVENTORY.md`, made again, and the three files of its pair with 5 in section 2 |
 | 10 | CUSTOMER-ROLE-2800 | `f96c4047f`; approved | in the train. The files of its pairs in section 2, and three decisions on the merged tree: see 4 |
-| free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
+| free | DOOR-NAMES-AND-STALE-2800 | `06beb1e0b`; not approved, does not board as it is | clean; of the files of the others it touches only `error_text_en.json`. `IntercomSync._session` of this branch has the name of the session of its base class (`FeedSession._session`) and takes its place: it needs a name of its own, and then `test_intercom.py` and `test_feed_session_pin_2450.py` |
 
 Why this order:
 
