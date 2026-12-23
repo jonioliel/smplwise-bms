@@ -132,10 +132,10 @@ def _restarted(p: int, value_wh: int, profile: CounterProfile) -> bool:
 
 def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: CounterProfile) -> bool:
     """The counter began again under a load above the meter's limit: both readings are low, and the held one is no more than the time before it took at
-    (twice) the pace after it."""
+    (twice) the pace after it. After a 0 the pace says nothing yet, and the next reading is the held one."""
     t0, p, hts, hv = state.last_ts, state.last_value_wh, state.held_ts, state.held_value_wh
     assert t0 is not None and p is not None and hts is not None and hv is not None
-    return hv < p and value_wh > hv and _restarted(p, hv, profile) and _restarted(p, value_wh, profile) and hv * (ts - hts) <= 2 * (value_wh - hv) * (hts - t0)
+    return hv < p and hv < value_wh <= JUMP_TIMES * hv and _restarted(p, hv, profile) and _restarted(p, value_wh, profile) and hv * (ts - hts) <= 2 * (value_wh - hv) * (hts - t0)
 
 
 def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> bool:

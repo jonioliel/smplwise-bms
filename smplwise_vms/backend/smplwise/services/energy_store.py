@@ -853,7 +853,8 @@ class EnergyStore:
     def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
         """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
         value that a later reading confirmed)]. The energy of a jump ends with the held reading, so `ts` is the second before it, whenever it was
-        confirmed. The value is None, and `ts` the confirming reading, when no held reading is kept."""
+        confirmed. The value is None, and `ts` the confirming reading, when no held reading is kept. A counter that began again while a jump of up to a
+        tenth was waiting takes the answer with it: that jump is here too, as one that was not counted."""
         with self.db.connection(mode="read", label="energy.steps") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
@@ -864,9 +865,15 @@ class EnergyStore:
                            {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
                     FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
                       AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
-                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
-        out = [(r["th"] - 1, r["flags"], r["p"], r["hv"]) if r["th"] is not None and r["th"] > r["t0"] else (r["ts"], r["flags"], r["p"], None) for r in rows if r["t0"] is not None]
-        return [x for x in out if start <= x[0] < end]
+                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
+            out = [(r["th"] - 1, r["flags"], r["p"], r["hv"]) if r["th"] is not None and r["th"] > r["t0"] else (r["ts"], r["flags"], r["p"], None)
+                   for r in rows if r["t0"] is not None and not r["flags"] & ec.F_RESET]
+            for r in rows:
+                if r["t0"] is not None and r["flags"] & ec.F_RESET and not r["flags"] & ec.F_MANUAL and (up := conn.execute(
+                        "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ? AND value_wh <= ? ORDER BY value_wh DESC LIMIT 1",
+                        (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
+                    out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
+        return sorted(x for x in out if start <= x[0] < end)
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

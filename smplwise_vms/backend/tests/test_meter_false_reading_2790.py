@@ -16,6 +16,8 @@ from meter_control_world import ENERGY, World, rows
 from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
 from test_water_billing_s3 import app  # noqa: F401 - the fixture
 
+from smplwise.db import Database
+from smplwise.services import account_span
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_counter as ec
 from smplwise.services import energy_sampler, energy_store, water_meters
@@ -178,13 +180,63 @@ def test_a_lower_number_that_no_meter_can_have_measured_since_is_not_a_restart(m
 
 
 @pytest.mark.parametrize("medium", MEDIA)
-def test_a_jump_far_above_the_limit_is_not_confirmed_by_its_pace(medium):
-    """Two false numbers with the same step between them, a hundred times what the meter can measure."""
-    profile, limit, base, step = MEDIA[medium]
-    far = int(100 * ec.cap_wh(limit, 0, 300, profile))
-    odd = {20: true_at(medium, 100) + far, 21: true_at(medium, 100) + 2 * far}
-    wh, _s, events = run(medium, lambda m: odd.get(m // READ, true_at(medium, m)))
-    assert wh == true_at(medium, LOOKS - 1) - true_at(medium, 0) and "jump_accepted" not in [k for k, _d in events]
+def test_a_thousand_times_the_counter_is_not_confirmed_by_its_pace(medium):
+    """A young counter: for an hour it shows a thousand times its number, and that goes on at the pace of the jump itself."""
+    step = MEDIA[medium][3]
+    use = lambda m: step * (2 + m // READ)  # noqa: E731
+    wh, state, events = run(medium, lambda m: 1000 * use(m) if 20 <= m < 80 else use(m))
+    assert wh == use(LOOKS - 1) - use(0) and state.held_ts is None and {k for k, _d in events} == {"spike_dropped"}
+
+
+# a healthy meter whose limit was set too low: what it uses between two readings, in parts of the limit; reading by reading
+LOADS = {
+    "from the first reading": lambda i, k: k, "after the load grew": lambda i, k: 0.4 if i < 40 else k, "uneven": lambda i, k: k * (6 + i * 7 % 9) / 10,
+    "an hour on and an hour off": lambda i, k: k if i // 12 % 2 else 0,
+}
+
+
+def between(medium: str, times: float) -> int:
+    """What a load of so many times the limit adds in five minutes."""
+    return int(MEDIA[medium][1] * 1000 * 300 / 3600 * times)
+
+
+def loaded(medium: str, load: str, times: int, start: int, readings: int = 240) -> list[int]:
+    """What the counter shows at each reading: the load for so many of them, and then an ordinary one, so that the last reading is not waiting."""
+    out = [start]
+    for i in range(1, readings + 6):
+        out.append(out[-1] + between(medium, LOADS[load](i, times) if i <= readings else 0.4))
+    return out
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("load", LOADS)
+@pytest.mark.parametrize("times", [3, 12, 20, 50])
+@pytest.mark.parametrize("start", ["zero", "young", "old"])
+def test_a_healthy_meter_whose_limit_is_too_low_is_counted_whole(medium, load, times, start):
+    """2.78 counts it, so this must."""
+    shown = loaded(medium, load, times, {"zero": 0, "young": 20_000, "old": MEDIA[medium][2]}[start])
+    wh, state, events = run(medium, lambda m: shown[m // READ], READ * len(shown))
+    assert (wh, state.held_ts) == (shown[-1] - shown[0], None) and {k for k, _d in events} == {"jump_accepted"}
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("times", [20, 50])
+@pytest.mark.parametrize("gap", [1, 12, 288, 7 * 288], ids=["no gap", "an hour", "a day", "a week"])
+@pytest.mark.parametrize("start", [0, 1, 300])
+def test_a_new_meter_that_was_cut_off_is_counted_whole_or_told(medium, times, gap, start):
+    """The counter is at nothing, or almost, so a hundred times that says little. What it shows after the gap waits six hours at the most."""
+    profile, limit = MEDIA[medium][:2]
+    one, first = between(medium, times), ec.CounterState(T0, start)
+    s, total, events, waited = first, 0, [], 0
+    for i in range(91):
+        shown = start + one * (gap + min(i, 89)) + (i == 90)  # the last one: the load is gone
+        o = ec.process(s, T0 + 300 * (gap + i), shown, limit, profile=profile)
+        s, total, events = o.state, total + sum(x.wh for x in o.spans), events + o.events
+        waited = 300 * i if s.last_ts == T0 else waited
+    assert (total, s.last_value_wh) == (one * (gap + 89) + 1, shown) and waited < ec.PACE_S and events[0][1] == "jump_accepted"
+    held = ec.process(first, T0 + 300 * gap, start + one * gap, limit, profile=profile).state
+    idle = ec.process(held, T0 + 300 * (gap + 1), start + one * gap + 1, limit, profile=profile)  # and when the load is gone by then
+    assert [(k, d) for _t, k, d in idle.events] == [("jump_accepted" if start else "rebase", one * gap)], "from an exact zero it is not counted, and told"
 
 
 def test_a_counter_of_coarse_steps_is_counted_whole():
@@ -271,6 +323,57 @@ def test_the_file_tells_what_was_accepted_and_what_was_not_counted(tmp_path):
     rows_ = [(ts, f & (ec.F_REBASE | ec.F_JUMP_ACCEPTED)) for ts, _v, f in store.events("m", T0, T0 + 400 * 60)]
     assert [f for _ts, f in rows_] == [ec.F_REBASE, ec.F_JUMP_ACCEPTED, ec.F_REBASE]
     assert [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, T0 + 400 * 60)] == [("rebase", true_at("electricity", 5)), ("jump_accepted", 90_000), ("rebase", None)]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("times", [0.5, 3, 20, 50])
+def test_a_week_without_a_reading_is_counted_whole(tmp_path, medium, times):
+    """The meter counted on; the server starts again before the first reading after it, and once more right after that one."""
+    profile, limit, base = MEDIA[medium][:3]
+    one, back = between(medium, times), 12 + 7 * 288
+    new = lambda: energy_store.EnergyStore(tmp_path / "meters.db", profile)  # noqa: E731
+    store = new()
+    for i in (*range(12), *range(back, back + 12)):
+        store = new() if i in (back, back + 1) else store
+        store.apply([energy_store.Sample("m", T0 + 300 * i, base + one * i, limit)], TZ)
+    store.apply([energy_store.Sample("m", T0 + 300 * (back + 12), base + one * (back + 11) + 1, limit)], TZ)
+    assert counted(store) == one * (back + 11) + 1
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("load", LOADS)
+@pytest.mark.parametrize("times", [3, 12, 20, 50])
+def test_a_restart_under_a_load_above_the_limit_is_counted_or_told(tmp_path, medium, load, times):
+    """The counter begins again under the load: what it shows since then is all counted. What waited at that moment, up to a few readings, is not: it is told."""
+    profile, limit = MEDIA[medium][:2]
+    shown = loaded(medium, load, times, 1000 * between(medium, 50), 70)
+    for at in range(53, 60):  # whatever was waiting
+        begin = shown[at - 1] + (shown[at] - shown[at - 1]) // 2
+        store = energy_store.EnergyStore(tmp_path / f"{at}.db", profile)
+        store.apply([energy_store.Sample("m", T0 + 300 * i, v - (begin if i >= at else 0), limit) for i, v in enumerate(shown)], TZ)
+        end = T0 + 300 * len(shown)
+        found = [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, end)]
+        told = sum(wh for kind, wh in found if kind == "rebase")
+        assert counted(store) + told == shown[-1] - begin + shown[at - 1] - shown[0] and told <= 5 * between(medium, 1.4 * times), (at, told)
+        assert sum(1 for _ts, _v, f in store.events("m", T0, end) if f & ec.F_RESET) == 1 and not store.cursor_info(["m"])["m"].held
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_false_number_right_after_a_restart_is_not_its_pace(medium):
+    """The counter shows 0, once a thousand times too much, and goes on from 0."""
+    base, step = MEDIA[medium][2:]
+    use = lambda m: step * ((m - 100) // READ)  # noqa: E731
+    wh, state, events = run(medium, lambda m: true_at(medium, m) if m < 100 else 50 * step if 105 <= m < 110 else use(m))
+    assert (wh, state.held_ts) == (true_at(medium, 99) - base + use(LOOKS - 1), None) and [k for k, _d in events].count("reset") == 1, events
+
+
+def test_a_jump_belongs_to_the_day_its_energy_is_in(tmp_path):
+    """The jump was read at 23:55 and confirmed after midnight: the first day has the energy, and the first day tells it."""
+    store, day = energy_store.EnergyStore(tmp_path / "energy.db"), 24 * 3600
+    feed(store, lambda m: true_at("electricity", m) + (40_000 if m >= 24 * 60 - 5 else 0), 0, 24 * 60 + 30)
+    first, second = store.steps("m", T0, T0 + day), store.steps("m", T0 + day, T0 + 2 * day)
+    assert [ec.step_event(f, p, held) for _ts, f, p, held in first] == [("jump_accepted", 41_000)] and second == []
+    assert first[0][0] == T0 + day - 301
 
 
 def test_a_number_that_is_stuck_is_not_written_every_minute(tmp_path):
@@ -381,6 +484,17 @@ def test_every_jump_that_is_billed_is_told_on_the_bill(field):
     assert float(bill["kwh"]) == 328.0 and len(told) == 1 and "41.00" in told[0]["text_he"] and "08:2" in told[0]["text_he"], (bill["kwh"], told)
 
 
+def test_a_jump_at_the_end_of_a_period_is_told_on_the_bill_that_charges_it(field):
+    field.wrong = lambda k: field.true() + 40 if k >= 287 else None  # 23:55, confirmed at midnight
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    first = field.issue(field.bill(account, 1))
+    assert float(first["kwh"]) == 328.0 and codes(first).count("jump_counted") == 1
+    field.minutes(24 * 60)
+    second = field.bill(account, 2)
+    assert float(second["kwh"]) == 288.0 and "jump_counted" not in codes(second)
+
+
 def test_the_jumps_of_a_meter_whose_limit_is_too_low_are_one_sentence(field):
     """240 kW on a meter of 100 kW: every reading is a jump, and the bill is still readable."""
     field.wrong = lambda k: BASE + 20 * k
@@ -460,9 +574,39 @@ def water(app):  # noqa: F811
 @pytest.mark.parametrize("wrong", WATER_FALSE)
 def test_one_false_reading_does_not_reach_the_water_bill(water, wrong):
     c, settings, mid, account = water
-    pour(settings, mid, s3.local(9, 1), s3.local(10, 1), {100: wrong, 400: wrong, 401: wrong})
+    pour(settings, mid, s3.local(9, 1), s3.local(10, 1), {100: wrong, **({400: wrong, 401: wrong} if wrong != "half" else {})})
     bill = s3.bill(c, account)
     assert bill["m3"] == "36.000" and not {"meter_reset", "meter_not_reporting", "jump_not_counted"} & set(codes(bill)), codes(bill)  # 50 L/h x 720 h
+
+
+def test_false_water_readings_that_go_on_are_told_on_the_bill(water):
+    """Not prevented yet (METER-LEVEL-MEMORY-2800): half the number for two readings, and the way back is a jump that is billed. The bill says so."""
+    c, settings, mid, account = water
+    pour(settings, mid, s3.local(9, 1), s3.local(10, 1), {400: "half", 401: "half"})
+    bill = s3.bill(c, account)
+    [told] = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_counted"]
+    amount = float(bill["m3"]) - 36.0
+    assert amount == pytest.approx(510.0, abs=0.2) and codes(bill).count("meter_reset") == 1 and "510." in told["text_he"], (amount, told)
+
+
+@pytest.mark.parametrize("last", [False, True], ids=["regular", "final"])
+@pytest.mark.parametrize(("until", "wrong", "minutes", "said"), [
+    (720, {}, 120, False), (700, {}, 120, True),   # reports to the end; silent since 04:00 of the last day
+    (700, {}, 1440, False),                        # a meter that reports once a day is not silent yet
+    (720, {719: "x1000", 720: "x1000"}, 120, True),  # reports, but its last numbers wait: two hours are missing, and they are not known
+], ids=["reports", "silent", "slow", "held"])
+def test_what_a_water_bill_says_of_a_meter_that_did_not_reach_the_end(water, until, wrong, minutes, said, last):
+    """The time a meter may be silent and the words of a final bill, together."""
+    c, settings, mid, account = water
+    assert c.put(f"{s3.API}/settings", json={"water.stale_after_minutes": minutes}).status_code == 200
+    pour(settings, mid, s3.local(9, 1), s3.local(9, 1) + 3600 * until, wrong)
+    if last:
+        with Database(settings.db_path).connection() as conn:
+            account_span.write(conn, "water", account, account_span.Span(None, dt.date(2026, 9, 30)))
+    notes = {n["code"]: n["text_he"] for n in s3.bill(c, account)["snapshot"]["notes"]}
+    assert ("meter_not_reporting" in notes, "final_bill" in notes) == (said, last), notes
+    if said:
+        assert ("החשבון נסגר לפי הקריאה האחרונה שהתקבלה" in notes["meter_not_reporting"], "בחיוב הבא" in notes["meter_not_reporting"]) == (last, not last), notes
 
 
 @pytest.mark.parametrize("wrong", ["zero", "x1000"])
