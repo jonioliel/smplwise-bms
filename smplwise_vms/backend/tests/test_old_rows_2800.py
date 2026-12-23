@@ -22,6 +22,12 @@ def ago(days: float) -> str:
     return (NOW - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+@pytest.fixture(autouse=True)
+def quick(monkeypatch) -> None:
+    """The number of parts must not depend on how busy the machine of the test is."""
+    monkeypatch.setattr(old_rows, "SLOW", 60.0)
+
+
 @pytest.fixture()
 def db(tmp_path) -> Database:
     d = Database(tmp_path / "main.db")
@@ -280,7 +286,7 @@ def test_what_a_part_needs_is_read_before_the_lock(db, monkeypatch, name):
 
 def test_a_slow_part_ends_the_pass(db, writes, monkeypatch):
     """On a busy disk every write takes seconds. Ten parts in a row would then keep everybody waiting for longer than one long deletion did."""
-    monkeypatch.setattr(old_rows, "SLOW", 0.0, raising=False)
+    monkeypatch.setattr(old_rows, "SLOW", 0.0)
     with db.connection() as conn:
         history(conn, 40, 250)
     writes.clear()
@@ -288,7 +294,7 @@ def test_a_slow_part_ends_the_pass(db, writes, monkeypatch):
 
 
 def test_a_slow_part_of_the_activity_goes_on_at_the_next_pass(db, monkeypatch):
-    monkeypatch.setattr(old_rows, "SLOW", 0.0, raising=False)
+    monkeypatch.setattr(old_rows, "SLOW", 0.0)
     with db.connection() as conn:
         activity(conn, 100, 150)
     assert [sum((device_activity.prune_db(db, force=i == 0) or {}).values()) for i in range(3)] == [100, 50, 0]

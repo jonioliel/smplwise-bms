@@ -1275,6 +1275,18 @@ class Database:
         except OSError:
             return 0
 
+    def read_wal(self) -> None:
+        """Read the WAL once, so its pages are in memory, for a caller about to write a lot. SQLite writes the WAL over from its head in pieces
+        that are not whole pages, so the kernel first reads every old page - on a busy disk most of a commit, inside the write lock
+        (HISTORY-DELETE-2800). Only the WAL: closing the database or its -shm file here would drop SQLite's own locks on it."""
+        try:
+            with open(f"{self.path}-wal", "rb", buffering=0) as wal:
+                piece = bytearray(1 << 20)
+                while wal.readinto(piece):
+                    pass
+        except OSError:
+            pass  # no WAL yet
+
     def checkpoint(self) -> dict[str, Any]:
         """Idle housekeeping (janitor, every 30 s). Always a PASSIVE checkpoint first: it never takes the write lock and
         never waits for a reader, so it cannot queue writers. Only when that PASSIVE pass reached the end of the WAL

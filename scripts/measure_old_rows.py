@@ -2,13 +2,13 @@
 hours, or right after a person shortened a retention setting. Invented rows only: a scratch database with the real schema, no device, no
 network. The numbers of docs/changes/HISTORY-DELETE-2800.md come from here.
 
-  python scripts/measure_old_rows.py [--tables history audit ...] [--old 100000] [--young 50000] [--seconds 120] [--every 3] [--idle]
+  python scripts/measure_old_rows.py [--tables history audit ...] [--old 100000] [--young 50000] [--seconds 120] [--every 3] [--feed 0.02] [--idle]
                                      [--dir <scratch folder>]
 
 Each table is filled with rows that are too old and rows that stay; then the product's own step and the janitor's checkpoint run every
-`--every` seconds, while one state of the feed is written every 20 ms. `--idle` does the same without the deletion: on a shared disk only the
-difference means something, so run it in turns with the others. A hold is counted as the product counts it: from having the lock to the end
-of the commit."""
+`--every` seconds, while one state of the feed is written every `--feed` seconds. The product: a pass every 30 s and a few states a second.
+`--idle` does the same without the deletion: on a shared disk only the difference means something, so run them side by side at the same
+time, or in turns. A hold is counted as the product counts it: from having the lock to the end of the commit."""
 from __future__ import annotations
 
 import argparse
@@ -114,7 +114,7 @@ def load() -> str:
         return "load unknown"
 
 
-def measure(folder: Path, name: str, old: int, young: int, alone_s: float, seconds: float, every: float, idle: bool) -> None:
+def measure(folder: Path, name: str, old: int, young: int, alone_s: float, seconds: float, every: float, idle: bool, feed_s: float) -> None:
     table, column, keep, rows, step = TABLES[name]
     now = time.time()
     db = EnergyStore(folder / "energy.db").db if name == "energy" else Database(folder / f"{name}.db", pool=True)  # as the app opens it: without the pool the last one to close copies everything under an exclusive lock
@@ -155,7 +155,7 @@ def measure(folder: Path, name: str, old: int, young: int, alone_s: float, secon
             except sqlite3.OperationalError:  # no turn within 10 s: a person would get an error
                 refused[0] += 1
             waited.append(time.perf_counter() - t)
-            time.sleep(0.02)
+            time.sleep(feed_s)
 
     db_module._end_hold = end
     other = threading.Thread(target=feed, daemon=True)
@@ -199,13 +199,14 @@ def main() -> None:
     ap.add_argument("--alone", type=float, default=10.0, help="seconds of the feed by itself before the deletion")
     ap.add_argument("--seconds", type=float, default=120.0, help="how long the housekeeping runs")
     ap.add_argument("--every", type=float, default=3.0, help="seconds from one pass to the next (the product: 30)")
+    ap.add_argument("--feed", type=float, default=0.02, help="seconds between two states of the feed")
     ap.add_argument("--idle", action="store_true", help="the same without the deletion: what the disk does by itself")
     ap.add_argument("--dir", type=Path, default=None)
     a = ap.parse_args()
     print(f"python {sys.version.split()[0]}, sqlite {sqlite3.sqlite_version}")
     for name in a.tables:
         with tempfile.TemporaryDirectory(dir=a.dir, ignore_cleanup_errors=True) as tmp:
-            measure(Path(tmp), name, a.old, a.young, a.alone, a.seconds, a.every, a.idle)
+            measure(Path(tmp), name, a.old, a.young, a.alone, a.seconds, a.every, a.idle, a.feed)
 
 
 if __name__ == "__main__":
