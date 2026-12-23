@@ -9,7 +9,7 @@ const how = '[data-how]';
 
 test('how to pay: ordered details beside free words, a link only to a named https site, and who changed them and when', async ({ page }, info) => {
   const errs = watchErrors(page);
-  await open(page, at);
+  await open(page, at, { ctl: { resident_bills: true } });
   await screen(page, 'settings-business');
   const box = page.locator(how);
   await expect(box).toContainText('איך משלמים');
@@ -47,8 +47,14 @@ test('how to pay: ordered details beside free words, a link only to a named http
 });
 
 test('how to pay: who may not manage the settings reads it and cannot change it', async ({ page }) => {
-  await open(page, at, { ctl: { persona: 'bills_only' } });
+  await open(page, at, { ctl: { persona: 'bills_only', resident_bills: true } });
   await screen(page, 'settings-business');
   await expect(page.locator('#h-account')).toBeDisabled();
   await expect(page.locator('[data-save]')).toHaveCount(0);
+});
+
+test('how to pay: an installation without residents or customer cards has the settings as they were', async ({ page }) => {
+  await open(page, at);
+  await screen(page, 'settings-business');
+  await expect(page.locator(how)).toHaveCount(0);
 });
