@@ -251,27 +251,19 @@ async function hideGlyphs(page: Page, on: boolean) {
 /** The contrast of every target, measured against the rendered background (see the header). */
 export async function measureContrast(page: Page, targets: TextTarget[]): Promise<ContrastRow[]> {
   if (!targets.length || !PNG) return [];
-  // GATE-SHORTER-2780: only the part of the screen the sample points are in is photographed and decoded (the PNG decoder is plain
-  // JavaScript); the glyphs go without a transition (HIDE_CSS), so two frames are enough where 60 ms were slept.
-  const at = targets.flatMap((t) => t.points);
-  if (!at.length) return [];
-  const view = page.viewportSize()!;
-  const low = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.floor(v) - 1));
-  const x0 = low(Math.min(...at.map((p) => p[0])), view.width);
-  const y0 = low(Math.min(...at.map((p) => p[1])), view.height);
-  const width = Math.min(view.width, Math.ceil(Math.max(...at.map((p) => p[0]))) + 2) - x0;
-  const height = Math.min(view.height, Math.ceil(Math.max(...at.map((p) => p[1]))) + 2) - y0;
   await hideGlyphs(page, true);
+  // GATE-SHORTER-2780: the glyphs go without a transition (HIDE_CSS): two frames, not 60 ms (the same pixels, compared). The whole
+  // screen is photographed: a cropped photograph has other rounding in a gradient (one level in 13 % of the points).
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   let png: PNGLike;
   try {
-    png = PNG.sync.read(await page.screenshot({ scale: 'css', animations: 'disabled', clip: { x: x0, y: y0, width, height } }));
+    png = PNG.sync.read(await page.screenshot({ scale: 'css', animations: 'disabled' }));
   } finally {
     await hideGlyphs(page, false);
   }
   const px = (x: number, y: number) => {
-    const X = Math.max(0, Math.min(png.width - 1, Math.round(x) - x0));
-    const Y = Math.max(0, Math.min(png.height - 1, Math.round(y) - y0));
+    const X = Math.max(0, Math.min(png.width - 1, Math.round(x)));
+    const Y = Math.max(0, Math.min(png.height - 1, Math.round(y)));
     const i = (Y * png.width + X) * 4;
     return [png.data[i], png.data[i + 1], png.data[i + 2]];
   };

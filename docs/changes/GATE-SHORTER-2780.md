@@ -47,8 +47,12 @@ The margins and limits, all in `pool_reserve_mb()` / `joint_table()` / `joint_no
 * **`tests/layout-guard.ts` asks the browser once per element for what it asked again and again** (style, box, text). The old guard is kept
   in `tests/helpers/layout-guard-before-2780.ts`, and `unit-layout-guard-same-2780.spec.ts` compares the findings of both, one by one.
 * **Work that proved nothing twice:** `unit-map-num` made 40,000 `expect()` calls in a loop (now the same samples, each compared, and the
-  list of misses is asserted empty); the contrast probe of `layout-skin-qa-2403` photographs only the part of the screen its sample
-  points are in.
+  list of misses is asserted empty).
+
+The contrast probe of `layout-skin-qa-2403` was to photograph only the part of the screen its sample points are in. That is **taken back**: a
+cropped photograph rounds a gradient differently (one level of 255 in 11-13 % of the points, measured on the runner; the full one twice: no
+difference), which moved 308 of 70,727 contrast values by up to 0.19. It photographs the whole screen as before, after two frames, not 60 ms
+(no point differs).
 
 **Proof mode.** With `SW_QUIET_PROOF=1` `quiet()` also sleeps the rest of the old time and fails if the page is not the one it had called
 "at rest", naming the elements. It found five cases the helper had wrong; each has a red test in `unit-quiet-2780.spec.ts`. Where it
@@ -60,7 +64,7 @@ Tests and assertions, before -> after (`expect(` in the file; the layout guard's
 | file | tests | `expect(` | fixed sleeps | seconds, old and new side by side |
 |---|---|---|---|---|
 | `evidence-nn1-p2` | same | 55 -> 55 | 6 -> 2 | 682 -> 681 (first run, busy machine: **no gain**) |
-| `layout-skin-qa-2403` | same | 23 -> 23 | 16 -> 9 | 882 -> 674 (first run, busy machine) |
+| `layout-skin-qa-2403` | same | 23 -> 23 | 16 -> 9 | 882 -> 674 (first run, busy machine, still with the cropped photograph) |
 | `uxrest-states` | same | 0 -> 0 (writes measurements) | 1 -> 0 | 411 -> 323 (first run, busy machine) |
 | `layout-electricity` | same | 2 -> 2 | 1 -> 0 | 801 -> 446 |
 | `layout-electricity-meters` | same | 2 -> 2 | 1 -> 0 | 367 -> 241 |
@@ -174,7 +178,8 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 | `selftest_gate_shorter_2780.py` | PC | PASSED, 66 checks |
 | `selftest_gate_fast`, `_pool_chunks`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync` | PC | PASSED |
 | all `selftest_*.py` and `tests/test_gate_*.py` with the static round | runner | NOT_RUN yet (they passed on the runner before the static round: 15 self-tests, about 415 tests) |
-| the 51 files of the static round, without a browser, one worker | PC | 432 passed |
+| the 51 files of the first static round, without a browser, one worker | PC | 432 passed |
+| **the early stage by the engine's own `run_frontend_v2()`**, rounds 1 and 3 (324 and 487 files, one planted red spec, layout stage and pool left out), 3 workers, busy machine (load 25-40) | runner | 21,625 passed, 1 flaky (`unit-devices-tiles`, passed alone), 223 skipped; the planted one red in all three projects, reported after round 1, the gate stopped before the pool. 344 s and 1,669 s: not deciding times |
 | proof mode, the shortened files | runner and PC | no difference left |
 | `unit-quiet-2780`, `unit-layout-guard-same-2780` | PC | passed in parts; the whole run on the runner is NOT_RUN yet |
 | types and eslint of the changed specs | runner | no finding |
