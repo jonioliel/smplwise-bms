@@ -36,7 +36,6 @@ import json
 import re
 import sqlite3
 from typing import Any
-from urllib.parse import urlsplit
 
 from ...db import new_id, now_iso
 from ...i18n import Msg, register, t
@@ -48,7 +47,7 @@ from .gate_payments import (FIELD_RULES, IBAN_LENGTHS, iban_spans, looks_like_ca
                             looks_like_iban, refused_text)
 from . import settings_doc as sd
 from .gate_unit_names import face, names, pick, unit_names
-from .model import UNIT_KINDS, FieldInvalid, clean_text
+from .model import UNIT_KINDS, FieldInvalid, clean_text, https_link
 
 MANAGE = "tenants.payments.manage"
 TITLE_MAX = 80
@@ -59,7 +58,6 @@ AMOUNT_MAX = 100_000_000
 ACTIONS: tuple[str, ...] = ("paid", "exempt", "unpaid")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _PERIOD = re.compile(r"^\d{4}-\d{2}$")
-_HOST = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
 TEXTS: dict[str, tuple[str, str]] = {
     "charge_moved": ("הדרישה השתנתה בינתיים. יש לרענן ולנסות שוב.", "The demand changed in the meantime. Refresh and try again."),
@@ -96,21 +94,11 @@ def _free_text(value: Any, field: str, max_len: int, *, required: bool = False) 
 
 
 def _link_field(value: Any) -> str:
-    """The payment link: empty, or one https address of a named host (it is shown to residents, who copy it into a browser): ASCII
-    only (a foreign-script host in its punycode form), no spaces, quotes or backslash, no user-info before the host (a look-alike such
-    as https://bank.example@other.example), a host name with a dot, an optional port."""
+    """The payment link: empty, or one https address of a named host (it is shown to residents, who copy it into a browser): model.https_link."""
     out = _free_text(value, "pay_link", LINK_MAX)
     if not out:
         return out
-    if not out.startswith("https://") or not out.isascii() or re.search(r"[\s<>\"'`\\]", out):
-        raise FieldInvalid("pay_link", "https_link")
-    try:
-        parts = urlsplit(out)
-        port = parts.port
-    except ValueError as exc:
-        raise FieldInvalid("pay_link", "https_link") from exc
-    host = parts.hostname or ""
-    if parts.scheme != "https" or "@" in parts.netloc or not _HOST.match(host) or parts.netloc.lower() not in (host, f"{host}:{port}"):
+    if not https_link(out):
         raise FieldInvalid("pay_link", "https_link")
     return out
 

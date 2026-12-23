@@ -20,6 +20,7 @@ import { durationWords, eventChip, eventKindLabel, eventValue } from '../../wate
 import { snoozedToast } from '../../water/billing-format';
 import { wt, wtLang } from '../../water/i18n';
 import { appendPage, foldRefresh } from '../../water/alert-pages';
+import { spotOf } from '../../electricity/unit-name';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { PollController } from '../../components/poll-controller';
@@ -229,7 +230,7 @@ export class WaterAlertsPage extends LitElement {
     const he = wtLang() === 'he';
     const head = [wt('colMeter'), wt('colArea'), wt('colKind'), wt('colSince'), he ? 'עד' : 'Until', wt('colValue'), wt('colState')]; // i18n-keep: the Hebrew side of a table that has its English beside it
     const state = (e: WaterEvent) => (e.closed_at ? wt('asClosed') : e.snoozed_until ? wt('snoozedUntil', { t: dm(e.snoozed_until) }) : e.ack_at ? wt('asAcked', { who: e.ack_by_display ?? '' }) : wt('asOpen'));
-    const lines = [head, ...rows.map((e) => [e.meter_name, [e.area_name, e.floor_name].filter(Boolean).join(' · '), eventKindLabel(e.kind), dm(e.opened_at), e.closed_at ? dm(e.closed_at) : '', eventValue(e), state(e)])];
+    const lines = [head, ...rows.map((e) => [e.meter_name, [spotOf(e).name, e.place?.floor_name ?? e.floor_name].filter(Boolean).join(' · '), eventKindLabel(e.kind), dm(e.opened_at), e.closed_at ? dm(e.closed_at) : '', eventValue(e), state(e)])];
     const blob = new Blob(['﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -248,7 +249,7 @@ export class WaterAlertsPage extends LitElement {
   private tableColumns(): TableColumn<WaterEvent>[] {
     return [
       { key: 'meter', label: wt('colMeter'), render: (e) => html`<b>${e.meter_name}</b>` },
-      { key: 'area', label: wt('colArea'), render: (e) => html`${e.area_name ?? '-'}<span class="mut hb-tablet">${e.floor_name ? ` · ${e.floor_name}` : ''}</span>` },
+      { key: 'area', label: wt('colArea'), render: (e) => html`${spotOf(e).name ?? '-'}<span class="mut hb-tablet">${e.place || e.floor_name ? ` · ${e.place?.floor_name ?? e.floor_name}` : ''}</span>` },
       { key: 'kind', label: wt('colKind'), render: (e) => eventKindLabel(e.kind) },
       {
         key: 'since',
@@ -315,7 +316,7 @@ export class WaterAlertsPage extends LitElement {
           @row-select=${(ev: CustomEvent<{ row: Record<string, unknown> }>) => this.openMeter(ev.detail.row as unknown as WaterEvent)}></sw-table></section>
           ${this.cursor && !this.fit.on ? html`<div class="row more-row" data-alerts-more-row>${more}</div>` : nothing}</div>
         <div class="list phone-only" style="flex-direction:column" data-alerts-rows>${rows.map((e) => html`<div class="li ${e.closed_at ? 'dis' : 'pick'}" role=${e.closed_at ? nothing : 'button'} tabindex=${e.closed_at ? nothing : 0} data-alert=${e.id} @click=${() => this.openMeter(e)} @keydown=${(ev: KeyboardEvent) => this.onKey(ev, e)}>
-          <div class="grow"><div class="t1">${e.meter_name} · ${eventKindLabel(e.kind)}</div><div class="t2 wrap">${e.area_name ?? ''} · ${wt('colSince')} <span class="num">${dm(e.opened_at)}</span> · ${eventValue(e)}</div></div>${eventChip(e)}${this.actions(e)}</div>`)}
+          <div class="grow"><div class="t1">${e.meter_name} · ${eventKindLabel(e.kind)}</div><div class="t2 wrap">${spotOf(e).name ?? ''} · ${wt('colSince')} <span class="num">${dm(e.opened_at)}</span> · ${eventValue(e)}</div></div>${eventChip(e)}${this.actions(e)}</div>`)}
           ${this.cursor ? html`<div class="row more-row">${more}</div>` : nothing}</div>`;
     return html`<div class="page fit" data-water="alerts" data-state=${rows.length ? 'ready' : 'empty'}>
       ${head}

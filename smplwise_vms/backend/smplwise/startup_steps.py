@@ -146,7 +146,7 @@ def mark_uptime_rules(app: FastAPI, settings: Settings, applied: list[int] | Non
 def record_version(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     from .services import backup as backup_svc
 
-    backup_svc.record_version(app.state.db)
+    backup_svc.record_version(app.state.db, getattr(app.state, "pre_upgrade_failed", None))
 
 
 def settle_update_run(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
@@ -175,6 +175,24 @@ def ensure_notify_policies(app: FastAPI, settings: Settings, applied: list[int] 
             notify_policy.ensure_defaults(conn)
     except Exception:  # noqa: BLE001 - never block the start
         log.exception("could not create the notification policies")
+
+
+def tell_mail_people(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """MAIL-BY-PERSON-2800: the first start of this version tells the administrators, once, which addresses of the outgoing mail get less from
+    now on (services/notify_mail_people.tell_after_upgrade); nothing is said where nothing changes. Read only at every later start."""
+    try:
+        from .db import get_setting
+        from .services import notify_email, notify_mail_people
+
+        with app.state.db.connection(mode="read", label="notify.mail_people.check") as conn:
+            if get_setting(conn, notify_mail_people.TOLD):
+                return
+        with app.state.db.connection(label="notify.mail_people.tell") as conn:
+            told = notify_mail_people.tell_after_upgrade(conn, notify_email.addresses_by_person(conn))
+        if told:
+            log.info("outgoing mail: the administrators were told about %s address(es) that get fewer notifications", told)
+    except Exception:  # noqa: BLE001 - never block the start; without the mark the next start tries again
+        log.exception("could not tell which mail addresses get fewer notifications")
 
 
 def settle_bulk_device_actions(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
@@ -254,6 +272,7 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     settle_update_run,
     note_release_restart,
     ensure_notify_policies,
+    tell_mail_people,
     settle_bulk_device_actions,
     reconcile_switch_protection,
     backfill_ha_event_cameras,

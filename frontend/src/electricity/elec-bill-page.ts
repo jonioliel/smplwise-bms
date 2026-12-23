@@ -19,6 +19,7 @@ import { JumpWindow } from './bill-jump';
 import { asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
+import { billCustomerNotes } from './bill-customer-note';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -216,6 +217,7 @@ export class ElecBillPage extends ElecBase {
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
       ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
+      ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
       ${this.daily && s.tou ? this.dailyTable(s.tou) : nothing}

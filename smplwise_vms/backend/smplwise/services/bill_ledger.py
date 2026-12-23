@@ -21,7 +21,7 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,12 +29,14 @@ from typing import Any
 from ..audit import audit as _audit_row
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
-from . import account_span
+from . import account_span, bill_gaps
 from . import before_issue
 from . import bill_removed
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
+
+DETAILS = ("address", "phone", "email", "tax_id")  # what a bill prints about its customer beside the name
 
 
 @dataclass(frozen=True)
@@ -248,6 +250,41 @@ def by_create_request(kind: BillKind, conn: sqlite3.Connection, client_request_i
     return conn.execute(f"SELECT * FROM {kind.table} WHERE create_request_id = ?", (client_request_id,)).fetchone()
 
 
+def customer_of(account: Any, replaces: Any | None) -> str:
+    """Whose bill it is: the account's customer; a correction stays of the customer the first bill was made for, whoever has the account by
+    now (RESIDENT-BILLS-2790)."""
+    return str((account if replaces is None else replaces)["customer_id"])
+
+
+def owned(account: Mapping[str, Any], bill: Mapping[str, Any]) -> dict[str, Any]:
+    """BILL-CORRECT-CUSTOMER-2800: the account as a bill of it sees it. A bill stays with the customer it was made for, a correction with the
+    customer of the bill it corrects, also when the account passed to somebody else by an edit and got another name."""
+    printed = json.loads(bill["snapshot_json"])
+    passed = {} if account["customer_id"] == bill["customer_id"] else {"customer_id": bill["customer_id"], "name": printed["account"]["name"]}
+    return {**dict(account), **passed, "customer_printed": printed["customer"]}
+
+
+def details_of(account: Mapping[str, Any], customer: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The customer as a bill prints it: the details of today. Those of one who was deleted are erased from the card, and a bill that was made
+    before keeps the ones it has."""
+    printed = account["customer_printed"] if "customer_printed" in account.keys() else None  # noqa: SIM118 - an sqlite3.Row iterates values
+    return {**dict(customer), **{k: printed[k] for k in DETAILS}} if printed and customer["deleted_at"] else customer
+
+
+def about_customer(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> dict[str, Any]:
+    """What whoever reads a draft should know about its customer before it is issued: the details that a correction has and the bill it
+    corrects does not, and whose the account is today when that is somebody else."""
+    if bill["state"] != "draft":
+        return {}
+    out: dict[str, Any] = {}
+    if bill["replaces_bill_id"]:
+        now, was = (json.loads(b["snapshot_json"])["customer"] for b in (bill, get_bill(kind, conn, bill["replaces_bill_id"])))
+        out["changed_details"] = [{"field": k, "was": was.get(k) or "", "now": now.get(k) or ""} for k in ("name", *DETAILS) if (was.get(k) or "") != (now.get(k) or "")]
+    today = conn.execute(f"SELECT c.id, c.name FROM {kind.accounts_table} a JOIN energy_customers c ON c.id = a.customer_id WHERE a.id = ? AND c.id != ?",
+                         (bill["account_id"], bill["customer_id"])).fetchone()
+    return {**out, "account_customer": dict(today)} if today else out
+
+
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,
                  request_id: str | None, client_request_id: str | None, replaces: sqlite3.Row | None = None) -> str:
     """The write half of "create a draft" (inside the caller's write transaction; the computation was done before). `comp` carries the
@@ -269,7 +306,7 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
         f"""INSERT INTO {kind.table}(id, account_id, customer_id, revision, replaces_bill_id, period_start, period_end, state, origin, {kind.quantity}, total,
              snapshot_json, create_request_id, created_by, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (bid, account["id"], account["customer_id"], snap["bill"]["revision"], replaces["id"] if replaces is not None else None,
+        (bid, account["id"], customer_of(account, replaces), snap["bill"]["revision"], replaces["id"] if replaces is not None else None,
          p.start.isoformat(), p.end.isoformat(), origin, getattr(comp, kind.quantity), comp.total, json.dumps(snap, ensure_ascii=False), client_request_id,
          getattr(actor, "user_id", None), now, now),
     )
@@ -537,29 +574,6 @@ def reopen_runs(kind: BillKind, conn: sqlite3.Connection, acc_id: str, start: st
     return cur.rowcount or 0
 
 
-def billing_gaps(kind: BillKind, conn: sqlite3.Connection, aid: str) -> list[per.Period]:
-    """DATA-RULES-2-2550 (DATA-RULES-2540 open question 3, recommendation a): the days between the account's first and last sealed bill
-    (issued / sent / paid) that no bill covers - a void bill covers nothing; a draft or a correction waiting for review covers its days
-    (the period is being billed). Oldest first, `end` exclusive. Read for the account status only; never written into a bill's snapshot."""
-    rows = conn.execute(f"SELECT period_start, period_end, state FROM {kind.table} WHERE account_id = ? AND state != 'void' ORDER BY period_start, period_end",
-                        (aid,)).fetchall()
-    sealed = [r for r in rows if r["state"] in kind.issued_states]
-    if len(sealed) < 2:
-        return []
-    lo = dt.date.fromisoformat(min(r["period_start"] for r in sealed))
-    hi = dt.date.fromisoformat(max(r["period_end"] for r in sealed))
-    out: list[per.Period] = []
-    covered = lo
-    for r in rows:
-        s, e = dt.date.fromisoformat(r["period_start"]), dt.date.fromisoformat(r["period_end"])
-        if s > covered and covered < hi:
-            out.append(per.Period(covered, min(s, hi)))
-        covered = max(covered, e)
-        if covered >= hi:
-            break
-    return out
-
-
 def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -> AutoOutcome:
     """One pass of the automatic generation. Idempotent: the (account, period) run row is written in the same transaction as the draft,
     and the write re-checks it, so a second process, a double tick or a restart in the middle never makes a second bill. The computation
@@ -633,12 +647,14 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
 # ====================================================================== retention (the SHARED keys)
 
 def _waits(kind: BillKind, conn: sqlite3.Connection, draft: sqlite3.Row, cut: str) -> bool:
-    """A draft of an account that ended with its customer: nobody else would bill its days. A draft over days of an issued bill, like a
-    correction whose bill was not cancelled, can go."""
-    if draft["origin"] == "auto" or draft["period_end"] < cut or account_span.of(conn, kind.name, draft["account_id"]).last is None:
+    """A draft that is the only one to bill its days: the account ended with its customer, or a bill of these days was cancelled. A draft over
+    days of an issued bill, like a correction whose bill was not cancelled, can go."""
+    if draft["origin"] == "auto" or draft["period_end"] < cut:
         return False
     days = per.Period(dt.date.fromisoformat(draft["period_start"]), dt.date.fromisoformat(draft["period_end"]))
-    return overlapping(kind, conn, draft["account_id"], days) is None
+    if account_span.of(conn, kind.name, draft["account_id"]).last is not None:
+        return overlapping(kind, conn, draft["account_id"], days) is None
+    return bill_gaps.only_draft(kind, conn, draft["account_id"], days)
 
 
 def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None = None) -> dict[str, int]:
@@ -657,7 +673,8 @@ def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None =
     overlapping bill again first, so a period an issued bill covers is skipped again - never a second bill. Corrections are not reopened
     (their issued original covers the period).
 
-    CUSTOMER-TURNOVER-2780: a closed account has no next pass, so there a draft a person made waits like an automatic one."""
+    CUSTOMER-TURNOVER-2780: a closed account has no next pass, so there a draft a person made waits like an automatic one.
+    BILL-DRAFT-CLEANUP-2800: so does one whose days were on a bill that was cancelled. The pass that made that bill settled the period."""
     eb = _eb()
     with db.connection(label=f"{kind.name}.billing.retention") as conn:
         days = eb._int_setting(conn, "energy.draft_retention_days", 30, 7, 365)

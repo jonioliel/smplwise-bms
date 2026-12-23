@@ -2,7 +2,7 @@
 --   measured_kw / measured_lph  the highest pace the readings proved since the limit was set, above it. NULL = none.
 --   measured_at                 since when.
 -- Written by the samplers (services/meter_limits.py), cleared when a person sets the limit.
--- Guarded: db.GUARDED_MIGRATIONS. The number is temporary until the order of release is set.
+-- Guarded: db.GUARDED_MIGRATIONS.
 -- Backup: columns of tables that travel with electricity and with water already.
 -- Rollback: an older version ignores the columns.
 

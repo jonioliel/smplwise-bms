@@ -35,7 +35,7 @@ def test_a_gap_between_issued_water_bills_is_named_in_the_account_status(app):
     _issue(c, acc["id"], "2026-09-21", "2026-09-30", 2)
     st = c.get(f"{API}/accounts/{acc['id']}/status")
     assert st.status_code == 200, st.text
-    assert st.json()["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-20"}]
+    assert st.json()["billing_gaps"] == [{"from": "2026-09-11", "to": "2026-09-20", "cancelled": False}]
 
 
 def test_an_expired_human_water_draft_on_an_automatic_account_reopens_its_period(app):

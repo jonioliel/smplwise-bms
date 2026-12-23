@@ -197,11 +197,11 @@ export function valueText(kind: 'time' | 'duration', v: number, lang: Lang): str
 // ---------------------------------------------------------------- the part's own state (never saved)
 
 const CSS = `.cs-value{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
-.cs-value b{font-size:2.25rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.cs-value b{font-size:2.25rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .cs-pm{inline-size:3.25rem;min-block-size:3.25rem;padding:0}
 .cs-req{display:flex;flex-direction:column;gap:.25rem;padding:.5rem .75rem;border-radius:var(--sw-r-md);background:var(--sw-surface-3);font-size:.875rem}
 .cs-req .cs-line{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
-.cs-req .num,.cs-big{font-variant-numeric:tabular-nums}.cs-big{font-size:1.5rem;font-weight:800}
+.cs-req .num,.cs-big{font-variant-numeric:tabular-nums}.cs-big{font-size:1.5rem;font-weight:700}
 .tag[data-group=done]{background:var(--sw-success-soft);color:var(--sw-success)}.tag[data-group=pending]{background:var(--sw-warning-soft);color:var(--sw-warning)}
 .tag[data-group=failed]{background:var(--sw-danger-soft);color:var(--sw-danger)}
 .cs-meta{display:flex;flex-direction:column;gap:.125rem}

@@ -242,7 +242,11 @@
   "מערכת בקרת הכניסה דחתה את רישום הביקור ({code}). לא נרשם דבר.": "The access control system refused the visit record ({code}). Nothing was recorded.",
   "מדיה בחיבור החתום החדש דורשת רכיב חיבור {required} ומעלה (כעת {version}).": "Media over the new signed connection needs the bridge {required} or newer (now {version}).",
   "אחרי שהונפקו חיובים, המחזור החדש מתחיל ביום שבו הסתיים החיוב האחרון ({last_billed_end}).": "Once bills were issued, the new cycle starts on the day the last bill ended ({last_billed_end}).",
-  "החבילה גדולה מהמותר ({cap} MB). בחר פחות פריטים, או הגדל את הגבול בהגדרות.": "The package is larger than allowed ({cap} MB). Choose fewer items, or raise the limit in the settings."
+  "החבילה גדולה מהמותר ({cap} MB). בחר פחות פריטים, או הגדל את הגבול בהגדרות.": "The package is larger than allowed ({cap} MB). Choose fewer items, or raise the limit in the settings.",
+  "החשבון {number} של {account} ({start} - {end}) כבר הופק. אפשר לתקן את יחס השנאי מ-{first} והלאה.": "Bill {number} of {account} ({start} - {end}) was already issued. The transformer ratio can be corrected from {first} on.",
+  "המונה הנוכחי נספר מ-{day}. אפשר לתקן מהתאריך הזה והלאה.": "The current meter is counted from {day}. It can be corrected from that date on.",
+  "המונה הוחלף ב-{day}, והנתונים של היום הזה לפי שעה כבר לא נשמרים. אפשר לתקן מ-{first}, והצריכה של יום ההחלפה תישאר ביחס הקודם.": "The meter was replaced on {day}, and the hourly data of that day is not kept any more. It can be corrected from {first}, and the consumption of the day of the replacement stays at the previous ratio.",
+  "יחס השנאי של המונה הוא כבר {ratio} מהתאריך הזה.": "The transformer ratio of the meter is already {ratio} from this date."
  },
  "words": {
   "WisKey אינו זמין": "WisKey is not available",

@@ -290,6 +290,13 @@ def _mirror(conn: sqlite3.Connection, ref: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM ha_entities WHERE entity_id = ? AND removed_at IS NULL", (ref,)).fetchone()
 
 
+def shown_ml(conn: sqlite3.Connection, ref: str) -> int | None:
+    """What a source shows now, in mL; None when there is no usable number."""
+    row = _mirror(conn, ref)
+    factor = None if row is None else judge(row).unit_factor
+    return None if row is None or factor is None else to_ml(row["state"], factor)
+
+
 def _refuse(v: Verdict) -> ApiError:
     return ApiError(422, API_CODE.get(v.code, "meter_unit_rejected"), v.message, details={"code": v.code, "message_en": v.message_en})
 

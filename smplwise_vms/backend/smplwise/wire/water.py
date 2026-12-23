@@ -129,6 +129,7 @@ class WaterMeter(WireModel):
     source_ref: str = None
     rules: WaterMeterRules = None
     epochs: list[WaterEpoch] = None
+    new_meter_l: float | None = Field(default=None, description="Only on the detail: what the source shows now, when it is not a number of this meter any more.")
     warning: str | None = None
 
 
@@ -146,8 +147,17 @@ class WaterReplaceFinal(WireModel):
 
 
 class WaterReplaceWarning(WireModel):
-    code: Literal["outlier", "reset_seen"]
+    code: Literal["outlier", "reset_seen", "start_jump"]
     at: str | None
+
+
+class WaterReplaceStart(WireModel):
+    """METER-REPLACE-START-2800: the start reading, what the source shows now and what the first sample adds; warning `start_jump` when the two
+    are far apart."""
+    reading_l: float | None
+    shown_l: float | None
+    added_l: float | None
+    old_meter_shown: bool = Field(description="The source still shows a number of the meter that is taken out (then `shown_l` is null).")
 
 
 class WaterReplacePreview(WireModel):
@@ -157,6 +167,7 @@ class WaterReplacePreview(WireModel):
     warnings: list[WaterReplaceWarning]
     needs_confirm: bool
     undo_window_hours: int
+    start: WaterReplaceStart
 
 
 class WaterMeterList(WireModel):
@@ -200,6 +211,8 @@ class WaterConsumptionItem(WireModel):
     kind: MeterKind
     area_name: str | None
     floor_name: str | None
+    # METERS-RATIO-2790: only for a meter that was given a place
+    place: MeterPlace = None
     litres: float | None
     value: WaterDisplay | None
     coverage: Coverage
@@ -298,6 +311,7 @@ class WaterEvent(WireModel):
     meter_kind: MeterKind
     area_name: str | None
     floor_name: str | None
+    place: MeterPlace = None  # METERS-RATIO-2790: only for a meter that was given a place
     kind: EventKind
     severity: Literal["warning", "alarm"]
     opened_at: str

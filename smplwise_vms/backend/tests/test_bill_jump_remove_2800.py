@@ -15,6 +15,8 @@ from energy_billing_world import utc
 from smplwise.services import bill_readings, bill_removed
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_store as st
+from smplwise.services.bill_pdf_html import build_html
+from smplwise.services.bill_pdf_model import BillSnapshot
 from smplwise.services.energy_provider import odd_events
 from test_bill_jump_hold_2800 import WHY, _bill, _events, _more, _water
 from test_bill_same_days_2800 import MAIN, WAPI, _backdate, _days, _draft, _issue, _notices, _water_issue
@@ -322,7 +324,12 @@ def test_water_from_the_reading_to_the_bill(app):
     back = c.post(f"{WAPI}/bills/{d['id']}/jumps", json={**body, "row_version": after["row_version"], "at": gone["at"], "amount": None}).json()
     assert (back["m3"], back["waits_for"]) == ("13.000", "meter_reading")
     after = c.post(f"{WAPI}/bills/{d['id']}/jumps", json={**body, "row_version": back["row_version"]}).json()
-    assert _water_issue(c, after).json()["m3"] == "12.000"
+    sealed = _water_issue(c, after).json()
+    assert sealed["m3"] == "12.000"
+    # BILL-PAPER-WATER-2800: the page of a water bill says it too
+    [said] = [n["text_he"] for n in sealed["snapshot"]["notes"] if n["code"] == "jump_removed"]
+    html = build_html(BillSnapshot.from_billing_snapshot(sealed["snapshot"]), False)
+    assert said in html and FALSE not in html
 
 
 @pytest.mark.parametrize("lost,late", [(0, 0), (1, 0), (2, 0), (3, 0), (0, 5), (2, 5), (0, 30), (1, 30)])

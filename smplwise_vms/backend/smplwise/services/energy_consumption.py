@@ -213,14 +213,15 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         if g:
             gaps.append(g)
     reported = until >= w_end and not stopped
+    closing = getattr(provider, "closing_at", None) or provider.reading_at  # METERS-RATIO-2790: the ratio of the period, not of what begins at its end
     if reported:
-        br = provider.reading_at(meter_id, w_end)
+        br = closing(meter_id, w_end)
         end = Anchor(w_end, _value(br), "reading" if getattr(br, "exact", False) else "interpolated")
         g = _gap(br)
         if g and g not in gaps:
             gaps.append(g)
     else:
-        br = provider.reading_at(meter_id, until)
+        br = closing(meter_id, until)
         end = Anchor(until, _value(br), "last_report")
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})

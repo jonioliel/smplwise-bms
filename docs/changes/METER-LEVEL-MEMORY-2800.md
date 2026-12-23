@@ -104,7 +104,7 @@ These say something else and count the same:
 
 ## The migration
 
-`0266_meter_measured_pace.sql` (the number is temporary): `measured_kw`, `measured_at` on `energy_meters`; `measured_lph`, `measured_at` on `water_meters`. It is in
+`0268_meter_measured_pace.sql`: `measured_kw`, `measured_at` on `energy_meters`; `measured_lph`, `measured_at` on `water_meters`. It is in
 `GUARDED_MIGRATIONS`, and a second run finds the columns. An older version ignores them. The files `energy.db` and `water.db` do not change; the new flags of a reading
 are bits that an older version does not look at.
 

@@ -49,6 +49,7 @@ interface MockScenario {
   registered?: number;
   emailConfigured?: boolean;
   emailHost?: string;
+  mailPeople?: NotifySettings['email']['people'];
   stepUp?: boolean;
   /** Force the center's state: the list never answers (loading), answers nothing (empty) or fails (error). */
   state?: 'loading' | 'empty' | 'error';
@@ -108,7 +109,7 @@ class NotifyStore {
     this.scenarioReady ??= (async () => {
       if (!sc) return;
       const m = await import('../api/notifications-mock');
-      m.resetNotifyMock({ viewer: sc.viewer, quietNow: sc.quietNow, push: sc.push, registered: sc.registered, emailConfigured: sc.emailConfigured, emailHost: sc.emailHost, stepUp: sc.stepUp });
+      m.resetNotifyMock({ viewer: sc.viewer, quietNow: sc.quietNow, push: sc.push, registered: sc.registered, emailConfigured: sc.emailConfigured, emailHost: sc.emailHost, mailPeople: sc.mailPeople, stepUp: sc.stepUp });
       (window as unknown as { __swNotifyMock?: unknown }).__swNotifyMock = m.notifyMock(); // the specs read the mock's door releases and clock
     })();
     await this.scenarioReady;

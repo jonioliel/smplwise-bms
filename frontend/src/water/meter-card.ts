@@ -13,6 +13,7 @@ import type * as Wire from '../api/generated/wire-consumption';
 import { nightRuleOff, water, type ManualReading, type MeterDetail, type NightWindow, type WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
 import { fmtDate } from '../electricity/format';
+import { spotOf } from '../electricity/unit-name';
 import { snoozedToast } from './billing-format';
 import { waterZone } from './access';
 import { fromZonedInput, zonedDateTime, zonedInput, zonedParts, zonedSince, zonedUntil } from './zone-time';
@@ -94,7 +95,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   protected titles(d: MeterDetail) {
-    return { heading: d.display_name ?? '', subheading: [kindLabel(d.kind), d.area_name, d.floor_name].filter(Boolean).join(' · ') };
+    return { heading: d.display_name ?? '', subheading: [kindLabel(d.kind), spotOf(d).name, d.floor_name].filter(Boolean).join(' · ') };
   }
 
   protected texts() {
@@ -202,7 +203,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     const d = this.detail;
     this.actionError = '';
     this.f1 = k === 'rename' ? d?.display_name ?? '' : k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? zonedInput(this.readingAt ? new Date(this.readingAt) : new Date(), waterZone()) : '';
-    this.f2 = k === 'replace' ? '0' : '';
+    this.f2 = ''; // METER-REPLACE-START-2800: the start reading of a new meter is nobody's number until a person reads it off the meter
     this.f3 = '';
     this.replacePv = null;
     this.replaceOk = false;
@@ -294,7 +295,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       <div class="row">${meterChip(d, alert)}</div>
       ${this.notice ? html`<div class="notice" role="status">${this.notice}</div>` : nothing}
       <dl class="kv">
-        <dt>${wt('fArea')}</dt><dd>${d.area_name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
+        <dt>${d.place ? wt('fPlace') : wt('fArea')}</dt><dd data-meter-spot>${spotOf(d).name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
+        ${d.place && d.area_name ? html`<dt>${wt('fArea')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${wt('fReading')}</dt><dd><span class="num">${m3OfL(d.value_l)}</span> <span class="mut">${wt('m3')}</span></dd>
         <dt>${wt('fLast')}</dt><dd><span class="num">${zonedDateTime(d.last_report_at, waterZone())}</span></dd>
         <dt>${wt('fUnit')}</dt><dd>${wt('fUnitValue')}</dd>
@@ -335,6 +337,20 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.replaceOk = false;
   }
 
+  /** METER-REPLACE-START-2800: what the source shows now, once it is not a number of the old meter: one press takes it. */
+  private startProposal() {
+    const l = this.detail?.new_meter_l;
+    if (l == null || this.f2.trim()) return nothing;
+    return html`<div class="wide"><sw-button size="sm" data-replace-proposal @click=${() => this.replaceInput(() => (this.f2 = String(l / 1000)))}>${wt('replaceProposal', { v: m3OfL(l) })}</sw-button></div>`;
+  }
+
+  /** The start reading is far from what the new meter shows now. */
+  private startJump(s: Wire.WaterReplacePreview['start']): string {
+    return (s.added_l ?? 0) < 0
+      ? wt('replaceStartAbove', { shown: m3OfL(s.shown_l), start: m3OfL(s.reading_l) })
+      : wt('replaceStartBelow', { shown: m3OfL(s.shown_l), start: m3OfL(s.reading_l), v: m3OfL(s.added_l) });
+  }
+
   /** FIX-UTIL3-2571 (CU3-03): the preview - the volume the final reading adds, the recent daily use, the warnings, the undo window. */
   private replacePreview() {
     const p = this.replacePv;
@@ -350,8 +366,9 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
       <div>
         <div data-replace-preview-main>${main}</div>
+        ${p.start.old_meter_shown ? html`<div data-replace-old-shown>${wt('replaceOldShown')}</div>` : nothing}
         ${f?.typical_daily_l != null ? html`<div class="mut" data-replace-typical>${wt('replaceTypical', { v: m3OfL(f.typical_daily_l), e: m3OfL(f.expected_l) })}</div>` : nothing}
-        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : wt('replaceResetSeen', { at: zonedDateTime(w.at, waterZone()) })}</b></div>`)}
+        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : w.code === 'start_jump' ? this.startJump(p.start) : wt('replaceResetSeen', { at: zonedDateTime(w.at, waterZone()) })}</b></div>`)}
         ${p.needs_confirm
           ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${wt('replaceConfirm')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.actionError = ''; }}></sw-checkbox>`
           : nothing}
@@ -377,7 +394,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ${foot(wt('save'))}
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${wt('replace')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
-        <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => this.replaceInput(() => (this.f1 = v)), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => this.replaceInput(() => (this.f2 = v)), { suffix: wt('m3') })}
+        <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => this.replaceInput(() => (this.f1 = v)), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => this.replaceInput(() => (this.f2 = v)), { suffix: wt('m3') })}${this.startProposal()}
           ${this.field('wnt', wt('replaceNote'), this.f3, (v) => (this.f3 = v), { type: 'text', wide: true })}${this.replacePreview()}${err}</div>
         <sw-button slot="footer" variant="primary" data-dialog-save ?disabled=${this.busy || (!!this.replacePv?.needs_confirm && !this.replaceOk)} @click=${() => this.save()}>${this.replacePv ? wt('replaceGo') : wt('replaceCheck')}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>
       </sw-dialog>

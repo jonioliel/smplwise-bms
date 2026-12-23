@@ -443,9 +443,9 @@ def test_a_replaced_counter_keeps_the_ratio_unless_the_new_meter_has_another(w):
     device(w, "d1", "A", {"a_energy": ("Energy", "1000", KWH)})
     mid = connect(w, [pick("sensor.a_energy", "א", ratio=20)])["items"][0]["meter_id"]
     later = lambda s: (dt.datetime.now(UTC) + dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")  # a counter life is longer than nothing
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1, "at": later(5)})
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1, "at": later(5), "new_start_reading_kwh": 1000})
     assert r.status_code == 200 and r.json()["ratio"] == 20.0, r.text
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": later(10)})
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": later(10), "new_start_reading_kwh": 1000})
     assert r.status_code == 200 and r.json()["ratio"] == 40.0, r.text
 
 
@@ -971,7 +971,8 @@ def test_the_migration_is_0261_and_guarded_for_other_numberings(settings, tmp_pa
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
     applied = db.migrate()
     assert (261 in applied) == (history == "ran_as_0262") and recorded not in applied
-    created = [x for x in db.ensure_migration_objects() if "energy_meter_feeds" not in x and "energy_meter_alerts" not in x]  # those are of 0262_meter_control.sql
+    # the tables of the meter control page are of 0262_meter_control.sql
+    created = [x for x in db.ensure_migration_objects() if "energy_meter_feeds" not in x and "energy_meter_alerts" not in x]
     assert bool(created) == (history == "261_was_another_file")
     TestClient(create_app(settings)).get(f"{API}/me")  # the start-up: nothing fails
     with db.connection(mode="read") as conn:

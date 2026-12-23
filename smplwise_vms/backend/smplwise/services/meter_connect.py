@@ -264,6 +264,13 @@ def power_limit(power_kw: float | None, ratio: float, main: bool = False) -> flo
     return min(MAX_KW, math.ceil(need / 10) * 10.0)
 
 
+def raised_limit(meter: sqlite3.Row, ratio: float) -> float:
+    """METERS-RATIO-2790: the power limit of a meter whose ratio becomes `ratio`: a larger one needs room for its own transformer, or real power
+    would be held back as implausible. Never lower than it was - a person may have set it."""
+    now = float(meter["max_kw"])
+    return max(now, power_limit(None, ratio, bool(meter["is_main"]))) if ratio > float(meter["ratio"]) else now
+
+
 def _all(req: Request, items: list[Item], each: Callable[[Item, Checked, set[str]], None]) -> None:
     refs = [i.ref for i in items if i.medium == "electricity"]
     req.found = {r: f for r, f in md.find_for(req.conn, refs).items() if f.medium == "electricity"}

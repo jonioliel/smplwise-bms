@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, customers
+from ..services import account_span, bill_gaps, customers, how_to_pay
 from ..services import before_issue
 from ..services import bill_ledger as bl
 from ..services import bill_removed
@@ -204,6 +204,17 @@ class AutoIn(_Body):
     delay_hours: int = Field(ge=0, le=72)
 
 
+class HowToPayIn(_Body):
+    """The limits of each field are services/how_to_pay.LIMITS: its refusal names the field and says why."""
+    text: str | None = None
+    payee: str | None = None
+    bank: str | None = None
+    branch: str | None = None
+    account: str | None = None
+    link: str | None = None
+    phone: str | None = None
+
+
 class SettingsPut(_Body):
     base_revision: int | None = None
     default_price_mode: Literal["ex_vat", "inc_vat"] | None = None
@@ -211,6 +222,7 @@ class SettingsPut(_Body):
     business: BusinessIn | None = None
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
+    how_to_pay: HowToPayIn | None = None
 
 
 class BillCreate(_Body):
@@ -254,6 +266,13 @@ class PaidIn(_Body):
 
 class CorrectIn(_Body):
     client_request_id: str = RID
+
+
+class DaysIn(_Body):
+    """The days of one gap, `to` inclusive, as the account status names them."""
+    from_: dt.date = Field(alias="from")
+    to: dt.date
+    reason: str = Field(default="", max_length=300)
 
 
 class VoidIn(_Body):
@@ -454,7 +473,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
-                           "billing_gaps": eb.billing_gaps(conn, aid)}  # DATA-RULES-2-2550: days between issued bills that no bill covers
+                           **bill_gaps.status(eb.KIND, conn, acc, _has(conn, principal, BILLS))}
     if p is None:
         return out
     try:
@@ -471,6 +490,23 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     if _has(conn, principal, BILLS):
         out["amount_so_far"] = snap["totals"]["total"]
     return out
+
+
+@router.post("/energy/accounts/{aid}/days-without-bill", **wire(W.EnergyMissingDays))
+def give_days_up(aid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """BILL-DRAFT-CLEANUP-2800: there will be no bill for these days, and why. The account stops naming them."""
+    body = _parse(request, raw, DaysIn)
+    acc = eb.get_account(conn, aid)
+    bill_gaps.give_up(eb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request))
+    return bill_gaps.status(eb.KIND, conn, acc, True)
+
+
+@router.delete("/energy/accounts/{aid}/days-without-bill", **wire(W.EnergyMissingDays))
+def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias="from"), to: dt.date = Query(...), principal: Principal = Depends(_bills),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    acc = eb.get_account(conn, aid)
+    bill_gaps.take_back(eb.KIND, conn, acc, from_, to, principal, _rid(request))
+    return bill_gaps.status(eb.KIND, conn, acc, True)
 
 
 @router.get("/energy/accounts/{aid}/bills", **wire(W.EnergyBillList))
@@ -792,8 +828,12 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     body = _parse(request, raw, SettingsPut)
     patch = body.model_dump(exclude_unset=True, exclude_none=True)
     base = patch.pop("base_revision", None)
-    out, changed = eb.update_settings(conn, patch, base)
+    before = eb.read_settings(conn)["how_to_pay"]
+    out, changed = eb.update_settings(conn, patch, base, principal.display_name or principal.username)
     audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
+    said = how_to_pay.logged(before, out["how_to_pay"])
+    if said:  # RESIDENT-BILLS-2790: its own row, because it is where residents are told to send money
+        audit(conn, actor=principal, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay", request_id=_rid(request), details=said)
     return out
 
 
@@ -905,7 +945,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_bill
     bill = eb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
-    acc = eb.get_account(rconn, bill["account_id"])
+    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     with limits.recompute(request.app, _user_key(principal), bid):  # ELECBILL77: per user + installation window, and one computation per bill at a time
         comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
@@ -967,7 +1007,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
-    acc = eb.get_account(rconn, bill["account_id"])
+    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     today = _today(acc["timezone"])
     if today < p.end:
@@ -1029,7 +1069,7 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
         return JSONResponse(status_code=200, content=eb.bill_dict(rconn, existing, lang_of(rconn, principal)))
     orig = eb.get_bill(rconn, bid)
     eb.check_correctable(rconn, orig)
-    acc = eb.get_account_any(rconn, orig["account_id"])
+    acc = bl.owned(eb.get_account_any(rconn, orig["account_id"]), orig)
     p = per.Period(eb._date(orig["period_start"]), eb._date(orig["period_end"]))
     comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin="manual", replaces=orig)
     with _db(request).connection(label="energy.bill.correct") as w:
@@ -1052,6 +1092,19 @@ PDF_ERROR_HE = {
 }
 
 
+def pdf_refusal(exc: pdfseam.PdfFailed) -> ApiError:
+    """Why the file of a bill could not be drawn (electricity and water)."""
+    msg = PDF_ERROR_HE.get(exc.code, PDF_ERROR_HE["pdf_render_failed"])
+    if exc.code == "pdf_invalid_snapshot" and exc.field:
+        msg = msg[:-1] + f" (שדה: {exc.field})."
+    return ApiError(exc.status, exc.code, msg, retryable=exc.retryable, details={"field": exc.field} if exc.field else None)
+
+
+def pdf_answer(content: bytes, bill: sqlite3.Row) -> Response:
+    name = (bill["number"] or f"draft-{bill['id']}").replace("/", "_")
+    return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
+
+
 def _pdf_failed(request: Request, bid: str, code: str) -> None:
     """Owner round 6: a PDF failure is visible on the bill (Bill.pdf.state = failed) - recorded as a bill event."""
     try:
@@ -1070,17 +1123,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
     data_dir = settings_of(request).data_dir
     snap = json.loads(bill["snapshot_json"])
     watermark = "draft" if bill["state"] == "draft" else ("void" if bill["state"] == "void" else ("copy" if copy else None))
-    content: bytes | None = None
-    if watermark is None and bill["pdf_path"] and bill["pdf_sha256"]:
-        # CR-PATH-CONFINE-2438 (05:P2-13): the stored PDF only from energy/bills/ - a restored row naming another folder is
-        # treated like a missing file (the bill is rendered again from its snapshot)
-        stored_path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
-        try:
-            stored = stored_path.read_bytes() if stored_path is not None else None
-            if stored is not None and hashlib.sha256(stored).hexdigest() == bill["pdf_sha256"]:
-                content = stored
-        except OSError:
-            content = None
+    content = eb.stored_pdf(data_dir, bill) if watermark is None else None
     if content is None:
         limits.take_pdf(request.app, _user_key(principal))  # ELECBILL77: only a render is counted, never a stored file
         logo = eb.logo_bytes(conn, data_dir, ((snap.get("business") or {}).get("logo") or {}).get("sha256"))
@@ -1091,10 +1134,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
             raise ApiError(503, "pdf_unavailable", "הפקת PDF אינה זמינה בגרסה זו.") from None
         except pdfseam.PdfFailed as exc:
             _pdf_failed(request, bid, exc.code)
-            msg = PDF_ERROR_HE.get(exc.code, PDF_ERROR_HE["pdf_render_failed"])
-            if exc.code == "pdf_invalid_snapshot" and exc.field:
-                msg = msg[:-1] + f" (שדה: {exc.field})."
-            raise ApiError(exc.status, exc.code, msg, retryable=exc.retryable, details={"field": exc.field} if exc.field else None) from None
+            raise pdf_refusal(exc) from None
         rel = eb.pdf_rel_path(bill) if watermark is None and bill["state"] in eb.ISSUED_STATES and not bill["pdf_path"] else None
         # CR-PATH-CONFINE-2438 (05:P3-06): the bill id names the file - an id that would leave energy/bills/ stores nothing
         path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", {"pdf_path": rel}) if rel else None
@@ -1111,8 +1151,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
                 if store.mark_pdf_stored(w, bid, rel, hashlib.sha256(content).hexdigest()):
                     eb.pdf_event(w, bid, "pdf", None, {"engine": eb.pdf_engine_name()})
     audit(conn, actor=principal, action="energy.bill.pdf", decision="allowed", resource_type="energy_bill", resource_id=bid, request_id=_rid(request), details={"watermark": watermark})
-    name = (bill["number"] or f"draft-{bid}").replace("/", "_")
-    return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
+    return pdf_answer(content, bill)
 
 
 @router.get("/energy/auto-runs", **wire(W.EnergyAutoRuns))
