@@ -190,8 +190,9 @@ message of the restore says "not brought back, because something else is on reco
 | "Replace", with a backup from before version 2.79 | The customers and the turnovers stay. The account of whoever left stays closed, and the turnover can still be undone |
 | "Replace", with a backup of version 2.79 | Everything goes back to the day of the backup, the customers and the turnovers too. A turnover that was made after it is made again |
 
-- A restore that merges is refused as a whole when a customer number in the backup belongs to another customer today. The screen says which
-  number, and nothing is written.
+- Does a customer number in the backup belong to another customer today? When the customer of the backup has accounts, a restore that merges is
+  refused as a whole. The screen says which number, and nothing is written. When there are no accounts, the customer comes back with the name,
+  the details and the places, without a number, and the screen says how many came back this way.
 - An issued bill comes back as it was in the backup, also when it was cancelled later. Check the bills of whoever left after the restore, and
   cancel again what has to be cancelled.
 
