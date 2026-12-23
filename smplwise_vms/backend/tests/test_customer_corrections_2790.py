@@ -114,14 +114,10 @@ def test_who_receives_the_water_bills_too(w, water):  # noqa: F811
 
 # ================================================================ a meter whose account was closed
 
-def test_the_meter_of_an_empty_unit_is_offered_to_who_enters(w, monkeypatch):  # noqa: F811
+def test_the_meter_of_an_empty_unit_is_offered_to_who_enters(w):  # noqa: F811
     """Dana left on 14 September and nobody came: her account is closed with that day. The form offers the meter to who enters later, not to
     somebody who enters on a day that is hers."""
-    from smplwise.services import customer_doors as doors
-
-    known_meter(w)
-    m5 = SimpleNamespace(medium="electricity", id="m5", name="מונה 5", status="active", floor_id=w.ids["floor2"], unit_id=w.ids["a5"])
-    monkeypatch.setattr(doors, "placed_meters", lambda conn, *, unit_id=None, floor_id=None: [m5] if unit_id == m5.unit_id or floor_id == m5.floor_id else [])
+    stands_in(w, ("m5", w.ids["a5"]))
 
     def offer(starts_on: str | None) -> tuple[list[str], list[str]]:
         r = w.c.post(f"{URL}/preview", json={"door": "electricity", "name": "רות אלמוג", "customer": {"place": {"unit_ids": [w.ids["a5"]], "starts_on": starts_on}}})
@@ -142,18 +138,18 @@ def test_the_meter_of_an_empty_unit_is_offered_to_who_enters(w, monkeypatch):  #
 
 # ================================================================ the last day, in a place with a meter
 
-def stands_in(monkeypatch, *meters: tuple[str, str], medium: str = "electricity", status: str = "active") -> None:
-    """Where the meters stand (services/meter_places.py is not in this branch, so a stand-in answers for it): (meter, unit)."""
-    from smplwise.services import customer_doors as doors
-
-    all_of = [SimpleNamespace(medium=medium, id=m, name=m, status=status, floor_id=None, unit_id=u) for m, u in meters]
-    monkeypatch.setattr(doors, "placed_meters", lambda conn, *, unit_id=None, floor_id=None: [m for m in all_of if m.unit_id == unit_id])
+def stands_in(world, *meters: tuple[str, str], status: str = "active") -> None:
+    """(meter, the unit it stands in), as the screen of the meters keeps it (services/meter_places.py)."""
+    for mid, unit in meters:
+        known_meter(world, mid, mid)
+        with world.db.connection() as conn:
+            conn.execute("UPDATE energy_meters SET unit_id = ?, status = ? WHERE id = ?", (unit, status, mid))
 
 
 @pytest.mark.parametrize("place_known", [True, False])
-def test_a_stay_with_a_meter_does_not_end_by_hand(w, monkeypatch, place_known):  # noqa: F811
+def test_a_stay_with_a_meter_does_not_end_by_hand(w, place_known):  # noqa: F811
     if place_known:
-        stands_in(monkeypatch, ("m5", w.ids["a5"]))
+        stands_in(w, ("m5", w.ids["a5"]))
     before = w.dump()
     r = change(w, w.old["id"], expect=409, ends_on="2026-09-10")
     assert r["code"] == "customer_turnover_needed" and r["details"] == {
@@ -163,14 +159,14 @@ def test_a_stay_with_a_meter_does_not_end_by_hand(w, monkeypatch, place_known): 
     assert change(w, w.old["id"], expect=409, ends_on=None)["code"] == "customer_day_by_turnover", "the day of a turnover is taken back with it"
 
 
-def test_a_place_without_a_meter_is_left_as_before(w, monkeypatch):  # noqa: F811
+def test_a_place_without_a_meter_is_left_as_before(w):  # noqa: F811
     """The storage room of whoever has a meter in the apartment."""
-    stands_in(monkeypatch, ("m5", w.ids["a5"]))
+    stands_in(w, ("m5", w.ids["a5"]))
     now = call(w, "POST", f"/{w.old['id']}/holdings", {"unit_id": w.ids["a9"], "starts_on": "2026-02-01"})
     stay = next(i for i, h in enumerate(now["holdings"]) if h["unit_id"] == w.ids["a9"])
     out = change(w, w.old["id"], stay=stay, ends_on="2026-09-10")
     assert {h["unit_id"]: h["ends_on"] for h in out["holdings"]} == {w.ids["a5"]: None, w.ids["a9"]: "2026-09-10"}
-    stands_in(monkeypatch, ("m5", w.ids["a5"]), ("m9", w.ids["a9"]), status="paused")
+    stands_in(w, ("m5", w.ids["a5"]), ("m9", w.ids["a9"]), status="paused")
     assert change(w, w.old["id"], stay=1, ends_on="2026-09-11")["holdings"][1]["ends_on"] == "2026-09-11", "a meter that rests has no last reading"
 
 
@@ -188,9 +184,9 @@ def test_the_days_of_a_stay_need_both_sides_and_the_refusal_is_the_same_for_ever
             change(g, c, **patch)
 
 
-def test_with_no_bills_in_the_installation_the_residents_side_keeps_the_days(g, monkeypatch):  # noqa: F811
+def test_with_no_bills_in_the_installation_the_residents_side_keeps_the_days(g):  # noqa: F811
     plain = person(g, "a6", "Tamar Niv", details={"lives_from": "2024-01-01"})["customer"]["id"]
-    stands_in(monkeypatch, ("m6", g.ids["a6"]))
+    stands_in(g, ("m6", g.ids["a6"]))
     g.bind("alona", "tenants_manager", "building", g.ids["building"])
     assert change(g, plain, user="alona", starts_on="2024-02-01")["holdings"][0]["starts_on"] == "2024-02-01"
     assert change(g, plain, user="alona", ends_on="2026-06-30")["holdings"][0]["ends_on"] == "2026-06-30", "nobody is billed, so there is no last reading to take"
@@ -284,7 +280,7 @@ def test_the_first_day_of_a_turnover_is_corrected_with_the_turnover(w):  # noqa:
     w.undo(done)
 
 
-def test_with_more_places_nobody_guesses_which_account_moves(w, monkeypatch):  # noqa: F811
+def test_with_more_places_nobody_guesses_which_account_moves(w):  # noqa: F811
     """Two places from the same day and an account for each. While it is not known where the meters stand the accounts are asked about, and
     only the chosen one moves. Once it is known there is no question."""
     cid, home = ruth(w)
@@ -300,7 +296,7 @@ def test_with_more_places_nobody_guesses_which_account_moves(w, monkeypatch):  #
     change(w, cid, expect=404, stay=stay, starts_on="2026-09-13", accounts=[{"medium": "energy", "id": w.acc["id"]}])
     change(w, cid, stay=stay, starts_on="2026-09-13", accounts=[{"medium": "energy", "id": home["id"]}])
     assert (account_day(w, ENERGY, home), account_day(w, ENERGY, store)) == ("2026-09-13", "2026-09-11")
-    stands_in(monkeypatch, ("m5", w.ids["a5"]), ("m9", w.ids["a9"]))
+    stands_in(w, ("m5", w.ids["a5"]), ("m9", w.ids["a9"]))
     change(w, cid, stay=1 - stay, starts_on="2026-09-14")
     assert (account_day(w, ENERGY, home), account_day(w, ENERGY, store)) == ("2026-09-13", "2026-09-14")
 
