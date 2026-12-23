@@ -69,15 +69,26 @@ def test_the_office_is_told_of_a_bill_that_counts_a_unit_of_somebody_else(w):
     assert (row["customer_name"], row["bills"], row["reason"], row["meters"]) == (DANA, 1, "other_unit", [{"id": "m3", "name": "m3"}])
 
 
+def test_the_office_is_told_of_a_bill_of_days_after_he_left_the_unit(w):
+    """The bill of October is closed to him because he left, and there is nothing to correct in it."""
+    w.parking(until="2026-10-31")
+    w.bill(PARKING, OCT)
+    assert hidden(w) == []
+    w.bill(PARKING, NOV)
+    (row,) = hidden(w)
+    assert (row["bills"], row["reason"], row["meters"]) == (1, "other_unit", [{"id": "m3", "name": "m3"}])
+
+
 def test_only_bills_that_somebody_should_have_been_shown_are_counted(w):
     """A person who is not marked, one who left, and the days before he came: nobody expects those bills in the app."""
     w.parking()
     w.bill(PARKING, OCT)
     w.stand("m3", None)
     assert len(hidden(w)) == 1
-    w.since(DANA, "2026-10-15")
-    assert hidden(w) == [], "October was not all hers"
-    w.since(DANA, "2026-10-01")
+    for day, told in (("2026-10-15", 0), ("2026-10-01", 1)):
+        w.since(DANA, day)
+        w.sql("UPDATE tenant_card_units SET lives_from = ? WHERE id = 'p17'", day)
+        assert len(hidden(w)) == told, "October has to be all hers"
     w.mark(DANA, DANA, sees=False)
     assert hidden(w) == []
     w.mark(DANA, DANA)
@@ -340,11 +351,11 @@ def test_who_opened_a_bill_is_read_by_whoever_keeps_the_bills(w):
     paths = (f"/tenants/cards/{w.g.cards[DANA]['id']}/file/activity", f"/tenants/units/{w.g.ids['a5']}/file/activity")
 
     def said(headers=None):
-        return [sorted(r["action"] for r in w.api("GET", p, headers=headers)["items"] if r["action"].startswith("bill.")) for p in paths]
+        return [sorted(r["action"] for r in w.api("GET", p, headers=headers)["rows"] if r["action"].startswith("bill.")) for p in paths]
 
     assert said() == [["bill.opened", "bill.reported"]] * 2
     noa = w.g.bind("noa", "tenants_manager")
     assert said(noa) == [[], []]
     for path in paths:
-        assert bill["id"] not in json.dumps(w.api("GET", path, headers=noa)) and w.api("GET", path, headers=noa)["items"], "the rest of the file is there"
+        assert bill["id"] not in json.dumps(w.api("GET", path, headers=noa)) and w.api("GET", path, headers=noa)["rows"], "the rest of the file is there"
         assert bill["id"] not in w.g.c.get(API + path.replace("/activity", "/export"), headers=noa).text

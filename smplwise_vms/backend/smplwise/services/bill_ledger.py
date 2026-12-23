@@ -235,6 +235,12 @@ def by_create_request(kind: BillKind, conn: sqlite3.Connection, client_request_i
     return conn.execute(f"SELECT * FROM {kind.table} WHERE create_request_id = ?", (client_request_id,)).fetchone()
 
 
+def customer_of(account: Any, replaces: Any | None) -> str:
+    """Whose bill it is: the account's customer; a correction stays of the customer the first bill was made for, whoever has the account by
+    now (RESIDENT-BILLS-2790)."""
+    return str((account if replaces is None else replaces)["customer_id"])
+
+
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,
                  request_id: str | None, client_request_id: str | None, replaces: sqlite3.Row | None = None) -> str:
     """The write half of "create a draft" (inside the caller's write transaction; the computation was done before). `comp` carries the
@@ -256,7 +262,7 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
         f"""INSERT INTO {kind.table}(id, account_id, customer_id, revision, replaces_bill_id, period_start, period_end, state, origin, {kind.quantity}, total,
              snapshot_json, create_request_id, created_by, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (bid, account["id"], account["customer_id"], snap["bill"]["revision"], replaces["id"] if replaces is not None else None,
+        (bid, account["id"], customer_of(account, replaces), snap["bill"]["revision"], replaces["id"] if replaces is not None else None,
          p.start.isoformat(), p.end.isoformat(), origin, getattr(comp, kind.quantity), comp.total, json.dumps(snap, ensure_ascii=False), client_request_id,
          getattr(actor, "user_id", None), now, now),
     )

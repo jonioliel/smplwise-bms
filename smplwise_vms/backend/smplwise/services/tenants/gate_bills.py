@@ -7,9 +7,11 @@ The rule, in one place (`stays`), read again from the database on every request:
 * only the days this person belonged to the customer count, whatever the mark still says: his card is of a place the customer held, from the
   later of the customer's entry to it and his own first day there (the payments tab's rule: "lives from", else the day the card was made),
   until the earliest of the customer's exit, the one written on the card and the mark's own last day (`bills_until`). A place nobody dated
-  opens nothing, and a day on which the customer held another place too, that is not of this person's card, opens nothing - unless the
-  meters of the bill all have a place: then his days in that unit decide, and a unit that is not his opens nothing at all. In the week
-  after the card's number changed, only days after the change;
+  opens nothing. Which unit a bill is of, and whether that is his: rb._shares;
+* whoever left a unit sees nothing of it from the day after, not even the bills of his own days, unless the installation allows some more
+  days (`bills.days_after_leaving`). A unit he still lives in is not touched by one that he left;
+* a new number on the card may be another person's: the days until the change stay closed until another manager says it is the same person
+  (services/tenants/privacy.confirm_same_person). The other history of a card opens by itself after a week; bills do not;
 * a new number on the card ends its mark (`card_hook`, in the transaction of the change): whoever keeps the bills marks it again;
 * whoever has none of that, an id of somebody else and an id nobody has get the uniform 404, the same bytes.
 
@@ -20,21 +22,23 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
-from dataclasses import replace
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from .. import resident_bills as rb
-from . import activity, gate_card_units, registry
+from . import activity, gate_card_units, gate_devices, registry
 from . import gate_bills_store as store
 from . import gate_payments as gp
+from . import settings_doc as sd
 from .gate_app import GateAnswer, Resident, resident, write_once
 
 router = APIRouter()
 router.gate_rules = {("POST", "/api/bills/{kind}/{bill_id}/report"): {"kind": "write", "body": "json", "max_body": 512}}  # type: ignore[attr-defined]
 
+AFTER_LEAVING = "bills.days_after_leaving"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 
@@ -50,80 +54,80 @@ registry.register_card_hook(card_hook)
 
 # ---------------------------------------------------------------- whose, and which days
 
-def stays(conn: Any, who: Resident) -> list[rb.Stay]:
-    """The customers this person may see with the days of each; empty when there are none (or the installation keeps it off)."""
-    if not rb.enabled(conn) or not who.card_ids:
+def stays(conn: Any, cards: Sequence[dict[str, Any]], *, also_left: bool = False) -> list[rb.Stay]:
+    """The customers that the person of these live cards may see, with his days at each; empty when there are none (or the installation keeps
+    it off). `also_left`: with the units he left, however long ago - never for an answer to a resident."""
+    if not cards or not rb.enabled(conn):
         return []
-    links = store.customers_of(conn, who.card_ids)
+    links = store.customers_of(conn, [c["id"] for c in cards])
     if not links:
         return []
     held: dict[str, list[Any]] = {}
     for h in store.holdings_of(conn, sorted({k["customer_id"] for k in links})):
         held.setdefault(h["customer_id"], []).append(h)
-    lived = _lived(conn, who, sorted({k["card_id"] for k in links}))
+    lived, floors = _lived(conn, [c for c in cards if c["id"] in {k["card_id"] for k in links}])
     marked: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}  # two cards of one person at the same customer: one stay
     for k in links:
         own = lived[k["card_id"]]
         marked.setdefault((k["customer_id"], k["energy_customer_id"]), {})[k["card_id"]] = {**own, "until": min(own["until"], k["bills_until"] or rb.FOREVER)}
-    found = (_stay(who, billed, held.get(customer, []), cards) for (customer, billed), cards in marked.items())
-    shown = (replace(s, open=rb.opened(conn, s)) for s in found if s is not None)
-    return [s for s in shown if s.open]
+    today = gp.today(conn)
+    oldest = rb.EVER if also_left else (dt.date.fromisoformat(today) - dt.timedelta(days=int(sd.effective(conn, AFTER_LEAVING)))).isoformat()
+    found = (_stay(cards, billed, held.get(customer, []), own, floors, (oldest, today)) for (customer, billed), own in marked.items())
+    return [s for s in found if s is not None]
 
 
-def _stay(who: Resident, billed: str, held: list[Any], lived: dict[str, dict[str, Any]]) -> rb.Stay | None:
-    """The days this person belonged to the customer: he lived in a place the customer held. A bill whose meters have no place does not say
-    which one it is of, so for it a day on which the customer held a place that was not this person's too is not his; a bill whose meters do
-    is judged by his days in that unit alone (`units`, rb._days)."""
-    his: dict[tuple[Any, Any], list[rb.Days]] = {}  # held twice, one contract after the other, is one place
-    units: dict[str, list[rb.Days]] = {}
-    foreign: list[rb.Days] = []
+def _stay(cards: Sequence[dict[str, Any]], billed: str, held: list[Any], lived: dict[str, dict[str, Any]], floors: dict[str, str], open_: rb.Days) -> rb.Stay | None:
+    """The places the customer held, and this person's own days in each. `open_`: his last day in a unit is one of these, or he is there now;
+    otherwise the unit is closed to him."""
+    places: dict[tuple[Any, Any], tuple[list[rb.Days], dict[str, list[rb.Days]]]] = {}  # held twice, one contract after the other, is one place
     doubted: list[rb.Days] = []
-    entries, cards = set(), []
+    entries, card_of = set(), {}
     for h in held:
-        own = {c: d for c in lived if (d := _own_days(h, lived[c])) is not None}
-        cards += [c for c in own if c not in cards]
         there = (h["starts_on"] or rb.EVER, h["ends_on"] or rb.FOREVER)  # nobody said since when: it may be since ever
-        foreign += rb.without([there], own.values())
+        days, mine = places.setdefault((h["unit_id"], h["floor_id"]), ([], {}))
+        days.append(there)
         if h["merged"]:  # held beside the unit it became: the card does not tell which of the two it was of
             doubted += rb.common([there], [(o["starts_on"] or rb.EVER, o["ends_on"] or rb.FOREVER) for o in held if o is not h and o["unit_id"] == h["unit_id"]])
-        days = his.setdefault((h["unit_id"], h["floor_id"]), [])
-        if h["starts_on"] and own:
-            days += rb.common([there], own.values())
-            entries.add(h["starts_on"])
-            for c in own:
-                for unit, first in lived[c]["units"].items():
-                    if unit == h["unit_id"] or (not h["unit_id"] and lived[c]["floor_of"].get(unit) == h["floor_id"]):
-                        units.setdefault(unit, []).extend(rb.common([there], [(first, lived[c]["until"])]))
-    mine = {unit: d for unit, days in units.items() if (d := rb.without(days, doubted))}
-    if not mine:
+        for card, own in lived.items() if h["starts_on"] else ():
+            for unit, first in own["units"].items():
+                if unit == h["unit_id"] or (not h["unit_id"] and floors.get(unit) == h["floor_id"]):
+                    mine.setdefault(unit, []).extend(rb.common([there], [(first, own["until"])]))
+                    entries.add(h["starts_on"])
+                    card_of.setdefault(unit, card)
+    past = {unit: rb.common(rb.without([d for _held, mine in places.values() for d in mine.get(unit, ())], doubted), [(rb.EVER, open_[1])]) for unit in card_of}
+    units = tuple(dict.fromkeys(u for own in lived.values() for u in own["units"] if past.get(u) and past[u][-1][1] >= open_[0]))
+    if not units:
         return None
-    some = rb.without([d for days in his.values() for d in days], [*foreign, *doubted])
-    every: tuple[rb.Days, ...] = some
-    for days in his.values():  # a place without a date leaves none: nobody knows on which days he held all of them
-        every = rb.common(every, rb.merged(days))
-    card = next(c for c in who.cards if c["id"] == cards[0])
-    return rb.Stay(billed, some, every, card["id"], card["unit_id"], card["building_id"], tuple(sorted(entries)), mine)
+    card = next(c for c in cards if c["id"] == card_of[units[0]])
+    kept = tuple(rb.Place(rb.merged(days), {u: own for u in mine if u in units and (own := rb.without(mine[u], doubted))}, unit)
+                 for (unit, _floor), (days, mine) in places.items())
+    return rb.Stay(billed, kept, units, card["id"], card["unit_id"], card["building_id"], tuple(sorted(entries)))
 
 
-def _lived(conn: Any, who: Resident, card_ids: list[str]) -> dict[str, dict[str, Any]]:
-    """{card id: this person's own days} - `units` / `floors`: the first day in each place of the card; `until`: the last one; `floor_of`:
-    the floor of a unit."""
-    cards = {r["id"]: r for r in store.card_dates(conn, card_ids)}
-    own = gate_card_units.units_of_cards(conn, [c for c in who.cards if c["id"] in cards])
-    floors = store.floors_of(conn, sorted({u["unit_id"] for u in own}))
-    out: dict[str, dict[str, Any]] = {}
-    for card_id, r in cards.items():
-        after = _after_change(conn, who, card_id)
-        home = max(_day(conn, r["lives_from"], r["created_at"]), after)
-        units, by_floor = {}, {}
-        for u in own:
-            if u["card"]["id"] == card_id:
-                first = max(_day(conn, u["lives_from"], u["added_at"]), after) if u["extra"] else home
-                units[u["unit_id"]] = first
-                floor = floors.get(u["unit_id"], "")
-                by_floor[floor] = min(first, by_floor.get(floor, first))
-        out[card_id] = {"units": units, "floors": by_floor, "floor_of": floors, "until": r["lives_until"] or rb.FOREVER}
+def people(conn: Any) -> dict[str, list[tuple[rb.Stay, rb.Stay]]]:
+    """{billing customer: of each person of his who receives bills, his stay now and the same stay with the units he left}, as the gate knows
+    them by their phones: for the office (rb.hidden)."""
+    out: dict[str, list[tuple[rb.Stay, rb.Stay]]] = {}
+    for phone_key in store.marked_phones(conn):
+        cards = gate_devices.cards_of_number(conn, phone_key)
+        ever = {s.customer_id: s for s in stays(conn, cards, also_left=True)}
+        for s in stays(conn, cards):
+            out.setdefault(s.customer_id, []).append((s, ever[s.customer_id]))
     return out
+
+
+def _lived(conn: Any, cards: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """({card id: this person's own days} - `units`: the first day in each unit of the card, the home first; `until`: the last one, the floor of
+    each unit)."""
+    dates = {r["id"]: r for r in store.card_dates(conn, [c["id"] for c in cards])}
+    own = gate_card_units.units_of_cards(conn, [c for c in cards if c["id"] in dates])
+    out: dict[str, dict[str, Any]] = {}
+    for card_id, r in dates.items():
+        after = _after_change(conn, r)
+        home = max(_day(conn, r["lives_from"], r["created_at"]), after)
+        units = {u["unit_id"]: max(_day(conn, u["lives_from"], u["added_at"]), after) if u["extra"] else home for u in own if u["card"]["id"] == card_id}
+        out[card_id] = {"units": units, "until": r["lives_until"] or rb.FOREVER}
+    return out, store.floors_of(conn, sorted({u["unit_id"] for u in own}))
 
 
 def _day(conn: Any, lives_from: str | None, arrived_at: str | None) -> str:
@@ -131,29 +135,23 @@ def _day(conn: Any, lives_from: str | None, arrived_at: str | None) -> str:
     return lives_from or gp.local_date(conn, arrived_at) or rb.FOREVER
 
 
-def _after_change(conn: Any, who: Resident, card_id: str) -> str:
-    cut = who.hidden.get(card_id)
-    if cut is None:
+def _after_change(conn: Any, card: Any) -> str:
+    """The first day after a new number was written on the card, while nobody said it is the same person; "" without one."""
+    if not card["phone_changed_at"] or card["same_person_at"]:
         return ""
-    day = gp.local_date(conn, cut.at)
+    day = gp.local_date(conn, card["phone_changed_at"])
     return (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat() if day else rb.FOREVER
-
-
-def _own_days(h: Any, lived: dict[str, Any]) -> rb.Days | None:
-    """The days of one card in the place of a holding; None when the card is not of that place."""
-    first = lived["units"].get(h["unit_id"]) if h["unit_id"] else lived["floors"].get(h["floor_id"])
-    return None if first is None else (first, lived["until"])
 
 
 def _mine(conn: Any, request: Request) -> tuple[Resident, list[rb.Stay]]:
     who = resident(request, conn)
-    found = stays(conn, who)
+    found = stays(conn, who.cards)
     if not found:
         raise GateAnswer(404, "not_found")
     return who, found
 
 
-def _bill(conn: Any, request: Request, kind: str, bill_id: str) -> tuple[Resident, rb.Kind, dict[str, Any], rb.Stay]:
+def _bill(conn: Any, request: Request, kind: str, bill_id: str) -> tuple[Resident, rb.Kind, dict[str, Any]]:
     who, found = _mine(conn, request)
     hit = rb.find(conn, found, kind, bill_id)
     if hit is None:
@@ -211,9 +209,9 @@ def my_usage(request: Request) -> Response:
 @router.get("/api/bills/{kind}/{bill_id}")
 def my_bill(request: Request, kind: str, bill_id: str) -> Response:
     with request.app.state.family.db.connection(mode="read", label="tenants.gate.bills.one") as conn:
-        who, k, row, stay = _bill(conn, request, kind, bill_id)
+        who, k, row = _bill(conn, request, kind, bill_id)
         out = rb.detail(conn, k, row)
-    _log(request, who, stay, "bill.opened", k, bill_id)
+    _log(request, who, row["stay"], "bill.opened", k, bill_id)
     return _json(out)
 
 
@@ -223,16 +221,16 @@ def my_bill_file(request: Request, kind: str, bill_id: str) -> Response:
     fam, drawing = request.app.state.family, _drawing(request)
     try:
         with fam.db.connection(mode="read", label="tenants.gate.bills.file") as conn:
-            who, k, row, stay = _bill(conn, request, kind, bill_id)
+            who, k, row = _bill(conn, request, kind, bill_id)
             wait, _scope = drawing.files.take(who.device_id)
             if wait:
                 return _slow_down(wait)
-            content, snapshot, logo = rb.file_source(conn, fam.data_dir, k, row, stay)
+            content, snapshot, logo = rb.file_source(conn, fam.data_dir, k, row)
         if content is None:
             content = rb.draw(drawing, snapshot, logo)
     except rb.FileRefused as exc:
         return _slow_down(2) if exc.code == "busy" else _json({"code": exc.code}, 409)
-    _log(request, who, stay, "bill.file", k, bill_id)
+    _log(request, who, row["stay"], "bill.file", k, bill_id)
     return Response(content, media_type="application/pdf", headers={"cache-control": "private, no-store"})
 
 
@@ -241,7 +239,8 @@ def report_paid(request: Request, kind: str, bill_id: str) -> Response:
     """"I paid": for the management to confirm. Again on a bill that waits or is paid: the bill as it is."""
     body = _body(request)
     with request.app.state.family.db.connection(label="tenants.gate.bills.report") as conn:
-        who, k, row, stay = _bill(conn, request, kind, bill_id)
+        who, k, row = _bill(conn, request, kind, bill_id)
+        stay = row["stay"]
 
         def do() -> tuple[int, dict[str, Any]]:
             if rb.report(conn, k, row, stay.card_id, body.get("means")):

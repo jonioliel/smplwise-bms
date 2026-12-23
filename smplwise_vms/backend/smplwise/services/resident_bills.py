@@ -1,9 +1,10 @@
 """RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md): the bills and the consumption of one customer as a resident may see them.
 
 It computes no money: a bill is read as it was sealed (services/energy_billing.py, services/water_billing.py), consumption is those modules'
-own reading of a period, and "paid" is only ever their own mark. The rule of what is seen is one: `Stay` - the billing customer and the days
-of the stay - which the caller works out of the session's cards (services/tenants/gate_bills.py). Everything outside it does not exist here:
-`find` answers None for another customer's bill, a draft, a cancelled bill, a bill of days outside the stay and an id nobody has, alike.
+own reading of a period, and "paid" is only ever their own mark. The rule of what is seen is one: `Stay` - the billing customer, the places he
+held and this person's own days in them - which the caller works out of the session's cards (services/tenants/gate_bills.py), and `_shares`:
+which unit a bill is of. A bill nobody can say the unit of is not sent (`hidden` tells the office of it). Everything else does not exist here
+either: `find` answers None for another customer's bill, a draft, a cancelled bill, a bill of days outside the stay and an id nobody has, alike.
 
 "I paid" is an event on the bill (`resident_reported`, `resident_report_declined` in the bill's own log): it changes no state. Neutral on
 purpose: no operator identity and no permission is known here, so the residents' gate may import it."""
@@ -16,7 +17,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,7 +26,7 @@ from typing import Any
 from ..db import get_setting
 from ..errors import conflict, not_found
 from ..i18n import register, t
-from . import account_span, bill_pdf_model
+from . import account_span, bill_pdf_model, how_to_pay
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_billing_pdf as pdfseam
@@ -71,20 +72,40 @@ Days = tuple[str, str]  # local calendar days, both included
 
 
 @dataclass(frozen=True)
+class Place:
+    """A place the customer held at any time: a unit, or a whole floor. `held`: its days, since ever when nobody dated it. `mine`: of them, this
+    person's own in each unit of his card there; empty when it is not his, and when what he had there is closed by now."""
+    held: tuple[Days, ...]
+    mine: Mapping[str, tuple[Days, ...]]
+    unit: str | None  # None: a whole floor
+
+
+@dataclass(frozen=True)
 class Stay:
-    """One billing customer as one person may see him. `any_place`: the days this person belonged to him (gate_bills._stay); `every_place`:
-    of them, the days he held every place he ever held - while nobody said where a meter stands, only on those days are its readings surely
-    his. `units`: his own days in each unit of his card that the customer held, for meters that do have a place. `open`: the days of which
-    anything may be shown (`opened`)."""
+    """One billing customer as one person may see him (gate_bills._stay). `units`: the units of his card that are open to him, the home first."""
     customer_id: str
-    any_place: tuple[Days, ...]
-    every_place: tuple[Days, ...]
+    places: tuple[Place, ...]
+    units: tuple[str, ...]
     card_id: str = ""
     unit_id: str = ""
     building_id: str = ""
     entries: tuple[str, ...] = ()  # the days the customer entered his places
-    units: Mapping[str, tuple[Days, ...]] = field(default_factory=dict)
-    open: tuple[Days, ...] = ()
+
+    @property
+    def days(self) -> tuple[Days, ...]:
+        """His own days here. Nothing of another day is ever told."""
+        return merged(d for unit in self.units for d in self.own(unit))
+
+    def own(self, unit: str) -> tuple[Days, ...]:
+        return merged(d for place in self.places for d in place.mine.get(unit, ()))
+
+
+@dataclass(frozen=True)
+class Share:
+    """What some meters tell of him: the units it is of, the days of which a bill of theirs is his, and the days on which their readings are."""
+    units: tuple[str, ...]
+    billed: tuple[Days, ...]
+    measured: tuple[Days, ...]
 
 
 @dataclass(frozen=True)
@@ -94,9 +115,9 @@ class Where:
     units: frozenset[str]
     certain: bool
 
-    @property
-    def unit(self) -> str | None:
-        return next(iter(self.units)) if self.certain and len(self.units) == 1 else None
+    def elsewhere(self, units: Collection[str]) -> bool:
+        """They surely stand in another unit than these."""
+        return self.certain and not self.units <= set(units)
 
 
 class FileRefused(Exception):
@@ -192,29 +213,59 @@ def _his_from(conn: sqlite3.Connection, kind: Kind, account: Mapping[str, Any], 
     return account_span.since(conn, kind.ledger.name, {**account, "customer_id": customer_id}) or EVER
 
 
-def _days(stay: Stay, at: Where) -> tuple[tuple[Days, ...], tuple[Days, ...]]:
-    """(the days of which a bill of these meters is his, the days on which their readings are). Meters that all have a place say it by
-    themselves: his own days in their units, and none in a unit that is not his. While one of them has none, the days of the stay count."""
-    if not at.units:
-        return stay.any_place, stay.every_place
-    own: tuple[Days, ...] = ((EVER, FOREVER),)
-    for unit in at.units:
-        own = common(own, stay.units.get(unit, ()))
-    return (own, own) if at.certain else (common(stay.any_place, own), common(stay.every_place, own))
+def _shares(stay: Stay, at: Where) -> list[Share]:
+    """Which units the bills of these meters are of, and on which days: the rule in one place.
+
+    On the days the customer held one place, that is the place of his bills, also when the meter stands in a unit he did not have by then: the
+    bill was sealed in his name, and where a meter stands is not dated. A meter that stands in a unit he already had before is of that unit,
+    and of several units each must be his. On the days he held more than one place, every meter must say its unit, and each of those must be
+    this person's own on those days.
+
+    Readings are not sealed in anybody's name, so they are his only while the meters surely stand in his unit, or while the customer never
+    held another place."""
+    found: dict[tuple[str, ...], tuple[list[Days], list[Days]]] = {}
+
+    def tell(units: Collection[str], days: tuple[Days, ...], read: bool) -> None:
+        billed, measured = found.setdefault(tuple(u for u in stay.units if u in units), ([], []))
+        billed += days
+        measured += days if read else ()
+
+    one: list[Days] = []
+    for place in stay.places:
+        others = [other for other in stay.places if other is not place]
+        alone = without(place.held, [d for other in others for d in other.held])
+        one += alone
+        units, days = _units_there(place, at, others, alone)
+        if units:
+            for unit in units:
+                days = common(days, place.mine[unit])
+            tell(units, days, at.units <= set(units) and (len(stay.places) == 1 or (at.certain and bool(at.units))))
+    if at.certain and at.units:
+        days = without([(EVER, FOREVER)], one)
+        for unit in at.units:
+            days = common(days, stay.own(unit))
+        tell(at.units, days, True)
+    return [Share(units, merged(billed), merged(measured)) for units, (billed, measured) in found.items() if billed]
 
 
-def opened(conn: sqlite3.Connection, stay: Stay) -> tuple[Days, ...]:
-    """The days of which anything may be shown: those of the stay, and those of a meter that surely stands in his own unit."""
-    return merged([*stay.any_place, *(d for kind in kinds_on(conn) for _a, at in _accounts(conn, kind, stay) if at.certain and at.units for d in _days(stay, at)[0])])
+def _units_there(place: Place, at: Where, others: Sequence[Place], alone: tuple[Days, ...]) -> tuple[Collection[str], tuple[Days, ...]]:
+    """The units of a bill while the customer held only this place (`alone`), and on which of those days; no unit when it is not this person's.
+    Of a whole floor, a meter that says no unit is told as the unit he has there the longest."""
+    if at.units and at.units <= place.mine.keys():
+        return at.units, alone
+    if not place.mine or len(at.units) > 1 or (at.units and place.unit is None):
+        return (), alone
+    had = [start for other in others if at.units and (other.unit is None or other.unit in at.units) for start, _end in other.held]
+    return [min(place.mine, key=lambda unit: place.mine[unit])], without(alone, [(min(had), FOREVER)] if had else [])
 
 
-def _places(conn: sqlite3.Connection, unit_ids: Iterable[str | None]) -> dict[str | None, dict[str, Any]]:
-    """{unit: what the resident is told of it}. Only units of his own card come here: `_days` opens nothing in another one."""
-    ids = sorted({u for u in unit_ids if u})
+def _places(conn: sqlite3.Connection, shares: Iterable[Sequence[str]]) -> dict[str, dict[str, Any]]:
+    """{unit: what the resident is told of it}. Only units of his own card come here: `_shares` opens nothing in another one."""
+    ids = sorted({u for units in shares for u in units})
     if not ids:
         return {}
     namer = gun.names(conn)
-    out: dict[str | None, dict[str, Any]] = {}
+    out: dict[str, dict[str, Any]] = {}
     for r in conn.execute(f"SELECT id, label, kind, type_key FROM tenant_units WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall():
         key = namer.type_of(r)
         base = r["kind"] if r["kind"] in gun.BASES else namer.types[key].base if key in namer.types else None
@@ -224,37 +275,38 @@ def _places(conn: sqlite3.Connection, unit_ids: Iterable[str | None]) -> dict[st
 
 # ---------------------------------------------------------------- the bills of a stay
 
-_ROW = ("id, account_id, customer_id, number, period_start, period_end, issue_date, due_date, total, state, paid_at, "
-        "json_extract(snapshot_json, '$.customer.name') AS customer_name, "
+_ROW = ("id, account_id, customer_id, number, period_start, period_end, issue_date, due_date, total, state, paid_at, paid_ref, "
+        "json_extract(snapshot_json, '$.customer.name') AS customer_name, json_extract(snapshot_json, '$.customer.id') AS sealed_for, "
         "(SELECT json_group_array(json_extract(m.value, '$.meter_id')) FROM json_each(snapshot_json, '$.meters') m) AS meters")
 
 
-def _placed(row: Mapping[str, Any], standing: Mapping[str, str | None]) -> dict[str, Any]:
-    return {**dict(row), "at": _where(standing, json.loads(row["meters"]))}
-
-
-def _sees(stays: Sequence[Stay], row: Mapping[str, Any]) -> Stay | None:
-    if row["state"] not in eb.ISSUED_STATES or not row["number"]:
+def _seen(stays: Sequence[Stay], row: Mapping[str, Any], standing: Mapping[str, str | None]) -> dict[str, Any] | None:
+    """The bill with the stay it is seen in (`stay`) and its units (`share`); None when it is nobody's of these. A bill whose paper names
+    another customer than its row is nobody's."""
+    if row["state"] not in eb.ISSUED_STATES or not row["number"] or row["sealed_for"] != row["customer_id"]:
         return None
-    start, end = row["period_start"], _last(row["period_end"])
-    return next((s for s in stays if s.customer_id == row["customer_id"] and inside(_days(s, row["at"])[0], start, end)), None)
+    at, days = _where(standing, json.loads(row["meters"])), (row["period_start"], _last(row["period_end"]))
+    return next(({**dict(row), "stay": s, "share": share} for s in stays if s.customer_id == row["customer_id"]
+                 for share in _shares(s, at) if inside(share.billed, *days)), None)
+
+
+def _issued(conn: sqlite3.Connection, kind: Kind, customer_ids: Sequence[str]) -> list[sqlite3.Row]:
+    return conn.execute(f"SELECT {_ROW}, {kind.ledger.quantity} AS quantity FROM {kind.ledger.table} WHERE customer_id IN ({','.join('?' * len(customer_ids))}) "
+                        f"AND state IN ({_SEALED})", (*customer_ids, *eb.ISSUED_STATES)).fetchall()
 
 
 def bills(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> dict[str, Any]:
     """The bills of these stays, the newest period first, with the newest id of each kind, and the days that wait for a bill."""
     ids = sorted({s.customer_id for s in stays})
-    marks, states = ",".join("?" * len(ids)), ",".join("?" * len(eb.ISSUED_STATES))
     found: list[tuple[Kind, dict[str, Any]]] = []
     for kind in kinds_on(conn):
-        rows = conn.execute(f"SELECT {_ROW}, {kind.ledger.quantity} AS quantity FROM {kind.ledger.table} WHERE customer_id IN ({marks}) AND state IN ({states})",
-                            (*ids, *eb.ISSUED_STATES)).fetchall()
         standing = _standing(conn, kind)
-        found += [(kind, r) for r in (_placed(row, standing) for row in rows) if _sees(stays, r)]
+        found += [(kind, r) for r in (_seen(stays, row, standing) for row in _issued(conn, kind, ids)) if r is not None]
     found.sort(key=lambda f: (f[1]["period_end"], f[1]["issue_date"], f[1]["number"]), reverse=True)
     latest = {name: next((r["id"] for k, r in found if k.name == name), None) for name in KINDS}
     shown = found[:LIST_MAX]
-    left = max(s.open[-1][1] for s in stays)
-    return {"since": min(s.open[0][0] for s in stays), "until": left if left < today else None,
+    left = max(s.days[-1][1] for s in stays)
+    return {"since": min(s.days[0][0] for s in stays), "until": left if left < today else None,
             "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown), "unbilled": unbilled(conn, stays, today)}
 
 
@@ -264,15 +316,18 @@ def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> lis
     bills of those days may have been made outside the system."""
     out = []
     for kind in kinds_on(conn):
-        free: dict[str | None, list[Days]] = {}
+        free: dict[tuple[str, ...], list[Days]] = {}
         for s in stays:
             for a, at in _accounts(conn, kind, s):
                 began = dt.date.fromisoformat(a["first_period_start"])
                 if a["status"] == "active" and not a["deleted_at"] and any(0 <= (began - dt.date.fromisoformat(e)).days <= NEW_WITHIN_DAYS for e in s.entries):
                     since = _his_from(conn, kind, a, s.customer_id)
-                    free.setdefault(at.unit, []).extend(d for d in _never_billed(conn, kind, a, today) if d[0] >= since and inside(_days(s, at)[0], *d))
-        places = _places(conn, [unit for unit, days in free.items() if days])
-        out += [{"kind": kind.name, "place": places.get(unit), "period": {"start": start, "end": end}} for unit, days in free.items() for start, end in merged(days)]
+                    days = [d for d in _never_billed(conn, kind, a, today) if d[0] >= since]
+                    for share in _shares(s, at):
+                        if not at.elsewhere(share.units):
+                            free.setdefault(share.units, []).extend(d for d in days if inside(share.billed, *d))
+        places = _places(conn, free)
+        out += [{"kind": kind.name, "places": [places[u] for u in units], "period": {"start": start, "end": end}} for units, days in free.items() for start, end in merged(days)]
     return out
 
 
@@ -282,15 +337,14 @@ def _never_billed(conn: sqlite3.Connection, kind: Kind, account: Any, today: str
             if bl.overlapping(kind.ledger, conn, account["id"], p) is None]
 
 
-def find(conn: sqlite3.Connection, stays: Sequence[Stay], kind_name: str, bill_id: str) -> tuple[Kind, dict[str, Any], Stay] | None:
-    """The one door to a single bill."""
+def find(conn: sqlite3.Connection, stays: Sequence[Stay], kind_name: str, bill_id: str) -> tuple[Kind, dict[str, Any]] | None:
+    """The one door to a single bill (with `stay` and `share`, as `_seen` tells them)."""
     kind = next((k for k in kinds_on(conn) if k.name == kind_name), None)
     row = conn.execute(f"SELECT {_ROW}, {kind.ledger.quantity} AS quantity FROM {kind.ledger.table} WHERE id = ?", (bill_id,)).fetchone() if kind else None
     if kind is None or row is None:
         return None
-    placed = _placed(row, _standing(conn, kind))
-    stay = _sees(stays, placed)
-    return (kind, placed, stay) if stay is not None else None
+    seen = _seen(stays, row, _standing(conn, kind))
+    return (kind, seen) if seen is not None else None
 
 
 def view(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[str, Any]:
@@ -301,8 +355,8 @@ def _views(conn: sqlite3.Connection, found: Sequence[tuple[Kind, Mapping[str, An
     ids = {k.name: [r["id"] for kk, r in found if kk is k] for k in KINDS.values()}
     said = {k.name: _reports(conn, k, ids[k.name]) for k in KINDS.values()}
     before = {k.name: _paid_before(conn, k, ids[k.name]) for k in KINDS.values()}
-    places, can_file = _places(conn, [r["at"].unit for _k, r in found]), pdfseam.available()
-    return [_view(kind, r, places.get(r["at"].unit), said[kind.name].get(r["id"]), before[kind.name].get(r["id"]), can_file) for kind, r in found]
+    places, can_file = _places(conn, [r["share"].units for _k, r in found]), pdfseam.available()
+    return [_view(kind, r, [places[u] for u in r["share"].units], said[kind.name].get(r["id"]), before[kind.name].get(r["id"]), can_file) for kind, r in found]
 
 
 def _paid_before(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
@@ -321,14 +375,15 @@ def _paid_before(conn: sqlite3.Connection, kind: Kind, bill_ids: Sequence[str]) 
     return out
 
 
-def _view(kind: Kind, r: Mapping[str, Any], place: Mapping[str, Any] | None, said: Mapping[str, Any] | None, paid_before: Mapping[str, Any] | None,
+def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]], said: Mapping[str, Any] | None, paid_before: Mapping[str, Any] | None,
           can_file: bool) -> dict[str, Any]:
     state = "paid" if r["state"] == "paid" else "corrected_after_payment" if paid_before else "to_pay"
     is_open, waiting = state == "to_pay", said is not None and said["action"] == REPORTED
     receipt = None
-    if r["state"] == "paid":
-        receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "", "means": said["means"] if said and waiting else None}
-    return {"kind": kind.name, "id": r["id"], "number": r["number"], "place": place, "period": {"start": r["period_start"], "end": _last(r["period_end"])},
+    if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
+        receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "",
+                   "means": said["means"] if said and waiting and not r["paid_ref"] else None}
+    return {"kind": kind.name, "id": r["id"], "number": r["number"], "places": list(places), "period": {"start": r["period_start"], "end": _last(r["period_end"])},
             "issued_on": r["issue_date"], "due_on": None if state == "corrected_after_payment" else r["due_date"],
             "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
             "state": state, "corrected": paid_before if state == "corrected_after_payment" else None, "receipt": receipt,
@@ -337,15 +392,18 @@ def _view(kind: Kind, r: Mapping[str, Any], place: Mapping[str, Any] | None, sai
 
 
 def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict[str, Any]:
-    """The bill with its lines, copied field by field from the sealed snapshot (what is not named here is not sent)."""
+    """The bill with its lines, copied field by field from the sealed snapshot (what is not named here is not sent), and how to pay it while
+    there is something to pay: today's text, which is no part of the bill."""
     snap = _snapshot(conn, kind, row["id"])
     qty = kind.ledger.quantity
     lines = [{"what": ln.get("component") or "energy", "label": (ln.get("band") or {}).get("name_he"), "period": {"start": ln["from"], "end": ln["to"]},
               "quantity": ln[qty], "unit_price": ln["unit_price_ex_vat"], "amount": ln["amount_ex_vat"], "vat": ln["vat_amount"], "total": ln["total"]}
              for ln in snap["lines"]]
     readings = [{end: (m.get(end) or {}).get(f"reading_{qty}") for end in ("start", "end")} for m in snap.get("meters") or []]
-    return {"bill": view(conn, kind, row), "lines": lines, "readings": readings, "amount": snap["totals"]["amount_ex_vat"],
-            "vat": snap["totals"]["vat_amount"]}
+    bill = view(conn, kind, row)
+    to_pay = bill["state"] == "to_pay" and Decimal(bill["total"]) > 0
+    return {"bill": bill, "lines": lines, "readings": readings, "amount": snap["totals"]["amount_ex_vat"], "vat": snap["totals"]["vat_amount"],
+            "how_to_pay": how_to_pay.told(eb.read_settings(conn)["how_to_pay"]) if to_pay else None}
 
 
 def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, Any]:
@@ -354,19 +412,18 @@ def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, A
 
 # ---------------------------------------------------------------- the file
 
-def _for_resident(snap: dict[str, Any], stay: Stay, at: Where, since: str, own: Collection[Days]) -> tuple[dict[str, Any], bool]:
+def _for_resident(snap: dict[str, Any], share: Share, since: str, own: Collection[Days]) -> tuple[dict[str, Any], bool]:
     """The sealed bill as a resident's file is drawn from it, and whether anything that is printed was left out: the chart keeps only
-    periods of the stay, of those before `since` (`_his_from`) only the `own` bills. The contact details are not printed on a bill and do
-    not travel. The footer still names the sealed bill."""
+    periods that are his in the units of this bill, of those before `since` (`_his_from`) only the `own` bills. The contact details are not
+    printed on a bill and do not travel. The footer still names the sealed bill."""
     mine = copy.deepcopy(snap)
     for key in ("tax_id", "phone", "email"):
         (mine.get("customer") or {}).pop(key, None)
     hist = mine.get("history") or {}
-    billed, measured = _days(stay, at)
 
     def seen(p: Mapping[str, Any]) -> bool:
         bill, days = p.get("source") == "bill", (p["from"], p["to"])
-        return inside(billed if bill else measured, *days) and (days[0] >= since or (bill and days in own))
+        return inside(share.billed if bill else share.measured, *days) and (days[0] >= since or (bill and days in own))
 
     before = [p for p in hist.get("previous") or [] if not seen(p)]
     year = hist.get("same_period_last_year")
@@ -399,7 +456,7 @@ def drawing(app: Any) -> Drawing:
         return found
 
 
-def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any], stay: Stay) -> tuple[bytes | None, dict[str, Any], bytes | None]:
+def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any]) -> tuple[bytes | None, dict[str, Any], bytes | None]:
     """What the file is made of, read on `conn` so that it is drawn without a connection: (the stored file when it may be sent as it is,
     the snapshot to draw, the logo)."""
     if not pdfseam.available():
@@ -408,8 +465,8 @@ def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mappi
     account = dict(conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone())
     own = {(r["period_start"], _last(r["period_end"])) for r in conn.execute(
         f"SELECT period_start, period_end FROM {kind.ledger.table} WHERE account_id = ? AND customer_id = ? AND state IN ({_SEALED})",
-        (row["account_id"], stay.customer_id, *eb.ISSUED_STATES)).fetchall()}
-    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), stay, row["at"], _his_from(conn, kind, account, stay.customer_id), own)
+        (row["account_id"], row["customer_id"], *eb.ISSUED_STATES)).fetchall()}
+    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), row["share"], _his_from(conn, kind, account, row["customer_id"]), own)
     stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut else None  # a water bill has no stored file
     logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
     return stored, mine, logo
@@ -428,53 +485,86 @@ def draw(drawing: Drawing, snapshot: dict[str, Any], logo: bytes | None) -> byte
         drawing.slots.release()
 
 
+# ---------------------------------------------------------------- the bills nobody is shown
+
+def hidden(conn: sqlite3.Connection, kinds: Iterable[Kind], people: Mapping[str, Sequence[tuple[Stay, Stay]]]) -> list[dict[str, Any]]:
+    """For whoever keeps the bills: the issued bills of days that were some person's own, which nobody of the customer's is shown because of
+    their unit, and the meters to be given their place. `people`: {billing customer: of each person who receives bills, his stay as it is
+    open to him and the same stay with the units he left} - a bill that only leaving closed is not told: there is nothing to correct."""
+    cards = {r["energy_customer_id"]: r for r in conn.execute(
+        "SELECT c.id, c.energy_customer_id, e.customer_number, e.name FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id").fetchall()}
+    out = []
+    for kind in kinds:
+        standing, found = _standing(conn, kind), {}
+        for row in _issued(conn, kind, sorted(people)) if people else []:
+            days = (row["period_start"], _last(row["period_end"]))
+            theirs = [ever for now, ever in people[row["customer_id"]] if inside(now.days, *days)]
+            if not theirs or row["sealed_for"] != row["customer_id"] or _seen([ever for _now, ever in people[row["customer_id"]]], row, standing) is not None:
+                continue
+            meters = json.loads(row["meters"])
+            loose = [m for m in meters if m not in standing] or [m for m in meters if not any(standing.get(x) for x in meters)]
+            foreign = [m for m in meters if (unit := standing.get(m)) and not any(inside(s.own(unit), *days) for s in theirs)]
+            group = found.setdefault((row["customer_id"], "no_place" if loose else "other_unit"), [0, set()])
+            group[0] += 1
+            group[1].update(loose or foreign or meters)
+        names = {r["id"]: r["display_name"] for r in conn.execute(f"SELECT id, display_name FROM {kind.ledger.name}_meters").fetchall()} if found else {}
+        for (customer, reason), (n, meters) in found.items():
+            card = cards[customer]
+            out.append({"kind": kind.name, "customer_id": card["id"], "customer_number": card["customer_number"], "customer_name": card["name"], "bills": n,
+                        "reason": reason, "meters": sorted(({"id": m, "name": names.get(m) or ""} for m in meters), key=lambda x: (x["name"], x["id"]))})
+    return sorted(out, key=lambda x: (x["customer_name"], x["customer_number"], x["kind"], x["reason"]))
+
+
 # ---------------------------------------------------------------- consumption by month
 
 def usage(conn: sqlite3.Connection, data_dir: Path, stays: Sequence[Stay], today: str) -> list[dict[str, Any]]:
-    """Consumption by calendar month from the entry to the exit (or today), of the accounts in the customer's name: one item for a unit, and
-    one for the accounts nobody can say the unit of."""
+    """Consumption by calendar month from the entry to the exit (or today), of the accounts in the customer's name: one item for a unit (or for
+    the units one account counts together)."""
     out = []
     for kind in kinds_on(conn):
-        by_unit: dict[str | None, list[_Counted]] = {}
+        by_units: dict[tuple[str, ...], list[_Counted]] = {}
         for s in stays:
             for a, at in _accounts(conn, kind, s):
-                his, measured = _days(s, at)
-                if his:
-                    since = _his_from(conn, kind, a, s.customer_id)
-                    by_unit.setdefault(at.unit, []).append(_Counted(s, a, his, common(measured, [(since, FOREVER)]), since))
-        if by_unit:
+                since = _his_from(conn, kind, a, s.customer_id)
+                for share in _shares(s, at):
+                    by_units.setdefault(share.units, []).append(
+                        _Counted(s, a, share.billed, common(share.measured, [(since, FOREVER)]), since, at.elsewhere(share.units)))
+        if by_units:
             readings = get_provider(conn) if kind.name == "electricity" else wb.provider_for(conn, SimpleNamespace(data_dir=data_dir))
-            places = _places(conn, by_unit)
-            items = [(places.get(unit), _months(conn, kind, readings, accounts, today, len(by_unit) == 1)) for unit, accounts in by_unit.items()]
-            out += [{"kind": kind.name, "place": place, "unit": kind.unit, "months": months} for place, months in items if months]
+            places = _places(conn, by_units)
+            items = [([places[u] for u in units], _months(conn, kind, readings, accounts, today, len(by_units) == 1)) for units, accounts in by_units.items()]
+            out += [{"kind": kind.name, "places": found, "unit": kind.unit, "months": months} for found, months in items if months]
     return out
 
 
 @dataclass(frozen=True)
 class _Counted:
-    """An account with the days of it that are his, those on which its readings are, and the first day they speak of him (`_his_from`)."""
+    """An account with the days of it that are his, those on which its readings are, and the first day they speak of him (`_his_from`).
+    `elsewhere`: its meters stand in another unit by now, so only the bills sealed in his name say anything of this one."""
     stay: Stay
     account: dict[str, Any]
     his: tuple[Days, ...]
     measured: tuple[Days, ...]
     since: str
+    elsewhere: bool = False
 
 
 def _months(conn: sqlite3.Connection, kind: Kind, readings: Any, accounts: Sequence[_Counted], today: str, alone: bool) -> list[dict[str, Any]]:
     """`alone`: the only item of its kind. It tells every month of the stay; one of several leaves out the months it had no account in."""
     names = eb.meter_names(readings)
     formulas = {c.account["id"]: _formula(c.account, names) for c in accounts}
+    here = [c for c in accounts if not c.elsewhere] or accounts  # who must say something for a month to be whole
     out: list[dict[str, Any]] = []
     for month in _calendar(today):
         lived = merged(d for c in accounts for d in common(c.his, [month]))
         if not lived:
             continue
         got = [(c.stay, d, q, whole) for c in accounts for d in common(common(c.his, [month]), [_account_days(c.account)])
-               for q, whole in [_quantity(conn, kind, readings, formulas[c.account["id"]], c, d)] if q is not None or d[1] >= c.since]
+               for q, whole in [_quantity(conn, kind, readings, formulas[c.account["id"]], c, d)] if q is not None or (c in here and d[1] >= c.since)]
         if not got and not alone:
             continue
         known = [q for _s, _d, q, _whole in got if q is not None]
-        covered = all(inside(merged(d for by, d, _q, _whole in got if by is c.stay), *day) for c in accounts for day in common(c.his, [month]))
+        covered = all(inside(merged(d for by, d, _q, _whole in got if by is c.stay), *day) for c in here for day in common(c.his, [month]))
         out.append({"month": month[0][:7], "period": {"start": lived[0][0], "end": lived[-1][1]}, "quantity": str(sum(known)) if known else None,
                     "complete": bool(got) and covered and all(whole for _s, _d, _q, whole in got)})
     return out

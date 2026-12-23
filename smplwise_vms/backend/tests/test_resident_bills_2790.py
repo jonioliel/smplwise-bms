@@ -236,7 +236,7 @@ def test_beside_a_second_unit_a_bill_is_told_only_when_its_meter_says_its_unit(w
     w.stand("m1", home)
     assert told(w, DANA) == {first["id"]: (home,), second["id"]: (home,)}
     w.stand("m1", b1)
-    assert told(w, DANA) == {first["id"]: (home,)}, "until the 14th she did not have it"
+    assert told(w, DANA) == {first["id"]: (home,)}, "until the 14th she did not have it, so the meter came there later"
     w.stand("m1", None)
     w.sql("UPDATE customer_holdings SET starts_on = NULL WHERE customer_id = ? AND unit_id = ?", w.customers[DANA]["id"], b1)
     assert told(w, DANA) == {}, "nobody said since when: it may be since ever"
