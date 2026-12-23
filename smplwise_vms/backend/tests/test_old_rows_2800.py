@@ -237,3 +237,42 @@ def test_the_copy_goes_on_until_nobody_wrote_meanwhile(tmp_path, monkeypatch):
     with app.connection() as conn:
         conn.execute("INSERT INTO filler VALUES (NULL)")
     assert app.checkpoint()["frames"] < 20, "the WAL started again"
+
+
+@tables
+def test_what_a_part_needs_is_read_before_the_lock(db, monkeypatch, name):
+    """On a busy disk every page that is read inside the lock is a wait for everybody: 100 rows took up to 9.5 s there."""
+    from contextlib import contextmanager
+
+    table, fill, step = TABLES[name]
+    with db.connection() as conn:
+        conn.execute(f"DELETE FROM {table}")
+        fill(conn, 100, 150)
+        if name == "activity":
+            conn.execute("UPDATE device_activity SET context_id = 'c' || id, parent_id = 'p' || id")
+        rows = [r[0] for r in conn.execute(f"SELECT rowid FROM {table}")]
+        indexes = {r[0] for r in conn.execute("SELECT name FROM pragma_index_list(?)", (table,))
+                   if all(c[0] for c in conn.execute("SELECT name FROM pragma_index_info(?)", (r[0],)))}
+    real, asked, parts = Database.connection, [], []
+
+    @contextmanager
+    def spy(self, mode="write", *a, **kw):
+        with real(self, mode, *a, **kw) as conn:
+            if mode == "write":
+                parts.append(asked[:])  # what was read since the part before
+                asked.clear()
+                yield conn
+            else:
+                conn.set_trace_callback(asked.append)
+                yield conn
+                conn.set_trace_callback(None)
+
+    monkeypatch.setattr(Database, "connection", spy)
+    assert step(db) == 150 == len(rows)
+    assert len(parts) == 2
+    with real(db, "read") as conn:
+        for asked_before, n in zip(parts, (100, 50)):
+            plans = [r[3] for q in asked_before if q.startswith("SELECT") and f"FROM {table}" in q for r in conn.execute(f"EXPLAIN QUERY PLAN {q}")]
+            for index in indexes:
+                assert sum(f" INDEX {index} (" in p and "=?" in p for p in plans) >= n, f"{index} is read inside the lock"
+            assert sum("INTEGER PRIMARY KEY (rowid=?)" in p for p in plans) >= n, "the rows are read inside the lock"
