@@ -50556,7 +50556,7 @@
       "docs/changes/BILL-CORRECT-CUSTOMER-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Built on pilot/BILL-CORRECT-CUSTOMER-2800-ONLY at 074a0f5c2; the rest of it is on a branch that is not pushed yet, and nothing is merged"
+      "2026-12-23: Registered as BACKLOG for 2.80. Built on pilot/BILL-CORRECT-CUSTOMER-2800-ONLY at 074a0f5c2 and pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS at f29619916, its own runs are in its document; it waits for an independent review, the full gate did not run and nothing is merged"
     ],
     "owner": null,
     "commit": null,

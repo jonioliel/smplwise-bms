@@ -1,7 +1,7 @@
 # RELEASE-2800-TRAIN - where the branches of 2.80 meet
 
 Trial merges of 2026-12-23, 10:00 to 10:55. Only git: `git merge-tree`, nothing was checked out, no merge was kept or pushed. **No test ran on a merged tree** (NOT_RUN). The heads move; the
-table says which ones were read. Rows 7 and 8, and what stands against them, were read again at 12:20 on `b6295bba8`, with the heads of that hour.
+table says which ones were read. Rows 7 and 8, and what stands against them, were read again at 12:20 on `b6295bba8`, with the heads of that hour; row 8b at 15:05, on `df8cd1dc3`.
 
 **The base** was what 2.79 was expected to be: `pilot/TRAIN-2790` at `6c7852298`, the customers `d0e380a20`, BILL-PAPER-2790 `c7e9610a7`, METER-FALSE-READING-2790 `8c2c80a60`, ELEC-VIRTUAL-METER-2790
 `80f897167`. All of them are in the train now (`7fe7b947f`), with METER-ORACLE-2790, which left this list.
@@ -20,7 +20,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
 | 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own: `pilot/BILL-CORRECT-CUSTOMER-2800-ONLY` | `074a0f5c2` | clean on 2.79 (`7fe7b947f`) |
 | 8 | BILL-DRAFT-CLEANUP-2800 | `23d9bd5d0` | on 7 clean; on 2.79 only `API_INVENTORY.md`, which is made again. No migration |
-| 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `1c179b188`, not pushed, its tests still run | holds 7 and 8 and nothing conflicts |
+| 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; waits for an independent review | holds 7 and 8. On 2.79 only `API_INVENTORY.md`, which is made again. No migration. The full gate did not run |
 | 9 | RESIDENT-BILLS-2790 and RESIDENT-BILLS-UI-2800, as one: the second branch holds the first | `1462e64bf`, `e05078105` | 4 files |
 | 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
 | free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
@@ -48,7 +48,7 @@ After them, each on a head that holds what it stands on:
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
 | VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
-| TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 10 | the turnover and the card |
+| TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the turnover and the card. The first brings its own part of page 55 of the guide |
 | HISTORY-SIZE-2800 | 4 | see 3 |
 | PRE-UPGRADE-COPY-2800 | 5 | `services/backup.py` is changed by 5 |
 | MAIL-BY-PERSON-2800, A11Y-EXTREME-2800 | any | no branch to read yet |
@@ -79,7 +79,9 @@ After them, each on a head that holds what it stands on:
 | BILL-SAME-DAYS-WARN-2800, RESIDENT-BILLS-UI-2800 | the second | `screens/water/page-bills.ts` | one line, `EVENT_KEY`: `issue_confirmed`, `auto_held`, `readings_unchecked` and `resident_reported`, `resident_report_declined` |
 
 | BILL-SAME-DAYS-WARN-2800 (`87155de2c`), BILL-DRAFT-CLEANUP-2800 | the second | the `from .. import` lines of `bill_ledger.py`, `water_billing.py`, `routers/energy_billing.py`, `routers/water_billing.py` | all the names: `before_issue`, `bill_readings` and `bill_gaps` |
-| BILL-DRAFT-CLEANUP-2800, RESIDENT-BILLS-2790 / -UI-2800 (`4021a7980`) | the second | the import line of `routers/energy_billing.py` | both names: `bill_gaps`, `how_to_pay` |
+| BILL-DRAFT-CLEANUP-2800, RESIDENT-BILLS-2790 / -UI-2800 (`4021a7980`, `b5c93cdfc`) | the second | the import line of `routers/energy_billing.py`; the same with 8b | all the names: `bill_gaps`, `how_to_pay`, and `bill_ledger as bl` of 8b |
+| BILL-SAME-DAYS-WARN-2800 (`f90b4467b`), 8b | the second | the import lines of the pair with 8, and `api/electricity-billing-mock.ts`, `electricity/elec-bill-page.ts`, `tests/wkwater-mocks.ts` | both: `waits_for` with `aboutCustomer(b)`; the box of `waits_for` and then `billCustomerNotes(b)`; the answer of `before-issue`, and `waiting(..)` around the draft with `opts.draft` |
+| 8b, CUSTOMER-ROLE-2800 (`9c6764a91`) | the second | one place in `routers/energy_billing.py` and one in `routers/water_billing.py`; the import lines of `services/customer_turnover.py` | both lines, in this order: `rights.on_draft(..)`, then `acc = bl.owned(..)`. **The check of the right must not be lost here:** the tests of the role run after this merge |
 | BILL-DRAFT-CLEANUP-2800, CUSTOMER-ROLE-2800 (`bc190bedf`) | the second | the import lines of `services/customer_turnover.py` | `bill_gaps`, and `customer_rights` in place of `require` if nothing uses `require` any more |
 
 Every other pair of the rows of the first table merges without a conflict, as read at 10:24.
@@ -108,7 +110,7 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
   They read the same readings; a test that holds both together was not found in the two branches' documents.
 * **Recorded answers:** BILL-NUMBER-RESTORE-2790 wrote two statement traces again (`bill_ledger_sql_golden.json`, `bill_ledger_b_sql_golden.json`). A row of the bills that wrote them from an older head
   writes them again after it merges the train.
-* **`test_count_forms_2660.py`** fails in one case also without BILL-DRAFT-CLEANUP-2800, as its author says. The release lead checks it on the head of 2.79.
+* **`test_count_forms_2660.py`** fails in one case also without rows 8 and 8b, as their author says: on four texts of other rows. The release lead checks it on the head of 2.79.
 * A search for names defined twice, calls with other arguments than the function takes, and texts with one key twice, over the tree of the whole order, found nothing but the `_consumption()` above. It ran on
   the heads of 10:24.
 
