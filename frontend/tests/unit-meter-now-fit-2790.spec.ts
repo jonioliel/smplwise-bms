@@ -15,6 +15,8 @@ for (const [width, height] of [[1366, 768], [1440, 900], [1920, 1080], [1024, 76
         await page.goto(`/?mockup=meters#/infra/electricity/control?meter=${meter}`);
         await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
         test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
+        // the mark of the mockup takes a line of its own on a phone, and no real page has it
+        await page.locator('[data-mockup]').evaluate((e) => ((e as HTMLElement).style.display = 'none'));
         const card = page.locator('mc-meter-now .mxs');
         await expect(card.locator('.whole b').last()).toHaveText(/\d/, { timeout: 30_000 });
         const wrong = () => card.evaluate((e) => {

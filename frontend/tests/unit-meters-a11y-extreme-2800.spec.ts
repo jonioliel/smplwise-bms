@@ -8,19 +8,21 @@ import { expect, test, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 
-const HOME = '/?mockup=meters&data=extreme#/infra/electricity/';
+const HOME = '/?mockup=meters&data=extreme';
 const DESK = [1440, 900] as const;
 const SIZES = { phone: [360, 740], tablet: [768, 1024], wideTablet: [1024, 768], laptop: [1366, 768] } as const;
 
-async function open(page: Page, words: string, size: readonly [number, number] = DESK, lang = 'he'): Promise<void> {
+async function open(page: Page, words: string, size: readonly [number, number] = DESK, lang = 'he', scheme = 'light'): Promise<void> {
   await page.setViewportSize({ width: size[0], height: size[1] });
   await page.addInitScript((l) => {
     performance.setResourceTimingBufferSize(5000);
     localStorage.setItem('sw.ui.lang', l);
   }, lang);
-  await page.goto(`${HOME}${words}`);
+  await page.goto(`${HOME}&scheme=${scheme}#/infra/electricity/${words}`);
   await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
   test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
+  // the mark of the mockup takes a line of its own on a phone, and no real page has it
+  await page.locator('[data-mockup]').evaluate((e) => ((e as HTMLElement).style.display = 'none'));
   await settled(page);
 }
 /** Nothing is loading, and the last measurement of a box has been drawn. */
@@ -273,13 +275,18 @@ const wrong = (page: Page): Promise<string[]> =>
             if (!short && getComputedStyle(p).textOverflow === 'ellipsis' && p.scrollWidth > p.clientWidth + 1) short = p;
             if (p.getAttribute('title')) titled = true;
           }
-          // a row of tabs that is wider than the screen is scrolled by its own arrows
-          const cut = (k.left < c.l - 2 || k.right > c.r + 2) && !e.closest('[role=tablist]');
+          const past = k.left < c.l - 2 || k.right > c.r + 2;
+          // a row of tabs that is wider than its place shows the arrow of the side that has more
+          const row = e.closest('[role=tablist]')?.getRootNode();
+          const arrow = row instanceof ShadowRoot && row.host.hasAttribute('data-more');
+          if (row && past && !arrow) out.add(`a tab is out of sight and no arrow says it: "${t.slice(0, 30)}"`);
+          const cut = past && !row;
           if (cut && !short) out.add(`cut: ${name(e)} "${t.slice(0, 30)}"`);
           if (cut && short && /^[\u2212+-]?[\d,.]+$/.test(t)) out.add(`a number is cut: ${name(e)} "${t}"`);
           if (cut && short && !titled) out.add(`cut without its whole text: ${name(e)} "${t.slice(0, 30)}"`);
           if (v.r - v.l < 1 || v.b - v.top < 1) continue;
-          if (k.left < -1 || k.right > innerWidth + 1) out.add(`off the screen: ${name(e)} "${t.slice(0, 30)}"`);
+          // a word that ends with dots ends there, and the tabs were asked about above
+          if ((k.left < -1 || k.right > innerWidth + 1) && !row && !(cut && short)) out.add(`off the screen: ${name(e)} "${t.slice(0, 30)}"`);
           if (k.top < c.t - 4 || k.bottom > c.b + 4) out.add(`cut in its height: ${name(e)} "${t.slice(0, 30)}"`);
           // the letters and not their line: a big number has air over and under it
           const mid = (k.top + k.bottom) / 2;
@@ -314,7 +321,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`every control has a name and every word can be read: ${scheme}`, async ({ page }) => {
     test.setTimeout(300_000);
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    await open(page, 'control?view=overview');
+    await open(page, 'control?view=overview', DESK, 'he', scheme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
     await page.evaluate(`${readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')};0`);
     const all: Record<string, string[]> = {};
