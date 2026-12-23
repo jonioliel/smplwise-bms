@@ -366,6 +366,9 @@ const he = {
   evIssueConfirmed: 'הונפק אחרי אישור על מה שהוצג לפני ההנפקה',
   evUnchecked: 'חלק מהימים לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו',
   evAutoHeld: 'ההפקה האוטומטית השאירה טיוטה, לאישור',
+  evReadingWaits: 'בתקופה יש קריאה חריגה של מונה, לאישור',
+  evReadingClear: 'אין יותר קריאה חריגה שמחכה לאישור',
+  evReason: '{said}. הסיבה: {reason}',
   evDeleted: 'נמחק',
   // customers
   custSearch: 'חיפוש לקוח',

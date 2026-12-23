@@ -6,7 +6,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/sw-icon';
 import '../../components/sw-state-panel';
 import { alertBox } from '../../electricity/elec-ui'; // with elec-dialog (the electricity confirmation dialog)
-import { asks, beforeIssueNotice, beforeIssueOf, waitsText, type BeforeIssue } from '../../electricity/before-issue';
+import { asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue } from '../../electricity/before-issue';
 import { describeError } from '../../api/client';
 import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
 import { navigate } from '../../router';
@@ -32,7 +32,14 @@ const HOW_KEY = { email: 'howEmail', hand: 'howHand', other: 'howOther' } as con
 const ACTION_KEY: Record<string, 'aRecalc' | 'aIssue' | 'aSent' | 'aPaid' | 'aCorrect' | 'aVoid' | 'aDelete'> = {
   recalculate: 'aRecalc', issue: 'aIssue', sent: 'aSent', paid: 'aPaid', correct: 'aCorrect', void: 'aVoid', delete: 'aDelete',
 };
-const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', readings_unchecked: 'evUnchecked', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
+const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreated', recalculated: 'evRecalculated', recalculate: 'evRecalculated', issued: 'evIssued', issue: 'evIssued', auto_issue: 'evIssued', auto_draft: 'evCreated', sent: 'evSent', paid: 'evPaid', voided: 'evVoided', void: 'evVoided', issue_confirmed: 'evIssueConfirmed', auto_held: 'evAutoHeld', reading_waits: 'evReadingWaits', readings_unchecked: 'evUnchecked', corrected: 'evCorrected', correct: 'evCorrected', deleted: 'evDeleted' };
+/** BILL-JUMP-HOLD-2800: an approval says its reason; a draft that is computed again may have nothing unusual any more */
+const eventWords = (e: BillEvent): string => {
+  const d = (e.details ?? {}) as { reason?: string; why?: string[] };
+  if (e.action === 'reading_waits' && !d.why?.length) return wt('evReadingClear');
+  const said = EVENT_KEY[e.action] ? wt(EVENT_KEY[e.action]) : e.action;
+  return e.action === 'issue_confirmed' && d.reason ? wt('evReason', { said, reason: d.reason }) : said;
+};
 
 /**
  * תשתיות › מים › חיובים (CR-WATER78 section 16): the electricity bills (elec-bills-list.ts / elec-bill-page.ts) with water content - the list
@@ -253,7 +260,7 @@ export class WaterBillsPage extends LitElement {
         ${b.sent ? html`<dt>${wt('sentOn')}</dt><dd><span class="num">${fmtDate(b.sent.at)}</span> · ${wt(HOW_KEY[b.sent.how as How] ?? 'howOther')}</dd>` : nothing}
         ${b.paid ? html`<dt>${wt('paidOn')}</dt><dd><span class="num">${fmtDate(b.paid.at)}</span>${b.paid.reference ? html` · <span class="num">${b.paid.reference}</span>` : nothing}</dd>` : nothing}
         <dt>${wt('source')}</dt><dd>${b.origin === 'auto' ? wt('originAuto') : wt('originManual')}</dd></dl></div>
-      <div class="card"><div class="hd"><b>${wt('log')}</b></div><div class="list" data-bill-log>${this.events.map((e) => html`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="num mut" style="min-inline-size:112px">${fmtDateTime(e.at)}</span><span>${EVENT_KEY[e.action] ? wt(EVENT_KEY[e.action]) : e.action}${e.actor.display_name ? ` · ${e.actor.display_name}` : ''}</span></div>`)}</div></div>
+      <div class="card"><div class="hd"><b>${wt('log')}</b></div><div class="list" data-bill-log>${this.events.map((e) => html`<div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="num mut" style="min-inline-size:112px">${fmtDateTime(e.at)}</span><span>${eventWords(e)}${e.actor.display_name ? ` · ${e.actor.display_name}` : ''}</span></div>`)}</div></div>
     </div>`;
     return html`<div class="page" data-water="bill" data-state="ready" data-bill-state=${b.state} data-bill-id=${b.id}>
       <div class="backrow">${back}<b class="h3 num" data-bill-number>${b.number ? wt('billNo', { no: b.number }) : wt('billDraft')}</b>${billChipW(b)}
@@ -277,8 +284,8 @@ export class WaterBillsPage extends LitElement {
     const empty = !this.reason.trim();
     return html`
       <elec-dialog heading=${wt('dIssueTitle')} ?open=${this.dlg === 'issue'} data-dialog="issue" @close=${() => (this.dlg = '')}>
-        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num">${range(b.period)}</dd><dt>${wt('pTotal')}</dt><dd class="num">${fmtIls(b.total)}</dd></dl>${beforeIssueNotice(this.told, 'water')}${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : void this.act(() => waterBilling.issue(b, this.told?.revision ?? undefined)))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
+        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num">${range(b.period)}</dd><dt>${wt('pTotal')}</dt><dd class="num">${fmtIls(b.total)}</dd></dl>${beforeIssueNotice(this.told, 'water')}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : void this.act(() => waterBilling.issue(b, this.told?.revision ?? undefined, this.reason.trim() || undefined)))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
       </elec-dialog>
       <elec-dialog heading=${wt('dVoidTitle')} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => (this.dlg = '')}>
         <div>${wt('dVoidBody')}</div>

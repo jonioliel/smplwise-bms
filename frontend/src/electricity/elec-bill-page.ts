@@ -15,7 +15,7 @@ import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToda
 import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
-import { asks, beforeIssueNotice, beforeIssueOf, waitsText, type BeforeIssue } from './before-issue';
+import { asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
 import { go, href, route } from './elec-routes';
@@ -130,7 +130,7 @@ export class ElecBillPage extends ElecBase {
   private issue(e: MouseEvent) {
     if (e.detail > 1) return;
     const b = this.bill as Bill;
-    void this.act(() => elec().issueBill(b, this.told?.revision ?? undefined), () => {
+    void this.act(() => elec().issueBill(b, this.told?.revision ?? undefined, this.reason.trim() || undefined), () => {
       // the first PDF is rendered when the bill is issued: a failure is shown at once, the bill stays issued
       // (CR-FE-PROMISES-2442: pdf() never rejects - a failed render is the PDF note of this page, `pdfFail`)
       void this.pdf('check');
@@ -341,8 +341,8 @@ export class ElecBillPage extends ElecBase {
     return html`
       <elec-dialog heading=${tr('הנפקת חיוב')} ?open=${this.dlg === 'issue'} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
-        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy')}${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
+        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy')}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('ביטול חיוב {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
         <div>${tr('החיוב יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>

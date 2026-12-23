@@ -1,4 +1,4 @@
-/** BILL-SAME-DAYS-WARN-2800: what the issue dialog says before a bill is issued, electricity and water: issued bills that already charge the same
+/** BILL-SAME-DAYS-WARN-2800, BILL-JUMP-HOLD-2800: what the issue dialog says before a bill is issued, electricity and water: issued bills that already charge the same
  * meter for the same days, and steps of a meter that were not an ordinary reading. Pure text (unit-bill-same-days-2800.spec.ts); the markup is
  * before-issue.ts. */
 import type { EnergyBeforeIssue } from '../api/generated/wire-consumption';
@@ -8,10 +8,12 @@ import { tr } from '../i18n/msg/electricity';
 export type BeforeIssue = EnergyBeforeIssue;
 type Item = BeforeIssue['billed'][number];
 type Step = BeforeIssue['readings'][number];
+type Medium = 'energy' | 'water';
 
 /** More lines than these would make the dialog scroll: the rest is a number. */
 const ROWS = 4;
 const STEPS = 3;
+const SMALL = 2;
 
 const day = (iso: string) => String(Number(iso.slice(8, 10)));
 const month = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1];
@@ -37,7 +39,7 @@ export interface BilledText {
   ratio: string;
 }
 
-export function billedText(items: Item[], medium: 'energy' | 'water'): BilledText {
+export function billedText(items: Item[], medium: Medium): BilledText {
   const meters = unique(items.flatMap((i) => i.meters.map((m) => m.name)));
   const ratio = !items.some((i) => i.multiplied)
     ? ''
@@ -58,9 +60,20 @@ export function billedText(items: Item[], medium: 'energy' | 'water'): BilledTex
   };
 }
 
-function stepText(s: Step, unit: string): string {
-  const p = { meter: s.meter.name, day: tr('{a} ב{m}', { a: day(s.day), m: month(s.day) }), n: s.amount ?? '', unit };
+const stepWords = (s: Step, unit: string) => ({ meter: s.meter.name, day: tr('{a} ב{m}', { a: day(s.day), m: month(s.day) }), n: s.amount ?? '', unit, count: s.count });
+
+/** A pace that the meter keeps, far above its limit: the server keeps it an hour in Wh or ml, a person knows kW and litres an hour. */
+const paceText = (s: Step, medium: Medium): string => {
+  const n = Math.round((s.pace ?? 0) / 1000).toLocaleString('en-US');
+  return medium === 'energy' ? tr('{n} קילוואט', { n }) : tr('{n} ליטר לשעה', { n });
+};
+
+function stepText(s: Step, unit: string, medium: Medium): string {
+  const p = stepWords(s, unit);
+  if (s.kind === 'low_limit') return tr('המגבלה של המונה {meter} כנראה נמוכה מדי: הוא מודד {pace}, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.', { ...p, pace: paceText(s, medium) });
   if (s.kind === 'reset') return tr('המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.', p);
+  if (s.count > 1 && s.amount !== null && s.kind === 'jump') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות נספרו בחשבון.', p);
+  if (s.count > 1 && s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות לא נספרו בחשבון.', p);
   if (s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה לא נספרה בחשבון.', p);
   if (s.kind === 'jump') return s.amount === null ? tr('המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.', p) : tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.', p);
   return s.amount === null
@@ -72,7 +85,18 @@ function stepText(s: Step, unit: string): string {
 export const uncheckedText = (until: string): string =>
   tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { day: tr('{a} ב{m}', { a: day(until), m: month(until) }) });
 
-export function readingsText(steps: Step[], medium: 'energy' | 'water'): { rows: string[]; more: string } {
-  const unit = medium === 'energy' ? tr('קוט״ש') : tr('מ״ק');
-  return { rows: steps.slice(0, STEPS).map((s) => stepText(s, unit)), more: steps.length > STEPS ? tr('ועוד {n}', { n: steps.length - STEPS }) : '' };
+/** A step that stops nothing: a rise that is ordinary for this meter, or too small to change the bill. */
+function smallText(s: Step, unit: string, medium: Medium): string {
+  const p = stepWords(s, unit);
+  if (s.kind === 'low_limit') return tr('המונה {meter} מודד {pace}, הרבה מעל המגבלה שלו. זה כבר אושר בחשבון קודם.', { ...p, pace: paceText(s, medium) });
+  if (s.kind !== 'jump') return stepText(s, unit, medium);
+  return s.count > 1
+    ? tr('המונה {meter} עלה מהר מהמגבלה שלו {count} פעמים, {n} {unit} בסך הכול. הכול נספר בחשבון, ואין צורך באישור.', p)
+    : tr('המונה {meter} עלה מהר מהמגבלה שלו ב־{day}, {n} {unit}. זה נספר בחשבון, ואין צורך באישור.', p);
 }
+
+const cut = (steps: Step[], most: number, text: (s: Step) => string) => ({ rows: steps.slice(0, most).map(text), more: steps.length > most ? tr('ועוד {n}', { n: steps.length - most }) : '' });
+const unitOf = (medium: Medium) => (medium === 'energy' ? tr('קוט״ש') : tr('מ״ק'));
+
+export const readingsText = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, STEPS, (s) => stepText(s, unitOf(medium), medium));
+export const smallSteps = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, SMALL, (s) => smallText(s, unitOf(medium), medium));

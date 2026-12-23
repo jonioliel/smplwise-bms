@@ -7,6 +7,7 @@ import pytest
 
 from smplwise.services import energy_counter as ec
 from smplwise.services import meter_pace as mp
+from smplwise.services.energy_provider import odd_events
 
 T0, DAY, STEP, LIMIT = 1_790_035_200, 86_400, 900, 10.0
 NOON = 14 * DAY + 12 * 3600
@@ -128,3 +129,11 @@ def test_a_replaced_meter_does_not_lend_its_pace_to_the_new_one(typed):
     swap = [r for r, name in (((at - 1, 144_000_000, ec.F_MANUAL), "final"), ((at, 0, ec.F_MANUAL), "start")) if name in typed]
     [rise] = _rises(old + swap + new).values()
     assert (rise.beyond, rise.ordinary) == (501_000, 1000 / 3600)
+
+
+def test_each_step_of_the_store_finds_its_rise():
+    """A jump that waited is told a second before its reading, one that was counted at once at its own time; a reading that still waits has no time."""
+    class Store:
+        def odd_steps(self, *_a): return [(99, "jump", 5000), (200, "jump", 6000), (300, "held", 7000), (400, "jump", 8000), (500, "reset", 9000)]
+        def rises(self, *_a): return {100: mp.Rise(1, 5), 200: mp.Rise(1, 6), None: mp.Rise(1, 7)}
+    assert [s.beyond_wh for s in odd_events(Store(), "m", 0, 1000, 1.0)] == [5, 6, 7, None, None]

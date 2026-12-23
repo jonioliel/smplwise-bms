@@ -600,7 +600,7 @@ const fullCust = (c: MCust, deep = false): Customer => {
 };
 const waitsFor = (b: StoredBill) => {
   const t = b.state === 'draft' ? toldOf(b.id) : null;
-  return t?.billed.length ? ('billed_days' as const) : t?.readings.length ? ('meter_reading' as const) : null;
+  return t?.billed.length ? ('billed_days' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
 };
 const summary = (b: StoredBill): BillSummary => {
   const { snapshot: _s, snapshot_sha256: _h, sent: _a, paid: _b, void: _c, actions: _d, _events: _e, ...rest } = b;
@@ -611,19 +611,21 @@ const summary = (b: StoredBill): BillSummary => {
 let raced = false;
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
-  if (!ctl || id !== 'b101' || (ctl === 'race' && !raced)) return { billed: [], readings: [], unchecked_until: null, revision: null };
-  if (ctl === 'unchecked') return { billed: [], readings: [], unchecked_until: '2026-09-24', revision: null };
+  if (!ctl || id !== 'b101' || (ctl === 'race' && !raced)) return { billed: [], readings: [], small: [], unchecked_until: null, revision: null, reason_required: false };
+  if (ctl === 'unchecked') return { billed: [], readings: [], small: [], unchecked_until: '2026-09-24', revision: null, reason_required: false };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
-  const others = ctl === 'readings' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
+  const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, ...o });
+  if (ctl === 'small') return { billed: [], readings: [], small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })], unchecked_until: null, revision: null, reason_required: false };
+  const others = ctl === 'readings' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
   const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
     bill_id: `sd${i}`, account_id: 'a2', account_name: c.name, customer: { id: c.id, customer_number: c.customer_number, name: c.name }, number: `2026-09-${c.customer_number}`,
     meters: [meter], from: '2026-09-16', to: '2026-09-30', multiplied: ctl === 'multiplied',
   }));
   const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both'
-    ? [{ meter, kind: 'jump', at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: '412.50' }, { meter, kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', amount: '95.00' }]
-    : [];
-  return { billed, readings, unchecked_until: null, revision: `demo-${ctl}` };
+    ? [step({}), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
+    : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })] : [];
+  return { billed, readings, small: [], unchecked_until: null, revision: `demo-${ctl}`, reason_required: readings.length > 0 };
 }
 const lastBill = (accountId: string): StoredBill | null => bills.filter((b) => b.account_id === accountId && b.state !== 'void').sort((x, y) => (x.period.to < y.period.to ? 1 : -1))[0] ?? null;
 
@@ -1034,7 +1036,7 @@ export const mockBackend: ElecBackend = {
     guardMoney();
     return toldOf(id);
   },
-  async issueBill(s, seen) {
+  async issueBill(s, seen, reason) {
     await tick();
     guardMoney();
     const b = getBillRaw(s.id);
@@ -1042,6 +1044,7 @@ export const mockBackend: ElecBackend = {
     raced = true;
     const found = toldOf(b.id);
     if (found.revision && found.revision !== seen) throw err(409, 'issue_needs_confirmation', 'לפני ההנפקה יש מה לראות.', { ...found });
+    if (found.reason_required && !reason) throw err(422, 'issue_reason_required', 'יש לכתוב למה מנפיקים את החשבון למרות הקריאה החריגה.', { fields: ['reason'] });
     const a = accOf(b.account_id);
     const orig = b.replaces_bill_id ? bills.find((x) => x.id === b.replaces_bill_id) ?? null : null;
     const no = nextNumber(b.period.to, custOf(a.customer_id).customer_number, orig?.number ?? null, b.revision);
@@ -1053,7 +1056,7 @@ export const mockBackend: ElecBackend = {
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
     if (found.unchecked_until) log(b, eventText({ at: MOCK_TODAY, action: 'readings_unchecked', details: { until: found.unchecked_until } }));
-    if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings }, actor: { kind: 'user', display_name: 'דנה' } }));
+    if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings, ...(reason ? { reason } : {}) }, actor: { kind: 'user', display_name: 'דנה' } }));
     if (orig && orig.state !== 'void') {
       orig.state = 'void';
       orig.replaced_by_bill_id = b.id;

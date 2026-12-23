@@ -403,7 +403,7 @@ export interface DemoControl {
   /** BILL-start-reading: the draft shows a meter that began reporting inside the period and one without an opening reading */
   opening?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small';
 }
 export function demoControl(): DemoControl {
   try {
@@ -463,7 +463,7 @@ export interface ElecBackend {
   /** BILL-SAME-DAYS-WARN-2800: what is said before this draft is issued */
   beforeIssue(id: string): Promise<Wire.EnergyBeforeIssue>;
   /** `seen`: the revision of what the person saw; 409 `issue_needs_confirmation` with the list when there is something else */
-  issueBill(b: BillSummary, seen?: string): Promise<Bill>;
+  issueBill(b: BillSummary, seen?: string, reason?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
@@ -550,11 +550,14 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'issue_confirmed': {
       const numbers = ((d.bills as { number: string }[] | undefined) ?? []).map((b) => b.number).join(', ');
       const p = { numbers, name: e.actor?.display_name ?? '' };
-      if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p);
-      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
+      const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
+      if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
+      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
     }
     case 'readings_unchecked':
       return tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { day: fmtDate(String(d.until ?? '')) });
+    case 'reading_waits':
+      return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
     case 'auto_held':
       return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
@@ -709,7 +712,7 @@ const rest: ElecBackend = {
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),
   beforeIssue: (id) => get(`${E}bills/${id}/before-issue`),
-  issueBill: (b, seen) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen }),
+  issueBill: (b, seen, reason) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen, reason }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),

@@ -197,7 +197,8 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
     rises = store.rises(meter_id, start, end) if any(kind != "reset" and wh is not None for _ts, kind, wh in found) else {}
     out = []
     for ts, kind, wh in found:
-        rise = rises.get(None if kind == "held" else ts + 1) if kind != "reset" else None  # a jump is told a second before its reading
+        # a jump is told a second before the reading that waited, and at its own time when none did
+        rise = None if kind == "reset" else rises.get(None) if kind == "held" else rises.get(ts + 1, rises.get(ts))
         beyond, over = (rise.beyond, rise.over(limit)) if rise is not None else (None, None)
         if scale is not None:
             wh, beyond, over = (None if x is None else scale(ts, x) for x in (wh, beyond, over))
