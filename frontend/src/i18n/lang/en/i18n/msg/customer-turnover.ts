@@ -166,6 +166,7 @@ export const en = {
   'נשאר אצל שניהם': 'Stays with both',
   'בחרו תאריכים אחרים.': 'Choose other dates.',
   'בטלו את החשבון ובדקו שוב, או בחרו יום אחר.': 'Cancel the bill and check again, or choose another day.',
+  'מחקו את הטיוטה ובדקו שוב, או בחרו יום אחר.': 'Delete the draft and check again, or choose another day.',
   'בדקו אם זה אותו לקוח.': 'Check whether it is the same customer.',
   'סמנו למטה אילו חשבונות עוברים.': 'Mark below which accounts pass on.',
   'תקנו את החשבון, ואז חזרו לכאן.': 'Correct the account, then come back here.',

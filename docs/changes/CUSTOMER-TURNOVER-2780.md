@@ -103,6 +103,8 @@ paused it before. It has no `final`, `opens` or `continues`.
 |---|---|
 | `day_not_over` | The last day has not ended yet, so there is no last reading. |
 | `billed_after` | An issued bill of who leaves (`bill_id`, `days`) covers days after the last day. A person cancels it (`POST .../bills/{id}/void`) and asks for a new preview; the days until the last day then go into the final bill. Or another day. A correction keeps the days of its bill, so it does not help here. |
+| `draft_after` | A draft of who leaves (`bill_id`, `days`) covers days after the last day, also one the automatic run made. A person deletes it and asks for a new preview. Or another day. |
+| `correction_after` | The same with the draft of a correction. `text` names the bill it was to correct. When that bill was issued and not cancelled, it is in the list too (`billed_after` or `paid_after`). |
 | `paid_after` | The same with a bill that was paid. A paid bill has no cancel, so the text names the first day the place can pass on, and says that the days after the last day are settled outside the system. There is no action beside it, only another day. |
 | `already_left` | He left on another day, or the next customer already entered here. |
 | `place_held` | Another customer holds the place from the first day on. |
@@ -123,8 +125,8 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. After saving the new customer's card has them in `opened[].by_hand`, until they are on a bill: the screen offers the existing new bill of that account (`POST /energy/accounts/{id}/bills` or `POST /infra/water/accounts/{id}/bills`) with `period` = these days. |
 | `account_continues` | Who enters has an account (`account_id`) that counts the same meters. The confirmation means: go on with it, open no second one. Without the confirmation nothing is saved. |
 | `account_paused` | A paused account (`account_id`) with a meter that no other account bills. It is closed with the rest: the days it did not bill stay without a bill, and nothing is opened from it. To bill, a person activates it first. |
-| `draft_waits` | A draft a person made (`bill_id`, `days`) of days before the final bill was never issued. The screen offers to open it. It is kept after the turnover. |
-| `unbilled_before` | More than a year without a bill: the final draft covers the last cycle only, `days` are the others. |
+| `draft_waits` | A draft a person made (`bill_id`, `days`) of days before the final bill was never issued. A draft over days of an issued bill cannot be issued and is not here, so a correction is, only when the bill it was to correct was cancelled. The screen offers to open it. It is kept after the turnover. |
+| `unbilled_before` | `days` are on no bill, and the final one does not cover them: between two bills, before the first one, or more than a year before the last day. One for each stretch of days. They can be billed on the closed account later, by hand. |
 
 | `permanent` | |
 |---|---|
@@ -184,7 +186,13 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **No money rule here.** The final bill is `compute` of `energy_billing` / `water_billing`; the days without a customer are
   `period_kwh` / `period_m3`. The days of the final bill go from where the account was billed to the last day.
 - **The final draft waits.** It is stored like an automatic draft, which the monthly clean-up leaves alone: the account is closed and
-  nobody would bill those days again. A draft over the last day, or of exactly these days, is replaced by it and comes back with the undo.
+  nobody would bill those days again. A draft that ends on the last day is replaced by it and comes back with the undo. A draft that goes on
+  after the last day, a correction too, stops the turnover (`draft_after`, `correction_after`): a person deletes it first.
+- **A draft is checked again when it is issued** (`account_span.refuse_bill` in `bill_ledger.seal`, electricity and water, by hand and by the
+  automatic run, inside the transaction of the issue): `account_passed_on` when a day of it belongs to the other customer. The same check
+  comes before a new computation of a draft is stored. A correction whose days are all the customer's own is issued as before.
+- **Days without a bill are said before the save** (`unbilled_before`, one for each stretch), wherever they are between the first day of the
+  account and the final bill.
 - **The days of an account** (`services/account_span.py`, one settings row per account of a turnover). The meter goes on counting for the
   next customer, so the history of both accounts, the chart on the paper and the open period stop at the turnover, and
   `account_passed_on` (409) refuses a bill over the other's days, opening the closed account again, moving it to another customer, and an
@@ -196,8 +204,8 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **An account that went on** gets the same first day as a new one, so it never bills the days of who left. The undo gives back its
   earlier first day, and is refused once a bill of it was issued after the turnover.
 - **A draft a person made** is removed after 30 days when nobody touched it. On an open account the automatic run makes these days again. A
-  closed account has no such run, so there the clean-up leaves it, like the final draft. A correction that was left is still removed: its
-  days are on the bill it was to correct.
+  closed account has no such run, so there the clean-up leaves it, like the final draft. A draft over days of an issued bill is still
+  removed. A correction that was left is one, unless the bill it was to correct was cancelled.
 - **The mark that two customers are in one place together** is of two people and not of the place: who enters gets it only while another
   customer is still there. Somebody who came to the place after the last day is a change since the turnover, and the undo is refused.
 - **What an undo needs** is one settings row per turnover: ids and dates, never a name.

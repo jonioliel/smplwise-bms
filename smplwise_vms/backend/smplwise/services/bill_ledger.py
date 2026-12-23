@@ -192,6 +192,7 @@ def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any,
     eb = _eb()
     account = conn.execute(f"SELECT * FROM {kind.account_table} WHERE id = ?", (bill["account_id"],)).fetchone() if kind.account_table else None
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
+    account_span.refuse_bill(conn, kind.name, bill["account_id"], p)  # TURNOVER-SEAL-2790: the place may have passed on since the draft was made
     hit = overlapping(kind, conn, bill["account_id"], p, exclude=(bill["replaces_bill_id"],) if bill["replaces_bill_id"] else ())
     if hit:
         raise overlap_error(hit)
@@ -273,6 +274,8 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
         raise conflict("bill_not_draft", "החיוב אינו טיוטה.", state=cur["state"])
     if cur["row_version"] != row_version:
         raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["row_version"])
+    eb = _eb()  # TURNOVER-SEAL-2790: a draft that cannot be issued gets no new total to look at
+    account_span.refuse_bill(conn, kind.name, cur["account_id"], per.Period(eb._date(cur["period_start"]), eb._date(cur["period_end"])))
     snap = comp.snapshot
     snap["bill"]["id"] = bill["id"]
     conn.execute(f"UPDATE {kind.table} SET {kind.quantity} = ?, total = ?, snapshot_json = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
@@ -607,9 +610,12 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
 # ====================================================================== retention (the SHARED keys)
 
 def _waits(kind: BillKind, conn: sqlite3.Connection, draft: sqlite3.Row, cut: str) -> bool:
-    """A draft of an account that ended with its customer: nobody else would bill its days."""
-    return (draft["origin"] != "auto" and draft["replaces_bill_id"] is None and draft["period_end"] >= cut
-            and account_span.of(conn, kind.name, draft["account_id"]).last is not None)
+    """A draft of an account that ended with its customer: nobody else would bill its days. A draft over days of an issued bill, like a
+    correction whose bill was not cancelled, can go."""
+    if draft["origin"] == "auto" or draft["period_end"] < cut or account_span.of(conn, kind.name, draft["account_id"]).last is None:
+        return False
+    days = per.Period(dt.date.fromisoformat(draft["period_start"]), dt.date.fromisoformat(draft["period_end"]))
+    return overlapping(kind, conn, draft["account_id"], days) is None
 
 
 def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None = None) -> dict[str, int]:

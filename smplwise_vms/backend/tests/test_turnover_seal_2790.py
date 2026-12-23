@@ -173,6 +173,25 @@ def test_a_correction_whose_bill_was_cancelled_waits_for_a_person(w):  # noqa: F
     assert kept["state"] == "draft" and w.issue(kept)["state"] == "issued"
 
 
+def test_a_draft_over_days_of_an_issued_bill_waits_for_nobody(w):  # noqa: F811
+    """It cannot be issued. August was billed again beside a correction of the cancelled bill, and the days after a short bill of September
+    were on a longer draft only: they go into the final bill."""
+    from smplwise.services import energy_billing as eb
+
+    old = correction(w, w.august)
+    void(w, w.august)
+    w.issue(w.draft(w.acc["id"], AUGUST))
+    long, short = (w.draft(w.acc["id"], {"from": "2026-09-01", "to": to}) for to in ("2026-09-12", "2026-09-05"))
+    w.issue(short)
+    p = w.preview()
+    assert p["ready"] is True and p["accounts"][0]["final"]["period"] == {"from": "2026-09-06", "to": "2026-09-14", "days": 9}
+    w.save()
+    for draft in (old, long):
+        assert refused_issue(w, draft)["code"] == "period_overlap"
+    eb.retention(w.db, None, now=dt.datetime(2027, 1, 25, 9, tzinfo=dt.timezone.utc))
+    assert {old["id"], long["id"]} & {b["id"] for b in w.bills(w.old)} == set(), "cleaned away: their days are billed"
+
+
 def test_days_between_two_bills_that_no_bill_covers_are_said(w):  # noqa: F811
     """August was cancelled and the beginning of September was billed: the final bill begins after the last one, so August would be lost."""
     void(w, w.august)

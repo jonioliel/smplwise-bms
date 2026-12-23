@@ -84,6 +84,7 @@ test('every blocker of the contract has something to do about it, and an unknown
   expect(codes).toEqual(expect.arrayContaining(['day_not_over', 'already_left', 'account_failed', 'customer_closed']));
   for (const code of codes) expect(fixOfBlocker(code), code).not.toBe('choice');
   for (const code of ['account_in_the_way', 'counted_twice']) expect(fixOfBlocker(code), code).toBe('account');
+  for (const code of ['draft_after', 'correction_after']) expect(fixOfBlocker(code), code).toBe('draft');
   expect(fixOfBlocker('something_new_of_next_year')).toBe('choice');
 });
 
