@@ -11,6 +11,7 @@ A stay that ends here ends yesterday, so the place is free today; one that would
 switched off nobody is asked anything, and no stay is left on a unit that is gone."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
@@ -21,6 +22,7 @@ from ..db import new_id, now_iso
 from . import customers
 from .tenants.activity import Actor
 
+_RESIDENTS_KEEP = ("name", "phone", "email")
 _NOT_OVER = "(h.ends_on IS NULL OR h.ends_on >= :today)"
 
 
@@ -128,12 +130,21 @@ def unit_merged(conn: sqlite3.Connection, unit: Mapping[str, Any], into: Mapping
 
 # ---------------------------------------------------------------- the billing customer is removed
 
+def _still_kept(before_bills: str) -> str:
+    """Of what the residents had written before the match: his name and what that side keeps."""
+    before = json.loads(before_bills)
+    return json.dumps({"was": {k: v for k, v in before["was"].items() if k in _RESIDENTS_KEEP}, "filled": [k for k in before["filled"] if k in _RESIDENTS_KEEP]}, ensure_ascii=False)
+
+
 def billing_removed(conn: sqlite3.Connection, bills: Mapping[str, Any]) -> int:
     """`bills`: the row as it was. Returns how many stays ended."""
-    row = conn.execute("SELECT id FROM customers WHERE energy_customer_id = ?", (bills["id"],)).fetchone()
+    row = conn.execute("SELECT id, before_bills FROM customers WHERE energy_customer_id = ?", (bills["id"],)).fetchone()
     if row is None:
         return 0
-    if customers.has_people(conn, row["id"]):
+    stays_theirs = customers.has_people(conn, row["id"])
+    if row["before_bills"]:  # what the match kept aside goes by the same rule as his details
+        conn.execute("UPDATE customers SET before_bills = ? WHERE id = ?", (_still_kept(row["before_bills"]) if stays_theirs else None, row["id"]))
+    if stays_theirs:
         conn.execute("UPDATE energy_customers SET phone = ?, email = ? WHERE id = ?", (bills["phone"], bills["email"], bills["id"]))
         customers._touch(conn, row["id"])
         return 0

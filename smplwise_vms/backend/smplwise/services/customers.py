@@ -267,7 +267,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     elsewhere = len(mine) < len(held) or len(seen) < len(people)
     may = {"details": reach.changes(c), "gives_bills": reach.gives_bills(),
            "entry_day": bool(mine) and (reach.bills_edit or not bills_in_use(reach.conn) and any(reach.viewer.holds(TENANTS_MANAGE, h["building_id"]) for h in mine)),
-           "separate": reach.bills_edit and reach.tenants and bool(c["energy_customer_id"] and (held or people))
+           "separate": reach.bills_edit and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
            and all(reach.viewer.holds(TENANTS_MANAGE, x["building_id"]) for x in (*held, *people))}
     return {**_head(reach, c), "holdings": [_holding_view(h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
