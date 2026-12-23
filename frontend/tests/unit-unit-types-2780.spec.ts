@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { BASES, newTypeForm, typeForm, typeFormValid, typeInput, typeWord, unanswered, wordsOfKind } from '../src/tenants/unit-types-logic';
 import { kindWord } from '../src/tenants/payments-words';
 import { moveTargets, storedRows, wizardInput } from '../src/tenants/structure-logic';
-import { allApartments, inLang, unitName, unitsWord } from '../src/i18n/unit-name';
+import { allApartments, inLang, unitName, unitsWord, type NamedUnit } from '../src/i18n/unit-name';
 import { tw, unitsW } from '../src/i18n/tenants-structure';
 import type { TenantUnitType } from '../src/api/generated/wire-tenants-unit-types';
 import type { TenantsEditorFloor } from '../src/api/tenants-structure';
@@ -21,12 +21,15 @@ const TYPES = [...BUILTIN, ownType('t_clinic', 'קליניקה', 'קליניקו
 
 test.describe('UNIT-TYPES-2780 the name of a unit', () => {
   test('a unit reads by its own type in the page\'s language; a missing translation shows the Hebrew', () => {
-    const room = named({ kind: 'apartment', type: 'room', label: '304' });
+    const room = named<NamedUnit & { kind: string; type: string }>({ kind: 'apartment', type: 'room', label: '304' });
     expect(unitName(room, 'he')).toBe('חדר 304');
     expect(unitName(room, 'en')).toBe('Room 304');
-    const clinic = named({ kind: 'office', type: 't_clinic', label: '7' }, null, TYPES as never);
+    const clinic = named<NamedUnit & { kind: string; type: string }>({ kind: 'office', type: 't_clinic', label: '7' }, null, TYPES as never);
     expect(unitName(clinic, 'en')).toBe('קליניקה 7');
     // a unit that is gone has only its label
+    expect(unitName({ unit_label: '12', unit_name: null }, 'he')).toBe('12');
+    // a row copied without the name does not compile (tsconfig.tests.json checks this line): its screen would show the bare number
+    // @ts-expect-error `unit_name` is missing from the row's type
     expect(unitName({ unit_label: '12' }, 'he')).toBe('12');
     expect(unitName(null)).toBe('');
     expect(inLang({ he: 'חדר', en: '', ar: 'غرفة', ru: 'Номер' }, 'en')).toBe('חדר');
