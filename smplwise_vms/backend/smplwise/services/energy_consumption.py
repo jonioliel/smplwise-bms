@@ -144,6 +144,17 @@ def _anchor(at: dt.datetime, br: Any) -> Anchor:
     return Anchor(at, v, "none" if v is None else ("reading" if getattr(br, "exact", False) else "interpolated"))
 
 
+def closing_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Any:
+    """The boundary reading a bill ends with. A meter that was replaced at that very instant ends with the last number of the old one: the
+    first number of the new one is the opening reading of whoever comes next."""
+    br = provider.reading_at(meter_id, at)
+    if getattr(br, "before_at", None) == at:
+        old = provider.reading_at(meter_id, at - dt.timedelta(seconds=1))
+        if getattr(old, "epoch_id", None) != getattr(br, "epoch_id", None):
+            return old
+    return br
+
+
 def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datetime], carried_from: dt.datetime | None = None,
                  stop_at: dt.datetime | None = None, carried_bounds: list[dt.datetime] | None = None) -> MeterWindow:
     """Energy of one meter in [bounds[0], bounds[-1]) split into pieces bounds[i]..bounds[i+1].
@@ -217,13 +228,13 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
             gaps.append(g)
     reported = until >= w_end and not stopped
     if reported:
-        br = provider.reading_at(meter_id, w_end)
+        br = closing_on(provider, meter_id, w_end)
         end = Anchor(w_end, _value(br), "reading" if getattr(br, "exact", False) else "interpolated")
         g = _gap(br)
         if g and g not in gaps:
             gaps.append(g)
     else:
-        br = provider.reading_at(meter_id, until)
+        br = closing_on(provider, meter_id, until)
         end = Anchor(until, _value(br), "last_report")
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})

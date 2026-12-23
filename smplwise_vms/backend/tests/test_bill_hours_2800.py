@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from decimal import Decimal
 
 import pytest
@@ -156,12 +157,33 @@ def test_a_day_is_split_between_the_two_bills(env, hour, minute, left, entered):
     assert (old["period"]["to_time"], new["period"]["from_time"]) == (said[-5:], said[-5:]) and not {"from_time"} & set(old["period"]) and not {"to_time"} & set(new["period"])
     assert said in old["notes"][0]["text_he"] and old["notes"][0]["code"] == "final_bill"
     assert said in new["notes"][0]["text_he"] and new["notes"][0]["code"] == "begins_at"
-    for b in (old, new):  # an estimate is said to be one
-        assert ("split_by_time" in [n["code"] for n in b["notes"]]) is bool(minute % 15)
+    for b in (old, new):  # an estimate is said to be one, and of which quarter hour, on the paper too
+        texts = [n["text_he"] for n in b["notes"] if n["code"] == "split_by_time"]
+        assert texts == ([f"הערכה: {said} היא באמצע רבע שעה של מדידה, מ-14:00 עד 14:15. הצריכה של רבע השעה הזה חולקה לפי הזמן."] if minute % 15 else [])
+        paper = re.sub("<[^>]+>", "", bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(b), False))
+        assert ("הערכה: " + said in paper and "מ-14:00 עד 14:15" in paper) is bool(minute % 15)
     for b, line in ((old, f"01.09.2026</span> - <span class=\"n\">15.09.2026</span> בשעה <span class=\"n\">{said[-5:]}"), (new, f"15.09.2026</span> בשעה <span class=\"n\">{said[-5:]}</span> - <span class=\"n\">30.09.2026")):
         assert line in bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(b), False)
     # what is shown without a bill is the same part
     assert (w.month(w.old, SEP1, DAY)["kwh"], w.month(w.new, DAY, SEP30)["kwh"]) == (left, entered)
+
+
+def test_a_meter_that_was_replaced_at_the_same_minute(env):  # noqa: F811
+    """Each of the two has the reading of the meter that was there for him, and the two bills together have what was measured."""
+    w = World(env, until=local(2026, 9, 15, 14))
+    showed = 15 * 24 + 14.5  # half a kWh in the last five minutes; the meter began on 31 August
+    r = w.c.post(f"/api/v1/energy/meters/{w.mid}/replace", json={
+        "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True,
+        "old_final_reading_kwh": showed, "new_start_reading_kwh": 7})
+    assert r.status_code == 200, r.text
+    feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15) + dt.timedelta(hours=h), 7_400 + 1_000 * h) for h in range(400)])
+    whole = w.month(w.old, SEP1, SEP30)["kwh"]
+    w.hand_over(local(2026, 9, 15, 14, 5))
+    old, new = w.bill(w.old, SEP1, DAY), w.bill(w.new, DAY, SEP30)
+    assert (old["meters"][0]["end"]["reading_kwh"], new["meters"][0]["start"]["reading_kwh"]) == ("374.500", "7.000")
+    assert (old["meters"][0]["end"]["kind"], new["meters"][0]["start"]["kind"]) == ("reading", "reading")
+    assert Decimal(old["totals"]["kwh"]) + Decimal(new["totals"]["kwh"]) == Decimal(whole)
+    assert old["totals"]["kwh"] == "350.30", "that quarter hour has 0.5 and 0.4: a third of it, by the time"
 
 
 def test_the_last_bill_can_be_asked_for_before_the_turnover_is_saved(env):  # noqa: F811

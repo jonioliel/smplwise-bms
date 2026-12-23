@@ -931,7 +931,9 @@ def hour_notes(period: per.Period, w_start: dt.datetime, w_end: dt.datetime, tz:
         out.append(bill_note("begins_at", note("bill.begins_at", at=_fmt_local(w_start, tz)), at=_iso(w_start)))
     for at in (w_start, w_end):
         if at.timestamp() % QUARTER_S:
-            out.append(bill_note("split_by_time", note("bill.split_by_time", at=_fmt_local(at, tz)), at=_iso(at)))
+            first = at - dt.timedelta(seconds=at.timestamp() % QUARTER_S)
+            start, end = (x.astimezone(per.zone(tz)).strftime("%H:%M") for x in (first, first + dt.timedelta(seconds=QUARTER_S)))
+            out.append(bill_note("split_by_time", note("bill.split_by_time", at=_fmt_local(at, tz), start=start, end=end), at=_iso(at)))
     return out
 
 

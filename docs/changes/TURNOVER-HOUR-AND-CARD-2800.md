@@ -54,7 +54,12 @@ A turnover may have an hour. Without one everything is as in 2.79, to the letter
   row, `customers.account_hours.<energy|water>.<account id>`. The day of the turnover is the last one of the first bill and the first one of the
   second, and each bill computes its own part of it every time it is computed. A bill that was issued does not change.
 * A quarter of an hour is the smallest measured part. An instant inside one divides it by the time, and the two parts are a whole: whoever leaves
-  gets the rounded part and whoever enters gets the rest, so the two bills together have exactly what the meter counted that day.
+  gets the rounded part and whoever enters gets the rest, so the two bills together have exactly what the meter counted that day. Both bills say
+  that this is an estimate, and of which quarter of an hour.
+* A meter that was replaced on that day: each bill has the reading of the meter that was there for its customer. When both changes are in one quarter
+  of an hour, that quarter is still split by the time, so one of the two can pay for some minutes of the other meter. A bill that ends at the very
+  instant of a replacement ends with the last number of the old meter (`energy_consumption.closing_on`); this holds for every bill, also one that
+  ends at midnight.
 * An account that has an hour shows it on the bill: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
   a day that is split between two customers.
   The bill document is in Hebrew in every language, as its PDF is, so its one new text is counted with those (`docs/i18n/EN_RATCHET.json`, 1000 -> 1001).
