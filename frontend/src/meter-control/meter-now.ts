@@ -444,11 +444,15 @@ export class McMeterNow extends LitElement {
         :host([layout='phone']) section {
           padding-block: var(--sw-s-2);
         }
-        :host([layout='phone']) .mxs {
-          gap: var(--sw-s-1);
+        :host([layout='phone']) .mxs,
+        :host([layout='phone']) .powerline {
+          row-gap: var(--sw-s-1);
+        }
+        :host([layout='phone']) .whole {
+          padding-block-start: var(--sw-s-1);
         }
         :host([layout='phone']) .mx {
-          grid-template-rows: auto repeat(6, minmax(1.4rem, auto));
+          grid-template-rows: auto repeat(6, minmax(1.35rem, auto));
         }
       }
       :host([layout='phone']) .mx span[role='rowheader'],
