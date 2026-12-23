@@ -177,7 +177,8 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 |---|---|---|
 | `selftest_gate_shorter_2780.py` | PC | PASSED, 66 checks |
 | `selftest_gate_fast`, `_pool_chunks`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync` | PC | PASSED |
-| all `selftest_*.py` and `tests/test_gate_*.py` with the static round | runner | NOT_RUN yet (they passed on the runner before the static round: 15 self-tests, about 415 tests) |
+| **all 16 `selftest_*.py` on `277e87522`** (a clean checkout) | runner | PASSED: engine_sync 38, entry_check 45, fe_static 30, anchor_chain 73, engine_2580 32, eslint_tests 33, fast 58, mem_2630 69, oom_2590 71, plan_mem 62, pool_chunks 39, selftest_gate 91, recycle 71, shorter_2780 66, speed_2550 62, trust 53 |
+| `tests/test_gate_*.py` | runner | 452 passed with the first static round; on `277e87522` NOT_RUN yet |
 | the 51 files of the first static round, without a browser, one worker | PC | 432 passed |
 | **the early stage by the engine's own `run_frontend_v2()`**, rounds 1 and 3 (324 and 487 files, one planted red spec, layout stage and pool left out), 3 workers, busy machine (load 25-40) | runner | 21,625 passed, 1 flaky (`unit-devices-tiles`, passed alone), 223 skipped; the planted one red in all three projects, reported after round 1, the gate stopped before the pool. 344 s and 1,669 s: not deciding times |
 | proof mode, the shortened files | runner and PC | no difference left |
@@ -187,31 +188,52 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 
 ## 4. Install (the train lead; not done here)
 
-After this row is merged, with no gate, entry check or acceptance run on the runner:
+A gate compares the installed engine with `scripts/gate/` of the branch under test and **refuses to start** when they differ, so the engine
+goes into the train first. 2.78 changed one line of `gate2_select.py` after this branch's base: never install from this branch itself, only from
+the merged tree (an install from here would take that line back).
+
+**The engine only, without the shortened specs** (the early stage in the 2.79 gate). In the train's checkout; tried on the train at `dcd083f29`:
+it applies without a conflict and the self-test passes (66 checks, PC):
 
 ```
-git -C ~/smplwisebms fetch origin
-git -C ~/smplwisebms worktree add --detach ~/work/install-2780 origin/<merged branch>
-python3 ~/work/install-2780/scripts/gate/engine_sync.py install --src ~/work/install-2780                                  # dry run
-python3 ~/work/install-2780/scripts/gate/engine_sync.py install --src ~/work/install-2780 --apply --suffix .bak_2780        # the strict set
-python3 ~/work/install-2780/scripts/gate/engine_sync.py install --src ~/work/install-2780 --apply --suffix .bak_2780 \
-    --files selftest_gate_shorter_2780.py,selftest_gate_mem_2630.py,gate_early_layout.json                                                         # not in that set
-python3 ~/gate2/selftest_gate_shorter_2780.py && python3 ~/work/install-2780/scripts/gate/selftest_gate_mem_2630.py
-python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref origin/<merged branch>
+git diff v2.76.0 277e87522 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
+python3 scripts/gate/selftest_gate_shorter_2780.py && git commit
 ```
 
-Without the new `gate_early_layout.json` (its `static` and `units` entries) there are no new rounds and nothing else changes.
+(The whole row: merge the branch instead.) Then, with the train pushed and no gate, entry check or acceptance run on the runner:
 
-The first gate with it says `memory plan: ... measured together at most 6007 MB (x 1.25 margin)` and starts with 5 slots. Read afterwards in the
-report: `environment.guard.mem_available_min_mb`, `holds`, and `pool.memory.joint_off`. The specs of step 3 need no install.
+```
+git -C ~/smplwisebms fetch origin && git -C ~/smplwisebms worktree add --detach ~/work/install-early79 origin/<train>
+I="python3 $HOME/work/install-early79/scripts/gate/engine_sync.py install --src $HOME/work/install-early79 --suffix .bak_early79"
+X=selftest_gate_shorter_2780.py,selftest_gate_mem_2630.py,gate_early_layout.json      # not in the default set
+$I && $I --files $X                                                                    # a dry run: 8 files, then 3
+$I --apply && $I --apply --files $X
+python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref origin/<train>         # "installed gate tooling matches", exit 0
+python3 ~/gate2/selftest_gate_shorter_2780.py                                          # SELFTEST PASSED
+```
+
+**The early stage alone** needs two switches in the environment of the gate, or the other two changes come with it:
+`GATE_MEM_JOINT=0 GATE_PIXEL_FIRST=0 <the usual gate command>`. With three slots while the shards live, round 3 takes 12-17 minutes instead of
+10: the early stage ends 18-23 minutes after the start, and a green gate is about two minutes longer than today (calculated: 2.76 176.3 ->
+178.0, 2.78 180.6 -> 182.5). With step 1 on, both together are 6 to 13 minutes shorter than today.
+
+Without the new `gate_early_layout.json` (its `static` and `units` entries) there are no new rounds and nothing else changes. The first gate with
+step 1 on says `memory plan: ... measured together at most 6007 MB (x 1.25 margin)` and starts with 5 slots. Read afterwards in the report:
+`environment.guard.mem_available_min_mb`, `holds`, and `pool.memory.joint_off`. The specs of step 3 need no install.
 
 ## 5. Back to the previous engine
 
-* **At once, without files:** in the environment of the run `GATE_MEM_JOINT=0` (the cap of 2.76), `GATE_EARLY_STATIC=0`, `GATE_EARLY_UNITS=0`
-  and `GATE_PIXEL_FIRST=0` (the order of 2.76). Each one works alone.
-* **The files:** the install keeps every file it replaces next to it as `<file>.bak_2780`. Copy these back, then run `engine_sync.py check`
-  against the previous branch:
-  `for b in ~/*.bak_2780 ~/gate2/*.bak_2780 ~/nightly-gate/*.bak_2780; do [ -e "$b" ] && cp -p "$b" "${b%.bak_2780}"; done`
+* **At once, without files:** in the environment of the run `GATE_EARLY_STATIC=0 GATE_EARLY_UNITS=0` (no new rounds), `GATE_MEM_JOINT=0` (the cap of
+  2.76), `GATE_PIXEL_FIRST=0` (the order of 2.76). Each one works alone.
+* **The files, one command** (no gate running); every replaced file lies next to its new one:
+
+```
+for b in ~/*.bak_early79 ~/gate2/*.bak_early79 ~/nightly-gate/*.bak_early79; do [ -e "$b" ] && cp -p "$b" "${b%.bak_early79}"; done; python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref v2.78.0
+```
+
+  A gate of the train then needs `--engine-drift-ok "<reason>"`, or the engine commit reverted in the train.
+* Install, check and way back were run on the runner in a **copy** of the home (`--home`): the check says "matches" after the install and exit 4
+  against v2.78.0; after the way back every file has its old sha256 (one new self-test file stays, nothing calls it).
 * **A spec that turns out flaky:** revert that file only; `tests/helpers/quiet.ts` can stay.
 
 ## 6. Not done, and why
