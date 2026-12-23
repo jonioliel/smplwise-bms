@@ -8,7 +8,7 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isRunning, minorOf, monthText, numText, periodText, placeName, placesOf, priceText, rangeText, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
+import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placesOf, priceText, rangeText, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
 import { h, icon, ICONS, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -20,6 +20,7 @@ const BILL_WORDS = {
   electricity: { he: 'חשמל', en: 'Electricity' },
   water: { he: 'מים', en: 'Water' },
   toPay: { he: 'לתשלום', en: 'To pay' },
+  nil: { he: 'אין מה לשלם', en: 'Nothing to pay' },
   toPayN: { he: 'לתשלום: {n}', en: 'To pay: {n}' },
   allPaid: { he: 'הכול שולם', en: 'All paid' },
   all: { he: 'כל החשבונות', en: 'All bills' },
@@ -104,7 +105,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-ic{display:grid;place-items:center;flex:none;inline-size:2.5rem;block-size:2.5rem;border-radius:var(--sw-r-sm);background:var(--sw-accent-soft);color:var(--sw-accent-text)}
 .bl-row .grow{flex:1 1 7.5rem}
 .bl-row b{display:block;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
-.bl-row small{font-size:.875rem;line-height:1.35;color:var(--sw-text-2)}
+.bl-row small{overflow-wrap:anywhere;font-size:.875rem;line-height:1.35;color:var(--sw-text-2)}
 .bl-row small.late{color:var(--sw-warning);font-weight:600}
 .bl-sum{flex:none;margin-inline-start:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bl-row>.flip{inline-size:1.125rem;block-size:1.125rem;color:var(--sw-text-3)}
@@ -115,11 +116,13 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-head{flex-wrap:wrap;align-items:flex-start}.bl-head .grow{flex:1 1 7rem;overflow-wrap:anywhere}
 [data-bills-head]:focus{outline:none}
 .bl-facts{list-style:none;margin:0;padding:0}
-.bl-facts li{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding-block:.5625rem;border-block-start:var(--sw-hair) solid var(--sw-border);font-size:.9375rem}
+.bl-facts li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 1rem;padding-block:.5625rem;border-block-start:var(--sw-hair) solid var(--sw-border);font-size:.9375rem}
 .bl-facts li:first-child{border-block-start:0}
-.bl-facts span{color:var(--sw-text-2);min-inline-size:0}.bl-facts b{font-weight:650;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bl-facts span{flex:1 1 5rem;color:var(--sw-text-2);min-inline-size:0;overflow-wrap:anywhere}.bl-facts b{margin-inline-start:auto;font-weight:650;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bl-facts .num{flex:none;white-space:nowrap}
 .bl-facts .bl-total{font-size:1.0625rem}.bl-facts .bl-total span{color:var(--sw-text);font-weight:700}
 .seg.bl-pick{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}.bl-pick .seg-btn{overflow-wrap:anywhere}
+.bl-means .seg{flex-wrap:wrap;border-radius:1.625rem}
 .bl-foot{color:var(--sw-text-3);font-size:.875rem;text-align:center}
 .bl-how{white-space:pre-line;overflow-wrap:anywhere}
 .bl-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,3rem);gap:.125rem;border-block-end:0}
@@ -181,8 +184,9 @@ const ownerOf = (ctx: SectionCtx): string => `${ctx.generation}:${ctx.me.device.
 const live = (ctx: SectionCtx): boolean => ownerOf(ctx) === s.owner;
 const say = (ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string => fill(ctx.t(BILL_WORDS[key]), vars);
 const day = (ctx: SectionCtx, d: string): string => dayText(ctx.lang, d);
-const money = (ctx: SectionCtx, total: string): string => moneyOf(minorOf(total), 'ILS', ctx.lang);
-const count = (ctx: SectionCtx, q: string | number, unit: 'kwh' | 'm3'): string => numText(ctx.lang, q, unit === 'kwh' ? 1 : 2);
+const money = (ctx: SectionCtx, total: string): string => (numOf(total) === null ? say(ctx, 'noData') : moneyOf(minorOf(total), 'ILS', ctx.lang));
+const num = (ctx: SectionCtx, v: string | number, places: number): string => (numOf(v) === null ? say(ctx, 'noData') : numText(ctx.lang, v, places));
+const count = (ctx: SectionCtx, q: string | number, unit: 'kwh' | 'm3'): string => num(ctx, q, unit === 'kwh' ? 1 : 2);
 const amount = (ctx: SectionCtx, q: string | number, unit: 'kwh' | 'm3'): string => `${count(ctx, q, unit)} ${say(ctx, unit)}`;
 const why = (ctx: SectionCtx, f: Failure): string => {
   const w = writeRefusal(f);
@@ -246,7 +250,8 @@ function read(ctx: SectionCtx): void {
   void ctx.api.get<Bill & Usage>(path).then((r) => {
     if (!live(ctx) || s.view !== view) return;
     if (r.ok) {
-      if (view.at === 'use') s.use = r.value;
+      // a month whose number cannot be read is a month without data
+      if (view.at === 'use') s.use = { items: r.value.items.map((k) => ({ ...k, months: k.months.map((m) => (numOf(m.quantity) === null ? { ...m, quantity: null } : m)) })) };
       else s.one = r.value;
     } else if (r.failure.status === 404) {
       s.wrong = 'gone';
@@ -306,9 +311,9 @@ const card = (key: string, ...inside: (Node | null)[]): HTMLElement => h('sectio
 
 /** The line under a bill: until when, or what became of it. */
 function stateOf(ctx: SectionCtx, b: BillRow): { words: string; late: boolean } {
-  if (b.state === 'paid') return { words: b.receipt ? say(ctx, 'paidOn', { date: day(ctx, b.receipt.paid_on) }) : ctx.t(PAY_WORDS.paid), late: false };
+  if (b.state === 'paid') return { words: b.receipt?.paid_on ? say(ctx, 'paidOn', { date: day(ctx, b.receipt.paid_on) }) : ctx.t(PAY_WORDS.paid), late: false };
   if (b.state === 'corrected_after_payment') return { words: say(ctx, 'corrected'), late: false };
-  if (!isDue(b)) return { words: say(ctx, 'reported'), late: false };
+  if (!isDue(b)) return { words: say(ctx, isNil(b) ? 'nil' : 'reported'), late: false };
   if (!b.due_on) return { words: say(ctx, 'toPay'), late: false };
   const today = todayOf();
   const words = b.due_on < today ? PAY_WORDS.noticeLate : b.due_on === today ? PAY_WORDS.noticeToday : PAY_WORDS.due;
@@ -425,11 +430,11 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
         b.state === 'paid' ? h('span', { class: 'tag ok' }, ctx.t(PAY_WORDS.paid)) : isDue(b) ? h('span', { class: 'tag warn' }, state.late && b.due_on! < todayOf() ? ctx.t(PAY_WORDS.late) : say(ctx, 'toPay')) : null),
       b.place ? h('p', null, placeName(ctx.lang, b.place)) : null,
       h('p', { class: 'bl-big' }, h('bdi', null, money(ctx, b.total))),
-      isDue(b) && b.due_on ? h('p', { class: `bl-due${state.late ? ' late' : ''}` }, state.words) : null,
+      (isDue(b) && b.due_on) || isNil(b) ? h('p', { class: `bl-due${state.late ? ' late' : ''}` }, state.words) : null,
       ...becameOf(ctx, b),
       s.said ? h('p', { class: s.said.ok ? 'note bl-ok' : 'refusal', attrs: { role: s.said.ok ? 'status' : 'alert', 'data-said': '' } }, s.said.words) : null,
       s.asking && b.can_report && ctx.online ? askMeans(ctx, b) : actions(ctx, b)),
-    !settled && d.how_to_pay ? card('how', h('h2', null, say(ctx, 'howTo')), h('p', { class: 'bl-how' }, d.how_to_pay)) : null,
+    !settled && !isNil(b) && d.how_to_pay ? card('how', h('h2', null, say(ctx, 'howTo')), h('p', { class: 'bl-how' }, d.how_to_pay)) : null,
     b.receipt ? receiptOf(ctx, b.receipt) : null,
     s.wrong ? trouble(ctx) : s.one ? details(ctx, s.one) : h('p', { class: 'hint' }, text(ctx.lang, 'loading')),
   ];
@@ -437,7 +442,7 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
 
 /** What happened to the bill, in a sentence: received, reported, not confirmed, corrected after it was paid. */
 function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
-  if (b.state === 'paid') return [b.receipt ? note(ICONS.check, say(ctx, 'received', { date: day(ctx, b.receipt.paid_on) }), 'paid') : null];
+  if (b.state === 'paid') return [b.receipt?.paid_on ? note(ICONS.check, say(ctx, 'received', { date: day(ctx, b.receipt.paid_on) }), 'paid') : null];
   if (b.state === 'corrected_after_payment') {
     const was = b.corrected;
     return [
@@ -455,9 +460,9 @@ function actions(ctx: SectionCtx, b: BillRow): Node | null {
   const app = ctx.appVersion !== null; // the residents' app keeps no file of the page
   return h('div', { class: 'stack', attrs: { 'data-key': 'actions' } },
     h('div', { class: 'actions' },
-      b.can_report ? button('bill-paid', ctx.t(PAY_WORDS.iPaid), () => { s.asking = true; s.means = s.said = null; ctx.rerender(); }) : null,
+      b.can_report && !isNil(b) ? button('bill-paid', ctx.t(PAY_WORDS.iPaid), () => { s.asking = true; s.means = s.said = null; ctx.rerender(); }) : null,
       b.file && !app ? button('bill-file', say(ctx, s.filing ? 'fileBusy' : 'file'), () => file(ctx, b), 'btn soft', s.filing) : null),
-    b.can_report ? h('p', { class: 'hint' }, say(ctx, 'outside')) : null,
+    b.can_report && !isNil(b) ? h('p', { class: 'hint' }, say(ctx, 'outside')) : null,
     b.file && app ? h('p', { class: 'hint' }, say(ctx, 'fileInApp')) : null);
 }
 
@@ -466,7 +471,7 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
   const words = ctx.t(PAY_WORDS.howPaid);
   return h('div', { class: 'stack', attrs: { 'data-key': 'means' } },
     h('span', { class: 'label' }, words),
-    h('div', { class: 'stack', attrs: { role: 'group', 'aria-label': words } }, ...[MEANS.slice(0, 3), MEANS.slice(3)].map((line) => h('div', { class: 'seg wide' }, ...line.map((m) => h('button', {
+    h('div', { class: 'stack bl-means', attrs: { role: 'group', 'aria-label': words } }, ...[MEANS.slice(0, 3), MEANS.slice(3)].map((line) => h('div', { class: 'seg wide' }, ...line.map((m) => h('button', {
       class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': s.means === m ? 'true' : 'false', 'data-means': m }, on: { click: () => { s.means = s.means === m ? null : m; ctx.rerender(); } },
     }, ctx.t(PAY_WORDS[m])))))),
     h('div', { class: 'two-step' },
@@ -474,38 +479,41 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
       button('bill-paid-cancel', ctx.t(PAY_WORDS.cancel), () => { s.asking = false; ctx.rerender(); }, 'btn soft')));
 }
 
-const fact = (label: string, value: string, cls = ''): HTMLElement => h('li', { class: cls }, h('span', null, label), h('b', null, h('bdi', null, value)));
+/** A name and its value; a number (`num`) stays whole on one line, and the name gives way. Without a value there is no row. */
+const fact = (label: string, value: string, cls = '', num = 'num'): HTMLElement | null => (value ? h('li', { class: cls }, h('span', null, label), h('b', { class: num }, h('bdi', null, value))) : null);
 
 /** What the management confirmed: when, how much, how, and in whose name. */
 function receiptOf(ctx: SectionCtx, r: NonNullable<BillRow['receipt']>): HTMLElement {
   return card('receipt', h('h2', null, say(ctx, 'receipt')), h('ul', { class: 'bl-facts' },
     fact(say(ctx, 'payDay'), day(ctx, r.paid_on)),
     fact(say(ctx, 'paySum'), money(ctx, r.total)),
-    r.means ? fact(say(ctx, 'payMeans'), ctx.t(PAY_WORDS[r.means])) : null,
-    r.name ? fact(say(ctx, 'payName'), r.name) : null),
+    r.means ? fact(say(ctx, 'payMeans'), ctx.t(PAY_WORDS[r.means]), '', '') : null,
+    fact(say(ctx, 'payName'), r.name, '', '')),
   h('p', { class: 'hint' }, say(ctx, 'receiptNote')));
 }
 
+const amountOf = (ctx: SectionCtx, b: BillRow): string => (numOf(b.quantity) === null ? say(ctx, 'noData') : `${numText(ctx.lang, b.quantity, 3)} ${say(ctx, b.unit)}`);
+
 function details(ctx: SectionCtx, x: Bill): HTMLElement {
   const { bill: b, lines, readings } = x;
-  const reading = (v: string | null) => (v === null ? say(ctx, 'readNone') : numText(ctx.lang, v, 3));
+  const reading = (v: string | null) => (numOf(v) === null ? say(ctx, 'readNone') : numText(ctx.lang, v!, 3));
   return card('details', h('h2', null, say(ctx, 'details')), h('ul', { class: 'bl-facts' },
-    fact(say(ctx, 'period'), rangeText(ctx.lang, b.period)),
+    fact(say(ctx, 'period'), rangeText(ctx.lang, b.period), '', ''),
     ...readings.flatMap((r, i) => {
       const of = readings.length > 1 ? `${say(ctx, 'meter', { n: i + 1 })} · ` : '';
       return [fact(of + say(ctx, 'readBefore'), reading(r.start)), fact(of + say(ctx, 'readNow'), reading(r.end))];
     }),
-    fact(say(ctx, 'used'), `${numText(ctx.lang, b.quantity, 3)} ${say(ctx, b.unit)}`),
+    fact(say(ctx, 'used'), amountOf(ctx, b)),
     ...lines.map((l) => {
       const other = l.period.start !== b.period.start || l.period.end !== b.period.end;
       return h('li', null, h('span', null, [say(ctx, `${l.what}Line`), l.label].filter(Boolean).join(' · '),
-        h('small', null, `${numText(ctx.lang, l.quantity, 3)} × ${priceText(ctx.lang, l.unit_price)}${other ? ` · ${rangeText(ctx.lang, l.period)}` : ''}`)),
-      h('b', null, h('bdi', null, money(ctx, l.amount))));
+        h('small', null, `${num(ctx, l.quantity, 3)} × ${priceText(ctx.lang, l.unit_price)}${other ? ` · ${rangeText(ctx.lang, l.period)}` : ''}`)),
+      h('b', { class: 'num' }, h('bdi', null, money(ctx, l.amount))));
     }),
     fact(say(ctx, 'net'), money(ctx, x.amount)),
     fact(say(ctx, 'vat'), money(ctx, x.vat)),
     fact(say(ctx, 'total'), money(ctx, b.total), 'bl-total'),
-    fact(say(ctx, 'number'), b.number),
+    fact(say(ctx, 'number'), b.number, '', ''),
     fact(say(ctx, 'issued'), day(ctx, b.issued_on))));
 }
 

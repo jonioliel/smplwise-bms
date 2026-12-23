@@ -412,6 +412,7 @@ const AR: Readonly<Record<string, string>> = {
   'Electricity': 'الكهرباء',
   'Water': 'الماء',
   'To pay': 'للدفع',
+  'Nothing to pay': 'لا يوجد ما يُدفع',
   'To pay: {n}': 'للدفع: {n}',
   'All paid': 'كل شيء مدفوع',
   'All bills': 'كل الفواتير',

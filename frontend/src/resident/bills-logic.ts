@@ -34,7 +34,7 @@ export function monthText(lang: Lang, month: string): string {
 
 /** From one day to another; the year once when it is the same one. */
 export function rangeText(lang: Lang, p: Period): string {
-  if (p.start === p.end) return dayText(lang, p.end);
+  if (!p.start || !p.end || p.start === p.end) return dayText(lang, p.end) || dayText(lang, p.start);
   const start = p.start.slice(0, 4) === p.end.slice(0, 4)
     ? new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${p.start}T12:00:00Z`)) : dayText(lang, p.start);
   return `${start} - ${dayText(lang, p.end)}`;
@@ -42,9 +42,12 @@ export function rangeText(lang: Lang, p: Period): string {
 
 /** A bill's period: a month by its name, any other days by their dates. */
 export function periodText(lang: Lang, p: Period): string {
-  const month = p.start.slice(0, 7);
+  const month = `${p.start}`.slice(0, 7);
   return p.start === `${month}-01` && p.end === lastOf(month) ? monthText(lang, month) : rangeText(lang, p);
 }
+
+/** A number of the gate; null where none came that can be read: what is missing is said, and never drawn as zero. */
+export const numOf = (v: string | number | null | undefined): number | null => (`${v ?? ''}`.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
 
 /** A decimal string in the page's digits, never with more places than `places`. */
 export function numText(lang: Lang, value: string | number, places = 2): string {
@@ -56,15 +59,18 @@ export function priceText(lang: Lang, value: string): string {
   return new Intl.NumberFormat(localeOf(lang), { style: 'currency', currency: 'ILS', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(value));
 }
 
-/** Money of the gate ("412.60") in the minor units the page's money words take. */
-export const minorOf = (total: string): number => Math.round(Number(total) * 100);
+/** Money of the gate ("412.60") in the minor units the page's money words take; NaN where no sum came. */
+export const minorOf = (total: string): number => Math.round((numOf(total) ?? NaN) * 100);
+
+/** Nothing was used, or the bill gives money back: there is nothing to pay on it. */
+export const isNil = (b: BillRow): boolean => b.state === 'to_pay' && minorOf(b.total) <= 0;
 
 /** Still to pay as the resident sees it: whoever said "I paid" waits for an answer and is not asked again. */
-export const isDue = (b: BillRow): boolean => b.state === 'to_pay' && b.report?.state !== 'waiting';
+export const isDue = (b: BillRow): boolean => b.state === 'to_pay' && b.report?.state !== 'waiting' && !isNil(b);
 
 /** The bills to pay, the nearest day first (a bill without a day last). */
 export function dueOf(items: readonly BillRow[]): BillRow[] {
-  return items.filter(isDue).sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9') || a.period.end.localeCompare(b.period.end));
+  return items.filter(isDue).sort((a, b) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9') || `${a.period.end}`.localeCompare(`${b.period.end}`));
 }
 
 /** The rows of the small card: what is to pay and what was corrected after a payment; when there is none of these, the newest bill of each kind. */

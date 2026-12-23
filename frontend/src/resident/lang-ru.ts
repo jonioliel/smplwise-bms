@@ -412,6 +412,7 @@ const RU: Readonly<Record<string, string>> = {
   'Electricity': 'Электричество',
   'Water': 'Вода',
   'To pay': 'К оплате',
+  'Nothing to pay': 'Платить нечего',
   'To pay: {n}': 'К оплате: {n}',
   'All paid': 'Всё оплачено',
   'All bills': 'Все счета',
