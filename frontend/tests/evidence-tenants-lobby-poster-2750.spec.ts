@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
+import { named } from './helpers/unit-types';
 
 // TENANTS-LOBBY-QR-2750: the lobby poster on the residents' app link dialog (Tenant Relations), every project (desktop 1440x900, tablet
 // 1024x768, phone 390x844), against a mocked API: the poster line (the live poster code), the print view (one A4 poster: the building,
@@ -13,7 +14,8 @@ import { gotoApp } from './helpers/app-ready';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/TENANTS-LOBBY-QR-2750');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const LINK = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
 const LINK2 = 'ZyXwVuTsRqPoNmLkJiHgFeDcBa987654';
 const SITE = 'https://res.example.test';

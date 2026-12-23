@@ -159,9 +159,18 @@ class Dispatch:
             langs.update(user_langs(self._conn, [user_id]))  # an escalation target outside the recipients
         return langs.get(user_id, "he") if user_id is not None else "he"
 
-    def note(self, lang: str) -> dict[str, Any]:
-        """The notification in `lang` (services/notify_delivery_lang.note_in; the row itself for Hebrew), made once per language per dispatch.
-        Pure: safe to call from `send`, outside every lock."""
+    def own(self, user_id: str) -> dict[str, Any] | None:
+        """CAMERA-DENY-REST-2790: the notification as this person reads it when that differs from the row (it is about several cameras and some are
+        closed to him); None = the row itself. Call it from `plan` and hand it to `note`."""
+        reach = self.reach(user_id)
+        mine = self.n if reach is None else reach.shown(self.n)
+        return None if mine is self.n else mine
+
+    def note(self, lang: str, own: dict[str, Any] | None = None) -> dict[str, Any]:
+        """The notification in `lang` (services/notify_delivery_lang.note_in; the row itself for Hebrew), made once per language per dispatch;
+        `own`: one person's reading of it (`own()`). Pure: safe to call from `send`, outside every lock."""
+        if own is not None:
+            return note_in(own, lang)
         if lang == "he":
             return self.n
         notes = self.scratch.setdefault("_notes", {})
@@ -361,9 +370,9 @@ class WebPushChannel(Channel):
             generic = d.settings["lockscreen"] == "generic"  # nothing to tap on a generic push: no tokens are minted either
             actions = [] if (d.mode == "resolved" or generic) else (["ack", "snooze"] if reach.can_ack(d.n) else ["snooze"])
             door = reach.door(d.n) if (d.mode != "resolved" and not generic) else None
-            lang = d.lang(uid)  # NOTIFY-RECIPIENT-LANG-2520: the push speaks this recipient's language
+            lang, own = d.lang(uid), d.own(uid)  # NOTIFY-RECIPIENT-LANG-2520: the push speaks this recipient's language
             for s in subs:
-                out.append(Target(self.name, uid, push.endpoint_host(s["endpoint"]), "queued", None, {"sub": s, "actions": actions, "door": door, "lang": lang}))
+                out.append(Target(self.name, uid, push.endpoint_host(s["endpoint"]), "queued", None, {"sub": s, "actions": actions, "door": door, "lang": lang, "own": own}))
         return out
 
     def prepare(self, d: Dispatch, targets: list[Target], conn: Any) -> None:
@@ -378,7 +387,7 @@ class WebPushChannel(Channel):
                 continue
             s = t.data["sub"]
             lang = t.data.get("lang") or "he"
-            payload = payload_v2(d.note(lang), d.settings["lockscreen"], tokens=t.data.get("tokens"), door=t.data["door"], tz_name=d.tz, mode=d.mode, now=d.now, lang=lang)
+            payload = payload_v2(d.note(lang, t.data.get("own")), d.settings["lockscreen"], tokens=t.data.get("tokens"), door=t.data["door"], tz_name=d.tz, mode=d.mode, now=d.now, lang=lang)
             job = push.Job(s["id"], t.user_id, s["endpoint"], s["p256dh"], s["auth"], push.encode_payload(payload), "high" if (d.severity == "critical" or d.mode == "escalate") else "normal",
                            notification_id=d.nid, delivery_id=t.delivery_id, mode=d.mode)  # type: ignore[arg-type]
             notifier.attempt(job, key)

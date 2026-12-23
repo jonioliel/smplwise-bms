@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { settle } from './helpers/settle';
 
 // NOSCROLL-295 (owner rule 2026-10-24: control screens never scroll; they fit the viewport): the paged list views that take no more
 // items a page than fit the screen's height (FIX2200's fit-to-height mechanism, api/screen-display.ts measureFitItems; the page size
@@ -90,4 +91,28 @@ test.describe('control screens fit the viewport: the paged lists take no more th
     await open(page, CASES[3]);
     await expect.poll(() => page.locator(`sw-app ${CASES[3].items}`).count()).toBe(12);
   });
+});
+
+// SCHED-BAR-FIT-2790: the bar over the list takes a second row when the counts of the other kinds arrive after the list was fitted
+test.describe('the bar over the schedules grows after the list was fitted', () => {
+  test.use({ serviceWorkers: 'block' }); // it answers for the files of the interface, and one of them is held back here
+  for (const vp of VIEWPORTS) {
+    test(`the counts of the other kinds arrive after the list: the schedules fit again at ${vp.name}`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'the viewports are set by the test itself');
+      let held = 0;
+      let release = () => {};
+      const drawn = new Promise<void>((done) => (release = done));
+      await page.route(/automations-mock[^/]*\.(js|ts)/, async (route) => { held++; await drawn; await route.continue(); });
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await open(page, CASES[0]);
+      const kinds = page.locator('sw-app devices-schedules [data-kavarnit-segments] button');
+      const before = await kinds.count();
+      expect(held, 'the answer about the other kinds was held back').toBe(1);
+      release();
+      await expect.poll(() => kinds.count()).toBeGreaterThan(before);
+      await settle(page);
+      const o = await overflow(page);
+      expect(Math.max(o.doc, o.main, o.wrap, o.screen), `vertical overflow at ${vp.name}`).toBeLessThanOrEqual(1);
+    });
+  }
 });

@@ -67,6 +67,8 @@ export const ils = (n: number): string => Math.round(n).toLocaleString('en-US');
 /** HOME-V3-AUDITFIX-2437 (audit item 17): a reading for people - thousands separated, at most one decimal ("12,480.5", "98,000"). */
 const NUM1 = new Intl.NumberFormat(uiLocale(), { maximumFractionDigits: 1 });
 export const num1 = (n: number): string => NUM1.format(n);
+/** ELEC-ONE-PLACE-2790: the use of electricity. A building is written whole, as the pages of electricity write it; a home keeps one decimal. */
+export const kwhText = (n: number): string => num1(n >= 100 ? Math.round(n) : n);
 
 /** Today against a usual day in words; past 999 % a percentage says nothing, so "הרבה יותר" (audit item 17). `d` = whole percent. */
 export function diffWords(d: number, than: string): { pct: string | null; words: string } {

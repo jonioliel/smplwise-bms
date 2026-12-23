@@ -274,8 +274,10 @@ def test_water_profile_noise_reset_cap_and_electricity_unchanged():
     noise = ec.process(base, 60, 985_000, 20000, profile=p)  # a 15 L drop: noise for water
     assert noise.flags & ec.F_NOISE and not noise.accepted
     assert ec.process(base, 60, 985_000, 100).flags & ec.F_GLITCH  # the electricity profile would hold it (1000 Wh noise floor)
-    reset = ec.process(base, 60, 15_000, 20000, profile=p)  # back to 15 L: a reset, the 15 L since it count
-    assert reset.flags & ec.F_RESET and reset.spans[0].wh == 15_000
+    held = ec.process(base, 60, 15_000, 20000, profile=p)  # back to 15 L: METER-FALSE-READING-2790: a reset once the next reading goes on from it
+    assert held.flags & ec.F_GLITCH and not held.accepted and not held.spans
+    reset = ec.process(held.state, 120, 15_100, 20000, profile=p)  # the 15 L since it count, and the 0.1 L after
+    assert reset.flags & ec.F_RESET and [s.wh for s in reset.spans] == [15_000, 100]
     # cap: 20 000 L/h for one minute x 1.5 + 20 L = 520 L
     assert ec.cap_wh(20000, 0, 60, p) == pytest.approx(520_000)
     spike = ec.process(base, 60, 1_000_000 + 5_000_000, 20000, profile=p)  # +5000 L in a minute: held

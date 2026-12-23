@@ -29,6 +29,7 @@ from typing import Any
 from ..audit import audit as _audit_row
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
+from . import account_span
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
@@ -47,7 +48,8 @@ class BillKind:
     state_he: dict[str, str]   # the Hebrew state names used in the messages
     issued_states: tuple[str, ...]
     correction_columns: str    # what the open-correction lookup selects ("*" for electricity, "id" for water - as written before)
-    number_tables: tuple[str, ...]  # where the next sequence and a taken number are looked up, in this order (the shared ledger first)
+    number_tables: tuple[str, ...]  # where the next sequence and a taken number are looked up, in this order (the shared ledger first, then
+                               # the bills of EVERY kind: one number space, and a restore to a new installation starts with an empty ledger)
     account_table: str | None  # the account row the seal reads first and names in its audit row (electricity); None = the bill's own
                                # account_id (water) - as written before
     accounts_table: str        # the accounts the automatic generation reads: "energy_accounts" / "water_accounts"
@@ -191,6 +193,7 @@ def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any,
     eb = _eb()
     account = conn.execute(f"SELECT * FROM {kind.account_table} WHERE id = ?", (bill["account_id"],)).fetchone() if kind.account_table else None
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
+    account_span.refuse_bill(conn, kind.name, bill["account_id"], p)  # TURNOVER-SEAL-2790: the place may have passed on since the draft was made
     hit = overlapping(kind, conn, bill["account_id"], p, exclude=(bill["replaces_bill_id"],) if bill["replaces_bill_id"] else ())
     if hit:
         raise overlap_error(hit)
@@ -238,6 +241,7 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
                  request_id: str | None, client_request_id: str | None, replaces: sqlite3.Row | None = None) -> str:
     """The write half of "create a draft" (inside the caller's write transaction; the computation was done before). `comp` carries the
     snapshot, `total` and the `kind.quantity` attribute; they are stored exactly as computed."""
+    account_span.refuse_bill(conn, kind.name, account["id"], p)  # CUSTOMER-TURNOVER-2780: never the days of the next or the previous customer
     if replaces is None:
         hit = overlapping(kind, conn, account["id"], p)
         if hit:
@@ -271,6 +275,8 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
         raise conflict("bill_not_draft", "החיוב אינו טיוטה.", state=cur["state"])
     if cur["row_version"] != row_version:
         raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["row_version"])
+    eb = _eb()  # TURNOVER-SEAL-2790: a draft that cannot be issued gets no new total to look at
+    account_span.refuse_bill(conn, kind.name, cur["account_id"], per.Period(eb._date(cur["period_start"]), eb._date(cur["period_end"])))
     snap = comp.snapshot
     snap["bill"]["id"] = bill["id"]
     conn.execute(f"UPDATE {kind.table} SET {kind.quantity} = ?, total = ?, snapshot_json = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
@@ -604,6 +610,15 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
 
 # ====================================================================== retention (the SHARED keys)
 
+def _waits(kind: BillKind, conn: sqlite3.Connection, draft: sqlite3.Row, cut: str) -> bool:
+    """A draft of an account that ended with its customer: nobody else would bill its days. A draft over days of an issued bill, like a
+    correction whose bill was not cancelled, can go."""
+    if draft["origin"] == "auto" or draft["period_end"] < cut or account_span.of(conn, kind.name, draft["account_id"]).last is None:
+        return False
+    days = per.Period(dt.date.fromisoformat(draft["period_start"]), dt.date.fromisoformat(draft["period_end"]))
+    return overlapping(kind, conn, draft["account_id"], days) is None
+
+
 def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None = None) -> dict[str, int]:
     """Drafts not changed for `energy.draft_retention_days` (30) and documents whose period ended before the first of the month
     `energy.bill_retention_years` (7) back are deleted with their events (and, for a kind with stored PDFs, the files after the commit).
@@ -618,7 +633,9 @@ def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None =
     automatic pass's period as `skipped` (the period was taken). When the 30 days remove that draft, the period's skipped run rows are
     removed with it, in the same transaction, so the next pass makes the automatic draft (`reopen_runs`). The pass checks for an
     overlapping bill again first, so a period an issued bill covers is skipped again - never a second bill. Corrections are not reopened
-    (their issued original covers the period)."""
+    (their issued original covers the period).
+
+    CUSTOMER-TURNOVER-2780: a closed account has no next pass, so there a draft a person made waits like an automatic one."""
     eb = _eb()
     with db.connection(label=f"{kind.name}.billing.retention") as conn:
         days = eb._int_setting(conn, "energy.draft_retention_days", 30, 7, 365)
@@ -630,6 +647,7 @@ def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None =
             f"SELECT id, account_id, period_start, period_end, origin, replaces_bill_id FROM {kind.table} WHERE state = 'draft' "
             f"AND ((origin != 'auto' AND updated_at < ?) OR (origin = 'auto' AND period_end < ?))",
             (draft_cut, bill_cut)).fetchall()
+        rows = [r for r in rows if not _waits(kind, conn, r, bill_cut)]
         drafts = [r["id"] for r in rows]
         cols = f"id, {kind.pdf_column}" if kind.pdf_column else "id"
         old = conn.execute(f"SELECT {cols} FROM {kind.table} WHERE state != 'draft' AND period_end < ?", (bill_cut,)).fetchall()

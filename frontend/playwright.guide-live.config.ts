@@ -1,5 +1,9 @@
 import { defineConfig } from '@playwright/test';
+import { installCaptureGuard } from './tests/helpers/capture-guard';
 import { runOutputDir } from './tests/helpers/run-output';
+
+// FLAKY-LOAD-2790: a picture Chromium refused is taken again (helpers/capture-guard.ts); an assertion never is.
+installCaptureGuard();
 
 // T091: the live user-guide capture (tests/guide-screenshots-live.spec.ts) talks to a real installation through its
 // Ingress URL, so it needs no preview server, runs one screen at a time in the installed Google Chrome (H.264 for

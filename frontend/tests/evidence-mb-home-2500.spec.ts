@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { settle } from './helpers/settle';
-import { mockHome, overview } from './home-simple-mocks';
+import { mockHome, mockTotals, overview } from './home-simple-mocks';
 import { installGeneratorMock, url } from './generator-mocks';
 import { lobbyFeed, serveFeed, tvUrl } from './notice-tv-fixtures';
 
@@ -35,9 +35,11 @@ async function openHome(page: Page, route: string, opts: { all?: boolean; entry?
   const ov = multiOverview(opts);
   await page.route('**/api/v1/home/overview', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ov) }));
   // a third meter in the parking (the shared building): it counts in every building, with "גם ב..."
-  await page.route('**/api/v1/energy/meters', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
+  const meters = [
     meterRow('m1', 'מונה ראשי', 'kitchen', 'מטבח', 4.6), meterRow('m2', 'סלון', 'living', 'סלון', 3.1), meterRow('m3', 'תאורת חניון', 'parking', 'חניה', 2.4), meterRow('m4', 'חדר שינה', 'master', 'חדר שינה הורים', 1.2),
-  ] }) }));
+  ];
+  await page.route('**/api/v1/energy/meters', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: meters }) }));
+  await mockTotals(page, meters, (area, building) => { const of = (ov.area_buildings as Record<string, string>)[area ?? '']; return !of || of === building || of === P; });
   await page.goto('about:blank'); // a fresh load: the same address with another hash would keep the page (and its building)
   if (opts.last !== undefined) await page.addInitScript((v) => { try { localStorage.setItem('home.building', v); } catch { /* */ } }, opts.last);
   await page.goto(`/#/home/${route}`);

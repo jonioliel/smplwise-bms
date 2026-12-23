@@ -22,7 +22,7 @@ import sqlite3
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Sequence
+from typing import Any, Callable, Iterable, Iterator, Sequence
 from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
@@ -135,6 +135,7 @@ class CursorInfo:
     last_value_wh: int | None
     unavailable: bool
     epoch_id: str | None
+    held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
 
 
 def schema_version_of(conn: sqlite3.Connection) -> int:
@@ -266,7 +267,6 @@ class EnergyStore:
         stored_ts = cur["stored_ts"]
         due = (
             cur["last_ts"] is None
-            or cur["held_ts"] is not None
             or stored_ts is None
             or (s.value_wh != cur["stored_value_wh"] and s.ts - stored_ts >= MIN_STORE_GAP_S)
             or s.ts - stored_ts >= HEARTBEAT_S
@@ -454,10 +454,7 @@ class EnergyStore:
     def _counter_at(self, conn: sqlite3.Connection, mid: int, at: int, nxt: tuple[int, int], tz: ZoneInfo | None) -> int:
         """R6MT-02: the counter value at `at` without raw readings - the oldest kept raw reading minus the energy the store holds between
         them (quarter-hour buckets prorated by time at the edge; restored daily totals of whole days without buckets)."""
-        first = at - at % BUCKET_S
-        rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket",
-                            (mid, first, nxt[0])).fetchall()
-        res = self._fill_restored_days(conn, mid, at, nxt[0], tz or ZoneInfo("UTC"), rows, self._sum_rows(rows, 0, at, nxt[0]))
+        res = self._fill_restored_days(conn, mid, at, nxt[0], tz or ZoneInfo("UTC"), self._from_intervals(conn, mid, at, nxt[0]))
         return nxt[1] - int(res["wh"] or 0)
 
     def _plan_manual(self, conn: sqlite3.Connection, mid: int | None, ts: int, raw_wh: int, *, max_kw: float, epoch_lo: int, epoch_hi: int | None,
@@ -665,28 +662,37 @@ class EnergyStore:
                 row = self._cursor(conn, mid) if mid is not None else None
                 if row is None:
                     continue
-                out[ext] = CursorInfo(row["seen_ts"], row["seen_value_wh"], row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"])
+                # METER-FALSE-READING-2790: a held reading may be false; what is shown then, and since when, is ec.reported's answer
+                held = row["held_ts"] is not None
+                seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held)
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:
         """Energy in [start, end): intervals while the whole range is within the quarter-hour retention (`interval_floor`
         = the oldest bucket start still kept, None = everything kept), daily totals otherwise (local-midnight edges only).
         `wh` None = nothing known at all. Edge buckets are prorated by time."""
-        total = max(0, end - start)
+        with self.reading(tz=tz, interval_floor=interval_floor) as read:
+            return read(ext_id, start, end)
+
+    @contextlib.contextmanager
+    def reading(self, *, tz: ZoneInfo, interval_floor: int | None) -> Iterator[Callable[[str, int, int], dict[str, Any]]]:
+        """METER-READ-SPEED-2790: `consumption` for as many meters and windows as the caller asks, on one connection and as of one moment
+        (opening one for each question was most of the time of a page with a hundred meters)."""
         with self.db.connection(mode="read", label="energy.consumption") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None or total == 0:
-                return {"wh": None, "covered_s": 0, "total_s": total, "source": "intervals"}
-            if interval_floor is None or start >= interval_floor:
-                first = start - (start % BUCKET_S)
-                rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket",
-                                    (mid, first, end)).fetchall()
-                return self._fill_restored_days(conn, mid, start, end, tz, rows, self._sum_rows(rows, 0, start, end))
-            return self._from_daily(conn, mid, start, end, tz)
+            def read(ext_id: str, start: int, end: int) -> dict[str, Any]:
+                total = max(0, end - start)
+                mid = self._mid(conn, ext_id, create=False)
+                if mid is None or total == 0:
+                    return {"wh": None, "covered_s": 0, "total_s": total, "source": "intervals"}
+                if interval_floor is None or start >= interval_floor:
+                    return self._fill_restored_days(conn, mid, start, end, tz, self._from_intervals(conn, mid, start, end))
+                return self._from_daily(conn, mid, start, end, tz)
+
+            yield read
 
     @staticmethod
-    def _fill_restored_days(conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo, rows: Sequence[sqlite3.Row],
-                            res: dict[str, Any]) -> dict[str, Any]:
+    def _fill_restored_days(conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo, res: dict[str, Any]) -> dict[str, Any]:
         """FIX-CU5-2573 (review CU5-04): a whole local day inside [start, end) that has NO quarter-hour row but a daily total (a restore
         from an archive without the history file carries the daily totals only) is counted from that total - before, the open period
         after such a restore was billed only from the restore on. `restored_days` says how many days came from the totals."""
@@ -702,12 +708,10 @@ class EnergyStore:
                              (mid, d.isoformat(), last.isoformat())).fetchall()
         if not daily:
             return res
-        with_buckets = {local_date(int(r["bucket"]), tz) for r in rows}
         add_wh = add_cov = n = 0
         for r in daily:
-            day = dt.date.fromisoformat(r["date"])
-            a, b = day_bounds(day, tz)
-            if a < start or b > end or day in with_buckets:
+            a, b = day_bounds(dt.date.fromisoformat(r["date"]), tz)
+            if a < start or b > end or conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT 1", (mid, a, b)).fetchone():
                 continue  # a day with quarter-hour data of its own is counted from those
             add_wh += int(r["wh"])
             add_cov += int(r["covered_s"])
@@ -746,9 +750,10 @@ class EnergyStore:
         return out
 
     @staticmethod
-    def _sum_rows(rows: Sequence[sqlite3.Row], i: int, start: int, end: int) -> dict[str, Any]:
-        wh_num = 0
-        cov = 0
+    def _sum_rows(rows: Sequence[sqlite3.Row], i: int, start: int, end: int, whole_wh: int = 0, whole_cov: int = 0) -> dict[str, Any]:
+        """`whole_*`: the buckets that lie inside the window from end to end, when they were summed already and are not in `rows`."""
+        wh_num = whole_wh * BUCKET_S
+        cov = whole_cov
         while i < len(rows) and rows[i]["bucket"] < end:
             r = rows[i]
             i += 1
@@ -764,9 +769,13 @@ class EnergyStore:
         return {"wh": int(round(wh_num / BUCKET_S)), "covered_s": min(cov, total), "total_s": total, "source": "intervals"}
 
     def _from_intervals(self, conn: sqlite3.Connection, mid: int, start: int, end: int) -> dict[str, Any]:
-        first = start - (start % BUCKET_S)
-        rows = conn.execute("SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? ORDER BY bucket", (mid, first, end)).fetchall()
-        return self._sum_rows(rows, 0, start, end)  # exact numerators for the edge buckets (x BUCKET_S), prorated by time
+        """METER-READ-SPEED-2790: SQLite adds the whole buckets (integers, so the sum is exact), only the one or two at the edges are read as rows."""
+        first, last = start - (start % BUCKET_S), end - BUCKET_S  # a bucket after `last` ends after the window
+        whole = conn.execute("SELECT SUM(wh), SUM(covered_s) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket <= ?", (mid, start, last)).fetchone()
+        edges = conn.execute("""SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ?
+                                UNION ALL SELECT bucket, wh, covered_s FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket > ? AND bucket < ?""",
+                             (mid, first, start, mid, start, last, end)).fetchall()
+        return self._sum_rows(edges, 0, start, end, whole[0] or 0, whole[1] or 0)  # exact numerators for the edge buckets (x BUCKET_S), prorated by time
 
     def _from_daily(self, conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo) -> dict[str, Any]:
         d0 = local_date(start, tz)
@@ -780,13 +789,17 @@ class EnergyStore:
 
     def daily(self, ext_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """{local date: (wh, covered_s, day_s)} for start <= date < end (only dates with a row)."""
+        return self.daily_many([ext_id], start, end)[ext_id]
+
+    def daily_many(self, ext_ids: Iterable[str], start: dt.date, end: dt.date) -> dict[str, dict[dt.date, tuple[int, int, int]]]:
+        """`daily` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
+        out: dict[str, dict[dt.date, tuple[int, int, int]]] = {}
         with self.db.connection(mode="read", label="energy.daily") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return {}
-            rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
-                                (mid, start.isoformat(), end.isoformat())).fetchall()
-        return {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+            for ext in ext_ids:
+                rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
+                                    (self._mid(conn, ext, create=False), start.isoformat(), end.isoformat())).fetchall()
+                out[ext] = {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+        return out
 
     def first_daily(self, ext_id: str) -> dt.date | None:
         with self.db.connection(mode="read", label="energy.first_daily") as conn:
@@ -806,6 +819,17 @@ class EnergyStore:
                                 (mid, start, end)).fetchall()
         return [(r[0], r[1], r[2], r[3]) for r in rows]
 
+    def hours(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, dict[int, int]]:
+        """METER-TOTALS-2790: {meter: {hour: Wh}} of the hours that begin at `start`, added by the database; an hour nothing was read in is not there."""
+        out: dict[str, dict[int, int]] = {}
+        with self.db.connection(mode="read", label="energy.hours") as conn:
+            for ext in ext_ids:
+                mid = self._mid(conn, ext, create=False)
+                out[ext] = {} if mid is None else {r[0]: r[1] for r in conn.execute(
+                    """SELECT bucket - (bucket - ?) % 3600 AS hour, SUM(wh) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0
+                       GROUP BY hour ORDER BY hour""", (start, mid, start, end)).fetchall()}
+        return out
+
     def readings(self, ext_id: str, start: int, end: int, limit: int = 500) -> list[tuple[int, int, int]]:
         with self.db.connection(mode="read", label="energy.readings") as conn:
             mid = self._mid(conn, ext_id, create=False)
@@ -817,13 +841,50 @@ class EnergyStore:
 
     def events(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Raw rows inside [start, end) that carry an event flag: [(ts, value_wh, flags)]."""
+        return self.events_many([ext_id], start, end)[ext_id]
+
+    def events_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, list[tuple[int, int, int]]]:
+        """`events` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
         with self.db.connection(mode="read", label="energy.events") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return []
-            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
-                                (mid, start, end, EVENT_FLAGS)).fetchall()
-        return [(r[0], r[1], r[2]) for r in rows]
+            return {ext: self._events(conn, ext, start, end) for ext in ext_ids}
+
+    def marks_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, tuple[list[tuple[int, int, int]], list[tuple[int, int, int, int | None]]]]:
+        """`events` and `steps` of each of these meters, in one opening of the store, however many they are."""
+        with self.db.connection(mode="read", label="energy.marks") as conn:
+            return {ext: (self._events(conn, ext, start, end), self._steps(conn, ext, start, end)) for ext in ext_ids}
+
+    def _events(self, conn: sqlite3.Connection, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
+        return [(r[0], r[1], r[2]) for r in conn.execute(
+            "SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
+            (self._mid(conn, ext_id, create=False), start, end, EVENT_FLAGS)).fetchall()]
+
+    def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
+        """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
+        value that a later reading confirmed)]. The energy of a jump ends with the held reading, so `ts` is the second before it, whenever it was
+        confirmed. The value is None, and `ts` the confirming reading, when no held reading is kept. A counter that began again while a jump of up to a
+        tenth was waiting takes the answer with it: that jump is here too, as one that was not counted."""
+        with self.db.connection(mode="read", label="energy.steps") as conn:
+            return self._steps(conn, ext_id, start, end)
+
+    def _steps(self, conn: sqlite3.Connection, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
+        mid = self._mid(conn, ext_id, create=False)
+        if mid is None:
+            return []
+        last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) {} 0 ORDER BY x.ts DESC LIMIT 1)"
+        rows = conn.execute(
+            f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED, "=")} AS t0, {last.format("x.value_wh", NOT_ACCEPTED, "=")} AS p,
+                       {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
+                FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
+                  AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
+            (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
+        out = [(r["th"] - 1, r["flags"], r["p"], r["hv"]) if r["th"] is not None and r["th"] > r["t0"] else (r["ts"], r["flags"], r["p"], None)
+               for r in rows if r["t0"] is not None and not r["flags"] & ec.F_RESET]
+        for r in rows:
+            if r["t0"] is not None and r["flags"] & ec.F_RESET and not r["flags"] & ec.F_MANUAL and (up := conn.execute(
+                    "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ? AND value_wh <= ? ORDER BY value_wh DESC LIMIT 1",
+                    (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
+                out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
+        return sorted(x for x in out if start <= x[0] < end)
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first
@@ -928,6 +989,13 @@ class EnergyStore:
     def counts(self) -> dict[str, int]:
         with self.db.connection(mode="read", label="energy.counts") as conn:
             return {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("readings", "intervals", "daily")}
+
+    def oldest(self) -> dict[str, Any]:
+        """The first of each class that is still kept: `readings` and `intervals` in seconds, `daily` as its date; None = there is none
+        (METER-SETTINGS-2790). Asked meter by meter: the first row of a meter is one step in its key, the whole table is not read."""
+        with self.db.connection(mode="read", label="energy.oldest") as conn:
+            return {t: conn.execute(f"SELECT MIN((SELECT MIN({at}) FROM {t} WHERE {t}.meter_id = m.meter_id)) FROM meter_map m").fetchone()[0]
+                    for t, at in (("readings", "ts"), ("intervals", "bucket"), ("daily", "date"))}
 
     def file_bytes(self) -> int:
         total = 0

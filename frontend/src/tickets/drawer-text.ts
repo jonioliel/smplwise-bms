@@ -166,8 +166,8 @@ const he = {
   fDescription: 'תיאור',
   // TENANTS-ANSWERS-B-2690 Q29: a request opened from a resident's inquiry names the resident
   fResident: 'דייר פונה',
-  residentLine: '{name} · דירה {unit}',
-  residentGone: 'דייר לשעבר · דירה {unit}',
+  residentLine: '{name} · {unit}',
+  residentGone: 'דייר לשעבר · {unit}',
   fDuplicate: 'כפילות',
   fRfqOrigin: 'הזמנת עבודה',
   rfqOrigin: '{f:נפתחה|m:נפתח} מבקשת הצעת מחיר {ref}',

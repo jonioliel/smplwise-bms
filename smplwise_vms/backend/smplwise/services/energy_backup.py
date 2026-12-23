@@ -39,9 +39,40 @@ FILE_COLUMNS = {"energy_bills": ["pdf_path"], "energy_assets": ["storage_path"]}
 # Where those files live under the data directory; backup.RESTORABLE_ROOTS adds them, so a restore writes them back (and keeps the
 # rows that reference them). energy.db itself is never a restored file (the allow-listed import below handles it).
 RESTORABLE_ROOTS = ("energy/bills/", "energy/assets/")
+# METER-RESTORE-KEEP-2790: what an archive written before the column does not say of a meter (migration 0261; its own time: METER-SETTINGS-2790).
+METER_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id", "stale_after_minutes"), "water_meters": ("floor_id", "unit_id")}
 DAILY_MEMBER = "energy/daily.json"
 DB_MEMBER = "energy/energy.db"
 MAX_DB_BYTES = 4 * 1024 * 1024 * 1024
+
+
+def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]], aside: dict[str, list[dict[str, Any]]]) -> None:
+    """METER-RESTORE-KEEP-2790, before anything is deleted: fill the archive's meters (`data`) with what it is too old to know, from the meters as
+    they are now, and make the rows that will be put back (`aside`) fit the meters it brings.
+    The place, the main mark and the tree are of the meter. The transformer ratio and the other measurements are of the physical meter: they are kept
+    only while the archive's meter reads the same source. A counter life that ended before there were ratios had none."""
+    moved: set[str] = set()
+    for table, cols in METER_COLUMNS.items():
+        now = {r["id"]: r for r in conn.execute(f"SELECT * FROM {table}").fetchall()} if table in data else {}
+        for row in data.get(table, []):
+            cur = now.get(row.get("id"))
+            if cur is None:
+                continue
+            if row.get("source_ref") != cur["source_ref"]:
+                moved.add(cur["id"])
+            row.update({c: cur[c] for c in cols if c not in row and (c != "ratio" or cur["id"] not in moved)})
+    for life in data.get("energy_meter_epochs", []):
+        if life.get("ended_at") and "ratio" not in life:
+            life["ratio"] = 1
+    if "energy_meter_sensors" in aside:
+        aside["energy_meter_sensors"] = [r for r in aside["energy_meter_sensors"] if r["meter_id"] not in moved]
+    if feeds := aside.get("energy_meter_feeds"):
+        from .meter_tree import living_parent
+
+        stored = {r["meter_id"]: r["parent_id"] for r in feeds}
+        there = {str(r.get("id")) for r in data.get("energy_meters", [])}
+        for r in feeds:  # a meter the archive does not have leaves no hole: what it fed hangs off the meter above it
+            r["parent_id"] = living_parent(stored, r["meter_id"], there)
 
 
 def include_history(conn: sqlite3.Connection) -> bool:

@@ -190,6 +190,31 @@ test('FE3-05: editing B after A never shows A\'s values; Save is off until B is 
   expect(sent.filter((s) => s.method === 'POST' && s.path === 'infra/water/accounts')).toHaveLength(0);
 });
 
+test('TURNOVER-SEAL-2790: when the server keeps the customer of an account, the form shows its sentence and keeps what was chosen', async ({ page }) => {
+  const why = 'בחשבון הזה יש ימים של הלקוח הנוכחי, ולכן לא מחליפים בו את הלקוח. כשלקוח אחר נכנס למקום, עושים "החלפת לקוח" בכרטיס של הלקוח הנוכחי.';
+  const sent = await setup(page, (s) => {
+    if (s.path === 'infra/water/status') return { body: waterStatus() };
+    if (s.method === 'GET' && s.path === 'infra/water/accounts/B') return { body: account('B', 'חשבון בית', 7) };
+    if (s.method === 'PATCH') return fail('account_other_customer', why, 409);
+    if (/^infra\/water\/customers/.test(s.path)) return { body: { items: [{ id: 'c1', customer_number: '1', name: 'לקוח' }, { id: 'c2', customer_number: '2', name: 'לקוח אחר' }], total: 2 } };
+    if (/^infra\/water\/(tariffs|meters)/.test(s.path)) return { body: { items: [], total: 0 } };
+    return undefined;
+  });
+  await refreshWater(page);
+  await page.evaluate(() => {
+    const el = document.createElement('water-accounts-page') as HTMLElement & { segments: string[] };
+    el.segments = ['B', 'edit'];
+    document.body.append(el);
+  });
+  const form = page.locator('water-accounts-page [data-account-form]');
+  await form.locator('#wa-customer_id').selectOption('c2');
+  await form.locator('[data-save]').click();
+  await expect(form.locator('.alert.err')).toHaveText(why);
+  await expect(form.locator('.alert.err')).toBeInViewport({ ratio: 1 });
+  await expect(form.locator('#wa-customer_id')).toHaveValue('c2');
+  expect(sent.filter((s) => s.method === 'PATCH').map((s) => (s.body as { customer_id: string }).customer_id)).toEqual(['c2']);
+});
+
 test('FE3-05: when the account cannot be read the form says so and Save stays off (never "create" with an id)', async ({ page }) => {
   const sent = await setup(page, (s) => {
     if (s.path === 'infra/water/status') return { body: waterStatus() };

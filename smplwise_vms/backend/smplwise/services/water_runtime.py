@@ -458,12 +458,13 @@ def evaluate(conn: sqlite3.Connection, store: st.EnergyStore, now_ts: float) -> 
             ev["value"]["today_ml"] = ab["today_ml"]
             touched.append((ev, False))
 
-        # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still)
+        # -- not reporting (a silent meter whose entity is available is NOT offline: water is often still; one whose reading is held is:
+        #    METER-FALSE-READING-2790, nobody knows what it measures until another reading comes)
         ev = evs.get("offline")
         cur = cursors.get(m["id"])
         last_seen = (cur.seen_ts if cur and cur.seen_ts is not None else None) or _ts(m["created_at"]) or now_ts
         silent = now_ts - last_seen
-        off = rules["offline_rule"] and _entity_off(conn, m["source_ref"]) and silent >= int(rules["offline_min"]) * 60
+        off = rules["offline_rule"] and ((cur is not None and cur.held) or _entity_off(conn, m["source_ref"])) and silent >= int(rules["offline_min"]) * 60
         if ev is None and off:
             ev = _open(conn, m["id"], "offline", "warning", now, {"last_reading_at": _iso(last_seen), "silent_min": int(silent // 60)})
             out["opened"] += 1

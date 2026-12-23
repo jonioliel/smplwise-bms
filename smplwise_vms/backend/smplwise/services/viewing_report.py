@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Iterator
 
 from ..i18n import register
-from ..rbac import Principal, _active_bindings, role_permissions
+from ..rbac import Principal, _active_bindings, camera_denies
 from .timeutil import UTC, local_day_bounds
 from .timeutil import zone as tz_zone
 
@@ -213,8 +213,7 @@ class Reach:
         self.registered = frozenset(r[0] for r in conn.execute("SELECT id FROM cameras").fetchall())
         self.denied = frozenset() if self.unrestricted else frozenset(self.registered - self.scope.ids)
         self.deny: frozenset[tuple[str, str]] = frozenset() if self.unrestricted else frozenset(
-            (b["scope_type"], b["scope_id"]) for b in _active_bindings(conn, principal)
-            if b["effect"] == "deny" and PERMISSION in role_permissions(conn, b["role_id"]))
+            (b["scope_type"], b["scope_id"]) for b in camera_denies(conn, principal, _active_bindings(conn, principal), PERMISSION))
         self._n = n
         self.denied_entities: frozenset[str] = frozenset()
         self.known_entities: frozenset[str] = frozenset()

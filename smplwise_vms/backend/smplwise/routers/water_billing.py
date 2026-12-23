@@ -23,6 +23,7 @@ from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import customers
 from ..services import energy_billing as eb
 from ..services import energy_formula as fx
 from ..services import energy_periods as per
@@ -33,7 +34,8 @@ from ..services import water_billing_store as store
 from ..services import water_settings as ws
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
-from .energy_billing import CustomerCreate, CustomerPatch, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
+from .customer_doors import save_bills
+from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
 from .water import module_off
 
 router = APIRouter()
@@ -192,6 +194,10 @@ def next_number(principal: Principal = Depends(_manage), conn: sqlite3.Connectio
 
 @router.post(f"{API}/customers", status_code=201, **wire(W.WaterCustomer))
 def create_customer(request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    if customers.enabled(conn):
+        saved = save_bills(request, conn, principal, "water", _parse(request, raw, CustomerDoor))
+        contact = _has(conn, principal, BILLS)
+        return {**wb.customer_dict(conn, eb.get_customer(conn, str(saved.billing_id)), contact, contact), "customer": saved.customer}
     body = _parse(request, raw, CustomerCreate)
     cid = eb.create_customer(conn, principal.user_id, body.model_dump())
     _a(conn, principal, "customer.create", "energy_customer", cid, request)
@@ -220,8 +226,8 @@ def patch_customer(cid: str, request: Request, principal: Principal = Depends(_m
 
 @router.delete(f"{API}/customers/{{cid}}", status_code=204)
 def delete_customer(cid: str, request: Request, base_revision: int = Query(...), principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    wb.delete_customer(conn, cid, base_revision)
-    _a(conn, principal, "customer.delete", "energy_customer", cid, request)
+    also = wb.delete_customer(conn, cid, base_revision)
+    _a(conn, principal, "customer.delete", "energy_customer", cid, request, also or None)
     return Response(status_code=204)
 
 
@@ -304,7 +310,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_view), conn:
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     money = _has(conn, principal, BILLS)
     provider = _provider(conn, request)
-    items = [wb.account_dict(conn, provider, r, money) for r in store.accounts(conn, customer_id, q, status)]
+    items = wb.account_dicts(conn, provider, store.accounts(conn, customer_id, q, status), money)
     drafts = store.draft_count(conn) if money else None
     return {"items": items, "summary": {"active": sum(1 for a in items if a["status"] == "active"), "drafts": drafts}}
 

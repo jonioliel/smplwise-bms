@@ -8,7 +8,7 @@ import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../electricity/access';
 import { setMeterLive } from '../meter-control/live';
-import { tabStyleOf, INFRA_ELECTRICITY_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, infraPageTabs } from '../shell/nav';
+import { tabStyleOf, INFRA_ELECTRICITY_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, infraPageNeeds, infraPageTabs } from '../shell/nav';
 import { describeError } from '../api/client';
 import { isApi } from '../api/session';
 import { navigate } from '../router';
@@ -17,6 +17,7 @@ import { clearPairChip, publishPairChip, type PairChip } from '../shell/tab-pair
 import { infraPagesAsChip, infraPagesChip } from '../shell/infra-pages';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
+import { customersOn } from '../customer-card/switch';
 import { tr } from '../i18n/msg/screens';
 
 // Every screen file of the module registers itself: `screens/electricity/page-*.ts` (pages) and `settings-*.ts` (settings sections). A file added by
@@ -36,6 +37,9 @@ interface PageDef {
 /** TABSET-293: ids, labels and the money flag come from the tab registry (shell/nav.ts INFRA_ELECTRICITY_PAGES), which the tabs editor
  * lists as `infra.electricity`; this screen adds the element of each page. */
 const electricityPages = (): PageDef[] => INFRA_ELECTRICITY_PAGES.map((p) => ({ id: p.id as ElectricityPage, label: p.label, tag: `elec-${p.id}-page`, money: INFRA_MONEY_PAGES.includes(p.id) }));
+
+/** Whether this viewer may open a page: a page of money asks for the bills, and the customers also for whoever keeps them (shell/nav.ts). */
+const opensTo = (p: PageDef, a: EnergyAccess): boolean => !p.money || infraPageNeeds('electricity', p.id).some((n) => (n === 'energy.manage' ? a.manage : a.bills));
 
 /** The page a route names (`#/infra/electricity/<page>`); the meters page by default. */
 export function pageOf(segments: readonly string[]): ElectricityPage {
@@ -114,6 +118,19 @@ export class InfraElectricity extends LitElement {
         flex-direction: column;
       }
     }
+    /* CUSTOMER-CARD-2780: with the customer card on, the customers page fits the room it has (its cards come by pages) */
+    .body[data-fill] {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .body[data-fill] > * {
+      flex: 1 1 0;
+      contain: size;
+      display: flex;
+      flex-direction: column;
+    }
   `, bubbleChrome];
 
   /** METER-CONTROL-2780: what the meters say now, for the pages of the area (meter-control/start.ts), once for this screen. */
@@ -158,7 +175,7 @@ export class InfraElectricity extends LitElement {
   }
 
   private pages(): PageDef[] {
-    return electricityPages().filter((p) => !p.money || this.access.bills);
+    return electricityPages().filter((p) => opensTo(p, this.access));
   }
 
   render() {
@@ -171,7 +188,7 @@ export class InfraElectricity extends LitElement {
     // AUDIT30-E2: no area row of one tab here any more (the lone "מוני חשמל" chip only repeated the page title); the navigation draws the
     // area row itself once it holds two or more tabs
     let body;
-    if (!this.access.view || (def.money && !this.access.bills)) {
+    if (!this.access.view || !opensTo(def, this.access)) {
       body = html`<sw-state-panel state="forbidden" data-elec=${page} data-state="forbidden"></sw-state-panel>`;
     } else if (page === 'control' && !customElements.get(def.tag)) {
       if (!this.pageError) this.loadControl();
@@ -188,7 +205,7 @@ export class InfraElectricity extends LitElement {
     const row = asChip ? nothing : html`<sw-tabs .items=${items} .active=${page} .variant=${tabStyleOf('infra.electricity')} data-infra-pages></sw-tabs>`;
     // UXFIX-NAV-295 / AUDIT30-E2: the page's one h1 is sw-page's heading, the navigation label of the area
     const heading = INFRA_TABS.find((x) => x.id === 'electricity')?.label ?? tr('מוני חשמל');
-    return html`<sw-page heading=${heading} data-infra-page="electricity">${this.mockupMark}${row === nothing ? nothing : html`<div class="rows" data-elec-shell>${row}</div>`}<div class="body" data-page=${page}>${body}</div></sw-page>`;
+    return html`<sw-page heading=${heading} data-infra-page="electricity">${this.mockupMark}${row === nothing ? nothing : html`<div class="rows" data-elec-shell>${row}</div>`}<div class="body" data-page=${page} ?data-fill=${page === 'customers' && customersOn()}>${body}</div></sw-page>`;
   }
 
   protected updated() {

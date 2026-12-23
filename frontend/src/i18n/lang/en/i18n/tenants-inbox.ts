@@ -22,7 +22,7 @@ export const en = {
   'st.ticketClosed': 'Ticket {n} closed',
   'to.committee': 'To the {committee}',
   'to.management': 'To the management',
-  row: '{building} · {unit} {label}',
+  row: '{building} · {unit}',
   formerResident: 'Former resident',
   photo: 'Photo',
   earlier: 'Earlier messages',

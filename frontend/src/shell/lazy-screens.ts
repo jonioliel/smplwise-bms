@@ -152,6 +152,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'screens-index': () => import('../screens/screens-index'),
   'styleguide-screen': () => import('../screens/styleguide-screen'),
   'bubble-demo': () => import('../screens/bubble-demo'),
+  'customer-card-mockup': () => import('../customer-card/customer-card-mockup'), // CUSTOMER-CARD-2780: mockup for the owner (no menu entry)
   'page-access-screen': () => import('../page-access/page-access-screen'), // PAGE-ACCESS-2770: הגדרות › הרשאות › גישה לדפים
 };
 

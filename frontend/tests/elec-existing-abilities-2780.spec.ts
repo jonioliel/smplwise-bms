@@ -1108,8 +1108,9 @@ if (CARD) {
     await led.still('EN-04', `${ON}: from the card to the page of a meter, and back`, async () => {
       await start(`${EL}/customers/c2`);
       await expect(led.see('customer-card-view [data-customer="k2"]')).toBeVisible();
-      // a wide card shows the power use at once, a narrow one behind a row; either comes with the second answer of the server
+      // a wide card shows the power use at once, a phone behind a row and a tablet behind the second tab; they come with the second answer
       const meter = led.see('customer-meter-use a[data-meter]');
+      if (test.info().project.name === 'tablet') await page.locator('customer-card-view').getByRole('tab', { name: 'חשבונות וצריכה' }).click();
       await expect(led.see('customer-meter-use a[data-meter], customer-card-view [data-open="use"]')).toBeVisible();
       if (!(await meter.isVisible())) await led.see('customer-card-view [data-open="use"]').click();
       await meter.click();
