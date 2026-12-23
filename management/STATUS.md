@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-23T18:30:33.163468+00:00
+Generated: 2026-12-23T19:38:41.286637+00:00
 
-Tasks: 1224 | Requirements: 1340 | Tests: 1357 | Screens: 32
+Tasks: 1226 | Requirements: 1342 | Tests: 1359 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 51
+- BACKLOG: 53
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 255
+- V2: 257
 - V3: 3
 
 ## Blockers
@@ -1279,3 +1279,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METERS-RATIO-REST-2810](tasks/METERS-RATIO-REST-2810.md) | V2 | BACKLOG | What is left of the correction of a transformer ratio | METERS-RATIO-2790 |
 | [EMPTY-DAYS-SUM-2800](tasks/EMPTY-DAYS-SUM-2800.md) | V2 | BACKLOG | The empty days of a turnover: one sum of electricity and one of water, and the accounts by name on a press | BILL-DRAFT-CLEANUP-2800 |
 | [ANNOUNCE-CARD-SAVE-2800](tasks/ANNOUNCE-CARD-SAVE-2800.md) | V2 | BACKLOG | Two choices one after the other on the announcements page are both kept; a build never replaces the source maps of a published version | — |
+| [RESIDENT-BILLS-TURNOVER-HOUR-2810](tasks/RESIDENT-BILLS-TURNOVER-HOUR-2810.md) | V2 | BACKLOG | The hour of a turnover on the bill in the residents' app | RESIDENT-BILLS-2790, TURNOVER-HOUR-AND-CARD-2800 |
+| [CUSTOMER-ROLE-MIXED-RIGHTS-2810](tasks/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md) | V2 | BACKLOG | The button of a turnover for whoever holds a mix of permissions | CUSTOMER-ROLE-2800 |

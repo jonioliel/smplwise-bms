@@ -35079,5 +35079,53 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-TURNOVER-HOUR-2810"
+    ],
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md when the row is built"
+    ],
+    "expected": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1",
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-ROLE-MIXED-RIGHTS-2810"
+    ],
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md when the row is built"
+    ],
+    "expected": "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

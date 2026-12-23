@@ -156,7 +156,8 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **RESIDENT-BILLS water draft** (`c8bcd1ef5`): RESIDENT-BILLS-2790 took its place.
 * **METERS-DIRTY-DATA-2800** has no commit. Its worktree stands at `eb3c6aa06`, where the reporting time of a meter is still 0266. It merges the train before its first commit.
 * **VIRTUAL-METER-2810** is not in 2.80: it was approved for 2.81 only. Its row in the registry was VIRTUAL-METER-2800 and has the new name now.
-* **For 2.81**, registered as BACKLOG: METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810 and METERS-RATIO-REST-2810.
+* **For 2.81**, registered as BACKLOG: METER-UNIT-FLIP-2810, CUSTOMER-CARD-RESIDENT-VIEW-2810, METERS-RATIO-REST-2810, RESIDENT-BILLS-TURNOVER-HOUR-2810 (the hour of a turnover on the bill in the residents' app)
+  and CUSTOMER-ROLE-MIXED-RIGHTS-2810 (the button of a turnover for whoever holds a mix of permissions).
 
 ## 4. What git does not say
 
