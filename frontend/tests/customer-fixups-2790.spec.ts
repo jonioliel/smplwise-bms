@@ -143,7 +143,7 @@ for (const lang of ['he', 'en'] as const) {
 
     test('without a part in the bills every card reads alike, and only the telephone and the mail are changed', async ({ page }) => {
       await bills(page, lang, true, { id: 'alona', name: 'אלונה', permissions: RESIDENTS });
-      const closed = { billing: null, partial: true, tax_id: undefined, address: undefined, may: { details: ['email', 'phone'], gives_bills: false, entry_day: false, separate: false } };
+      const closed = { billing: null, partial: true, tax_id: undefined, address: undefined, may: { details: ['email', 'phone'], gives_bills: false, entry_day: false, separate: false, turns: [] } };
       const without = customerOf('c1', 'demo'); // one of the two has bills; nothing here may tell which
       const seen = (c: typeof C2) => ({ ...cardWire(c), ...closed, contacts: cardWire(c).contacts.map((k) => ({ ...k, sees_bills: null, bills_until: null })) });
       await answers(page, 'c2', seen(C2));

@@ -39,7 +39,7 @@ interface CardCan {
   turned?: TurnCan;
 }
 const NOTHING: CardCan = { edit: false, places: false, account: false };
-const NO_TURNS: TurnCan = { next: false, bill: () => false };
+const NO_TURNS: TurnCan = { next: () => false, bill: () => false };
 
 /**
  * CUSTOMER-CARD-2780 `<customer-card-view>`: everything about one customer in one place - what he holds and since when, his people, what is

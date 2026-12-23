@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CUSTOMERS } from '../src/customer-card/fixtures';
+import { CUSTOMERS, customerOf } from '../src/customer-card/fixtures';
 import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
-import { rowsWire } from './customer-card-wire';
+import { cardWire, rowsWire } from './customer-card-wire';
 import { ENTERED, FIRST, LEFT, card, limited, noRow, rowOf, turned } from './customer-turned-mock';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
@@ -153,6 +153,16 @@ test('the card of a customer with one unit opens the turnover, on a phone as wel
   await expect(key).toHaveCount(1);
   await key.click();
   await expect(page.locator('customer-turnover-dialog [data-stage="choose"]')).toBeVisible(FIRST);
+});
+
+test('a stay the server does not let this person turn over has no key, whatever else he may do', async ({ page }) => {
+  await bills(page);
+  await turned(page, 'c7', []);
+  const wire = cardWire(customerOf('c7', 'demo'));
+  await page.route(/\/api\/v1\/customers\/c7$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...wire, may: { ...wire.may, turns: [] } }) }));
+  const units = await card(page, 'c7');
+  await expect(units.getByRole('listitem').first()).toBeVisible();
+  await expect(page.locator('customer-card-view').locator('[data-turnover], [data-turnover-hint]')).toHaveCount(0);
 });
 
 test('the last 24 hours in the card: the hour that has begun again is a bar of its own', async ({ page }) => {

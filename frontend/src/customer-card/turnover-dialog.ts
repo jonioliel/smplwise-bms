@@ -25,9 +25,8 @@ import type { Layout } from './base';
 import type { Typed } from './doors';
 import { customerCss } from './styles';
 import type { TurnoverStart } from './turnover';
-import { mayTurnOver } from './turnover-access';
 import {
-  accountsOfNext, askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving,
+  accountsOfNext, askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, mayTurn, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving,
   type Choice, type Missing, type Problem, type Who,
 } from './turnover-logic';
 import { turnoverCss } from './turnover-styles';
@@ -161,18 +160,15 @@ export class CustomerTurnoverDialog extends LitElement {
   private async load() {
     const my = ++this.turn;
     Object.assign(this, { card: null, stay: null, view: null, done: null, undone: null, refusal: '', busy: '', askUndo: false, hits: [], reading: null, pages: {}, find: '', customers: 'loading', problems: [] });
-    if (!mayTurnOver()) {
-      this.phase = 'forbidden';
-      return;
-    }
     this.phase = 'loading';
     try {
       const [card, made] = await Promise.all([turnovers().card(this.customerId), turnovers().list(this.customerId)]);
       if (my !== this.turn) return;
       this.card = card;
       const stay = stayOf(card.holdings, this.unitId);
-      if (stay) this.take(stay, turnoverOf(made, stay.id));
-      else this.phase = 'nowhere';
+      if (!stay) this.phase = 'nowhere';
+      else if (mayTurn(card, stay, turnoverOf(made, stay.id))) this.take(stay, turnoverOf(made, stay.id));
+      else this.phase = 'forbidden';
     } catch (err) {
       if (my !== this.turn) return;
       this.refusal = describeError(err);

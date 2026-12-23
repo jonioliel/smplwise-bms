@@ -12,7 +12,7 @@ import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { CustomerCard } from '../api/generated/wire-customers';
 import type { CustomerParts } from '../api/generated/wire-customer-parts';
 import { billsAccess, billsOpen, mayDraft } from '../electricity/access';
-import { canTurnover, turnoverDialog } from './turnover';
+import { turnoverDialog } from './turnover';
 import { href } from '../electricity/elec-routes';
 import { onRouteChange, parseRoute, pushRoute, replaceRoute } from '../router';
 import { residentsCss } from '../tenants/residents-styles';
@@ -205,12 +205,13 @@ export class CustomerCardPage extends LitElement {
     const energy = billsAccess();
     const now = this.card.holdings.filter((h) => h.running);
     const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
+    const turns = this.card.may?.turns ?? [];
     const can = {
       edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().keeps) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
       account: energy.keeps, match: energy.keeps,
       entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
-      turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && mayDraft(waterAccess()) : mayDraft(energy)) },
-      turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
+      turned: { next: (holding: string) => turns.includes(holding), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && mayDraft(waterAccess()) : mayDraft(energy)) },
+      turnover: !now.some((h) => turns.includes(h.id)) ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
