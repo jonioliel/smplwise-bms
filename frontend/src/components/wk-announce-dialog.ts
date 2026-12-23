@@ -216,7 +216,7 @@ export class WkAnnounceDialog extends LitElement {
     .ask {
       padding: var(--sw-s-3);
       border-radius: var(--sw-r-sm);
-      border: 1px solid var(--sw-accent);
+      border: thin solid var(--sw-accent);
       background: var(--sw-accent-soft);
       color: var(--sw-text);
       font-weight: var(--sw-fw-medium);
