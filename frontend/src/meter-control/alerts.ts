@@ -245,7 +245,7 @@ export class McAlerts extends LitElement {
 
   willUpdate(changed: Map<string, unknown>) {
     if (!changed.has('params')) return;
-    this.page = 1;
+    this.page = Math.max(1, Number(this.params.get('page')) || 1);
     if (this.ended && (!this.past || this.past.kind !== this.kind)) {
       this.past = null;
       void this.readPast(this.kind);
@@ -298,7 +298,7 @@ export class McAlerts extends LitElement {
         <div class="list" data-mc-alerts>${body}</div>
         ${(!ended && (kind === 'never' || kind === 'gap')) || pages > 1 || more ? html`<div class="foot"><span>${ended ? '' : kind === 'never' ? mt('neverHint') : kind === 'gap' ? mt('treeFrom') : ''}</span>
           ${more ? html`<button class="linkbtn" type="button" @click=${() => void this.readPast(kind, more)}>${mt('older')}</button>` : nothing}
-          ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>` : nothing}</div>`;
+          ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}</div>` : nothing}</div>`;
   }
 
   private row(a: MeterAlert): TemplateResult {

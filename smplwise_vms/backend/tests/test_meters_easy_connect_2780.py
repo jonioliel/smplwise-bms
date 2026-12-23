@@ -409,8 +409,10 @@ def test_the_ratio_multiplies_every_reading_also_over_a_gap_and_a_restart(w):
     tick(w, t0 + dt.timedelta(minutes=90))
     state(w, "sensor.a_energy", "0.5")  # the counter restarted
     tick(w, t0 + dt.timedelta(minutes=120))
-    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=120)) == pytest.approx(20 * 3.5, abs=0.01)
-    assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 10.0
+    state(w, "sensor.a_energy", "0.6")  # METER-FALSE-READING-2790: the next reading says that it did, and adds 0.1
+    tick(w, t0 + dt.timedelta(minutes=125))
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=125)) == pytest.approx(20 * 3.6, abs=0.01)
+    assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 12.0
 
 
 def test_a_main_meter_connected_on_a_quiet_night_has_room_for_the_whole_building(w):
@@ -778,8 +780,8 @@ def test_the_measurements_are_for_who_may_see_electricity(w):
 
 
 def test_five_minute_readings_are_counted_whole_and_never_called_a_fault(w):
-    """300 kW read every 300 seconds, a limit of 100 kW: the step of a reading is confirmed by the next minute, nothing is lost and the meter
-    is reporting all along."""
+    """300 kW read every 300 seconds, a limit of 100 kW: the step of a reading is confirmed by the next reading, nothing is lost and the meter
+    is reporting all along, with the number it shows (METER-FALSE-READING-2790: the same number once more confirms nothing)."""
     t0 = dt.datetime.now(UTC).replace(second=0, microsecond=0) - dt.timedelta(minutes=60)
     ref = modbus(w, 1, "א", energy="1000.0", detail_read=t0.isoformat())
     mid = connect(w, [pick(ref, "א", sensors=[])])["items"][0]["meter_id"]
@@ -791,8 +793,9 @@ def test_five_minute_readings_are_counted_whole_and_never_called_a_fault(w):
         tick(w, at)
         assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 1000.0 + 25 * (i // 5)
     assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["state"] == "reporting"
-    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == pytest.approx(300, abs=26), "the last step waits for its next minute"
-    tick(w, t0 + dt.timedelta(minutes=61))
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == pytest.approx(300, abs=26), "the last step waits for the next reading"
+    modbus(w, 1, "א", energy=str(1000.0 + 25 * 13), detail_read=(t0 + dt.timedelta(minutes=65)).isoformat())
+    tick(w, t0 + dt.timedelta(minutes=65))
     assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == pytest.approx(300, abs=0.5)
 
 

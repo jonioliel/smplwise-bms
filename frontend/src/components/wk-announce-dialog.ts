@@ -1,11 +1,13 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import './sw-dialog';
 import './sw-dropdown';
 import type { DropdownChange } from './sw-dropdown';
 import './sw-field';
 import './sw-icon';
 import './wk-action-button';
+import type { WkActionButton } from './wk-action-button';
 import { announceToStations, type AnnounceOutcome, type AccessStation } from '../api/access-stations';
 import { describeError } from '../api/client';
 import { getIntercomTtsEngines, type IntercomTtsEngines, type IntercomTtsStatus } from '../api/intercom';
@@ -13,12 +15,18 @@ import { productSettings } from '../api/prefs';
 import { TTS_FIXED_NONE, languageFor, languageName, parseTtsFixed, resolveTtsPick, type TtsFixed } from '../api/tts-default';
 import { fill, ws } from '../i18n/wiskey-stations';
 import { fill as tfill, ttt } from '../i18n/tts-default';
-import { TTS_MAX, announceChoices, collapseText, speechSeconds, ttsLength, ttsStateText, type AnnounceScope, type PlaceMap, type TargetChoice } from '../screens/wiskey-stations-logic';
+import { ARM_MIN_MS, TTS_MAX, announceChoices, collapseText, holdTargets, speechSeconds, ttsLength, ttsStateText, type AnnounceScope, type HeldTarget, type PlaceMap, type TargetChoice } from '../screens/wiskey-stations-logic';
 
 /** How long WisKey's engine list is reused between two openings before it is read again (a fixed engine may come back, or go). */
 const ENGINES_TTL_MS = 60_000;
 
 type Tone = 'ok' | 'warn' | 'err';
+
+/** ANNOUNCE-TARGET-2790: what the person is asked to confirm - kept as it was asked, whatever changes behind the question. */
+interface Asked {
+  name: string;
+  stationIds: string[];
+}
 
 /**
  * The announcement composer of the stations screen (CR-036 slice S6; the design's `wk-announce-dialog`): where to (one station, a
@@ -33,6 +41,11 @@ type Tone = 'ok' | 'warn' | 'err';
  * TTS-DEFAULT-ENGINE-2400: every opening preselects the installation's fixed engine and language (api/tts-default.ts `resolveTtsPick`,
  * the setting read through GET /settings); "עוד" lets the sender pick another for this announcement only. A fixed engine WisKey does not
  * list right now is never replaced: no engine is selected, "עוד" opens by itself with the plain note, and sending waits for a pick.
+ *
+ * ANNOUNCE-TARGET-2790: what the person chose does not change under the finger. The targets keep their places and their identity for as
+ * long as the dialog is open (`holdTargets`: the floors and areas are read after the stations and are added at the end); a chosen target
+ * that goes away stays chosen, says so and cannot be sent to - never the next one in the list instead. The send button names the target,
+ * and more than one station is confirmed first, by the target's name and the number of stations: exactly those are sent to.
  */
 @customElement('wk-announce-dialog')
 export class WkAnnounceDialog extends LitElement {
@@ -53,6 +66,11 @@ export class WkAnnounceDialog extends LitElement {
   @state() private language = '';
   @state() private message = '';
   @state() private choice = '';
+  @state() private held: HeldTarget[] = [];
+  @state() private asked: Asked | null = null;
+  /** The question's own button answers only after ARM_MIN_MS: a double tap on "send" is one gesture, not a confirmation. */
+  @state() private askArmed = false;
+  private askTimer: ReturnType<typeof setTimeout> | undefined;
   @state() private sending = false;
   @state() private result: { tone: Tone; text: string } | null = null;
   @state() private locked = false;
@@ -115,6 +133,12 @@ export class WkAnnounceDialog extends LitElement {
       border-color: var(--sw-accent);
       color: var(--sw-accent-text);
       font-weight: var(--sw-fw-medium);
+    }
+    .chip[data-gone] {
+      border-style: dashed;
+      background: transparent;
+      color: var(--sw-text-3);
+      cursor: default;
     }
     .chip span {
       min-inline-size: 0;
@@ -189,6 +213,16 @@ export class WkAnnounceDialog extends LitElement {
       font-size: var(--sw-fs-sm);
       line-height: 1.4;
     }
+    .ask {
+      padding: var(--sw-s-3);
+      border-radius: var(--sw-r-sm);
+      border: thin solid var(--sw-accent);
+      background: var(--sw-accent-soft);
+      color: var(--sw-text);
+      font-weight: var(--sw-fw-medium);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
     .result.ok {
       background: var(--sw-success-soft);
       color: var(--sw-success-text);
@@ -211,10 +245,12 @@ export class WkAnnounceDialog extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.clearInterval(this.timer);
+    clearTimeout(this.askTimer);
   }
 
   protected willUpdate(changed: PropertyValues<this>) {
     if (changed.has('open') && this.open) this.reset();
+    else if (this.open && (changed.has('stations') || changed.has('places') || changed.has('scope'))) this.held = holdTargets(this.held, this.choices());
   }
 
   protected updated(changed: PropertyValues<this>) {
@@ -222,6 +258,8 @@ export class WkAnnounceDialog extends LitElement {
       if (!this.loadedEngines || Date.now() - this.enginesAt > ENGINES_TTL_MS) void this.loadEngines();
       else void this.applyFixed();
     }
+    // the pressed button is gone: the question opens on "back" (a held Enter never sends), and going back returns to the send button
+    if (this.open && !this.sending && (changed as Map<PropertyKey, unknown>).get('asked') !== undefined) void this.focusButton(this.asked ? '[data-wk-announce-back]' : '[data-wk-announce-send]');
   }
 
   private reset() {
@@ -232,7 +270,11 @@ export class WkAnnounceDialog extends LitElement {
     this.sending = false;
     this.more = false;
     this.sent = [];
-    this.choice = this.choices()[0]?.key ?? '';
+    this.asked = null;
+    this.held = holdTargets([], this.choices());
+    // the station it was opened from, else the first one; a station that cannot speak now is not replaced by another
+    const from = this.preselect ? `station:${this.preselect}` : this.held[0]?.key;
+    this.choice = this.held.find((c) => c.key === from)?.key ?? '';
   }
 
   private online(): AccessStation[] {
@@ -243,9 +285,8 @@ export class WkAnnounceDialog extends LitElement {
     return announceChoices(this.online(), this.places, this.scope, this.preselect || undefined);
   }
 
-  private current(): TargetChoice | undefined {
-    const all = this.choices();
-    return all.find((c) => c.key === this.choice) ?? all[0];
+  private current(): HeldTarget | undefined {
+    return this.held.find((c) => c.key === this.choice);
   }
 
   private async loadEngines() {
@@ -310,19 +351,40 @@ export class WkAnnounceDialog extends LitElement {
 
   private ready(): boolean {
     const len = ttsLength(this.message);
-    return !!this.engine && len > 0 && len <= TTS_MAX && !this.sending && !this.locked && this.busySeconds() === 0 && !!this.current()?.stationIds.length;
+    return !!this.engine && len > 0 && len <= TTS_MAX && !this.sending && !this.locked && this.busySeconds() === 0 && this.current()?.gone === false;
   }
 
-  private async send() {
-    const choice = this.current();
+  /** The send button: one station is sent to at once (the button names it); more than one is asked about first. */
+  private press() {
+    const c = this.current();
+    if (!this.ready() || !c) return;
+    if (c.kind === 'station') return void this.send(c.stationIds);
+    this.result = null;
+    this.asked = { name: c.name, stationIds: [...c.stationIds] };
+    this.askArmed = false;
+    clearTimeout(this.askTimer);
+    this.askTimer = setTimeout(() => {
+      this.askArmed = true;
+      // the second tap of a double tap lands on the waiting button and takes the focus away: give it back to "back"
+      if (this.asked && !this.shadowRoot?.activeElement?.matches('wk-action-button')) void this.focusButton('[data-wk-announce-back]');
+    }, ARM_MIN_MS);
+  }
+
+  private confirm() {
+    const ids = this.asked?.stationIds;
+    if (!ids || !this.askArmed) return;
+    this.asked = null;
+    void this.send(ids);
+  }
+
+  private async focusButton(selector: string) {
+    const button = this.renderRoot.querySelector<WkActionButton>(selector);
+    await button?.updateComplete;
+    button?.renderRoot.querySelector<HTMLElement>('button')?.focus();
+  }
+
+  private async send(ids: string[]) {
     const message = collapseText(this.message);
-    if (!this.ready() || !choice) return;
-    const t = ws().announceDlg;
-    const ids = choice.stationIds.filter((id) => this.online().some((s) => s.id === id));
-    if (!ids.length) {
-      this.result = { tone: 'warn', text: t.noTargets };
-      return;
-    }
     this.sending = true;
     this.result = null;
     let outcomes: AnnounceOutcome[] = [];
@@ -377,8 +439,9 @@ export class WkAnnounceDialog extends LitElement {
   render() {
     const t = ws().announceDlg;
     const tt = ttt().dialog;
-    const choices = this.choices();
     const cur = this.current();
+    const asked = this.asked;
+    const still = this.sending || !!asked;
     const len = ttsLength(this.message);
     const engine = this.engines?.engines.find((e) => e.engine_id === this.engine);
     const langs = engine?.supported_languages ?? [];
@@ -389,34 +452,37 @@ export class WkAnnounceDialog extends LitElement {
         <div class="fld">
           <label>${t.to}</label>
           <div class="chips" role="group" aria-label=${t.to}>
-            ${choices.length
-              ? choices.map(
-                  (c) => html`<button type="button" class="chip" data-wk-target=${c.key} aria-pressed=${String(c.key === cur?.key)} ?disabled=${this.sending} @click=${() => (this.choice = c.key)}>
+            ${this.held.length
+              ? repeat(
+                  this.held,
+                  (c) => c.key,
+                  (c) => html`<button type="button" class="chip" data-wk-target=${c.key} ?data-gone=${c.gone} aria-pressed=${String(c.key === cur?.key)} ?disabled=${still || c.gone} @click=${() => (this.choice = c.key)}>
                     ${c.kind === 'station' ? html`<sw-icon name="door" size=${14}></sw-icon>` : c.kind === 'place' ? html`<sw-icon name="pin" size=${14}></sw-icon>` : nothing}<span>${c.label}</span>
                   </button>`,
                 )
               : html`<span class="note" data-wk-announce-notargets>${t.noTargets}</span>`}
           </div>
+          ${cur?.gone ? html`<div class="result warn" role="status" data-wk-announce-gone>${fill(t.gone, { name: cur.name })}</div>` : nothing}
         </div>
         <div class="fld">
           <label for="msg">${t.message}</label>
-          <textarea id="msg" data-wk-announce-message rows="3" maxlength=${TTS_MAX * 2} ?disabled=${this.sending || this.locked} .value=${this.message} @input=${(e: Event) => (this.message = (e.target as HTMLTextAreaElement).value)}></textarea>
+          <textarea id="msg" data-wk-announce-message rows="3" maxlength=${TTS_MAX * 2} ?disabled=${still || this.locked} .value=${this.message} @input=${(e: Event) => (this.message = (e.target as HTMLTextAreaElement).value)}></textarea>
           <span class="cnt ${len > TTS_MAX ? 'over' : ''}" aria-live="polite">${fill(t.counter, { n: len, max: TTS_MAX })}</span>
         </div>
         <div class="fld">
           <label>${t.phrases}</label>
           <div class="chips" role="group" aria-label=${t.phrases}>
-            ${phrases.map((p) => html`<button type="button" class="chip" data-wk-phrase aria-pressed=${String(collapseText(this.message) === p)} ?disabled=${this.sending || this.locked} @click=${() => (this.message = p)}><span>${p}</span></button>`)}
+            ${phrases.map((p) => html`<button type="button" class="chip" data-wk-phrase aria-pressed=${String(collapseText(this.message) === p)} ?disabled=${still || this.locked} @click=${() => (this.message = p)}><span>${p}</span></button>`)}
           </div>
         </div>
         <div class="prev" data-wk-announce-preview>
           <sw-icon name="volume" size=${15}></sw-icon>
           <span>${fill(t.preview, { lang: this.engine || !this.missingEngine ? languageName(this.language || 'he') : '—', voice: t.voiceDefault, n: speechSeconds(this.message) })}</span>
           <span class="sp"></span>
-          <wk-action-button tone="quiet" data-wk-announce-more aria-expanded=${String(this.more)} @click=${() => (this.more = !this.more)}>${t.more}</wk-action-button>
+          <wk-action-button tone="quiet" data-wk-announce-more aria-expanded=${String(this.more)} ?disabled=${still} @click=${() => (this.more = !this.more)}>${t.more}</wk-action-button>
         </div>
         ${this.missingEngine ? html`<div class="result warn" role="status" data-wk-announce-engine-missing>${tfill(tt.missingEngine, { engine: this.missingEngine })}</div>` : nothing}
-        ${this.more
+        ${this.more && !asked
           ? html`<div class="engine" data-wk-announce-engine>
                 ${this.missingLanguage && this.language
                   ? html`<div class="result warn" role="status" data-wk-announce-language-missing>${tfill(tt.missingLanguage, { language: languageName(this.missingLanguage), auto: languageName(this.language) })}</div>`
@@ -442,10 +508,14 @@ export class WkAnnounceDialog extends LitElement {
             ? html`<div class="result warn" role="status" data-wk-announce-engines-state>${this.enginesNote}</div>`
             : nothing}
         ${this.renderResult()}
+        ${asked ? html`<div class="ask" role="status" data-wk-announce-confirm>${fill(t.confirm, { n: asked.stationIds.length, name: asked.name })}</div>` : nothing}
       </div>
       <div slot="footer">
-        <wk-action-button tone="primary" icon="volume" data-wk-announce-send ?disabled=${!this.ready()} ?busy=${this.sending} @click=${() => void this.send()}>${this.sending ? t.sending : done ? t.sendAgain : t.send}</wk-action-button>
-        <wk-action-button data-wk-announce-close ?disabled=${this.sending} @click=${() => this.close()}>${done ? t.close : t.cancel}</wk-action-button>
+        ${asked
+          ? html`<wk-action-button tone="primary" icon="volume" data-wk-announce-confirm-send ?disabled=${!this.askArmed} @click=${() => this.confirm()}>${t.confirmSend}</wk-action-button>
+              <wk-action-button data-wk-announce-back @click=${() => (this.asked = null)}>${t.back}</wk-action-button>`
+          : html`<wk-action-button tone="primary" icon="volume" data-wk-announce-send ?disabled=${!this.ready()} ?busy=${this.sending} @click=${() => this.press()}>${this.sending ? t.sending : done ? t.sendAgain : cur ? fill(t.sendTo, { name: cur.label }) : t.send}</wk-action-button>
+              <wk-action-button data-wk-announce-close ?disabled=${this.sending} @click=${() => this.close()}>${done ? t.close : t.cancel}</wk-action-button>`}
       </div>
     </sw-dialog>`;
   }

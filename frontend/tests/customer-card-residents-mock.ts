@@ -12,8 +12,9 @@ const cardsOf = (unit: string) => peopleOf(unit, 'demo').map((c, i) => ({
   app: { state: c.app ? 'paired' : 'none', link_sent_at: null, devices: c.app ? 1 : 0 },
 }));
 
-export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he') {
-  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
+/** `more`: what the person may do beside the residents. */
+export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = []) {
+  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...more], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
   if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] }));
   await page.route('**/api/v1/customers/units/**', (route) => json(route, unitWire(new URL(route.request().url()).pathname.split('/').pop() ?? '')));
   await page.route('**/api/v1/customers/overview', (route) => json(route, rowsWire()));

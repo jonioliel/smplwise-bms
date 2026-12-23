@@ -24,7 +24,7 @@ type Pair = 'who' | 'money' | 'service';
 const PAIRS: Record<Pair, readonly Part[]> = { who: ['units', 'people'], money: ['bills', 'use'], service: ['inquiries'] };
 const ALL: readonly Part[] = ['units', 'bills', 'people', 'use', 'inquiries'];
 /** What the reader may change; each key is there only for whoever may press it. */
-export interface CardCan {
+interface CardCan {
   edit: boolean;
   places: boolean;
   account: boolean;
@@ -147,13 +147,13 @@ export class CustomerCardView extends CustomerScreen {
     // on a wide card it stands in the title row, so it never takes the room of a unit
     const short = says && !tall ? html`<small class="hint" data-turnover-hint title=${hint}>${tr('להחלפת לקוח פותחים יחידה')}</small>` : nothing;
     return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', html`${short}${this.entryKey(c)}${this.add(tr('יחידה'), 'card-add-unit')}`)}
-      ${says && tall ? html`<p class="hintline" data-turnover-hint>${hint}</p>` : nothing}
+      ${says && tall ? html`<p class="hintline" data-turnover-hint>${hint}</p>` : this.can.turnover === 'here' && tall ? html`<div class="turn">${turnoverKey(() => this.say('card-turnover'))}</div>` : nothing}
       ${rows.length || this.turns.length ? this.list('units', this.withTurns(rows), (x: Holding | Turnover) => {
         if ('undo' in x) return turnedRow(x, this.can.turned ?? NO_TURNS, (s) => this.say('card-turned', s));
         const h = x;
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
-          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small>${h.where} · ${spanText(h)}</small></div>`, on ? '' : 'past');
+          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small><bdi>${h.where}</bdi> · ${spanText(h)}</small></div>`, on ? '' : 'past');
       }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 

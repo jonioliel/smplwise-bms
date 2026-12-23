@@ -17,6 +17,8 @@ export const turnoverCss = css`
   .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
   .well .tx small + small { margin-block-start: 0; }
   .nb { white-space: nowrap; }
+  /* an amount is never cut: with no room beside the dates it goes to the next line, whole */
+  .well .tx .owes { white-space: normal; }
   .over b, .well .tx b { unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }
   .well .side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sw-s-1); flex: none; }
   .well[data-off] { background: transparent; border: thin dashed var(--sw-border-strong); }
@@ -53,6 +55,10 @@ export const turnoverCss = css`
   .rows { display: flex; flex-direction: column; gap: var(--sw-s-2); }
 
   :host([data-layout='mid']) .two { gap: var(--sw-s-4); }
+  /* the whole preview on one screen of a tablet, also when something is missing and somebody moves on */
+  :host([data-layout='mid']) .stage[data-stage='preview'] { gap: var(--sw-s-2); }
+  :host([data-layout='mid']) .stage[data-stage='preview'] .col { gap: var(--sw-s-1h); }
+  :host([data-layout='mid']) .stage[data-stage='preview'] .col .hd:not(:first-child) { margin-block-start: 0; }
   :host([data-layout='phone']) .stage { min-block-size: 0; scroll-margin-block-start: var(--sw-s-10); }
   :host([data-layout='phone']) .before { scroll-margin-block-start: var(--sw-s-3); }
   :host([data-layout='phone']) .well .tx small { white-space: normal; }

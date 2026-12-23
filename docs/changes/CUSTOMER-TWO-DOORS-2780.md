@@ -51,7 +51,8 @@ The same choices (`door`, what was typed, `customer`), at any moment of filling 
   `more`: this caller may not see the residents there (it does not say whether there are any). `can_contact`: a new contact may be
   registered there.
 - `accounts`: one line for each medium - the meters one account would sum (with the last reading), the meters it leaves out and why, the
-  tariffs and the proposed one. Empty for a caller who may not open accounts, and until the unit of a meter is known
+  tariffs, the proposed one, and `by_hand`: the first days that are over already and wait for a bill made by hand (CUSTOMER-REVIEW-2790).
+  Empty for a caller who may not open accounts, and until the unit of a meter is known
   (METERS-EASY-CONNECT-2780).
 - `same`: who may already be this customer.
 
@@ -65,7 +66,6 @@ The same choices (`door`, what was typed, `customer`), at any moment of filling 
 | 409 `customer_choose` | Several customers share the unit: `join` has to name one (`details.customers`) |
 | 409 `customer_moved` | `join` or `replace` names somebody who does not hold the unit any more |
 | 409 `customer_meter_taken` | A meter of `accounts` is not offered in this place any more (`details.meter_ids`) |
-| 409 `customer_closed` | "Yes" to a customer whose number was closed, from the bills (`can_link` is false for him) |
 | 422 `customer_start_needed` | The first day is needed: another customer held the place before |
 | 422 `customer_tariff_needed` | There is no tariff, or more than one and none was chosen |
 | 422 `customer_contact_unit` | A new contact without a unit: a resident card is always in a unit |

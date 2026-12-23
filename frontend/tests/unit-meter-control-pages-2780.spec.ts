@@ -95,22 +95,25 @@ test.describe('the invented building', () => {
 
   test('the totals of the meters page are the ones of the control page', async ({ page }) => {
     const n = async (sel: string) => (await page.locator(sel).first().innerText()).replace(/[^\d,.]/g, '');
-    await expect(page.locator('[data-today]')).toHaveText(/\d/); // a dash until the answer about the tree came
+    await expect(page.locator('[data-today]')).toHaveText(/\d/); // a dash until the answer about the sum came
     const [today, reporting] = [await n('[data-tiles] .v, [data-tiles] .num'), await n('[data-count="reporting"]')];
     await open(page, 'control');
     await expect(page.locator('mc-overview').getByText(today, { exact: true }).first()).toBeVisible();
     await expect(page.locator('mc-overview').getByText(reporting, { exact: true }).first()).toBeVisible();
   });
 
-  test('several main meters that nobody placed: a dash, the reason and the way to place them, on both pages and in three sizes', async ({ page }) => {
+  test('several main meters that nobody placed: no load, the sum of the units, the reason and the way to place them, on both pages and in three sizes', async ({ page }) => {
     for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
       await page.setViewportSize({ width, height });
-      for (const [hash, line, total] of [['control', 'mc-overview [data-mc-mains]', 'mc-overview .band .big .num'], ['meters', '[data-several-mains]', '[data-today]']] as const) {
+      for (const [hash, line, total] of [['control', 'mc-overview [data-mc-mains]', 'mc-overview .band [data-mc-today]'], ['meters', '[data-several-mains]', '[data-today]']] as const) {
         await page.goto('about:blank');
         await page.goto(`/?mockup=meters&data=notree#/infra/electricity/${hash}`);
         await expect(page.locator(line), `${hash} ${width}`).toBeVisible({ timeout: 60_000 });
         await expect(page.locator(line).locator('a[href*="meter-tree"]')).toBeVisible();
-        await expect(page.locator(total).first()).toHaveText(/^[-–]/);
+        // ELEC-ONE-PLACE-2790: the load is of a main meter, so it is a dash; how much was used is the sum of the units, and it says so
+        await expect(page.locator(total)).toHaveText(/^\d/);
+        if (hash === 'control') await expect(page.locator('mc-overview .band .load .num')).toHaveText(/^[-–]/);
+        await expect(page.locator(line)).toContainText('הסכום הוא של היחידות');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${hash} ${width}`).toBe(true);
       }
     }
@@ -150,9 +153,10 @@ test.describe('the invented building', () => {
   test('who may only look: no reading, no calibration and no management; the amounts stay with the bills', async ({ page }) => {
     await open(page, 'control?meter=main&part=readings&perm=view');
     await expect(page.locator('elec-meter-page [data-epochs]')).toBeVisible();
+    // the lists come after the epochs: what a viewer must not see is looked for when all of the page is there
+    await expect.poll(async () => (await inside(page, 'elec-meter-page', KEPT)).marks, { timeout: 30_000 }).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list', 'meter-spot']));
     const seen = await inside(page, 'elec-meter-page', KEPT);
     expect(seen.marks.filter((k) => /^(meter-(rename|place|replace|pause|remove)|reading-add|calibrate|suggestion-apply|reading-undo|cal-undo)$/.test(k))).toEqual([]);
-    expect(seen.marks).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list', 'meter-spot']));
   });
 
   test('a control screen never scrolls, and the links between the meters say where they come from', async ({ page }) => {

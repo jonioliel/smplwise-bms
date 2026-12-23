@@ -121,8 +121,10 @@ class World:
         self.api("PATCH", f"{base}/accounts/{account['id']}", {"base_revision": now["revision"], **fields})
 
     def hand(self, account: dict[str, Any], to: str, base: str = "/energy") -> None:
-        """The account moves to another customer."""
+        """The account moves to another customer, as it may have while the customers were off: while they are on it is refused."""
+        self.sql("UPDATE settings SET value = 'false' WHERE key = 'customers.enabled'")
         self.edit(account, base, customer_id=self.customers[to]["billing"]["id"])
+        self.sql("UPDATE settings SET value = 'true' WHERE key = 'customers.enabled'")
 
     def mark(self, customer: str, card: str, sees: bool = True) -> None:
         self.api("POST", f"/customers/{self.customers[customer]['id']}/contacts", {"card_id": self.g.cards[card]["id"], "sees_bills": sees})

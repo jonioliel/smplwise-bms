@@ -21,6 +21,7 @@ import {
 } from '../api/recorders';
 import { can, isApi, onRemote, LOCAL_ONLY_TEXT } from '../api/session';
 import { announceRestartPending } from './nvr-restart-banner';
+import { ReadBack } from './read-back';
 import { tr } from '../i18n/msg/components';
 import { loadPushHelp, pushHelpFailedPanel } from './recorder-push-help-lazy';
 import { confirmWord, confirmWordMatches } from '../i18n/confirm-words';
@@ -101,6 +102,8 @@ export class NvrConnectionForm extends LitElement {
   @state() private lockedByServer = false;
   /** Someone else changed the connection meanwhile (409 stale): the form offers "טען מחדש" and sends nothing until then. */
   @state() private stale = false;
+  /** The server no longer knows this (further) recorder: the read that proves its removal. */
+  @state() private gone = false;
   /** The field a 422 answer named (`fieldsOf`): marked `aria-invalid` until the draft changes. */
   @state() private invalidField = '';
   /** CR-025: the last test's transport facts, warnings and certificate (cleared when the draft changes). */
@@ -130,12 +133,14 @@ export class NvrConnectionForm extends LitElement {
     if (isApi() && can('system.configure') && !onRemote()) void this.load();
   }
 
-  private async load() {
-    this.loadState = 'loading';
+  /** '' when the connection was read, else why not. SMALL-FINDINGS-2790: a form that is on the screen stays there when a later read fails. */
+  private async load(): Promise<string> {
+    if (!this.view) this.loadState = 'loading';
     try {
       const [vendors, view] = await Promise.all([nvrVendors(), this.loadView()]);
       this.vendors = vendors;
       this.view = view;
+      this.gone = false;
       this.loadError = '';
       this.lockedByServer = false;
       this.stale = false;
@@ -143,10 +148,26 @@ export class NvrConnectionForm extends LitElement {
       this.loadState = 'ready';
       this.editing = this.context !== 'settings' || !view.vendor || view.state === 'not_chosen' || view.state === 'unreadable' || view.state === 'refused';
       this.seed();
+      this.back.landed();
+      return '';
     } catch (err) {
       this.loadError = describeError(err);
-      this.loadState = 'error';
+      this.gone = !!this.view && !this.primary && err instanceof ApiError && err.status === 404;
+      if (this.gone) {
+        this.back.landed();
+        return '';
+      }
+      this.loadState = this.view ? 'ready' : 'error';
+      return this.loadError;
     }
+  }
+
+  /** SMALL-FINDINGS-2790: "the NVR was removed" and "saved as a new NVR" are said - and handed on - when the connection reads so. */
+  private readonly back = new ReadBack(this, () => this.load());
+
+  /** "טען מחדש" after someone else's change: when the read fails, what is on the screen stays and the reason is said. */
+  private async reload() {
+    if ((await this.load()) || this.gone) this.msg = { tone: 'err', text: this.loadError };
   }
 
   private get primary(): boolean {
@@ -331,10 +352,12 @@ export class NvrConnectionForm extends LitElement {
         // CR-024: a different device than the removed first recorder - saved under a new id; this form keeps showing the first recorder
         this.untestedOpen = false;
         this.word = '';
-        await this.load();
-        this.msg = { tone: 'ok', text: tr('נשמר כ־NVR חדש') };
+        this.seed(); // what was typed is gone at once: it was saved, and a second press must not send it again
         announceRestartPending(true);
-        this.dispatchEvent(new CustomEvent('nvr-connection-saved', { bubbles: true, composed: true, detail: r }));
+        await this.back.confirm(() => {
+          this.msg = { tone: 'ok', text: tr('נשמר כ־NVR חדש') };
+          this.dispatchEvent(new CustomEvent('nvr-connection-saved', { bubbles: true, composed: true, detail: r }));
+        });
         return;
       }
       this.view = r;
@@ -380,9 +403,10 @@ export class NvrConnectionForm extends LitElement {
       this.removeOpen = false;
       this.word = '';
       announceRestartPending(true);
-      await this.load();
-      this.msg = { tone: 'ok', text: tr('ה־NVR הוסר') };
-      this.dispatchEvent(new CustomEvent('nvr-connection-removed', { bubbles: true, composed: true }));
+      await this.back.confirm(() => {
+        this.msg = { tone: 'ok', text: tr('ה־NVR הוסר') };
+        this.dispatchEvent(new CustomEvent('nvr-connection-removed', { bubbles: true, composed: true }));
+      }, () => this.gone || !this.view?.vendor || this.view.vendor === 'none');
     } catch (err) {
       this.removeOpen = false;
       this.msg = { tone: 'err', text: describeError(err) };
@@ -390,6 +414,10 @@ export class NvrConnectionForm extends LitElement {
     } finally {
       this.busy = '';
     }
+  }
+
+  private msgLine(m: { tone: 'ok' | 'err'; text: string }) {
+    return html`<div class=${`line ${m.tone}`} role=${m.tone === 'err' ? 'alert' : 'status'} data-conn-msg>${m.text}</div>`;
   }
 
   private cancelEdit() {
@@ -530,6 +558,7 @@ export class NvrConnectionForm extends LitElement {
     if (onRemote()) return html`<p class="note" data-nvr-local-only role="status">${LOCAL_ONLY_TEXT}</p>`;
     if (this.loadState === 'loading') return html`<sw-state-panel state="loading" compact heading=${tr('קורא את פרטי החיבור…')}></sw-state-panel>`;
     if (this.loadState === 'error' || !this.view) return html`<sw-state-panel state="error" compact heading=${tr('פרטי החיבור לא נטענו')} hint=${this.loadError} actionLabel=${tr('נסה שוב')} @action=${() => this.load()}></sw-state-panel>`;
+    if (this.gone) return this.msg ? this.msgLine(this.msg) : html`<sw-state-panel state="error" compact heading=${tr('פרטי החיבור לא נטענו')} hint=${this.loadError}></sw-state-panel>`;
     const v = this.view;
     const hasConnection = !!v.vendor && v.state !== 'not_chosen';
     return html`<div class="wrap" data-conn-form-root data-conn-state=${v.state}>
@@ -542,8 +571,8 @@ export class NvrConnectionForm extends LitElement {
           ${v.vendor && v.vendor !== 'none' ? html`<sw-button size=${this.btn} variant="danger" icon="trash" data-conn-remove @click=${() => { this.word = ''; this.removeOpen = true; }}>${tr('הסר NVR')}</sw-button>` : nothing}
         </div>`}
       ${this.editing && hasConnection && v.vendor !== 'none' && this.context === 'settings' ? html`<div class="actions"><sw-button size=${this.btn} variant="danger" icon="trash" data-conn-remove ?disabled=${this.busy !== ''} @click=${() => { this.word = ''; this.removeOpen = true; }}>${tr('הסר NVR')}</sw-button></div>` : nothing}
-      ${this.msg ? html`<div class=${`line ${this.msg.tone}`} role=${this.msg.tone === 'err' ? 'alert' : 'status'} data-conn-msg>${this.msg.text}</div>` : nothing}
-      ${this.stale ? html`<div class="actions"><sw-button size=${this.btn} icon="refresh" data-conn-reload @click=${() => void this.load()}>${tr('טען מחדש')}</sw-button></div>` : nothing}
+      ${this.msg ? this.msgLine(this.msg) : nothing}${this.back.note()}
+      ${this.stale ? html`<div class="actions"><sw-button size=${this.btn} icon="refresh" data-conn-reload @click=${() => void this.reload()}>${tr('טען מחדש')}</sw-button></div>` : nothing}
       ${this.pushHelp ? html`<recorder-push-help open recorder-id=${this.recorderId} @close=${() => (this.pushHelp = false)}></recorder-push-help>` : nothing}
       ${this.untestedOpen
         ? html`<sw-dialog open heading=${tr('שמירה בלי בדיקת חיבור')} subheading=${tr('לא ניתן להתחבר ל־NVR כרגע')} data-conn-untested-dialog @close=${() => (this.untestedOpen = false)}>

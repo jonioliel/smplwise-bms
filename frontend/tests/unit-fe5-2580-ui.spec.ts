@@ -36,6 +36,9 @@ async function bundle(): Promise<string> {
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(HERE, '../tsconfig.json'),
     loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
     define: { 'import.meta.env.BASE_URL': '"/app/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
+    // CUSTOMERS-2790: what a page loads later (the dialog of a turnover) is no part of this bundle. In one file esbuild wraps such a module, and the
+    // wrapper of api/electricity-billing.ts then waits for itself through its demo twin (they import each other). The product's build does not wrap.
+    plugins: [{ name: 'lazy-parts', setup: (b) => { b.onResolve({ filter: /.*/ }, (a) => (a.kind === 'dynamic-import' ? { path: a.path, external: true } : undefined)); } }],
   });
   bundled = out.outputFiles[0].text;
   return bundled;

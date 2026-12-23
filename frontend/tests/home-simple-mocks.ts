@@ -119,19 +119,11 @@ export async function mockHome(page: Page, opts: { ds?: HomeDataset; policy?: Re
   await page.route('**/api/v1/intercom/stations/*/release', (r) => { mock.calls.push({ method: 'POST', path: 'intercom/release', body: r.request().postDataJSON() }); return json(r, { status: 'sent', result: {} }); });
   await page.route('**/api/v1/intercom/stations/*/camera-snapshot.jpg**', (r) => r.fulfill({ status: 404, body: '' }));
   await page.route('**/api/v1/energy/tariffs', (r) => json(r, { items: [{ id: 't1', name: 'ביתי', currency: 'ILS', kind: 'fixed', versions: [], current: { price: '0.6400' }, used_by: 1 }] }));
-  await page.route('**/api/v1/energy/meters', (r) => json(r, { items: ds === 'empty' ? [] : [
+  const meters = ds === 'empty' ? [] : [
     meter('m1', 'מונה ראשי', 'kitchen', 'מטבח', 4.6), meter('m2', 'סלון', 'living', 'סלון', 3.1), meter('m3', 'חדר כביסה', null, null, 2.4),
-  ] }));
-  await page.route('**/api/v1/energy/meters/*/series?**', (r) => {
-    const u = new URL(r.request().url());
-    const step = u.searchParams.get('step');
-    const from = Date.parse(u.searchParams.get('from') ?? '');
-    const to = Date.parse(u.searchParams.get('to') ?? '');
-    const dt = step === '1d' ? 86_400_000 : 3_600_000;
-    const items = [];
-    for (let t = from; t < to; t += dt) { const h = new Date(t).getHours(); items.push({ start: new Date(t).toISOString(), end: new Date(t + dt).toISOString(), kwh: step === '1d' ? 6 + (new Date(t).getDay() % 3) : 0.1 + (h >= 17 && h <= 21 ? 0.5 : h >= 7 && h <= 9 ? 0.35 : 0.08) }); }
-    return json(r, { items });
-  });
+  ];
+  await page.route('**/api/v1/energy/meters', (r) => json(r, { items: meters }));
+  await mockTotals(page, meters);
   await page.route('**/api/v1/energy/consumption?**', (r) => json(r, { items: [] }));
   await page.route('**/api/v1/ha/entities/*/actions', (r) => {
     mock.calls.push({ method: 'POST', path: new URL(r.request().url()).pathname.replace(/^.*api\/v1\//, ''), body: r.request().postDataJSON() });
@@ -157,6 +149,29 @@ export async function mockHome(page: Page, opts: { ds?: HomeDataset; policy?: Re
 function notif(id: string, title: string, severity: string, state: string, at: number, category: string) {
   const iso = new Date(at).toISOString();
   return { id, source: 'rule.alert', category, severity, title, body: '', subject: { kind: 'area', id: null, area_id: null }, place_name: null, link: '', count: 1, first_at: iso, last_at: iso, state, acked_at: null, acked_by_display: null, resolved_at: null, me: { read_at: null, snoozed_until: null }, can_ack: true, has_snapshot: false, door: null, timeline: [] };
+}
+
+/** ELEC-ONE-PLACE-2790: the sum of these meters as the server says it (GET /energy/totals); none of them feeds another, so it is the sum of all.
+ * `stands`: whether a meter of this area counts in the chosen building. */
+export async function mockTotals(page: Page, meters: { id: string; area_id: string | null; area_name: string | null; today_kwh: number }[], stands: (area: string | null, building: string) => boolean = () => true) {
+  await page.route('**/api/v1/energy/totals?**', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const here = meters.filter((m) => !q.get('building') || stands(m.area_id, q.get('building') ?? ''));
+    const day = q.get('by') === 'day';
+    const points = [];
+    for (let t = Date.parse(q.get('from') ?? ''); t < Date.parse(q.get('to') ?? ''); t += day ? 86_400_000 : 3_600_000) {
+      const h = new Date(t).getHours();
+      const one = day ? 6 + (new Date(t).getDay() % 3) : 0.1 + (h >= 17 && h <= 21 ? 0.5 : h >= 7 && h <= 9 ? 0.35 : 0.08);
+      points.push({ t: new Date(t).toISOString(), total: here.length ? one * here.length : null });
+    }
+    const all = here.length ? here.reduce((a, m) => a + m.today_kwh, 0) : null;
+    const sum = (total: number | null) => ({ total, of: total === null ? null : 'units', main: null, units: total, gap: null, missing: 0, units_missing: 0, behind: 0 });
+    const areas = [...new Set(here.map((m) => m.area_id))].map((id) => {
+      const inIt = here.filter((m) => m.area_id === id);
+      return { id: id ?? '_none', name: inIt[0]?.area_name ?? null, floor_id: null, floor_name: null, unit_kind: null, unit_label: null, today: inIt.reduce((a, m) => a + m.today_kwh, 0), missing: 0 };
+    });
+    return json(r, { reason: here.length ? null : 'no_meters', main_ids: [], unit_ids: here.map((m) => m.id), now: null, today: sum(all), yesterday: sum(null), month: sum(all), area: null, range: null, points, areas });
+  });
 }
 
 function meter(id: string, name: string, area: string | null, areaName: string | null, today: number) {

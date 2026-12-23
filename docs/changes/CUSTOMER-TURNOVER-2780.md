@@ -103,6 +103,8 @@ paused it before. It has no `final`, `opens` or `continues`.
 |---|---|
 | `day_not_over` | The last day has not ended yet, so there is no last reading. |
 | `billed_after` | An issued bill of who leaves (`bill_id`, `days`) covers days after the last day. A person cancels it (`POST .../bills/{id}/void`) and asks for a new preview; the days until the last day then go into the final bill. Or another day. A correction keeps the days of its bill, so it does not help here. |
+| `draft_after` | A draft of who leaves (`bill_id`, `days`) covers days after the last day, also one the automatic run made. A person deletes it and asks for a new preview. Or another day. |
+| `correction_after` | The same with the draft of a correction. `text` names the bill it was to correct. When that bill was issued and not cancelled, it is in the list too (`billed_after` or `paid_after`). |
 | `paid_after` | The same with a bill that was paid. A paid bill has no cancel, so the text names the first day the place can pass on, and says that the days after the last day are settled outside the system. There is no action beside it, only another day. |
 | `already_left` | He left on another day, or the next customer already entered here. |
 | `place_held` | Another customer holds the place from the first day on. |
@@ -123,8 +125,8 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. After saving the new customer's card has them in `opened[].by_hand`, until they are on a bill: the screen offers the existing new bill of that account (`POST /energy/accounts/{id}/bills` or `POST /infra/water/accounts/{id}/bills`) with `period` = these days. |
 | `account_continues` | Who enters has an account (`account_id`) that counts the same meters. The confirmation means: go on with it, open no second one. Without the confirmation nothing is saved. |
 | `account_paused` | A paused account (`account_id`) with a meter that no other account bills. It is closed with the rest: the days it did not bill stay without a bill, and nothing is opened from it. To bill, a person activates it first. |
-| `draft_waits` | A draft a person made (`bill_id`, `days`) of days before the final bill was never issued. The screen offers to open it. It is kept after the turnover. |
-| `unbilled_before` | More than a year without a bill: the final draft covers the last cycle only, `days` are the others. |
+| `draft_waits` | A draft a person made (`bill_id`, `days`) of days before the final bill was never issued. A draft over days of an issued bill cannot be issued and is not here, so a correction is, only when the bill it was to correct was cancelled. The screen offers to open it. It is kept after the turnover. |
+| `unbilled_before` | `days` are on no bill, and the final one does not cover them: between two bills, before the first one, or more than a year before the last day. One for each stretch of days. They can be billed on the closed account later, by hand. |
 
 | `permanent` | |
 |---|---|
@@ -184,7 +186,15 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **No money rule here.** The final bill is `compute` of `energy_billing` / `water_billing`; the days without a customer are
   `period_kwh` / `period_m3`. The days of the final bill go from where the account was billed to the last day.
 - **The final draft waits.** It is stored like an automatic draft, which the monthly clean-up leaves alone: the account is closed and
-  nobody would bill those days again. A draft over the last day, or of exactly these days, is replaced by it and comes back with the undo.
+  nobody would bill those days again. A draft that ends on the last day is replaced by it and comes back with the undo. A draft that goes on
+  after the last day, a correction too, stops the turnover (`draft_after`, `correction_after`): a person deletes it first.
+- **A draft is checked again when it is issued** (`account_span.refuse_bill` in `bill_ledger.seal`, electricity and water, by hand and by the
+  automatic run, inside the transaction of the issue): `account_passed_on` when a day of it belongs to the other customer. The same check
+  comes before a new computation of a draft is stored. A correction whose days are all the customer's own is issued as before.
+- **A turnover may be written days later.** The closing and the opening reading are those of midnight at the end of the last day and at the
+  start of the first one, not of the day it is written, and the days between them are on no bill of either account.
+- **Days without a bill are said before the save** (`unbilled_before`, one for each stretch), wherever they are between the first day of the
+  account and the final bill.
 - **The days of an account** (`services/account_span.py`, one settings row per account of a turnover). The meter goes on counting for the
   next customer, so the history of both accounts, the chart on the paper and the open period stop at the turnover, and
   `account_passed_on` (409) refuses a bill over the other's days, opening the closed account again, moving it to another customer, and an
@@ -193,11 +203,20 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
   so making a second one, activating a paused one, moving one from another customer and a formula that adds the meter are refused with
   `account_exists` (409, details: `account_id`, `meter_id`). A meter that is split between accounts (two halves) or taken off in one of
   them is charged once, and is allowed. Accounts that are there already are not touched. While the customers are off nothing is refused.
+- **An account does not pass to another customer by editing it** (`account_span.refuse_move`, electricity and water, inside the transaction
+  of the save). An edit that changes the customer is refused with `account_other_customer` (409, details: `by`) when the account has a bill
+  of somebody else that is not void, a draft too, or when days since its first one are in a stay of its customer. The sentence names a way
+  that works: `turnover` when there is a place to turn over, else `new_account` (a last bill, a pause, and a new account from the day
+  after), and for a wrong choice without an issued bill, a new account instead of this one. An account without a stay and without bills, or
+  with void ones only, is still corrected, and its days that were not billed go with it. A customer with a place keeps his account also
+  before its first day. Every other field is edited as before, and while the customers are off nothing is refused. These two edits are the
+  only way to change the customer of an account: joining two cards of one person, separating them and the restore of a file leave it as it
+  is.
 - **An account that went on** gets the same first day as a new one, so it never bills the days of who left. The undo gives back its
   earlier first day, and is refused once a bill of it was issued after the turnover.
 - **A draft a person made** is removed after 30 days when nobody touched it. On an open account the automatic run makes these days again. A
-  closed account has no such run, so there the clean-up leaves it, like the final draft. A correction that was left is still removed: its
-  days are on the bill it was to correct.
+  closed account has no such run, so there the clean-up leaves it, like the final draft. A draft over days of an issued bill is still
+  removed. A correction that was left is one, unless the bill it was to correct was cancelled.
 - **The mark that two customers are in one place together** is of two people and not of the place: who enters gets it only while another
   customer is still there. Somebody who came to the place after the last day is a change since the turnover, and the undo is refused.
 - **What an undo needs** is one settings row per turnover: ids and dates, never a name.
@@ -217,7 +236,7 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **An account that was opened without a turnover** (`account_span.own`). Its history, the comparison and the chart on the paper begin when
   its customer entered: with the stay the account was opened in, or with the account's first day when a meter was on an earlier account of
   somebody else. The same day is the first day of the meter on the customer card. Nothing is written, so the first day of the account can
-  still be corrected; and while the customers are off nothing is cut.
+  still be corrected. With the customers off only the second of the two is known (BILL-PAPER-2790).
 - **The readings of a meter** (`series`, `readings`, `consumption`, electricity and water) are read for the whole site with its own
   permission and know no customer. A test holds that neither a manager of the residents nor a resident gets them.
 - **A resident of the next customer who was registered before the turnover.** A card made in a held unit joins the unit's customer
@@ -262,15 +281,52 @@ tests were red before the code; the last six on a copy of fe3a5fa54.
 
 Third part (one account on a meter, paused accounts, the mark of two together, an older draft, a card that moves on, the last day of who
 receives the bills), on the test server on 23 December 2026: this file 131 passed, on d50d6441b. That is this branch with BILL-PAPER-2790 over
-it, which changes two files of the server, `account_span.py` and `bill_pdf_html.py`. The neighbouring files and the browser tests: NOT_RUN.
+it, which changes two files of the server, `account_span.py` and `bill_pdf_html.py`. This branch alone, 7bdf2514a: the same 131 and the 16 of
+`test_customer_parts_2780.py`. The new tests of the last day were red on 30392e1da.
+
+The direct neighbours (bills of electricity and water, customers, PDF, backup, migrations, texts), on f349f540d with BILL-PAPER-2790: 37
+files, 622 passed, 0 failed. Two of them, `test_customer_doors_2780.py` and `test_count_forms_2660.py`, had 5 failures there: the example of
+the customer card without `bills_until`, and two English sentences. They passed on db1adf7cd, after 6d8a2b1a3 put that right, and the 131 of
+this file passed again on it.
+
+Fourth part, TURNOVER-SEAL-2790 (a draft over the last day, a draft that is checked again when it is issued, days without a bill), on the
+code of pilot/CUSTOMERS-2790 at aaffda955, on the test server on 23 December 2026. `tests/test_turnover_seal_2790.py`, electricity and water: 30
+passed; on the code before it 24 failed, and the other 6 keep what worked. This file 130 passed (the draft that goes on after the last day moved
+to the new file). `customer-turnover-2780.spec.ts` and its unit file in the browser, desktop: 104 passed, 1 skipped.
+
+Fifth part, TURNOVER-SEAL-2790 (an account does not pass to another customer by editing it), on 33c3fa7e5, on the test server on 23 December
+2026. `tests/test_account_customer_change_2790.py`, electricity and water: 18 passed; on the code before it 13 failed, and the other 5 keep
+what worked. This file 130 passed and `tests/test_turnover_seal_2790.py` 32. The neighbours that edit an account or read its days, 18 files: 397
+passed, 1 failed on a text that is not of this change and is corrected on pilot/CUSTOMERS-2790 (`test_count_forms_2660.py`,
+`customer_corrections.billed`). `unit-fix-fe3-2571-ui.spec.ts`, where the water form shows the sentence: 9 passed, 4 skipped.
+The turnover that is written days later (`-k "days_later or empty_days"` of this file, electricity and water) was added after that run: 2 passed.
+
+NOT_RUN, covered by the full check of 2.79: these 70 files of `tests/` (`test_<name>.py`):
+
+access_control_wire, access_parity_wire, access_writes_wire, async_routes_hold_no_write_conn, async_routes_no_inline_db, backup_drill,
+backup_offbox, cal_bill_2580_calendar, cal_bill_fix6_2580, core_reliability_2540_backup, default_names_i18n_2490,
+default_names_i18n_2490b, default_names_i18n_2600, energy_api, energy_tou_engine, error_contract_inventory_2490,
+error_envelope_family678_2520, fix_fe4_2572_water, frigate_wire_0182, get_routes_read_conn, harden271_backup_keys, i18n_backend_2490b,
+i18n_backend_2490c, i18n_errors_en_2520, i18n_runtime_errors_2520, janitor, lease_wire_closed_295, migration_downgrade_check,
+migration_numbers_2750, migrations_263_upgrade, notify_recipients, page_routes_2770, path_confine_2438, pdf_ligatures_2660,
+plan_routes_unique, route, route_cache, route_char_2460, router_common_helpers, router_sql_ratchet_2620, routers_table_2440,
+safe2_backup_cards, schema_probes_2440, secfix2_pub03_pending_retention, secfix_daily_backup_2520, tariff_names_en_2440,
+tenants_file_2690, tenants_multi_unit_2700, tickets_router_common_2438, water_meters_s1, wire_access_2580, wire_calendar_2470,
+wire_doors_2470, wire_local_identity_2450, wire_local_passkeys_2470, wire_notices_2470, wire_null_times_2670, wire_plans_anchors_2450,
+wire_ratchet_2480, wire_recorders_2470, wire_route_coverage_2460, wire_routers_b_2450, wire_routers_c_2470, wire_routers_d_2470,
+wire_routers_e_2480, wire_temperature_2450, wire_tickets_costs_2470, wiskey_pairing_i18n_2520, wiskey_status_i18n_2520, wkcapwire_295.
 
 `tests/fixtures/regular_bill_2780_golden.json` holds four regular bills, electricity and water, with meters that reported and with silent
 ones, recorded from the code before the change. `SW_REGULAR_BILL_GOLDEN_WRITE=1` writes it again, on purpose only.
 
-Not run: the browser tests, the whole suite and the gate.
+Not run: the whole suite and the gate.
 
 `tests/fixtures/bill_ledger_b_sql_golden.json` was recorded again on purpose. The one difference is the read of
-`customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed.
+`customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed. It
+was recorded once more for the third part: the clean-up of old drafts reads the same setting for each draft it is about to remove, 4 lines
+added, none removed or changed. And once for the fourth part: the same read before a draft is issued and before a new computation of one is
+stored, 8 lines added, none removed or changed.
+`tests/fixtures/bill_ledger_sql_golden.json` holds the same read before a draft is issued: 4 lines added, none removed or changed.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 

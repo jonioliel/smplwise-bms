@@ -14,7 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from types import ModuleType
@@ -54,6 +54,10 @@ register("customer_turnover", {
                      "Bill {number} of the leaving customer was issued until {last}, and covers days after {day}. Cancel it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
     "paid_after": ("חשבון {number} של הלקוח שעוזב כבר שולם, והוא כולל את הימים עד {last}. המקום יכול לעבור ללקוח הבא מ־{next}. התשלום על הימים שאחרי {day} מוסדר בין הלקוחות, מחוץ למערכת.",
                    "Bill {number} of the leaving customer is already paid, and it covers the days until {last}. The place can pass to the next customer from {next}. The payment for the days after {day} is settled between the customers outside the system."),
+    "draft_after": ("הטיוטה של \"{name}\" לימים {first} עד {last} כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
+                    "There are days after {day} in the draft of \"{name}\" for {first} to {last}. Delete it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
+    "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב. אפשר גם לבחור יום אחר.",
+                         "There are days after {day} in the correction draft of bill {number}, for {first} to {last}. Delete it on the bills screen and check again. Or choose another day."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
     "customer_same": ("יש כבר לקוח עם אותם פרטים. זה אותו לקוח?", "There is already a customer with the same details. Is it the same customer?"),
     "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו חשבון.", "The billing card of the entering customer is closed, so no account can be opened on it."),
@@ -65,8 +69,8 @@ register("customer_turnover", {
     "no_opening_reading": ("אין קריאה של \"{name}\" ליום הכניסה, {day}.", "There is no reading of \"{name}\" for the first day, {day}."),
     "not_reported": ("\"{name}\" לא דיווח עד סוף {day}. החשבון הסופי יסתיים בדיווח האחרון שלו.",
                      "\"{name}\" did not report until the end of {day}. The final bill will end at its last report."),
-    "unbilled_before": ("יותר משנה בלי חשבון ב\"{name}\". החשבון הסופי יכלול רק את התקופה האחרונה, ואת הימים שלפניה יש לחייב בנפרד.",
-                        "More than a year without a bill on \"{name}\". The final bill covers the last period only; the days before it need bills of their own."),
+    "unbilled_before": ("הימים מ־{first} עד {last} של \"{name}\" לא נמצאים באף חשבון, וגם החשבון הסופי לא יכלול אותם. יש לחייב אותם בנפרד.",
+                        "The days from {first} to {last} of \"{name}\" are on no bill, and the final bill does not cover them either. Bill them separately."),
     "first_bill_by_hand": ("הימים מ־{first} עד {last} של הלקוח שנכנס כבר הסתיימו, ולכן ההרצה האוטומטית לא תכין להם חשבון. אחרי השמירה צריך להכין אותו ידנית, ב\"{name}\" שבכרטיס של הלקוח שנכנס.",
                            "The days from {first} to {last} of the entering customer are already over, so the automatic run makes no bill for them. After saving, make it by hand, on \"{name}\" of the entering customer's card."),
     "account_continues": ("ללקוח שנכנס כבר יש חשבון שסופר את אותו מונה, \"{name}\". החשבון הזה ימשיך מ־{day}, ולא ייפתח חשבון שני. אם לא איתו ממשיכים, אין לשמור: יש להשהות אותו ולבדוק שוב.",
@@ -83,9 +87,9 @@ register("customer_turnover", {
     "bills_until": ("הכרטיס של {name} לא עובר עם {leaving}, ולכן החשבונות של {leaving} יישארו פתוחים לו רק עד {day}.",
                     "The card of {name} does not go with {leaving}, so the bills of {leaving} stay open to it only up to {day}."),
     "resident_unlinked": ("הטלפון של {name} יישאר מחובר למקום הזה, כי הכרטיס לא שייך לאף לקוח. אפשר לשייך את הכרטיס ללקוח שעוזב או ללקוח שנכנס לפני השמירה, או לאשר שהוא נשאר.",
-                          "The phone of {name} stays connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
+                          "The phone of {name} will stay connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
     "phones_disconnected": ("הטלפונים של {name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.", "The phones of {name} are signed out of the app, and an undo does not sign them in again."),
-    "unit_left": ("הכרטיס של {name} יעבור ליחידה האחרת שלו, וביטול לא יחזיר אותו.", "The card of {name} moves to its other unit, and an undo does not move it back."),
+    "unit_left": ("הכרטיס של {name} יעבור ליחידה האחרת שלו, וביטול לא יחזיר אותו.", "The card of {name} will move to its other unit, and an undo does not move it back."),
     "link_lost": ("הכרטיס של {name} לא צורף מחדש ליחידה. אפשר לצרף אותו בכרטיס הדייר.", "The card of {name} was not added to the unit again. It can be added on the resident's card."),
     "card_refused": ("אי אפשר לעדכן את אחד מכרטיסי הדיירים במקום הזה, ולכן שום דבר לא נשמר.", "One of the resident cards in this place cannot be updated, so nothing was saved."),
     "customer_number": ("מספר לקוח שניתן לא חוזר אחורה.", "A customer number that was given is not taken back."),
@@ -451,35 +455,41 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     """The last bill: from where the account was billed until now to the last day. Returns its snapshot."""
     m, row, end = a.medium, a.row, last + dt.timedelta(days=1)
     bills = m.rows(conn, row["id"])
-    over = [b for b in bills if b["state"] != "draft" and _day(b["period_end"]) > end]
-    if over:  # nobody pays for the days of the next customer: only an issued bill that was not paid can be cancelled
+    over = [b for b in bills if _day(b["period_end"]) > end]
+    if over:  # nobody pays for the days of the next customer: only an issued bill that was not paid can be cancelled, and a draft is deleted
         paid_to = max((_day(b["period_end"]) for b in over if b["state"] == "paid"), default=end)
-        blockers += [_issue("paid_after" if b["state"] == "paid" else "billed_after", {**about, "bill_id": b["id"], "days": _days(_period(b))}, number=b["number"],
-                            day=_he(last), last=_he(_period(b).last_day), next=_he(paid_to)) for b in over]
+        for b in over:
+            code = ("correction_after" if b["replaces_bill_id"] else "draft_after") if b["state"] == "draft" else "paid_after" if b["state"] == "paid" else "billed_after"
+            named = m.bill(conn, b["replaces_bill_id"]) if code == "correction_after" else b
+            blockers.append(_issue(code, {**about, "bill_id": b["id"], "days": _days(_period(b))}, name=row["name"], number=named["number"] if named else "",
+                                   day=_he(last), first=_he(b["period_start"]), last=_he(_period(b).last_day), next=_he(paid_to)))
         return None
     closed = account_span.of(conn, m.name, row["id"]).last is not None
     # a draft a person made of exactly these days is made again too: the monthly clean-up would take it, and nobody bills them later
-    a.drafts = [b for b in bills if b["state"] == "draft" and b["replaces_bill_id"] is None and _day(b["period_end"]) >= (end + dt.timedelta(days=1) if closed else end)]
+    a.drafts = [] if closed else [b for b in bills if b["state"] == "draft" and b["replaces_bill_id"] is None and _day(b["period_end"]) == end]
     view["replaces"] = [{"bill_id": d["id"], "period": _days(_period(d)), "total": d["total"]} for d in a.drafts]
-    kept = [b for b in bills if b not in a.drafts]
+    # a draft over days of an issued bill cannot be issued, so it bills nothing: a correction whose bill was not cancelled is one of these
+    issued = [b for b in bills if b["state"] != "draft"]
+    kept = [b for b in bills if b["state"] != "draft" or (b not in a.drafts and not any(
+        b["period_start"] < i["period_end"] and i["period_start"] < b["period_end"] for i in issued))]
     if not closed:  # an automatic draft was announced when it was made
         missing += [_issue("draft_waits", {**about, "bill_id": b["id"], "days": _days(_period(b))}, name=row["name"], first=_he(b["period_start"]), last=_he(_period(b).last_day))
-                    for b in kept if b["state"] == "draft" and b["origin"] != "auto" and b["replaces_bill_id"] is None]
+                    for b in kept if b["state"] == "draft" and b["origin"] != "auto"]
     if a.paused and not a.drafts:
         return None
+    cycle = eb.cycle_of(row)
+    start = max([cycle.first_start, *(_day(b["period_end"]) for b in kept)])
+    if (end - start).days > per.MAX_PERIOD_DAYS:
+        start = per.period_containing(cycle, last).start  # type: ignore[union-attr] - first_start <= start < end
+    missing += [_issue("unbilled_before", {**about, "days": _days(p)}, name=row["name"], first=_he(p.start), last=_he(p.last_day))
+                for p in _holes(kept, cycle.first_start, start)]
     waiting = next((b for b in kept if closed and b["state"] == "draft" and _day(b["period_end"]) == end), None)
     if waiting is not None:  # he left before, and his last draft still waits
         a.bill_id = waiting["id"]
         view["final"] = {"period": _days(_period(waiting)), "quantity": waiting[m.kind.quantity], "unit": m.unit, "total": waiting["total"], "bill_id": waiting["id"]}
         return json.loads(waiting["snapshot_json"])
-    cycle = eb.cycle_of(row)
-    start = max([cycle.first_start, *(_day(b["period_end"]) for b in kept)])
     if start >= end:
         return None  # billed until his last day, or an account that would have started later
-    if (end - start).days > per.MAX_PERIOD_DAYS:
-        cycle_start = per.period_containing(cycle, last).start  # type: ignore[union-attr] - first_start <= start < end
-        missing.append(_issue("unbilled_before", {**about, "days": _days(per.Period(start, cycle_start))}, name=row["name"]))
-        start = cycle_start
     a.period = per.Period(start, end)
     try:
         a.comp = m.bills.compute(conn, m.provider, row, a.period, origin="auto", final=True)
@@ -489,6 +499,16 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
         return None
     view["final"] = {"period": _days(a.period), "quantity": m.quantity(a.comp), "unit": m.unit, "total": a.comp.total, "bill_id": None}
     return a.comp.snapshot
+
+
+def _holes(bills: Iterable[Mapping[str, Any]], first: dt.date, until: dt.date) -> list[per.Period]:
+    """The days from `first` until `until` that none of the bills covers. The bills may come in any order."""
+    out, covered = [], first
+    for start, stop in [*sorted((_day(b["period_start"]), _day(b["period_end"])) for b in bills), (until, until)]:
+        if start > covered:
+            out.append(per.Period(covered, start))
+        covered = max(covered, stop)
+    return out
 
 
 def _period(bill: Mapping[str, Any]) -> per.Period:
@@ -777,6 +797,11 @@ def _records(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every turnover that was not undone, the newest first."""
     rows = conn.execute("SELECT value FROM settings WHERE key >= ? AND key < ?", (KEY, KEY[:-1] + "/")).fetchall()  # '/' follows '.'
     return sorted((json.loads(r[0]) for r in rows), key=lambda r: -r["n"])
+
+
+def turned_over(conn: sqlite3.Connection) -> set[str]:
+    """The stays that somebody else entered after: none of them is turned over again."""
+    return {r["holding"] for r in _records(conn) if r["to"]}
 
 
 def _keep(conn: sqlite3.Connection, record: Mapping[str, Any]) -> None:

@@ -170,11 +170,49 @@ const layer = (kind: 'drawer' | 'dialog', hosts: string[]): Step['check'] => asy
   await ownTargets(p, r, ctx, hosts);
 };
 
+/**
+ * FLAKY-LOAD-2790: on the night of 22 December the preview of the bulk dialog did not come within its 5 s, once ("domus light"), and nothing on
+ * record told whether the dialog never opened, opened and closed, or stood there loading. The page now keeps where each press landed and when
+ * the dialog came and went; a failure prints it. A listener and an observer only: no wait and no second try.
+ */
+const pressLog = () => {
+  const log: string[] = ((window as unknown as { __pressLog: string[] }).__pressLog = []);
+  const say = (text: string) => log.push(`${Math.round(performance.now())} ${text}`);
+  const watched = new WeakSet<Node>();
+  for (const kind of ['pointerdown', 'pointerup', 'click']) {
+    window.addEventListener(kind, (e) => {
+      const path = e.composedPath();
+      const marked = path.find((n): n is Element => n instanceof Element && [...n.attributes].some((a) => a.name.startsWith('data-p')));
+      const mark = marked ? [...marked.attributes].find((a) => a.name.startsWith('data-p'))! : null;
+      const box = marked?.getBoundingClientRect();
+      say(`${kind} on ${path[0] instanceof Element ? path[0].localName : 'the page'} in ${mark ? `${mark.name}=${mark.value}` : 'nothing marked'}${box ? ` at ${Math.round(box.x)},${Math.round(box.y)}` : ''}`);
+      const root = path.find((n): n is ShadowRoot => n instanceof ShadowRoot && n.host.localName === 'wiskey-people');
+      if (!root || watched.has(root)) return;
+      watched.add(root);
+      new MutationObserver((list) => {
+        for (const m of list) {
+          for (const n of m.addedNodes) if (n instanceof Element && n.localName === 'wiskey-message-dialog') say('the dialog came');
+          for (const n of m.removedNodes) if (n instanceof Element && n.localName === 'wiskey-message-dialog') say('the dialog went');
+        }
+      }).observe(root, { childList: true, subtree: true });
+    }, true);
+  }
+};
+
+const whatHappened = async (p: Page): Promise<string> => {
+  const chosen = await p.locator(`${SCREEN} [data-people-bulk-count]`).evaluateAll((l) => l.map((e) => e.getAttribute('data-people-bulk-count')).join());
+  const lines = await dlg(p).locator('[data-msg-line]').evaluateAll((l) => l.map((e) => e.getAttribute('data-msg-line')).join());
+  const log = await p.evaluate(() => [`now ${Math.round(performance.now())}`, ...(window as unknown as { __pressLog: string[] }).__pressLog.slice(-12)].join('\n  '));
+  return `chosen: ${chosen || 'no bar'}; dialogs in the page: ${await dlg(p).count()}; its line: ${lines || 'none'}\n  ${log}`;
+};
+
 const openBulk = async (p: Page, ids: string[]) => {
   await p.locator(`${SCREEN} [data-people-select-mode]`).click();
   for (const id of ids) await p.locator(`${SCREEN} [data-person-select="${id}"]`).click();
   await p.locator(`${SCREEN} [data-people-bulk-message]`).click();
-  await expect(dlg(p).locator('[data-msg-preview]')).toBeVisible();
+  await expect(dlg(p).locator('[data-msg-preview]')).toBeVisible().catch(async (e: Error) => {
+    throw new Error(`${e.message}\n\nthe bulk dialog, ${await whatHappened(p).catch((why: Error) => `no log: ${why.message}`)}`);
+  });
   await dlg(p).locator('[data-msg-template="closure"]').click();
 };
 
@@ -314,6 +352,7 @@ test.describe('messaging layout guard', () => {
             const mock = people();
             stOf.set(p, mock);
             await p.clock.setFixedTime(new Date(NOW));
+            await p.addInitScript(pressLog);
             await install(p, mock);
             await p.goto(`/?design=a&skin=${skin}&scheme=${theme}#/wiskey/people`);
             await p.waitForSelector('sw-app');

@@ -187,6 +187,7 @@ export class ElecCustomersPage extends ElecBase {
           ${perms.manage ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${tr('מחיקת לקוח')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${tr('הלקוח יימחק. חיובים שהונפקו שומרים עותק של פרטיו.')}</div>
+          ${customersOn() ? html`<div data-delete-places>${tr('הרישום שלו ביחידות מסתיים, אלא אם רשומים אצלו דיירים: אז הוא נשאר הלקוח שלהם, בלי חשבונות.')}</div>` : nothing}
           <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.removeCustomer()}>${tr('מחיקה')}</sw-button>
           <sw-button slot="actions" @click=${() => (this.confirmDel = false)}>${tr('ביטול')}</sw-button>
         </elec-dialog>
@@ -215,7 +216,7 @@ export class ElecCustomersPage extends ElecBase {
     if (key === 'match') return html`<customer-match-page back=${href.customers()} .numbers=${new Map(this.list.map((c) => [c.id, c.customer_number]))} @customers-changed=${() => void this.loadList(true)}></customer-match-page>`;
     const own = key === 'card' ? id : this.overview?.find((r) => r.energy_customer_id === key)?.id;
     const edit = this.params.get('edit') === '1';
-    if (own) return html`<customer-card-page customerId=${own} .version=${this.saves} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')} @customer-apart=${() => { go(`${route.customers()}/card/${own}`); void this.loadList(true); }}></customer-card-page>${edit ? this.renderCard() : nothing}`;
+    if (own) return html`<customer-card-page customerId=${own} .version=${this.saves} add=${this.params.get('add') ?? ''} back=${href.customers()} backLabel=${tr('כל הלקוחות')} @customer-apart=${() => { go(`${route.customers()}/card/${own}`); void this.loadList(true); }} @customers-changed=${() => void this.loadList(true)}></customer-card-page>${edit ? this.renderCard() : nothing}`;
     const list = this.st === 'loading' ? skeleton(5) : this.st === 'error' ? stateBox('error', 'warning', tr('לא ניתן לטעון את הלקוחות'), { label: tr('נסה שוב'), run: () => void this.loadList() })
       : html`<customer-list-view .layout=${phone ? 'phone' : 'wide'} .rows=${this.rows()} .kept=${this.listPlace} match=${manage ? matchHref() : ''} create=${manage ? `#${route.customers()}/new` : ''}></customer-list-view>`;
     if (key === 'new' && manage) {

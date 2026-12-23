@@ -30,6 +30,7 @@ import {
   clockText,
   codesSummary,
   doorName,
+  doorOf,
   isActiveCall,
   NO_RIGHTS,
   placeLabelOf,
@@ -262,12 +263,13 @@ function callRow(v: ViewCtx, s: AccessStation, big = false): TemplateResult | ty
 export function doorButtons(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothing {
   if (!v.rights.door) return nothing;
   const t = v.text.door;
-  return html`${offeredDoors(v, s).map((lock) => {
+  // by the door, not by its place in the row: a button never becomes another door's (ANNOUNCE-TARGET-2790)
+  return html`${repeat(offeredDoors(v, s), (lock) => lock.physical_index, (lock) => {
     const key = `${s.id}/${lock.physical_index}`;
     const held = v.actions.isHeld(key);
     const sending = v.actions.releasing.has(key);
     const state = held ? 'held' : sending ? 'sending' : 'idle';
-    const label = held ? t.held : sending ? t.sending : s.locks.length > 1 ? fill(t.openNamed, { name: doorName(lock, v.text) }) : t.open;
+    const label = held ? t.held : sending ? t.sending : s.locks.length > 1 ? fill(t.openNamed, { name: doorOf(s.locks, lock.physical_index, v.text) }) : t.open;
     return html`<wk-action-button
       class="grow"
       icon="unlock"

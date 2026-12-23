@@ -22,26 +22,35 @@
    Whoever does not see bills is not told who receives them (null, the customer card's own rule); the editor then says only what the rule is.
 3. **Only issued bills** (issued, sent, paid). A draft and a cancelled bill do not exist here.
 4. **Only a bill whose whole period is inside the stay.** The stay begins on the later of the customer's entry to a place and the person's
-   own first day there (the date on the card, else the day the card was made - the payments tab's rule), and ends on the earlier of the
-   customer's exit and the one on the card. A place nobody dated opens nothing.
-   **The mark never opens more than the days and the place the person shared with the customer**, whatever it still says: the card has to be of the
-   place (its home unit or an extra unit). A bill does not say which place it is of, so a day on which the customer held another place
-   too, that is not of this person's card, is closed. The gate works this out by itself on every request.
+   own first day there (the date on the card, else the day the card was made - the payments tab's rule), and ends on the earliest of the
+   customer's exit, the one on the card and the mark's own last day (`customer_contacts.bills_until`, CUSTOMER-TURNOVER-2780; included). A place
+   nobody dated opens nothing.
+   **The mark never opens more than the days and the places the person shared with the customer**, whatever it still says: the card has to be of
+   the place (its home unit or an extra unit). The gate works this out by itself on every request.
    A unit that was merged into another is the unit it became, and two periods of one place that follow each other are one stay.
-   A mark may have a last day of its own (`customer_contacts.bills_until`, CUSTOMER-TURNOVER-2780): it is included, and nothing after it is open.
-   **Where the meters stand decides, once it is known** (METERS-EASY-CONNECT-2780 keeps it on the meter). When every meter of a bill has a
-   place, the bill is his exactly on his own days in that unit while the customer held it, whatever else the customer held then; a bill of
-   a unit that is not his is not his on any day. A meter that a whole floor shares is of no unit. While one meter has no place, the rule of the days above holds.
-   In the week after the card's number was changed only the days after the change count, until a manager confirms that it is the same person.
+   A new number on the card may be another person's: the days until it was written stay closed until another manager confirms that it is the same
+   person. The other history of a card opens by itself after its watch week; bills do not.
+   **Every bill a resident sees says which unit it is of** (`places`, with the unit's name), and it is the unit of the days of the bill, not of today:
+   * the customer held one unit on those days: it is that unit's bill, also when the meter has no place, or stands today in a unit he did not
+     have by then (the meter was moved there later);
+   * he held several: every meter of the bill has to have a place (METERS-EASY-CONNECT-2780), in units that were this person's on all those days.
+     A bill of several of them names each. A meter that a whole floor shares is of no unit, and beside his own it changes nothing;
+   * a meter in a unit he had already left before those days, or in a neighbour's beside his own: the bill is not shown.
+   What nobody can say the unit of is not sent, and the office is told how many bills those are, why, and by which meter.
+   **Whoever left a unit sees nothing of it from the day after**, his own days included. An installation may allow some more days
+   (`bills.days_after_leaving`, 0 to 180, 0 at first; the system administrator): then he sees the bills of his stay, the final one too, and
+   nothing of a later day. It is counted for each unit, so whoever left one home and lives in another keeps the other.
 5. **Everything else is one answer**: the uniform 404 of the gate, the same bytes for a bill of somebody else, a bill of other days, a
    draft, an id that does not exist and an installation that keeps it off. Whoever has no bills at all gets it from the list as well.
 6. **"I paid" is a report.** It marks nothing. Whoever keeps the bills approves it with the bill's own paid mark, or declines it, and then it may
-   be reported again. A receipt appears only on a bill marked paid. How it was paid is shown only when the approved report said it.
+   be reported again. A receipt appears only on a bill marked paid. How it was paid is shown only when the approved report said it, and
+   the office wrote no reference of its own.
 7. **One person.** A request and its answer belong to the session's person (`docs/changes/RESIDENT-SAME-PERSON-2780.md`). The answer does
    not say which person of the household reported.
 8. **What never leaves**: notes, the payment reference, the identity number of anybody (the resident's own included), ids of the customer,
    the account and the meters.
-9. **The log says who opened a bill** and its file, once a day for a person and a bill, by ids only.
+9. **The log says who opened a bill** and its file, once a day for a person and a bill, by ids only. In a resident's file these rows are read by
+   whoever keeps the bills of that kind; to anybody else the file does not say that the person receives bills.
 10. **A bill corrected after it was paid is not a bill to pay.** The ledger cancels the paid bill and issues the correction without the
     payment, so `state` says `corrected_after_payment`: no due date, nothing to report, and `corrected` says what was paid and when. It
     holds for a correction of a correction, and only for a payment of the same customer. The management's paid mark on the correction ends it.
@@ -52,6 +61,15 @@
     meters. Its readings speak of today's customer from the day after such an edit, and never of days that were sealed for somebody else. A
     sealed bill is his consumption, and a bar of his chart, only when it is in his own name. The day before that is not told as a day
     that waits for a bill either.
+13. **A corrected bill stays of the customer it was made for**, whoever has the account by now: the draft, its paper and the new number. A bill whose
+    paper names another customer than its row is shown to nobody.
+14. **How to pay** is written once for the installation, in the billing settings (`how_to_pay`: free text, payee, bank, branch, account, link, telephone;
+    each may be empty), by whoever manages them (`energy.manage`). A resident gets it only inside a bill of his that is to pay - not in the list, not on
+    a paid, a corrected or an empty bill - and always today's text, also on an old bill: it is never sealed and never printed. The link is one
+    https address of a named host, without a user name or a password. A change has a row of its own in the audit log
+    (`energy.billing_settings.how_to_pay`): who, when, which fields, the last three digits of the account and the host of the link before and after.
+15. **A mark does not outlive the number it was given for in a restore either.** An archive from before the customers brings its own cards and leaves the
+    customers as they are; a card that has another number after it loses its mark (`bill_marks_ended` in the audit row of the restore).
 
 ## The routes
 
@@ -61,25 +79,30 @@ On the residents' gate (`services/tenants/gate_bills.py`), models in `wire/tenan
 | Route | Answer |
 |---|---|
 | `GET /api/bills` | `ResidentBills`: `since` (the first day of the stay), `until` (its last day, once it is over), the bills newest first (at most 120, `more`), the latest id of each kind, the days that wait for a bill (`unbilled`) |
-| `GET /api/bills/{kind}/{id}` | `ResidentBill`: the bill, its lines, the first and last reading of each meter (without its name), before VAT, VAT |
+| `GET /api/bills/{kind}/{id}` | `ResidentBill`: the bill, its lines, the first and last reading of each meter (without its name), before VAT, VAT, how to pay it while it is to pay |
 | `GET /api/bills/{kind}/{id}/file` | the PDF. 409 `file_unavailable` / `file_failed`, 429 `rate_limited` |
 | `GET /api/bills/usage` | `ResidentUsage`: for each kind and unit 13 calendar months at most, each with the days it covers and whether every day was measured |
 | `POST /api/bills/{kind}/{id}/report` | `{client_request_id, means?}` -> `ResidentBillReported`: the bill as it is now |
 
 For the management (`routers/resident_bills.py`, pages: the electricity and the water bills): `GET /resident-bills/reports` - what waits,
 the oldest first, only of the kinds the caller keeps (`energy.bills`, `water.bills`); `POST /resident-bills/{kind}/{id}/decline`. Approving
-is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as today.
+is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as today. `GET /resident-bills/hidden` (`BillsHiddenList`): by customer and kind,
+how many issued bills of a marked person's own days nobody is shown because of their unit, the reason (`no_place`: a meter has no unit;
+`other_unit`: a meter stands in a unit that was not his on those days) and those meters. What only leaving closed is not there.
 
 ## How it is built
 
 * `services/resident_bills.py` computes no money: a bill is read as it was sealed, consumption by `energy_billing.period_kwh` and
   `water_billing.period_m3` (the number of a sealed bill for exactly that month, else the readings). It knows no operator.
-* `services/tenants/gate_bills.py` decides whose bills and which days (`stays`), from the database, on every request.
-* **`place`** (on a bill, on consumption, on the days without a bill): `{id, name, kind}` of a unit of his own card, the `id` he already has in
-  `GET /api/me`. Null when the server does not know it for certain: a meter without a place, meters of two units, a shared meter alone.
-  Consumption is one item for a kind and a unit; the accounts of no certain unit are one more item, with `place` null.
-* **An account whose meters have no place does not say which place it measures.** While a customer held only one of two places (the same place under a new contract
-  is one place), a month is told by a sealed bill or not at all (`quantity: null`), never by readings.
+* `services/tenants/gate_bills.py` decides whose bills and which days in which unit (`stays`), from the database, on every request;
+  `resident_bills._shares` is the one place that says which units a bill is of, for a bill, its file, consumption and the days without a bill.
+* **`places`** (on a bill, on consumption, on the days without a bill): a list of `{id, name, kind}`, never empty, the home first, of units of his own
+  card - the `id` he already has in `GET /api/me`. Consumption is one item for a kind and a unit, or for the units one account counts together.
+* **Readings are not sealed in anybody's name**, so consumption uses them only while the meters surely stand in his unit, or while the customer never
+  held another place. Otherwise a month is told by a sealed bill or not at all (`quantity: null`).
+* **How to pay** is `services/how_to_pay.py`, a section of the billing settings document: no new table, and a backup carries it. An archive from
+  before it brings none, and a link that would be refused today is not sent. The rule of a link is one for the payments page and for the
+  bills (`services/tenants/model.https_link`).
 * **The file.** Its chart shows periods of the stay only. When nothing has to be left out the stored PDF is sent as it is, else the file is
   drawn from the sealed snapshot; the money, the lines and the short id in the footer are the sealed bill's either way. The stored PDF is
   now read in one place (`energy_billing.stored_pdf`).
@@ -100,18 +123,17 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
 
 1. A bill that crosses the entry or the exit is not shown at all: it carries days of somebody else.
 2. When the card is removed at the exit the phone is signed out, so the last bill has to reach the person another way.
-3. While the meters have no place: a person whose customer also holds a parking space, a storage room or another home sees the bills of those
-   days only when that place is on his card too (an extra unit, with its first day). In any case a card that moved, or that a unit was
-   taken off, keeps nothing of the former place: the card does not remember it.
+3. A person whose customer holds several units sees only the bills whose meters have a place; the office is told of the others. A card that
+   moved, or that a unit was taken off, keeps nothing of the former place: the card does not remember it.
 4. A report does not notify the management by itself; it waits in the list.
 5. A customer without a billing customer, or a person nobody dated and nobody marked, sees nothing.
 6. **The payment of a corrected bill is not carried over, and there is no credit.** The app only avoids asking for the money twice. The full
    solution (a credit note, and the payment moved to the correction) changes the ledger and waits for the owner's decision. Until then the
    file of the correction still prints its full amount and its due date.
-7. The unit of a bill is where its meters stand **today**: nothing records since when. A meter that was given to another unit takes its old bills
-   along, for the name and for who sees them; a meter that really moved has to be registered again. Until the installation gives its meters
-   a place, every `place` is null and nothing else changes.
-8. There is no setting that says how to pay: only the general footer note of the bill, which the file prints.
+7. Where a meter stands is not dated. A meter that moved to a unit the same customer already had takes the bills of its former unit along, and there
+   they are shown only if he had it on their days.
+8. After the watch week a new number cannot be confirmed as the same person any more, so the bills of the days before it stay closed; the office
+   sends them as a file. The first number written on a card that had none counts as a new number.
 9. A report that waited on a bill does not follow it into a correction: the corrected bill is to pay again, and may be reported again.
 10. For an account that was last saved before this version, the log does not say whether the customer or the formula of the form was a new
     one, so its readings count from the day after that save. Days before it are told by the bills in the customer's own name.

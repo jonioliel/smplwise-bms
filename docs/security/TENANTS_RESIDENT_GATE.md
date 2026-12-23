@@ -860,24 +860,34 @@ session see, and on which days. It is answered from the database on every reques
   it, in the transaction of the change, whoever made the change and also while the gate is off.
 * **The days**: only those on which the person belonged to the customer, whatever the mark still says: the card is of a place the customer held
   (its home unit or an extra unit), from the later of the customer's entry and the person's own, to the earliest of the two exits and the mark's
-  own last day (`bills_until`, written when the customer is replaced). As a bill
-  does not say which place it is of, a day on which the customer held a place that is not of the card too is closed. Once every
-  meter of a bill has a place, his own days in that unit decide instead, and a bill of a unit that is not his is closed on every day. A bill is seen only when its
-  whole period is inside; a place without an entry date opens nothing; the days before a change of the card's number are closed during the
-  watch week (section 11), like every other history of the card.
+  own last day (`bills_until`, written when the customer is replaced). A bill is seen only when its whole period is inside; a place without an
+  entry date opens nothing. The days until a new number was written on the card stay closed until another manager confirms the same person:
+  unlike the other history of the card (section 11) they do not open when the watch week ends.
+* **The unit**: every bill that is sent says its unit, and the unit is the one of the bill's days. On days with one unit of the customer it is that
+  one. On days with several, each meter has to have a place in a unit that was this person's on all of them; otherwise the bill is closed
+  here and told to whoever keeps the bills (`GET /resident-bills/hidden`), who may correct the meter.
+* **After leaving** a unit nothing of it is seen from the day after, old links included, unless the installation allows up to 180 days more; then
+  only bills of his own days, and nothing of a later one. It is counted for each unit by itself.
 * **One refusal.** A bill of another customer, of other days, a draft, a cancelled one, an id that does not exist, the other kind, and an
   installation that keeps it off are the uniform not-found, the same bytes and the same headers. The list and the consumption answer it too
   when the person has no bills here at all.
+* **How to pay** (a bank account and a link) is where residents are told to send money, so it is written only by whoever manages the billing
+  settings, a change has its own row in the audit log (never the whole account number), the link is one https address of a named host, and
+  what is stored is checked again when it is sent. It is only in a bill of his that is to pay.
 * **What is sent** is copied field by field from the sealed bill. No note, no payment reference, no identity number of anybody and no id of the
   customer, the account or a meter is in any answer. The chart of the file shows periods of the stay only, and the snapshot it is
   drawn from carries no identity number, telephone or e-mail address.
 * **What is told beside a bill** is of this customer too: that a bill was corrected after it was paid (only a payment of his own), and which of his
   first days wait for a bill (whole periods inside the stay). Neither says why, and neither mentions another customer.
-* **Consumption** is a number of the stay's days only. While the customer held one of several places, the readings of his accounts are not
-  used, because an account does not say which place it measures: only a sealed bill of his counts.
+* **Consumption** is a number of the stay's days only. Readings are used only while the meters surely stand in his unit, or while the customer
+  never held another place; otherwise only a sealed bill of his counts.
 * **An account that changed hands.** An account may move to another customer, or begin to count other meters. Its readings are used only from
   the day after that edit (kept by `services/account_span.py`, else read from the audit log) and only after the last period that was sealed on it for
   another customer. A sealed bill counts, in the consumption and in the chart of the file, only when it is in this customer's name.
+* **A correction** stays of the customer the first bill was made for, also after the account moved. A bill whose paper names another customer
+  than its row is seen by nobody.
+* **The log**: rows of bills in a resident's file are read by whoever keeps the bills of that kind.
+* **A restore** that keeps the customers and brings back older cards ends the mark of every card whose number is another one after it.
 * **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
   no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
 * **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.
@@ -885,7 +895,6 @@ session see, and on which days. It is answered from the database on every reques
 `gate_bills.py` imports the application's bills through `services/resident_bills.py` alone, a module without operator identity; the
 import test names it for that file only.
 
-**Residual risks.** (1) A wrong entry date on a card or a customer moves the first day seen: the dates are the control, and the watch
-week does not cover them. (2) A person marked by mistake sees the customer's bills until the mark is taken away; every opening is in the
+**Residual risks.** (1) A wrong entry date on a card or a customer moves the first day seen: the dates are the control. (2) A person marked by mistake sees the customer's bills until the mark is taken away; every opening is in the
 log. (3) An account that moved before this version, was never billed to the former customer, and whose edit the audit log no longer keeps
 (`audit.retention_days`) is taken for his own on the days of his stay.

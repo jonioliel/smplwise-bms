@@ -392,7 +392,7 @@ export class ElecReadingDialogs extends LitElement {
     if (!p) return nothing;
     return html`<div class="pv" data-reading-preview=${p.effect_reason}>
       <dl class="kv">
-        ${p.ratio == null ? nothing : html`<dt>${tr('אחרי יחס {ratio}', { ratio: p.ratio })}</dt><dd data-reading-primary><span class="num">${fmtReading(p.value_kwh)}</span> ${tr('קוט״ש')}</dd>`}
+        ${p.ratio == null ? nothing : html`<dt>${tr('אחרי יחס שנאי {ratio}', { ratio: p.ratio })}</dt><dd data-reading-primary><span class="num">${fmtReading(p.value_kwh)}</span> ${tr('קוט״ש')}</dd>`}
         <dt>${tr('המערכת באותו זמן')}</dt><dd>${p.system_kwh == null ? tr('אין ערך') : html`<span class="num">${fmtReading(p.system_kwh)}</span> ${tr('קוט״ש')}`}</dd>
         ${p.deviation_kwh == null ? nothing : html`<dt>${tr('הפרש')}</dt><dd><span class="num ltr">${fmtSigned(p.deviation_kwh)}</span> ${tr('קוט״ש')}</dd>`}
       </dl>

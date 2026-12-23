@@ -22,7 +22,7 @@ export abstract class CustomerScreen extends LitElement {
   @state() private pages: Readonly<Record<string, number>> = {};
   protected readonly tabsMode = new TabsModeController(this, 'area');
   /** The tallest row a list has drawn in this width: rows of different heights never leave the last one cut. */
-  private readonly tallest = new Map<string, { width: number; height: number }>();
+  protected tallest = new Map<string, { width: number; height: number }>();
   /** The room in which a list was already seen not to fit without a pager. */
   private readonly needsPager = new Map<string, string>();
   private ro?: ResizeObserver;

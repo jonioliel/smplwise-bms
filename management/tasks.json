@@ -47788,10 +47788,11 @@
       "docs/changes/SMALL-FINDINGS-2780.md"
     ],
     "evidence": [
-      "docs/design/evidence/SMALL-FINDINGS-2780/"
+      "docs/design/evidence/SMALL-FINDINGS-2780/",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -47852,7 +47853,7 @@
     "test_ids": [
       "AT-RELEASE-2780-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -47865,10 +47866,11 @@
       "release/2780-all, docs/changes/RELEASE-2780-TRAIN.md, the 2.78.0 release commit, tag and add-on branch"
     ],
     "evidence": [
-      "2026-12-22: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2780-TRAIN.md"
+      "2026-12-22: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2780-TRAIN.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -47907,10 +47909,11 @@
     ],
     "evidence": [
       "docs/changes/TRUE-RESULTS-2780.md",
-      "docs/design/evidence/TRUE-RESULTS-2780/"
+      "docs/design/evidence/TRUE-RESULTS-2780/",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -47947,10 +47950,11 @@
       "docs/changes/STATION-AKUVOX-NO-ACCOUNT-2780.md"
     ],
     "evidence": [
-      "docs/changes/STATION-AKUVOX-NO-ACCOUNT-2780.md"
+      "docs/changes/STATION-AKUVOX-NO-ACCOUNT-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -47985,10 +47989,11 @@
       "docs/changes/METERS-EASY-CONNECT-2780.md"
     ],
     "evidence": [
-      "docs/changes/METERS-EASY-CONNECT-2780.md"
+      "docs/changes/METERS-EASY-CONNECT-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -48025,10 +48030,11 @@
       "docs/changes/METER-CONTROL-SERVER-2780.md"
     ],
     "evidence": [
-      "docs/changes/METER-CONTROL-SERVER-2780.md"
+      "docs/changes/METER-CONTROL-SERVER-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -48070,10 +48076,11 @@
       "docs/changes/METER-CONTROL-2780.md"
     ],
     "evidence": [
-      "docs/design/evidence/METER-CONTROL-2780/"
+      "docs/design/evidence/METER-CONTROL-2780/",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -48112,10 +48119,11 @@
       "docs/changes/CAMERA-DENY-REPORTS-2780.md"
     ],
     "evidence": [
-      "2026-12-22: built on pilot/CAMERA-DENY-REPORTS-2780; the results are in the agent's report"
+      "2026-12-22: built on pilot/CAMERA-DENY-REPORTS-2780; the results are in the agent's report",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   },
   {
@@ -48154,10 +48162,11 @@
       "docs/changes/ELEC-ONE-PLACE-2780.md"
     ],
     "evidence": [
-      "docs/changes/ELEC-ONE-PLACE-2780.md"
+      "docs/changes/ELEC-ONE-PLACE-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "d3a0f3331",
     "actual_cost_usd": null
   }
 ]

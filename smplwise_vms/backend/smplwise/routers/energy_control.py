@@ -3,7 +3,7 @@ section 3.7).
 
 Routes: `GET / PUT /energy/meter-tree` (which meter feeds which), `GET /energy/control` (the building and its meters now), `GET
 /energy/control/lines` (the last 24 or 48 hours of every meter), `GET /energy/control/history` (one measurement of up to four meters), `GET
-/energy/control/alerts`. The limits of the alerts and the times the history is kept are settings (`GET / PATCH /energy/settings`), the
+/energy/control/alerts`, `GET /energy/totals` (the sums every screen shows). The limits of the alerts and the times the history is kept are settings (`GET / PATCH /energy/settings`), the
 messages of each kind of alert are notification policies (`/notify/policies/meters.<kind>`).
 
 Permissions: every read needs `energy.view`, the save of the tree `energy.manage`. The name of a customer is in the answer only for
@@ -18,14 +18,15 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
 
 from ..auth import get_conn, get_read_conn, read_gate, settings_of
+from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import energy_settings as es
 from ..services import meter_control as mc
 from ..services import meter_history as mh
-from ..services import meter_tree
-from ..wire import energy_control as W, wire
+from ..services import meter_totals, meter_tree
+from ..wire import energy_control as W, energy_totals as WT, wire
 from ._common import raw_body as _raw_body, rid as _rid
-from .energy_meters import _Body, _parse, _provider
+from .energy_meters import _Body, _instant, _parse, _provider
 
 router = APIRouter()
 MAX_METERS = 500
@@ -67,6 +68,19 @@ def get_control(request: Request, building: str | None = Query(None, max_length=
     """The building now, what each meter feeds and whose it is, and the alerts that stand (energy.view)."""
     p = _provider(request, conn)
     return mh.asked(settings_of(request), lambda store: mc.page(conn, principal, p, store, building))
+
+
+@router.get("/energy/totals", **wire(WT.EnergyTotalsPage))
+def get_totals(request: Request, building: str | None = Query(None, max_length=120), area: str | None = Query(None, min_length=1, max_length=200),
+               frm: str | None = Query(None, alias="from", max_length=40), to: str | None = Query(None, max_length=40), by: Literal["hour", "day"] | None = Query(None),
+               principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the meters of the site, of one building or of a chosen place measured together: the load now, today, yesterday until this hour,
+    this month, and a time that is asked for, by the hour (at most 10 days) or the day (at most 400) (energy.view). The same numbers as on
+    every screen (services/meter_totals)."""
+    if frm is None and (to is not None or by is not None):
+        raise ApiError(422, "validation", "טווח הזמן אינו תקין.", details={"fields": ["from", "to"]})
+    start, end = (None if v is None else int(_instant(v, name).timestamp()) for v, name in ((frm, "from"), (to, "to")))
+    return meter_totals.page(conn, principal, _provider(request, conn), building=building, area=area, start=start, end=end, by=by)
 
 
 @router.get("/energy/control/lines", **wire(W.PowerLines))

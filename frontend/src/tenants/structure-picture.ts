@@ -4,6 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { floorsPage, pageOfFloor, type FloorFitRead, type FloorPages, type PicFloor, type PicUnit } from './structure-logic';
 import type { TenantUnitType } from '../api/generated/wire-tenants-unit-types';
 import { wordsOfKind } from './unit-types-logic';
+import { customersOn } from '../customer-card/switch';
 import { tw, unitsW, type SiteKind } from '../i18n/tenants-structure';
 import { unitName } from '../i18n/unit-name';
 
@@ -228,7 +229,7 @@ export class TenantsStructurePicture extends LitElement {
       </div>
       <div class="legend" aria-hidden="true">
         ${marks.has('new') ? html`<span><i data-k="new"></i>${tw('lg.new', this.kind)}</span>` : nothing}
-        ${marks.has('blocked') ? html`<span><i data-k="blocked"></i>${tw('lg.cards', this.kind)}</span>` : nothing}
+        ${marks.has('blocked') ? html`<span><i data-k="blocked"></i>${tw(customersOn() ? 'lg.cardsCustomer' : 'lg.cards', this.kind)}</span>` : nothing}
         ${(['shop', 'office', 'storage', 'parking'] as const).filter((k) => kinds.has(k)).map((k) => html`<span><i data-k=${k}></i>${wordsOfKind(k, 'one', this.types, types).text}</span>`)}
         ${kinds.has('vacant') ? html`<span><i data-k="vacant"></i>${tw('lg.vacant', this.kind)}</span>` : nothing}
       </div>

@@ -6,6 +6,7 @@ import { bills } from './customer-card-bills-mock';
 import { cardWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { at } from './page-access-mock';
 
 // CUSTOMER-FIXUPS-2790: what was typed wrong about a customer is put right from his card, and the same card opens in the water (invented customers).
@@ -58,6 +59,7 @@ for (const lang of ['he', 'en'] as const) {
       if (phone()) await card.locator('[data-open="units"]').click();
       await whole(page, card);
       await shot(page, 'entry-key', lang);
+      await settle(page);
       expect(await card.locator('[data-part="units"] h2 .t').evaluate((e) => e.scrollWidth <= e.clientWidth), 'the title of the units is whole').toBe(true);
       await card.locator('[data-entry-key]').click();
       const box = page.locator('customer-card-corrections [data-correct="entry"]');
@@ -252,6 +254,7 @@ for (const lang of ['he', 'en'] as const) {
       await expect(card.locator('[data-customer]').first()).toContainText(C2.name, OPENED);
       await expect(page.locator('[data-customer-card]'), 'and not the form he had here before').toHaveCount(0);
       await whole(page, card);
+      await settle(page);
       const box = await card.boundingBox();
       expect((box?.height ?? 0) > (page.viewportSize()?.height ?? 0) * 0.5, 'the card has the room of the screen').toBe(true);
       expect((box?.y ?? 0) + (box?.height ?? 9999) <= (page.viewportSize()?.height ?? 0) + 1, 'and ends inside it').toBe(true);

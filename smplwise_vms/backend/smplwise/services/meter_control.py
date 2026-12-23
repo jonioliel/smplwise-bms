@@ -13,17 +13,17 @@ from typing import Any
 
 from ..errors import ApiError, not_found
 from ..rbac import INSTALLATION, Principal, authorize
-from . import building_filter
 from . import energy_meters as em
 from . import energy_settings as es
 from . import ha_sync
 from . import meter_alerts as ma
 from . import meter_history as mh
 from . import meter_measurements as mm
+from . import meter_totals as mt
 from . import meter_tree
 from .energy_provider import EnergyProvider
-from .energy_store import day_bounds, local_date
-from .meter_places import Reader
+from .meter_parts import made_of
+from .meter_totals import Reading, Scope
 from .timeutil import parse_utc
 
 COMPARE_MAX = 4
@@ -38,28 +38,6 @@ def _iso(ts: float) -> str:
 
 def _kwh(wh: int | None) -> float | None:
     return None if wh is None else round(wh / 1000, 3)
-
-
-class Scope:
-    """The meters one request is about: every meter in use, or those of one building of the site."""
-
-    def __init__(self, conn: sqlite3.Connection, principal: Principal, building: str | None) -> None:
-        self.rows = em.list_rows(conn)
-        self.reader = Reader(conn, principal)
-        self.places = {r["id"]: self.reader.out(r["place_floor_id"], r["place_unit_id"]) for r in self.rows}
-        self.extra: dict[str, Any] = {}               # `building_filter`, when the answer carries it
-        self.buildings: dict[str, list[str]] = {}
-        view = building_filter.prepare(conn, building)
-        if view is not None:
-            items = [{"id": r["id"]} for r in self.rows]
-            kept = building_filter.apply(view, items, [view.place(areas=[r["eff_area_id"]], floors=[(self.places[r["id"]] or {}).get("floor_id")]) for r in self.rows], self.extra, "items")
-            if self.extra.pop("items", None) is not None:
-                self.buildings = {i["id"]: i["buildings"] for i in kept}
-                self.rows = [r for r in self.rows if r["id"] in self.buildings]
-
-    @property
-    def ids(self) -> list[str]:
-        return [r["id"] for r in self.rows]
 
 
 # ---------------------------------------------------------------- the parts of the building
@@ -104,65 +82,52 @@ def _window(now: float, hours: int) -> tuple[int, int]:
 
 
 def _sum_line(line: Mapping[str, Mapping[int, float]], ids: Sequence[str], b: int, must: Sequence[str]) -> float | None:
-    """The load of some meters together in one quarter hour (W), when each of `must` was read."""
+    """The load of some meters together in one quarter hour (W), when each of `must` (the main meters) was read."""
     known = {i: v for i in ids if (v := line.get(i, {}).get(b)) is not None}
     return sum(known.values()) if known and all(i in known for i in must) else None
 
 
-def _summary(p: EnergyProvider, store: mh.MeasureStore | None, scope: Scope, tree: meter_tree.Tree, homes: Mapping[str, str], shown: Mapping[str, ma.Shown], values: Mapping[str, Mapping[str, Any]],
-             now: float) -> dict[str, Any]:
-    source, ids = meter_tree.tops(scope.rows, tree, homes)
-    several = source == meter_tree.SEVERAL
-    mains = {r["id"] for r in scope.rows if r["is_main"]}
-    if source == "meters":
-        ids = [i for i in ids if i in mains or ("power", None) in shown[i].has]
-    must = [i for i in ids if source == "main" or i in mains]  # a main that is not read is never left out in silence: no sum then
-    if several or not ids or not any(("power", None) in s.has for s in shown.values()):
-        source, ids = None, []
-    out: dict[str, Any] = {"source": source, "meter_ids": ids, "power_kw": None, "power_reason": None, "power_read_at": None, "missing": 0, "yesterday_kw": None, "peak_kw": None,
-                           "peak_at": None, "today_kwh": None, "yesterday_kwh": None}
-    if source is None:
-        return {**out, "power_reason": meter_tree.SEVERAL if several and any(("power", None) in s.has for s in shown.values()) else "no_power"}
-    known = [i for i in ids if shown[i].power is not None]
-    out["missing"] = len(ids) - len(known)
-    if any(("power", None) not in shown[i].has for i in must):
-        out["power_reason"] = "no_power"
-    elif not known or any(i not in known for i in must):
-        out["power_reason"] = "not_reporting"
-    else:
-        out["power_kw"] = round(sum(shown[i].value["power", None] for i in known), 3)
-        out["power_read_at"] = _iso(min(shown[i].at["power", None] for i in known))
+def _summary(read: Reading, store: mh.MeasureStore | None, now: float) -> dict[str, Any]:
+    """The building now, from its sums (meter_totals). The load of the last hours is of the meters that make the load now."""
+    totals, load = read.out(), read.load()
+    out: dict[str, Any] = {"source": None, "meter_ids": [], "power_kw": None, "power_reason": None, "power_read_at": None, "missing": 0, "yesterday_kw": None, "peak_kw": None,
+                           "peak_at": None, "today_kwh": totals["today"]["total"], "yesterday_kwh": totals["yesterday"]["total"], "totals": totals}
+    if load is None:
+        return {**out, "power_reason": "no_power"}
+    p, power = load
+    of, made = made_of(p, power)
+    if of is None:
+        return {**out, "source": "main" if p.mains and not p.beside else "meters" if made else None, "meter_ids": list(p.mains + p.beside or p.units), "missing": totals["now"]["missing"],
+                "power_reason": p.reason or ("no_power" if any(("power", None) not in read.shown[i].has for i in p.mains) else "not_reporting")}
+    known = [i for i in made if power[i] is not None]
+    out.update(source="main" if set(made) <= set(p.mains) else "meters", meter_ids=list(made), power_kw=totals["now"]["total"], missing=totals["now"]["missing"],
+               power_read_at=_iso(min(read.shown[i].at["power", None] for i in known)))
     if store is not None:
+        must = [i for i in made if i in p.mains]
         start, end = _window(now, 48)
         line, day = store.quarter_hours(start, end), 86400 // QUARTER_S
-        last_day = [(b, w) for b in range(day, 2 * day) if (w := _sum_line(line, ids, b, must)) is not None]
-        before = _sum_line(line, ids, day - 1, must)
+        last_day = [(b, w) for b in range(day, 2 * day) if (w := _sum_line(line, made, b, must)) is not None]
+        before = _sum_line(line, made, day - 1, must)
         out["yesterday_kw"] = None if before is None else round(before / 1000, 3)
         if last_day:
             b, w = max(last_day, key=lambda x: x[1])
             out.update(peak_kw=round(w / 1000, 3), peak_at=_iso(start + b * QUARTER_S))
-    for name, part in (("today_kwh", "today"), ("yesterday_kwh", "yesterday")):
-        have = [v for i in ids if (v := values[i][part]) is not None]
-        if have and all(values[i][part] is not None for i in must):
-            out[name] = _kwh(sum(have))
     return out
 
 
 def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, store: mh.MeasureStore | None, building: str | None) -> dict[str, Any]:
     now = float(p.now())
-    scope = Scope(conn, principal, building)
+    scope = Scope(conn, principal, building, retired_since=mt.month_start(p))
     limits = ma.Limits.of(es.values(conn))
     tree = meter_tree.load(conn, em_ids(conn))
     states = p.statuses(scope.ids)
-    items = mm.of_meters(conn, scope.rows, scope.reader, states={i: s.state for i, s in states.items()}, stale_s=60 * limits.silent_after, now=now)
+    items = mm.of_meters(conn, scope.rows, scope.reader, states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=now)
     shown = {i["meter_id"]: ma.Shown(i, now) for i in items}
     beyond = _below_elsewhere(conn, scope, tree, limits, now)
     names = any(authorize(conn, principal, perm, INSTALLATION).allowed for perm in (es.BILLS, es.MANAGE))
     accounts, customers = _accounts(conn, names)
     facts, connected = _facts(conn), ha_sync.connected()
-    today = local_date(int(now), p.tz)
-    t0, y0 = day_bounds(today, p.tz)[0], day_bounds(today - dt.timedelta(days=1), p.tz)[0]
-    used = {i: {"today": p.consumption_live(i, t0, int(now)), "yesterday": p.consumption_live(i, y0, y0 + int(now) - t0)} for i in scope.ids}
+    read = Reading(conn, p, scope, shown=shown)
     alerts = ma.open_alerts(conn, set(scope.ids))
     kinds: dict[str, set[str]] = {}
     for a in alerts:
@@ -172,7 +137,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
         mid, below = r["id"], tree.children.get(r["id"], [])
         meters.append({"meter_id": mid, "name": r["display_name"], "role": role_of(r, tree), "parent_id": tree.above(mid), "placed": mid in tree.parent, "feeds": len(below),
                        "model": facts[mid][0], "address": facts[mid][1], "customer": customers.get(mid), "accounts": accounts.get(mid, []),
-                       "yesterday_kwh": _kwh(used[mid]["yesterday"]),
+                       "yesterday_kwh": _kwh(read.wh["yesterday"][mid]),
                        "gap": ma.gap_of(shown[mid].power, [(shown.get(c) or beyond[c]).power for c in below]) if below else None,
                        "alerts": [k for k in ma.KINDS if k in kinds.get(mid, ())], **({"buildings": scope.buildings[mid]} if mid in scope.buildings else {})})
     more = any(s.has - {("energy_import", None), ("energy_export", None)} for s in shown.values())
@@ -181,7 +146,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     return {"now": _iso(now), "connected": connected, "reason": reason,
             "tree": {"configured": tree.configured, "revision": tree.revision, "not_placed": sum(1 for i in scope.ids if i not in tree.parent)},
             "limits": limits.out(), "customers_visible": names,
-            "summary": {**_summary(p, store, scope, tree, meter_tree.buildings_of(conn), shown, used, now),
+            "summary": {**_summary(read, store, now),
                         "meters": {"total": len(state), "reporting": state.count("reporting"), "not_reporting": state.count("not_reporting"), "paused": state.count("paused")},
                         "alerts": ma.counts(alerts)},
             "meters": meters, "alerts": alerts, **scope.extra}
@@ -189,7 +154,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
 
 def em_ids(conn: sqlite3.Connection) -> list[str]:
     """Every meter in use: the tree is of the whole site, also when the page shows one building."""
-    return [r[0] for r in conn.execute("SELECT id FROM energy_meters WHERE status <> 'retired'").fetchall()]
+    return mt.living(conn)
 
 
 def _below_elsewhere(conn: sqlite3.Connection, scope: Scope, tree: meter_tree.Tree, limits: ma.Limits, now: float) -> dict[str, ma.Shown]:
@@ -199,7 +164,7 @@ def _below_elsewhere(conn: sqlite3.Connection, scope: Scope, tree: meter_tree.Tr
     if not away:
         return {}
     rows = [r for r in em.list_rows(conn) if r["id"] in away]
-    return {i["meter_id"]: ma.Shown(i, now) for i in mm.of_meters(conn, rows, scope.reader, states=dict.fromkeys(away, ""), stale_s=60 * limits.silent_after, now=now)}
+    return {i["meter_id"]: ma.Shown(i, now) for i in mm.of_meters(conn, rows, scope.reader, states=dict.fromkeys(away, ""), general=limits.silent_after, now=now)}
 
 
 def lines(conn: sqlite3.Connection, principal: Principal, store: mh.MeasureStore | None, building: str | None, hours: int, now: float) -> dict[str, Any]:
@@ -244,7 +209,7 @@ def history(conn: sqlite3.Connection, store: mh.MeasureStore | None, tz: Any, *,
         end = int(now) + 1
         start = end - RANGES[span]
     vals = es.values(conn)
-    items = mm.of_meters(conn, [rows[i] for i in ids], mh.NoPlaces(), states=dict.fromkeys(ids, ""), stale_s=60 * int(vals["energy.stale_after_minutes"]), now=now)
+    items = mm.of_meters(conn, [rows[i] for i in ids], mh.NoPlaces(), states=dict.fromkeys(ids, ""), general=int(vals["energy.stale_after_minutes"]), now=now)
     measured = {(i["meter_id"], s) for i in items for k, s in ma.Shown(i, now).has if k == key}
     if store is None:
         return {"key": key, "unit": mh.UNITS[key], "start": start, "end": end, "step_seconds": mh.step_of(start, end, 0), "kept_from": None,

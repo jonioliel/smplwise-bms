@@ -126,12 +126,14 @@ test.describe('PWA shell (CR-008 P3)', () => {
     // the app shell only: an API response never lands in the worker's cache
     await controlled(page);
     await page.reload();
-    const cached = await page.evaluate(async () => {
+    const list = () => page.evaluate(async () => {
       const keys: string[] = [];
       for (const name of await caches.keys()) for (const req of await (await caches.open(name)).keys()) keys.push(req.url);
       return keys;
     });
-    expect(cached.some((u) => /\/assets\/index-[\w-]+\.js$/.test(u)), cached.join('\n')).toBe(true);
+    // FLAKY-LOAD-2790: the page gets a file before its copy is written, so the copy is waited for
+    await expect.poll(async () => (await list()).filter((u) => /\/assets\/index-[\w-]+\.js$/.test(u)).length).toBeGreaterThan(0);
+    const cached = await list();
     expect(cached.filter((u) => u.includes('/api/'))).toEqual([]);
     expect(context.serviceWorkers().length).toBe(1);
   });

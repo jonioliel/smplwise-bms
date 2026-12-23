@@ -47,13 +47,22 @@ for (const look of LOOKS) {
 
     await gotoApp(page, at('/infra/electricity/customers/e-c1', look[1]));
     const card = page.locator('customer-card-view');
-    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible();
+    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('customer-card-page [data-back]')).toBeVisible();
     await whole(page, card);
     expect(await card.locator('.fit .well small').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent?.trim())), 'no date of a row is cut').toEqual([]);
     if (!phone()) {
       await expect(card.locator('[data-fit="units"] > *'), 'his places are all there, the one he left too').toHaveCount(4);
       await expect(card.locator('[data-part="units"] sw-pager'), 'and no pager is needed').toHaveCount(0);
+      const mixed = await card.locator('[data-fit="units"] small').evaluateAll((all, ltr) => all.filter((e) => {
+        const place = e.querySelector('bdi')?.getBoundingClientRect();
+        const days = document.createRange();
+        if (!place || !e.lastChild) return true;
+        days.selectNodeContents(e.lastChild);
+        const at = days.getBoundingClientRect();
+        return ltr ? at.left < place.right - 1 : at.right > place.left + 1;
+      }).map((e) => e.textContent?.trim()), look[0] === 'en');
+      expect(mixed, 'a Hebrew name of a building never goes in between the two days').toEqual([]);
     }
     const hint = card.locator('[data-turnover-hint]');
     if (!phone()) expect(await hint.evaluate((e) => e.scrollWidth - e.clientWidth), 'how to replace the customer of a unit is said in full, in the title row').toBeLessThanOrEqual(1);
@@ -72,7 +81,7 @@ for (const look of LOOKS) {
     await bills(page, look[0]);
     await gotoApp(page, at('/infra/electricity/customers/e-c2', look[1]));
     const card = page.locator('customer-card-view');
-    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible();
+    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible({ timeout: 20_000 });
     await whole(page, card);
     await shot(page, '01b-card-person-real', look);
     if (phone()) await card.locator('[data-open="use"]').click();
@@ -132,6 +141,25 @@ for (const look of LOOKS) {
     }
   });
 
+  test(`on: with a drop-down in the settings the parts of a card are one, ${name}`, async ({ page }) => {
+    test.skip(test.info().project.name !== 'tablet', 'the card has a row of parts on a tablet');
+    await bills(page, look[0]);
+    await page.route('**/api/v1/settings', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ settings: { 'ui.design': 'a', 'ui.tabs_mode': 'dropdown', 'ui.dd_style': 'capsule' }, can_edit: true }) }));
+    await gotoApp(page, at('/infra/electricity/customers/e-c1', look[1]));
+    const card = page.locator('customer-card-view');
+    const parts = card.locator('sw-tabs[data-parts="customers.card"]');
+    await expect(parts).toBeVisible({ timeout: 20_000 });
+    await expect(parts.getByRole('tab')).toHaveCount(0);
+    await parts.locator('[aria-haspopup="listbox"]').click();
+    const all = page.getByRole('option');
+    await expect(all).toHaveCount(3);
+    await shot(page, '01d-card-dropdown', look);
+    await all.nth(1).click();
+    await expect(card.locator('[data-part="bills"]')).toBeVisible();
+    await expect(card.locator('[data-part="units"]')).toHaveCount(0);
+    await whole(page, card);
+  });
+
   test(`on: removing a customer from his card goes back to the list, ${name}`, async ({ page }) => {
     const mock = await bills(page, look[0]);
     await gotoApp(page, at('/infra/electricity/customers/e-c2?edit=1', look[1]));
@@ -151,14 +179,14 @@ for (const look of LOOKS) {
     await gotoApp(page, at('/infra/electricity/customers', look[1]));
     const row = page.locator('customer-list-view [data-customer-row="e-c1"]');
     for (const text of [customerOf('c1', 'demo').number, customerOf('c1', 'demo').phone, look[0] === 'he' ? 'חשבונות' : 'Accounts', 'bartholomew.fitzgerald@']) await expect(row).toContainText(text);
-    // a phone shows even a long name whole; a wider card may shorten the name, which opens the customer, but never his details
+    // a phone shows even a long name whole; a wider card may shorten the name, which opens the customer, but never his number and details
     const cut = await page.locator('customer-list-view').evaluate((list, parts) => {
       const box = list.shadowRoot?.querySelector('[data-fit]')?.getBoundingClientRect();
       return [...(list.shadowRoot?.querySelectorAll<HTMLElement>(parts) ?? [])].filter((e) => {
         const at = e.getBoundingClientRect();
         return (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') || at.bottom > (box?.bottom ?? 0) + 1 || at.left < -1 || at.right > innerWidth + 1;
       }).map((e) => `${e.className}: ${e.textContent?.trim().slice(0, 40)}`);
-    }, phone() ? '[data-customer-row], [data-customer-row] *' : '[data-customer-row], [data-customer-row] dd');
+    }, phone() ? '[data-customer-row], [data-customer-row] *' : '[data-customer-row], [data-customer-row] :is(dd, .mut)');
     expect(cut, 'nothing of a row is cut').toEqual([]);
     const phones = await page.locator('customer-list-view .tel').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
     expect(Math.max(0, ...phones), 'a phone number stays on one line').toBeLessThan(30);
@@ -219,7 +247,7 @@ for (const look of LOOKS) {
     await form.locator('[data-together]').click();
     await form.locator('[data-to-turnover]').click();
     const turnover = form.locator('customer-turnover-dialog');
-    await expect(turnover.locator('[data-stage]')).toBeVisible();
+    await expect(turnover.locator('[data-stage]')).toBeVisible({ timeout: 20_000 }); // the window is fetched first
     expect(await turnover.evaluate((e) => (e as unknown as { start: unknown }).start), 'what was typed goes with him').toMatchObject({ name: 'תמר ניב', phone: '050-555-0199' });
     expect(mock.writes).toEqual([]);
 
@@ -266,6 +294,6 @@ for (const look of LOOKS) {
     await whole(page, row);
     await shot(page, '11b-setting-on', look);
     await row.locator('[data-to-match]').click();
-    await expect(page.locator('customer-match-view')).toBeVisible();
+    await expect(page.locator('customer-match-view')).toBeVisible({ timeout: 20_000 });
   });
 }

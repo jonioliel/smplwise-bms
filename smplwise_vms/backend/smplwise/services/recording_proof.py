@@ -929,6 +929,21 @@ def _recorder_below_note(below: list[tuple[str, dict[str, Any]]]) -> Any:
     return sysnote("recproof.rec_below", n=len(below), **words) if len(below) > 1 else sysnote("recproof.rec_below_one", **words)
 
 
+def names_of(conn: sqlite3.Connection, ids: list[str]) -> list[str]:
+    return sorted(_name(r) for r in conn.execute(f"SELECT alias, name_source, channel FROM cameras WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall())
+
+
+def lowest_note(conn: sqlite3.Connection, ids: list[str], day: str) -> Any:
+    """`_recorder_below_note` about these cameras alone, from their results up to `day`; None when none of them is below its target there."""
+    marks = ",".join("?" * len(ids))
+    rows = conn.execute(f"SELECT p.*, c.alias, c.name_source, c.channel FROM recording_proof_days p JOIN cameras c ON c.id = p.camera_id WHERE p.camera_id IN ({marks}) AND p.day <= ? "
+                        "ORDER BY p.day", (*ids, day)).fetchall()
+    last = {r["camera_id"]: r for r in rows}
+    below = [(_name(r), _row(r)) for r in last.values()]
+    below = [x for x in below if x[1]["retention_state"] == "below"]
+    return _recorder_below_note(below) if below else None
+
+
 def _members(row: Any) -> set[str]:
     """The cameras an open row of a recorder is about (`origin.cameras`)."""
     try:

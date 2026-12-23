@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck } from './layout-guard';
 import { installElectricityMock, PERMS, url, type MockOptions } from './electricity-mocks';
 import { demoClocks, demoFound } from '../src/electricity/connect-mock';
+import { settle } from './helpers/settle';
 
 // METERS-EASY-CONNECT-2780: the wizard that connects several meters at once, inside the meters page, against the mock server.
 
@@ -205,10 +206,10 @@ test.describe('connecting several meters', () => {
     await page.locator(`${card} [data-meter-replace]`).click();
     const dlg = page.locator(`${card} [data-meter-replace-dialog]`);
     await expect(dlg.locator('[data-replace-final]')).toHaveValue('1000'); // the face of the meter, not 40,000
-    await expect(dlg.locator('sw-field').nth(0)).toContainText('כמו שכתוב על המונה. אחרי יחס 40: 40,000 קוט״ש');
+    await expect(dlg.locator('sw-field').nth(0)).toContainText('כמו שכתוב על המונה. אחרי יחס שנאי 40: 40,000 קוט״ש');
     await dlg.locator('[data-replace-final]').fill('1000.2');
     await dlg.locator('[data-replace-start]').fill('5000');
-    await expect(dlg.locator('sw-field').nth(1)).toContainText('אחרי יחס 40: 200,000 קוט״ש');
+    await expect(dlg.locator('sw-field').nth(1)).toContainText('אחרי יחס שנאי 40: 200,000 קוט״ש');
     await dlg.locator('[data-replace-save]').click();
     await expect(dlg.locator('[data-replace-warning="start_jump"]')).toContainText('המונה מראה עכשיו 125, פחות מקריאת ההתחלה 5,000');
     await expect(dlg.locator('[data-replace-save]')).toHaveAttribute('disabled', '');
@@ -225,6 +226,7 @@ test.describe('connecting several meters', () => {
     await expect(reading.locator('[data-reading-primary]')).toHaveText('40,040 קוט״ש');
     for (const [, width, height] of SIZES) {
       await page.setViewportSize({ width, height });
+      await settle(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
     }
   });

@@ -26,7 +26,7 @@ from typing import Any
 
 from ..count_form import fmt
 from .. import sysnote
-from . import notify, notify_policy
+from . import notify, notify_policy, notify_shared
 from .closed_names import ClosedNames
 from .notify_delivery_lang import note_in
 
@@ -239,13 +239,15 @@ def _group(rows: list[dict[str, Any]], lang: str, entities: _Entities, recorder:
 
 
 def _notifications(conn: sqlite3.Connection, hidden: frozenset[str]) -> list[dict[str, Any]]:
-    """The open installation-wide faults, the most severe first, then the oldest, without the ones that name a `hidden` camera. The report
-    itself needs an installation-level permission (routers/site_handover.py)."""
+    """The open installation-wide faults, the most severe first, then the oldest, without the ones that name a `hidden` camera; one about
+    several cameras is told about the others (services/notify_shared). The report itself needs an installation-level permission
+    (routers/site_handover.py)."""
     rows = [notify._row_note(r) for r in _rows(conn, (  # noqa: SLF001 - the row's own decoder: the language edge reads its `params`
         "SELECT * FROM notifications WHERE state != 'resolved' AND category IN ('device_faults', 'system') ORDER BY first_at, id LIMIT ?"), (ROW_CAP,))]
     if hidden:
         closed = ClosedNames(conn, hidden)
-        rows = [r for r in rows if not (closed.is_source(r["subject_id"]) or closed.said_in([r["title"], r["body"], r["params"], r["origin"]]))]
+        rows = [notify_shared.shown(conn, r, hidden) for r in rows if notify_shared.left(r, hidden)]
+        rows = [r for r in rows if not (closed.is_source(r["subject_id"]) or closed.said_in([r["params"], r["origin"]]) or closed.said_in([r["title"], r["body"]], closed.places_in(r["params"])))]
     return sorted(rows, key=lambda r: SEVERITY_ORDER.get(r["severity"], 3))
 
 
