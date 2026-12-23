@@ -72,7 +72,7 @@ export class CustomerCardView extends CustomerScreen {
         ${c.email ? html`<span title=${c.email}><sw-icon name="mail" size="15"></sw-icon><bdi dir="ltr">${c.email}</bdi></span>` : nothing}</div>` : nothing}
       <div class="acts">
         ${this.can.turnover === 'here' && !phone ? turnoverKey(() => this.say('card-turnover')) : nothing}
-        ${this.can.edit ? html`<button type="button" class="pill" data-edit aria-label=${tr('עריכת הלקוח')} @click=${() => this.say('card-edit')}><sw-icon name="edit" size="16"></sw-icon>${phone ? nothing : tr('עריכה')}</button>` : nothing}
+        ${this.can.edit ? html`<button type="button" class="pill" data-edit title=${tr('עריכת הלקוח')} aria-label=${phone ? tr('עריכת הלקוח') : nothing} @click=${() => this.say('card-edit')}><sw-icon name="edit" size="16"></sw-icon>${phone ? nothing : tr('עריכה')}</button>` : nothing}
       </div></section>`;
   }
 
@@ -130,7 +130,7 @@ export class CustomerCardView extends CustomerScreen {
   }
   /** A row of a list, leading to the screen it comes from when it has one. */
   private row(href: string | undefined, inside: TemplateResult, tone = '') {
-    return href ? html`<a class="well ${tone}" role="listitem" href=${href}>${inside}</a>` : html`<div class="well ${tone}" role="listitem">${inside}</div>`;
+    return href ? html`<div role="listitem"><a class="well ${tone}" href=${href}>${inside}</a></div>` : html`<div class="well ${tone}" role="listitem">${inside}</div>`;
   }
 
   private withTurns(rows: readonly Holding[]): (Holding | Turnover)[] {
@@ -154,14 +154,14 @@ export class CustomerCardView extends CustomerScreen {
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
           <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small><bdi>${h.where}</bdi> · ${spanText(h)}</small></div>`, on ? '' : 'past');
-      }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
+      }, tr('יחידות')) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 
   private people(c: Customer) {
     return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר'), 'card-add-person'))}
       ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
         <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>
-        <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''))
+        <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''), tr('אנשי קשר'))
         : this.nothingHere('users', tr('אין עדיין אנשי קשר.'))}`;
   }
 
@@ -173,14 +173,14 @@ export class CustomerCardView extends CustomerScreen {
       ${lost && c.bills.length ? html`<div class="note-box" data-bills-lost><span>${lost}</span>${again}</div>` : nothing}
       ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => this.row(b.href, html`<sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
         <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${b.state !== 'paid' && b.due ? tr('לתשלום עד {date}', { date: day(b.due) }) : b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to)}</small></div>
-        <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`))
+        <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`), tr('חשבונות ותשלומים'))
         : this.nothingHere('list', lost || (c.partial && !c.owed ? tr('אין תשלומי ועד.') : c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשייפתח החשבון הראשון.')),
           this.can.account || again !== nothing ? html`${again}${this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת חשבון חשמל')}</button>` : nothing}` : undefined)}`;
   }
 
   /** The product's card shows the chart of the meters themselves; the invented customers have months only. */
   private use(c: Customer) {
-    if (c.meters?.some((m) => m.id)) return html`${this.head('activity', tr('צריכה'), '')}<customer-meter-use class="grow" ?tall=${this.layout === 'phone'} .meters=${c.meters}></customer-meter-use>`;
+    if (c.meters?.some((m) => m.id)) return html`${this.head('activity', tr('צריכה'), '')}<customer-meter-use class="grow" ?tall=${this.layout === 'phone'} ?beside=${this.layout === 'wide'} .meters=${c.meters}></customer-meter-use>`;
     const list = this.utility === 'power' ? c.power : c.water;
     const from = list.findIndex((m) => m.value !== null);
     const months = from < 0 ? [] : list.slice(from);
@@ -210,7 +210,7 @@ export class CustomerCardView extends CustomerScreen {
     return html`${this.head('ticket', tr('פניות'), open ? tr('{n} פתוחות', { n: open }) : '')}
       ${c.inquiries.length ? this.list('inquiries', c.inquiries, (i: Inquiry) => this.row(i.href, html`<sw-icon name=${inquiryIcon(i)} size="18"></sw-icon>
         <div class="tx"><b title=${i.title}>${i.title}</b><small>${day(i.when)}</small></div>
-        <span class="tag ${i.open ? 'warn' : 'ok'}">${i.open ? tr('פתוחה') : tr('טופלה')}</span>`))
+        <span class="tag ${i.open ? 'warn' : 'ok'}">${i.open ? tr('פתוחה') : tr('טופלה')}</span>`), tr('פניות'))
         : this.nothingHere('ticket', tr('אין פניות.'))}`;
   }
 
