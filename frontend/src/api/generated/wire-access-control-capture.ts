@@ -53,7 +53,7 @@ export interface AccessControlCaptureCardCaptureConfirm {
 
 export interface AccessControlCaptureCardCaptureConfirmPerson {
   id: string;
-  employee_no: string;
+  employee_no: string | null;
   display_name: string;
   active: boolean;
   valid_from: unknown;
@@ -62,15 +62,15 @@ export interface AccessControlCaptureCardCaptureConfirmPerson {
   access_category: string;
   access_known: boolean;
   stations_known: boolean;
-  redacted_fields: unknown[];
+  redacted_fields: unknown[] | null;
   operator_editable: unknown;
   group_ids: string[];
   stations: AccessControlCaptureCardCaptureConfirmPersonStation[];
-  phone: string;
+  phone: string | null;
   identity_locked: boolean;
   pin_configured: boolean | null;
   credentials_known: boolean;
-  cards: AccessControlCaptureCardCaptureConfirmPersonCard[];
+  cards: AccessControlCaptureCardCaptureConfirmPersonCard[] | null;
   permission_overrides: AccessControlCaptureCardCaptureConfirmPersonPermissionOverrides;
   has_timing: boolean;
   archived: boolean;
