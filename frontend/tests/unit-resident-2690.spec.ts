@@ -607,8 +607,9 @@ test('the page registers its own two sections, home and settings, through the re
   // the page's own home cards are home parts too, before any content part (a feed of a later row starts at order 10)
   // RELEASE-2690-TRAIN: row MSG's messages feed is the first content part
   // TENANTS-PRIVACY-ON-BEHALF (owner M1): the page's own notice of a request the management recorded on the resident's behalf
-  // RESIDENT-BILLS-UI-2800: the electricity and water bills, before the messages
-  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['privacy-behalf', 4], ['bills', 5], ['messages', 10]]);
+  // RESIDENT-BILLS-UI-2800: the electricity and water bills, drawn before the messages (the list is in the order the parts were registered)
+  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['privacy-behalf', 4], ['messages', 10], ['bills', 5]]);
+  expect(partsFor(me({ features: ['bills', 'messages'] }), reg.homeParts().filter((p) => p.order >= 5)).map((p) => p.id)).toEqual(['bills', 'messages']);
   // RELEASE-2690-TRAIN: row LINK's download page is the entry page of /<prefix>/d - it registers itself through the same list
   // (RESIDENT-BILLS-UI-2800: the registration alone is in the page's first load; the download page is a part of its own)
   expect(list).toContain("import './section-download';");

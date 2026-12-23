@@ -320,6 +320,9 @@ for (const lang of ['ar', 'ru'] as const) {
   test(`${lang}: the bill and the consumption in the resident's language`, async ({ page }, info) => {
     await open(page, newGate({ lang }));
     await expect(page.locator('[data-card="bills"] [data-bill]')).toHaveCount(3);
+    // a Russian date carries no "г.": on a phone it falls alone to the next line (here and not in a unit test: it needs the loaded pack)
+    if (lang === 'ru') await expect(page.locator('[data-card="bills"]')).toContainText('декабрь 2026');
+    expect(await page.locator('[data-card="bills"]').innerText()).not.toMatch(/20\d\d\sг\./);
     await shot(page, info, `${lang}-1-home`, false);
     await tap(page, '[data-bill="e202611"]');
     await expect(page.locator('.bl-facts')).toBeVisible();
