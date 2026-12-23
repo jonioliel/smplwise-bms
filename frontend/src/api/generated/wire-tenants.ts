@@ -43,6 +43,7 @@ export interface CustomerDone {
   elsewhere: boolean;
   may?: CustomerMay | null;
   partial?: boolean;
+  left_over?: string[];
   did: "created" | "joined" | "known";
   made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
 }

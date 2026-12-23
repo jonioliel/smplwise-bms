@@ -109,4 +109,6 @@ export const en = {
   'ההודעה למספר הקודם בדרך, טרם אושרה': 'The notice to the previous number is on its way, not confirmed yet',
   'המספר הקודם לא קיבל הודעה על השינוי': 'The previous number was not told of the change',
   'העותק יכלול רק מה שנרשם מאז שינוי המספר ב־{date}, אלא אם מנהל אחר יאשר שזה אותו {resident}': 'The copy will hold only what was recorded since the number change on {date}, unless another manager confirms it is the same {resident}',
+  'נשארו פרטים שהמערכת לא יודעת אם הם של מי שנמחק': 'Some details stayed. The system does not know whether they are of the person who was erased',
+  'לכרטיס הלקוח': 'Open customer card',
 };

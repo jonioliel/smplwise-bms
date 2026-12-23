@@ -23,12 +23,13 @@ from ..db import now_iso, set_setting
 from ..i18n import register, t
 from . import account_span, customer_places
 from . import energy_periods as per
+from .customer_left_over import KEY as LEFT_OVER
 from .customer_turnover import KEY as TURNOVERS
-from .customers import DETAILS, PLACE_GONE, _today, forget_card
+from .customers import DETAILS, PLACE_GONE, _alike, _today, forget_card
 
 Archive = dict[str, list[dict[str, Any]]]
 TURNED = {"from", "to", "accounts", "new_holding", "contacts", "next_made", "number_made", "moved"}  # what is read of a turnover here
-KEPT_SETTINGS = (account_span.KEY, TURNOVERS)  # with the customers, when the archive does not know them (backup.restore)
+KEPT_SETTINGS = (account_span.KEY, TURNOVERS, LEFT_OVER)  # with the customers, when the archive does not know them (backup.restore)
 MEDIA = ("energy", "water")
 
 # (the name in the log, the table, the row it points at is gone)
@@ -91,6 +92,7 @@ class _Merge:
         self.their_turnovers, self.their_days = _marks(said, TURNOVERS), _marks(said, account_span.KEY)
         for prefix, good in ((TURNOVERS, self.their_turnovers), (account_span.KEY, self.their_days)):
             self.drop("settings", lambda r, p=prefix, g=good: str(r.get("key")).startswith(p) and str(r["key"])[len(p):] not in g)  # type: ignore[misc]
+        self.drop("settings", lambda r: str(r.get("key")).startswith(LEFT_OVER) and str(r["key"])[len(LEFT_OVER):] in self.customers)  # decided here since
 
     def _ids(self, table: str) -> set[str]:
         return {r[0] for r in self.conn.execute(f"SELECT id FROM {table}").fetchall()}
@@ -261,15 +263,41 @@ class _Merge:
 
     def removed(self) -> None:
         """The people of a customer who is here are the ones of today: a resident who is here and is not on his card was taken off it, and what
-        he was let see went with that. A resident who is not here comes in with his place at the customer."""
+        he was let see went with that. A resident or a customer who is not here comes in, and the log of here says who was taken off since that
+        row was made, and who does not see the bills any more: it stays through every restore."""
         now = {tuple(r) for r in self.conn.execute("SELECT customer_id, card_id FROM customer_contacts").fetchall()}
         residents = {r[0] for r in self.conn.execute("SELECT id FROM tenant_cards WHERE purged_at IS NULL").fetchall()}  # an erased one is counted by himself
 
+        said = self._people_said()
+
         def off(r: dict[str, Any]) -> bool:
-            return r.get("customer_id") in self.customers and r.get("card_id") in residents and (r.get("customer_id"), r.get("card_id")) not in now
+            pair = (r.get("customer_id"), r.get("card_id"))
+            if pair in now:
+                return False
+            last = said.get(pair)
+            return (pair[0] in self.customers and pair[1] in residents) or (last is not None and not last["in"] and last["at"] >= str(r.get("created_at")))
 
         self.left["contacts"] += sum(off(r) for r in _rows(self.data, "customer_contacts"))
         self.drop("customer_contacts", off)
+        for r in _rows(self.data, "customer_contacts"):
+            last = said.get((r.get("customer_id"), r.get("card_id"))) or said.get((r.get("customer_id"), None))
+            if last is not None and last["sees"] is False and last["at"] >= str(r.get("created_at")):
+                r["sees_bills"] = 0
+
+    def _people_said(self) -> dict[tuple[Any, Any], dict[str, Any]]:
+        """{(customer, card): the last the log says of him there}: whether he is `in` it, whether he `sees` the bills (None: not said) and when.
+        (customer, None): the customer was separated from its bills, so nobody of then sees them."""
+        out: dict[tuple[Any, Any], dict[str, Any]] = {}
+        for r in self.conn.execute("SELECT at, action, resource_id, json_extract(details_json, '$.card') AS card, json_extract(details_json, '$.sees_bills') AS sees FROM audit_log "
+                                   "WHERE action IN ('customers.contact.set', 'customers.contact.remove', 'customers.separate') ORDER BY id").fetchall():
+            if r["action"] == "customers.separate":
+                out |= {k: {**v, "sees": False, "at": r["at"]} for k, v in out.items() if k[0] == r["resource_id"]}
+                out[(r["resource_id"], None)] = {"in": True, "sees": False, "at": r["at"]}
+                continue
+            pair, is_in = (r["resource_id"], r["card"]), r["action"] == "customers.contact.set"
+            was = out.get(pair, {}).get("sees")
+            out[pair] = {"in": is_in, "sees": False if not is_in else was if r["sees"] is None else bool(r["sees"]), "at": r["at"]}
+        return out
 
 
 def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
@@ -288,27 +316,37 @@ def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     return {k: n for k, n in m.left.items() if n}
 
 
-def remember(conn: sqlite3.Connection, kept: list[str]) -> list[dict[str, Any]] | None:
+def _who_sees(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """The residents who see the bills of a customer, by card."""
+    return {r["id"]: dict(r) for r in conn.execute("SELECT id, name, phone FROM tenant_cards WHERE id IN (SELECT card_id FROM customer_contacts WHERE sees_bills = 1)").fetchall()}
+
+
+def remember(conn: sqlite3.Connection, kept: list[str]) -> dict[str, Any] | None:
     """Before the rows are replaced: the details of every customer with a billing customer, and its revision, which was part of his (`seen`:
-    a form that was opened before the restore never fits again). None: the archive brings its own customers."""
+    a form that was opened before the restore never fits again), and who sees the bills. None: the archive brings its own customers."""
     if "customers" not in kept:
         return None
-    return [dict(r) for r in conn.execute(f"SELECT c.id, e.revision AS seen, {', '.join(f'e.{k}' for k in DETAILS)} FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id").fetchall()]
+    return {"sees": _who_sees(conn), "billing": [dict(r) for r in conn.execute(
+        f"SELECT c.id, e.revision AS seen, {', '.join(f'e.{k}' for k in DETAILS)} FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id").fetchall()]}
 
 
-def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> dict[str, int]:
+def settle(conn: sqlite3.Connection, before: dict[str, Any] | None) -> dict[str, int]:
     """Once the archive's rows are in: whatever points at a row that is not there any more is taken off, with one line in the log that
-    says how many. Returns what `leave_out` does, for a restore that replaced the accounts under the customers of today."""
+    says how many. A card that says another person than before (his name or his number) does not see the bills: whoever was let see them is not
+    him (`sees_bills` in the log). Returns what `leave_out` does, for a restore that replaced the accounts under the customers of today."""
     if before is None:
         return {}
     gone = {r[0] for r in conn.execute("SELECT id FROM customers WHERE energy_customer_id NOT IN (SELECT id FROM energy_customers)").fetchall()}
-    for c in before:
+    for c in before["billing"]:
         if c["id"] in gone:
             conn.execute(f"UPDATE customers SET energy_customer_id = NULL, before_bills = NULL, bills_lost_at = :now, updated_at = :now, revision = revision + :seen + 1, "
                          f"{', '.join(f'{k} = :{k}' for k in DETAILS)} WHERE id = :id", {**c, "now": now_iso()})
     counts = {"billing": len(gone), **{name: conn.execute(f"DELETE FROM {table} WHERE {lost}").rowcount for name, table, lost in _LINKS}}
     counts["holdings"] += customer_places._end(conn, conn.execute(f"SELECT h.* FROM customer_holdings h WHERE {customer_places._NOT_OVER} AND {PLACE_GONE}",
                                                                   {"today": _today(conn)}).fetchall())  # the unit or the floor is there, removed
+    others = [r["id"] for r in _who_sees(conn).values() if not all(_alike(k, r[k], before["sees"].get(r["id"], r)[k]) for k in ("name", "phone"))]
+    if others:
+        counts["sees_bills"] = sum(conn.execute("UPDATE customer_contacts SET sees_bills = 0 WHERE card_id = ? AND sees_bills = 1", (cid,)).rowcount for cid in others)
     if any(counts.values()):
         audit(conn, actor=None, action="customers.restore.after", decision="allowed", resource_type="customer", resource_id="*", details=counts)
     return _own_days_again(conn)

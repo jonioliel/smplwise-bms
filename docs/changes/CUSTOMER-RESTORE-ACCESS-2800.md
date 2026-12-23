@@ -1,13 +1,17 @@
-# CUSTOMER-RESTORE-ACCESS-2800 - three rules of the customers
+# CUSTOMER-RESTORE-ACCESS-2800 - four rules of the customers
 
-Branch `pilot/CUSTOMER-RESTORE-ACCESS-2800`, on the 2.79.0 release commit (`30aaeb8e3`). One commit for each rule. No migration, no route, no
-setting.
+Branch `pilot/CUSTOMER-RESTORE-ACCESS-2800`, on the 2.79.0 release commit (`30aaeb8e3`). No migration, no route, no
+setting that anybody sets.
 
 ## 1. CUSTOMER-RESTORE-CONTACT-2800: who was taken off a customer stays off
 
 After a merge the people of a customer who is here are the ones of today, with what each of them may see today. A resident who is here and is
-not on the customer's card stays off it. A resident who is not here comes in with his place at the customer. The answer, the log and the
-sentence on the backup screen count who stayed off (`contacts`): `services/customer_restore.py` `_Merge.removed`.
+not on the customer's card stays off it. A resident or a customer who is not here comes in, and the log of here says who was taken off since
+and who does not see the bills any more: the log stays through every restore. The answer, the log and the sentence on the backup screen count
+who stayed off (`contacts`): `services/customer_restore.py` `_Merge.removed`.
+
+A backup from before the customers keeps the customers of today over its own residents. A card that says another person after it (the name or
+the number, however they are written) does not see the bills. The log counts them (`sees_bills` in `customers.restore.after`): `settle`.
 
 ## 2. BILLS-PAGE-ACCESS-2800: the pages of the bills, also in the customer's card
 
@@ -27,26 +31,53 @@ and a write that belongs to the bills is refused with `page_closed`, in the log 
 A resident who is erased, or purged after he left, leaves his customers, and a private customer without bills goes with his last resident. The
 same holds for a private customer that was made from his card, or that he was in before, when it has no bills, carries his name, and has his
 number or a log row that he was taken off it (`services/customers.py` `_former`). With nobody in it, it goes with him. With somebody else in
-it, it stays with its places, takes the name of who stays, and the other details are cleared.
+it, it stays with its places, takes the name of who stays, and the other details are cleared. When the name became his by a change, the office
+is asked about a mail and an identity number that were typed before it (section 4). Whoever went on with the next customer of the unit
+(a turnover) was in the one before.
 
 What the erasure does not clear: a customer with bills keeps the name and the details on the bills' own customer card, and the bills that were
 issued keep them as they were printed. The window that confirms the erasure says so in one sentence (`frontend/src/tenants/tenants-privacy.ts`).
 
-Not touched: a business, whatever has bills, a customer that carries another name by now, one that only has the same name (also when who
-stays in it has that name), and one that was made after the resident was erased.
+Somebody who has another card here, with the same name and number (he moved, or he came back), only leaves the customers of the card that went:
+what they say is of who is here. A number that somebody there has stays, and the name is of who lives there before anybody who left. What was
+written in a customer after the erasure is of who is there now, also when a restore erases him again.
+
+Not touched: whatever has bills, one that only has the same name (also when who stays in it has that name), and one that was made
+after the resident was erased. A customer that carries another name, and a business, follow section 4.
+
+## 4. CUSTOMER-ERASE-NUMBER-2800: what a customer with another name still says of him
+
+For a private customer without bills that is not named after the resident who was erased, and has his number or had him in it
+(`services/customer_left_over.py`):
+
+| Detail | Goes | Stays | The office is asked |
+|---|---|---|---|
+| Telephone | it is his number | somebody of the customer, or who lives in his places, has the same number; or the log shows that it was typed for who is written there today | - |
+| Mail, identity number | his telephone goes, and the log shows that they were typed before the name was changed | the log shows that they were typed for who is written there today | the log does not say |
+| Name | he was in it until now, his telephone goes, and the name was never changed: it takes the name of who stays | otherwise | - |
+| Address, places, people | - | always | - |
+
+A business is not changed. The office is asked about its telephone when it is his number and nobody else there has it.
+
+- The log keeps the names of the fields that were changed and never a value. It is kept for `audit.retention_days`; after that it does not say.
+- The question is one sentence without the details themselves: in the answer of the erasure, with a link to the customer's card, and on the
+  card. Whoever may change the detail keeps it or empties it there; saving it in the form is the same decision, and another value counts as
+  emptied. Who does not see the detail is not told of it.
+- The question and the decision are a settings row of the customer (`customers.left_over.<id>`): the names of the fields, no value. The question
+  goes with a backup. A decision outlives the restore of an older one: what was kept is not asked about again, and what was cleared is cleared
+  in the rows that came back.
+- After a restore the same rule runs on the rows that came back. Log rows that are newer than the row of the customer do not count for it.
 
 ## Checks
 
-Each rule had a test that failed on the code before it. On the PC, on `30aaeb8e3` with the three rules:
+Each rule had a test that failed on the code before it. On the Linux runner, on the files of the commit that added section 4:
 
 | What | Result |
 |---|---|
-| `tests/test_customer_restore_removed_2800.py` | 4 passed |
-| `tests/test_customer_page_access_2800.py` | 7 passed |
-| `tests/test_customer_erase_former_2800.py` | 17 passed |
-| `tests/test_restore_erased_2790.py` | 7 passed |
-| `tests/test_customers_2780.py`, `tests/test_customer_doors_2780.py` | 33 and 66 passed |
-| Unit specs of the screens (restore message, page access, customers, turnover, privacy, languages) | 207 passed |
-| Types, count forms, waits in specs, design ratchet, wire types | clean |
-| The other customer, page access, restore and privacy tests | NOT_RUN yet |
-| The screens in a browser, a full gate | NOT_RUN |
+| The restore, erase and customer files of this change: `test_customer_erase_number_2800`, `test_customer_restore_access_review_2800`, `test_customer_erase_former_2800`, `test_customer_restore_removed_2800`, `test_restore_erased_2790` and three more | 151 passed |
+| All `test_customer*`, `test_page_access*`, `test_site_delete*` and `test_restore_erased_2790` (20 files, with the ones above) | 650 passed, 1 skipped |
+| `test_tenants_privacy*` and `test_restore_safety` (9 files) | 216 passed |
+| Unit specs of the screens (restore message, page access, customers, turnover, privacy, languages) | 230 passed |
+| In a browser, on a build of these files: `customer-left-over-2800`, `evidence-tenants-privacy-2690`, `customer-fixups-2790` | 72 passed |
+| Types, eslint, wire types, design ratchet, count forms, waits in specs | clean |
+| A full gate | NOT_RUN |

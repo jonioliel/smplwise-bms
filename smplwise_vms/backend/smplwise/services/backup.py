@@ -1046,8 +1046,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         _energy_backup.keep_what_is_not_said(conn, data, aside)
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
-        from . import customer_restore
+        from . import customer_left_over, customer_restore
 
+        asked_now = customer_left_over.remember(conn)  # CUSTOMER-ERASE-NUMBER-2800
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
         customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
         if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
@@ -1183,6 +1184,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         from . import bridge_rotation
 
         bridge_rotation.on_restore()
+    customer_left_over.put_back(conn, asked_now)  # before whoever was erased is erased again: what the office decided holds
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
     tenants = _tenants_backup.after_restore(conn, settings.data_dir)

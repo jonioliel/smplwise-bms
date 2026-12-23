@@ -435,4 +435,9 @@ export const en = {
   '{field}: אצל לקוח החשבונות {bills}, אצל הדייר {residents}. יישאר {bills}.': '{field}: {bills} at the customer of the bills, {residents} at the resident. {bills} stays.',
   'רק פרט אחד זהה, או שיש פרט שונה. כדאי להסתכל.': 'Only one detail is the same, or one is different. Worth a look.',
   'פרט שונה יישאר כמו אצל הלקוח הקיים.': 'A detail that is different stays as it is at the existing customer.',
+  'נשארו פרטים שהמערכת לא יודעת אם הם של מי שנמחק': 'Some details stayed. The system does not know whether they are of the person who was erased',
+  'להשאיר': 'Keep',
+  'לנקות': 'Clear',
+  'להשאיר: {field}': 'Keep: {field}',
+  'לנקות: {field}': 'Clear: {field}',
 };

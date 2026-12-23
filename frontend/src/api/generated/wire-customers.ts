@@ -23,7 +23,8 @@ export interface CustomerBillsSide {
 
 /**
  * `elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
- * customer alike.
+ * customer alike. `left_over`: the details (of those this caller sees) that may be of a resident who was erased, until the office saves
+ * them again or empties them.
  */
 export interface CustomerCard {
   id: string;
@@ -40,6 +41,7 @@ export interface CustomerCard {
   elsewhere: boolean;
   may?: CustomerMay | null;
   partial?: boolean;
+  left_over?: string[];
 }
 
 /**
