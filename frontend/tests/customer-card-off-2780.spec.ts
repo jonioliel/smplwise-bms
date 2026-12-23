@@ -70,7 +70,7 @@ test('off: the residents of a unit have no customer over them, and the card has 
   await expect(count, 'how many live there comes first').toHaveText(/^\d+$/);
   if (test.info().project.name === 'desktop') {
     await settle(page);
-    const [own, line] = await count.evaluate((el) => [el, el.closest('small') as Element].map((x) => x.getBoundingClientRect().toJSON() as DOMRect));
+    const [own, line] = await count.evaluate((el) => [el, (el.closest('small') ?? el.parentElement) as Element].map((x) => x.getBoundingClientRect().toJSON() as DOMRect));
     expect(own?.width, 'and is never cut: it stands whole inside its line').toBeGreaterThan(0);
     expect(own?.left).toBeGreaterThanOrEqual((line?.left ?? 0) - 1);
     expect(own?.right).toBeLessThanOrEqual((line?.right ?? 0) + 1);
