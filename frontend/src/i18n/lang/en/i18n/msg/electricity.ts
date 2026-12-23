@@ -659,6 +659,8 @@ export const en = {
   'בדיקה לפני החלפה': 'Check before replacing',
   // METERS-EASY-CONNECT-2780: a reading typed off the face of a meter with a transformer ratio
   'כמו שכתוב על המונה': 'As shown on the meter',
+  'המונה מראה עכשיו {v}, להשתמש במספר הזה': 'The meter shows {v} now, use this number',
+  'כרגע מתקבל עוד המספר של המונה הישן. הספירה תתחיל כשיגיע המספר של המונה החדש.': 'The number of the old meter still arrives. The count starts when the number of the new meter arrives.',
   'כמו שכתוב על המונה. אחרי יחס שנאי {ratio}: {kwh} קוט״ש': 'As shown on the meter. After the transformer ratio {ratio}: {kwh} kWh',
   'אחרי יחס שנאי {ratio}': 'After the transformer ratio {ratio}',
   'המונה מראה עכשיו {shown}, וקריאת ההתחלה היא {start}. ההפרש יתווסף לצריכה: {kwh} קוט״ש.': 'The meter shows {shown} now and the start reading is {start}. The difference will be added to the consumption: {kwh} kWh.',

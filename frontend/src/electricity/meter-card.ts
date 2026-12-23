@@ -322,7 +322,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   private openReplace() {
     this.finalReading = this.detail?.reading_kwh != null ? String(Math.round((this.detail.reading_kwh / this.ratio) * 1000) / 1000) : ''; // as the face shows it
-    this.startReading = '0';
+    this.startReading = ''; // METER-REPLACE-START-2800: nobody's number until a person reads it off the new meter
     this.note = '';
     this.replaceError = '';
     this.replacePv = null;
@@ -337,6 +337,13 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       this.replacePv = null;
       this.replaceOk = false;
     }
+  }
+
+  /** METER-REPLACE-START-2800: what the source shows now, once it is not a number of the old meter: one press takes it. */
+  private startProposal() {
+    const v = this.detail?.new_meter_kwh;
+    if (v == null || this.startReading.trim()) return nothing;
+    return html`<div class="wide"><sw-button size="sm" data-replace-proposal @click=${() => this.replaceInput('startReading', String(v))}>${tr('המונה מראה עכשיו {v}, להשתמש במספר הזה', { v: fmtReading(v) })}</sw-button></div>`;
   }
 
   private async replace() {
@@ -393,6 +400,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
       <div>
         <div data-replace-preview-main>${main}</div>
+        ${p.start.old_meter_shown ? html`<div data-replace-old-shown>${tr('כרגע מתקבל עוד המספר של המונה הישן. הספירה תתחיל כשיגיע המספר של המונה החדש.')}</div>` : nothing}
         ${f?.typical_daily_kwh != null ? html`<div class="mut" data-replace-typical>${tr('יום טיפוסי בחודש האחרון: {kwh} קוט״ש. הצפוי לפער הזה: {exp} קוט״ש.', { kwh: fmtKwh(f.typical_daily_kwh), exp: fmtKwh(f.expected_kwh) })}</div>` : nothing}
         ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier'
           ? tr('הצריכה שתתווסף גבוהה בהרבה מהשימוש בימים האחרונים. בדקו את הקריאה.')
@@ -524,7 +532,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">
           <sw-field class="fld" label=${tr('קריאה סופית של המונה הישן')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.finalReading)}><input id="fr" class=${finalBad ? 'err' : ''} aria-invalid=${finalBad ? 'true' : 'false'} data-replace-final inputmode="decimal" .value=${this.finalReading} @input=${(e: Event) => this.replaceInput('finalReading', (e.target as HTMLInputElement).value)} /></sw-field>
-          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.startReading)}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => this.replaceInput('startReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.startReading) || tr('כמו שכתוב על המונה')}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => this.replaceInput('startReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          ${this.startProposal()}
           <sw-field class="fld wide" label=${tr('הערה (לא חובה)')}><input id="nt" data-replace-note .value=${this.note} @input=${(e: Event) => this.replaceInput('note', (e.target as HTMLInputElement).value)} /></sw-field>
           ${this.replacePreview()}
           ${this.replaceError ? html`<div class="alert err wide" role="alert" data-replace-error>${this.replaceError}</div>` : nothing}

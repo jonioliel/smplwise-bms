@@ -81,12 +81,13 @@ class EnergyReplaceWarning(WireModel):
 
 
 class EnergyReplaceStart(WireModel):
-    """METERS-EASY-CONNECT-2780, only with a transformer ratio: the start reading as energy (the face of the meter times `ratio`), what the
+    """METERS-EASY-CONNECT-2780, METER-REPLACE-START-2800: the start reading as energy (the face of the meter times `ratio`), what the
     source shows now and the energy the first sample adds; warning `start_jump` when the two are far apart."""
     ratio: float
     reading_kwh: float | None
     shown_kwh: float | None
     added_kwh: float | None
+    old_meter_shown: bool = Field(description="The source still shows a number of the meter that is taken out (then `shown_kwh` is null).")
 
 
 class EnergyReplacePreview(WireModel):
@@ -96,7 +97,7 @@ class EnergyReplacePreview(WireModel):
     warnings: list[EnergyReplaceWarning]
     needs_confirm: bool
     undo_window_hours: int
-    start: EnergyReplaceStart | None = None
+    start: EnergyReplaceStart
 
 
 class EnergyMeterUse(WireModel):
@@ -134,6 +135,7 @@ class EnergyMeter(WireModel):
     epochs: list[EnergyMeterEpoch] = None
     used_in: list[EnergyMeterUse] = None
     warning: str | None = None
+    new_meter_kwh: float | None = Field(default=None, description="Only on the detail: what the source shows now, on the face of the meter, when it is not a number of this meter any more.")
     # METERS-EASY-CONNECT-2780: the current-transformer ratio every reading is multiplied by, a main / feeder meter, the place in the building
     ratio: float
     main: bool

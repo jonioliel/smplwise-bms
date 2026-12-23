@@ -486,16 +486,50 @@ def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: Zone
     return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": counter_final, "plan": plan}
 
 
-def start_check(*, start_wh: int, shown_wh: int | None, ratio: float, plan: st.FinalPlan | None, at: int, now: int) -> dict[str, Any]:
-    """METERS-EASY-CONNECT-2780: the start reading of the new meter against what the source shows now, for a meter with a ratio: the first
-    sample after the replacement adds the difference, and a slip of the ratio is a slip of thousands of kWh. More than a normal day's use
-    since the replacement - or, with no history to judge by, more than 1 kWh on the face of the meter - needs an explicit yes, and so does
-    a start reading above what the meter shows. `shown_wh` None: nothing to compare with."""
+SAME_NUMBER = 1000   # thousandths of a kWh or a litre: two readings this close are the same number
+CATCH_UP_S = 900     # a source may be this far ahead of the last reading the counter took
+
+
+def shown_primary(face_wh: int | None, ratio: float) -> int | None:
+    """`primary_wh` of what a source shows; a number no meter can show is nothing to compare with, not a refusal."""
+    if face_wh is None or face_wh * ratio > MAX_VALUE_WH:
+        return None
+    return primary_wh(face_wh, ratio)
+
+
+def shows_old_meter(shown: int | None, info: st.CursorInfo | None, *, final: int | None, max_rate: float, now: int) -> bool:
+    """METER-REPLACE-START-2800: the source still shows the number of the meter that was taken out - its final reading, or what it may have
+    reached since the last reading the counter took (`max_rate`: kW, or litres an hour). Such a number is no start reading of the new meter."""
+    if shown is None:
+        return False
+    if final is not None and abs(shown - final) <= SAME_NUMBER:
+        return True
+    return _may_be_old(shown, info, max_rate, CATCH_UP_S, now) is True
+
+
+def shows_new_meter(shown: int | None, info: st.CursorInfo | None, *, max_rate: float, now: int) -> bool:
+    """The source shows a number the registered meter cannot have reached, however long nothing was taken from it: the new meter's own."""
+    return shown is not None and _may_be_old(shown, info, max_rate, None, now) is False
+
+
+def _may_be_old(shown: int, info: st.CursorInfo | None, max_rate: float, within: int | None, now: int) -> bool | None:
+    """None: the counter has taken no reading yet, so there is nothing to tell by."""
+    if info is None or info.last_value_wh is None or info.last_ts is None:
+        return None
+    gap = max(0, now - info.last_ts)
+    ahead = max_rate * (gap if within is None else min(gap, within)) / 3.6
+    return -SAME_NUMBER <= shown - info.last_value_wh <= ahead + SAME_NUMBER
+
+
+def start_check(*, start_wh: int, shown_wh: int | None, slack: int, plan: st.FinalPlan | None, at: int, now: int) -> dict[str, Any]:
+    """METERS-EASY-CONNECT-2780, METER-REPLACE-START-2800: the start reading of the new meter against what the source shows now: the first
+    sample after the replacement adds the difference. More than a normal day's use since the replacement - or, with no history to judge
+    by, more than `slack` - needs an explicit yes, and so does a start reading above what the meter shows. `shown_wh` None: nothing to
+    compare with. Wh, or millilitres of a water meter."""
     added = None if shown_wh is None else shown_wh - start_wh
     day = (plan.typical_daily_wh if plan is not None else None) or 0
-    slack = round_int(Decimal(str(ratio)) * 1000)
     jump = added is not None and (added < -slack or added > max(day, st.REPLACE_OUTLIER_FACTOR * day * max(0, now - at) // 86400) + slack)
-    return {"jump": jump, "out": {"ratio": ratio, "reading_kwh": _kwh(start_wh), "shown_kwh": _kwh(shown_wh), "added_kwh": _kwh(added)}}
+    return {"jump": jump, "start": start_wh, "shown": shown_wh, "added": added}
 
 
 def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
@@ -513,11 +547,12 @@ def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
             "expected_kwh": None if plan.expected_wh is None else _kwh(round_int(seg.energy(plan.expected_wh))),
         }
     warnings = [{"code": c, "at": _iso(t)} for c, t in (plan.warnings if plan is not None else ())]
-    start = chk.get("start")
-    if start is not None and start["jump"]:
+    start = chk["start"]
+    if start["jump"]:
         warnings.append({"code": "start_jump", "at": None})
     return {"at": _iso(at), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": UNDO_WINDOW_S // 3600,
-            **({} if start is None else {"start": start["out"]})}
+            "start": {"ratio": chk["ratio"], "reading_kwh": _kwh(start["start"]), "shown_kwh": _kwh(start["shown"]), "added_kwh": _kwh(start["added"]),
+                      "old_meter_shown": start["old"]}}
 
 
 def record_replacement_final(conn: sqlite3.Connection, meter: sqlite3.Row, chk: dict[str, Any], plan: st.FinalPlan | None, *, at: int, final_wh: int,
