@@ -10,7 +10,7 @@ import pytest
 from resident_bills_world import build, close
 from tenants_gate_world import API
 
-from smplwise.services import notify_policy
+from smplwise.services import backup, notify_policy
 from smplwise.wire import energy_billing as EW
 
 SETTINGS = "/energy/billing-settings"
@@ -148,6 +148,16 @@ def test_a_setting_nobody_here_wrote_is_the_question(w, stored):
     asked(w, {"how_to_pay": PAY})
 
 
+@pytest.mark.parametrize("stored", [{"account": 7, "link": ["x"], "text": {"a": 1}, "updated_by": 5}, ["x"], None])
+def test_details_that_are_no_text_are_none_and_can_be_written_again(w, stored):
+    """An archive that was changed by hand."""
+    save(w, account="000123456")
+    w.sql("UPDATE settings SET value = json_set(value, '$.how_to_pay', json(?)) WHERE key = 'energy.billing'", json.dumps(stored))
+    now = w.api("GET", SETTINGS)["how_to_pay"]
+    assert not any(now.values())
+    assert save(w, **PAY)["how_to_pay"]["account"] == PAY["account"]
+
+
 # ---------------------------------------------------------------- the main administrator is told
 
 def test_by_the_setting_the_main_administrator_is_told_who_changed_what_without_the_number(w):
@@ -209,3 +219,48 @@ def test_an_english_reader_is_told_in_english(w):
     row = notices(w)[0]
     title, body = notify_policy.render(SOURCE, json.loads(row["params_json"]), "en")
     assert "Payment details" in title and "account number" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
+
+
+# ---------------------------------------------------------------- a backup that is restored
+
+def archived(w):
+    with w.g.db.connection() as conn:
+        return backup.backups_dir(w.g.settings) / backup.create(w.g.settings, conn)["name"]
+
+
+def restore(w, path, mode: str = "replace") -> None:
+    me = w.g.rows("SELECT actor_user_id FROM audit_log WHERE action = 'energy.billing_settings.update' ORDER BY rowid DESC")[0]["actor_user_id"]
+    with w.g.db.connection() as conn:
+        backup.restore(w.g.settings, conn, path, mode=mode, actor_user_id=me)
+
+
+def test_a_restore_that_brings_other_details_is_logged_and_told(w):
+    """It has its own confirmation; by the setting that was there before it, as every other change."""
+    save(w, **PAY)
+    path = archived(w)
+    w.api("PUT", SETTINGS, {"pay_confirm": "ask_and_tell"})
+    save(w, account="000999888", text="אפשר גם במזומן.")
+    restore(w, path)
+    now = w.api("GET", SETTINGS)
+    assert (now["how_to_pay"]["account"], now["how_to_pay"]["text"], now["pay_confirm"]) == ("000123456", "", "ask")
+    how = log(w, HOW)[-1]
+    assert (sorted(how["fields"]), how["via"], how["told"]) == (["account", "text"], "restore", "created")
+    assert {k: log(w, POLICY)[-1][k] for k in ("from", "to", "via")} == {"from": "ask_and_tell", "to": "ask", "via": "restore"}
+    assert w.g.rows("SELECT actor_user_id FROM audit_log WHERE action = ? ORDER BY rowid DESC", HOW)[0]["actor_user_id"]
+    row = notices(w)[-1]
+    assert "שחזור של גיבוי" in row["body"] and "מספר החשבון" in row["body"] and "joni" in row["body"]
+    assert "000123456" not in json.dumps(row, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_a_restore_that_changes_nothing_of_it_says_nothing(w, mode):
+    w.api("PUT", SETTINGS, {"pay_confirm": "ask_and_tell"})
+    save(w, **PAY)
+    path = archived(w)
+    if mode == "merge":
+        save(w, account="000999888")  # what is there stays
+    before = (len(log(w, HOW)), len(log(w, POLICY)))
+    restore(w, path, mode)
+    assert (len(log(w, HOW)), len(log(w, POLICY))) == before
+    assert not [r for r in notices(w) if "גיבוי" in r["body"]]
+    assert w.api("GET", SETTINGS)["how_to_pay"]["account"] == ("000999888" if mode == "merge" else PAY["account"])
