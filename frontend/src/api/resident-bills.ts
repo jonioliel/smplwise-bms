@@ -4,15 +4,13 @@
  * mark a bill paid. Without a backend (the static demo) the module is off and nothing is called.
  */
 import { get, path, post } from './client';
-import type { BillReport, BillReports } from './generated/wire-resident-bills';
+import type { BillReport, BillReports, BillsHiddenList } from './generated/wire-resident-bills';
 
-export type { BillReport } from './generated/wire-resident-bills';
+export type { BillReport, BillsHidden } from './generated/wire-resident-bills';
 export type BillKind = BillReport['kind'];
-/** Bills of one customer that nobody of his is shown: a meter of the bill has no unit (`no_place`), or stands in a unit that was not his then. */
-export interface BillsHidden { kind: BillKind; customer_id: string; customer_number: string; customer_name: string; bills: number; reason: 'no_place' | 'other_unit'; meters: { id: string; name: string }[] }
 
 export const billReports = () => get<BillReports>('resident-bills/reports');
-export const hiddenBills = () => get<{ items: BillsHidden[] }>('resident-bills/hidden');
+export const hiddenBills = () => get<BillsHiddenList>('resident-bills/hidden');
 /** The payment did not arrive: the bill stays unpaid, and the resident may report again. Answers with what still waits. */
 export const declineReport = (r: BillReport) => post<BillReports>(path`resident-bills/${r.kind}/${r.bill_id}/decline`, {});
 /** The payment arrived: the bill's own paid mark, on the day the resident reported it. */
