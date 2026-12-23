@@ -142,21 +142,27 @@ export class SystemAnnouncements extends LitElement {
 
   /* ANNOUNCE-CARD-SAVE-2800: every change saves at once, so a second one often comes while the first is on its way. They go one after the other, and a
    * change of a list is worked out at its turn, from the answer of the one before it: no answer takes back a later choice. The last one draws the
-   * screen. A change that was not saved does not hold the others. */
+   * screen. A change that was not saved, or got no answer in time, does not hold the others. */
   private line: Promise<void> = Promise.resolve();
   private waiting = 0;
   private answer: AnnounceConfigAnswer | null = null; // the last one, while others wait
   private kept = 0;
   private lost = '';
 
-  /** `ask` never rejects; null = nothing new was read. */
+  /** null = nothing new was read. */
   private inLine(ask: (now: AnnounceConfigAnswer) => Promise<AnnounceConfigAnswer | null>): Promise<void> {
     this.waiting += 1;
     this.line = this.line.then(async () => {
-      const now = this.answer ?? this.data;
-      if (now) this.answer = (await ask(now)) ?? this.answer;
+      try {
+        const now = this.answer ?? this.data;
+        if (now) this.answer = (await ask(now)) ?? this.answer;
+      } catch (err) {
+        this.lost ||= describeError(err);
+      }
       this.waiting -= 1;
       if (!this.waiting) await this.settle();
+    }).catch((err: unknown) => {
+      this.err = describeError(err); // the line goes on whatever happened
     });
     return this.line;
   }
@@ -164,14 +170,9 @@ export class SystemAnnouncements extends LitElement {
   private save(change: AnnounceConfigPatch | ((now: AnnounceConfigAnswer) => AnnounceConfigPatch)): Promise<void> {
     if (!this.waiting) this.err = '';
     return this.inLine(async (now) => {
-      try {
-        const next = await announcePutConfig(typeof change === 'function' ? change(now) : change);
-        this.kept += 1;
-        return next;
-      } catch (err) {
-        this.lost ||= describeError(err);
-        return null;
-      }
+      const next = await announcePutConfig(typeof change === 'function' ? change(now) : change);
+      this.kept += 1;
+      return next;
     });
   }
 

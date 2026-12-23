@@ -224,7 +224,7 @@ test.describe('settings and the announce form', () => {
     const calls = await setupSettings(page, { screensEnabled: false });
     await page.goto('/?design=a#/system/multimedia?tab=announce');
     const card = page.locator('sw-app system-multimedia system-announcements [data-announce-screens]');
-    await expect(card).toBeVisible();
+    await expect(card).toBeVisible({ timeout: 30_000 }); // the first load of the page
     await expect(card.locator('[data-announce-screens-enabled]')).toBeVisible();
     await expect(card.locator('[data-announce-screens-seconds]')).toHaveValue('30');
     await expect(card.locator('[data-announce-screens-critical]')).toHaveValue('180');

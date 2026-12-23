@@ -11,7 +11,8 @@ const HOLD = 250;
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 interface Target { key: string; area_id: string | null; device_key: string | null }
 
-async function open(page: Page, opts: { fail?: (body: Record<string, unknown>) => boolean } = {}) {
+type Which = (body: Record<string, unknown>) => boolean;
+async function open(page: Page, opts: { fail?: Which; silent?: Which } = {}) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await installCastMock(page, { perms: [...PERMS.admin, 'media.announce'] });
   const cfg = {
@@ -54,6 +55,7 @@ async function open(page: Page, opts: { fail?: (body: Record<string, unknown>) =
     if (p === 'config' && req.method() === 'PUT') {
       const body = JSON.parse(req.postData() as string) as Record<string, unknown>;
       seen.puts.push(body);
+      if (opts.silent?.(body)) return; // never answered, never stored
       if (opts.fail?.(body)) return inReverse(route, { code: 'server_error', message: 'boom' }, 500);
       for (const [k, v] of Object.entries(body)) {
         const now = (cfg as Record<string, unknown>)[k];
@@ -67,7 +69,7 @@ async function open(page: Page, opts: { fail?: (body: Record<string, unknown>) =
   });
   await page.goto('/?design=a#/system/multimedia?tab=announce');
   const card = page.locator('sw-app system-multimedia system-announcements');
-  await expect(card.locator('[data-announce-screens]')).toBeVisible();
+  await expect(card.locator('[data-announce-screens]')).toBeVisible({ timeout: 30_000 }); // the first load of the page
   return { card, cfg, seen };
 }
 
@@ -93,7 +95,7 @@ test('one field twice: the later number stays on the screen, and an older answer
   });
   for (const v of ['45', '60']) {
     await seconds.fill(v);
-    await seconds.dispatchEvent('change');
+    await seconds.press('Enter');
   }
   await expect.poll(() => cfg.screens.seconds).toBe(60);
   await expect.poll(() => seen.open).toBe(0);
@@ -115,9 +117,8 @@ test('a change that was not saved does not take the next one with it, and the sc
   const { card, cfg, seen } = await open(page, { fail: (b) => (b.screens as { seconds?: number } | undefined)?.seconds === 45 });
   const seconds = card.locator('[data-announce-screens-seconds]');
   await seconds.fill('45');
-  await seconds.dispatchEvent('change');
-  await card.locator('[data-announce-screens-poll]').fill('9');
-  await card.locator('[data-announce-screens-poll]').dispatchEvent('change');
+  await card.locator('[data-announce-screens-poll]').fill('9'); // leaving the first field saves it
+  await card.locator('[data-announce-screens-poll]').press('Enter');
   await expect.poll(() => cfg.screens.poll_s).toBe(9);
   await expect(card.locator('.err')).toContainText('השינויים האחרים נשמרו');
   await expect(card.locator('[data-announce-screens-poll]')).toHaveValue('9');
@@ -126,11 +127,26 @@ test('a change that was not saved does not take the next one with it, and the sc
   expect(seen.puts).toHaveLength(2);
 });
 
+test('a change that gets no answer is given up after its time: the next one is saved, and the screen says so', async ({ page }) => {
+  await page.clock.install();
+  const { card, cfg, seen } = await open(page, { silent: (b) => (b.screens as { seconds?: number } | undefined)?.seconds === 45 });
+  const seconds = card.locator('[data-announce-screens-seconds]');
+  await seconds.fill('45');
+  await card.locator('[data-announce-screens-poll]').fill('9');
+  await card.locator('[data-announce-screens-poll]').press('Enter');
+  await expect.poll(() => seen.puts.length).toBe(1);
+  await page.clock.fastForward(21_000);
+  await expect.poll(() => cfg.screens.poll_s).toBe(9);
+  await expect(card.locator('.err')).toContainText('השינויים האחרים נשמרו');
+  await expect(seconds).toHaveValue('30');
+  await expect(card.locator('[data-announce-screens-poll]')).toHaveValue('9');
+});
+
 test('the only change was not saved: the reason alone, and the stored value', async ({ page }) => {
   const { card } = await open(page, { fail: () => true });
   const seconds = card.locator('[data-announce-screens-seconds]');
   await seconds.fill('45');
-  await seconds.dispatchEvent('change');
+  await seconds.press('Enter');
   await expect(card.locator('.err')).toBeVisible();
   await expect(card.locator('.err')).not.toContainText('השינויים האחרים');
   await expect(seconds).toHaveValue('30');
