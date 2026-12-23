@@ -68,6 +68,15 @@ test('a step of the counter: what happened, the day, the amount, and whether it 
   expect(readingsText([step({ kind: 'overcounted', amount: '9.00' })], 'water').rows).toEqual(['המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב־10 בספטמבר. בחשבון יש 9.00 מ״ק יותר ממה שהוא מדד.']);
   expect(smallSteps([step({ kind: 'overcounted', amount: '0.30' })], 'energy').rows[0]).toContain('בחשבון יש 0.30 קוט״ש יותר');
   expect(readingsText([step()], 'water').rows[0]).toContain('412.50 מ״ק');
+  expect(readingsText([step({ kind: 'level_down', amount: '900.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד ב־10 בספטמבר ב־900.00 מ״ק. אם הוא הראה לפני כן מספר שגוי, בחשבון יש עד 900.00 מ״ק יותר ממה שהוא מדד.']);
+});
+
+test('METER-LEVEL-MEMORY-2800: several of one kind say how many, and between which days', () => {
+  const many = { count: 3, amount: '90.00', last_day: '2026-09-14' };
+  expect(readingsText([step({ ...many, kind: 'maybe_reset' })], 'energy').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספר נמוך וחזר לרמה שלו (10 עד 14 בספטמבר). אם הוא התאפס אז, חסרים בחשבון עד 90.00 קוט״ש.']);
+  expect(smallSteps([step({ ...many, kind: 'overcounted' })], 'water').rows).toEqual(['המונה לוח ראשי הראה 3 פעמים מספרים שגויים וחזר לרמה שלו (10 עד 14 בספטמבר). בחשבון יש 90.00 מ״ק יותר ממה שהוא מדד.']);
+  expect(readingsText([step({ ...many, kind: 'overcounted', last_day: '2026-09-10' })], 'energy').rows[0]).toContain('(10 בספטמבר)');
+  expect(readingsText([step({ kind: 'level_down', count: 4, amount: '3500.00' })], 'water').rows).toEqual(['המונה לוח ראשי ירד 4 פעמים (10 בספטמבר), 3500.00 מ״ק בסך הכול. אם הוא הראה לפני כן מספרים שגויים, בחשבון יש עד 3500.00 מ״ק יותר ממה שהוא מדד.']);
 });
 
 test('BILL-JUMP-HOLD-2800: the jumps of one day are one sentence', () => {

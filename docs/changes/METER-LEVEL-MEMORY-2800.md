@@ -26,8 +26,15 @@ Release 2.80, on top of `METER-FALSE-READING-2790`. Electricity and water, the s
 
 **A bill with a doubt waits for a person.** What is missing if the counter began again (`maybe_reset`) and what false numbers added (`overcounted`) are in the dialog
 before a bill is issued, with the amount, and are judged like a jump: when together with the jumps they are more than a hundredth of the rest of the bill, the automatic
-generation leaves a draft, and a person issues it with a reason. Below that they are told and stop nothing. No reading is offered to be taken off: there is no one step
-to take off.
+generation leaves a draft, and a person issues it with a reason. No reading is offered to be taken off: there is no one step to take off.
+
+**Below a hundredth such a bill is issued automatically**, and the amount is still in the dialog and on the bill. This is the rule of a jump, and was decided for both kinds
+too. It holds also for the two meters that 2.79 counted whole and this version does not (the list of what is left, below): the one with 3.83 m³ missing is issued without a
+person when the rest of its bill is more than 383 m³, the one with 63.47 kWh when it is more than 6,347 kWh.
+
+A meter that fell and stayed low (`level_down`) always waits for a person, as a restart does. The dialog said of it "began again, 0 counted", which was wrong when the
+numbers before the fall were the false ones. It now says by how much the meter fell, and that the bill can have up to that much more than it measured. Several of one kind
+on one meter are one sentence, with how many and between which days.
 
 **The last line but one changes a meaning**, and was approved before it was made. `test_energy_counter.py::test_jump_that_persists_is_accepted` had 490 kWh in one minute
 on a limit of 10 kW counted, because the number stayed. No meter of 10 kW measures that. The test now has 2 kWh, which is still counted, and a new test beside it proves
@@ -76,8 +83,14 @@ are bits that an older version does not look at.
   | A clock that moved | 7 | 0 | 27 kWh; 2.6 m³ are missing, in a reading that still waits |
   | Replaced, stuck, a digit, a thousandth, a thousand times or a zero for an hour | 19 | 19 | 1,099 kWh; 2,432 m³ |
 
-- Two of the 25,200 were counted whole by 2.79 and are not now. Such a bill stays a draft until a person has looked at it, and it tells exactly what is missing in both: a jump of more than fifty times the limit (3.8 m³, the
-  meaning that was changed above), and a meter that began again, was wrong for an hour and by then had passed its old number (63 kWh).
+- Two of the 25,200 were counted whole by 2.79 and are not now. The bill tells exactly what is missing in both, and waits for a person unless that is less than a hundredth
+  of it (above): a jump of more than fifty times the limit (3.83 m³, the meaning that was changed above), and a meter that began again, was wrong for an hour and by then
+  had passed its old number (63.47 kWh).
+- 16 that were wrong in 2.79 too are further from the truth now, 13 of them told on the bill. In 12 of them what is told is on the right side. In the
+  thirteenth, a meter that was replaced while its last reading waits, the 0.23 m³ too much that are told are right, and the 1.2 m³ of the refused final reading are not on the bill
+  (the next line). The largest: a water meter
+  that stood still for 12 hours and then showed a thousandth for an hour. 2.79 counted 9.6 m³ too much; now 250.3 m³ are missing, and the dialog says that a jump of 259.9 m³ was
+  not counted. Where false numbers added energy (`overcounted`) the amount is exact.
 - A meter that is replaced while its last reading waits: the final reading that is typed is not counted when it is above the limit. The list of
   the typed readings of the meter says that no usage was added; the bill does not say how much. A row of its own: `METER-REPLACE-REFUSED-READING-2800`.
 - 640 healthy meters with a limit that is too low: none is counted above its use, none is counted less than in 2.79. In 24 of the 320 whose use is small more than 1% is

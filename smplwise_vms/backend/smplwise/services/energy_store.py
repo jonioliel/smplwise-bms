@@ -984,7 +984,7 @@ class EnergyStore:
     def odd_steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, str, int | None]]:
         """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading and touches (start, end), oldest first: [(ts, kind, amount)]. Only what the counter
         rules wrote on the readings, so only while these are kept: jump (counted), uncounted (a jump that was not), reset (the counter began again: what
-        it shows since; 0 for a lower level that stayed), held (waits for the next reading; None when it is lower), maybe_reset (dropped, and this is missing if the
+        it shows since), level_down (a lower level that stayed: by how much), held (waits for the next reading; None when it is lower), maybe_reset (dropped, and this is missing if the
         counter began again), overcounted (what false numbers added before the counter was back at its level). A restart that the source announces and a
         meter that was replaced are ordinary."""
         with self.db.connection(mode="read", label="energy.odd_steps") as conn:
@@ -999,7 +999,7 @@ class EnergyStore:
         for ts, flags, p, held in self.steps(ext_id, start, last):  # the second before the reading that jumped, whenever it was confirmed
             if not flags & ordinary and (held is not None or ts > start):
                 kind, up = ec.step_event(flags, p, held)
-                out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up and kind == "rebase" else (ts, kind, up) if kind in ec.DOUBTS else (ts, "reset", 0))
+                out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up and kind == "rebase" else (ts, kind, up) if kind in (*ec.DOUBTS, "level_down") else (ts, "reset", 0))
         if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
             up = cur["held_value_wh"] - cur["last_value_wh"]
             out.append((cur["held_ts"], "held", up if up > 0 else None))

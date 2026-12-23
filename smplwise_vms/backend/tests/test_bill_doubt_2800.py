@@ -36,6 +36,36 @@ def test_a_doubt_that_hardly_changes_the_bill_is_said_and_stops_nothing(w, kind)
     assert said["readings"] == [] and [(r["kind"], r["amount"]) for r in said["small"]] == [(kind, "5.00")] and not said["reason_required"]
 
 
+def test_a_meter_that_fell_and_stayed_low_is_said_with_how_much(w):  # noqa: F811
+    """It was said as a restart with 0 counted, although the numbers before the fall can be the false ones. Like a restart it always waits."""
+    a = _one(w, ("m1", T0, T1, "level_down", 5_000))
+    said = _days(w, _draft(w, a["id"]))
+    assert [(r["kind"], r["day"], r["amount"]) for r in said["readings"]] == [("level_down", "2026-09-10", "5.00")] and said["small"] == [] and said["reason_required"]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_meter_that_stood_still_and_then_showed_a_false_scale_is_said_as_missing(tmp_path, medium):
+    """One of the marked cases that are further from the truth than in 2.79: what the meter used while it stood still comes back in one step above
+    fifty times its limit. That is not counted, and it is said as not counted, with all of what is missing."""
+    true = lambda m: int(MEDIA[medium][1] * 15) * m  # noqa: E731 - nine tenths of the limit, on a register that has only just begun
+    store = seen(tmp_path / "m.db", medium, lambda m: true(m) if m < 10 or m >= 460 else true(9) if m < 400 else true(m) // 1000, 600)
+    missing = true(599) - true(0) - counted(store)
+    found = [(x.kind, x.detail_wh) for x in odd_events(store, "m", START, START + 60 * 600, MEDIA[medium][1] / 3.6)]
+    assert missing > 0 and [k for k, _wh in found] == ["reset", "uncounted"], found
+    assert missing <= found[1][1] < missing * 1.05
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_the_readings_themselves_say_how_much_a_false_number_was_above_the_level(tmp_path, medium):
+    """A false number small enough to be counted, and then the right level again, which is lower: the bill has what was above it."""
+    more = MEDIA[medium][2] // 400
+    true = lambda m: true_at(medium, m)  # noqa: E731
+    store = seen(tmp_path / "m.db", medium, lambda m: true(m) + (more if 100 <= m < 160 else 0), 300)
+    extra = counted(store) - (true(299) - true(0))
+    found = [(x.kind, x.detail_wh) for x in odd_events(store, "m", START, START + 60 * 300, MEDIA[medium][1] / 3.6)]
+    assert extra > 0 and found[-1] == ("level_down", extra), found
+
+
 @pytest.mark.parametrize("medium", MEDIA)
 def test_the_readings_themselves_say_what_a_false_hour_added(tmp_path, medium):
     base = MEDIA[medium][2]

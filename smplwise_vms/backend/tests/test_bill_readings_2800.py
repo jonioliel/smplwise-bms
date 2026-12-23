@@ -219,7 +219,7 @@ BEFORE = [(0, 0), (900, 100), (1800, 200)]
     ([(2700, 300 + UP)], ("held", 2700, 900_100)),
     ([(2700, 300 + DROP)], ("held", 2700, None)),                             # lower than the reading before it
     ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 2699, 10_300)),  # METER-LEVEL-MEMORY-2800: at the reading that showed it
-    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("reset", 2699, 0)),           # a lower level that stayed: nothing was counted in that step
+    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("level_down", 2699, -100 - DROP)),  # a lower level that stayed, METER-LEVEL-MEMORY-2800: by how much it fell
 ])
 def test_the_electricity_provider_tells_each_kind_of_step(app, rows, step):
     assert _steps(app, BEFORE + rows) == [step]

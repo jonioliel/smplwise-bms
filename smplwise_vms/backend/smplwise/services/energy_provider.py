@@ -192,7 +192,7 @@ def window_from_daily(rows: dict[dt.date, tuple[int, int, int]], start: dt.date,
     return HistoryWindow(start, end, wh, "full" if full else "partial", with_data, days_total)
 
 
-NO_PACE = ("reset", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
+NO_PACE = ("reset", "level_down", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
 
 
 def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit: float, scale: Callable[[int, int], int] | None = None) -> list[MeterEvent]:

@@ -134,7 +134,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             if iso(s.at) in settled:
                 continue
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
-            if s.kind == "reset" or s.detail_wh is None:
+            if s.kind in ("reset", "level_down") or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
                 continue
             fast = s.detail_wh if s.beyond_wh is None else s.beyond_wh  # a pace that is not known is not an ordinary one
