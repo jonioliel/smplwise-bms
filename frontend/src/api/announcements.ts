@@ -203,7 +203,8 @@ export type AnnounceScope = 'area' | 'device' | 'all';
 
 const BASE = 'announcements';
 export const announceConfig = () => get<AnnounceConfigAnswer>(`${BASE}/config`);
-export const announcePutConfig = (patch: AnnounceConfigPatch) => put<{ changed: string[] } & AnnounceConfigAnswer>(`${BASE}/config`, patch);
+/** ANNOUNCE-CARD-SAVE-2800: with a deadline, because the next save of the page waits for this one. */
+export const announcePutConfig = (patch: AnnounceConfigPatch) => put<{ changed: string[] } & AnnounceConfigAnswer>(`${BASE}/config`, patch, { timeoutMs: 20_000 });
 export const announceAreas = () => get<AnnounceForm>(`${BASE}/areas`);
 /** `ref` is `*` for scope `all`. Several languages = `texts`, spoken one after the other. */
 export const announceSpeak = (body: { scope: AnnounceScope; ref: string; text?: string; language?: AnnounceLang; texts?: AnnouncePart[]; template_id?: string; volume?: number;

@@ -20,7 +20,7 @@ The bills, inquiries and usage of the customer who left stay on their own card. 
 ## Who may do it
 
 You need both sides: `tenants.manage` in the building, `energy.manage` and `energy.bills`. With a water account you also need
-`water.manage` and `water.bills`. Of the built-in roles only the system administrator holds them all. Without permission the screen says
+`water.manage` and `water.bills`. Of the built-in roles: the system administrator, and "Customer management" (2.80). Without permission the screen says
 "No permission for a customer turnover".
 
 ## How to open it

@@ -140,6 +140,8 @@ export interface Customer {
   water: readonly MonthUse[];
   accounts: { power: number; water: number };
   meters?: readonly MeterLink[];
+  /** He has meters whose readings are closed to this reader: the consumption is what his last bill counted. */
+  useByBill?: boolean;
   /** He also has places or people this caller may not see, so nobody says here that he left. */
   elsewhere?: boolean;
   /** Some parts are closed to this reader. It is said of every customer alike, so it tells nothing about this one. */
