@@ -95,8 +95,10 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit"] | None = None
-    """BILL-SAME-DAYS-WARN-2800: why an automatic bill is still a draft; only for energy.bills holders, null for any other bill."""
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "previous_bill"] | None = None
+    """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
+    waits_for_period: EnergyPeriod | None = None
+    """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
 
 
 class EnergyCustomer(WireModel):
@@ -621,6 +623,27 @@ class EnergyOddReading(WireModel):
     count: int
     pace: int | None
     """low_limit only: the ordinary pace of the meter, Wh or ml an hour."""
+    take_off: str | None
+    """BILL-JUMP-REMOVE-2800: what is offered to be taken off, when the line can be (POST .../bills/{bid}/jumps); null when it cannot."""
+    partly: bool
+    """Such a line reaches over the first or the last midnight of the bill: the bill beside it has the other part."""
+
+
+class EnergyRemovedJump(WireModel):
+    """BILL-JUMP-REMOVE-2800: a false jump that was taken off this bill. `amount`: off this bill; `jump`: how large the whole jump was."""
+    meter: EnergyMeterRef
+    at: str
+    day: str
+    amount: str
+    jump: str
+    bill: str | None
+    """The number of the earlier bill it was decided in; null when it was decided here, and then it can be put back."""
+
+
+class EnergyJumpPreview(WireModel):
+    """What the bill would be with a jump taken off or put back; nothing is written."""
+    amount: str
+    total: str
 
 
 class EnergyBeforeIssue(WireModel):
@@ -629,6 +652,7 @@ class EnergyBeforeIssue(WireModel):
     readings: list[EnergyOddReading]
     small: list[EnergyOddReading]
     """Jumps that are ordinary for the meter, or hardly change the bill: told, and asked about no more than `unchecked_until`."""
+    removed: list[EnergyRemovedJump]
     unchecked_until: str | None
     """The last day of the bill whose readings were deleted already, so nothing can be said about them; it asks for no confirmation."""
     revision: str | None

@@ -598,34 +598,51 @@ const fullCust = (c: MCust, deep = false): Customer => {
   }
   return out;
 };
-const waitsFor = (b: StoredBill) => {
+const waitsFor = (b: StoredBill): BillSummary['waits_for'] => {
+  if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'previous') return 'previous_bill';
   const t = b.state === 'draft' ? toldOf(b.id) : null;
   return t?.billed.length ? ('billed_days' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
+};
+const waiting = (b: StoredBill): Pick<BillSummary, 'waits_for' | 'waits_for_period'> => {
+  const why = waitsFor(b);
+  return { waits_for: why, waits_for_period: why === 'previous_bill' ? { from: '2026-08-01', to: '2026-08-31' } : null };
 };
 const summary = (b: StoredBill): BillSummary => {
   const { snapshot: _s, snapshot_sha256: _h, sent: _a, paid: _b, void: _c, actions: _d, _events: _e, ...rest } = b;
   void [_s, _h, _a, _b, _c, _d, _e];
-  return moneyAllowed() ? { ...rest, waits_for: waitsFor(b) } : { ...rest, total: '' };
+  return moneyAllowed() ? { ...rest, ...waiting(b) } : { ...rest, total: '' };
 };
 /** BILL-SAME-DAYS-WARN-2800, demo control `sameDays`: what is said before the draft b101 is issued (`race`: only once it is issued) */
 let raced = false;
+/** BILL-JUMP-REMOVE-2800: the jump of the demo control `readings` that was taken off, and the bill before that */
+let off: { amount: string; kwh: string; total: string } | null = null;
+const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false };
+/** The bill with the jump taken off or put back: a price for each kWh, so the total follows the kWh. */
+function withJump(b: StoredBill, amount: string | null): { amount: string; total: string } {
+  const was = off ?? { kwh: b.kwh, total: b.total };
+  if (amount === null) return { amount: was.kwh, total: was.total };
+  const x = Number(amount);
+  if (!(x > 0 && x <= Math.min(412.5, Number(was.kwh)))) throw err(422, 'jump_amount', 'אפשר להוריד יותר מאפס ועד 412.50, גודל הקפיצה.', { fields: ['amount'] });
+  return { amount: dec(Number(was.kwh) - x), total: dec((Number(was.total) * (Number(was.kwh) - x)) / Number(was.kwh)) };
+}
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
-  if (!ctl || id !== 'b101' || (ctl === 'race' && !raced)) return { billed: [], readings: [], small: [], unchecked_until: null, revision: null, reason_required: false };
-  if (ctl === 'unchecked') return { billed: [], readings: [], small: [], unchecked_until: '2026-09-24', revision: null, reason_required: false };
+  if (!ctl || id !== 'b101' || ctl === 'previous' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
+  if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
-  const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, ...o });
-  if (ctl === 'small') return { billed: [], readings: [], small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })], unchecked_until: null, revision: null, reason_required: false };
+  const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, ...o });
+  if (ctl === 'small') return { ...NOTHING_TOLD, small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })] };
   const others = ctl === 'readings' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
   const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
     bill_id: `sd${i}`, account_id: 'a2', account_name: c.name, customer: { id: c.id, customer_number: c.customer_number, name: c.name }, number: `2026-09-${c.customer_number}`,
     meters: [meter], from: '2026-09-16', to: '2026-09-30', multiplied: ctl === 'multiplied',
   }));
   const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both'
-    ? [step({}), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
+    ? [...(off ? [] : [step({ take_off: '411.60' })]), step({ kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', last_day: '2026-09-30', amount: '95.00' })]
     : ctl === 'lowLimit' ? [step({ kind: 'low_limit', last_day: '2026-09-30', amount: '21400.00', count: 212, pace: 640_000 })] : [];
-  return { billed, readings, small: [], unchecked_until: null, revision: `demo-${ctl}`, reason_required: readings.length > 0 };
+  const removed: BeforeIssue['removed'] = off ? [{ meter, at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: off.amount, jump: '412.50', bill: null }] : [];
+  return { ...NOTHING_TOLD, billed, readings, removed, revision: `demo-${ctl}${off ? '-off' : ''}`, reason_required: readings.length > 0 };
 }
 const lastBill = (accountId: string): StoredBill | null => bills.filter((b) => b.account_id === accountId && b.state !== 'void').sort((x, y) => (x.period.to < y.period.to ? 1 : -1))[0] ?? null;
 
@@ -667,7 +684,7 @@ function pdfOf(b: StoredBill): BillPdf {
 const full = (b: StoredBill): Bill => {
   const { _events: _e, ...rest } = b;
   void _e;
-  return { ...rest, actions: ACTIONS[b.state], total: b.total, pdf: pdfOf(b), waits_for: waitsFor(b) };
+  return { ...rest, actions: ACTIONS[b.state], total: b.total, pdf: pdfOf(b), ...waiting(b) };
 };
 const log = (b: StoredBill, text: string): void => {
   b._events.push({ at: `${MOCK_TODAY}T09:30`, text });
@@ -1035,6 +1052,24 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     return toldOf(id);
+  },
+  async previewJump(s, c) {
+    await tick();
+    guardMoney();
+    return withJump(getBillRaw(s.id), c.amount);
+  },
+  async changeJump(s, c) {
+    await tick();
+    guardMoney();
+    const b = getBillRaw(s.id);
+    staleVersion(b, s.row_version);
+    if (!c.reason) throw err(422, 'reason_required', 'יש לכתוב סיבה.', { fields: ['reason'] });
+    const after = withJump(b, c.amount);
+    const was = off ?? { kwh: b.kwh, total: b.total };
+    off = c.amount === null ? null : { ...was, amount: c.amount };
+    Object.assign(b, { kwh: after.amount, total: after.total });
+    log(b, eventText({ at: '', action: off ? 'jump_removed' : 'jump_restored', actor: { kind: 'user', display_name: 'דנה' }, details: { kwh: c.amount ?? '', meter: b.snapshot.meters[0].name, jump: '412.50', reason: c.reason } }));
+    return full(b);
   },
   async issueBill(s, seen, reason) {
     await tick();

@@ -67,6 +67,7 @@ class MeterEvent:
     detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop)
     beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
     over_limit: int | None = None
+    parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -199,10 +200,11 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
     for ts, kind, wh in found:
         # a jump is told a second before the reading that waited, and at its own time when none did
         rise = None if kind == "reset" else rises.get(None) if kind == "held" else rises.get(ts + 1, rises.get(ts))
-        beyond, over = (rise.beyond, rise.over(limit)) if rise is not None else (None, None)
+        beyond, over, parts = (rise.beyond, rise.over(limit), rise.parts) if rise is not None else (None, None, ())
         if scale is not None:
             wh, beyond, over = (None if x is None else scale(ts, x) for x in (wh, beyond, over))
-        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over))  # type: ignore[arg-type]
+            parts = tuple((a, b, scale(ts, up)) for a, b, up in parts)
+        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts)))  # type: ignore[arg-type,misc]
     return out
 
 

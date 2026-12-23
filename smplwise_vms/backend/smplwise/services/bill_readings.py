@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from .energy_consumption import measured_before
+from .energy_consumption import iso, measured_before
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -31,13 +31,32 @@ LOW_LIMIT = "low_limit"
 
 
 @dataclass(frozen=True)
+class Jump:
+    """The jumps of one line: where each was counted, so that a false one can be taken off (services/bill_removed.py)."""
+    at: str  # of the first
+    steps: tuple[str, ...]  # the time of each
+    parts: tuple[tuple[dt.datetime, dt.datetime, int], ...]  # from, to, how much; each is counted evenly over its time
+
+    @property
+    def counted(self) -> int:
+        return sum(wh for _a, _b, wh in self.parts)
+
+    def inside(self, start: dt.datetime, end: dt.datetime) -> Decimal:
+        """How much of it was counted in [start, end)."""
+        both = [(wh, (min(b, end) - max(a, start)).total_seconds(), (b - a).total_seconds()) for a, b, wh in self.parts]
+        return sum((Decimal(wh) * Decimal(now) / Decimal(whole) for wh, now, whole in both if now > 0), Decimal(0))
+
+
+@dataclass(frozen=True)
 class Readings:
     odd: list[dict[str, Any]] = field(default_factory=list)  # wait for a person, one line per meter, kind and day
     small: list[dict[str, Any]] = field(default_factory=list)  # only told, one line per meter and kind
     unchecked_until: str | None = None  # the last day of the bill whose readings are not kept any more
+    removed: list[dict[str, Any]] = field(default_factory=list)  # false jumps that were taken off, by hand here or in the bill before
+    jumps: dict[tuple[str, str], Jump] = field(default_factory=dict)  # by meter and time: the lines of `odd` that can be taken off
 
 
-def _at(value: str) -> dt.datetime:
+def at_of(value: str) -> dt.datetime:
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
@@ -68,23 +87,27 @@ class _Line:
     amount: int | None
     count: int = 1
     pace: int | None = None
+    steps: list[dt.datetime] = field(default_factory=list)
+    parts: list[tuple[dt.datetime, dt.datetime, int]] = field(default_factory=list)
 
     def add(self, at: dt.datetime, amount: int | None) -> None:
         self.last, self.count = at, self.count + 1
         self.amount = None if self.amount is None or amount is None else self.amount + amount
 
 
-def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any]) -> Readings:
-    """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it."""
+def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None) -> Readings:
+    """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
+    computation takes off and this one did not yet (bill_removed.pending)."""
     steps, period = getattr(provider, "steps", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
     whole, places = UNITS[kind.quantity]
-    start, end, tz = _at(period["start_utc"]), _at(period["end_utc"]), ZoneInfo(period["timezone"])
+    start, end, tz = at_of(period["start_utc"]), at_of(period["end_utc"]), ZoneInfo(period["timezone"])
     waits: dict[tuple[Any, ...], _Line] = {}
     jumps: dict[tuple[str, str, dt.date], _Line] = {}
     small: dict[tuple[str, str], _Line] = {}
     gone: list[dt.datetime | None] = []
+    removed: list[dict[str, Any]] = []
     beyond = counted = Decimal(0)
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
@@ -92,14 +115,22 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any]) -> Readings
             into[key].add(step.at, amount)
         else:
             into[key] = _Line(meter, step.kind, step.at, step.at, amount)
+        into[key].steps.append(step.at)
+        into[key].parts += step.parts
         return into[key]
 
     for m in {m["meter_id"]: m for m in snapshot.get("meters") or ()}.values():
         carried = m["start"]["kind"] == "carried"  # the bill also counts from where the one before it stopped
-        since = min(start, _at(m["start"]["at"])) if carried else start
+        since = min(start, at_of(m["start"]["at"])) if carried else start
         gone.append(_deleted_until(provider, m["meter_id"], since, end))
         meter, share = {"id": m["meter_id"], "name": m["name"]}, _number(m.get("coefficient", "1"), "1")
+        off = [*(m.get("removed") or ()), *(also or {}).get(m["meter_id"], ())]
+        removed += [{"meter": meter, "at": r["at"], "day": at_of(r["at"]).astimezone(tz).date().isoformat(), "amount": r[kind.quantity], "jump": r["jump"],
+                     "bill": r["bill"]} for r in off]
+        settled = {step for r in off for step in r["steps"]}
         for s in steps(m["meter_id"], since, end):
+            if iso(s.at) in settled:
+                continue
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
             if s.kind == "reset" or s.detail_wh is None:
                 put(waits, (*day, s.detail_wh is None), meter, s, s.detail_wh)
@@ -128,11 +159,35 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any]) -> Readings
 
     def said(line: _Line) -> dict[str, Any]:
         amount = None if line.amount is None else str((Decimal(line.amount) / whole).quantize(places))
-        return {"meter": line.meter, "kind": line.kind, "at": line.first.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        return {"meter": line.meter, "kind": line.kind, "at": iso(line.first),
                 "day": line.first.astimezone(tz).date().isoformat(), "last_day": line.last.astimezone(tz).date().isoformat(),
-                "amount": amount, "count": line.count, "pace": line.pace}
+                "amount": amount, "count": line.count, "pace": line.pace, "take_off": None, "partly": False}
+
+    def span(meter_id: str) -> tuple[dict[str, Any], dt.datetime, dt.datetime]:
+        m = next(m for m in snapshot["meters"] if m["meter_id"] == meter_id)
+        return m, at_of(m["start"]["at"]), at_of(m["end"]["at"])
+
+    def ordinary(meter_id: str) -> Decimal:
+        """What the meter used in a second of this bill, its unusual jumps left out."""
+        m, a, b = span(meter_id)
+        parts = [p for line in jumps.values() if line.meter["id"] == meter_id for p in line.parts]
+        used = _number(m.get(f"consumption_{kind.quantity}"), "0") * whole - Jump("", (), tuple(parts)).inside(a, b)
+        seconds = (b - a).total_seconds() - sum(max(0.0, (min(q, b) - max(p, a)).total_seconds()) for p, q, _wh in parts)
+        return max(Decimal(0), used / Decimal(seconds)) if seconds > 0 else Decimal(0)
 
     until = max((g for g in gone if g is not None), default=None)
     order = lambda r: (r["at"], r["meter"]["id"], r["kind"])  # noqa: E731
-    return Readings(sorted(map(said, waits.values()), key=order), sorted(map(said, small.values()), key=order),
-                    (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None)
+    odd: list[dict[str, Any]] = []
+    can: dict[tuple[str, str], Jump] = {}
+    for line in waits.values():
+        row = said(line)
+        odd.append(row)
+        if line.kind == "jump" and line.parts:
+            jump = can[(line.meter["id"], row["at"])] = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts))
+            _m, a, b = span(line.meter["id"])
+            row["partly"] = any(p < a or q > b for p, q, _wh in jump.parts)
+            rate = ordinary(line.meter["id"])
+            false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
+            row["take_off"] = str(((false or Decimal(jump.counted)) / whole).quantize(places))
+    return Readings(sorted(odd, key=order), sorted(map(said, small.values()), key=order),
+                    (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can)

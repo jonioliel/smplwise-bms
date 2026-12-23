@@ -489,7 +489,7 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     if waiting is not None:  # he left before, and his last draft still waits
         a.bill_id = waiting["id"]
         view["final"] = {"period": _days(_period(waiting)), "quantity": waiting[m.kind.quantity], "unit": m.unit, "total": waiting["total"], "bill_id": waiting["id"]}
-        if before_issue.waits_for(m.kind, conn, waiting) in (before_issue.METER_READING, before_issue.METER_LIMIT):
+        if before_issue.waits_for(m.kind, conn, waiting) in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL):
             missing.append(_issue("final_waits", {**about, "bill_id": waiting["id"]}, name=row["name"]))
         return json.loads(waiting["snapshot_json"])
     if start >= end:

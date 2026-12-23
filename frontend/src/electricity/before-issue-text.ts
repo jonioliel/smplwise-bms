@@ -2,13 +2,14 @@
  * meter for the same days, and steps of a meter that were not an ordinary reading. Pure text (unit-bill-same-days-2800.spec.ts); the markup is
  * before-issue.ts. */
 import type { EnergyBeforeIssue } from '../api/generated/wire-consumption';
-import { MONTH_NAMES, fmtRange } from './elec-format';
+import { MONTH_NAMES, fmtRange, wholeMonth } from './elec-format';
 import { tr } from '../i18n/msg/electricity';
 
 export type BeforeIssue = EnergyBeforeIssue;
 type Item = BeforeIssue['billed'][number];
 type Step = BeforeIssue['readings'][number];
-type Medium = 'energy' | 'water';
+type Removed = BeforeIssue['removed'][number];
+export type Medium = 'energy' | 'water';
 
 /** More lines than these would make the dialog scroll: the rest is a number. */
 const ROWS = 4;
@@ -60,7 +61,8 @@ export function billedText(items: Item[], medium: Medium): BilledText {
   };
 }
 
-const stepWords = (s: Step, unit: string) => ({ meter: s.meter.name, day: tr('{a} ב{m}', { a: day(s.day), m: month(s.day) }), n: s.amount ?? '', unit, count: s.count });
+export const dayText = (iso: string): string => tr('{a} ב{m}', { a: day(iso), m: month(iso) });
+const stepWords = (s: Step, unit: string) => ({ meter: s.meter.name, day: dayText(s.day), n: s.amount ?? '', unit, count: s.count });
 
 /** A pace that the meter keeps, far above its limit: the server keeps it an hour in Wh or ml, a person knows kW and litres an hour. */
 const paceText = (s: Step, medium: Medium): string => {
@@ -83,7 +85,7 @@ function stepText(s: Step, unit: string, medium: Medium): string {
 
 /** Days whose readings were deleted already: nobody can say whether one of them was unusual. */
 export const uncheckedText = (until: string): string =>
-  tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { day: tr('{a} ב{m}', { a: day(until), m: month(until) }) });
+  tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { day: dayText(until) });
 
 /** A step that stops nothing: a rise that is ordinary for this meter, or too small to change the bill. */
 function smallText(s: Step, unit: string, medium: Medium): string {
@@ -95,8 +97,29 @@ function smallText(s: Step, unit: string, medium: Medium): string {
     : tr('המונה {meter} עלה מהר מהמגבלה שלו ב־{day}, {n} {unit}. זה נספר בחשבון, ואין צורך באישור.', p);
 }
 
-const cut = (steps: Step[], most: number, text: (s: Step) => string) => ({ rows: steps.slice(0, most).map(text), more: steps.length > most ? tr('ועוד {n}', { n: steps.length - most }) : '' });
-const unitOf = (medium: Medium) => (medium === 'energy' ? tr('קוט״ש') : tr('מ״ק'));
+const cut = <T>(steps: T[], most: number, text: (s: T) => string) => ({ rows: steps.slice(0, most).map(text), more: steps.length > most ? tr('ועוד {n}', { n: steps.length - most }) : '' });
+export const unitOf = (medium: Medium) => (medium === 'energy' ? tr('קוט״ש') : tr('מ״ק'));
 
+export const jumpText = (s: Step, medium: Medium): string => stepText(s, unitOf(medium), medium);
 export const readingsText = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, STEPS, (s) => stepText(s, unitOf(medium), medium));
+/** False jumps that were taken off, here or by the bill before. */
+export const removedText = (list: Removed[], medium: Medium): { rows: string[]; more: string } =>
+  cut(list, STEPS, (r) => {
+    const p = { n: r.amount, unit: unitOf(medium), jump: r.jump, meter: r.meter.name, day: dayText(r.day), no: r.bill ?? '' };
+    return r.bill
+      ? tr('בחשבון {no} הורדה קפיצה של המונה {meter} ב־{day}. מהחשבון הזה יורד החלק שלו, {n} {unit}.', p)
+      : tr('הורדו {n} {unit}: קפיצה של {jump} במונה {meter} ב־{day}.', p);
+  });
+
+/** The period of another bill: its month when it is one, otherwise its days. */
+const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
+/** Why a draft waits, in the list of bills and on its page. */
+export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'previous_bill' | null; waits_for_period?: { from: string; to: string } | null }): string {
+  switch (b.waits_for) {
+    case 'billed_days': return tr('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
+    case 'meter_limit': return tr('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');
+    case 'previous_bill': return b.waits_for_period ? tr('מחכה להנפקת החשבון של {period}', { period: periodText(b.waits_for_period) }) : tr('מחכה להנפקת החשבון הקודם');
+    default: return tr('מחכה לאישור: בתקופה יש קריאה חריגה של מונה');
+  }
+}
 export const smallSteps = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, SMALL, (s) => smallText(s, unitOf(medium), medium));

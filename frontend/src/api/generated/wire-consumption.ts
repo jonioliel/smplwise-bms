@@ -357,6 +357,7 @@ export interface EnergyBeforeIssue {
   billed: EnergyBilledDays[];
   readings: EnergyOddReading[];
   small: EnergyOddReading[];
+  removed: EnergyRemovedJump[];
   unchecked_until: string | null;
   revision: string | null;
   reason_required: boolean;
@@ -382,7 +383,8 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
@@ -460,7 +462,8 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
 }
 
 export interface EnergyBillVoid {
@@ -761,6 +764,12 @@ export interface EnergyHistoryPoint {
   source: "bill" | "readings" | null;
 }
 
+/** What the bill would be with a jump taken off or put back; nothing is written. */
+export interface EnergyJumpPreview {
+  amount: string;
+  total: string;
+}
+
 export interface EnergyLogo {
   sha256: string;
   mime: string;
@@ -909,6 +918,8 @@ export interface EnergyOddReading {
   amount: string | null;
   count: number;
   pace: number | null;
+  take_off: string | null;
+  partly: boolean;
 }
 
 export interface EnergyPaymentTerms {
@@ -994,6 +1005,16 @@ export interface EnergyReadings {
   meter_id: string;
   items: EnergyReading[];
   truncated: boolean;
+}
+
+/** BILL-JUMP-REMOVE-2800: a false jump that was taken off this bill. `amount`: off this bill; `jump`: how large the whole jump was. */
+export interface EnergyRemovedJump {
+  meter: EnergyMeterRef;
+  at: string;
+  day: string;
+  amount: string;
+  jump: string;
+  bill: string | null;
 }
 
 /**
@@ -1698,7 +1719,8 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
@@ -1761,7 +1783,8 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for_period?: EnergyPeriod | null;
 }
 
 export interface WaterBillSums {
@@ -2354,6 +2377,8 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/bills/{bid}/events": EnergyBillEvents;
   "POST /api/v1/energy/bills/{bid}/recalculate": EnergyBill;
   "GET /api/v1/energy/bills/{bid}/before-issue": EnergyBeforeIssue;
+  "POST /api/v1/energy/bills/{bid}/jumps": EnergyBill;
+  "POST /api/v1/energy/bills/{bid}/jumps/preview": EnergyJumpPreview;
   "POST /api/v1/energy/bills/{bid}/issue": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/sent": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/paid": EnergyBill;
@@ -2411,6 +2436,8 @@ export interface ConsumptionRoutes {
   "GET /api/v1/infra/water/bills/{bid}/events": WaterBillEvents;
   "POST /api/v1/infra/water/bills/{bid}/recalculate": WaterBill;
   "GET /api/v1/infra/water/bills/{bid}/before-issue": EnergyBeforeIssue;
+  "POST /api/v1/infra/water/bills/{bid}/jumps": WaterBill;
+  "POST /api/v1/infra/water/bills/{bid}/jumps/preview": EnergyJumpPreview;
   "POST /api/v1/infra/water/bills/{bid}/issue": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/sent": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/paid": WaterBill;

@@ -116,7 +116,7 @@ def test_a_spike_that_was_dropped_is_no_pace():
     rows = _hours(6, 24_000)
     rows[-1] = (rows[-1][0], rows[-1][1] + 500_000, ec.F_JUMP_ACCEPTED)
     spiked = sorted(rows + [(T0 + d * DAY + 60, 9_000_000, ec.F_GLITCH) for d in range(5)])
-    want = {rows[-1][0]: mp.Rise(501_000 / 3600, 501_000, 1000 / 3600)}
+    want = {rows[-1][0]: mp.Rise(501_000 / 3600, 501_000, 1000 / 3600, ((rows[-2][0], rows[-1][0], 501_000),))}
     assert _rises(rows) == _rises(spiked) == want
 
 

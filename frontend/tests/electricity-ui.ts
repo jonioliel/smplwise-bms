@@ -23,7 +23,7 @@ export interface Ctl {
   /** BILL-start-reading: the draft's meters lack a plain opening reading */
   opening?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous';
 }
 export interface Opts {
   skin?: SkinId;

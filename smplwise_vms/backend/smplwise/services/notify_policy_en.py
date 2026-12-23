@@ -158,7 +158,8 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
 # other value (a name, a number, an older text) stays as written. The Hebrew rendering never reads this table.
 _WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.': ' It is waiting for approval: the meter was already billed for these days in another bill.',
                   ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.',
-                  ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.'}}
+                  ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.',
+                  ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.'}}
 
 PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {
     # BILL-SAME-DAYS-WARN-2800: services/energy_notify.WAITS_HE

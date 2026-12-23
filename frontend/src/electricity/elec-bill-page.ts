@@ -15,6 +15,7 @@ import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToda
 import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
+import { JumpWindow } from './bill-jump';
 import { asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
@@ -53,6 +54,15 @@ export class ElecBillPage extends ElecBase {
   @state() private daily = false;
   /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
   @state() private told: BeforeIssue | null = null;
+  /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
+  private jump = new JumpWindow(this, 'energy', {
+    preview: (c) => elec().previewJump(this.bill as Bill, c),
+    save: async (c) => {
+      this.bill = await elec().changeJump(this.bill as Bill, c);
+      [this.told] = await Promise.all([elec().beforeIssue(this.billId).catch(() => null), this.refreshEvents()]);
+    },
+    error: elecErrorText,
+  });
   private loaded = '';
 
   willUpdate(ch: Map<string, unknown>) {
@@ -205,7 +215,7 @@ export class ElecBillPage extends ElecBase {
       ${this.phone ? html`<div class="row" data-actions>${actions}</div>` : nothing}
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
-      ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b.waits_for))}</div>` : nothing}
+      ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
       ${this.daily && s.tou ? this.dailyTable(s.tou) : nothing}
@@ -339,11 +349,12 @@ export class ElecBillPage extends ElecBase {
     const nextRev = `${baseNumber(b.number ?? '')}-${b.revision + 1}`;
     const reasonEmpty = !this.reason.trim();
     return html`
-      <elec-dialog heading=${tr('הנפקת חיוב')} ?open=${this.dlg === 'issue'} data-dialog="issue" @close=${() => this.close()}>
+      <elec-dialog heading=${tr('הנפקת חיוב')} ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
-        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy')}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy', this.jump)}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
       </elec-dialog>
+      ${this.jump.dialog({ amount: b.kwh, total: b.total })}
       <elec-dialog heading=${tr('ביטול חיוב {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
         <div>${tr('החיוב יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>
         <div class="fld"><label for="vr">${tr('סיבת הביטול')}</label>

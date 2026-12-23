@@ -507,7 +507,7 @@ export class WaterAccountsPage extends LitElement {
 /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the bills as the shared sw-table - the number is the row's link (its tab stop:
  * `no-focus-rows`; a click anywhere on the row opens the bill too), dates and figures as LTR isolates, the state chip in the shared tones.
  * Row hook `data-bill-row`. */
-const waits = (b: BillSummary) => (b.waits_for ? html`<div class="t2" data-waits style="white-space:normal">${waitsText(b.waits_for)}</div>` : nothing); // BILL-SAME-DAYS-WARN-2800
+const waits = (b: BillSummary) => (b.waits_for ? html`<div class="t2" data-waits style="white-space:normal">${waitsText(b)}</div>` : nothing); // BILL-SAME-DAYS-WARN-2800
 const billColumns = (): TableColumn<BillSummary>[] => [
   { key: 'number', label: wt('colNumber'), render: (b) => html`<a data-content class="t1" href=${`#/infra/water/bills/${b.id}`} @click=${(e: Event) => e.stopPropagation()}><span class="num">${b.number ?? wt('tBillDrafts')}</span></a>${waits(b)}` },
   { key: 'customer', label: wt('colCustomer'), render: (b) => b.customer.name ?? '-' },

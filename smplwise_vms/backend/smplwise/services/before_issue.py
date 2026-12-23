@@ -9,6 +9,7 @@ The automatic generation never decides alone: its bill stays a draft, and `waits
 Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import sqlite3
@@ -18,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_readings, meter_pace
+from . import bill_readings, bill_removed, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, Readings
 
@@ -29,6 +30,7 @@ HELD = "auto_held"  # the event of an automatic bill that stayed a draft
 WAITS = "reading_waits"  # the event of a draft with an unusual reading, however it was made; with an empty list: not any more
 UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose readings were deleted already
 BILLED_DAYS, METER_READING, METER_LIMIT = "billed_days", "meter_reading", "meter_limit"
+PREVIOUS_BILL = "previous_bill"  # BILL-JUMP-REMOVE-2800: its jump was taken off the draft before it, and leaves this one too once that one is issued
 KEPT_LINES = 20  # of the readings, in the history of a bill and in the audit log
 
 register("before_issue", {
@@ -58,7 +60,7 @@ class Found:
 
     def api(self) -> dict[str, Any]:
         return {"billed": self.billed, "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
-                "revision": self.revision, "reason_required": bool(self.readings.odd)}
+                "removed": self.readings.removed, "revision": self.revision, "reason_required": bool(self.readings.odd)}
 
     def refusal(self) -> ApiError:
         return conflict("issue_needs_confirmation", t("before_issue.confirm"), **self.api())
@@ -108,7 +110,11 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
     except ApiError:
         return Found()
     snapshot = json.loads(bill["snapshot_json"])
-    return look(kind, conn, bill, snapshot, bill_readings.read(kind, provider, snapshot))
+    readings = bill_readings.read(kind, provider, snapshot, bill_removed.pending(kind, conn, bill, snapshot))
+    for r in readings.odd:  # what was taken off the same jump in another bill is offered here too
+        jump = readings.jumps.get((r["meter"]["id"], r["at"]))
+        r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump.steps) or r["take_off"]) if jump else None
+    return look(kind, conn, bill, snapshot, readings)
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None, reason: str | None = None) -> None:
@@ -137,12 +143,12 @@ def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found) -
     from . import bill_ledger as bl
 
     bl.event(kind, conn, bill_id, HELD, None, {"why": found.why})
-    return found.why[0]
+    return waits_for(kind, conn, bl.get_bill(kind, conn, bill_id)) or found.why[0]
 
 
-def _last(kind: BillKind, conn: sqlite3.Connection, bill_id: str, action: str) -> list[str]:
+def _last(kind: BillKind, conn: sqlite3.Connection, bill_id: str, action: str) -> dict[str, Any]:
     row = conn.execute(f"SELECT details_json FROM {kind.events_table} WHERE bill_id = ? AND action = ? ORDER BY rowid DESC LIMIT 1", (bill_id, action)).fetchone()
-    return json.loads(row["details_json"])["why"] if row else []
+    return json.loads(row["details_json"]) if row else {"why": []}
 
 
 def drafted(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> list[str]:
@@ -154,15 +160,33 @@ def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readi
     """A draft was computed. What it will wait for is kept in its history, so that a list of bills never reads the meters."""
     from . import bill_ledger as bl
 
-    why = drafted(kind, conn, readings)
-    if why != _last(kind, conn, bill_id, WAITS):
-        bl.event(kind, conn, bill_id, WAITS, None, {"why": why})
+    readings = _asked_before(kind, conn, readings)
+    said: dict[str, Any] = {"why": _why(readings)}
+    if readings.odd and len(readings.jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
+        said["jumps"] = [[meter_id, *jump.steps] for (meter_id, _at), jump in sorted(readings.jumps.items())]
+    if said != _last(kind, conn, bill_id, WAITS):
+        bl.event(kind, conn, bill_id, WAITS, None, said)
 
 
 def waits_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> str | None:
-    """Why a draft waits. The billed days are asked again now: the other bill may have been cancelled since."""
+    """Why a draft waits. What other bills say is asked again now: one with the same days may have been cancelled since."""
+    return waiting(kind, conn, bill)["waits_for"]
+
+
+def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict[str, Any]:
+    """`waits_for`, and the period of the bill it waits for when it is one (for a summary of a bill)."""
+    def said(why: str | None, other: sqlite3.Row | None = None) -> dict[str, Any]:
+        return {"waits_for": why, "waits_for_period": {"from": other["period_start"], "to": (dt.date.fromisoformat(other["period_end"]) - dt.timedelta(days=1)).isoformat()} if other is not None else None}
+
     if bill["state"] != "draft":
-        return None
-    if bill["origin"] == "auto" and BILLED_DAYS in _last(kind, conn, bill["id"], HELD) and same_days.billed(kind, conn, bill, json.loads(bill["snapshot_json"]))[0]:
-        return BILLED_DAYS
-    return next(iter(_last(kind, conn, bill["id"], WAITS)), None)
+        return said(None)
+    if bill["origin"] == "auto" and BILLED_DAYS in _last(kind, conn, bill["id"], HELD)["why"] and same_days.billed(kind, conn, bill, json.loads(bill["snapshot_json"]))[0]:
+        return said(BILLED_DAYS)
+    last = _last(kind, conn, bill["id"], WAITS)
+    if "jumps" in last:
+        if bill_removed.done(kind, conn, bill, last["jumps"]):
+            return said(None)
+        other = bill_removed.by(kind, conn, bill, last["jumps"])
+        if other is not None:
+            return said(PREVIOUS_BILL, other)
+    return said(next(iter(last["why"]), None))

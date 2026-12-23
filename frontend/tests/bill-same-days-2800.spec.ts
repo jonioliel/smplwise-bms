@@ -24,10 +24,9 @@ const elecDialog = async (page: Page, sameDays: Ctl['sameDays']) => {
 /** The dialog fits its window: nothing in it has to be scrolled. */
 const fits = async (page: Page) => {
   await settle(page);
-  return page.evaluate(() => {
-    const dlg = document.querySelector('[data-harness]')?.shadowRoot?.querySelector('[data-dialog="issue"]')?.shadowRoot;
-    const boxes = Array.from(dlg?.querySelectorAll('*') ?? []).filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY));
-    return !!dlg && boxes.every((e) => e.scrollHeight - e.clientHeight <= 1);
+  return page.locator('[data-dialog="issue"]').evaluate((d) => {
+    const boxes = Array.from(d.shadowRoot?.querySelectorAll('*') ?? []).flatMap((e) => [e, ...Array.from(e.shadowRoot?.querySelectorAll('*') ?? [])]);
+    return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY)).every((e) => e.scrollHeight - e.clientHeight <= 1);
   });
 };
 
@@ -87,9 +86,9 @@ test.describe('electricity', () => {
     await expect(d.locator('[data-odd-readings]')).toContainText('היא עוד לא נספרה.');
     await expect(d.locator('[data-confirm]')).toHaveText('הנפקה בכל זאת');
     // BILL-JUMP-HOLD-2800: an unusual reading is approved with a reason, and the reason stays in the history of the bill
-    await expect(d.locator('[data-confirm]')).toBeDisabled();
+    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
     await d.locator('[data-issue-reason]').fill('   ');
-    await expect(d.locator('[data-confirm]')).toBeDisabled();
+    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
     await d.locator('[data-issue-reason]').fill('נבדק מול המונה');
     await shot(page, info, 'elec-readings');
     await noOverflow(page);
@@ -109,7 +108,7 @@ test.describe('electricity', () => {
   test('a limit that is too low: said in its own words, in the dialog and on the page of the draft', async ({ page }, info) => {
     const d = await elecDialog(page, 'lowLimit');
     await expect(d.locator('[data-odd-readings]')).toContainText('כנראה נמוכה מדי: הוא מודד 640 קילוואט, הרבה מעליה.');
-    await expect(d.locator('[data-confirm]')).toBeDisabled();
+    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
     expect(await fits(page)).toBe(true);
     await shot(page, info, 'elec-low-limit');
     await d.locator('[data-cancel]').click();
@@ -167,13 +166,13 @@ test.describe('electricity', () => {
 
 test.describe('water', () => {
   const FOUND = {
-    revision: 'w-1', unchecked_until: null, readings: [], small: [], reason_required: false,
+    revision: 'w-1', unchecked_until: null, readings: [], small: [], removed: [], reason_required: false,
     billed: [{ bill_id: 'b1', account_id: 'ac2', account_name: 'משרדים צפון', customer: { id: 'c2', customer_number: '0002', name: 'משרדי הצפון' }, number: 'W-2026-0031',
       meters: [{ id: 'w2', name: 'משרדים צפון' }], from: '2026-10-01', to: '2026-10-09', multiplied: false }],
   };
   const JUMP = {
-    revision: 'w-2', unchecked_until: null, billed: [], small: [], reason_required: true,
-    readings: [{ meter: { id: 'w2', name: 'משרדים צפון' }, kind: 'jump', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '3.050', count: 1, pace: null }],
+    revision: 'w-2', unchecked_until: null, billed: [], small: [], removed: [], reason_required: true,
+    readings: [{ meter: { id: 'w2', name: 'משרדים צפון' }, kind: 'jump', at: '2026-10-05T05:00:00Z', day: '2026-10-05', last_day: '2026-10-05', amount: '3.050', count: 1, pace: null, take_off: null, partly: false }],
   };
   async function water(page: Page, hash: string, lang?: 'en', found: object = FOUND) {
     const sent: Record<string, unknown>[] = [];
@@ -207,7 +206,7 @@ test.describe('water', () => {
     await page.locator('[data-act="issue"]').click();
     const d = page.locator('[data-dialog="issue"]');
     await expect(d.locator('[data-odd-readings]')).toContainText('המונה משרדים צפון קפץ ב־5 באוקטובר ב־3.050 מ״ק. הקפיצה נספרה בחשבון.');
-    await expect(d.locator('[data-confirm]')).toBeDisabled();
+    await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
     await d.locator('[data-issue-reason]').fill('מילוי הבריכה');
     await shot(page, info, 'water-jump');
     await d.locator('[data-confirm]').click();

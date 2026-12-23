@@ -46,6 +46,7 @@ class MeterEvent:
     # and the ordinary pace, an hour, of a meter that is far above its limit every day
     beyond_wh: int | None = None
     over_limit: int | None = None
+    parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()  # where `beyond_wh` was counted: from, to, how much
 
 
 @dataclass(frozen=True)

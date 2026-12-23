@@ -15,7 +15,8 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
-import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2 } from '../electricity/elec-format';
+import type { JumpChange } from '../electricity/bill-jump';
+import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
@@ -403,7 +404,7 @@ export interface DemoControl {
   /** BILL-start-reading: the draft shows a meter that began reporting inside the period and one without an opening reading */
   opening?: boolean;
   /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small';
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous';
 }
 export function demoControl(): DemoControl {
   try {
@@ -462,6 +463,9 @@ export interface ElecBackend {
   deleteDraft(b: BillSummary): Promise<void>;
   /** BILL-SAME-DAYS-WARN-2800: what is said before this draft is issued */
   beforeIssue(id: string): Promise<Wire.EnergyBeforeIssue>;
+  /** BILL-JUMP-REMOVE-2800: a false jump of a meter is taken off the draft, or put back (`amount` null); `previewJump` writes nothing */
+  changeJump(b: BillSummary, c: JumpChange): Promise<Bill>;
+  previewJump(b: BillSummary, c: JumpChange): Promise<Wire.EnergyJumpPreview>;
   /** `seen`: the revision of what the person saw; 409 `issue_needs_confirmation` with the list when there is something else */
   issueBill(b: BillSummary, seen?: string, reason?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
@@ -558,6 +562,12 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       return tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { day: fmtDate(String(d.until ?? '')) });
     case 'reading_waits':
       return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
+    case 'jump_removed':
+    case 'jump_restored': {
+      const p = { n: String(d.kwh ?? ''), meter: String(d.meter ?? ''), jump: String(d.jump ?? ''), name: e.actor?.display_name ?? '' };
+      const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
+      return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
+    }
     case 'auto_held':
       return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
@@ -579,7 +589,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
 
 /** A period's label: the month for a period of one calendar month, the dates otherwise. */
 function periodRowLabel(from: string, to: string): string {
-  return from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && addDays(to, 1).endsWith('-01') ? monthShort(to) : fmtRange(from, to);
+  return wholeMonth(from, to) ? monthShort(to) : fmtRange(from, to);
 }
 
 /** The account page's history model from the history answer (shared by the REST adapter and the mock): one row per ended period, a period with
@@ -712,6 +722,8 @@ const rest: ElecBackend = {
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),
   beforeIssue: (id) => get(`${E}bills/${id}/before-issue`),
+  changeJump: (b, c) => post<Bill>(`${E}bills/${b.id}/jumps`, { row_version: b.row_version, ...c }),
+  previewJump: (b, c) => post(`${E}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
   issueBill: (b, seen, reason) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen, reason }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),

@@ -31,6 +31,7 @@ from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from . import account_span
 from . import before_issue
+from . import bill_removed
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
@@ -275,12 +276,15 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
     action = "correct" if replaces is not None else ("auto_draft" if origin == "auto" and actor is None else "draft")
     event(kind, conn, bid, action, actor, {"replaces": replaces["number"]} if replaces is not None else None)
     audit(kind, conn, actor, f"bill.{action}", bid, request_id, {"account_id": account["id"], "period": p.as_api()})
+    if replaces is not None:
+        bill_removed.inherit(kind, conn, bid, replaces, actor)
     before_issue.note(kind, conn, bid, comp.readings)
     return bid
 
 
 def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any, actor: Any | None, request_id: str | None,
-                       row_version: int) -> None:
+                       row_version: int, said: tuple[str, dict[str, Any]] | None = None) -> None:
+    """`said`: the event (its action and details) of an act that changed the draft, instead of a plain computation; its caller audits it."""
     cur = get_bill(kind, conn, bill["id"])
     if cur["state"] != "draft":
         raise conflict("bill_not_draft", "החיוב אינו טיוטה.", state=cur["state"])
@@ -292,8 +296,11 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
     snap["bill"]["id"] = bill["id"]
     conn.execute(f"UPDATE {kind.table} SET {kind.quantity} = ?, total = ?, snapshot_json = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (getattr(comp, kind.quantity), comp.total, json.dumps(snap, ensure_ascii=False), now_iso(), bill["id"]))
-    event(kind, conn, bill["id"], "recalculate", actor)
-    audit(kind, conn, actor, "bill.recalculate", bill["id"], request_id)
+    if said is None:
+        event(kind, conn, bill["id"], "recalculate", actor)
+        audit(kind, conn, actor, "bill.recalculate", bill["id"], request_id)
+    else:
+        event(kind, conn, bill["id"], said[0], actor, said[1])
     before_issue.note(kind, conn, bill["id"], comp.readings)
 
 
