@@ -105,7 +105,16 @@ test('the numbers above the list stay of the whole building when that was chosen
   await expect(page.locator('[data-whole]')).toHaveCount(0);
   const rows = await page.locator('[data-meter-id], sw-table tr[data-row]').count();
   await open(page, `${EL}/meters?area=floor:f0`, '&sums=building');
-  await expect(page.locator('[data-whole]').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-whole]')).toHaveCount(4, { timeout: 30_000 });
+  // the words of the last tile keep off its arrow, and are whole
+  const [words, arrow] = [page.locator('[data-whole]').last().locator('span'), page.locator('[data-tiles] [data-silent-alerts] sw-icon, [data-tiles] [data-silent-alerts] svg').first()];
+  await expect(arrow).toBeVisible({ timeout: 30_000 });
+  const at = await arrow.boundingBox();
+  for (const w of await words.all()) {
+    const box = await w.boundingBox();
+    const apart = box!.x >= at!.x + at!.width || box!.x + box!.width <= at!.x || box!.y >= at!.y + at!.height || box!.y + box!.height <= at!.y;
+    expect(apart, await w.innerText()).toBe(true);
+  }
   expect([await today(page), await page.locator('[data-count="reporting"]').innerText()]).toEqual([all, reporting]);
   expect(await page.locator('[data-meter-id], sw-table tr[data-row]').count(), 'the list is still of the floor').toBe(rows);
   expect(await noSideScroll(page)).toBe(true);
