@@ -21,6 +21,13 @@ except Exception as exc:  # noqa: BLE001 - the package or its native libraries
     WHY = f"WeasyPrint is not here: {type(exc).__name__}"
 
 
+@pytest.fixture(autouse=True)
+def _the_full_engine(monkeypatch):
+    """What is checked is the page of WeasyPrint. On a busy machine it takes more than the 5 seconds after which the simple engine draws."""
+    monkeypatch.setenv("SW_BILL_PDF_FALLBACK_S", "60")
+    monkeypatch.setenv("SW_BILL_PDF_TIMEOUT_S", "90")
+
+
 def page(data: dict) -> str:
     return build_html(BillSnapshot.from_billing_snapshot(data), False)
 
