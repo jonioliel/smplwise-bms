@@ -21,7 +21,7 @@ from typing import Any, NoReturn
 from ..audit import audit
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import INSTALLATION, Principal, require
+from ..rbac import Principal, require
 from . import account_span
 from . import customers as cs
 from . import energy_billing as eb
@@ -33,7 +33,6 @@ from . import water_settings
 from .tenants import card_units
 from .tenants import store as resident_cards
 from .tenants.gate_unit_names import add_names
-from .tenants.model import MANAGE as TENANTS_MANAGE
 from .tenants.model import FieldInvalid
 
 ELECTRICITY, WATER, RESIDENTS = "electricity", "water", "residents"
@@ -73,7 +72,7 @@ class Door(cs.Reach):
 
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
         super().__init__(conn, principal)
-        holds = self.viewer.holds_installation
+        holds = self.holds
         self.water = water_settings.enabled(conn)
         self.opens = {ELECTRICITY: self.bills_edit, WATER: self.water and holds(wb.MANAGE)}
         self.bills_contact = self.bills_contact or self.water and holds(wb.BILLS)
@@ -89,10 +88,15 @@ class Door(cs.Reach):
         if not self.opens[medium]:
             if medium == WATER and not self.water:
                 raise not_found(cs.msg("not_found"))
-            require(self.conn, self.principal, OPENS[medium], INSTALLATION)
+            self.needs(OPENS[medium])
 
     def manages(self, building_id: str) -> bool:
-        return self.building(building_id) and self.viewer.holds(TENANTS_MANAGE, building_id)
+        """The residents who are registered there may be linked to a customer."""
+        return self.building(building_id) and self.keeps(building_id)
+
+    def registers(self, building_id: str) -> bool:
+        """A new resident may be registered there: that is the residents' manager alone, at both doors."""
+        return self.building(building_id) and self.viewer.holds(cs.TENANTS_MANAGE, building_id)
 
 
 @dataclass(frozen=True)
@@ -488,7 +492,7 @@ def preview(reach: Door, settings: Any, door: str, typed: dict[str, Any], said: 
     if door == RESIDENTS and said["replace"]:
         _instead(reach, plan, said["replace"])
     units = _units(reach.conn, plan.places)
-    can_contact = bool(units) and all(reach.manages(u["building_id"]) for u in units)
+    can_contact = bool(units) and all(reach.registers(u["building_id"]) for u in units)
     plan.contact = plan.contact and (can_contact or door == RESIDENTS)
     offered = offers(reach, settings, plan.places)
     ids = {m["id"] for o in offered for m in o["meters"]}
@@ -540,6 +544,7 @@ def save_bills(reach: Door, settings: Any, door: str, typed: dict[str, Any], sai
         raise ApiError(422, "customer_contact_unit", msg("contact_unit"), details={"fields": ["customer.contact"]})
     for building_id in sorted({u["building_id"] for u in homes}):
         reach.edits(building_id)
+        require(reach.conn, reach.principal, cs.TENANTS_MANAGE, ("building", building_id))
     _settle(reach, plan, door)
     _check_accounts(reach, settings, plan)
     log = _Log(reach, actor.request_id)

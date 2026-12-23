@@ -121,9 +121,19 @@ def test_an_administrator_with_a_deny_reads_the_same_on_the_card_and_after_check
 
 def test_a_deny_of_another_permission_takes_nothing_away_from_the_proof(site):
     w = site  # noqa: F811 - the world of the `site` fixture
-    _deny(w, "dana", "viewer", "floor", w.places["f2"])  # live video of the floor, not the reports
+    with w.db.connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('liveonly', 'שידור חי', ?, ?, ?)", (json.dumps(["video.live"]), now_iso(), now_iso()))
+    _deny(w, "dana", "liveonly", "floor", w.places["f2"])  # live video of the floor alone, not the reports
     got = _get(w, "recording-proof", as_user("dana"))
     assert got["hidden"] == 0 and len(got["cameras"]) == 3
+
+
+def test_a_deny_of_the_viewer_role_takes_the_camera_from_the_proof_too(site):
+    """CAMERA-DENY-REST-2790: the viewer role carries the camera list, so its deny closes the camera on every page."""
+    w = site  # noqa: F811 - the world of the `site` fixture
+    _deny(w, "dana", "viewer", "floor", w.places["f2"])
+    got = _get(w, "recording-proof", as_user("dana"))
+    assert got["hidden"] == 1 and {c["name"] for c in got["cameras"]} == {"לובי", "כניסה"} and "חניון" not in _words(got)
 
 
 # ================================================================ GET /recording-proof/month

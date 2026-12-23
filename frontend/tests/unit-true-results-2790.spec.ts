@@ -497,3 +497,49 @@ for (const r of REFUSED) {
     });
   }
 }
+
+// ---- SMALL-FINDINGS-2800: in the plan editor too, what happened stays on the screen after the read that follows it
+const ZONE = { id: 'z1', floor_id: FLOOR, plan_version_id: VERSION, name: 'לובי', polygon: [{ x: 0.1, y: 0.1 }, { x: 0.3, y: 0.1 }, { x: 0.3, y: 0.3 }], color: '#3366cc', searchable: true, revision: 1, kind: 'room', source: 'manual', updated_at: NOW };
+const stale = json({ code: 'stale_revision', user_message: 'השתנה בינתיים', retryable: false, correlation_id: 'c', details: {} }, 409);
+const LEFT_OUT = [
+  {
+    // another editor moved the door first: his place is the one on the map
+    name: 'a pin another editor changed', write: `PATCH map-anchors/door`, answered: stale, after: { anchors: [{ ...anchor('door', 'דלת הכניסה', 0.9), revision: 2 }] },
+    press: (page: Page) => editor(page, (e) => {
+      e.apply('door', { position: { x: 0.7, y: 0.4 } });
+      void e.save();
+    }),
+    words: 'חלק מהפריטים השתנו בינתיים על ידי עורך אחר; המפה נטענה מחדש בלי לדרוס את השינוי שלו.',
+  },
+  {
+    name: 'an area another editor changed', write: 'PATCH zones/z1', answered: stale, after: { zones: [{ ...ZONE, name: 'לובי ראשי', revision: 2 }] },
+    press: (page: Page) => editor(page, (e) => void e.patchZone((e.zones as unknown as unknown[])[0], { name: 'כניסה' })),
+    words: 'האזור השתנה בינתיים על ידי עורך אחר; נטען מחדש בלי לדרוס.',
+  },
+  {
+    name: 'items that cannot be aligned by themselves', write: `POST floors/${FLOOR}/anchors/realign`, answered: json({ mode: 'crop', version_id: VERSION, moved: 0, skipped: 2, needs_alignment: true }), after: { needs_alignment: true },
+    press: (page: Page) => editor(page, (e) => void e.realign('crop')),
+    words: '2 פריטים לא ניתנים ליישור אוטומטי (שרטוט אחר) — בדוק ידנית ולחץ "אשר מיקומים".',
+  },
+];
+
+for (const c of LEFT_OUT) {
+  for (const second of ['answered', 'not answered'] as const) {
+    test(`the plan editor: ${c.name} - said, and still said after the floor was read again (${second})`, async ({ page }) => {
+      const before = { anchors: [anchor('door', 'דלת הכניסה', 0.2)], zones: [ZONE] };
+      const server = await open(page, { ...caseOf('the plan editor: an item placed'), write: c.write, answer: (on) => floorMap({ ...before, ...(on ? c.after : {}) }) });
+      await page.route(`${ORIGIN}/api/v1/${c.write.split(' ')[1]}`, (route) => {
+        server.on = true;
+        server.reads = second === 'answered' ? 'ok' : 'down';
+        return route.fulfill(c.answered);
+      });
+      const reads = server.readCount;
+      await c.press(page);
+      await expect.poll(() => server.readCount, { message: 'the floor is read again' }).toBeGreaterThan(reads);
+      await expect.poll(() => page.locator('explore-plan-editor').evaluate((el) => { const e = el as unknown as { busy: boolean; zoneBusy: boolean }; return e.busy || e.zoneBusy; })).toBe(false);
+      // a floor that was not read is not said to be read: then the reason of the read is what stands there
+      await expect(page.locator('explore-plan-editor .bar .err')).toHaveText(second === 'answered' ? c.words : new RegExp(OFFLINE));
+      expect(await page.locator('explore-plan-editor').evaluate((el) => (el as unknown as { dirty: Set<string> }).dirty.size), 'a pin that was not saved is dropped only when the map of the other editor is on the screen').toBe(second === 'answered' || !c.write.includes('map-anchors') ? 0 : 1);
+    });
+  }
+}

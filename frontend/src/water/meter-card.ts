@@ -13,6 +13,7 @@ import type * as Wire from '../api/generated/wire-consumption';
 import { nightRuleOff, water, type ManualReading, type MeterDetail, type NightWindow, type WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
 import { fmtDate } from '../electricity/format';
+import { spotOf } from '../electricity/unit-name';
 import { snoozedToast } from './billing-format';
 import { waterZone } from './access';
 import '../electricity/limit-dialog';
@@ -96,7 +97,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   }
 
   protected titles(d: MeterDetail) {
-    return { heading: d.display_name ?? '', subheading: [kindLabel(d.kind), d.area_name, d.floor_name].filter(Boolean).join(' · ') };
+    return { heading: d.display_name ?? '', subheading: [kindLabel(d.kind), spotOf(d).name, d.floor_name].filter(Boolean).join(' · ') };
   }
 
   protected texts() {
@@ -302,7 +303,8 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       <div class="row">${meterChip(d, alert)}</div>
       ${this.notice ? html`<div class="notice" role="status">${this.notice}</div>` : nothing}
       <dl class="kv">
-        <dt>${wt('fArea')}</dt><dd>${d.area_name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
+        <dt>${d.place ? wt('fPlace') : wt('fArea')}</dt><dd data-meter-spot>${spotOf(d).name ?? '-'}${d.floor_name ? ` · ${d.floor_name}` : ''}</dd>
+        ${d.place && d.area_name ? html`<dt>${wt('fArea')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${wt('fReading')}</dt><dd><span class="num">${m3OfL(d.value_l)}</span> <span class="mut">${wt('m3')}</span></dd>
         <dt>${wt('fLast')}</dt><dd><span class="num">${zonedDateTime(d.last_report_at, waterZone())}</span></dd>
         <dt>${wt('fUnit')}</dt><dd>${wt('fUnitValue')}</dd>

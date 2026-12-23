@@ -7,7 +7,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { BillSnapshot } from '../api/electricity-billing';
+import type { BillSnapshot, SnapshotMeter } from '../api/electricity-billing';
 import './elec-chart';
 import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText } from './elec-format';
@@ -160,6 +160,11 @@ export class ElecBillPaper extends LitElement {
       unicode-bidi: isolate;
       font-variant-numeric: tabular-nums;
     }
+    td .face {
+      direction: rtl;
+      font-size: 0.85em;
+      color: var(--bp-ink-2);
+    }
     .tot td {
       font-weight: 800;
       font-size: 16px;
@@ -238,6 +243,13 @@ export class ElecBillPaper extends LitElement {
     const prevKwh = prev.length ? prev[prev.length - 1].kwh : null;
     const wm = this.watermark;
     // i18n-keep-start: the bill document is issued in Hebrew (a server-issued Hebrew document; the PDF is the same)
+    // METERS-RATIO-2790: a meter with a transformer ratio also says the number that is written on it (the PDF: services/bill_pdf_html.py)
+    const faceLine = (side: SnapshotMeter['start']) => (side.face_kwh ? html`<div class="face" data-face>על המונה: ${n(readingText(side.face_kwh))}</div>` : nothing);
+    const ratioLine = (m: SnapshotMeter) => {
+      const [a, z] = [m.start.ratio, m.end.ratio];
+      if (!a && !z) return nothing;
+      return html`<div class="face" data-ratio>יחס שנאי ${a && z && a !== z ? html`${n(a)} בתחילת התקופה, ${n(z)} בסופה` : n(a || z || '')}</div>`;
+    };
     return html`<div class="wrap" data-elec-paper>
       <div class="box" style="zoom:${this.zoom}">
         <div class="paper" style="--acc:${b.accent_color || '#2767ed'}">
@@ -269,7 +281,7 @@ export class ElecBillPaper extends LitElement {
           <table>
             <thead><tr><th>מונה</th><th class="r">קריאה בתחילת התקופה</th><th class="r">קריאה בסוף התקופה</th><th class="r">צריכה (קוט״ש)</th><th class="r">חלק</th><th class="r">לחיוב (קוט״ש)</th></tr></thead>
             <tbody>
-              ${s.meters.map((m) => html`<tr data-meter=${m.meter_id}><td>${m.name}</td><td class="r" data-start-kind=${m.start.kind}>${readingText(m.start.reading_kwh)}</td><td class="r">${readingText(m.end.reading_kwh)}</td><td class="r">${f2(m.consumption_kwh)}</td><td class="r">${factorLabel(Number(m.coefficient))}</td><td class="r">${f2(m.contribution_kwh)}</td></tr>`)}
+              ${s.meters.map((m) => html`<tr data-meter=${m.meter_id}><td>${m.name}${ratioLine(m)}</td><td class="r" data-start-kind=${m.start.kind}>${readingText(m.start.reading_kwh)}${faceLine(m.start)}</td><td class="r">${readingText(m.end.reading_kwh)}${faceLine(m.end)}</td><td class="r">${f2(m.consumption_kwh)}</td><td class="r">${factorLabel(Number(m.coefficient))}</td><td class="r">${f2(m.contribution_kwh)}</td></tr>`)}
             </tbody>
           </table>
           <div class="note">נוסחת החשבון: ${s.account.formula.sentence_he}</div>

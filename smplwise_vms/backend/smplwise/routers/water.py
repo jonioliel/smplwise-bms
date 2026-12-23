@@ -167,6 +167,18 @@ def _consumption(read: Callable[[str, int, int], dict[str, Any]], meter_id: str,
                    "Outside the quarter-hour retention only midnight-to-midnight ranges can be asked.", fields=["from", "to"]) from None
 
 
+def _placed(places: mp.Reader, row: sqlite3.Row) -> dict[str, Any]:
+    """METERS-RATIO-2790: the place a person gave the meter of a usage or an alert row; nothing for a meter without one."""
+    at = places.out(row["place_floor_id"], row["place_unit_id"])
+    return {} if at is None else {"place": at}
+
+
+def _place_text(i: dict[str, Any]) -> str:
+    """The place of a meter in the file: the floor and the unit it was given, else the floor and the area of its device."""
+    at = i.get("place")
+    return " / ".join(x for x in ((at["floor_name"], at["unit_label"]) if at else (i["floor_name"], i["area_name"])) if x)
+
+
 def _used(store: st.EnergyStore, tz: Any, rows: list[sqlite3.Row], now: int) -> dict[str, tuple[int | None, int | None]]:
     """Today and this month of each meter in use, in one reading of the counters (CUSTOMERS-SPEED-2790)."""
     today, month = wm.day_start(now, tz), wm.month_start(now, tz)
@@ -577,6 +589,7 @@ def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Pri
     tz = wm.tz_of(conn)
     floor = wm.interval_floor(conn, int(time.time()))
     pa, pb = previous_range(a, b, tz)
+    places = mp.Reader(conn, principal)
     out = []
     with store.reading(tz=tz, interval_floor=floor) as read:  # CUSTOMERS-SPEED-2790: every meter in one reading of the counters
         for r in rows:
@@ -586,7 +599,7 @@ def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Pri
             except ValueError:
                 prev = None
             out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
-                        "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
+                        **_placed(places, r), "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
                         "source": c["source"], "previous_litres": wm.litres(prev)})
     return out
 
@@ -661,7 +674,7 @@ def consumption_csv(request: Request, meter_ids: str | None = Query(None, max_le
     loc = lambda ts: dt.datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d %H:%M")  # noqa: E731
     for i in items:
         ml = i["ml"]
-        w.writerow([safe(i["display_name"]), i["kind"], safe(" / ".join(x for x in (i["floor_name"], i["area_name"]) if x)), loc(a), loc(b),
+        w.writerow([safe(i["display_name"]), i["kind"], safe(_place_text(i)), loc(a), loc(b),
                     "" if ml is None else f"{ml / 1000:.1f}", "" if ml is None else f"{ml / 1_000_000:.3f}",
                     "" if i["previous_litres"] is None else f"{i['previous_litres']:.1f}", i["coverage"]])
     audit(conn, actor=principal, action="infra.water.export", decision="allowed", resource_type="water_meter", resource_id=None, request_id=_rid(request),
@@ -897,7 +910,7 @@ _alerts_reader = read_gate(_alerts_read_check)
 _alerts_editor = read_gate(_alerts_write_check)
 
 
-def _event_out(r: sqlite3.Row, can_ack: bool) -> dict[str, Any]:
+def _event_out(r: sqlite3.Row, can_ack: bool, places: mp.Reader) -> dict[str, Any]:
     try:
         value = json.loads(r["value_json"] or "{}")
     except ValueError:
@@ -907,7 +920,7 @@ def _event_out(r: sqlite3.Row, can_ack: bool) -> dict[str, Any]:
         value = {**{k: v for k, v in value.items() if k not in ("today_ml", "median_ml")},
                  "today_l": wm.litres(today_ml), "median_l": wm.litres(median_ml), "today": wm.display(today_ml), "median": wm.display(median_ml)}
     return {"id": r["id"], "meter_id": r["meter_id"], "meter_name": r["display_name"], "meter_kind": r["meter_kind"], "area_name": r["area_name"],
-            "floor_name": r["floor_name"], "kind": r["kind"], "severity": r["severity"], "opened_at": r["opened_at"], "closed_at": r["closed_at"],
+            "floor_name": r["floor_name"], **_placed(places, r), "kind": r["kind"], "severity": r["severity"], "opened_at": r["opened_at"], "closed_at": r["closed_at"],
             "close_reason": r["close_reason"], "value": value, "suppressed": r["suppressed"], "ack_at": r["ack_at"], "ack_by_display": r["ack_by_display"],
             "notified": bool(r["notification_id"]), "can_ack": can_ack and r["closed_at"] is None and r["ack_at"] is None,
             "snoozed_until": r["snoozed_until"] if r["closed_at"] is None and r["snoozed_until"] and r["snoozed_until"] > wm.epoch_to_iso(int(wr.clock())) else None,
@@ -953,8 +966,8 @@ def list_events(state: Literal["open", "all"] = Query("open"), kind: Literal["ni
     rows = _visible_events(conn, reach, open_only=state == "open", kind=kind, meter_id=meter_id, before=_event_cursor(before), want=limit + 1)
     more = len(rows) > limit
     rows = rows[:limit]
-    acker = _AckReach(conn, principal)
-    return {"items": [_event_out(r, acker.allows(r)) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
+    acker, places = _AckReach(conn, principal), mp.Reader(conn, principal)
+    return {"items": [_event_out(r, acker.allows(r), places) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
             "next_cursor": f"{rows[-1]['opened_at']}|{rows[-1]['id']}" if more and rows else None}
 
 
@@ -987,7 +1000,7 @@ def ack_event(event_id: str, request: Request, principal: Principal = Depends(_a
     notify.ack_from_alert(conn, r["notification_id"], principal)
     audit(conn, actor=principal, action="infra.water.event.ack", decision="allowed", resource_type="water_meter", resource_id=r["meter_id"], request_id=_rid(request),
           details={"event_id": event_id, "kind": r["kind"]})
-    return _event_out(wstore.event(conn, event_id), True)
+    return _event_out(wstore.event(conn, event_id), True, mp.Reader(conn, principal))
 
 
 class MuteBody(_Body):
@@ -1059,7 +1072,7 @@ def snooze_event(event_id: str, request: Request, principal: Principal = Depends
     wstore.set_event_snooze(conn, event_id, until=until, by=principal.user_id)
     audit(conn, actor=principal, action="infra.water.event.snooze", decision="allowed", resource_type="water_meter", resource_id=r["meter_id"], request_id=_rid(request),
           details={"event_id": event_id, "minutes": minutes})
-    return _event_out(wstore.event(conn, event_id), True)
+    return _event_out(wstore.event(conn, event_id), True, mp.Reader(conn, principal))
 
 
 @router.delete(f"{API}/events/{{event_id}}/snooze", **wire(W.WaterEvent))
@@ -1069,7 +1082,7 @@ def unsnooze_event(event_id: str, request: Request, principal: Principal = Depen
     wstore.set_event_snooze(conn, event_id, until=None, by=None)
     audit(conn, actor=principal, action="infra.water.event.unsnooze", decision="allowed", resource_type="water_meter", resource_id=r["meter_id"], request_id=_rid(request),
           details={"event_id": event_id})
-    return _event_out(wstore.event(conn, event_id), True)
+    return _event_out(wstore.event(conn, event_id), True, mp.Reader(conn, principal))
 
 
 @router.get(f"{API}/alerts", **wire(W.WaterAlerts))

@@ -469,9 +469,18 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     bage = _age_s(last["created_at"]) if last else None
     detail = t("health.backups.detail", count=len(backups), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
                age=t("health.backups.h_ago", n=int(bage // 3600)) if bage is not None else "")
+    uncopied = _no_copy(conn, backups)
+    if uncopied is not None:
+        detail = join(" · ", [uncopied, t("health.pre_upgrade.until"), detail])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
-    checks.append(_check("backups", t("health.backups.label"), "warn" if not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
+    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
+
+
+def _no_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> Any:
+    """PRE-UPGRADE-COPY-2800: the sentence about an upgrade that went on without its safety copy, or None."""
+    r = backup_svc.no_pre_upgrade_copy(conn, backups)
+    return t("health.pre_upgrade.none", version=r["to"], reason=t(f"health.pre_upgrade.{r['reason']}")) if r else None
 
 
 def _portal_check() -> dict[str, Any] | None:
@@ -1012,7 +1021,10 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
         pass
     backups = backup_svc.list_backups(settings)
     last_age = _age_s(backups[0]["created_at"]) if backups else None
-    if not backups:
+    uncopied = _no_copy(conn, backups)
+    if uncopied is not None:
+        items.append({"id": "backups", "status": "warn", "label": uncopied})
+    elif not backups:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.no_backup")})
     elif last_age is not None and last_age > 2 * 86400:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.backup_old")})
