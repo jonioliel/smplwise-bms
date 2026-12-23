@@ -266,7 +266,7 @@ def test_the_automatic_water_bill_waits_and_says_why(app):
     a = account(c, ids, "דירה 12", {"m": ids["apt"]})
     db, at = Database(settings.db_path), local(9, 10)
     with wm.store_for(settings).db.connection() as conn:  # a jump of 20 m3 in September
-        mid = conn.execute("SELECT id FROM meters WHERE ext_id = ?", (ids["apt"],)).fetchone()[0]
+        mid = conn.execute("SELECT meter_id FROM meter_map WHERE ext_id = ?", (ids["apt"],)).fetchone()[0]
         conn.execute("UPDATE readings SET value_wh = value_wh + 20000000 WHERE meter_id = ? AND ts >= ?", (mid, at))
         conn.execute("UPDATE readings SET flags = flags | ? WHERE meter_id = ? AND ts = ?", (ec.F_JUMP_ACCEPTED, mid, at + 3600))
         conn.execute("UPDATE readings SET flags = flags | ? WHERE meter_id = ? AND ts = ?", (ec.F_GLITCH, mid, at))

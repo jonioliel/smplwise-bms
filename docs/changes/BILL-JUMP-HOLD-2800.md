@@ -51,6 +51,12 @@ such a rise can be a large part of the bill. It is on the bill as a jump only wh
 
 A load that runs on one or two days a month, above the limit of its meter, is asked about in the first month and not from the second on.
 
+## Release notes
+
+- **עברית:** חשבון חשמל או מים עם קפיצה חריגה של מונה מחכה לאישור, והסיבה נשמרת בהיסטוריה של החשבון. קפיצה שהמונה עושה גם בימים רגילים נאמרת ולא עוצרת.
+- **English:** An electricity or water bill with an unusual jump of a meter waits for an approval, and the reason is kept in the history of the bill. A jump that the meter
+  makes on ordinary days too is told and stops nothing.
+
 ## 4. Tests
 
 @@RESULTS@@
