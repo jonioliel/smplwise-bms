@@ -180,11 +180,12 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 |---|---|---|
 | `selftest_gate_shorter_2780.py` | PC | PASSED, 72 checks |
 | `selftest_gate_fast`, `_pool_chunks`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync` | PC | PASSED |
-| all 16 `selftest_*.py` on `f85685f64` | runner | NOT_RUN yet (four of them PASSED on the PC) |
-| **all 16 `selftest_*.py` on `277e87522`** (a clean checkout; the engine before the last fix) | runner | PASSED: engine_sync 38, entry_check 45, fe_static 30, anchor_chain 73, engine_2580 32, eslint_tests 33, fast 58, mem_2630 69, oom_2590 71, plan_mem 62, pool_chunks 39, selftest_gate 91, recycle 71, shorter_2780 66, speed_2550 62, trust 53 |
-| `tests/test_gate_*.py` | runner | 452 passed with the first static round; on `277e87522` NOT_RUN yet |
+| **all 16 `selftest_*.py` on `f85685f64`**, the engine to install (a clean checkout) | runner | PASSED: engine_sync 38, entry_check 45, fe_static 30, anchor_chain 73, engine_2580 32, eslint_tests 33, fast 58, mem_2630 69, oom_2590 71, plan_mem 62, pool_chunks 39, selftest_gate 91, recycle 71, shorter_2780 72, speed_2550 62, trust 53 |
+| `tests/test_gate_*.py` | runner | 452 passed with the first static round; on `f85685f64` NOT_RUN yet |
 | the 51 files of the first static round, without a browser, one worker | PC | 432 passed |
 | **the early stage by the engine's own `run_frontend_v2()`**, rounds 1 and 3 (324 and 487 files, one planted red spec, layout stage and pool left out), 3 workers, busy machine (load 25-40) | runner | 21,625 passed, 1 flaky (`unit-devices-tiles`, passed alone), 223 skipped; the planted one red in all three projects, reported after round 1, the gate stopped before the pool. 344 s and 1,669 s: not deciding times |
+| **rehearsal of the three rounds on the 2.79 train at `33a3c5745`**, by the engine's own `run_frontend_v2()` of `277e87522` (pool left out), in three parts of 3 workers beside each other, busy machine (load 21-27) | runner | 853 files: 22,783 passed, 3 failed, 564 skipped. The three are one spec, `unit-i18n-en-ratchet-2490` (two keys of the train without their English), red in round 1. 11 tests failed once and passed alone. `evidence-tabs-styles` and `evidence-infra-tabs` did not run: that engine left them out by their time |
+| the short checks on the same commit: `i18n_missing_keys --ratchet` 4 s, `design_ratchet` 13 s, `count_forms_check` 4 s, `gen_wire_types --check` 86 s, `lint_spec_waits` 1 s | runner | the first red for the same two keys, the others passed |
 | proof mode, the shortened files | runner and PC | no difference left |
 | `unit-quiet-2780`, `unit-layout-guard-same-2780` | PC | passed in parts; the whole run on the runner is NOT_RUN yet |
 | types and eslint of the changed specs | runner | no finding |
@@ -196,8 +197,8 @@ A gate compares the installed engine with `scripts/gate/` of the branch under te
 goes into the train first. 2.78 changed one line of `gate2_select.py` after this branch's base: never install from this branch itself, only from
 the merged tree (an install from here would take that line back).
 
-**The engine only, without the shortened specs** (the early stage in the 2.79 gate). In the train's checkout; tried on the train at `dcd083f29`:
-it applies without a conflict and the self-test passes (PC, with the engine of `277e87522`):
+**The engine only, without the shortened specs** (the early stage in the 2.79 gate). In the train's checkout; tried on the train at `eb3c6aa06`:
+it applies without a conflict and the self-test passes there (PC, 72 checks):
 
 ```
 git diff v2.76.0 f85685f64 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
@@ -219,7 +220,8 @@ python3 ~/gate2/selftest_gate_shorter_2780.py                                   
 **The early stage alone** needs two switches in the environment of the gate, or the other two changes come with it:
 `GATE_MEM_JOINT=0 GATE_PIXEL_FIRST=0 <the usual gate command>`. With three slots while the shards live, round 3 takes about 17 minutes
 instead of 12: the early stage ends 20-27 minutes after the start, and a green gate is about two minutes longer than today (calculated: 2.76 176.3 ->
-178.0, 2.78 180.6 -> 182.5). With step 1 on, both together are 6 to 13 minutes shorter than today.
+178.0, 2.78 180.6 -> 182.5). These minutes are calculated from the recorded times. In the rehearsal on the busy runner the same rounds took two to
+three times as long; the first gate with the stage measures it. With step 1 on, both together are 6 to 13 minutes shorter than today.
 
 Without the new `gate_early_layout.json` (its `static` and `units` entries) there are no new rounds and nothing else changes. The first gate with
 step 1 on says `memory plan: ... measured together at most 6007 MB (x 1.25 margin)` and starts with 5 slots. Read afterwards in the report:
@@ -253,6 +255,7 @@ for b in ~/*.bak_early79 ~/gate2/*.bak_early79 ~/nightly-gate/*.bak_early79; do 
 | `layout-noticeboard-luxury-2300`, `evidence-wall-perf-2640` | the claims are about time itself (transitions, the news turning, three minutes of play) |
 | `evidence-system-update-apply`, `evidence-tenants-structure-building-page-2760`, `layout-alarm-procedure-worst-2660`, `evidence-automations-*`, `evidence-media-players`, `evidence-menu-opaque` | 2-4 s a test, nearly all of it loading the app; one load per test is what keeps the tests apart |
 | `layout-access-events`, `-access-schedules`, `-access-status` (first version: 23-27 % less) | the proof mode refused it: see step 3 |
+| the short checks in round 1 (`i18n_missing_keys --ratchet`, `design_ratchet`, `count_forms_check`, `lint_spec_waits` on new specs; together 22 s) | proposed for after 2.79; `gen_wire_types --check` takes 86 s and would run beside the round |
 | the ~25 other layout specs that sleep 60-150 ms after a resize | outside the 30; `resized()` fits those that run in a harness page, and each needs a run in the proof mode first |
 
 ## 7. Registry lines (for the lead; `management/*.json` not edited)
