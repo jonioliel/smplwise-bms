@@ -66,11 +66,31 @@ export async function installMaint(page: Page, lang: Lang, tickets: boolean): Pr
 
 /** No server at all: the static demo, whose notifications live in the page's memory (api/notifications-mock.ts). */
 export async function demo(page: Page, lang: Lang): Promise<void> {
-  await page.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html>' }));
+  await page.route(/^https?:\/\/[^/]+\/api\//, (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html>' }));
   await page.addInitScript((l) => {
     sessionStorage.setItem('sw-notify-mock', JSON.stringify({}));
     localStorage.setItem('sw.ui.lang', l);
   }, lang);
+}
+
+/** The shift screen as it is today: the summary of the shift that ended and the note of the person who left. */
+export async function installShift(page: Page, lang: Lang): Promise<void> {
+  await installShell(page, { lang });
+  const he = lang === 'he';
+  const window = { from: '2026-12-21T17:00:00Z', to: '2026-12-22T05:00:00Z', minutes: 720 };
+  const section = (key: string, title: string, counts: Record<string, number>, attention: number) => ({ key, title, lines: [{ id: `${key}.x`, n: attention, text: '·' }], attention, truncated: false, counts });
+  const latest = { id: 'h2', created_at: window.to, window, author: { name: he ? 'רותם לביא' : 'Rotem Lavi', me: false }, notes: he ? 'הדלת האחורית בחניון נתקעת, דווח לאחזקה.' : 'The back door of the car park sticks; maintenance knows.',
+    items: [he ? 'לוודא שהטכנאי הגיע לדלת החניון' : 'Check that the technician came to the car park door'], closed: [], previous_id: 'h1', reads: [], state: 'waiting', read_by_me: false, can_read: true, summary_available: true };
+  await page.route('**/api/v1/reports/shift**', (r) => json(r, { v: 1, lang, quiet: false, truncated: false, text: '',
+    window: { ...window, ends_now: !new URL(r.request().url()).searchParams.get('to'), zone: 'Asia/Jerusalem', start_label: '21.12 19:00', end_label: '22.12 07:00', duration_text: he ? '12 שעות' : '12 hours' },
+    sections: [section('alarms', he ? 'אזעקות והתראות בטיחות' : 'Alarms and safety alerts', { raised: 3, active: 1, safety: 1, safety_active: 0 }, 5), section('doors', he ? 'דלתות' : 'Doors', { emergency: 0, relock_unconfirmed: 1, window_not_started: 0, left_open: 2, rings: 14 }, 3),
+      section('devices', he ? 'התקנים שאינם זמינים' : 'Unavailable devices', { dropped: 4, unavailable_now: 1 }, 5), section('elevators', he ? 'מעליות' : 'Elevators', { affected: 1, down_minutes: 95, fire_service: 0, down_now: 0 }, 1)] }));
+  await page.route('**/api/v1/shift-handovers**', (r) => {
+    const p = new URL(r.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
+    if (p === 'shift-handovers/pending') return json(r, { enabled: true, pending: true, latest_id: 'h2' });
+    if (p === 'shift-handovers/current') return json(r, { zone: 'Asia/Jerusalem', access: 'site', previous: { ...window, summary_available: true }, latest, pending: true, draft: { from: window.to, source: 'last_handover', default_hours: 12, items: latest.items, previous_id: 'h2' } });
+    return json(r, { zone: 'Asia/Jerusalem', handovers: [latest], total: 1, page: 1, pages: 1, size: 8 });
+  });
 }
 
 /** One report that waits for approval: the same fault as a WhatsApp message (today) and from the elevator's sticker (after). */
@@ -82,7 +102,7 @@ export async function installIntake(page: Page, sticker: boolean): Promise<void>
   const thing = { name: 'מעלית 2', place: 'בניין א׳, קומה 3', reports: 3, last: '13:35', photo: true };
   const draft = {
     id: 'i1', state: 'open', revision: 1, received_at: '2026-10-13T10:20:00Z', last_message_at: '2026-10-13T10:35:00Z', message_count: 1, urgency: 'high', flags: [], first_line: text, ticket_id: null, reject_reason: null,
-    requester: sticker ? null : { name: 'דנה לוי', org: '', phone_masked: '050•••4567' }, department_id: 'dept-maintenance', category_id: null, ...(sticker ? { sticker: thing } : {}),
+    requester: sticker ? { name: 'מי שסרק השאיר טלפון', org: '', phone_masked: '050•••4567' } : { name: 'דנה לוי', org: '', phone_masked: '050•••4567' }, department_id: 'dept-maintenance', category_id: null, ...(sticker ? { sticker: thing } : {}),
   };
   const more = [
     { ...draft, id: 'i2', urgency: 'normal', first_line: sticker ? 'לא נסגר. כבר חצי שעה פתוח' : 'השער של החניון נשאר פתוח', ...(sticker ? { sticker: { name: 'שער החניון', place: 'כניסה מרחוב האלון', reports: 1, last: '12:10', photo: false } } : {}) },
@@ -130,9 +150,17 @@ export async function installResident(page: Page, lang: Lang, features: string[]
     return json(r, { code: 'not_found' }, 404);
   });
 }
+/** The mocked session answers at once, so the app opens on home; a slow start may still show the phone step first. */
 export async function signIn(page: Page): Promise<void> {
-  await page.locator('input[autocomplete="tel"]').fill('050-123-4567');
-  await page.locator('[data-action="send-code"]').click();
-  await page.locator('input[autocomplete="one-time-code"]').pressSequentially('482913');
-  await page.locator('[data-screen="home"]').waitFor();
+  const home = page.locator('[data-screen="home"]');
+  const phone = page.locator('input[autocomplete="tel"]');
+  await home.or(phone).first().waitFor();
+  if (await phone.count()) {
+    await phone.fill('050-123-4567');
+    await page.locator('[data-action="send-code"]').click();
+    await page.locator('input[autocomplete="one-time-code"]').pressSequentially('482913');
+  }
+  await home.waitFor();
+  // Windows has no Hebrew letters at weight 800 and falls back to a serif; a phone shows its own sans, so the picture does too
+  await page.addStyleTag({ content: 'h1, .section-title { font-weight: 700 !important; }' });
 }

@@ -20,3 +20,5 @@
 .stackbtn { display: grid; gap: 10px; inline-size: 100%; margin-block-start: 8px; }
 .stackbtn .btn { min-block-size: 52px; }
 @media (min-width: 700px) { .faults { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* 700: the heaviest weight whose Hebrew letters every system font has (a heavier one falls back to a serif on Windows) */
+.report .org, .report .title, .report .msg-title, .report .brand > :first-child { font-weight: 700; }

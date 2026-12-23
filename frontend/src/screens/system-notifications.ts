@@ -591,6 +591,7 @@ export class SystemNotifications extends LitElement {
       .chain { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--sw-s-5); align-items: start; }
       .chain.dis { opacity: 0.55; }
       .chain .steps .frow:first-child { border-block-start: 0; }
+      .chain .steps sw-dropdown { inline-size: 9.5rem; }
       .pvh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sw-s-2); margin-block-end: var(--sw-s-3); }
       .lnkb { display: inline-flex; align-items: center; gap: var(--sw-s-1); min-block-size: 2.75rem; color: var(--sw-accent-text); text-decoration: none; font-weight: var(--sw-fw-semibold); }
       .lnkb .ic { inline-size: 18px; block-size: 18px; }
@@ -1233,7 +1234,7 @@ export class SystemNotifications extends LitElement {
         <div class="frow"><div class="l"><b>${m28('אילו התראות')}</b></div><div class="r"><sw-segmented size="sm" label=${m28('אילו התראות')} value=${this.chainAll ? 'all' : 'critical'} @change=${(ev: CustomEvent<SegmentedChange>) => (this.chainAll = ev.detail.value === 'all')}
           .options=${[{ value: 'critical', label: m28('קריטיות') }, { value: 'all', label: m28('גם רגילות') }]}></sw-segmented></div></div>
         ${this.steps28.map((x, i) => html`<div class="frow"><div class="l"><b>${m28('שלב {n}', { n: i + 1 })}</b><small>${i ? m28('בלי אישור') : m28('ברגע שהתראה מגיעה')}</small></div><div class="r">${i ? stepper(x, i) : html`<span class="tag">${m28('מיד')}</span>`}
-          <sw-dropdown label=${m28('אל')} .items=${to} .value=${x.to} @change=${(ev: CustomEvent<{ id: string }>) => set(i, { to: ev.detail.id as Step['to'] })}></sw-dropdown></div></div>`)}
+          <sw-dropdown block label=${m28('אל')} .items=${to} .value=${x.to} @change=${(ev: CustomEvent<{ id: string }>) => set(i, { to: ev.detail.id as Step['to'] })}></sw-dropdown></div></div>`)}
         <div class="frow"><div class="l"><b>${m28('אין תורן')}</b><small>${m28('או שאין לו ערוץ שעובד')}</small></div><div class="r"><span class="tag ok">${nIcon('lock')}${m28('ישר לשלב הבא')}</span></div></div>
         <div class="frow"><div class="l"><b>${tr('נעצרת באישור')}</b></div><div class="r"><span class="tag ok">${nIcon('lock')}${tr('תמיד')}</span></div></div>
       </div>

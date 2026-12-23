@@ -69,6 +69,10 @@ export class LiveOnCall extends ControlScreen {
     .duty .team { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sw-s-2); color: var(--sw-text-2); font-size: var(--sw-fs-sm); min-inline-size: 0; }
     .duty .team b { color: var(--sw-text); font-weight: var(--sw-fw-semibold); }
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+    /* a name in the other script loses its end, not its beginning, and still stands at the line's start */
+    .cut[dir='auto'] { text-align: match-parent; }
+    .duo { display: flex; gap: 0.35em; min-inline-size: 0; white-space: nowrap; }
+    .duo > :not(.cut) { flex: none; }
     .who { min-inline-size: 0; display: grid; }
     .who strong { font-size: var(--sw-fs-lg); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
     .who span { font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
@@ -178,14 +182,14 @@ export class LiveOnCall extends ControlScreen {
     const team = html`<span class="team"><sw-icon name=${t.icon} size="16"></sw-icon><b class="cut">${t.name}</b>${this.layout === 'mid' ? nothing : html`<span class="cut">${t.covers}</span>`}</span>`;
     const phone = this.layout === 'phone';
     if (phone && main && p) return html`<div class="duty" data-team=${t.id}><sw-avatar name=${p.name} size="40" decorative></sw-avatar>
-      <span class="who"><span class="cut">${t.name}</span><strong class="cut" title=${p.name}>${p.name}</strong><span class="cut">${tr('עד {t}', { t: when(main.to, this.now) })}${t.slots.includes('backup') ? html` · ${backup ? tr('גיבוי: {n}', { n: this.name(d, backup.who) }) : tr('אין גיבוי')}` : nothing}</span></span>
+      <span class="who"><span class="cut">${t.name}</span><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><span class="duo"><span>${tr('עד {t}', { t: when(main.to, this.now) })}</span>${t.slots.includes('backup') ? backup ? html`<span>· ${tr('גיבוי:')}</span><span class="cut" dir="auto">${this.name(d, backup.who)}</span>` : html`<span>· ${tr('אין גיבוי')}</span>` : nothing}</span></span>
       <span class="tools">${this.call(p)}</span></div>`;
     if (!main || !p) return html`<div class="duty none">${phone ? nothing : team}<span class="blank"><sw-icon name="user" size="18"></sw-icon></span><span class="who">${phone ? html`<span class="cut">${t.name}</span>` : nothing}<strong>${tr('אין תורן')}</strong><span>${tr('התראות הולכות למנהלי ההתראות')}</span></span></div>`;
     return html`<div class="duty" data-team=${t.id}>${team}
       <sw-avatar name=${p.name} size="40" decorative></sw-avatar>
-      <span class="who"><strong class="cut" title=${p.name}>${p.name}</strong><span>${tr('עד {t}', { t: when(main.to, this.now) })}</span></span>
+      <span class="who"><strong class="cut" dir="auto" title=${p.name}>${p.name}</strong><span>${tr('עד {t}', { t: when(main.to, this.now) })}</span></span>
       <span class="tools">${this.call(p)}</span>
-      ${t.slots.includes('backup') ? html`<span class="second cut">${backup ? tr('גיבוי: {n}', { n: this.name(d, backup.who) }) : html`<span class="tag" data-tone="warn">${tr('אין גיבוי')}</span>`}</span>` : nothing}</div>`;
+      ${t.slots.includes('backup') ? html`<span class="second duo">${backup ? html`<span>${tr('גיבוי:')}</span><span class="cut" dir="auto" title=${this.name(d, backup.who)}>${this.name(d, backup.who)}</span>` : html`<span class="tag" data-tone="warn">${tr('אין גיבוי')}</span>`}</span>` : nothing}</div>`;
   }
 
   private alertCard(d: OnCall) {
@@ -200,7 +204,7 @@ export class LiveOnCall extends ControlScreen {
       <ol>${lines.map((l, i) => {
         const t = from + l.minute * 60_000;
         const who = l.who ? `${this.name(d, l.who)}, ${l.to === 'on_call' ? tr('תורן') : tr('גיבוי')}` : tr('מנהלי ההתראות');
-        return html`<li ?data-done=${t <= this.now} ?data-next=${i === next}><time>${clock(t)}</time><i></i><span class="st"><span class="cut" title=${who}>${who}</span><span>${i === next ? html` · ${tr('בעוד {n} דק׳', { n: Math.ceil((t - this.now) / 60_000) })}` : t <= this.now ? html` · ${tr('לא אישר עדיין')}` : nothing}</span></span></li>`;
+        return html`<li ?data-done=${t <= this.now} ?data-next=${i === next}><time>${clock(t)}</time><i></i><span class="st"><span class="cut" dir="auto" title=${who}>${who}</span><span>${i === next ? html` · ${tr('בעוד {n} דק׳', { n: Math.ceil((t - this.now) / 60_000) })}` : t <= this.now ? html` · ${tr('לא אישר עדיין')}` : nothing}</span></span></li>`;
       })}</ol>
       <div class="acts"><sw-button block variant="primary" icon="check" @click=${() => { this.acked = true; this.toaster.show(tr('אושר. ההסלמה נעצרה.')); }}>${tr('אישור')}</sw-button>
         ${next > 0 ? html`<sw-button @click=${() => this.toaster.show(tr('נשלח עכשיו לבא בתור.'))}>${tr('לבא בתור עכשיו')}</sw-button>` : nothing}</div>
@@ -229,7 +233,7 @@ export class LiveOnCall extends ControlScreen {
         const n = this.name(d, b.duty.who);
         const tip = `${n}, ${when(b.duty.from, this.now)} – ${when(b.duty.to, this.now)}${b.duty.instead ? ` · ${tr('במקום {n}', { n: this.name(d, b.duty.instead) })}` : ''}`;
         return html`<button type="button" class="bar" style=${`inset-inline-start:${b.start}%;inline-size:${b.size}%`} ?data-now=${b.now} ?data-past=${b.past} ?data-asked=${asked.has(b.duty.id)} title=${tip} aria-label=${tip} ?disabled=${b.past}
-          @click=${() => this.ask(b.duty)}>${b.duty.instead || asked.has(b.duty.id) ? html`<sw-icon name="refresh" size="14"></sw-icon>` : nothing}<span class="cut">${n}</span></button>`;
+          @click=${() => this.ask(b.duty)}>${b.duty.instead || asked.has(b.duty.id) ? html`<sw-icon name="refresh" size="14"></sw-icon>` : nothing}<span class="cut" dir="auto">${n}</span></button>`;
       })}
       ${gaps.filter((g) => g.team === t.id && g.slot === s).map((g) => html`<button type="button" class="hole" style=${place(at(g.from), at(g.to))} @click=${() => this.toaster.show(tr('בחירת תורן לשעות האלה.'))}><sw-icon name="plus" size="14"></sw-icon><span class="cut">${s === 'main' ? tr('אין תורן') : tr('אין גיבוי')}</span></button>`)}
     </div>`;
@@ -244,7 +248,7 @@ export class LiveOnCall extends ControlScreen {
       const x = nowOf(d.duties, t.id, slot, noon);
       if (!x) return html`<span class="no">${slot === 'main' ? tr('אין תורן') : tr('אין גיבוי')}</span>`;
       const starts = at(x.from) >= this.week + i * DAY;
-      return html`<span class="cut"><b class="cut">${this.name(d, x.who)}</b><small class="cut">${x.instead ? tr('במקום {n}', { n: this.name(d, x.instead) }) : starts ? tr('מ־{t}', { t: clock(at(x.from)) }) : slotName(slot)}</small></span>`;
+      return html`<span class="cut"><b class="cut" dir="auto">${this.name(d, x.who)}</b><small class="cut">${x.instead ? tr('במקום {n}', { n: this.name(d, x.instead) }) : starts ? tr('מ־{t}', { t: clock(at(x.from)) }) : slotName(slot)}</small></span>`;
     };
     return html`<section class="card grow" data-on-call-week>
       ${this.tabRow('security.live.on-call', d.teams.map((x) => ({ id: x.id, label: x.name })), t.id, tr('צוות'), (id) => { this.team = id; })}

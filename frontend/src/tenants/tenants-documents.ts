@@ -38,14 +38,18 @@ export class TenantsDocuments extends ControlScreen {
   private readonly toaster = new ToastController(this, { ms: 2600 });
 
   static styles = css`
-    :host { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; block-size: 100%; min-block-size: min(38rem, calc(100dvh - 13rem)); }
+    :host { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; flex: 1 1 0; contain: size; } /* the room under the heading, like the residents' screen: the page never scrolls */
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2) var(--sw-s-3); }
+    :host([data-layout='phone']) .top { flex-wrap: nowrap; }
+    :host([data-layout='phone']) .top sw-segmented { flex: 1; min-inline-size: 0; }
+    :host([data-layout='phone']) .top .sp { display: none; }
     .sp { flex: 1; }
     .cols { flex: 1; min-block-size: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--sw-gap-lg, var(--sw-s-4)); }
     :host([data-layout='phone']) .cols { grid-template-columns: minmax(0, 1fr); }
     .panel { display: flex; flex-direction: column; gap: var(--sw-s-3); background: var(--sw-surface-solid, var(--sw-surface)); border: thin solid var(--sw-border); border-radius: var(--sw-r-lg); padding: var(--sw-s-3) var(--sw-s-4); min-inline-size: 0; min-block-size: 0; }
     .fit { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-1h, 6px); overflow: hidden; }
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+    .cut[dir='auto'] { text-align: match-parent; } /* another script loses its end, not its beginning */
     button.doc { display: grid; grid-template-columns: 40px minmax(0, 1fr) 9.5rem; gap: var(--sw-s-3); align-items: center; min-block-size: 64px; padding: var(--sw-s-2) var(--sw-s-3); box-sizing: border-box; border: thin solid transparent; border-radius: var(--sw-r-md); background: transparent; color: var(--sw-text); font: inherit; text-align: start; cursor: pointer; }
     button.doc[aria-current] { background: var(--sw-accent-soft); border-color: var(--sw-accent); }
     button.doc:focus-visible, button.pill:focus-visible, button.fno:focus-visible { outline: var(--sw-focus-w, 2px) solid var(--sw-focus, var(--sw-accent)); outline-offset: 1px; }
@@ -96,8 +100,8 @@ export class TenantsDocuments extends ControlScreen {
   private row(d: Doc, on: boolean): TemplateResult {
     return html`<button type="button" class="doc" data-doc=${d.id} aria-current=${on ? 'true' : nothing} @click=${() => { this.chosen = d.id; }}>
       <span class="di"><sw-icon name=${d.kind === 'rules' ? 'rule' : d.kind === 'minutes' ? 'users' : 'info'} size="18"></sw-icon></span>
-      <span class="tx"><b class="cut" title=${d.title}>${d.title}</b><small class="cut">${kindName(d.kind)}, ${d.audience}${d.versions.length > 1 ? html`, ${tr('גרסה {n}', { n: d.versions[0]?.n ?? 1 })}` : nothing}</small></span>
-      <span class="rd"><span class="cut">${this.layout === 'phone' ? `${Math.round((d.read / d.to) * 100)}%` : this.read(d)}</span><span class="meter"><i style=${`inline-size:${(d.read / d.to) * 100}%`}></i></span></span></button>`;
+      <span class="tx"><b class="cut" dir="auto" title=${d.title}>${d.title}</b><small class="cut">${kindName(d.kind)}, ${d.audience}${d.versions.length > 1 ? html`, ${tr('גרסה {n}', { n: d.versions[0]?.n ?? 1 })}` : nothing}</small></span>
+      <span class="rd"><span class="cut">${this.layout === 'phone' ? tr('{n}% קראו', { n: Math.round((d.read / d.to) * 100) }) : this.read(d)}</span><span class="meter"><i style=${`inline-size:${(d.read / d.to) * 100}%`}></i></span></span></button>`;
   }
 
   private detail(d: Doc): TemplateResult {
@@ -108,8 +112,8 @@ export class TenantsDocuments extends ControlScreen {
       <div class="hero"><b>${d.read.toLocaleString()}</b><span class="muted">${tr('מתוך {n} קראו', { n: d.to.toLocaleString() })}</span></div>
       <span class="meter"><i style=${`inline-size:${(d.read / d.to) * 100}%`}></i></span>
       ${d.missing.length ? html`<h3>${tr('עוד לא קראו')}<sw-button size="sm" icon="bell" @click=${() => this.toaster.show(tr('נשלחה תזכורת ל־{n} דיירים.', { n: left }))}>${tr('תזכורת ל־{n}', { n: left.toLocaleString() })}</sw-button></h3>
-        ${this.fitList(`missing-${d.id}`, d.missing, (p) => html`<div class="person" role="listitem"><span class="cut">${p.name}</span><small class="cut">${tr('דירה {n}', { n: p.unit })}, ${p.why}</small></div>`)}` : html`<span class="sp"></span>`}
-      <h3>${tr('גרסאות')}</h3><div class="vers">${d.versions.slice(0, 3).map((v) => html`<div class="ver"><b>${v.n}</b><span class="cut" title=${v.what}>${v.what}</span><small>${v.date}</small></div>`)}</div>
+        ${this.fitList(`missing-${d.id}`, d.missing, (p) => html`<div class="person" role="listitem"><span class="cut" dir="auto" title=${p.name}>${p.name}</span><small class="cut">${tr('דירה {n}', { n: p.unit })}, ${p.why}</small></div>`)}` : html`<span class="sp"></span>`}
+      <h3>${tr('גרסאות')}</h3><div class="vers">${d.versions.slice(0, 3).map((v) => html`<div class="ver"><b>${v.n}</b><span class="cut" dir="auto" title=${v.what}>${v.what}</span><small>${v.date}</small></div>`)}</div>
       <div class="acts"><sw-button variant="primary" icon="upload" @click=${() => { this.dialog = 'version'; }}>${tr('גרסה חדשה')}</sw-button><sw-button icon="eye">${tr('פתיחה')}</sw-button><sw-button icon="eyeOff" @click=${() => this.toaster.show(tr('הדיירים כבר לא רואים את המסמך.'))}>${tr('הסתרה')}</sw-button></div></section>`;
   }
 
@@ -155,7 +159,8 @@ export class TenantsDocuments extends ControlScreen {
     const id = this.chosen || this.params.get('doc') || (phone ? '' : list[0]?.id ?? '');
     const doc = list.find((d) => d.id === id) ?? null;
     const dialog = this.dialog || this.params.get('dlg');
-    const add = html`<sw-button variant="primary" icon="plus" @click=${() => { this.dialog = 'new'; }}>${tr('מסמך חדש')}</sw-button>`;
+    const start = () => { this.dialog = 'new'; };
+    const add = phone && all.length ? html`<sw-button iconOnly variant="primary" icon="plus" label=${tr('מסמך חדש')} @click=${start}></sw-button>` : html`<sw-button variant="primary" icon="plus" @click=${start}>${tr('מסמך חדש')}</sw-button>`;
     if (!all.length) return html`<sw-state-panel state="empty" heading=${tr('עוד אין מסמכים')} hint=${tr('תקנון, פרוטוקולים והוראות, במקום אחד לכל הדיירים.')}>${add}</sw-state-panel>${dialog === 'new' ? this.newDialog() : nothing}`;
     return html`${phone && doc ? nothing : html`<div class="top"><sw-segmented size="sm" ?block=${phone} label=${tr('סוג')} value=${this.kind} .options=${[{ value: 'every', label: tr('הכול') }, { value: 'rules', label: tr('תקנון') }, { value: 'minutes', label: tr('פרוטוקולים') }, { value: 'guide', label: tr('הוראות') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => { this.kind = e.detail.value as DocKind | 'every'; this.chosen = ''; }}></sw-segmented><span class="sp"></span>${add}</div>`}

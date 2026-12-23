@@ -61,6 +61,7 @@ export class MaintStickersPage extends ControlScreen {
     .tx b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .tx small, .dim { color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+    .cut[dir='auto'] { text-align: match-parent; } /* another script loses its end, not its beginning */
     .num { font-variant-numeric: tabular-nums; }
     .scan { justify-self: start; display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 2px var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-sm); background: var(--sw-surface-3); color: var(--sw-text-2); white-space: nowrap; }
     .scan[data-all] { background: var(--sw-accent-soft); color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
@@ -116,7 +117,7 @@ export class MaintStickersPage extends ControlScreen {
     return html`<div class="row" role="listitem" data-sticker=${s.id}>
       <label class="pick"><input type="checkbox" .checked=${on} aria-label=${tr('להדפיס את {n}', { n: s.name })} @change=${pick}></label>
       <span class="ic"><sw-icon name=${s.icon} size="20"></sw-icon></span>
-      <span class="tx"><b class="cut" title=${s.name}>${s.name}</b><small class="cut" title=${s.place}>${s.place}</small></span>
+      <span class="tx"><b class="cut" dir="auto" title=${s.name}>${s.name}</b><small class="cut" dir="auto" title=${s.place}>${s.place}</small></span>
       ${this.who(s)}
       <span class="dim wide num cut">${s.last || tr('עוד לא נסרק')}</span>
       <span class="wide num cut">${s.reports ? (s.reports === 1 ? tr('דיווח אחד') : tr('{n} דיווחים', { n: s.reports.toLocaleString() })) : ''}</span>

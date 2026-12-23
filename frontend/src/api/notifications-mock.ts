@@ -152,7 +152,7 @@ function buildRows(): MockRow[] {
       timeline.push({ at: resolvedAt, kind: 'resolved' });
     }
     const core: Core = {
-      id, source: s.source, category: info.category, severity: s.sev ?? info.severity, title: s.title, body: s.body,
+      id, source: s.source, category: info.category, severity: s.sev ?? info.severity, title: s.title, body: MOCKUP_2820 && i === 0 ? m28('חיישן ההצפה ליד המשאבות דיווח על מים.') : s.body,
       subject: { kind: s.kind, id: s.subject, area_id: s.area }, place_name: MOCKUP_2820 && i === 0 ? m28('חדר משאבות') : s.area ? MOCK_AREAS[s.area] ?? null : null, link: s.link ?? LINK[s.kind](s.subject), count,
       first_at: new Date(first).toISOString(), last_at: new Date(last).toISOString(), state, acked_at: ackedAt, acked_by_display: ackedBy, resolved_at: resolvedAt,
       has_snapshot: !!s.snap, timeline: timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),

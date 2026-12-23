@@ -53,14 +53,16 @@ export function mountReport(o: { root: HTMLElement; lang: Lang; query: URLSearch
   }
   const message = (ic: string, ok: boolean, title: ReportKey, body: ReportKey, ...buttons: HTMLElement[]) => centerScreen('page', top(), [
     h('div', { class: `msg-icon${ok ? ' ok' : ''}` }, icon(ic)), h('h1', { class: 'msg-title' }, t(title)), h('p', { class: 'msg-body' }, t(body)),
-    h('p', { class: 'where' }, icon('pin'), h('span', null, `${t(what)}, ${t(what === 'gate' ? 'gateAt' : 'elevatorAt')}`)),
+    // a dead sticker says nothing about the equipment it once stood on
+    view === 'off' ? null : h('p', { class: 'where' }, icon('pin'), h('span', null, `${t(what)}, ${t(what === 'gate' ? 'gateAt' : 'elevatorAt')}`)),
     buttons.length ? h('div', { class: 'stackbtn' }, ...buttons) : null]);
   const btn = (k: ReportKey, primary: boolean, run: () => void) => h('button', { class: `btn block${primary ? ' primary' : ''}`, attrs: { type: 'button' }, on: { click: run } }, t(k));
 
+  o.root.classList.add('report');
   function draw(): void {
     document.documentElement.lang = lang;
     document.documentElement.dir = RTL.has(lang) ? 'rtl' : 'ltr';
-    document.title = t(what);
+    document.title = view === 'off' ? t('org') : t(what);
     const screen = view === 'known' ? message('clock', false, 'knownTitle', 'knownBody', btn('me', true, () => go('sent')), btn('different', false, () => { fault = ''; go('form'); }))
       : view === 'sent' ? message('done', true, 'sentTitle', 'sentBody', btn('sentAgain', false, () => { fault = ''; photo = false; note = ''; go('form'); }))
         : view === 'many' ? message('clock', false, 'manyTitle', 'manyBody', call())

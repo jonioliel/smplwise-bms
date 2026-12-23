@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
-import { demo, installIntake, installMaint, installResident, installShell, installTenants, LINK, signIn } from './mockup-2820-mocks';
+import { demo, installIntake, installMaint, installResident, installShell, installShift, installTenants, LINK, signIn } from './mockup-2820-mocks';
 import type { Lang } from './page-access-fixtures';
 
 // MOCKUP-2820: the pictures for the owner (invented data only) and, on the way, the rule of a control screen: nothing is cut, nothing scrolls.
@@ -37,6 +37,7 @@ const STICKERS = 'maint-stickers-page';
 const DOCS = 'tenants-documents';
 const APP: readonly Shot[] = [
   { name: 'oncall-now', hash: '/mockup/live/on-call', tag: ONCALL },
+  { name: 'oncall-today', hash: '/live/shift', tag: 'live-shift', only: ['desktop'], set: installShift, ready: (page) => page.locator('sw-app live-shift .hand').first().waitFor() },
   { name: 'oncall-week', hash: '/mockup/live/on-call?view=week', tag: ONCALL, only: ['mobile'] },
   { name: 'oncall-swaps', hash: '/mockup/live/on-call?view=swaps&me=shai', tag: ONCALL, only: ['mobile', 'tablet'] },
   { name: 'oncall-swap', hash: '/mockup/live/on-call?dlg=swap&taker=rotem', tag: ONCALL },
@@ -55,7 +56,7 @@ const APP: readonly Shot[] = [
   { name: 'docs-version', hash: '/mockup/tenants/documents?doc=d1&dlg=version', tag: DOCS, set: installTenants },
   { name: 'docs-worst', hash: '/mockup/tenants/documents?data=worst&doc=d1', tag: DOCS, set: installTenants },
   { name: 'docs-empty', hash: '/mockup/tenants/documents?data=empty', tag: DOCS, set: installTenants },
-  { name: 'docs-today', hash: '/tenants/messages', tag: 'tenants-messages', set: installTenants },
+  { name: 'docs-today', hash: '/tenants/messages', tag: 'tenants-messages', set: installTenants, ready: (page) => page.locator('sw-app tenants-messages :is(input, textarea, [data-steps])').first().waitFor() },
 ];
 const save = async (page: Page, info: TestInfo, name: string, lang: Lang) => {
   mkdirSync(OUT, { recursive: true });
