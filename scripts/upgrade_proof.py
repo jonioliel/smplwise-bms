@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Proof of an upgrade between two releases on a rich, invented database (UPGRADE-PROOF-2790; docs/changes/UPGRADE-PROOF-2790.md).
 
-    python scripts/upgrade_proof.py --old v2.78.0 --new HEAD --work DIR [--steps seed,first,again,serve,routes,copy,cut,repair,backup,back,used,customers,erased,held]
+    python scripts/upgrade_proof.py --old v2.78.0 --new HEAD --work DIR [--steps seed,first,again,serve,routes,copy,cut,repair,backup,back,used,customers,erased,floor,held]
     python scripts/upgrade_proof.py --old-tree DIR --new-tree DIR --work DIR
 
 The database is built by the OLD release's own code (its routes write the meters, the bills, the residents and the access choices), then the
@@ -18,6 +18,7 @@ NEW release is started on a copy of it. Each step runs in a process of its own, 
           database as an upgrade that was not cut
   copy    the archive the upgrade writes first: written before the migrations, opens, is restored by the old release, survives the cleaning; a full disk
   erased  a resident who was erased as he asked, then an older archive as merge and as replace: he does not come back, his bills stay
+  floor   a floor a customer holds is not deleted; one that was deleted stays so after a merge, and nobody is registered in it again
   repair  a database where a migration is recorded and its column or tables are missing: the start adds them and fills the rows, once
   backup  an archive of the old release restored into the new one (replace and merge), and an archive of the new one into itself
   back    the old release on the upgraded database: does it start, what does it answer, what is left when the new one starts again;
@@ -717,6 +718,41 @@ def child_erase(data: Path, out: Path) -> None:
     out.write_text(json.dumps({"states": got}))
 
 
+def child_hold(data: Path, out: Path) -> None:
+    """The NEW release: one customer has a whole floor, another a unit on a second one. Then both floors are to be deleted."""
+    c = _app(data)
+    _ok(c.patch(f"{API}/settings", json={"customers.enabled": "true"}))
+    if "SW_PROOF_FLOORS" in os.environ:
+        who = json.loads(os.environ["SW_PROOF_FLOORS"])
+    else:
+        conn = sqlite3.connect(data / FILES[0])
+        floors = conn.execute("SELECT f.id, MIN(u.id) FROM floors f JOIN tenant_units u ON u.floor_id = f.id WHERE f.deleted_at IS NULL AND u.deleted_at IS NULL AND u.kind = 'apartment' "
+                              "GROUP BY f.id ORDER BY f.id LIMIT 2").fetchall()
+        who = {"floors": [f for f, _u in floors], "names": ["Holder of a floor", "Holder of a unit"]}
+        who["customers"] = [_ok(c.post(f"{API}/customers", json={"name": who["names"][i], "holdings": [{**x, "starts_on": "2026-01-01"}]}))["id"]
+                            for i, x in enumerate(({"floor_id": floors[0][0]}, {"unit_id": floors[1][1]}))]
+    who["answers"] = []
+    for i, f in enumerate(who["floors"]):
+        for q in ("", "?force=true"):
+            r = c.delete(f"{API}/floors/{f}{q}")
+            who["answers"].append([r.status_code, *((r.json().get("code"), who["names"][i] in r.json().get("user_message", "")) if r.content else ())])
+    out.write_text(json.dumps(who))
+
+
+def child_remove(data: Path, out: Path) -> None:
+    """Either release: the floors are deleted. Meters stand on them, so by hand the stays end only with a turnover; while the customers are switched
+    off nobody is asked, the floor goes and the stays end with it."""
+    c = _app(data)
+    who = json.loads(os.environ["SW_PROOF_FLOORS"])
+    known = bool(os.environ.get("SW_PROOF_END"))  # the new release, with its customers
+    if known:
+        _ok(c.patch(f"{API}/settings", json={"customers.enabled": "false"}))
+    gone = [(r.status_code, r.text[:200]) for r in (c.delete(f"{API}/floors/{f}?force=true") for f in who["floors"])]
+    if known:
+        _ok(c.patch(f"{API}/settings", json={"customers.enabled": "true"}))
+    out.write_text(json.dumps({"switched off for it": known, "gone": [a for a, _ in gone], "said": [b for _, b in gone]}))
+
+
 def child_issue(data: Path, out: Path) -> None:
     """New bills by this release: every draft is issued, every period of a void bill is billed again, and the next month of an account that is named."""
     c = _app(data)
@@ -835,7 +871,7 @@ def child_full(data: Path, out: Path) -> None:
                                "files": {q.name: q.stat().st_size for q in (data / "backups").glob("*")}}, ensure_ascii=False), encoding="utf-8")
 
 
-CHILDREN = {"person": child_person, "cards": child_cards, "erase": child_erase, "use": child_use, "customers": child_customers, "issue": child_issue, "full": child_full, "read": child_read, "feed": child_feed, "seed": child_seed, "start": child_start, "cut": child_cut, "routes": child_routes, "bills": child_bills, "backup": child_backup, "restore": child_restore}
+CHILDREN = {"hold": child_hold, "remove": child_remove, "person": child_person, "cards": child_cards, "erase": child_erase, "use": child_use, "customers": child_customers, "issue": child_issue, "full": child_full, "read": child_read, "feed": child_feed, "seed": child_seed, "start": child_start, "cut": child_cut, "routes": child_routes, "bills": child_bills, "backup": child_backup, "restore": child_restore}
 
 
 # ---------------------------------------------------------------- the parent
@@ -1402,6 +1438,77 @@ def step_erased(p: Proof) -> None:
             _same_bills(p, truth, p.run("new", "bills", e, f"er-bills-{name}-{mode}", **his), what)
 
 
+def step_floor(p: Proof) -> None:
+    """A floor somebody holds is not deleted; one that was deleted does not get anybody back from an archive."""
+    who = p.run("new", "hold", p.copy("up", "fl"), "fl-hold")
+    p.check(len(who["floors"]) == 2 and who["answers"] == [[409, "floor_held", True]] * 4, "a floor that a customer holds, or has a unit in, is not deleted, also with force; the answer names him", who["answers"])
+    env = {"SW_PROOF_FLOORS": json.dumps(who)}
+    few = {"SW_PROOF_PDFS": json.dumps(p.load("seed")["with_pdf"][:3])}
+    truth = p.run("old", "bills", p.copy("base", "fl-t"), "fl-bills-old", **few)
+    keep = p.work / "fl-archives"
+    shutil.rmtree(keep, ignore_errors=True)
+    keep.mkdir()
+    shutil.copy(p.run("new", "backup", p.copy("fl", "fl-b"), "fl-backup-new")["path"], keep / "new.zip")
+    shutil.copy(p.run("old", "backup", p.copy("base", "fl-b"), "fl-backup-old")["path"], keep / "old.zip")
+    marks = ",".join("?" * len(who["floors"]))
+
+    def state(d: Path) -> dict[str, Any]:
+        """The floors that are there, every stay with its end, and the stays of today and later in a place that was removed."""
+        conn = sqlite3.connect(d / FILES[0])
+        got = {"floors": conn.execute(f"SELECT COUNT(*) FROM floors WHERE id IN ({marks}) AND deleted_at IS NULL", who["floors"]).fetchone()[0],
+               "stays": sorted([a, b or ""] for a, b in conn.execute("SELECT c.name, h.ends_on FROM customer_holdings h JOIN customers c ON c.id = h.customer_id")),
+               "in a place that is gone": conn.execute("SELECT COUNT(*) FROM customer_holdings h LEFT JOIN tenant_units u ON u.id = h.unit_id LEFT JOIN floors f ON f.id = COALESCE(h.floor_id, u.floor_id) "
+                                                       "LEFT JOIN buildings b ON b.id = f.building_id WHERE (h.ends_on IS NULL OR h.ends_on >= ?) AND (u.deleted_at IS NOT NULL OR f.id IS NULL "
+                                                       "OR f.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL)", (str(dt.date.today()),)).fetchone()[0],
+               "dangling": len(conn.execute("PRAGMA foreign_key_check").fetchall())}
+        conn.close()
+        return got
+
+    def bills(d: Path, when: str) -> None:
+        _same_bills(p, truth, p.run("new", "bills", d, "fl-bills", **few), when)
+
+    # the floors go and the stays end; the same with customers who are not here any more; and an installation that never had them
+    gone = p.run("new", "remove", p.copy("fl", "fl-go"), "fl-remove", SW_PROOF_END="1", **env)
+    now = state(p.work / "fl-go")
+    if not p.check(gone["gone"] == [204, 204] and now["floors"] == 0 and not now["in a place that is gone"] and all(end for _, end in now["stays"]), "while the customers are switched off both floors go, and the stays end", {**gone, **now}):
+        return
+    bills(p.work / "fl-go", "after the floors were deleted")
+    with sqlite3.connect(p.copy("fl-go", "fl-none") / FILES[0]) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("DELETE FROM customers")
+    never = p.run("new", "remove", p.copy("up", "fl-never"), "fl-remove-never", **env)
+    p.check(never["gone"] == [204, 204], "a floor nobody holds is deleted", never)
+    for on, what in (("fl-go", "the stays ended here"), ("fl-none", "the customers are not here"), ("fl-never", "the customers were never here")):
+        for name in ("new", "old"):
+            e, r = _restore(p, "new", on, str(keep / f"{name}.zip"), "merge", "fl-r", skip_sensitive=True)
+            s = state(e)
+            more = name == "new" and on != "fl-go"  # the customers come in; the places they had do not
+            p.check(r.get("status") == 200 and s["floors"] == 0 and not s["in a place that is gone"] and not s["dangling"] and s["stays"] == state(p.work / on)["stays"],
+                    f"a merge of an archive of the {name} release ({what}): the floors stay deleted and nobody is registered in them", {**s, "left out": (r.get("answer") or {}).get("customers_left_out")} if r.get("status") == 200 else r)
+            again = p.run("new", "start", e, "fl-again")
+            p.check(again["me"] == 200 and state(e) == s, "     also after the next start", "")
+            if more:
+                bills(e, f"after that merge ({what})")
+    e, r = _restore(p, "new", "fl-go", str(keep / "new.zip"), "replace", "fl-r", skip_sensitive=True)
+    s = state(e)
+    p.check(r.get("status") == 200 and s["floors"] == 2 and s["stays"] == state(p.work / "fl")["stays"] and not s["in a place that is gone"], "an archive from before, as replace, brings the floors and the customers together", s)
+    asked = p.run("new", "hold", e, "fl-hold-again", **env)["answers"]
+    p.check(asked == who["answers"], "     and the floors are held again", asked)
+    e, r = _restore(p, "new", "fl-go", str(keep / "old.zip"), "replace", "fl-r", skip_sensitive=True)
+    s = state(e)
+    p.check(r.get("status") == 200 and s["floors"] == 2 and not s["in a place that is gone"] and not s["dangling"], "an archive of the old release, as replace: the floors are there, nobody is in a place that is gone", s)
+    # going back: the old release does not know who holds a floor
+    back = p.run("old", "remove", p.copy("fl", "fl-back"), "fl-remove-back", **env)
+    p.say(f"     the old release deletes a floor that somebody holds: {back['gone']}; then {state(p.work / 'fl-back')}")
+    a = p.run("old", "backup", p.copy("fl-back", "fl-b"), "fl-backup-back")["path"]
+    shutil.copy(a, keep / "back.zip")
+    e, r = _restore(p, "new", "fl", str(keep / "back.zip"), "replace", "fl-r", skip_sensitive=True)
+    s = state(e)
+    p.check(r.get("status") == 200 and not s["in a place that is gone"], "its archive in the new release, as replace: nobody is in a place that is gone", s)
+    p.run("new", "start", p.work / "fl-back", "fl-forward")
+    p.say(f"     the new release started on that database: {state(p.work / 'fl-back')}")
+
+
 # a reading that is held when the release changes. The numbers: seconds after the last accepted reading, Wh above its level
 HELD: dict[str, tuple[int, list[list[int]], list[list[int]]]] = {
     "a false high number, then the counter is where it was": (70, [[900, 90_000_000]], [[1800, 700], [2700, 1100]]),
@@ -1432,7 +1539,7 @@ def step_held(p: Proof) -> None:
         p.say(f"     held otherwise by the other release: { {what: (x[0]['held'], results[whole][what][0]['held'], x[1], results[whole][what][1]) for what, x in results[name].items() if x[0]['held'] != results[whole][what][0]['held']} }")
 
 
-STEPS = {"seed": step_seed, "first": step_first, "again": step_again, "serve": step_serve, "routes": step_routes, "cut": step_cut, "repair": step_repair, "copy": step_copy, "backup": step_backup, "back": step_back, "used": step_used, "customers": step_customers, "erased": step_erased,
+STEPS = {"seed": step_seed, "first": step_first, "again": step_again, "serve": step_serve, "routes": step_routes, "cut": step_cut, "repair": step_repair, "copy": step_copy, "backup": step_backup, "back": step_back, "used": step_used, "customers": step_customers, "erased": step_erased, "floor": step_floor,
          "held": step_held}
 
 
