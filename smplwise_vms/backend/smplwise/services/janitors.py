@@ -160,6 +160,8 @@ STEPS: tuple[Step, ...] = (
     # counted-but-quiet throttled refusals: the end-of-window summary rows
     Step("refusal summaries", "services.ha_user_auth:flush_refusal_summaries", ("db",), "refusal summaries janitor failed"),
     Step("ha history prune", "services.ha_history:prune_db", ("db",), "ha history prune janitor failed"),
+    # HISTORY-SIZE-2790: the measurements of the meters that older versions stored, a second of work a pass; their space at night
+    Step("ha history meters", "services.ha_history:meters_janitor", ("db",), "ha history meters janitor failed"),
     # DEVHIST: retention + size caps (itself throttled to every 15 min)
     Step("device activity prune", "services.device_activity:prune_db", ("db",), "device activity prune janitor failed"),
     # CR-008 P3: push subscriptions whose browser has not synced for months
