@@ -93,6 +93,9 @@ says so.
 cannot be restored. The file of the measurements itself does not get smaller: it stops growing, and the space serves the next readings. A longer time does not bring back
 what was deleted.
 
+Repeated readings of meters are not kept in the general history any more. What was stored before the update is deleted after 30 days, as before, and until then it can take
+more than what is written.
+
 ## Who sees what
 
 | What | Who |

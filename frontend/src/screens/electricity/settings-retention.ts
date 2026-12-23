@@ -109,7 +109,7 @@ export class ElecSettingsRetention extends LitElement {
       .cut {
         flex: 1 1 100%;
         display: flex;
-        gap: 6px;
+        gap: var(--sw-s-2);
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-sm);
       }
@@ -283,7 +283,7 @@ export class ElecSettingsRetention extends LitElement {
         return rows.length ? html`<h3>${g.title}</h3><div class="list">${rows.map((r) => this.renderRow(r, d, gone.get(r.key)))}</div>` : nothing;
       })}
       ${h ? html`<h3>${tr('היסטוריה כללית')}</h3><div class="list"><div class="rowx" data-retention-fixed><div class="grow"><div class="t1">${tr('היסטוריית המצבים של המונים')}</div>
-        <div class="t2">${tr('{n} חיישנים', { n: h.sensors })} · ${tr('עד')} <span class="num">${fmtMb(h.bytes)}</span></div></div><span class="fixed">${tr('{t}, קבוע', { t: tr('{n} ימים', { n: h.days }) })}</span></div></div>` : nothing}
+        <div class="t2">${tr('{n} חיישנים', { n: h.sensors })} · ${tr('עד')} <span class="num">${fmtMb(h.bytes)}</span> ${tr('ל־{t}', { t: tr('{n} ימים', { n: h.days }) })}</div></div><span class="fixed">${tr('{t}, קבוע', { t: tr('{n} ימים', { n: h.days }) })}</span></div></div>` : nothing}
       ${this.saveError ? html`<div class="alert err" role="alert" style="margin-block-start:12px" data-save-error>${this.saveError}</div>` : nothing}
       <div class="foot"><span class="mut">${tr('נתונים בתוך תקופה של טיוטה פתוחה לא נמחקים.')}</span><span class="sp"></span>
         ${this.saved ? html`<span class="ok" role="status" data-saved>${tr('נשמר')}</span>` : nothing}
