@@ -91,6 +91,18 @@ restore brought the number back). Both are emptied by a new number and by an era
 | the application: types, lint of the changed files, build, unit specs | `f9ec546f0` | clean; 99 passed |
 | the residents' editor at three sizes, with the correction of `eac27cd30` | `f9ec546f0` | 12 passed |
 | red: what the review found (rules 3, 4 and 6) | `4ca89f0c5` | 8 failed, 29 passed |
+| red: rule 7 where residents see no bills | `d57e5c036` | 1 failed, 1 passed |
+| the bills of residents with the review's matrix; the gate's attack tests; the gate | `c2a35761d` | 169, 76 and 46 passed |
+| tenants core, file, structure; payments, committee; page access sweep | `c2a35761d` | 103, 65 and 30 passed |
+| the settings and answers of Tenant Relations, residents, demo, several units; messages, WhatsApp, import, inquiries | `c2a35761d` | 125 and 201 passed |
+| the new tests, the clock and the history of a new number, audited refusals | `26ebd4eb8` | 75 passed |
+| privacy, all eight files | `26ebd4eb8` | 205 passed |
+| customers with their restore; restores of an erased resident and of a deleted site; backup | `26ebd4eb8` | 263, 42 and 89 passed |
+| page routes, router SQL, wire ratchets, singletons; generated types | `26ebd4eb8` | 211 passed; no difference |
+| the committee, the residents' package | `26ebd4eb8` | 258 passed, 1 failed: `test_no_key_or_package_is_tracked` asks git, and the test tree is no repository; the same question in the working folder answers with no file |
+
+* The two commits after `f9ec546f0` change no file of the application but a comment of the generated types.
+* The turnover ran on `f9ec546f0` only. Not run at all: the full gate.
 
 ## Registry lines
 
