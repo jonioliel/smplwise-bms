@@ -473,6 +473,13 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     await w.start('payments');
     await w.press('[data-action="bills-use"]');
     expect(w.words()).toContain('עוד אין נתוני צריכה');
+    w.end();
+    // the gate has no consumption for this person: said, and the page does not wait for it for ever
+    w = await world(story({ 'bills/usage': no(404) }));
+    await w.start('payments');
+    await w.press('[data-action="bills-use"]');
+    expect(w.words()).toContain('עוד אין נתוני צריכה');
+    expect(w.words()).not.toContain('טוען');
   });
 
   test('several units: each on its own once the gate names them, and one of them can be picked', async () => {
