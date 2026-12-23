@@ -28,10 +28,11 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 5 | SMALL-FINDINGS-2790, then its document | `b05cbb449`, `0032ea7ce` | `cc85430f2`, `837c24234` |
 | 6 | CAMERA-DENY-REST-2790, then one sentence in the notification settings | `13ffc652a`, `2a210d89f` | `f42ba55ed`, `8ee2f2e62` |
 | 7 | FLAKY-LOAD-2790 | `c2d9324e9` | `33a3c5745` |
-| 8 | ELEC-ONE-PLACE-2790 with METER-TOTALS-2790 | `4ba5b6f60` | `fb02b5c4e` |
+| 8 | ELEC-ONE-PLACE-2790 with METER-TOTALS-2790, then its lines on a phone | `4ba5b6f60`, `7e086cfd1` | `fb02b5c4e`, `1ccbb3fd1` |
 | 9 | SMALL-FINDINGS-ROW-2790 | `2c91bc398` | `74023d9c7` |
 | 10 | ANNOUNCE-TARGET-2790 | `cd2ebe723` | `ecf2f8d9b` |
 | 11 | METER-SETTINGS-2790 | `fad8a0ef3` | `272f8ed8f` |
+| 12 | FLAKY-TENANTS-2790 | `7a291952e` | `4c372dfd1` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -88,6 +89,8 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 * ANNOUNCE-TARGET-2790: test server, `d1569cf0c`: 45 of the new spec in three sizes, 30 of the announcement, 62 of the doors (18 skipped), 22 of the home screen, passed; 166 unit tests
   passed and 1 failed (the English ratchet, two keys of METERS-A11Y-EXTREME-2790 that are corrected there); four pictures of the announcement dialog were refreshed and looked at. Three tests of the
   home screen failed once on a workstation on 2.77.0 with this change, and passed here; the cause is not established.
+* FLAKY-TENANTS-2790: test server: the two new tests fail on the interface of 2.78 and pass on this one; the sweep of window heights with a late word of the new size failed before the change of
+  the test and passes after it; three whole files in three sizes 59, 59 and 47 passed, five neighbours 21, 39 and 23; 49 unit tests passed, 4 skipped; types and lint 0.
 * GUIDES-2790: every quoted name on the pages 53 to 57 was looked up in the code, in the language of the page, and found. Nothing was checked on a running system, and there are no screenshots.
 <!-- end of the entry checks -->
 * The automatic entry check was paused on the morning of 23 December because of the load on the test server; the runs above stand in its place. [FILL: what it checked after it came back]

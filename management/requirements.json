@@ -21623,5 +21623,21 @@
     "test_ids": [
       "AT-GUIDES-2790-1"
     ]
+  },
+  {
+    "id": "R-FLAKY-TENANTS-2790-1",
+    "title": "The building screen and the file import fit a new window size before it is painted; the tests measure it once the page was told of it",
+    "statement": "No painted frame scrolls while the window goes lower and higher; The sweep of window heights passes when the browser tells of a new size late; No wait time raised, nothing quarantined",
+    "task_ids": [
+      "FLAKY-TENANTS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-TENANTS-2790-1"
+    ]
   }
 ]

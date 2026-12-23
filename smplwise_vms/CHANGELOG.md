@@ -47,6 +47,7 @@ Summary: A new customer card joins the electricity, the water and the residents 
 - הכרזה בעמדות: היעד שבחרתם נשאר אותו יעד כל עוד החלון פתוח. יעד שנעלם מסומן, ולא שולחים עד שבוחרים יעד אחר. הכרזה ליותר מעמדה אחת מאשרים קודם, לפי שם היעד ומספר העמדות. - Announcement to stations: the target you chose stays the same target while the window is open. A target that goes away is marked, and nothing is sent until another one is chosen. An announcement to more than one station is confirmed first, by the name of the target and the number of stations.
 - פתיחת דלת בעמדה שיש לה יותר מדלת אחת: הלחצן והשאלה אומרים איזו דלת, בשמה או במספרה, בכל מסך שפותח דלת. - Opening a door at a station with more than one door: the button and the question say which door, by its name or its number, on every screen that opens a door.
 - מסך שנפתח בפעם הראשונה אחרי עדכון לא מחכה לכתיבה לדיסק, ונפתח גם כשאין בו מקום לעותק. - A screen that is opened for the first time after an update does not wait for the disk, and opens also when there is no room there for its copy.
+- מסך מבנה הבניין ומסך ייבוא הקובץ מתאימים את עצמם לגודל החלון מיד, בלי קפיצה וגלילה לרגע. - The building structure screen and the file import fit a new window size at once, without a moment of scrolling.
 
 ### שינוי בממשק השרת - API change
 - פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).

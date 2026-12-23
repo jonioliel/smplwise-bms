@@ -33713,5 +33713,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-FLAKY-TENANTS-2790-1",
+    "requirement_ids": [
+      "R-FLAKY-TENANTS-2790-1"
+    ],
+    "task_ids": [
+      "FLAKY-TENANTS-2790"
+    ],
+    "title": "The building screen and the file import never paint a frame that scrolls when the window changes",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-tenants-structure-building-page-2760.spec.ts tests/evidence-tenants-import-building-page-2780.spec.ts tests/evidence-tenants-floor-fit-by-height-2750.spec.ts",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-load-lab-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
