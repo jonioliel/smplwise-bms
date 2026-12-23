@@ -112,7 +112,18 @@ def test_a_reading_of_the_old_meter_keeps_the_old_ratio(w, forty):  # noqa: F811
 
 
 def test_without_a_ratio_every_answer_is_the_one_of_2_77(w):  # noqa: F811
-    assert story(w["c"], w["db"], w["settings"]) == json.loads(GOLDEN.read_text(encoding="utf-8"))
+    """METER-REPLACE-START-2800 added two things, and nothing else may differ: a preview says what the source shows, here still a number of
+    the old meter, and a meter says the number of a new one, here none."""
+    told, starts, offered = story(w["c"], w["db"], w["settings"]), [], []
+    for step in told:
+        if step[1] == "preview" and step[2] == 200:
+            starts.append(step[3].pop("start"))
+        for m in [step[3], *step[3].get("items", [])] if len(step) == 4 else []:
+            if "new_meter_kwh" in m:
+                offered.append(m.pop("new_meter_kwh"))
+    assert starts == [{"ratio": 1.0, "reading_kwh": 125.25, "shown_kwh": None, "added_kwh": None, "old_meter_shown": True}] * 2
+    assert offered and set(offered) == {None}
+    assert told == json.loads(GOLDEN.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------- the meter goes on counting
