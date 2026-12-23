@@ -22263,5 +22263,37 @@
     "test_ids": [
       "AT-CAMERA-DENY-SESSIONS-2800-1"
     ]
+  },
+  {
+    "id": "R-BILL-JUMP-REMOVE-2800-1",
+    "title": "A false jump of a meter is taken off a draft bill, with a reason",
+    "statement": "Who may write bills takes a jump off a draft and writes why; The bill says what was taken off, who did it and the reason; An issued bill does not change; The same in electricity and in water",
+    "task_ids": [
+      "BILL-JUMP-REMOVE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-JUMP-REMOVE-2800-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BILLS-PHONE-OK-2800-1",
+    "title": "The bills of a resident in the residents' app after a new phone number on the card: the rule that the owner chooses",
+    "statement": "The rule is written here when the owner has chosen it",
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BILLS-PHONE-OK-2800-1"
+    ]
   }
 ]

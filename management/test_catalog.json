@@ -34684,5 +34684,53 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-BILL-JUMP-REMOVE-2800-1",
+    "requirement_ids": [
+      "R-BILL-JUMP-REMOVE-2800-1"
+    ],
+    "task_ids": [
+      "BILL-JUMP-REMOVE-2800"
+    ],
+    "title": "A jump is taken off a draft with a reason and without one, and on an issued bill, electricity and water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-JUMP-REMOVE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-PHONE-OK-2800-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-PHONE-OK-2800-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-2800"
+    ],
+    "title": "A new phone number, before and after the office approved it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

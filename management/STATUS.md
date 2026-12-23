@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-23T09:29:14.209224+00:00
+Generated: 2026-12-23T09:42:45.417513+00:00
 
-Tasks: 1211 | Requirements: 1327 | Tests: 1344 | Screens: 32
+Tasks: 1213 | Requirements: 1329 | Tests: 1346 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 54
+- BACKLOG: 56
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 242
+- V2: 244
 - V3: 3
 
 ## Blockers
@@ -1266,3 +1266,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PRE-UPGRADE-COPY-2800](tasks/PRE-UPGRADE-COPY-2800.md) | V2 | BACKLOG | The copy before an upgrade: a failure is shown on the health page, the partial file is removed, and the cleaning never deletes the copy just made | — |
 | [BILL-JUMP-HOLD-2800](tasks/BILL-JUMP-HOLD-2800.md) | V2 | BACKLOG | A bill that holds a jump of a meter that was counted stays a draft until a person approves it | METER-FALSE-READING-2790, BILL-SAME-DAYS-WARN-2800 |
 | [CAMERA-DENY-SESSIONS-2800](tasks/CAMERA-DENY-SESSIONS-2800.md) | V2 | BACKLOG | Each list of the live and the playback sessions of a camera is checked by its own permission | CAMERA-DENY-REST-2790 |
+| [BILL-JUMP-REMOVE-2800](tasks/BILL-JUMP-REMOVE-2800.md) | V2 | BACKLOG | A false jump of a meter is taken off a draft bill, with a reason | BILL-JUMP-HOLD-2800 |
+| [RESIDENT-BILLS-PHONE-OK-2800](tasks/RESIDENT-BILLS-PHONE-OK-2800.md) | V2 | BACKLOG | The bills of a resident in the residents' app after a new phone number on the card: the rule that the owner chooses | RESIDENT-BILLS-2790 |

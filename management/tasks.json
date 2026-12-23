@@ -50889,5 +50889,85 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-JUMP-REMOVE-2800",
+    "title": "A false jump of a meter is taken off a draft bill, with a reason",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-JUMP-HOLD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Who may write bills takes a jump off a draft and writes why; The bill says what was taken off, who did it and the reason; An issued bill does not change; The same in electricity and in water"
+    ],
+    "requirement_ids": [
+      "R-BILL-JUMP-REMOVE-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-JUMP-REMOVE-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/BILL-JUMP-REMOVE-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BILLS-PHONE-OK-2800",
+    "title": "The bills of a resident in the residents' app after a new phone number on the card: the rule that the owner chooses",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The rule is written here when the owner has chosen it"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-PHONE-OK-2800-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BILLS-PHONE-OK-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started. Waits for the owner"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

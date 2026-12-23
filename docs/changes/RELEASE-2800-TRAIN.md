@@ -18,8 +18,8 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 4 | HISTORY-DELETE-2800 | `160e2e9a0` | `db.py` |
 | 5 | METERS-RATIO-2790, migration 0266 | `800b30ffe` | 5 files, against 2.79 only |
 | 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
-| 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own | its red test is in `83240fa56` | not read apart |
-| 8 | BILL-DRAFT-CLEANUP-2800 | `83240fa56` (red tests, no change yet) | clean today |
+| 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own: `pilot/BILL-CORRECT-CUSTOMER-2800-ONLY` | `074a0f5c2` | clean on 2.79 (`7fe7b947f`) |
+| 8 | BILL-DRAFT-CLEANUP-2800 | `83240fa56` (red tests, no change yet) | `test_bill_correct_customer_2800.py`: 7 has a file of the same name; the one of 7 stays, and what is missing in it is added |
 | 9 | RESIDENT-BILLS-2790 and RESIDENT-BILLS-UI-2800, as one: the second branch holds the first | `1462e64bf`, `e05078105` | 4 files |
 | 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
 | free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
@@ -39,8 +39,10 @@ After them, each on a head that holds what it stands on:
 |---|---|---|
 | BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it may still board 2.79 |
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
+| RESIDENT-BILLS-PHONE-OK-2800 (waits for the owner) | 9 | the bills of the residents |
+| CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-HOW-TO-PAY-2800, BILL-PAPER-WATER-2800 | 9 | the PDF files of 5 and 9 |
-| BILL-JUMP-HOLD-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
+| BILL-JUMP-HOLD-2800, then BILL-JUMP-REMOVE-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
 | VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
