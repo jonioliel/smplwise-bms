@@ -238,13 +238,21 @@ Missing on the server: a read for the staff of what one contact sees. The same c
 | tenants core, the resident's file, structure; payments, committee | `2d1bf8d01` | 103 and 65 passed |
 | privacy: `2690`, `behalf_harden`, `departed`, `departed_followups`, `notice_link` | `2d1bf8d01` | 125 passed |
 | backup | `387455f7e` (before the version commit) | 113 passed, with the customer restore |
+| `test_resident_bills_2790`, `test_resident_bills_office_2790`, `test_bill_pdf_water_2790`, the review's matrix | `2b77b91c8` | 169 passed |
+| the gate's attack tests; the gate | `2b77b91c8` | 76 and 46 passed |
+| billing, the bill ledger; water billing, time of use; the bills of 2.79 | `2b77b91c8` | 74, 41 and 35 passed |
+| the details of a corrected bill, the clean-up of drafts, the past of an account, the data rules of both kinds | `2b77b91c8` | 55 passed |
+| the bill's PDF, its pipeline, diagnostics, opening readings | `2b77b91c8` | 116 passed, 1 skipped (add-on image only) |
+| page access sweep; page routes, router SQL, wire ratchets, singletons; generated types | `2b77b91c8` | 30 passed; 211 passed; no difference |
+| customers, customer parts, two doors, corrections, customer restore and its merge | `2b77b91c8` | 263 passed |
+| the turnover, its correction and its seal | `2b77b91c8` | 171 passed |
+| tenants core, the resident's file, structure; payments, committee | `2b77b91c8` | 103 and 65 passed |
+| privacy, all eight files | `2b77b91c8` | 205 passed |
+| backup, restore safety; the restore of an erased resident, a site's deletion with customers, a corrected bill's customer | `2b77b91c8` | 89 and 42 passed |
+| the application: types, lint of the changed files, build, unit specs | `2b77b91c8` | clean; 99 passed |
+| the residents' editor at three sizes | `2b77b91c8` | 9 passed, 3 failed at 1024 x 768: the warning of a new number opened a scroll |
+| the residents' editor at three sizes; build | `2b77b91c8` with the correction for a low screen (the commit after it) | 12 passed; clean |
 
-* On the workstation, on `2d1bf8d01`: `test_restore_erased_2790` 7 passed, `test_bill_correct_customer_2800` 3 passed.
-* **Nothing ran yet on `d3c2e7538`** (the merge of `f29619916`, and a file's past from `account_span.told`): the test server is closed for the gate of
-  2.79. All of the above runs again there when it opens, with the tests of `f29619916` (`bill_correct_details`, `bill_draft_cleanup`,
-  `bill_history_passed`, `turnover_correction`), and what did not run on `2d1bf8d01` either: `test_site_delete_customer_2790`; `test_backup*`; privacy
-  `on_behalf`, `phone_swap`, `phone_swap_review`; of the application `tsc`, `eslint`, the unit specs, the residents' editor at three sizes, the
-  build. `tsc` was clean on `387455f7e`. `contracts/API_INVENTORY.md` does not have this row's three routes yet; it is generated there too.
 * Not run at all: the full gate.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
