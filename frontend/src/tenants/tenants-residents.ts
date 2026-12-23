@@ -554,8 +554,9 @@ export class TenantsResidents extends LitElement {
     </section>`;
   }
 
-  private reachText(r: Reach): string {
-    return r === 'app' ? tr('טלפון מצומד') : r === 'wa' ? tr('וואטסאפ') : r === 'none' ? tr('ללא ערוץ') : tr('ריקה');
+  /** `unit`: a unit that a customer holds is not empty (CUSTOMERS-2790: the turnover calls a place empty when nobody holds it), it has no residents. */
+  private reachText(r: Reach, unit: string): string {
+    return r === 'app' ? tr('טלפון מצומד') : r === 'wa' ? tr('וואטסאפ') : r === 'none' ? tr('ללא ערוץ') : this.customerNames.has(unit) ? tr('אין דיירים') : tr('ריקה');
   }
 
   private buildingPicker() {
@@ -595,7 +596,7 @@ export class TenantsResidents extends LitElement {
                 <span class="no" title=${u.label}>${u.label}</span>
                 <div class="tx">${customer ? html`<b data-unit-customer title=${`${customer} · ${people}`}>${customer}</b>` : html`<b title=${unitName(u)}>${unitName(u)}</b>`}
                   <small>${customer ? unitName(u) : r?.cards && u.kind !== 'vacant' && tenantsKindFor(this.buildingKind()) === 'mixed' ? html`<span data-unit-count>${r.cards}</span> ${tenantsWordFor('residents', this.buildingKind())}` : people} · ${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
-                <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc)}</span></button>`;
+                <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc, u.id)}</span></button>`;
             })}
             ${!units.length ? html`<p class="muted">${tr('בקומה הזו אין יחידות.')}</p>` : nothing}
           </div>
@@ -673,7 +674,7 @@ export class TenantsResidents extends LitElement {
       ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage} @customer-turned=${() => this.turned(u.id)}></customer-unit-strip>` : nothing}
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('היחידה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
-        : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : tr('היחידה ריקה')}</b>
+        : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : this.customerNames.has(u.id) ? tr('אין דיירים') : tr('היחידה ריקה')}</b>
             <small>${manage ? tr('אין כרטיסי דייר. הוסיפו דייר כדי שיקבל הודעות ויוכל להתחבר לאפליקציה.') : tr('אין כרטיסי דייר.')}</small></div></div>`
         : html`<div class="unit-top">
             <div class="people scrollable" role="group" aria-label=${tr('הדיירים ביחידה')}>
