@@ -60,7 +60,18 @@ than the jump, as long as their shares are not above the whole meter. When two b
 
 ## 5. Tests
 
-@@RESULTS@@
+On the test server, all pass: the removal, the pace, the hold and the days that were billed already 127, with the turnover and its neighbours 129, the ledger 159, energy 96 (1 skipped),
+water 39, customers and turnovers 208, wire and words 123; the types of the app and of the tests. Screens: 262 tests of the bills, the customers
+and the dialog in three sizes (138 skipped by their size); two found that the dialog scrolled with other bills and a jump together, and the two files of the dialog pass after the
+change (72). 40 unit tests, lint.
+
+**Neighbours.** This row boards after BILL-SAME-DAYS-WARN-2800 and BILL-JUMP-HOLD-2800, and changes their answers on purpose:
+
+- `before-issue` and the 409 of an issue have `removed`, and a line has `take_off` and `partly`. The exact expectations of `test_bill_same_days_2800.py` (four tests),
+  `test_bill_readings_2800.py` and `test_bill_jump_hold_2800.py` name the new fields; none of them was loosened.
+- When other bills and a jump are in one dialog, one of the other bills is shown instead of two, because the key that takes the jump off needs the height
+  (`bill-same-days-2800.spec.ts`).
+- The recorded statements of the ledger (`bill_ledger_b_sql_golden.json`) have 6 more, all of them reads. They are recorded again after the rows of the release are merged.
 
 ## 6. For the register
 
@@ -82,7 +93,7 @@ than the jump, as long as their shares are not above the whole meter. When two b
 {"id": "AT-BILL-JUMP-REMOVE-2800-1", "requirement_ids": ["R-BILL-JUMP-REMOVE-2800-1"], "task_ids": ["BILL-JUMP-REMOVE-2800"],
  "title": "Taking a false jump off a draft and putting it back: the limits, the paper, the log, a shared meter, hours, two periods, a correction, electricity and water", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["python -m pytest smplwise_vms/backend/tests/test_bill_jump_remove_2800.py smplwise_vms/backend/tests/test_meter_pace_2800.py", "npx playwright test tests/bill-jump-remove-2800.spec.ts tests/bill-same-days-2800.spec.ts"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_bill_jump_remove_2800.py smplwise_vms/backend/tests/test_meter_pace_2800.py smplwise_vms/backend/tests/test_bill_jump_hold_2800.py smplwise_vms/backend/tests/test_bill_same_days_2800.py smplwise_vms/backend/tests/test_bill_readings_2800.py", "npx playwright test tests/bill-jump-remove-2800.spec.ts tests/bill-same-days-2800.spec.ts"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
