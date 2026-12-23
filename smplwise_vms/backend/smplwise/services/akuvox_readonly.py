@@ -96,8 +96,9 @@ def map_event(event: dict[str, Any], provider: str | None) -> dict[str, Any]:
 
 
 def provider_of(station_id: Any) -> str | None:
-    """The station's manufacturer as Arx last verified it, without waiting for WisKey: the capabilities cache, else the durable set of
-    read-only stations (so the mapping holds after a restart, before the capabilities are read again)."""
+    """The station's manufacturer as Arx last verified it, without waiting for WisKey: the capabilities cache, else the maker on its overview
+    row (STATION-AKUVOX-NO-ACCOUNT-2780), else the durable set of read-only stations (so the mapping holds after a restart, before the
+    capabilities are read again)."""
     if not isinstance(station_id, str):
         return None
     try:
@@ -106,6 +107,9 @@ def provider_of(station_id: Any) -> str | None:
         provider = None
     if provider is not None:
         return provider
+    named = named_by_feed().get(station_id)
+    if named is not None:
+        return named
     folded = station_id.casefold()
     with _KNOWN_LOCK:
         label = next((v for k, v in _KNOWN.items() if k.casefold() == folded), None)
@@ -147,6 +151,11 @@ def map_page(reply: dict[str, Any]) -> dict[str, Any]:
 # read-only station - the strip of a revoked grant, the push of a narrowing, removing a person or a card, archiving / switching a person
 # off - is allowed and audited `read_only_removal`; additions, renames, PINs, cards, new people and every physical action are refused.
 # One constant: set it to False to refuse removals too.
+#
+# STATION-AKUVOX-NO-ACCOUNT-2780: the maker WisKey names on the station's own overview row (`provider`) counts as well, by the same
+# allow-list - so the decision does not wait for a capabilities read that failed, is not offered or leaves the station out. A row that
+# names no maker (every Hikvision row today) says nothing and changes nothing. Memory only (the served copy); the durable set stays what
+# the capabilities taught.
 
 WRITE_APPROVED_PROVIDERS = frozenset({"hikvision"})
 READ_ONLY_ALLOWS_REMOVALS = True
@@ -275,6 +284,24 @@ def known(settings: Any = None) -> dict[str, str]:
     _ensure_loaded(settings)
     with _KNOWN_LOCK:
         return dict(_KNOWN)
+
+
+def named_by_feed() -> dict[str, str]:
+    """STATION-AKUVOX-NO-ACCOUNT-2780: {station id: provider label} of the stations whose overview row names their maker, from WisKey's last
+    copy. A row without one is not here. Never raises (a feed double, no copy: nothing)."""
+    from . import intercom_sync
+
+    try:
+        named = intercom_sync.SYNC.named_providers()
+    except Exception:  # noqa: BLE001 - a feed double without the makers
+        return {}
+    return {sid: label for sid, raw in named.items() if (label := normalise_provider(raw)) != NO_PROVIDER}
+
+
+def labels(settings: Any = None) -> dict[str, str]:
+    """The maker labels a screen may be told of the stations it cannot read: the overview rows' own (named_by_feed), else the durable
+    set's (`known`)."""
+    return {**known(settings), **named_by_feed()}
 
 
 def _persist(path: Any) -> None:
@@ -455,7 +482,8 @@ def _settle() -> None:
 
 
 def read_only_ids(settings: Settings | None = None, *, allowed: bool | None = None, conn: Any = None) -> frozenset[str]:
-    """The stations Arx knows to be read only now: the durable set, plus the read-only stations of the capabilities (with `settings` the
+    """The stations Arx knows to be read only now: the durable set, the stations whose overview row names a maker that is not write
+    approved (named_by_feed), plus the read-only stations of the capabilities (with `settings` the
     snapshot - the cache or ONE read when it is due, outside the caller's write lock when `conn` is that connection; without, the cache
     only). The installation switch frees `akuvox` stations. Never raises (except the request's own refusal after a hand-off, L1 of review
     round 3); nothing known is nothing read only - but a station once learned stays in the durable set until a successful read clears
@@ -473,7 +501,7 @@ def read_only_ids(settings: Settings | None = None, *, allowed: bool | None = No
         stations = {}
     _settle()
     out |= {sid for sid, st in stations.items() if is_read_only(st, allow)}
-    out |= {sid for sid, label in known(settings).items() if label_read_only(label, allow)}
+    out |= {sid for source in (known(settings), named_by_feed()) for sid, label in source.items() if label_read_only(label, allow)}
     return frozenset(out)
 
 

@@ -391,7 +391,14 @@ function demoError(status: number, code: string, user_message: string): never {
 // CR-MOCKS-LAZY-2436 (review 08:F02): the demo's fixtures (src/electricity/fixtures.ts) are fetched on the first demo call - with a
 // backend never. The demo adapter below runs only behind `lazyAdapter`, after they arrived, so `fx()` always has them.
 const fixtures = lazy(() => import('../electricity/fixtures'));
-const fx = () => fixtures.loaded as typeof import('../electricity/fixtures');
+type DemoFixtures = typeof import('../electricity/fixtures');
+/** METER-CONTROL-2780 (mockup): the meters of another invented building (src/meter-control/building.ts), only in the mockup's address. */
+let building: DemoFixtures | null = null;
+export const demoMeterBuilding = (f: DemoFixtures): void => {
+  building = f;
+  demoMeters = null;
+};
+const fx = () => building ?? (fixtures.loaded as DemoFixtures);
 
 let demoMeters: Meter[] | null = null;
 let demoSettings: EnergySettings | null = null;
@@ -555,8 +562,11 @@ export function buildAreaTree(list: Meter[]): FloorNode[] {
 }
 
 interface MeterSummary {
-  today_kwh: number;
-  month_kwh: number;
+  /** null: no meter of the total has a number, or there is no total to say (`several_mains`). */
+  today_kwh: number | null;
+  month_kwh: number | null;
+  /** Several main meters, and nobody said which feeds which. */
+  several_mains: boolean;
   reporting: number;
   stale: number;
   paused: number;
@@ -569,12 +579,35 @@ export function withoutMain<T extends Pick<Meter, 'main' | 'place'>>(list: reado
   return list.filter((m) => !m.main || !ordinary.some((o) => !m.place || !o.place || o.place.building_id === m.place.building_id));
 }
 
-export function summarize(list: Meter[]): MeterSummary {
-  const s: MeterSummary = { today_kwh: 0, month_kwh: 0, reporting: 0, stale: 0, paused: 0, total: list.length };
-  for (const m of withoutMain(list)) {
-    s.today_kwh += m.today_kwh ?? 0;
-    s.month_kwh += m.month_kwh ?? 0;
-  }
+/** METER-CONTROL-2780: which meter feeds a meter - its id, null at the top of the tree, undefined when nobody said. */
+type Feeder = (id: string) => string | null | undefined;
+const unsaid: Feeder = () => undefined;
+
+/** METER-CONTROL-2780: the meters a total adds up. null = there is no total: two main meters of one building, and nobody said which feeds which, so one
+ * may hold what the other measured (the server's rule, `several_mains`). A main meter that another one here feeds is inside it. A meter that feeds
+ * another one here holds what that one measured, marked as main or not, so it is not added to it. */
+export function totalParts<T extends Pick<Meter, 'id' | 'main' | 'place'>>(list: readonly T[], feeder: Feeder = unsaid): T[] | null {
+  const mains = new Set(list.filter((m) => m.main).map((m) => m.id));
+  // every meter that feeds it, near or far: also through a meter that is not in the list
+  const above = (id: string): string[] => {
+    const up: string[] = [];
+    for (let at = feeder(id); at && at !== id && !up.includes(at); at = feeder(at)) up.push(at);
+    return up;
+  };
+  const feeds = new Set(list.flatMap((m) => above(m.id)));
+  const tops = list.filter((m) => m.main && !above(m.id).some((id) => mains.has(id)));
+  const together = (a: T, b: T): boolean => !a.place || !b.place || a.place.building_id === b.place.building_id;
+  if (tops.some((a, i) => tops.slice(i + 1).some((b) => together(a, b) && (feeder(a.id) === undefined || feeder(b.id) === undefined)))) return null;
+  return withoutMain(list.filter((m) => m.main || !feeds.has(m.id))).filter((m) => !m.main || tops.includes(m));
+}
+
+export function summarize(list: Meter[], feeder: Feeder = unsaid): MeterSummary {
+  const parts = totalParts(list, feeder);
+  const sum = (f: (m: Meter) => number | null): number | null => {
+    const v = (parts ?? []).map(f).filter((x): x is number => x != null);
+    return v.length ? v.reduce((a, b) => a + b, 0) : null;
+  };
+  const s: MeterSummary = { today_kwh: sum((m) => m.today_kwh), month_kwh: sum((m) => m.month_kwh), several_mains: !parts, reporting: 0, stale: 0, paused: 0, total: list.length };
   for (const m of list) {
     if (m.status === 'reporting') s.reporting += 1;
     else if (m.status === 'stale') s.stale += 1;

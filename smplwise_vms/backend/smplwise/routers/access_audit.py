@@ -16,6 +16,7 @@ from ..errors import ApiError
 from ..i18n import lang_of, localize_for
 from ..rbac import INSTALLATION, Principal, effective_permissions, require, scope_name
 from ..services import access_audit_store as store
+from ..services.closed_names import LogReader
 from ..services.rbac_admin import PERMISSION_LABELS, _scope_exists, _user_bindings, delegated_sees, full_authority, rendered_labels
 from ..wire import access_audit as W
 from ..wire import wire
@@ -81,6 +82,9 @@ def list_audit(
     or `remote_refusals` (every denied row of the remote channel - remote_not_allowed, csrf_refused, rate limits, a
     revoked sign-in, the remote live-stream cap)."""
     require(conn, principal, "audit.read", INSTALLATION)
+    reader = LogReader(conn, principal)
+    if resource_id and reader.closed(None, resource_id):
+        return {"rows": []}
     rows = []
     for r in store.audit_rows(conn, view, prefix, channel, actor_kind, actor, resource_id, limit):
         d = dict(r)
@@ -88,5 +92,5 @@ def list_audit(
             d["details"] = json.loads(d.pop("details_json") or "{}")
         except (ValueError, KeyError):
             d["details"] = {}
-        rows.append(d)
+        rows.append(reader.row(d))
     return {"rows": rows}

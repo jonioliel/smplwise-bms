@@ -4,6 +4,7 @@ import { toggled } from '../components/sw-toggle';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-dialog';
 import '../components/sw-segmented';
+import { ReadBack } from '../components/read-back';
 import type { SegmentedChange } from '../components/sw-segmented';
 import './ticket-cost-card';
 import './quote-form'; // TKUI3B: a quote entered on the vendor's behalf
@@ -111,6 +112,7 @@ export class TicketCostsTab extends LitElement {
 
   /** A different request: nothing of the previous one survives (selection, dialogs, the send dialog). */
   private resetFor(): void {
+    this.back.forget();
     this.data = null;
     this.dialog = null;
     this.picking = null;
@@ -120,17 +122,25 @@ export class TicketCostsTab extends LitElement {
     this.failed = '';
   }
 
-  private async load(): Promise<void> {
+  /** '' when the costs were read (or another ticket is open by now), else why not. */
+  private async load(): Promise<string> {
     const id = this.ticket?.id;
-    if (!id) return;
+    if (!id) return '';
     this.failed = '';
     try {
       const d = await ticketCostsApi().get(id);
-      if (id === this.ticket?.id) this.data = d;
+      if (id === this.ticket?.id) {
+        this.data = d;
+        this.back.landed();
+      }
     } catch (e) {
       if (id === this.ticket?.id) this.failed = describeError(e);
     }
+    return this.failed;
   }
+
+  /** TRUE-RESULTS-2780: "the requirement was changed" is said when the costs read so. */
+  private readonly back = new ReadBack(this, () => this.load());
 
   private say(text: string, tone: 'ok' | 'bad' = 'ok'): void {
     this.flash = { text, tone };
@@ -264,10 +274,13 @@ export class TicketCostsTab extends LitElement {
     if (this.busy) return;
     this.busy = true;
     try {
-      this.data = await ticketCostsApi().setRequirement(this.ticket?.id ?? '', a.id, mode);
-      await this.load();
+      const tid = this.ticket?.id ?? '';
+      const answer = await ticketCostsApi().setRequirement(tid, a.id, mode);
+      const same = tid === this.ticket?.id;
+      if (same) this.data = answer;
       this.changed();
-      this.say(qt('decided'));
+      if (!same) return; // another ticket is on the screen: nothing of this one is said there
+      await this.back.confirm(() => this.say(qt('decided')), () => this.data?.external_assignments?.find((x) => x.id === a.id)?.cost_claim === mode);
     } catch (e) {
       this.say(describeError(e), 'bad');
     } finally {
@@ -615,7 +628,7 @@ export class TicketCostsTab extends LitElement {
       const ask = staff ? null : askQuoteTarget(d.external_assignments, t.cost, d.flow);
       const a = ask ? d.external_assignments?.find((x) => x.id === ask) : undefined;
       const emptyTarget = staff ? null : onBehalfTarget(t, d);
-      return html`<div class="ct" data-costs-tab data-costs-state=${staff ? 'staff' : 'empty'}>${banner}
+      return html`<div class="ct" data-costs-tab data-costs-state=${staff ? 'staff' : 'empty'}>${banner}${this.back.note()}
         <p class="slot-note" data-costs-empty>${staff ? qt('noMoneyStaff') : qt('emptyCosts')}</p>
         ${a || emptyTarget ? html`<div class="acts">${a ? html`<button type="button" class="btn sm quiet" data-ask-quote ?disabled=${this.busy} @click=${() => void this.setQuoteMode(a, 'required')}>${cIcon('file')}${qt('askQuote')}</button>` : nothing}${this.entryButton(emptyTarget)}</div>` : nothing}
         ${staff ? nothing : this.requirementFold(d)}
@@ -630,7 +643,7 @@ export class TicketCostsTab extends LitElement {
     const showCard = claims.length > 0 || (!!t.cost.can_decide && openMoney && (stage === 'work' || stage === 'quote_approved' || stage === 'demand_awaiting'));
     const demandLater = !showCard && !!d.baseline && (stage === 'quote_approved' || stage === 'work');
     return html`<div class="ct" data-costs-tab data-costs-state="ready">
-      ${banner}
+      ${banner}${this.back.note()}
       ${this.header(d, !!shown)}
       ${shown ? html`${this.quoteCard(shown, d, target)}${this.olderFold(olderQuotes(quotes, shown))}` : this.quotePending(d, target)}
       ${this.baselineRow(d)}

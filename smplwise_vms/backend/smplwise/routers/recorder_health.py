@@ -43,9 +43,9 @@ def _settings_answer(conn: sqlite3.Connection, principal: Principal, values: dic
 
 
 def _keep_closed(conn: sqlite3.Connection, principal: Principal, changes: dict[str, Any]) -> dict[str, Any]:
-    """A save replaces the two lists whole, and a limited caller was shown only his part of them: the rest stays as it is."""
+    """A save replaces the two lists whole, and a narrowed caller was shown only his part of them: the rest stays as it is."""
     sources = Sources(conn, principal)
-    if not sources.limited:
+    if not sources.narrowed:
         return changes
     now, closed, out = rh.thresholds(conn), sources.closed_cameras(PERMISSION), dict(changes)
     if rh.CONTINUOUS_KEY in out:

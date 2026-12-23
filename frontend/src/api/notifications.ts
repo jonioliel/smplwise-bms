@@ -472,6 +472,15 @@ export const MAINTENANCE_SOURCES: readonly SourceInfo[] = [
 ];
 /** NOTICEPUSH-295: the notice board's one source (services/notify_policy.py); listed by the server only while the notice board is on. */
 export const NOTICE_SOURCES: readonly SourceInfo[] = [S('notice.published', tr('לוח הודעות: הודעה חדשה'), 'building', 'info', 'bell')];
+/** METER-CONTROL-2780: the alerts of the electricity meters (all off until somebody turns one on); listed by the server only when it has them. */
+export const METER_SOURCES: readonly SourceInfo[] = [
+  S('meters.silent', tr('מונה חשמל לא מדווח'), 'device_faults', 'alert', 'warning'),
+  S('meters.voltage', tr('מונה חשמל: מתח חריג'), 'device_faults', 'alert', 'bolt'),
+  S('meters.spread', tr('מונה חשמל: פאזות לא מאוזנות'), 'device_faults', 'info', 'bolt'),
+  S('meters.pf', tr('מונה חשמל: מקדם הספק נמוך'), 'device_faults', 'info', 'bolt'),
+  S('meters.gap', tr('מונה חשמל: הפרש בלוח'), 'device_faults', 'info', 'bolt'),
+  S('meters.never', tr('מונה חשמל שלא סופר'), 'device_faults', 'info', 'bolt'),
+];
 const CATALOG_BY_KEY = new Map(SOURCE_CATALOG.map((s) => [s.key, s]));
 export const sourceInfo = (key: string): SourceInfo | undefined => CATALOG_BY_KEY.get(key);
 /** The source filter / settings matrix groups, in order. */
