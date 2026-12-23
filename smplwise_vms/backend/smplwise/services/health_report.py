@@ -690,11 +690,26 @@ def step_up_methods_check(conn: sqlite3.Connection, *, names: bool = False) -> d
     return _check("step_up_methods", t("health.step_up_methods.label"), "warn", detail, missing=n)
 
 
+def critical_mail_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """MAIL-BY-PERSON-2800: critical notifications of the last week that no address of the outgoing mail may get, now either
+    (services/notify_mail_unsent). An orange warning in the report, never the top banner (owner rule 10.12); a count, never a place or an
+    address. The card's key opens Settings › Notifications › Outgoing mail (screens/system-diagnostics-health-view.ts)."""
+    try:
+        from . import notify_mail_unsent
+
+        n = notify_mail_unsent.count(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not n:
+        return None
+    return _check("critical_mail", t("health.critical_mail.label"), "warn", t("health.critical_mail.one") if n == 1 else t("health.critical_mail.many", n=n), unsent=n)
+
+
 # TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -923,7 +938,8 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
-                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names)):
+                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
+                  critical_mail_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

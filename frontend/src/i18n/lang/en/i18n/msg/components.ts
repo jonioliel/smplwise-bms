@@ -1370,4 +1370,9 @@ export const en = {
   'הפעולה נשלחה, אבל המצב לא אומת': 'Sent, but the state is not confirmed',
   'הנתונים לא נטענו מחדש, ולכן ייתכן שמוצג כאן המצב שלפני הפעולה.': 'The data did not load again, so this may still show the state from before.',
   'השרת עדיין מציג את המצב הקודם.': 'The server still shows the previous state.',
+  'מקבלות את כל ההתראות של ההתקנה': 'Receive all installation notifications',
+  '{address}: רק התראות שפתוחות למשתמש {name}': '{address}: only the notifications open to {name}',
+  '{address}: רק התראות שפתוחות לכל המשתמשים האלה: {name}': '{address}: only the notifications open to all of these users: {name}',
+  '{address}: לא תקבל התראות. הגישה ל־Arx חסומה: {name}': '{address}: gets no notifications. Access to Arx is blocked: {name}',
+  'שאר הכתובות: כל ההתראות של ההתקנה': 'The other addresses: all installation notifications',
 };

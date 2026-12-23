@@ -68,6 +68,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "backup.stale": ("גיבוי ישן", "Backup out of date"),
     "backup.offbox_failed": ("עותק גיבוי מחוץ למכונה נכשל", "Off-machine backup copy failed"),
     "update.available": ("עדכון זמין", "Update available"),
+    "notify.mail_people": ("כתובות מייל שמקבלות פחות", "Mail addresses that get less"),
     "notify.channel": ("ערוץ התראות לא פועל", "Notification channel not working"),
     "partner.token_expiring": ("ממשק שותפים: אסימון עומד לפוג", "Partner API: token about to expire"),
     "partner.owner_gone": ("ממשק שותפים: יוצר האסימון אינו פעיל", "Partner API: the token's creator is not active"),
