@@ -5,7 +5,8 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 
 ## State and next step
 
-* **In the train:** everything of section 1, the registry, the version 2.78.0.
+* **In the train:** everything of section 1, the registry, the version 2.78.0. The full gate and its targeted re-run are in section 6: green at
+  `d3a0f3331`.
 * **Migrations:** 0261 (easy meter connection) and 0262 (meter control). The numbers follow the order of release: 0263 (customers) and 0264
   (unit types) belong to 2.79. A gap would be skipped for ever on an installation, because the backup compares the highest number.
 * **Going back to 2.77.0:** it does not know a transformer ratio, so meters that were given one are paused first. Said in the CHANGELOG.
@@ -82,3 +83,35 @@ the release and no change in the arithmetic of the meters of 2.77.0. Nine faults
   ANNOUNCE-TARGET-2790), `pixel-wiskey-people-writes` "photo ready" (mobile), `layout-wiskey-messaging.spec.ts:303` (domus light), and two pictures of the
   residents' page that end with "Unable to capture screenshot" (23 of 24 here, 22 of 24 on 2.77.0).
 * A real meter, a real gateway, a real site, a small computer. The meters were tested on invented data only.
+
+## 6. The release gate and the publish (2026-12-23)
+
+* **Run 1** refused to start (tr2780r1): the engine on the runner differed from `scripts/gate` by one line of `gate2_select.py`. The 15 self
+  tests of the engine passed, the file was installed, and the run was started again as r2. Nothing had run under the older engine.
+* **Run 2, full:** tr2780r2 (`release_gate2`, full tier, 3 backend shards, 10 Playwright slots) at `cf347bc9c`, 23:22:42 to 02:39:49 UTC, 197 min.
+  Backend 53,320 passed, 0 failed. Browser suites: preview 34,237 passed, dev 1,204, fixture 324, visual 72, pixel 542; tsc, build,
+  build_resident, fe_static 4, release_check, requirements and addon_build passed. 45 failed in eight specs, 1 lint finding, 2 flaky (failed once,
+  passed alone), 0 quarantined.
+* **The failures are in the specs, none is a defect of the product:**
+
+  | Spec | Cause | Fix |
+  |---|---|---|
+  | `evidence-tabs-ui` (3), `evidence-tabs-styles` (3) | they counted 16 rows and 15 style cards; ELEC-ONE-PLACE-2780 added four tab rows to the settings | 20 and 19, with the names in order; `5a66a934c`, `979ab26aa` |
+  | `page-access-screen-2770` (3) | the sample people assumed 121 pages; meter control is the 122nd | the samples count the pages of `page_catalogue.json`; `2b24c9855` |
+  | `unit-a11y-r4-leftovers-2380` (3) | it looked for the panel mark inside `system-infra.ts`; the row is drawn by `shell/tab-row.ts` now, which hands the id on | the spec reads both; `979ab26aa` |
+  | `unit-i18n-en-ratchet-2490` (3) | 23 names of the new tabs live in `nav-labels.ts`, Hebrew and English side by side | the count of Hebrew kept on purpose is 993 (it was 970); `2b24c9855` |
+  | `unit-fix-fe3-2571-ui` (24) | the water pages reach the bills of the electricity now, whose module and demo store import each other; the spec's own esbuild bundle never finishes loading such a pair (the product's build does) | the demo store stays out of that bundle |
+  | `unit-empty-state-icons` (3) | it asked for the icon to be the first attribute; the panels of meter control name their state first, and all have an icon | the icon counts wherever it stands |
+  | `unit-i18n-cal-elec-completeness` (3) | two names of tabs moved to `nav-labels.ts` and stayed in the table of the electricity without a use | listed; they leave the table with the build of 2.79 |
+  | `meters-easy-connect-2780` (lint) | a width was read right after a click | it waits for the end of the motion; `d3a0f3331` |
+  | `evidence-tabs-scroll-2331`, `evidence-frigate-ui` (flaky) | the loaded runner was slower than a fixed pause, and than a click before the list showed the new name | both wait for what they need |
+
+  `git diff cf347bc9c d3a0f3331` holds nothing under `smplwise_vms/` or `frontend/src`: the built UI is the one run 2 checked.
+* **Run 3, targeted** (`--after` run 2): tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: **PASS**, 0 failed, 0 flaky, 0 quarantined. Backend 5,453
+  passed (199 of 1,444 files), preview 1,496 (71 of 1,703 specs), dev 18, fixture 1; lint, tsc, build, build_resident, fe_static 4, release_check,
+  requirements and addon_build passed. The pixel specs were not run again: nothing under `frontend/src` changed since run 2, where 542 passed.
+* From 2.79 on the unit specs without a page and the tab specs run on the merged tree before the full gate, with the spec lint over every
+  changed spec: seven of these eight specs and the lint finding would have been seen there in minutes.
+* Registry: the nine rows of this train are REVIEW with the gated commit and a release evidence line; their acceptance rows are PASS;
+  RELEASE-2780-TRAIN is DONE.
+* `release/2780-all` starts at the release commit; tag `v2.78.0`, `main` and the add-on branch follow by the publish script.

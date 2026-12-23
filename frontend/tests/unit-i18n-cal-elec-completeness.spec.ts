@@ -53,7 +53,7 @@ function readArea(area: string, module: string): AreaSource {
 
 /** RELEASE-2780-TRAIN: two names of the parts of an account moved to nav-labels.ts with their tab row, after the UI of 2.78 was built. They leave
  * the table with the next build (2.79); a text that is used again, or is gone from the table, must leave this list. */
-const LEAVE_WITH_THE_NEXT_BUILD: Record<string, string[]> = { calendars: [], electricity: ['היסטוריה', 'חיובים'] };
+const LEAVE_WITH_THE_NEXT_BUILD: Record<string, string[]> = { calendars: [], electricity: [] };
 
 for (const { area, module, tr } of AREAS) {
   test(`${area}: every tr() text has its English, and the table holds no text the area does not use`, () => {
