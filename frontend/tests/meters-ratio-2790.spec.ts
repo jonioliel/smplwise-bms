@@ -101,12 +101,15 @@ test.describe('the transformer ratio', () => {
     await expect(dlg(page, '[data-ratio-save]')).toHaveCount(0);
   });
 
-  test('a meter that was replaced, or calibrated: the dialog says what stays, what is an estimate and what may count twice', async ({ page }) => {
+  test('a meter that was never replaced or calibrated: the dialog says nothing of it', async ({ page }) => {
     await card(page, 'm3', { noBills: true });
     await page.locator(`${CARD} [data-meter-ratio-fix]`).click();
     await dlg(page, '[data-ratio-value]').fill('40');
     await expect(dlg(page, '[data-ratio-preview]')).toBeVisible();
     await expect(dlg(page, '[data-ratio-stays], [data-ratio-estimated], [data-ratio-calibration]')).toHaveCount(0);
+  });
+
+  test('a meter that was replaced, or calibrated: the dialog says what stays, what is an estimate and what may count twice', async ({ page }) => {
     await card(page, 'm3', { noBills: true, ratioSays: { log: { stays: '2026-12-09' },
       preview: { estimated: true, calibration: { factor: '1.3333', offset_kwh: null, effective_date: '2026-12-01' } } } });
     await page.locator(`${CARD} [data-meter-ratio-fix]`).click();
