@@ -26,8 +26,9 @@
    confirmation the archive has of it is dropped. The number the card was made with, which the archive does not know as written later, is no new
    number (`none`): its days were his from the start. A card that was not here before the restore comes as the archive has it.
 7. **It is one word for the whole card.** Inside the watch week it is also said on the card itself (`POST /tenants/cards/{card_id}/same-person`),
-   by any other manager of the residents (after it was taken back: rule 4), and the marking of who receives bills still asks for the bills permission. Said after the week, it also
-   lifts the limit of a copy that was asked for in the week (TENANTS-NUMBER-CHANGE-HISTORY-2730), as it does in the week.
+   by any other manager of the residents, and the marking of who receives bills still asks for the bills permission. After it was taken back rule 4
+   holds there too; so it does for a number that a restore brought back, but not where residents see no bills: there it is said like any new one.
+   Said after the week, it also lifts the limit of a copy that was asked for in the week (TENANTS-NUMBER-CHANGE-HISTORY-2730), as it does in the week.
 8. The mark "receives bills", the days of the stay and every other rule of RESIDENT-BILLS-2790 stay as they are: a confirmation opens nothing by
    itself without the mark.
 

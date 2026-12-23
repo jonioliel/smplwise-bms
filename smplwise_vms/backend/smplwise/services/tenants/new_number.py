@@ -32,6 +32,13 @@ def keeps_bills(conn: sqlite3.Connection, principal: Principal) -> bool:
     return all(authorize(conn, principal, p, INSTALLATION).allowed for p in customers.bill_permissions(conn))
 
 
+def may_say_on_card(conn: sqlite3.Connection, card: dict[str, Any], principal: Principal) -> bool:
+    """On the card itself any manager of the residents but the writer says it in the week. When the days were closed to the number, only who keeps
+    the bills; but where residents see no bills, what only a restore closed is said like any new number."""
+    closed = card["same_person_by"] and not card["same_person_at"]
+    return not closed or keeps_bills(conn, principal) or (card["same_person_by"] == store.RESTORED and not rb.enabled(conn))
+
+
 def view(conn: sqlite3.Connection, card: dict[str, Any], principal: Principal, kinds: Sequence[rb.Kind]) -> dict[str, Any]:
     """wire/resident_bills.BillsNewNumber, for a caller who manages the residents of the building and keeps bills of these kinds."""
     state = gate_bills.number_state(conn, card) if card["phone"] else "none"  # nobody signs in to a card without a number

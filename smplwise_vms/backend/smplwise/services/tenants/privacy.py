@@ -754,16 +754,17 @@ def watch_view(card: Mapping[str, Any], me: str | None) -> dict[str, Any] | None
 
 
 def confirm_same_person(conn: sqlite3.Connection, card: Mapping[str, Any], revision: Any, actor: activity.Actor, *,
-                        keeps_bills: bool = False) -> dict[str, Any]:
+                        may_say: bool) -> dict[str, Any]:
     """Another manager than the one who wrote the number confirms the new number is the same person (review 3a): the card's inquiries
     opened before the change are shown to the new number's phone again. The requests keep their wait. 409 `tenants_card_moved` (a stale
     revision), `tenants_same_person_none` (no watch week runs, or it was confirmed already), `tenants_same_person_changer` (the caller
     wrote the number, or is not known - fails closed). Logged and audited (`privacy.same_person`). RESIDENT-BILLS-PHONE-OK-2800: 409
-    `tenants_same_person_bills_office` when the earlier bills were closed to this number and the caller does not keep the bills."""
+    `tenants_same_person_bills_office` when the earlier bills were closed to this number and it is not the caller's to open them
+    (`may_say`: services/tenants/new_number.may_say_on_card)."""
     if not gate_number_watch.open_now(card):
         _of_this_revision(card, revision)
         raise PrivacyError(409, "tenants_same_person_none")
-    if card.get("same_person_by") and not card.get("same_person_at") and not keeps_bills:
+    if not may_say:
         _of_this_revision(card, revision)
         raise PrivacyError(409, "tenants_same_person_bills_office")
     after = say_same_person(conn, card, revision, actor)
