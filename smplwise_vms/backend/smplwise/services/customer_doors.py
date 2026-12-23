@@ -146,7 +146,7 @@ def _marks(values: Iterable[Any]) -> str:
     return ",".join("?" * len(list(values)))
 
 
-def _units(conn: sqlite3.Connection, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def units_of(conn: sqlite3.Connection, places: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The units of the place, a home first: a resident lives in the apartment, and the storage room is his as well."""
     ids: list[str] = []
     for h in places:
@@ -487,7 +487,7 @@ def preview(reach: Door, settings: Any, door: str, typed: dict[str, Any], said: 
     plan = _resident_plan(reach, typed, said, unit_id, starts_on, "") if door == RESIDENTS else _bills_plan(reach, typed, said, door)
     if door == RESIDENTS and said["replace"]:
         _instead(reach, plan, said["replace"])
-    units = _units(reach.conn, plan.places)
+    units = units_of(reach.conn, plan.places)
     can_contact = bool(units) and all(reach.manages(u["building_id"]) for u in units)
     plan.contact = plan.contact and (can_contact or door == RESIDENTS)
     offered = offers(reach, settings, plan.places)
@@ -535,7 +535,7 @@ def save_bills(reach: Door, settings: Any, door: str, typed: dict[str, Any], sai
     for a in said["accounts"]:
         reach.may_open(a["medium"])
     plan = _bills_plan(reach, typed, said, door)
-    homes = _units(reach.conn, _only_chosen(plan)) if plan.contact else []
+    homes = units_of(reach.conn, _only_chosen(plan)) if plan.contact else []
     if plan.contact and not homes:
         raise ApiError(422, "customer_contact_unit", msg("contact_unit"), details={"fields": ["customer.contact"]})
     for building_id in sorted({u["building_id"] for u in homes}):
@@ -602,14 +602,18 @@ def _instead(reach: Door, plan: Plan, customer_id: str) -> NoReturn:
 
 
 def _new_cards(reach: Door, plan: Plan, contact: Mapping[str, Any], homes: list[dict[str, Any]], actor: Any) -> list[str]:
-    """The customer's own contact: one card in each building, and the other units of the place are his too."""
     own = plan.typed.get("phone") or ""
     fields = {"name": contact["name"] or plan.typed["name"], "role": contact["role"] or ("business" if plan.kind == "company" else "tenant"),
               "phone": contact["phone"] if contact["phone"] is not None else own if cs.phone_digits(own) else "", "lives_from": plan.places[0]["starts_on"]}
+    return register_person(reach, fields, homes, actor)
+
+
+def register_person(reach: cs.Reach, fields: Mapping[str, Any], homes: list[dict[str, Any]], actor: Any) -> list[str]:
+    """The customer's own contact: one card in each building, and the other units of the place are his too."""
     out = []
     for building_id in dict.fromkeys(u["building_id"] for u in homes):
         home, *rest = [u for u in homes if u["building_id"] == building_id]
-        card = resident_cards.create_card(reach.conn, unit_id=home["id"], fields=fields, actor=actor)
+        card = resident_cards.create_card(reach.conn, unit_id=home["id"], fields=dict(fields), actor=actor)
         for u in [u for u in rest if u["kind"] != "vacant"][:card_units.EXTRA_UNITS_MAX]:
             card_units.add_current(reach.conn, card["id"], u["id"], actor=actor, via="management")
         out.append(card["id"])

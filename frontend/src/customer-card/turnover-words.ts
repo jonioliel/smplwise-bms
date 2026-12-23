@@ -37,6 +37,7 @@ export function personText(p: Pick<TurnoverPerson, 'action' | 'passes'>, startsO
   switch (p.action) {
     case 'disconnect': return tr('ניתוק מהאפליקציה');
     case 'leave_unit': return tr('ניתוק מהיחידה הזו בלבד');
+    case 'add_unit': return startsOn ? tr('היחידה נוספת לכרטיס ב־{date}', { date: day(startsOn) }) : tr('היחידה נוספת לכרטיס');
     case 'start': return startsOn ? tr('כניסה ב־{date}', { date: day(startsOn) }) : tr('כניסה');
     default: return tr('בלי שינוי');
   }

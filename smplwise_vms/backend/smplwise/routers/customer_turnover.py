@@ -22,19 +22,30 @@ from .customers import Day, Id, Name, SwitchFirstRoute, _Body, _Details
 router = APIRouter(route_class=SwitchFirstRoute)
 
 
+class ResidentIn(_Body):
+    """TURNOVER-HOUR-AND-CARD-2800: the resident card of who enters. Empty: the server proposes one - a new card for a person, and a question
+    when there is one already. `make` false: none. `card_id`: this card of the building is the same person, and it gets the place as well.
+    `name`: who is registered, for a business."""
+    make: StrictBool = True
+    card_id: Id | None = None
+    name: Name | None = None
+
+
 class NextIn(_Details):
-    """Who enters: a customer that exists (`customer_id`), or a new one (`name` and the details of POST /customers)."""
+    """Who enters: a customer that exists (`customer_id`), or a new one (`name` and the details of POST /customers). Without `resident` no word
+    is said about a resident card, and none is made."""
     customer_id: Id | None = None
     name: Name | None = None
     energy_customer_id: Id | None = None
     not_same: list[Id] = Field(default_factory=list, max_length=50)
     contacts: list[Id] = Field(default_factory=list, max_length=50)
+    resident: ResidentIn | None = None
 
     @model_validator(mode="after")
     def _one_way(self) -> NextIn:
         if (self.customer_id is None) == (self.name is None):
             raise ValueError("customer_id or name")
-        if self.customer_id is not None and self.model_fields_set - {"customer_id", "contacts"}:
+        if self.customer_id is not None and self.model_fields_set - {"customer_id", "contacts", "resident"}:
             raise ValueError("the details of a customer that exists are changed on the customer card")
         return self
 

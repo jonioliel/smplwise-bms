@@ -46,6 +46,8 @@ const AR: Readonly<Record<string, string>> = {
   'This link is not active': 'الرابط غير فعّال',
   'Waiting for the management': 'بانتظار موافقة الإدارة',
   'This phone is waiting for the building management to approve it. Check again in a few minutes.': 'هذا الهاتف بانتظار موافقة إدارة المبنى. يمكن التحقق مرة أخرى بعد بضع دقائق.',
+  'Not open yet': 'لم يُفتح بعد',
+  'This phone is already connected. The page opens on the day you move in, {day}.': 'هذا الهاتف متصل بالفعل. تُفتح الصفحة في يوم انتقالكم، {day}.',
   'Check again': 'التحقق مرة أخرى',
   'The page is not available right now': 'الصفحة غير متاحة حاليًا',
   'Try again later.': 'يُرجى المحاولة لاحقًا.',

@@ -4,7 +4,7 @@
  */
 import type { TurnoverAsk, TurnoverSource } from '../api/customer-turnover';
 import type { CustomerCard, CustomerHead } from '../api/generated/wire-customers';
-import type { Turnover, TurnoverAccount, TurnoverDays, TurnoverIssue, TurnoverPerson, TurnoverPlace, TurnoverPreview } from '../api/generated/wire-customer-turnover';
+import type { Turnover, TurnoverAccount, TurnoverDays, TurnoverIssue, TurnoverPerson, TurnoverPlace, TurnoverPreview, TurnoverResident } from '../api/generated/wire-customer-turnover';
 import { fmtDate } from '../electricity/elec-format';
 import { addDays, daysInclusive } from '../format/day-key';
 
@@ -12,6 +12,8 @@ export type DemoState = 'preview' | 'missing' | 'blocked' | 'worst';
 const DEMO_TODAY = '2026-12-22';
 const HOLDING = 'h412';
 const NAMED = { he: 'דירה 412', en: 'Apartment 412', ar: 'شقة 412', ru: 'Квартира 412' };
+/** Somebody who is registered in the building already. */
+const KNOWN = { card_id: 'p7', name: 'רוני שדה', unit_id: 'u305', unit_label: '305', unit_name: { he: 'דירה 305', en: 'Apartment 305', ar: 'شقة 305', ru: 'Квартира 305' }, building_name: 'מגדל האלה', can_link: true };
 const LONG = 'אלכסנדרה ויסנייבסקה-קובלצ׳יק ושות׳, ייבוא ושיווק (2009) בע״מ';
 
 const days = (from: string, to: string): TurnoverDays => ({ from, to, days: daysInclusive(from, to) });
@@ -39,7 +41,17 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     const row = (id: string, name: string, side: TurnoverPerson['side'], action: TurnoverPerson['action']): TurnoverPerson => ({ card_id: id, name, unit_id: 'u412', unit_label: '412', unit_name: NAMED, side, action, passes: null });
     const leaves = (id: string, name: string, usual: boolean) => row(id, name, 'leaving', (ask.leaving ? ask.leaving.includes(id) : usual) ? 'disconnect' : 'stay');
     const enters = (id: string, name: string) => (ask.next?.contacts?.includes(id) ? [{ ...row(id, name, 'entering', 'start'), passes: id === 'p9' && (worst || state === 'missing') ? ('moves' as const) : null }] : []);
-    return [leaves('p1', leaver, true), leaves('p2', 'איתן ברקת', true), ...(linked ? [leaves('p8', 'ליאור שחף', true)] : []), leaves('p3', 'חיה דרורי', false), ...enters('p9', 'עומר דגן'), ...enters('p8', 'ליאור שחף')];
+    return [leaves('p1', leaver, true), leaves('p2', 'איתן ברקת', true), ...(linked ? [leaves('p8', 'ליאור שחף', true)] : []), leaves('p3', 'חיה דרורי', false), ...enters('p9', 'עומר דגן'), ...enters('p8', 'ליאור שחף'),
+      ...(ask.next?.resident?.card_id === KNOWN.card_id ? [row(KNOWN.card_id, KNOWN.name, 'entering', 'add_unit')] : [])];
+  };
+  /** The resident card of who enters: a phone that ends with 0199 is registered in the building already. */
+  const residentOf = (ask: TurnoverAsk, name: string, phone: string, folk: TurnoverPerson[]): TurnoverResident | null => {
+    const said = ask.next?.resident;
+    if (!said) return null;
+    const known = said.make !== false && phone.endsWith('0199') ? [KNOWN] : [];
+    const quiet = said.make === false || known.length > 0 || (ask.next?.kind === 'company' && !said.name) || folk.some((p) => p.side === 'entering' && p.name === name);
+    if (said.card_id) return { action: 'link', name: KNOWN.name, with_phone: true, known };
+    return quiet ? { action: null, name: null, with_phone: false, known } : { action: 'make', name: said.name ?? name, with_phone: !!phone, known };
   };
 
   const account = (medium: 'energy' | 'water', ask: TurnoverAsk, endsOn: string, gap: TurnoverDays | null): TurnoverAccount => {
@@ -82,14 +94,15 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     const gap = start && addDays(endsOn, 1) < start ? days(addDays(endsOn, 1), addDays(start, -1)) : null;
     const known = customers.find((c) => c.id === ask.next?.customer_id);
     const folk = people(ask);
-    const missing = missingIn(ask, endsOn);
+    const resident = residentOf(ask, known?.name ?? ask.next?.name ?? '', known?.phone ?? ask.next?.phone ?? '', folk);
+    const missing = [...missingIn(ask, endsOn), ...(resident?.known.length && !resident.action ? [{ code: 'card_same', card_id: KNOWN.card_id, text: `לטלפון או ללקוח הזה כבר יש כרטיס דייר בבניין: ${KNOWN.name}. אפשר לשייך את הכרטיס ללקוח שנכנס. בלי שיוך לא ייפתח כרטיס נוסף.` }] : [])];
     const blockers: TurnoverIssue[] = state !== 'blocked' && !worst ? [] : [
       { code: 'billed_after', text: `חשבון 2026-0412 כבר הופק וכולל ימים אחרי ${fmtDate(endsOn)}. חשבון שהופק לא משתנה: יש לתקן או לבטל אותו, או לבחור יום אחר.`, medium: 'energy', account_id: 'a-e412', bill_id: 'b-77' },
     ];
     return {
       plan: JSON.stringify(ask).length.toString(16).padStart(64, '0'), ready: !missing.length && !blockers.length, customer: { id: 'c2', name: leaver },
       next: ask.next ? { id: ask.next.customer_id ?? null, name: known?.name ?? ask.next.name ?? '', opens_billing: !known?.billing } : null, place, ends_on: endsOn, starts_on: start, empty: gap,
-      accounts: [account('energy', ask, endsOn, gap), account('water', ask, endsOn, gap)], people: folk, same: [], blockers, missing,
+      accounts: [account('energy', ask, endsOn, gap), account('water', ask, endsOn, gap)], people: folk, ...(resident ? { resident } : {}), same: [], blockers, missing,
       notes: folk.flatMap((p) => (p.passes ? [
         { code: 'contact_moves', card_id: p.card_id, text: `הכרטיס של ${p.name} רשום היום אצל ${leaver}, ויעבור אל ${known?.name ?? ask.next?.name ?? ''}.` },
         { code: 'bills_until', card_id: p.card_id, text: `הכרטיס של ${p.name} לא עובר עם ${leaver}, ולכן החשבונות של ${leaver} יישארו פתוחים לו רק עד ${fmtDate(endsOn)}.` },

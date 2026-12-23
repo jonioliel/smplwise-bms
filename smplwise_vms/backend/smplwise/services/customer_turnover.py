@@ -25,7 +25,7 @@ from ..db import get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, conflict, not_found
 from ..i18n import lang_of, localize, register, t
 from ..rbac import INSTALLATION, require
-from . import account_span, bill_gaps, customers
+from . import account_span, bill_gaps, customers, turnover_card
 from . import energy_billing as eb
 from . import energy_billing_provider as readings
 from . import energy_formula as fx
@@ -202,6 +202,7 @@ class _Plan:
     ended: bool  # he left before; now the next one enters
     accounts: list[_Account]
     people: list[dict[str, Any]]
+    card: turnover_card.Card | None  # the resident card of who enters, when somebody asked about one
     view: dict[str, Any]
 
 
@@ -268,6 +269,12 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
     missing += _resting(chosen, last)
     people = _people(reach, customer_id, h, body, first, last)
     missing += _unlinked(conn, h, {p["card_id"] for p in people})
+    card = turnover_card.plan(reach, h, body["next"], first.isoformat(), {p["card_id"] for p in people if p["action"] in ("disconnect", "leave_unit")}) if first else None
+    if card:
+        missing += card.missing
+        for p in people:
+            if p["card_id"] == card.link and card.homes:
+                p |= {"action": "add_unit", "unit_id": card.homes[0]["id"], "unit_label": card.homes[0]["label"]}
     if last < today and first is not None and first > last + dt.timedelta(days=1):
         empty = _days(per.Period(last + dt.timedelta(days=1), first))
     else:
@@ -275,13 +282,14 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
     view = {"customer": {"id": c["id"], "name": c["name"]}, "next": nxt, "place": _place(conn, h), "ends_on": last.isoformat(),
             "starts_on": first.isoformat() if first else None, "empty": empty, "accounts": views,
             "people": [{k: p[k] for k in ("card_id", "name", "unit_id", "unit_label", "unit_name", "side", "action", "passes")} for p in add_names(conn, people)], "same": same,
-            "notes": _passing(people, c["name"], nxt["name"] if nxt else "", last),
+            "notes": _passing(people, c["name"], nxt["name"] if nxt else "", last) + (card.notes if card else []),
+            **({"resident": card.view} if card else {}),
             "blockers": blockers, "missing": missing, "permanent": _permanent(people, bool(nxt and nxt["opens_billing"]))}
     state = {"view": view, "customer": c["revision"], "holding": [h["starts_on"], h["ends_on"], h["together"]], "next": about_next,
              "accounts": [[a.row["id"], a.row["revision"], [[d["id"], d["row_version"]] for d in a.drafts], str(a.opens),
                            [a.into["id"], a.into["revision"]] if a.into else None] for a in accounts],
-             "cards": [[p["card_id"], p["revision"]] for p in people]}
-    return _Plan(c, h, last, first, ended, chosen, people, {"plan": eb.sha256_of(state), "ready": not blockers and not missing, **view})
+             "cards": [[p["card_id"], p["revision"]] for p in people], "card": [card.make, [u["id"] for u in card.homes]] if card else None}
+    return _Plan(c, h, last, first, ended, chosen, people, card, {"plan": eb.sha256_of(state), "ready": not blockers and not missing, **view})
 
 
 def _choose(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], held: list[dict[str, Any]], media: dict[str, _Medium], asked: list[dict[str, str]] | None,
@@ -536,7 +544,7 @@ def _people(reach: Reach, customer_id: str, h: Mapping[str, Any], body: Mapping[
     conn = reach.conn
     units = {r["id"]: r["label"] for r in conn.execute("SELECT id, label FROM tenant_units WHERE (id = ? OR floor_id = ?) AND deleted_at IS NULL",
                                                        (h["unit_id"], h["floor_id"])).fetchall()}
-    entering = list(dict.fromkeys(body["next"]["contacts"])) if body["next"] else []
+    entering = turnover_card.contacts_of(body["next"]) if body["next"] else []
     his = {p["card_id"]: p for p in customers.contacts(conn, customer_id) if p["removed_at"] is None}
     after = {i for i, p in his.items() if p["sees_bills"] and (p["bills_until"] is None or p["bills_until"] > last.isoformat())}  # who would see his next bills
     leaving = body["leaving"]
@@ -627,7 +635,8 @@ def save(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any],
         raise _refusal(reach, "turnover_missing", "missing", missing=p.view["missing"])
     with _whole(conn):
         record = _write(reach, p, body, request_id)
-    _log(reach, "customers.turnover", record, request_id, accounts=len(p.accounts), accepted_missing=sorted({i["code"] for i in p.view["missing"]}))
+    _log(reach, "customers.turnover", record, request_id, accounts=len(p.accounts), accepted_missing=sorted({i["code"] for i in p.view["missing"]}),
+         **({"card": p.view["resident"]["action"]} if p.card else {}))
     return _view(reach, record, customer_id)
 
 
@@ -656,7 +665,8 @@ def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | No
     record: dict[str, Any] = {"id": new_id(), "n": 1 + max((r["n"] for r in _records(conn)), default=0), "at": now_iso(), "request": body["client_request_id"],
                               "from": p.customer["id"], "to": None, "holding": h["id"], "new_holding": None, "ends_on": p.last.isoformat(),
                               "starts_on": p.first.isoformat() if p.first else None, "ended_before": h["ends_on"], "next_made": False, "number_made": False,
-                              "accounts": [], "contacts": [], "started": [], "gone": [], "links": [], "moved": [], "stopped": []}
+                              "accounts": [], "contacts": [], "started": [], "gone": [], "links": [], "moved": [], "stopped": [],
+                              "card": None, "added": []}
     for a in p.accounts:
         record["accounts"].append(_close(conn, a, p, reach, request_id, tz))
     if not p.ended:
@@ -674,6 +684,8 @@ def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | No
                 record["started"].append(person["card_id"])
             if person["side"] == "entering":
                 _move_contact(conn, person["card_id"], record)
+        if p.card:
+            turnover_card.save(reach, p.card, record, actor)
     _keep(conn, record)
     return record
 
@@ -744,14 +756,14 @@ def _enter(reach: Reach, p: _Plan, nxt: Mapping[str, Any], record: dict[str, Any
         cid = nxt["customer_id"]
         there = {k["card_id"] for k in customers.contacts(conn, cid)}
         record["new_holding"] = customers.add_holding(reach, cid, **stay)
-        for card_id in dict.fromkeys(nxt["contacts"]):
+        for card_id in turnover_card.contacts_of(nxt):
             if card_id not in there:
                 customers.set_contact(reach, cid, card_id)
                 record["contacts"].append(card_id)
     else:
-        details = {k: v for k, v in nxt.items() if k != "customer_id"}
-        cid = customers.create(reach, {**details, "contacts": list(dict.fromkeys(nxt["contacts"])), "holdings": [stay]})
-        record |= {"next_made": True, "contacts": list(dict.fromkeys(nxt["contacts"])), "new_holding": customers.holdings(conn, cid)[0]["id"]}
+        details, contacts = {k: v for k, v in nxt.items() if k not in ("customer_id", "resident")}, turnover_card.contacts_of(nxt)
+        cid = customers.create(reach, {**details, "contacts": contacts, "holdings": [stay]})
+        record |= {"next_made": True, "contacts": contacts, "new_holding": customers.holdings(conn, cid)[0]["id"]}
     record["to"] = cid
     if not any(a.opens or a.into for a in p.accounts):
         return
@@ -882,7 +894,7 @@ def _stays(reach: Reach, record: Mapping[str, Any]) -> list[dict[str, Any]]:
         card = store.card_row(reach.conn, card_id)
         if card is not None and card["purged_at"] is None:
             out.append(_issue("phones_disconnected" if card["removed_at"] else "unit_left", {"card_id": card_id}, name=card["name"]))
-    return out + ([_issue("customer_number")] if record["number_made"] else [])
+    return out + turnover_card.kept(reach.conn, record) + ([_issue("customer_number")] if record["number_made"] else [])
 
 
 # ================================================================ the undo
@@ -1010,6 +1022,7 @@ def _take_back_next(reach: Reach, record: Mapping[str, Any], actor: activity.Act
             store.update_card(conn, card_id, card["revision"], {"lives_from": None}, actor=actor)
     conn.execute("DELETE FROM customer_holdings WHERE id = ?", (record["new_holding"],))
     conn.executemany("DELETE FROM customer_contacts WHERE customer_id = ? AND card_id = ?", [(cid, card_id) for card_id in record["contacts"]])
+    turnover_card.take_back(conn, record, actor)
     row = conn.execute("SELECT * FROM customers WHERE id = ?", (cid,)).fetchone()
     if row is None:
         return

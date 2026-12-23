@@ -59,12 +59,16 @@ Request:
 
 ```json request:TurnoverIn
 {"holding_id": "h-1", "starts_on": "2026-09-16", "ends_on": "2026-09-14",
- "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"]}}
+ "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"], "resident": {}}}
 ```
 
 `next` of a customer that exists: `{"customer_id": "c-2", "contacts": []}`. Optional: `accounts` (`[{"medium": "energy", "id": "a-1"}]`;
 without it all of his accounts, when this is the only place he holds; an account on the same meter as a chosen one is always chosen
 too, because a meter passes on whole) and `leaving` (card ids; without it all of his people here).
+
+`next.resident` (TURNOVER-HOUR-AND-CARD-2800) is the resident card of who enters. Without the key nothing is said and nothing is made, as in
+2.79. `{}`: the server proposes. `{"make": false}`: none. `{"card_id": "card-7"}`: this card of the building is the same person and gets
+the place. `{"name": "..."}`: who is registered for a business; without a name a business gets no card.
 
 Answer:
 
@@ -86,6 +90,8 @@ Answer:
     "opens": {"name": "חשמל 12", "first_period_start": "2026-09-16", "tariff_name": "תעריף לדוגמה", "auto_mode": "draft"}, "continues": null}],
  "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "leaving", "action": "disconnect", "passes": null},
             {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "entering", "action": "start", "passes": null}],
+ "resident": {"action": null, "name": null, "with_phone": false, "known": [
+   {"card_id": "card-7", "name": "דוגמה אחרת", "unit_id": "u-9", "unit_label": "9", "unit_name": {"he": "דירה 9", "en": "Apartment 9", "ar": "شقة 9", "ru": "Квартира 9"}, "building_name": "בניין לדוגמה", "can_link": true}]},
  "same": [], "blockers": [],
  "missing": [{"code": "no_opening_reading", "text": "אין קריאה של המונה \"מונה 12\" ליום הכניסה, 16.09.2026.", "medium": "energy",
               "account_id": "a-1", "meter_id": "m-1"}],
@@ -94,6 +100,10 @@ Answer:
 ```
 
 `ready` is true when there is no blocker and nothing is missing.
+
+`resident` is there only when the request has `next.resident`. `action`: `make` (a card is made: `name`, and `with_phone` when it has a
+telephone), `link` (the card that was named gets the place) or null (none, `missing` or the choice says why). `known`: the cards that may be
+the same person, in the buildings this reader reads. `can_link`: the card is in this building.
 
 `accounts[].continues` (instead of `opens`): the account of the next customer that goes on, with `account_id`, `name`,
 `first_period_start` (the first day of the stay: an account without bills is moved to it) and `auto_mode`. `accounts[].paused`: a person
@@ -122,6 +132,9 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `no_closing_reading` / `no_opening_reading` | No reading around that midnight. `manual` says where a manual one goes. |
 | `not_reported` | The meter did not report until the last day ended: the final bill ends at its last report. |
 | `resident_unlinked` | One per resident card (`card_id`) in the place that belongs to no customer. The action does not touch it, so that phone stays connected to the place. The screen offers to link the card to the customer who leaves or enters (`POST /customers/{id}/contacts`, or `next.contacts`) and then a new preview; or the person confirms that it stays. |
+| `card_same` | A resident card of this building (`card_id`, and its unit in `resident.known`) has the same telephone, or belongs to the same customer. No second card is made. The screen offers to link it (`next.resident.card_id`) or to go on without a card. |
+| `card_taken` / `card_full` / `card_no_unit` | No card is made: the telephone is in this place already, the unit has no room for another telephone, or the floor has no units. |
+| `card_no_room` | The card that was named cannot get the place (`text` says why). It is linked to the customer all the same. |
 | `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. After saving the new customer's card has them in `opened[].by_hand`, until they are on a bill: the screen offers the existing new bill of that account (`POST /energy/accounts/{id}/bills` or `POST /infra/water/accounts/{id}/bills`) with `period` = these days. |
 | `account_continues` | Who enters has an account (`account_id`) that counts the same meters. The confirmation means: go on with it, open no second one. Without the confirmation nothing is saved. |
 | `account_paused` | A paused account (`account_id`) with a meter that no other account bills. It is closed with the rest: the days it did not bill stay without a bill, and nothing is opened from it. To bill, a person activates it first. |
@@ -133,9 +146,11 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `phones_disconnected` | A resident who left is signed out; an undo does not sign them in again. |
 | `unit_left` | A resident who lives elsewhere too moves to the other unit; an undo does not move the card back. |
 | `customer_number` | A customer number that was given is not given again. |
+| `card_kept` | Only in the answers of an undo: the resident card the turnover made was changed or used since, so it stays, with its customer. |
 
 | `notes` | Only to be read: nothing is asked, and `ready` does not depend on them. |
 |---|---|
+| `card_elsewhere` | Who enters has a resident card (`card_id`) in another building this reader reads. A card belongs to one building, so a separate one is made. |
 | `contact_moves` | A card (`card_id`) that enters is on the card of who leaves today, and moves to the next customer (`people[].passes` = `moves`). |
 | `bills_until` | A card that receives the bills of who leaves does not go with them: it enters with the next customer (`people[].passes` = `both`) or stays in the place. It sees the bills of the days of the stay, up to the last day. |
 
@@ -143,7 +158,7 @@ paused it before. It has no `final`, `opens` or `continues`.
 
 ```json request:TurnoverSave
 {"holding_id": "h-1", "starts_on": "2026-09-16", "ends_on": "2026-09-14",
- "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"]},
+ "next": {"name": "דוגמה חדשה", "kind": "person", "phone": "050-000-0102", "contacts": ["card-2"], "resident": {}},
  "plan": "3f0c9a51d2b84e6f7a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef", "accept_missing": true, "client_request_id": "7f1d2c3b-0001"}
 ```
 

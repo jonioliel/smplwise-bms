@@ -4,7 +4,7 @@
  * A code is what the screen decides by; a code this file does not know still shows its sentence and is handled as the general case.
  */
 import { addDays, daysInclusive } from '../format/day-key';
-import type { AccountRef, NextAsk, TurnoverAsk } from '../api/customer-turnover';
+import type { AccountRef, NextAsk, ResidentAsk, TurnoverAsk } from '../api/customer-turnover';
 import type { CustomerHolding } from '../api/generated/wire-customers';
 import type { Turnover, TurnoverIssue, TurnoverManual, TurnoverPreview, TurnoverSame } from '../api/generated/wire-customer-turnover';
 import type { TurnoverStart } from './turnover';
@@ -26,6 +26,11 @@ export interface Choice {
   billingId: string;
   contacts: readonly string[];
   notSame: readonly string[];
+  /** The resident card of who enters: what the server proposes, none, or one that is there already (`residentId`). */
+  resident: 'proposed' | 'none' | 'linked';
+  residentId: string;
+  /** Who is registered for a business. */
+  residentName: string;
   accounts: readonly AccountRef[] | null;
   leaving: readonly string[] | null;
 }
@@ -39,9 +44,13 @@ export function freshChoice(today: string, endedOn: string | null = null, start:
   return {
     endsOn: endedOn ?? addDays(startsOn, -1), startsOn, who: 'new', kind: start?.kind ?? 'person', name: start?.name?.trim() ?? '', phone: start?.phone?.trim() ?? '',
     taxId: start?.taxId?.trim() ?? '', email: start?.email?.trim() ?? '',
-    customerId: '', billingId: '', contacts: [], notSame: [], accounts: null, leaving: null,
+    customerId: '', billingId: '', contacts: [], notSame: [], resident: 'proposed', residentId: '', residentName: '', accounts: null, leaving: null,
   };
 }
+const WHO_ENTERS: readonly (keyof Choice)[] = ['who', 'customerId', 'billingId', 'phone', 'email'];
+/** The choice with a change. A card that was recognised belongs to the person it was recognised for, so another person is asked about again. */
+export const changed = (c: Choice, more: Partial<Choice>): Choice =>
+  ({ ...c, ...(c.resident === 'linked' && WHO_ENTERS.some((k) => k in more && more[k] !== c[k]) ? { resident: 'proposed' as const, residentId: '' } : {}), ...more });
 
 /** The stay the dialog is about: of this unit (or floor) the one that runs, else the one that ended last. Never another place of the customer. */
 export function stayOf(holdings: readonly CustomerHolding[], placeId: string): CustomerHolding | null {
@@ -71,12 +80,17 @@ export function emptyDays(c: Pick<Choice, 'endsOn' | 'startsOn' | 'who'>): { fro
   return from <= to ? { from, to, days: daysInclusive(from, to) } : null;
 }
 
+function residentOf(c: Choice): ResidentAsk {
+  if (c.resident === 'none') return { make: false };
+  if (c.resident === 'linked') return { card_id: c.residentId };
+  return c.who === 'new' && c.kind === 'company' && c.residentName.trim() ? { name: c.residentName.trim() } : {};
+}
 function nextOf(c: Choice): NextAsk {
-  const contacts = [...c.contacts];
-  if (c.who === 'known') return { customer_id: c.customerId, contacts };
+  const [contacts, resident] = [[...c.contacts], residentOf(c)];
+  if (c.who === 'known') return { customer_id: c.customerId, contacts, resident };
   const said = { phone: c.phone.trim(), tax_id: c.taxId.trim(), email: c.email.trim() };
   return {
-    name: c.name.trim(), kind: c.kind, ...Object.fromEntries(Object.entries(said).filter(([, v]) => v)), contacts,
+    name: c.name.trim(), kind: c.kind, ...Object.fromEntries(Object.entries(said).filter(([, v]) => v)), contacts, resident,
     ...(c.billingId ? { energy_customer_id: c.billingId } : {}), ...(c.notSame.length ? { not_same: [...c.notSame] } : {}),
   };
 }
@@ -100,7 +114,7 @@ const BLOCKER_FIX: Readonly<Record<string, Fix>> = {
 export const fixOfBlocker = (code: string): Fix => BLOCKER_FIX[code] ?? 'choice';
 
 /** What is missing, by meter (one manual reading answers every sentence about it); a sentence without a meter stands alone. `cardId`: a
- * resident of the place who is nobody's. Those come last, beside the confirmation: a phone stays signed in. */
+ * resident of the place who is nobody's, or (`same`) the card that may be whoever enters. Those come last, beside the confirmation. */
 export interface Missing {
   key: string;
   texts: string[];
@@ -108,6 +122,7 @@ export interface Missing {
   meterId: string;
   accountId: string;
   cardId: string;
+  same: boolean;
   manual: TurnoverManual | null;
   /** What is opened to put it right before the approval: a draft that waits, or an account to pause or to activate. */
   opens: { bill: string } | { account: string } | null;
@@ -120,7 +135,8 @@ export function missingOf(p: Pick<TurnoverPreview, 'missing' | 'accounts'>): Mis
     const known = m.meter_id ? out.find((x) => x.meterId === m.meter_id) : undefined;
     if (known) return void known.texts.push(m.text);
     const meter = m.meter_id ? p.accounts.flatMap((a) => a.meters).find((x) => x.meter_id === m.meter_id) : undefined;
-    out.push({ key: m.meter_id ?? m.card_id ?? `${m.code}-${i}`, texts: [m.text], medium: m.medium ?? 'energy', meterId: m.meter_id ?? '', accountId: m.account_id ?? '', cardId: m.card_id ?? '', manual: meter?.manual ?? null,
+    const [same, nobodys] = [m.code === 'card_same', m.code === 'resident_unlinked'];
+    out.push({ key: m.meter_id ?? (nobodys && m.card_id ? m.card_id : same ? `same-${m.card_id}` : `${m.code}-${i}`), texts: [m.text], medium: m.medium ?? 'energy', meterId: m.meter_id ?? '', accountId: m.account_id ?? '', cardId: (same || nobodys) && m.card_id ? m.card_id : '', same, manual: meter?.manual ?? null,
       opens: m.code === 'draft_waits' && m.bill_id ? { bill: m.bill_id } : m.account_id && ACCOUNT_TO_CHANGE.includes(m.code) ? { account: m.account_id } : null });
   });
   return out.sort((a, b) => Number(!!a.cardId) - Number(!!b.cardId));

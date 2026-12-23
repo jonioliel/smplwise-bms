@@ -24,6 +24,14 @@ export interface NextAsk {
   energy_customer_id?: string;
   not_same?: string[];
   contacts?: string[];
+  resident?: ResidentAsk;
+}
+/** TURNOVER-HOUR-AND-CARD-2800: the resident card of who enters. Empty: what the server proposes. `make` false: none. `card_id`: this card is
+ * the same person. `name`: who is registered for a business. */
+export interface ResidentAsk {
+  make?: boolean;
+  card_id?: string;
+  name?: string;
 }
 export interface TurnoverAsk {
   holding_id: string;
