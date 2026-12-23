@@ -23,6 +23,12 @@ const shot = async (page: Page, name: string, lang: Lang) => {
   await page.screenshot({ path: path.join(out, `${name}-${lang}-${test.info().project.name}.png`) });
 };
 
+/** What the server says (services/tenants/structure.py `merge_customers`). */
+const TWO = {
+  he: 'לא בוצע: שתי היחידות רשומות על לקוחות שונים (משרד 3: אופק עיצוב, משרד 4: דפוס גלים). יש לסיים קודם את הרישום של אחד מהם, או לעשות החלפת לקוח.',
+  en: 'Not done: the two units belong to different customers (Office 3: אופק עיצוב, Office 4: דפוס גלים). End the stay of one of them first, or do a customer turnover.',
+};
+
 /** One floor of a business building, and what the server answers about its units. */
 async function building(page: Page, lang: Lang, units: U[]) {
   let kept = [...units];
@@ -49,7 +55,7 @@ async function building(page: Page, lang: Lang, units: U[]) {
     const unit = kept.find((u) => u.id === id);
     if (!unit) return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: '', details: {} }, 404);
     calls.push({ line: `${route.request().method()} ${line}`, query: at.search });
-    if (merge) return refuse(route, 'tenants_merge_customers', 'שתי היחידות רשומות על לקוחות שונים (משרד 3: אופק עיצוב, משרד 4: דפוס גלים).', { units: ['משרד 3', 'משרד 4'], customers: [['אופק עיצוב'], ['דפוס גלים']] });
+    if (merge) return refuse(route, 'tenants_merge_customers', lang === 'he' ? TWO.he : TWO.en, { units: ['משרד 3', 'משרד 4'], customers: [['אופק עיצוב'], ['דפוס גלים']] });
     if (unit.cards && !at.searchParams.get('move_to')) return refuse(route, 'tenants_unit_has_cards', 'x', { cards: unit.cards });
     if (unit.who && at.searchParams.get('customer_leaves') !== 'true') return refuse(route, 'tenants_unit_held', 'x', { unit: unit.label, unit_name: `משרד ${unit.label}`, customers: [unit.who] });
     kept = kept.filter((u) => u !== unit);

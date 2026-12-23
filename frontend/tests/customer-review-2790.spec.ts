@@ -48,6 +48,7 @@ async function filled(page: Page, o: { late?: number; byHand?: { from: string; t
   await form.locator('[data-f="name"]').fill('תמר ניב');
   await form.locator('[data-f="phone"]').fill('050-555-0199');
   if (phone()) await form.locator('[data-next]').click();
+  if (o.byHand) await form.locator('[data-f="from"]').fill(o.byHand.from);
   await form.locator('sw-chip-choice').getByText('407').first().click();
   if (phone()) await form.locator('[data-next]').click();
   return form;
