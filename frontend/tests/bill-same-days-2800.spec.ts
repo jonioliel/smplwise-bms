@@ -22,11 +22,12 @@ const elecDialog = async (page: Page, sameDays: Ctl['sameDays']) => {
   return page.locator('[data-dialog="issue"]');
 };
 /** The dialog fits its window: nothing in it has to be scrolled. */
-const fits = async (page: Page) => {
+/** What scrolls in the dialog, and by how much. */
+const scrolls = async (page: Page) => {
   await settle(page);
   return page.locator('[data-dialog="issue"]').evaluate((d) => {
     const boxes = Array.from(d.shadowRoot?.querySelectorAll('*') ?? []).flatMap((e) => [e, ...Array.from(e.shadowRoot?.querySelectorAll('*') ?? [])]);
-    return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY)).every((e) => e.scrollHeight - e.clientHeight <= 1);
+    return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight - e.clientHeight > 1).map((e) => `${e.localName}.${e.className} +${e.scrollHeight - e.clientHeight}`);
   });
 };
 
@@ -56,7 +57,7 @@ test.describe('electricity', () => {
     await expect(d.locator('[data-same-days] [data-same-days-row]')).toHaveCount(4);
     await expect(d.locator('[data-same-days]')).toContainText('ועוד 2');
     await expect(page.locator('[data-dialog="issue"]')).toHaveCount(1);
-    expect(await fits(page)).toBe(true);
+    expect(await scrolls(page)).toEqual([]);
     await shot(page, info, 'elec-many');
     await noOverflow(page);
   });
@@ -102,7 +103,7 @@ test.describe('electricity', () => {
     await expect(d.locator('[data-same-days]')).toContainText('ועוד 4');
     await expect(d.locator('[data-odd-readings]')).toBeVisible();
     await shot(page, info, 'elec-both');
-    expect(await fits(page)).toBe(true);
+    expect(await scrolls(page)).toEqual([]);
     await noOverflow(page);
   });
 
@@ -110,7 +111,7 @@ test.describe('electricity', () => {
     const d = await elecDialog(page, 'lowLimit');
     await expect(d.locator('[data-odd-readings]')).toContainText('כנראה נמוכה מדי: הוא מודד 640 קילוואט, הרבה מעליה.');
     await expect(d.locator('[data-confirm]')).toHaveAttribute('disabled', '');
-    expect(await fits(page)).toBe(true);
+    expect(await scrolls(page)).toEqual([]);
     await shot(page, info, 'elec-low-limit');
     await d.locator('[data-cancel]').click();
     await expect(page.locator('[data-elec="bill"] [data-waits]')).toContainText('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');

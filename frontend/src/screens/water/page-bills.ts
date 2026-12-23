@@ -283,7 +283,7 @@ export class WaterBillsPage extends LitElement {
     const ask = asks(this.told);
     const empty = !this.reason.trim();
     return html`
-      <elec-dialog heading=${wt('dIssueTitle')} ?open=${this.dlg === 'issue'} data-dialog="issue" @close=${() => (this.dlg = '')}>
+      <elec-dialog heading=${wt('dIssueTitle')} row ?open=${this.dlg === 'issue'} data-dialog="issue" @close=${() => (this.dlg = '')}>
         <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num">${range(b.period)}</dd><dt>${wt('pTotal')}</dt><dd class="num">${fmtIls(b.total)}</dd></dl>${beforeIssueNotice(this.told, 'water')}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : void this.act(() => waterBilling.issue(b, this.told?.revision ?? undefined, this.reason.trim() || undefined)))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
       </elec-dialog>
