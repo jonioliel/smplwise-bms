@@ -292,7 +292,8 @@ test('states: no answer, no bills yet, all paid, a cancelled bill, moved out, th
   await expect(page.locator('[data-screen="payments"] .card')).toHaveCount(1);
   await shot(page, info, 'state-all-paid', false);
 
-  await next({ bills: { ...bills([toPay('electricity', '2026-12', '2027-01-05', { period: { start: '2026-12-01', end: '2026-12-20' } }), row('electricity', '2026-11')], { until: '2026-12-20' }), how_to_pay: 'העברה לחשבון הבניין, או המחאה במשרד הניהול בקומת הכניסה.' }, usage: USAGE });
+  const last = toPay('electricity', '2026-12', '2027-01-05', { period: { start: '2026-12-01', end: '2026-12-20' } });
+  await next({ bills: bills([last, row('electricity', '2026-11')], { until: '2026-12-20' }), lines: { [last.id]: billOf(last, { how_to_pay: HOW }) }, usage: USAGE });
   await tap(page, '[data-action="bills-all"]');
   await shot(page, info, 'state-left', false);
   await tap(page, '[data-bill="e202612"]');
