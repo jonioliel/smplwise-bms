@@ -441,6 +441,9 @@ export class McMeterNow extends LitElement {
           min-block-size: auto;
           grid-template-rows: auto minmax(min-content, 1fr);
         }
+        :host([layout='phone']) section {
+          padding-block: var(--sw-s-2);
+        }
         :host([layout='phone']) .mxs {
           gap: var(--sw-s-1);
         }

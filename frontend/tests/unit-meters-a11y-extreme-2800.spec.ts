@@ -71,6 +71,8 @@ test('a meter that is read once a day has a mark for each of its readings', asyn
   });
   expect(drawn.read).toBeGreaterThan(20);
   expect(drawn.marks).toBeGreaterThanOrEqual(drawn.read);
+  // a reading every day is not a month without readings
+  await expect(page.locator('mc-meter-now mc-chart svg').getByText('אין קריאות')).toHaveCount(0);
 });
 
 test('a meter without a name is called something on every screen', async ({ page }) => {
@@ -384,8 +386,16 @@ for (const [size, box] of Object.entries(SIZES)) {
         await go(page, `control?${words}`);
         const row = page.locator(`[data-mc-tabs="${section}"]`);
         await expect(row, `${look} ${words}`).toBeVisible();
-        if (look === 'menu' || look === 'capsule') await expect(row.locator('sw-dropdown'), `${look} ${words}`).toHaveCount(1);
         const bad = await wrong(page);
+        if (look === 'menu' || look === 'capsule') {
+          await expect(row.locator('sw-dropdown'), `${look} ${words}`).toHaveCount(1);
+          // the menu says where it is, and does not lie on the keys beside it
+          const chip = await row.locator('[data-dropdown-chip]').evaluate((e) => ({ box: e.getBoundingClientRect().toJSON() as DOMRect, short: [e, ...e.querySelectorAll('*')].filter((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0 && getComputedStyle(x).overflowX !== 'visible').length }));
+          const keys = page.locator('elec-meter-page .nav');
+          const nav = (await keys.count()) ? await keys.boundingBox() : null;
+          if (chip.short) bad.push('the word of the menu is cut');
+          if (nav && Math.min(chip.box.right, nav.x + nav.width) - Math.max(chip.box.left, nav.x) > 1 && Math.min(chip.box.bottom, nav.y + nav.height) - Math.max(chip.box.top, nav.y) > 1) bad.push('the menu lies on the two keys');
+        }
         if (bad.length) all[`${look} ${words}`] = bad.slice(0, 6);
       }
     }
