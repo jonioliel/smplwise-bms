@@ -182,9 +182,9 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 * **What the branches brought from other rows.** Before a merge the commits of the branch are listed by the row their subject names (`brings.py`, beside `board_2800.py`), and what has no approval of its own is marked. The four
   groups were read this way on 24 December. One thing was found: the branch of CUSTOMER-ROLE-2800 holds the first four commits of CUSTOMER-RESTORE-ACCESS-2800. `a843bc1e7` (CUSTOMER-RESTORE-CONTACT-2800) and `569038654`
-  (BILLS-PAGE-ACCESS-2800) have no open finding. `6eee110fc` and `b2fb482b6` (CUSTOMER-ERASE-FORMER-2800) are in the train **without an approval**: their review is open, and what it found is corrected in the rest of the row.
-  Decision of the release lead: the whole row boards in 2.80 with its corrections. Without the approval of its reviewer by 25 December, 10:00, the two commits are reverted (tried: no conflict, one server file) and the subject
-  goes to 2.81.
+  (BILLS-PAGE-ACCESS-2800) have no open finding. `6eee110fc` and `b2fb482b6` (CUSTOMER-ERASE-FORMER-2800) had no
+  approval, their review is open, and they were taken out in `29696372c` by the rule of the release lead. The whole row boards in 2.80 when its reviewer approves it by 25 December, 10:00; else it goes to 2.81.
+  **When it boards:** git holds the two commits as merged, so a merge of the branch does not bring them back. First `git revert 29696372c` in the train, and then the merge. The tests of the row say whether both are there.
 * **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
   the two adapts the test, and no amount changes.
 * **CUSTOMER-ROLE-2800 on the merged tree.** Its test asks for a decision on every route, also on those of the rows before it. The six new ones are closed to the role: `days-without-bill` (electricity and water, POST and
