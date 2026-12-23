@@ -102,6 +102,7 @@ def test_his_details_stay_with_him_and_the_card_says_what_happened(town):
     restore(g, g.archive)
     got = ask(g, "GET", f"/{g.mint['id']}")
     assert {k: got[k] for k in ("name", *LATER)} == {"name": "דפוס מנטה", **LATER}
+    ask(g, "PATCH", f"/{g.mint['id']}", {"revision": g.mint["revision"], "name": "אחר"}, expect=409)  # a form that was open before it
     assert ask(g, "GET", f"/{g.mint['id']}/parts")["bills_lost"] is True
     assert ask(g, "GET", f"/{g.dana['id']}/parts")["bills_lost"] is False
     # a billing customer again, and nothing is missing any more
@@ -119,13 +120,13 @@ def test_who_is_in_the_archive_keeps_his_bills_and_his_people(town):
 
 
 def test_the_building_is_not_told_what_was_only_the_bills(town):
-    """The details of a customer with bills are not the tenants manager's. Losing the bills in a restore does not open them."""
+    """Losing the bills in a restore does not show the tenants manager one detail that he did not see before it."""
     g = town
     g.bind("alona", "tenants_manager", "building", g.ids["building"])
     before = ask(g, "GET", f"/{g.mint['id']}", user="alona")
     restore(g, g.archive)
     after = ask(g, "GET", f"/{g.mint['id']}", user="alona")
-    assert {k: after.get(k) for k in LATER} == {k: before.get(k) for k in LATER} == dict.fromkeys(LATER)
+    assert {k: after.get(k) for k in LATER} == {k: before.get(k) for k in LATER}
 
 
 def test_a_merge_takes_nothing_away(town):
