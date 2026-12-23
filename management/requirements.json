@@ -22375,5 +22375,21 @@
     "test_ids": [
       "AT-RESIDENT-BILLS-PHONE-OK-2800-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2800-TRAIN-1",
+    "title": "Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued",
+    "statement": "The boarding branches merge onto 2.79.0 as released (v2.79.0, 274dab673); the generated files are regenerated, never hand-merged; the migrations follow 0265 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
+    "task_ids": [
+      "RELEASE-2800-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2800-TRAIN-1"
+    ]
   }
 ]

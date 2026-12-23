@@ -6,6 +6,17 @@ table says which ones were read. Rows 7 and 8, and what stands against them, wer
 **The base** was what 2.79 was expected to be: `pilot/TRAIN-2790` at `6c7852298`, the customers `d0e380a20`, BILL-PAPER-2790 `c7e9610a7`, METER-FALSE-READING-2790 `8c2c80a60`, ELEC-VIRTUAL-METER-2790
 `80f897167`. All of them are in the train now (`7fe7b947f`), with METER-ORACLE-2790, which left this list.
 
+## 0. In the train
+
+Worktree `C:\cloude\wt-train-2800`, branch `pilot/TRAIN-2800`, on 2.79.0 as released (`v2.79.0`, `274dab673`). Plain merges only. A row boards when it is green on the test server, and read by somebody else when it touches
+money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate is on 2026-12-26; what is not green by then goes to 2.81.
+
+| # | Row | Branch head | Commit in the train |
+|---|---|---|---|
+<!-- in the train -->
+| 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | `f3be04413` |
+<!-- end of the rows in the train -->
+
 ## 1. The order
 
 The row that boards later adapts itself. Every row first merges the train as it is then, on its own branch, runs its tests there, and only then boards.
@@ -29,7 +40,8 @@ Why this order:
 
 * METER-ORACLE-2790 is in 2.79 already, so every row that touches the counting is measured by it on its own branch.
 * BILL-CORRECT-CUSTOMER-2800 before the bills of the residents: they show a bill to the customer that it names.
-* 7, 8 and 8b in this order, as the release lead set it: 8b stands on both.
+* 7, 8 and 8b in this order, as the release lead set it: 8b stands on both and brings them with it. All three were run and read by somebody else. When 5 and 6 are not green by 24 December, 10:00, they board before
+  them, and 5 and 6 adapt themselves.
 * METERS-RATIO-2790 before the other bill rows. It changes the most shared files (35 of the server and of the meter screens), it is the only one with a migration, and its branch holds the train already.
   Boarding last it would conflict in about twice as many files (9 were counted).
 * BILL-SAME-DAYS-WARN-2800 before the bills of the residents: the reverse is no harder for git (one file between the two), and what is said before a bill is issued has to be there before residents see bills.
@@ -51,7 +63,7 @@ After them, each on a head that holds what it stands on:
 | TURNOVER-HOUR-AND-CARD-2800 (`d3a44b11d`) | 5 to 10, and the rows of its table in section 2 | it holds 7, 8 and 8b and adapts to the others. It has a migration (section 5) and brings its own part of page 55 of the guide |
 | CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
-| PRE-UPGRADE-COPY-2800 | 5 | `services/backup.py` is changed by 5 |
+| PRE-UPGRADE-COPY-2800 (`d8c82bf63`) | any | `services/backup.py` is changed by 5 too; `d8c82bf63` and 5 (`66b62d2e3`) merge without a conflict in either order, so it boards before 5 |
 | MAIL-BY-PERSON-2800, A11Y-EXTREME-2800 | any | no branch to read yet |
 
 ## 2. The conflicts and how each is solved
@@ -125,6 +137,10 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 ## 4. What git does not say
 
+* **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
+  the two adapts the test, and no amount changes.
+* **CUSTOMER-ROLE-2800 boards last and its test asks for a decision on every route,** also on the new ones of the rows before it (days without a bill, before a bill is issued, the ratio, a jump that is taken off).
+  The rule: to look follows the permission of the bills; to write is only for whoever may write bills; the ratio of a meter is only for whoever manages meters. A route that the rule does not fit is asked about.
 * **`frontend/src/api/electricity-billing.ts` and its mock** are changed by METERS-RATIO-2790, BILL-SAME-DAYS-WARN-2800, RESIDENT-BILLS-UI-2800 and CUSTOMER-ROLE-2800. The types are checked after each merge.
 * **CUSTOMER-ROLE-2800 is clean only because its change is not committed.** Its worktree changes the access files of electricity and water, the account pages, `shell/nav.ts`, `tenants-residents.ts` and the
   customer card. It will meet NAV-SHIFT-FONT-2800, TENANT-COUNT-2800, BILL-SAME-DAYS-WARN-2800 and RESIDENT-BILLS-UI-2800. It merges the train before it goes on.
@@ -153,13 +169,12 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 | Number | Row |
 |---|---|
 | 0266 | METERS-RATIO-2790 |
-| 0267 and on | the first row that boards with a migration, then the next |
+| 0267 | TURNOVER-HOUR-AND-CARD-2800 |
+| 0268 | METER-LEVEL-MEMORY-2800 |
 
-* **No row reserves a number.** A row takes the next free number when it boards, in the same commit: the file name, `GUARDED_MIGRATIONS` in `db.py`, the tests and its document. So a row that does not board
-  leaves no gap.
-* When METERS-RATIO-2790 does not board first of the rows with a migration, the one before it takes 0266.
-* TURNOVER-HOUR-AND-CARD-2800 has one, and its file is numbered 0267 on its branch today (`0267_customer_holding_hours.sql`), with no 0266 before it there. It fits only while METERS-RATIO-2790 boards first with 0266 and
-  nothing takes 0267 between them; otherwise it is numbered again when it boards.
+* The release lead gave these three numbers on 23 December. A row that boards takes its number in the file name, `GUARDED_MIGRATIONS` in `db.py`, the tests and its document.
+* **A gap is skipped for ever on an installation.** When one of the three does not board, the numbers after it move down before the train is closed. A row with a migration that is not in the list takes the next free
+  number when it boards.
 * None of the other branches that were read has a migration. The rows that are not written yet were not asked.
 * `energy.db` and the measurements have series of their own (`migrations_energy`, now E001; `migrations_measure`, now M001), with the same rule. METER-LEVEL-MEMORY-2800 may need E002; then
   `SCHEMA_VERSION` in `energy_store.py` rises with it, because the restore of a backup looks at it.

@@ -50127,7 +50127,7 @@
     "test_ids": [
       "AT-SMALL-FINDINGS-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -50143,7 +50143,8 @@
       "docs/changes/SMALL-FINDINGS-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/SMALL-FINDINGS-2800. Nothing of it is in 2.79"
+      "docs/changes/SMALL-FINDINGS-2800.md",
+      "2026-12-23: Boarded the 2.80 train at f3be04413 (branch head 8ebd2beec)"
     ],
     "owner": null,
     "commit": null,
@@ -51213,6 +51214,44 @@
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80. Not started. Waits for the owner"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2800-TRAIN",
+    "title": "Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The boarding branches merge onto 2.79.0 as released (v2.79.0, 274dab673); the generated files are regenerated, never hand-merged; the migrations follow 0265 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2800-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2800-TRAIN-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2800-all, docs/changes/RELEASE-2800-TRAIN.md, the 2.80.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-23: Registered when the train was opened; assembled under docs/changes/RELEASE-2800-TRAIN.md"
     ],
     "owner": null,
     "commit": null,
