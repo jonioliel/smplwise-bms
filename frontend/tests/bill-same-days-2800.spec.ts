@@ -228,6 +228,21 @@ test.describe('water', () => {
     await noOverflow(page);
   });
 
+  // METER-LEVEL-MEMORY-2800: the longest sentences
+  const FELL = { ...JUMP.readings[0], kind: 'level_down', amount: '12873.050', subtracted: true };
+  const LONG = [FELL, { ...FELL, count: 3, last_day: '2026-10-28', subtracted: false }, { ...FELL, kind: 'maybe_reset', count: 2, last_day: '2026-10-28' }];
+  for (const [name, billed] of [['alone', []], ['beside other bills', [...FOUND.billed, { ...FOUND.billed[0], bill_id: 'b2', number: 'W-2026-0032' }]]] as const)
+    test(`what a fall of a meter can mean, and that the meter is subtracted, fit the dialog: ${name}`, async ({ page }, info) => {
+      await water(page, '/infra/water/bills/b4', undefined, { ...JUMP, billed, readings: LONG });
+      await page.locator('[data-act="issue"]').click();
+      const row = page.locator('[data-dialog="issue"] [data-odd-row]').first();
+      await expect(row).toContainText('אם המספר שלפני כן היה שגוי, נספרו בו עד 12873.050 מ״ק יותר ממה שהוא מדד. אם לא, חסר חלק ממה שהוא מדד. המונה הזה מוחסר בחשבון.');
+      await shot(page, info, billed.length ? 'water-fell-both' : 'water-fell');
+      await expect(page.locator('[data-dialog="issue"] [data-odd-row]')).toHaveCount(billed.length ? 1 : 3);
+      expect(await scrolls(page)).toEqual([]);
+      await noOverflow(page);
+    });
+
   test('an automatic draft that waits says why in the list and on its page', async ({ page }, info) => {
     await installWaterMock(page, { waits: true });
     await page.goto('about:blank');
