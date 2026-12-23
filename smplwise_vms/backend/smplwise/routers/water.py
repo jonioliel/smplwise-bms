@@ -347,7 +347,8 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     _manage_check(conn, principal)
     fields = body.model_dump(exclude_unset=True)
     revision = fields.pop("revision")
-    fields = mp.patch(conn, principal, fields, wm.require_row(conn, meter_id))
+    before = wm.require_row(conn, meter_id)
+    fields = mp.patch(conn, principal, fields, before)
     if "rules" in fields:
         try:
             fields["rules"] = wa.validate_overrides(fields["rules"])
@@ -356,7 +357,7 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     changed = wm.update(conn, meter_id, revision, fields)
     if changed:
         audit(conn, actor=principal, action="infra.water.meter.update", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
-              details={"fields": changed})
+              details={"fields": changed, **({"limit_from": before["max_flow_lph"], "limit_to": fields["max_flow_lph"]} if "max_flow_lph" in changed else {})})
     return _one(request, conn, principal, wm.require_row(conn, meter_id))
 
 
