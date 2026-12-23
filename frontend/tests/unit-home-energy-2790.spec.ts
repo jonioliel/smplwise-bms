@@ -3,6 +3,7 @@ import { demoMeterBuilding, type Meter } from '../src/api/electricity-meters';
 import type { EnergyTotal, TotalsPage } from '../src/api/electricity-totals';
 import { session } from '../src/api/session';
 import * as fixtures from '../src/electricity/fixtures';
+import { kwhText } from '../src/home/home-p3-logic';
 import { energyView, loadEnergy, scaleStep } from '../src/home/home-api';
 
 // ELEC-ONE-PLACE-2790: the home page says the number of the meters page. It added the twelve biggest meters, so a building with more of them read less.
@@ -55,4 +56,8 @@ test('the scale of the chart has at most seven lines, for a home and for a build
     expect(lines >= 2 && lines <= 7).toBe(true);
   }
   expect([3, 9, 20, 122, 270, 4800].map(scaleStep)).toEqual([1, 2, 5, 50, 100, 1000]);
+});
+
+test('a building is written as the pages of electricity write it; a home keeps one decimal', () => {
+  expect([2616.78, 160, 100.4, 99.44, 10.1, 0].map(kwhText)).toEqual(['2,617', '160', '100', '99.4', '10.1', '0']);
 });
