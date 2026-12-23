@@ -38,7 +38,6 @@ import os
 import random
 import re
 import secrets
-import shutil
 import sqlite3
 import sys
 import threading
@@ -1063,14 +1062,18 @@ class Database:
         call_budget = _call_budget
         wait = call_budget.remaining(BUSY_TIMEOUT_S) if call_budget is not None and call_budget.active() else BUSY_TIMEOUT_S
         conn = sqlite3.connect(self.path, timeout=wait, isolation_level=None, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        # FULL: every commit is fsynced (a committed audit row survives a power cut); NORMAL for the mirror writes of
-        # device data opened with durable=False (see the module docstring)
-        conn.execute(f"PRAGMA synchronous={'FULL' if durable else 'NORMAL'}")
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.execute(f"PRAGMA busy_timeout={max(1, int(wait * 1000))}")
-        conn.execute(f"PRAGMA journal_size_limit={WAL_TRUNCATE_BYTES}")  # a reset WAL is cut back to this size
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            # FULL: every commit is fsynced (a committed audit row survives a power cut); NORMAL for the mirror writes of
+            # device data opened with durable=False (see the module docstring)
+            conn.execute(f"PRAGMA synchronous={'FULL' if durable else 'NORMAL'}")
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute(f"PRAGMA busy_timeout={max(1, int(wait * 1000))}")
+            conn.execute(f"PRAGMA journal_size_limit={WAL_TRUNCATE_BYTES}")  # a reset WAL is cut back to this size
+        except BaseException:
+            _close_quietly([conn])  # METER-TOTALS-2790: a damaged file must not stay open, on Windows it cannot be renamed then
+            raise
         return conn
 
     def migrate(self) -> list[int]:
@@ -1306,43 +1309,6 @@ class Database:
             return self._truncate(size)
         finally:
             self.gate.release(token)
-
-    def compact(self, *, min_free_bytes: int, min_free_share: float, max_s: float) -> dict[str, Any]:
-        """HISTORY-SIZE-2790: rebuild the file without its unused pages (VACUUM), so the space goes back to the disk. Readers go on; writers
-        wait, so it only begins when nobody holds or waits for the write gate, and SQLite's first half (the copy into a scratch file, more
-        than half of the time) is given up after `max_s`: nothing changed then. No fsync under the lock (durable=False); the file itself is
-        cut by the checkpoint that follows. {"done": True, "seconds", "freed_bytes"} or {"done": False, "reason"}: dense (too little to
-        gain), disk (no room for the scratch file and the WAL), busy, slow."""
-        conn = self._open(durable=False)
-        try:
-            pages, free, size = (int(conn.execute(f"PRAGMA {p}").fetchone()[0]) for p in ("page_count", "freelist_count", "page_size"))
-            unused = free * size
-            if unused < min_free_bytes or free < pages * min_free_share:
-                return {"done": False, "reason": "dense"}
-            if shutil.disk_usage(self.path.parent).free < 3 * (pages - free) * size:
-                return {"done": False, "reason": "disk", "free_bytes": unused}
-            token = self.gate.try_acquire()
-            if token is None or _holders:  # _holders: a writer with the gate switched off (SW_DB_WRITE_GATE=0)
-                if token is not None:
-                    self.gate.release(token)
-                return {"done": False, "reason": "busy", "free_bytes": unused}
-            started = time.monotonic()
-            try:
-                conn.execute("PRAGMA busy_timeout=500")
-                conn.set_progress_handler(lambda: int(time.monotonic() - started >= max_s), 1000)
-                conn.execute("VACUUM")
-            except sqlite3.OperationalError as exc:
-                reason = "busy" if is_busy(exc) else "disk" if is_storage_full(exc) else "slow" if "interrupted" in str(exc) else None
-                if reason is None:
-                    raise
-                return {"done": False, "reason": reason, "free_bytes": unused}
-            finally:
-                self.gate.release(token)
-            took = time.monotonic() - started
-        finally:
-            conn.close()
-        self.checkpoint()
-        return {"done": True, "seconds": round(took, 3), "freed_bytes": unused}
 
     def scrub_wal(self, label: str = "scrub_wal", reader_wait_s: float = SCRUB_READER_WAIT_S) -> bool:
         """Push every committed page out of the WAL into the database file and cut the WAL to zero (a TRUNCATE checkpoint),

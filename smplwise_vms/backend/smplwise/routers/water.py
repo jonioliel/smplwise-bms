@@ -626,7 +626,10 @@ def consumption(request: Request, meter_ids: str | None = Query(None, max_length
             t = a // 3600 * 3600
             if (b - t) / 3600 > MAX_POINTS:
                 raise _err(422, "range_too_large", "טווח הזמן ארוך מדי לרזולוציה הזו.", "The time range is too long for this resolution.")
-            sums = store.hours(ids, t, b)
+            sums: dict[int, int] = {}
+            for by_hour in store.hours(ids, t, b).values():
+                for hour, ml in by_hour.items():
+                    sums[hour] = sums.get(hour, 0) + ml
             while t < b:
                 series.append({"start": _iso(t), "end": _iso(t + 3600), "litres": wm.litres(sums[t]) if t in sums else None})
                 t += 3600

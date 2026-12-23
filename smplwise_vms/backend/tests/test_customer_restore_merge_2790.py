@@ -238,6 +238,20 @@ def test_the_answer_and_the_log_count_what_stayed_out(w):  # noqa: F811
     assert json.loads(details)["customers_left_out"] == want and NEW not in details
 
 
+def test_a_number_that_was_given_again_refuses_the_merge_in_words(w):  # noqa: F811
+    """Known: the numbers are unique. Nothing is written, and the person reads why - not the words of the database."""
+    path = archive(w)
+    forget(w, w.old)
+    noam = w.customer(NEW)
+    number = noam["billing"]["customer_number"]
+    assert number == w.old["billing"]["customer_number"]
+    before = w.dump()
+    r = w.c.post(f"{API}/backups/{path.name}/restore", json={"mode": "merge", "confirm": "RESTORE", "safety_backup_password": "a long enough password"})
+    assert (r.status_code, r.json()["code"]) == (409, "restore_refused")
+    assert "שום דבר לא נכתב" in r.json()["user_message"] and number in r.json()["user_message"] and "constraint" not in r.text
+    assert w.dump() == before
+
+
 def test_a_replace_restore_leaves_nothing_out(w):  # noqa: F811
     w.save()
     path = archive(w)
@@ -319,7 +333,7 @@ def test_an_account_that_went_on_begins_on_his_first_day_also_after_such_a_resto
 def test_a_broken_row_of_an_archive_does_not_stop_the_merge(w):  # noqa: F811
     from smplwise.services import customer_restore
 
-    data = {"settings": [{"key": "customers.turnover.x", "value": "{"}, {"key": "customers.turnover.y", "value": "[]"}, {"key": "customers.account.energy.z", "value": "7"},
+    data = {"settings": [{"key": "customers.turnover.x", "value": "{"}, {"key": "customers.turnover.y", "value": "[]"}, {"key": "customers.turnover.w", "value": '{"from": "a", "to": "b", "accounts": []}'}, {"key": "customers.account.energy.z", "value": "7"},
                          {"key": "site.name", "value": "x"}, "not a row"]}
     with w.db.connection() as conn:
         assert customer_restore.leave_out(conn, data) == {}

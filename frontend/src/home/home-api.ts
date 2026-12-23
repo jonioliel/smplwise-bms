@@ -6,7 +6,9 @@ import type { HomeModuleP3 } from './home-p3-logic'; // HOME-V3-P3-2432
 import { get, put } from '../api/client';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { listCameras } from '../api/maps';
-import { listMeters, meterSeries, withoutMain } from '../api/electricity-meters';
+import { energyTotals, type TotalsArea, type TotalsPage } from '../api/electricity-totals';
+import { belowText } from '../electricity/totals';
+import { unitName } from '../electricity/unit-name';
 import { notify, type Notification } from '../api/notifications';
 import { httpAutomations, type Item as AutoItem } from '../api/automations';
 import { canAnywhere } from '../api/session';
@@ -113,7 +115,7 @@ export interface HFloor { id: string; name: string; short: string }
 export interface HCamera { id: string; name: string; ok: boolean; room: string | null }
 export interface HScene { id: string; name: string; rooms: string[]; canRun: boolean; canEdit: boolean; sensitive: boolean; unknownEffects?: boolean; icon: string; does: string; lastRun?: string | null }
 export interface HAlert { id: string; tone: 'warn' | 'info' | 'ok'; icon: string; text: string; when: string; open: boolean; canAck: boolean; link: string; door: Notification['door'] }
-interface HEnergy { today: number[]; usual: number[]; week: [string, number | null, number][]; byRoom: [string, number, string?][]; price: number | null }
+interface HEnergy { /** Today, as every page of electricity says it, and what stands beside it. */ total: number | null; below: string; today: (number | null)[]; usual: number[]; week: [string, number | null, number][]; byRoom: [string, number, string?][]; price: number | null }
 
 export interface HomeData {
   floors: HFloor[];
@@ -245,65 +247,69 @@ function startOfDayLocal(at: number): number {
   return d.getTime();
 }
 
+/** The place of a sum by its name: an area, a unit, and for shared meters - or for a person who may not see the units - the floor. */
+const placeName = (a: TotalsArea): string => a.name ?? (a.unit_label ? unitName(a.unit_kind, a.unit_label) : (a.floor_name ?? tr('שאר הבית')));
+
+/** The step of the chart's scale: at most seven lines, for a home of 3 kWh in an hour and for a building of 5,000 in a day. */
+export function scaleStep(max: number): number {
+  if (max <= 30) return max > 12 ? 5 : max > 4 ? 2 : max > 2 ? 1 : 0.5;
+  const unit = 10 ** Math.floor(Math.log10(max / 5));
+  return unit * ([1, 2, 5].find((n) => max / 5 <= n * unit) ?? 10);
+}
+
+/** The mean of the numbers known; 0 when none is. An hour or a day nobody measured is not a 0 in it. */
+const mean = (v: readonly number[]): number => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
+
+/** What the page of electricity shows, from two answers of the server: eight days by hour and the weeks by day (`w0` = the start of this week). */
+export function energyView(hours: TotalsPage, days: TotalsPage, now: number, w0: number, note: (area: string | null) => string = () => ''): HEnergy {
+  if (hours.reason === 'no_meters') return { total: null, below: '', today: [], usual: [], week: [], byRoom: [], price: null };
+  const d0 = startOfDayLocal(now);
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const today = new Array<number | null>(new Date(now).getHours() + 1).fill(null);
+  const before: number[][] = Array.from({ length: 24 }, () => []);
+  for (const p of hours.points ?? []) {
+    const [t, h] = [Date.parse(p.t), new Date(p.t).getHours()];
+    if (p.total === null) continue;
+    if (t < d0) before[h].push(p.total);
+    else if (h < today.length) today[h] = (today[h] ?? 0) + p.total;
+  }
+  const week = new Array<number | null>(7).fill(null);
+  const weeks: number[][] = Array.from({ length: 7 }, () => []);
+  for (const p of days.points ?? []) {
+    const [t, wd] = [Date.parse(p.t), new Date(p.t).getDay()];
+    if (p.total === null) continue;
+    if (t < w0) weeks[wd].push(p.total);
+    else week[wd] = (week[wd] ?? 0) + p.total;
+  }
+  const rooms = new Map<string, { v: number; note: string }>();
+  for (const a of hours.areas) {
+    const n = placeName(a);
+    rooms.set(n, { v: (rooms.get(n)?.v ?? 0) + (a.today ?? 0), note: rooms.get(n)?.note || note(a.id === '_none' ? null : a.id) });
+  }
+  return {
+    total: hours.today.total,
+    below: belowText(hours.today, { top: hours.main_ids.length > 0, several: hours.reason === 'several_mains' }),
+    today: today.map((v) => (v === null ? null : round(v))),
+    usual: before.map((v) => round(mean(v))),
+    week: HE_DAYS.map((label, i) => [label, week[i] === null ? null : round(week[i] as number), round(mean(weeks[i]))]),
+    byRoom: [...rooms].sort((a, b) => b[1].v - a[1].v).map(([n, r]): [string, number, string?] => (r.note ? [n, round(r.v), r.note] : [n, round(r.v)])),
+    price: null,
+  };
+}
+
 /** Today by hour and the usual hour (the mean of the same hour over the 7 days before), this week by day and the usual day (the mean of
- * the 4 weeks before), and today by room - summed over the meters the person may see (at most 12, the busiest of today first). */
-export async function loadEnergy(keep?: (area: string | null) => string | null): Promise<HEnergy | null> {
+ * the 4 weeks before), and today by room - of all the meters the person may see, in the numbers of the meters page (api/electricity-totals.ts).
+ * MULTI-BUILDING-HOME-2500 (Q67): `building` = the chosen building; `note` = "גם ב..." of a place that serves another one too. */
+export async function loadEnergy(building: string | null = null, note?: (area: string | null) => string): Promise<HEnergy | null> {
   if (!canAnywhere('energy.view')) return null;
-  let meters;
+  const now = Date.now();
+  const d0 = startOfDayLocal(now);
+  const w0 = d0 - new Date(now).getDay() * DAY;
+  const ask = (from: number, by: 'hour' | 'day') => energyTotals({ building, from: new Date(from).toISOString(), to: new Date(now).toISOString(), by });
   try {
-    meters = await listMeters();
+    const [hours, days] = await Promise.all([ask(d0 - 7 * DAY, 'hour'), ask(w0 - 28 * DAY, 'day')]);
+    return energyView(hours, days, now, w0, note);
   } catch {
     return null;
   }
-  // MULTI-BUILDING-HOME-2500 (Q67): on a multi-building site, the chosen building's meters only; a meter serving two buildings counts in
-  // each, its place carrying "גם ב..." (`keep` answers null = not in this building, '' = in it, a text = in it and that note)
-  const notes = new Map<string, string>();
-  if (keep) {
-    meters = meters.filter((m) => {
-      const n = keep(m.area_id);
-      if (n) notes.set(m.area_name || tr('שאר הבית'), n);
-      return n !== null;
-    });
-  }
-  meters = withoutMain(meters); // METERS-EASY-CONNECT-2780: a main meter is not added to the meters behind it
-  if (!meters.length) return { today: [], usual: [], week: [], byRoom: [], price: null };
-  const top = [...meters].sort((a, b) => (b.today_kwh ?? 0) - (a.today_kwh ?? 0)).slice(0, 12);
-  const now = Date.now();
-  const d0 = startOfDayLocal(now);
-  const hourNow = new Date(now).getHours();
-  const today = new Array<number>(hourNow + 1).fill(0);
-  const usualSum = new Array<number>(24).fill(0);
-  const w0 = d0 - new Date(now).getDay() * DAY;
-  const weekDays = new Array<number | null>(7).fill(null);
-  const usualDay = new Array<number>(7).fill(0);
-  const iso = (t: number) => new Date(t).toISOString();
-  await Promise.all(top.map(async (m) => {
-    try {
-      const hours = await meterSeries(m.id, '1h', iso(d0 - 7 * DAY), iso(now));
-      for (const p of hours) {
-        const t = Date.parse(p.t);
-        const h = new Date(t).getHours();
-        if (t >= d0) { if (h <= hourNow) today[h] += p.kwh; } else usualSum[h] += p.kwh / 7;
-      }
-      const days = await meterSeries(m.id, '1d', iso(w0 - 28 * DAY), iso(now));
-      for (const p of days) {
-        const t = Date.parse(p.t);
-        const wd = new Date(t).getDay();
-        if (t >= w0) weekDays[wd] = (weekDays[wd] ?? 0) + p.kwh; else usualDay[wd] += p.kwh / 4;
-      }
-    } catch {
-      /* one meter that does not answer leaves the others */
-    }
-  }));
-  const byArea = new Map<string, number>();
-  for (const m of meters) byArea.set(m.area_name || tr('שאר הבית'), (byArea.get(m.area_name || tr('שאר הבית')) ?? 0) + (m.today_kwh ?? 0));
-  const byRoom = [...byArea.entries()].sort((a, b) => b[1] - a[1]);
-  const round = (v: number) => Math.round(v * 100) / 100;
-  return {
-    today: today.map(round),
-    usual: usualSum.map(round),
-    week: HE_DAYS.map((label, i) => [label, weekDays[i] == null ? null : round(weekDays[i] as number), round(usualDay[i])]),
-    byRoom: byRoom.map(([n, v]): [string, number, string?] => (notes.has(n) ? [n, round(v), notes.get(n)] : [n, round(v)])),
-    price: null,
-  };
 }

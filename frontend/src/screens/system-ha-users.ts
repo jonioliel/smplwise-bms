@@ -127,6 +127,14 @@ export class SwHaUsers extends LitElement {
     if (this.view) this.error = ''; // the row says it
     return failed;
   });
+  /** SMALL-FINDINGS-2790: after a refusal the list is read again, and why it was refused stays on the screen. */
+  private async refused(err: unknown): Promise<void> {
+    const why = describeError(err);
+    this.error = why;
+    await this.load(); // it clears the error of the screen
+    this.error = why;
+  }
+
   private userOf(id: string): ManagedUser | undefined {
     return this.view?.users.find((u) => u.ha_user_id === id);
   }
@@ -202,8 +210,7 @@ export class SwHaUsers extends LitElement {
       });
     } catch (err) {
       this.confirm = null;
-      this.error = describeError(err);
-      await this.load();
+      await this.refused(err);
     } finally {
       this.busy = false;
     }
@@ -221,8 +228,7 @@ export class SwHaUsers extends LitElement {
     } catch (err) {
       this.removing = null;
       this.typed = '';
-      this.error = describeError(err);
-      await this.load();
+      await this.refused(err);
     } finally {
       this.busy = false;
     }

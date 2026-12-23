@@ -33,7 +33,7 @@ register("customer_corrections", {
                       "There is a meter here, so a customer leaves through a customer turnover. That takes the last reading and makes the final bill."),
     "by_turnover": ("היום הזה נרשם בהחלפת לקוח. כדי לתקן אותו מבטלים את ההחלפה ורושמים אותה שוב.",
                     "This day was recorded by a customer turnover. To correct it, undo the turnover and record it again."),
-    "billed": ("כבר הופק חשבון {number} לימים {first} עד {last}, ולכן אי אפשר לתקן את תאריך הכניסה. אפשר לבטל את החשבון ולנסות שוב.",
+    "billed": ("כבר הופק חשבון {number}, לימים {first} עד {last}, ולכן אי אפשר לתקן את תאריך הכניסה. אפשר לבטל את החשבון ולנסות שוב.",
                "Bill {number} was already issued for {first} to {last}, so the first day cannot be corrected. Cancel the bill and try again."),
     "billed_plain": ("כבר הופק חשבון לימים {first} עד {last}, ולכן אי אפשר לתקן את תאריך הכניסה.",
                      "A bill was already issued for {first} to {last}, so the first day cannot be corrected."),

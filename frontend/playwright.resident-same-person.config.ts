@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { installCaptureGuard } from './tests/helpers/capture-guard';
 import { runOutputDir } from './tests/helpers/run-output';
+
+// FLAKY-LOAD-2790: a picture Chromium refused is taken again (helpers/capture-guard.ts); an assertion never is.
+installCaptureGuard();
 
 // RESIDENT-SAME-PERSON-2780: the residents' page after a new sign-in in the same browser, WITHOUT any server -
 // evidence-resident-same-person-2780.spec.ts serves the BUILT residents' bundle (npm run build:resident -> dist-resident/) by route

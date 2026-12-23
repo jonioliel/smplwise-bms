@@ -65,6 +65,31 @@ Found by the first run on the runner, and by walking through the whole flow as o
 | The mockup of the card carried the sheet and the icons of the residents' page into the product's bundle | the picture "what the resident sees" is gone from the mockup (`customer-card/app-view.ts`, last in 6f9a8f136). It moves to 2.80, together with the resident's own screen of his bills |
 | The hint over a bar of the consumption stood in the wrong place on an English screen in Safari and Firefox | `use-bars.ts`: `:host(:dir(ltr))` |
 
+### 3.1 A backup that is restored over a turnover
+
+Found by the second independent review. A restore writes what the archive says; what it says of a place, of the days of an account or of a
+turnover may not be so any more. Today wins, and the person who restores is told what stayed out (`customers_left_out` in the answer and in
+the log, one sentence on the backup screen).
+
+| Restore | What happens now (`services/customer_restore.py`) |
+|---|---|
+| Merge, after a turnover | A draft over days that passed to the next customer does not come back, and neither does one of the same days as the final bill. A resident who moved on with the next customer is not put back on the card of whoever left. |
+| Merge, after a turnover was undone | The turnover stays out with everything it made: the stay and the account of the next customer, his card when it was made for the turnover, the final draft. |
+| Merge, while somebody else is in the place | The stay does not come back. `together` counts only for the two who were there together. The customer comes back with his bills, and an account of his on a meter that somebody else is charged for today comes back paused. |
+| Merge into an installation that went back to before the turnover | The turnover stays out, because a merge changes no row that is here. A bill of the next customer that was issued is a document: it comes back with him, and his account is paused. The turnover is made again by a person. |
+| Replace, with a backup from before the customers (2.78 and older) | The customers stay, and now the days of the accounts and the turnovers stay with them. The account of whoever left is closed again, a draft over the days of the next customer goes, and the undo still works. |
+
+After every restore in the tests: one customer in a place on any day unless they are there together, no day of a meter on the bills of two
+customers, and no two customers with an open account on one meter.
+
+Known, for 2.80:
+
+- A merge is refused as a whole when a billing customer of the archive has a number that was given to another one since. Nothing is written,
+  and the person reads which number it is.
+- An issued bill of whoever left comes back as it was in the archive, also when it reaches over his last day (it was cancelled after the
+  backup and before the turnover). Nobody is charged by itself: his account comes back paused. The way out is to cancel it and to make a
+  bill of his own days.
+
 ## 4. What changes with the switch off
 
 Two mended details of the residents' screens stay also when the customer card is off. They are named as fixes in the guide (chapter 54) and

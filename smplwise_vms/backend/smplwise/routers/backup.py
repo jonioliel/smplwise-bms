@@ -246,7 +246,7 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
         from ..db import rollback_and_restart
 
         rollback_and_restart(conn)
-        raise ApiError(409, "restore_refused", tpl("השחזור נדחה: {exc}", exc=exc))
+        raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
     if safety:
         svc.prune(st)
     audit(conn, actor=principal, action="backup.restore", decision="allowed", resource_type="backup", resource_id=name, request_id=_rid(request), details={"mode": body.mode, "scope": scope, "tables": result["tables"], "files": result["files"],

@@ -320,7 +320,7 @@ test.describe('every code of the contract', () => {
       await expect(row.locator('.do')).not.toBeEmpty();
       await expect(approve(page)).toBeDisabled();
       const links = await row.locator('a').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
-      expect(links, 'only a bill that can be cancelled, or an account that can be corrected, is opened from here').toEqual(code === 'billed_after' ? ['#/infra/water/bills/b-1'] : /^((account|bill)_failed|account_in_the_way|counted_twice)$/.test(code) ? ['#/infra/water/accounts/a-w412'] : []);
+      expect(links, 'only a bill that can be cancelled, or an account that can be corrected, is opened from here').toEqual(/^(billed|draft|correction)_after$/.test(code) ? ['#/infra/water/bills/b-1'] : /^((account|bill)_failed|account_in_the_way|counted_twice)$/.test(code) ? ['#/infra/water/accounts/a-w412'] : []);
       if (code === 'choose_accounts') await expect(page.locator('[data-account]')).toHaveCount(2);
       if (code === 'something_of_next_year') {
         await row.getByRole('button').click();
@@ -340,6 +340,21 @@ test.describe('every code of the contract', () => {
     await expect(page.locator('[data-blocker]')).toHaveCount(0);
     await expect(approve(page)).toBeEnabled();
     expect(calls(m, 'preview')[1]?.body).toEqual(calls(m, 'preview')[0]?.body);
+  });
+
+  test('a draft over the last day is opened from its sentence, deleted there, and checked again', async ({ page }) => {
+    let there = true;
+    await open(page, 'preview', { set: with_(() => (there ? { blockers: [issue('correction_after', { medium: 'energy', account_id: 'a-e412', bill_id: 'b-fix', days: { from: '2026-12-01', to: '2026-12-31', days: 31 } })] } : {})) });
+    await fill(page);
+    await look(page);
+    const row = page.locator('[data-blocker=correction_after]');
+    await expect(row.locator('.do')).toHaveText('מחקו את הטיוטה ובדקו שוב, או בחרו יום אחר.');
+    await expect(row.getByRole('link', { name: 'לטיוטה' })).toHaveAttribute('href', '#/infra/electricity/bills/b-fix');
+    await expect(approve(page)).toBeDisabled();
+    there = false;
+    await row.locator('[data-again]').click();
+    await expect(page.locator('[data-blocker]')).toHaveCount(0);
+    await expect(approve(page)).toBeEnabled();
   });
 
   test('a bill that was paid: another day is the only way', async ({ page }) => {

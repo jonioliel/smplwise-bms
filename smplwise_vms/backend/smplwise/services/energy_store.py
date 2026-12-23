@@ -816,14 +816,15 @@ class EnergyStore:
                                 (mid, start, end)).fetchall()
         return [(r[0], r[1], r[2], r[3]) for r in rows]
 
-    def hours(self, ext_ids: Iterable[str], start: int, end: int) -> dict[int, int]:
-        """{start of the hour: wh} of all these meters together, only the hours somebody measured, for start <= bucket < end (CUSTOMERS-SPEED-2790)."""
-        out: dict[int, int] = {}
-        with self.db.connection(mode="read", label="energy.intervals") as conn:
+    def hours(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, dict[int, int]]:
+        """METER-TOTALS-2790: {meter: {hour: Wh}} of the hours that begin at `start`, added by the database; an hour nothing was read in is not there."""
+        out: dict[str, dict[int, int]] = {}
+        with self.db.connection(mode="read", label="energy.hours") as conn:
             for ext in ext_ids:
-                for hour, wh in conn.execute("SELECT bucket / 3600 * 3600, SUM(wh) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0 GROUP BY 1",
-                                             (self._mid(conn, ext, create=False), start, end)).fetchall():
-                    out[hour] = out.get(hour, 0) + wh
+                mid = self._mid(conn, ext, create=False)
+                out[ext] = {} if mid is None else {r[0]: r[1] for r in conn.execute(
+                    """SELECT bucket - (bucket - ?) % 3600 AS hour, SUM(wh) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0
+                       GROUP BY hour ORDER BY hour""", (start, mid, start, end)).fetchall()}
         return out
 
     def readings(self, ext_id: str, start: int, end: int, limit: int = 500) -> list[tuple[int, int, int]]:
