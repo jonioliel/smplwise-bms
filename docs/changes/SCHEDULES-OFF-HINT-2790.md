@@ -30,18 +30,20 @@ with a mocked server:
 
 | Code | Result |
 | --- | --- |
-| before the fix (`a5cd8a401`, tests of `288eb1525`) | 6 failed, 7 did not run (cut by the time limit): all four cases at 390 and both languages at 1024 |
+| before the fix (`a5cd8a401`, tests of `288eb1525`) | 13 failed (in two runs, 6 and 7) |
 | after the fix | 13 passed |
 
-The six failures are the fault itself: "לא נבדק" / "Not tested" instead of the new text, and "לא נמצא" after "בדיקה מחדש".
+The failures are the fault itself: "לא נבדק" / "Not tested" instead of the new text, "לא נמצא" after "בדיקה מחדש", and "נמצא" for the component that
+was found before the switch was turned off.
+
+Types: `tsc` over the three touched files and everything they import, exit 0. Lint: `eslint` on the three touched files, exit 0.
 
 Pictures: `docs/design/evidence/SCHEDULES-OFF-HINT-2790/off-390.png`, `off-1024.png`, `off-1440.png`. The English picture is not included: the quick
 bundle does not wait for the language pack, so the menus around the card stay in Hebrew there. The spec writes it on a real build.
 
 NOT_RUN:
 
-- Types and lint: cut by a limit of seven minutes each on the loaded workstation, with no result. From `frontend/`: `npx tsc --noEmit` and
-  `npx eslint src/screens/system-schedules.ts src/i18n/lang/en/i18n/msg/system-b.ts tests/unit-schedules-off-hint-2790.spec.ts`.
+- `npx tsc --noEmit` over the whole project (from `frontend/`).
 - The spec on a real build in the gate's configuration.
 - A real installation.
 
