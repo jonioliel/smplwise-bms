@@ -87,6 +87,21 @@ def test_the_number_of_the_new_meter_is_offered_and_never_the_old_ones(w, plain)
         assert detail(w, mid)["new_meter_kwh"] is None
 
 
+def test_right_after_a_replacement_the_number_of_the_old_meter_is_not_offered(w, plain):  # noqa: F811
+    """The source goes on showing 1000.4, which the new meter, begun at 125, cannot have reached: it is still the old one's."""
+    mid, t0 = plain
+    send(w, mid, "replace", {"revision": 1, "at": z(t0 + dt.timedelta(minutes=10)), "new_start_reading_kwh": 125})
+    assert detail(w, mid)["new_meter_kwh"] is None, "in the answer of the replacement and on the card"
+    tick(w, t0 + dt.timedelta(minutes=11))
+    assert detail(w, mid)["new_meter_kwh"] is None, "and while the old number still arrives"
+    for i in (12, 13, 14):
+        state(w, "sensor.p_energy", str(125 + 0.1 * (i - 11)))
+        tick(w, t0 + dt.timedelta(minutes=i))
+    assert detail(w, mid)["new_meter_kwh"] is None
+    state(w, "sensor.p_energy", "7")
+    assert detail(w, mid)["new_meter_kwh"] == 7.0, "another replacement, once this meter has reported"
+
+
 def test_nothing_is_offered_before_the_first_reading(w):  # noqa: F811
     device(w, "dn", "N", {"n_energy": ("Energy", "77", KWH)})
     mid = connect(w, [pick("sensor.n_energy", "new")])["items"][0]["meter_id"]
@@ -132,6 +147,8 @@ def test_a_water_start_reading_is_judged_by_what_the_source_shows(water, setting
     assert r.json()["details"]["preview"]["start"]["added_l"] == 2500.0
     r = c.post(f"{WAPI}/meters/{mid}/replace", json=_wbody(c, mid, final, confirm=True))
     assert r.status_code == 200 and len(r.json()["epochs"]) == 2, r.text
+    _show(c, settings, final)  # the old meter is shown again: the new one, begun at 0, has not reported
+    assert c.get(f"{WAPI}/meters/{mid}").json()["new_meter_l"] is None
 
 
 # ---------------------------------------------------------------- the rule itself
