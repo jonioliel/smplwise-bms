@@ -26,6 +26,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 10 | BILL-PAPER-WATER-2800 | `4324adde3` | `d7b0883c3` |
 | 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
 | 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
+| 13 | TURNOVER-HOUR-AND-CARD-2800 | `9ed5818ee` | `2cd738793` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -97,7 +98,7 @@ After them, each on a head that holds what it stands on:
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
 | METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
-| TURNOVER-HOUR-AND-CARD-2800 (`add7faf56`; its review is not finished) | 5 to 10, and the rows of its table in section 2 | it holds 7, 8 and 8b and adapts to the others. It has a migration (section 5) and brings its own part of page 55 of the guide |
+| TURNOVER-HOUR-AND-CARD-2800 (`9ed5818ee`; approved) | 5 to 10, and the rows of its table in section 2 | in the train, on `38fd56f7c`, which it had merged itself: no conflict. Migration 0267 |
 | CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
 | PRE-UPGRADE-COPY-2800 (`d8c82bf63`) | any | `services/backup.py` is changed by 5 too; `d8c82bf63` and 5 (`66b62d2e3`) merge without a conflict in either order, so it boards before 5 |
@@ -245,9 +246,4 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 The rows in the train have their lines in `smplwise_vms/CHANGELOG.md`, in the section of 2.80.0 (DRAFT until the release). Here stand the lines of the rows that did not board yet, in both languages.
 
-**TURNOVER-HOUR-AND-CARD-2800**
-
-- כרטיס דייר שיום הכניסה שלו עוד לא הגיע נכנס לתוקף באותו יום, גם אם נרשם ידנית. לפני כן היחידה לא מוצגת לו באפליקציה. - A resident card whose entry date is still ahead takes effect on that date, also when it was entered by hand. Until then the unit is not shown to that resident in the app.
-- דייר שיום הכניסה שלו עוד לא הגיע עדיין מקבל הודעות בניין וקישור לאפליקציה. - A resident whose entry date is still ahead already receives building messages and the link to the app.
-- אחרי חזרה ל־2.79, יום של החלפה עם שעה ייחשב כולו לשני הלקוחות בטיוטות שיחושבו שם, ורבעי השעה של אותו יום יימחקו עם השאר. חשבונות שהופקו לא משתנים. - After going back to 2.79, the whole day of a turnover with an hour is counted for both customers in drafts that are computed there, and the quarter hours of that day are deleted with the rest. Issued bills do not change.
-- ביטול החלפה לא מחזיר דייר שהוסר מהיחידה. פותחים לו כרטיס חדש, והוא מתחבר מחדש. כך זה גם בגרסאות הקודמות. - Undoing a turnover does not bring back a resident who was removed from the unit. Open a new card for them, and they sign in again. It was the same in earlier versions.
+None now: TURNOVER-HOUR-AND-CARD-2800 was the last one.
