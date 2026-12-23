@@ -168,12 +168,13 @@ def tickets(conn: sqlite3.Connection, principal: Any, lo: int, hi: int, now_ts: 
 def _counted(conn: sqlite3.Connection, have: list[sqlite3.Row], homes: dict[str, str]) -> tuple[str | None, set[str]]:
     """The meters whose sum is the consumption of the building in one month, by the rule of the meter control page (meter_tree.tops), and what
     they are. `have`: the meters something is known of in that month. Without a main meter and without a tree: all of them.
-    A meter retired since is counted beside meters of its own kind: a main with the mains, any other when there is no main."""
-    living = [m for m in have if m["status"] != "retired"] or have
-    source, ids = meter_tree.tops(living, meter_tree.load(conn, [m["id"] for m in living]), homes, paused=True)
-    if source == meter_tree.SEVERAL:
-        return source, set()
-    return source, set(ids) | {m["id"] for m in have if m not in living and (source != "main" or m["is_main"])}
+    A main retired since is counted beside the main that took its place."""
+    gone = {m["id"] for m in have if m["is_main"] and m["status"] == "retired"}
+    rows = [m for m in have if m["id"] not in gone] or have
+    source, ids = meter_tree.tops(rows, meter_tree.load(conn, [m["id"] for m in rows if m["status"] != "retired"]), homes, paused=True)
+    if any(m["is_main"] and m["id"] in ids for m in rows):
+        return "main", {*ids, *gone}  # also when the meters of a building without a main are in it
+    return source, set(ids)
 
 
 def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int) -> dict[str, Any]:

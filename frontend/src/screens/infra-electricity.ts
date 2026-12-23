@@ -7,6 +7,7 @@ import '../components/sw-state-panel';
 import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../electricity/access';
+import { setMeterLive } from '../meter-control/live';
 import { tabStyleOf, INFRA_ELECTRICITY_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, infraPageNeeds, infraPageTabs } from '../shell/nav';
 import { describeError } from '../api/client';
 import { isApi } from '../api/session';
@@ -156,9 +157,13 @@ export class InfraElectricity extends LitElement {
   }
 
   private touch(): void {
+    if (BEFORE) setMeterLive(null, true);
     if (this.touched || BEFORE || (MOCKUP && !this.mockupMark) || !this.access.view) return;
     this.touched = true;
-    void import('../meter-control/start').then((m) => new m.ControlTouches(this)).catch(() => (this.touched = false));
+    void import('../meter-control/start').then((m) => new m.ControlTouches(this)).catch(() => {
+      this.touched = false;
+      setMeterLive(null, true); // no tree will come: the totals are those of the list alone
+    });
   }
   /** The meter control page comes when it is opened: the other pages of the area do not wait for it. */
   private loadControl(): void {

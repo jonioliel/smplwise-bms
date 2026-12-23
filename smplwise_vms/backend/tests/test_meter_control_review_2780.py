@@ -177,8 +177,8 @@ def test_an_alert_that_could_not_be_written_begins_at_its_first_reading_the_next
 
 # ---------------------------------------------------------------- the load of the building
 
-def summary(world: World) -> dict:
-    return world.control()["summary"]
+def summary(world: World, **params: str) -> dict:
+    return world.control(**params)["summary"]
 
 
 def test_a_main_that_feeds_meters_and_was_not_placed_itself_is_the_top_of_the_tree(world):
@@ -231,11 +231,56 @@ def test_a_second_main_beside_the_tree_has_no_sum_until_it_is_placed(world):
     assert (summary(world)["power_kw"], summary(world)["power_reason"]) == (32.0, None)
 
 
-def test_the_mains_of_two_buildings_are_added(world):
-    with world.db.connection() as conn:
-        site_id = conn.execute("SELECT site_id FROM buildings").fetchone()[0]
+def second_building(db: Database) -> None:
+    """A building `b2` with the floor `b2f`, beside the first one of the site."""
+    with db.connection() as conn:
+        conn.execute("INSERT OR IGNORE INTO sites(id, name, created_at, updated_at) VALUES ('s0', 'אתר', 'x', 'x')")
+        site_id = (conn.execute("SELECT site_id FROM buildings").fetchone() or ["s0"])[0]
         conn.execute("INSERT INTO buildings(id, site_id, name, sort_order, created_at, updated_at) VALUES ('b2', ?, 'בניין ב', 2, 'x', 'x')", (site_id,))
         conn.execute("INSERT INTO floors(id, building_id, name, level, sort_order, created_at, updated_at) VALUES ('b2f', 'b2', 'קרקע', 0, 1, 'x', 'x')")
+        conn.execute("INSERT INTO settings(key, value) VALUES ('home.multi_building.enabled', 'on') ON CONFLICT(key) DO UPDATE SET value = 'on'")
+
+
+@pytest.mark.parametrize("tree", [None, {1: None, 2: 1, 3: 1}, {1: None, 2: 1, 3: 1, 4: None}, {2: 1, 3: 1}])
+def test_the_meters_of_a_building_without_a_main_are_in_the_sum_of_the_site(world, tree):
+    second_building(world.db)
+    here = {"floor_id": world.ids["floor2"]}
+    world.put(1, "ראשי א", main=True, total_power="20000", place=here)
+    world.put(2, "דירה 1", total_power="12000", place=here)
+    world.put(3, "דירה 2", total_power="8000", place=here)
+    world.put(4, "חנות", total_power="5000", place={"floor_id": "b2f"})
+    if tree:
+        world.tree(tree)
+    for i in range(1, 5):
+        world.put(1, energy=f"{1500 + 2 * i}.0")
+        world.put(4, energy=f"{1500 + i}.0")
+        world.step(minutes=15)
+    s = summary(world)
+    assert (s["source"], sorted(s["meter_ids"]), s["missing"]) == ("meters", sorted([world.meter[1], world.meter[4]]), 0)
+    assert s["power_kw"] == s["peak_kw"] == 25.0 == 12.0 + 8.0 + 5.0, "what the meters page adds up when the main measures what its meters do"
+    whole = s["today_kwh"]
+    assert summary(world, building=world.ids["building"])["power_kw"] == 20.0 and summary(world, building="b2")["power_kw"] == 5.0
+    assert whole == pytest.approx(summary(world, building=world.ids["building"])["today_kwh"] + summary(world, building="b2")["today_kwh"])
+    world.put(5, "לא ידוע איפה", total_power="1000")
+    assert (summary(world)["power_kw"]) == 25.0, "a meter with no building counts as behind the main"
+    world.put(4, read=False)
+    world.put(1, total_power="unavailable")
+    s = summary(world)
+    assert (s["power_kw"], s["power_reason"]) == (None, "not_reporting"), "a main that is not read is never left out in silence"
+
+
+def test_a_main_whose_building_is_unknown_may_hold_every_meter(world):
+    second_building(world.db)
+    world.put(1, "ראשי", main=True, total_power="20000")
+    world.put(2, "דירה", total_power="12000", place={"floor_id": world.ids["floor2"]})
+    world.put(3, "חנות", total_power="5000", place={"floor_id": "b2f"})
+    assert (summary(world)["source"], summary(world)["power_kw"]) == ("main", 20.0)
+    world.tree({1: None, 2: 1})  # now the tree says where it is
+    assert summary(world)["power_kw"] == 25.0
+
+
+def test_the_mains_of_two_buildings_are_added(world):
+    second_building(world.db)
     world.put(1, "ראשי א", main=True, total_power="20000", place={"floor_id": world.ids["floor2"]})
     world.put(2, "ראשי ב", main=True, total_power="12000", place={"floor_id": "b2f"})
     assert (summary(world)["source"], summary(world)["power_kw"]) == ("main", 32.0)
@@ -326,3 +371,19 @@ def test_a_month_before_the_main_meter_was_there_is_the_sum_of_the_others_and_is
     mark(site, main)
     e = report(site, Days({main: 300_000, a: 180_000, b: 110_000}, {a: 120_000, b: 70_000}))
     assert (e["total_kwh"], e["prev_total_kwh"], e["change_pct"]) == (300.0, 190.0, None)
+
+
+@pytest.mark.parametrize("tree", [False, True])
+def test_the_report_counts_a_building_without_a_main_beside_the_main_of_another(site, tree):
+    second_building(site)
+    main, a, b, shop, gone = (add_meter(site, n) for n in ("ראשי", "דירה 1", "דירה 2", "חנות", "חנות שעזבה"))
+    mark(site, main)
+    with site.connection() as conn:
+        conn.execute("INSERT INTO buildings(id, site_id, name, sort_order, created_at, updated_at) SELECT 'b1', site_id, 'בניין א', 1, 'x', 'x' FROM buildings WHERE id = 'b2'")
+        conn.execute("INSERT INTO floors(id, building_id, name, level, sort_order, created_at, updated_at) VALUES ('b1f', 'b1', 'קרקע', 0, 1, 'x', 'x')")
+        conn.executemany("UPDATE energy_meters SET floor_id = ? WHERE id = ?", [("b1f", main), ("b1f", a), ("b1f", b), ("b2f", shop), ("b2f", gone)])
+        conn.execute("UPDATE energy_meters SET status = 'retired', retired_at = '2026-12-20T00:00:00Z' WHERE id = ?", (gone,))
+    if tree:
+        feed(site, {main: None, a: main, b: main})
+    e = report(site, Days({main: 300_000, a: 180_000, b: 120_000, shop: 50_000, gone: 10_000}, {main: 200_000, a: 120_000, b: 80_000, shop: 40_000}))
+    assert (e["total_kwh"], e["prev_total_kwh"], e["change_pct"], e["daily"][0]["kwh"]) == (360.0, 240.0, 50.0, 360.0)
