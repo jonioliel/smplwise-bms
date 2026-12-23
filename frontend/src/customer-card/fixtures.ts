@@ -44,7 +44,7 @@ export interface TypedUnit extends TenantUnit {
   type: string;
   typeKey: TypeKey;
 }
-export interface TypedFloor extends TenantFloor {
+interface TypedFloor extends TenantFloor {
   units: TypedUnit[];
 }
 const row = (floor: string, type: TypeKey, from: number, n: number): TypedUnit[] =>

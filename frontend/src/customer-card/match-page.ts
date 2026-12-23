@@ -18,7 +18,7 @@ const idOf = (s: CustomerSuggestion): string => `${s.energy_customer_id}/${s.uni
 
 /** The server's suggestions, and the customers of the bills nobody was found for, as the pairs of the screen. A unit that two customers look
  * like is for a person to decide, also when both are sure. */
-export function proposalsFrom(list: readonly CustomerSuggestion[], alone: readonly { id: string; name: string; number: string }[]): Proposal[] {
+function proposalsFrom(list: readonly CustomerSuggestion[], alone: readonly { id: string; name: string; number: string }[]): Proposal[] {
   const wanted = new Map<string, Set<string>>();
   for (const s of list) wanted.set(s.unit_id, (wanted.get(s.unit_id) ?? new Set()).add(s.energy_customer_id));
   const found = new Set(list.map((s) => s.energy_customer_id));

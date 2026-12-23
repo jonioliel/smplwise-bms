@@ -9,7 +9,7 @@ import { fmtDate } from '../electricity/elec-format';
 import { addDays, daysInclusive } from '../format/day-key';
 
 export type DemoState = 'preview' | 'missing' | 'blocked' | 'worst';
-export const DEMO_TODAY = '2026-12-22';
+const DEMO_TODAY = '2026-12-22';
 const HOLDING = 'h412';
 const LONG = 'אלכסנדרה ויסנייבסקה-קובלצ׳יק ושות׳, ייבוא ושיווק (2009) בע״מ';
 

@@ -197,7 +197,7 @@ export interface Person {
   phone: string;
   taxId: string;
 }
-export interface SameHit<C extends Person = Person> {
+interface SameHit<C extends Person = Person> {
   customer: C;
   reasons: Reason[];
 }

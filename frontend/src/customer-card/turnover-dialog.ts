@@ -35,7 +35,7 @@ import { own, placeText } from './words';
 
 type Phase = 'loading' | 'error' | 'forbidden' | 'nowhere' | 'choose' | 'preview' | 'saved' | 'undone';
 /** What was done, for whoever opened the dialog. It stays open and shows the result; `close` follows when the person is finished. */
-export type TurnoverDone = { kind: 'saved'; turnover: Turnover } | { kind: 'undone'; id: string };
+type TurnoverDone = { kind: 'saved'; turnover: Turnover } | { kind: 'undone'; id: string };
 /** The answers of a save after which only a new preview can say what is true now. */
 const LOOK_AGAIN: readonly string[] = ['turnover_changed', 'turnover_blocked', 'turnover_missing', 'customer_same', 'request_reused'];
 const MID_QUERY = '(max-width: 1099px)';
