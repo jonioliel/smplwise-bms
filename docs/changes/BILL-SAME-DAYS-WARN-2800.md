@@ -70,3 +70,32 @@ The issue dialog that exists, one list in it. One bill is one sentence: the mete
 list of up to four lines and how many are left, so the dialog does not scroll. The buttons are "Issue anyway" and "Back". The list is read
 before the dialog opens, so nothing moves under the pointer; when something came up in between, the click shows it and issues nothing.
 There is no issue of several bills at once in the product, so there is none here.
+
+## 4. Tests
+
+@@RESULTS@@
+
+## 5. For the register
+
+`management/tasks.json`:
+
+```json
+{"id": "BILL-SAME-DAYS-WARN-2800", "title": "Before a bill is issued: days that were billed already on the same meter, and readings that were not ordinary", "epic": "ENERGY",
+ "phase": "V2", "dependencies": ["TURNOVER-SEAL-2790", "METER-FALSE-READING-2790"], "chapters": [], "screens": ["#/infra/electricity/bills", "#/infra/water/bills"],
+ "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["A meter that is divided between accounts up to a whole is not said; over a whole the other bills and the days are named", "A jump, counted or not, a restart and a reading that is still held are said with the day and the amount", "Days whose readings were deleted are said and stop nothing", "The automatic generation leaves such a bill as a draft, and the notice and the list say why", "Issuing anyway is kept with who and when", "Two people who issue together: the second one is told"],
+ "requirement_ids": ["R-BILL-SAME-DAYS-WARN-2800-1"], "test_ids": ["AT-BILL-SAME-DAYS-WARN-2800-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/before_issue.py", "smplwise_vms/backend/smplwise/services/bill_same_days.py", "smplwise_vms/backend/smplwise/services/bill_readings.py", "frontend/src/electricity/before-issue.ts", "docs/changes/BILL-SAME-DAYS-WARN-2800.md"],
+ "evidence": ["docs/design/evidence/BILL-SAME-DAYS-WARN-2800"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-BILL-SAME-DAYS-WARN-2800-1", "requirement_ids": ["R-BILL-SAME-DAYS-WARN-2800-1"], "task_ids": ["BILL-SAME-DAYS-WARN-2800"],
+ "title": "What is said before a bill is issued, electricity and water: the shares of a meter, one day of overlap, a void bill, two people together, unusual readings, deleted readings, the automatic generation", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_bill_same_days_2800.py smplwise_vms/backend/tests/test_bill_readings_2800.py", "npx playwright test tests/bill-same-days-2800.spec.ts tests/unit-bill-same-days-2800.spec.ts"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
