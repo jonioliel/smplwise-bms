@@ -33,7 +33,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import bump_permission_revision, new_id, now_iso
 from ..errors import ApiError
 from ..i18n import lang_of, localize_for
-from ..rbac import INSTALLATION, Principal, all_roles, authorize, effective_permissions, require, scope_name
+from ..rbac import INSTALLATION, Principal, all_roles, authorize, effective_permissions, entry_names, require, scope_name
 from ..services import access_groups_store as store
 from ..services import revocation
 from ._common import is_json as _is_json, rid as _rid
@@ -143,6 +143,8 @@ def _group_dict(conn: sqlite3.Connection, g: sqlite3.Row, principal: Principal |
         "bindings": [_binding_dict(conn, b) for b in _group_bindings(conn, g["id"])],
     }
     if principal is not None:
+        if any(b["scope_type"] == "camera" for b in out["bindings"]):
+            out["bindings"] = entry_names(conn, principal)(out["bindings"])
         out["is_member"] = any(m["id"] == principal.user_id for m in members)
         return localize_for(conn, principal, out)  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
     return out

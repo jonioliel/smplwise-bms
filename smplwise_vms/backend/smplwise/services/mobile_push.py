@@ -553,7 +553,7 @@ class AppPushChannel(notify_channels.Channel):
                 push.STATS["rate_limited"] += 1
                 out.append(notify_channels.Target(self.name, uid, ref, "skipped", "rate_limited"))
                 continue
-            lang = d.lang(uid)  # NOTIFY-RECIPIENT-LANG-2520: the stored message speaks this recipient's language
+            lang, own = d.lang(uid), d.own(uid)  # NOTIFY-RECIPIENT-LANG-2520: the stored message speaks this recipient's language
             for dev in devices:
                 if dev["id"] not in usable:  # ANDROID-PUSH-2550: this device's route is not available while another device's is
                     out.append(notify_channels.Target(self.name, uid, f"app:{dev['name'][:24]}", "skipped", "channel_unavailable", {"device": dev}))
@@ -561,7 +561,7 @@ class AppPushChannel(notify_channels.Channel):
                 if d.n["category"] in _json(dev["push_muted_json"], []) and d.n["category"] not in CRITICAL_CATEGORIES and d.severity != "critical" and d.mode != "escalate":
                     out.append(notify_channels.Target(self.name, uid, f"app:{dev['name'][:24]}", "skipped", "muted", {"device": dev}))
                     continue
-                out.append(notify_channels.Target(self.name, uid, f"app:{dev['name'][:24]}", "queued", None, {"device": dev, "lang": lang}))
+                out.append(notify_channels.Target(self.name, uid, f"app:{dev['name'][:24]}", "queued", None, {"device": dev, "lang": lang, "own": own}))
         return out
 
     def prepare(self, d: notify_channels.Dispatch, targets: list[notify_channels.Target], conn: Any) -> None:
@@ -573,9 +573,11 @@ class AppPushChannel(notify_channels.Channel):
             if t.status != "queued":
                 continue
             lang = t.data.get("lang") or "he"
-            if lang not in texts:
-                texts[lang] = notify_channels.payload_v2(d.note(lang), d.settings["lockscreen"], tokens=None, door=None, tz_name=d.tz, mode=d.mode, now=d.now, lang=lang)
-            text = texts[lang]
+            own = t.data.get("own")
+            key = lang if own is None else f"{lang}:{t.user_id}"
+            if key not in texts:
+                texts[key] = notify_channels.payload_v2(d.note(lang, own), d.settings["lockscreen"], tokens=None, door=None, tz_name=d.tz, mode=d.mode, now=d.now, lang=lang)
+            text = texts[key]
             t.data["message_id"] = _store_message(conn, t.data["device"], notification_id=d.nid, delivery_id=t.delivery_id or None, mode=d.mode, category=d.n["category"], severity=d.severity,
                                                   title=text["title"], body=text["body"], deep_link=text["url"], at=d.now)
 
