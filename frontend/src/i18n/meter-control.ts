@@ -365,6 +365,9 @@ const he = {
   w_customer: 'מאפיית השחר והבנים מסחר, ייבוא ושיווק (2019) בע״מ',
   w_short: 'א׳',
   w_code: 'QF-GF-03/B-EXT.RETAIL_0003',
+  x_long: 'מונה חנות 12 Main Feeder QF-12/B, מזגנים ומקררים באגף המזרחי',
+  x_board: 'לוח מכונות גג Rooftop MCC-07/B, קירור ואוורור של כל המתחם',
+  x_unit: 'חדר 304 / אגף מזרחי',
 } as const;
 
 export type MeterControlKey = keyof typeof he;

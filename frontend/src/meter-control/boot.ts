@@ -5,12 +5,13 @@
  *   ?mockup=meters-today   the same building in the pages as they were before meter control
  *   &data=worst | one      the names and the loads that break a screen; a building of one meter
  *   &data=notree           the same building before anybody said which meter feeds which
+ *   &data=extreme          METERS-A11Y-EXTREME-2790: what real installations have and an invented one forgets (fixtures.ts `extreme`)
  */
 import { html, type TemplateResult } from 'lit';
 import { INFRA_ELECTRICITY_PAGES } from '../shell/nav';
 import { mt } from '../i18n/meter-control';
 import { useBuilding } from './building';
-import { FLOORS, keepOnly, worstNames } from './fixtures';
+import { FLOORS, extreme, keepOnly, worstNames } from './fixtures';
 import { controlStore } from './store';
 
 const FOLDED = 'sw.elec.meters.collapsed';
@@ -21,6 +22,7 @@ export async function startMockup(search: string): Promise<TemplateResult> {
   const data = q.get('data');
   if (data === 'worst') worstNames();
   if (data === 'one') keepOnly(1);
+  if (data === 'extreme') extreme();
   useBuilding({ placed: data !== 'notree' });
   // twelve floors with a unit for each meter: the tree of the meters page opens folded, as a person who works with it would leave it
   if (localStorage.getItem(FOLDED) === null) localStorage.setItem(FOLDED, JSON.stringify(FLOORS));

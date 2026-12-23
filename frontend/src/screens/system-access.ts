@@ -562,6 +562,14 @@ export class SystemAccess extends LitElement {
   });
   private remoteFor = '';
 
+  /** SMALL-FINDINGS-2790: after a refusal the screen reads what is true now, and why it was refused stays on it. */
+  private async refused(err: unknown) {
+    const why = describeError(err);
+    this.error = why;
+    await this.load(); // it clears the error of the screen
+    this.error = why;
+  }
+
   private async loadAudit() {
     try {
       const [a, b] = await Promise.all([listAudit({ prefix: 'rbac.', limit: 100 }), listAudit({ prefix: 'identity.', limit: 50 })]);
@@ -649,9 +657,8 @@ export class SystemAccess extends LitElement {
       this.groupChange = null;
       await this.load();
     } catch (err) {
-      this.error = describeError(err);
       this.groupChange = null;
-      await this.load();
+      await this.refused(err);
     } finally {
       this.busy = false;
     }
@@ -904,8 +911,7 @@ export class SystemAccess extends LitElement {
       this.remoteFor = userId;
       await this.back.confirm(() => this.flash(done), () => this.directory?.users.find((u) => u.id === userId)?.remote_access === enabled);
     } catch (err) {
-      this.error = describeError(err);
-      await this.load();
+      await this.refused(err);
     } finally {
       this.busy = false;
     }

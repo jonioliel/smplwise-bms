@@ -31,7 +31,7 @@ const clockOf = (id: string) => (OWN_TIME[id] ? { ...CLOCK, not_reporting_after_
 export const FLOORS: readonly string[] = ['p1', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'roof'];
 export const TYPES: readonly string[] = ['board', 'shop', 'office', 'apt', 'room', 'ev', 'store', 'shared'];
 const BOARDS: readonly string[] = ['main', 'b_shop', 'b_office', 'b_a', 'b_b', 'b_hotel', 'b_park', 'b_shared'];
-export const floorName = (id: string): string => (/^f[1-9]$/.test(id) ? mt('floorN', { n: Number(id.slice(1)) }) : mt(`fl_${id}` as MeterControlKey));
+export const floorName = (id: string): string => (/^f[1-9]$/.test(id) ? mt('floorN', { n: Number(id.slice(1)) }) : /^p[2-9]$/.test(id) ? `${mt('fl_p1')} ${id.slice(1)}` : mt(`fl_${id}` as MeterControlKey));
 export const typeName = (id: string): string => mt(`ty_${id}` as MeterControlKey);
 
 /** The unit of a meter: what `place` of a meter says (a word stands alone, a number takes the word of its kind). */
@@ -61,6 +61,10 @@ interface Spec {
   /** The last reading (ms) and why there was none after it, an odd voltage (phase, volts, since), a meter a manager paused. */
   down?: { at: number; reason: 'communication_error' | 'late_reading' };
   paused?: boolean;
+  /** `data=extreme`: read once a day, at this hour (ms after midnight); connected and never read; what it gave to the grid (kWh). */
+  daily?: number;
+  blank?: boolean;
+  gave?: number;
   /** Connected before the wizard, without a clock of its readings: the counter reports, the other values were last read here. */
   old?: number;
   /** The counter of today's device started here (the meter was replaced), and what the counter showed when it was installed. */
@@ -68,7 +72,7 @@ interface Spec {
   start?: number;
   odd?: { slot: Slot; v: number; at: number };
 }
-type Curve = 'apt' | 'shop' | 'office' | 'room' | 'ev' | 'flat' | 'cool' | 'light' | 'lift';
+type Curve = 'apt' | 'shop' | 'office' | 'room' | 'ev' | 'flat' | 'cool' | 'light' | 'lift' | 'sun';
 
 /** 24 hours of every kind of use, 0..1. */
 const CURVES: Record<Curve, readonly number[]> = {
@@ -81,10 +85,11 @@ const CURVES: Record<Curve, readonly number[]> = {
   cool: [0.3, 0.28, 0.26, 0.26, 0.28, 0.34, 0.46, 0.62, 0.78, 0.88, 0.95, 1, 1, 0.99, 0.97, 0.94, 0.88, 0.78, 0.66, 0.58, 0.5, 0.44, 0.38, 0.33],
   light: [1, 1, 1, 1, 1, 0.9, 0.5, 0.3, 0.26, 0.26, 0.26, 0.26, 0.26, 0.26, 0.28, 0.4, 0.8, 1, 1, 1, 1, 1, 1, 1],
   lift: [0.22, 0.18, 0.16, 0.16, 0.18, 0.28, 0.56, 0.9, 1, 0.72, 0.6, 0.6, 0.7, 0.74, 0.68, 0.7, 0.8, 0.94, 0.96, 0.84, 0.7, 0.56, 0.42, 0.3],
+  sun: [0, 0, 0, 0, 0, 0, 0.02, 0.2, 0.5, 0.76, 0.93, 1, 0.98, 0.92, 0.76, 0.44, 0.1, 0, 0, 0, 0, 0, 0, 0],
 };
 const WEEKDAY: Record<Curve, readonly number[]> = {
   apt: [1, 1, 1, 1, 1, 1.12, 1.2], shop: [1, 1, 1, 1, 1.08, 0.6, 0.24], office: [1, 1, 1, 1, 0.96, 0.24, 0.16], room: [0.8, 0.8, 0.82, 0.86, 1.1, 1.2, 1.16],
-  ev: [1, 1, 1, 1, 1, 0.8, 0.7], flat: [1, 1, 1, 1, 1, 1, 1], cool: [1, 1, 1, 1, 1, 0.7, 0.56], light: [1, 1, 1, 1, 1, 1, 1], lift: [1, 1, 1, 1, 1, 0.8, 0.5],
+  ev: [1, 1, 1, 1, 1, 0.8, 0.7], flat: [1, 1, 1, 1, 1, 1, 1], cool: [1, 1, 1, 1, 1, 0.7, 0.56], light: [1, 1, 1, 1, 1, 1, 1], lift: [1, 1, 1, 1, 1, 0.8, 0.5], sun: [1, 1, 1, 1, 1, 1, 1],
 };
 
 const hash = (n: number): number => {
@@ -197,7 +202,7 @@ function flow(s: Spec, t: number): Flow {
       out.p[i as 0] = out.p[i as 0] * (1 + loss) + (extra / 3) * (1 + 0.1 * wave(s.seed + i, t, HOUR));
       out.q[i as 0] *= 1 + loss;
     }
-  } else if (s.peak > 0.01) {
+  } else if (Math.abs(s.peak) > 0.01) {
     const d = new Date(t);
     const h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
     const c = CURVES[s.curve];
@@ -255,7 +260,7 @@ function used(s: Spec, from: number, to: number): number {
   for (let t = from; t < to; t += HOUR / 2) {
     const dt = Math.min(HOUR / 2, to - t);
     const f = flow(s, t + dt / 2);
-    sum += (f.p[0] + f.p[1] + f.p[2]) * (dt / HOUR);
+    sum += Math.max(0, f.p[0] + f.p[1] + f.p[2]) * (dt / HOUR); // what flows out is counted by the other counter
   }
   energy.set(key, sum);
   return sum;
@@ -297,7 +302,7 @@ export function dayOf(id: string, t: number): number | null {
   const s = BY_ID.get(id);
   if (!s) return null;
   const end = Math.min(nextDay(t), lastRead(s));
-  if (end <= t || t < INSTALLED) return null;
+  if (end <= t || t < INSTALLED || s.blank) return null;
   if (s.peak <= 0.01) return 0;
   return r2((end === nextDay(t) ? wholeDay(s, t) : used(s, t, end)) * (SCALE.get(id) ?? 1));
 }
@@ -348,9 +353,9 @@ export function measurementsNow(): Wire.MeasurementList {
       const detail = s.down?.at ?? detailAt(index);
       const quick = s.down?.at ?? (s.role === 'main' || s.role === 'board' ? NOW - 8000 - index * 1300 : detail);
       const k = SCALE.get(s.id) ?? 1;
-      const values = ALL_VALUES.map(({ key, slot }): Wire.MeterValue => {
+      const values = (s.blank ? [] : ALL_VALUES).map(({ key, slot }): Wire.MeterValue => {
         const read = s.old && !key.startsWith('energy') ? s.old : key === 'power' && slot === '' ? quick : detail;
-        const raw = key === 'energy_import' ? counterAt(s.id) : key === 'energy_export' ? (s.seed % 5 === 0 && s.peak ? 0.2 : 0) : truth(s, key, slot, s.down?.at ?? s.old ?? NOW) * (/power$|current/.test(key) ? k : 1);
+        const raw = key === 'energy_import' ? counterAt(s.id) : key === 'energy_export' ? (s.gave ?? (s.seed % 5 === 0 && s.peak ? 0.2 : 0)) : truth(s, key, slot, s.down?.at ?? s.old ?? NOW) * (/power$|current/.test(key) ? k : 1);
         const v = round(raw, KEEP[key]);
         const clock = clockState((NOW - read) / 1000, clockOf(s.id));
         const state = clock === 'ok' ? 'ok' : clock === 'late' ? 'late' : s.down?.reason === 'communication_error' ? 'missing' : 'stale';
@@ -359,7 +364,7 @@ export function measurementsNow(): Wire.MeasurementList {
       });
       return {
         meter_id: s.id, name: s.name, status: s.paused ? 'paused' : 'active', main: s.role === 'main' || s.role === 'board', place: null, state: s.paused ? 'paused' : lastReport(s.id).silent ? 'not_reporting' : 'reporting',
-        link: { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(s.old ?? quick), detail_read_at: iso(s.old ?? detail) }, not_reporting_after_seconds: clockOf(s.id).not_reporting_after_seconds, values,
+        link: s.blank ? { state: 'none', power_read_at: null, detail_read_at: null } : { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(s.old ?? quick), detail_read_at: iso(s.old ?? detail) }, not_reporting_after_seconds: clockOf(s.id).not_reporting_after_seconds, values,
       };
     }),
   };
@@ -394,6 +399,12 @@ export function historyOf(m: { id: string }, key: ValueKey, slot: Slot, range: R
   const pts = pointsOf(s, key, slot, range);
   return k && (key === 'power' || key === 'current') ? pts.map((p) => ({ t: p.t, v: p.v === null ? null : p.v * k, ...(p.lo === undefined ? {} : { lo: p.lo * k, hi: (p.hi ?? 0) * k }) })) : pts;
 }
+/** No reading in the step that starts at `t`: a meter that was never read, or one that is read once a day at another hour. */
+const missed = (s: Spec, t: number, step: number): boolean => {
+  if (s.daily === undefined) return !!s.blank;
+  const read = new Date(t + step).setHours(0, 0, 0, 0) + s.daily;
+  return read < t || read >= t + step;
+};
 function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range): Pt[] {
   const id = `${s.id}|${key}|${slot}|${range}`;
   const hit = HISTORY.get(id);
@@ -403,7 +414,7 @@ function pointsOf(s: Spec, key: ValueKey, slot: Slot, range: Range): Pt[] {
   const out: Pt[] = [];
   for (let t = NOW - ms; t <= NOW + 1; t += bin) {
     const last = t + bin > NOW + 1;
-    if (t > (s.down?.at ?? s.old ?? NOW + 1)) {
+    if (t > (s.down?.at ?? s.old ?? NOW + 1) || missed(s, t, bin)) {
       out.push({ t, v: null });
       continue;
     }
@@ -459,7 +470,7 @@ export function linesNow(): Wire.PowerLines {
       meter_id: s.id,
       values: Array.from({ length: 192 }, (_, i) => {
         const t = start + i * step;
-        if (t > (s.down?.at ?? s.old ?? NOW)) return null;
+        if (t > (s.down?.at ?? s.old ?? NOW) || missed(s, t, step)) return null;
         // the quarter that runs now holds what was read of it so far
         const at = [t + 2 * MIN, t + 7 * MIN, t + 12 * MIN].filter((x) => x <= NOW);
         const read = (at.length ? at : [t]).map((x) => truth(s, 'power', '', x));
@@ -477,6 +488,35 @@ export function worstNames(): void {
     const s = BY_ID.get(id);
     if (s) s.name = mt(key);
   }
+}
+
+/** `data=extreme` (METERS-A11Y-EXTREME-2790): what real installations have. Four floors of a car park; a plant behind a shop's meter (eight figures a
+ * month) and a counter of eight figures; solar panels that make the whole building give power back; machines fed five meters deep; names of sixty
+ * letters in two languages; a meter without a name; one that was connected and never read; one that is read once a day. Still 107 meters. */
+export function extreme(): void {
+  (FLOORS as string[]).unshift('p4', 'p3', 'p2');
+  const set = (id: string, change: Partial<Spec>): void => {
+    const s = BY_ID.get(id);
+    if (s) Object.assign(s, change);
+  };
+  for (let i = 1; i <= 8; i += 1) set(`ev${i}`, { floor: i < 5 ? 'p2' : 'p3' });
+  for (let i = 1; i <= 6; i += 1) set(`st${i}`, { floor: 'p4' });
+  set('main', { start: 12_345_678.9 });
+  set('sh2', { name: mt('x_long') });
+  set('sh3', { peak: 4100, start: 0 });
+  set('of101', { name: '' });
+  set('sh6', { blank: true, down: { at: INSTALLED, reason: 'communication_error' } });
+  set('ro4', { name: mt('x_unit'), unit: { label: mt('x_unit'), kind: null } });
+  set('lights', { name: mt('n_new1'), peak: -9200, curve: 'sun', pf: 0.99, start: 12.4, floor: 'roof', gave: 48_211_370.25 });
+  const early = 3 * HOUR + 10 * MIN;
+  set('ap5', { daily: early, down: { at: MIDNIGHT + early, reason: 'late_reading' } });
+  // main > shared board > machines > lift 1 > pumps > fans
+  set('air', { role: 'board', name: mt('x_board') });
+  set('lift1', { role: 'board', parent: 'air' });
+  set('pumps', { role: 'board', parent: 'lift1' });
+  set('fans', { parent: 'pumps' });
+  set('lift2', { parent: 'air' });
+  for (const s of SPECS) KIDS.set(s.id, SPECS.filter((x) => x.parent === s.id));
 }
 
 /** What a meter used yesterday until this hour (kWh): the fair partner of "today so far". */
