@@ -383,12 +383,12 @@ test.describe('TURNOVER-HOUR-AND-CARD-2800 the resident card of who enters', () 
     await expect(row).toContainText('גל לדוגמה');
     await expect(row.locator('.said')).toHaveText('אפשר להתחבר לאפליקציה עם הטלפון הזה מ־18.12.2026');
     await expect(box(page)).toBeChecked();
-    await expect(page.locator('.sum')).toContainText('כרטיס דייר');
+    await expect(page.locator('.foot .sum')).toContainText('כרטיס דייר');
     await expect(page.locator('[data-accept]'), 'nothing has to be confirmed').toHaveCount(0);
     await box(page).click();
     await expect.poll(() => next(m)).toEqual({ make: false });
     await expect(row).toHaveAttribute('data-card', 'none');
-    await expect(page.locator('.sum')).not.toContainText('כרטיס דייר');
+    await expect(page.locator('.foot .sum')).not.toContainText('כרטיס דייר');
     await expect(approve(page)).toBeEnabled();
     await box(page).click();
     await expect.poll(() => next(m)).toEqual({});

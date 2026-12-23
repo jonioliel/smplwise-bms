@@ -153,6 +153,11 @@ def reported_around(provider: Any, meter_id: str, at: dt.datetime) -> bool:
     return not r.exact and r.before_at is not None and r.after_at is not None and r.after_at - r.before_at >= GAP
 
 
+def plain(value: str) -> str:
+    """A quantity inside a sentence: "84210.000" is "84,210" (three zeros after a point read as thousands)."""
+    return f"{Decimal(value):,f}".rstrip("0").rstrip(".") if "." in value else f"{Decimal(value):,f}"
+
+
 def compare(medium: str, unit: str, typed: Decimal, measured: str | None, used: Decimal | None) -> dict[str, Any]:
     """A typed reading beside the measured one. `used`: what the meter counted on that day, None when nobody knows."""
     if measured is None:

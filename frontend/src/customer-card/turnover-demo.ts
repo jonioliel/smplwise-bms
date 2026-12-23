@@ -8,6 +8,10 @@ import type { Turnover, TurnoverAccount, TurnoverDays, TurnoverIssue, TurnoverPe
 import { fmtDate } from '../electricity/elec-format';
 import { addDays, daysInclusive } from '../format/day-key';
 
+/** A quantity inside a sentence, as the server writes it (turnover_hour.plain). */
+const figures = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
+const plain = (x: string | null | undefined): string => figures.format(Number(x ?? 0));
+
 export type DemoState = 'preview' | 'missing' | 'blocked' | 'worst';
 const DEMO_TODAY = '2026-12-22';
 const HOLDING = 'h412';
@@ -120,7 +124,7 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
       for (const m of a.meters) {
         for (const side of ['closing', 'opening'] as const) {
           const x = m.typed?.[side];
-          if (x?.large) missing.push({ code: 'reading_differs', medium: a.medium, account_id: a.id, meter_id: m.meter_id, text: `על המונה "${m.name}" הוקלד ${x.value}, והמדידה היא ${m[side]?.value ?? ''}. ההפרש הוא ${(x.difference ?? '').replace('-', '')} ${a.medium === 'water' ? 'מ״ק' : 'קוט״ש'}, יותר מהמותר (${x.limit ?? ''}). החשבון הוא לפי המדידה. אפשר לתקן את מה שהוקלד, או לכתוב סיבה ולהמשיך.` });
+          if (x?.large) missing.push({ code: 'reading_differs', medium: a.medium, account_id: a.id, meter_id: m.meter_id, text: `על המונה "${m.name}" הוקלד ${plain(x.value)}, והמדידה היא ${plain(m[side]?.value)}. ההפרש הוא ${plain(x.difference?.replace('-', ''))} ${a.medium === 'water' ? 'מ״ק' : 'קוט״ש'}, יותר מהמותר (${plain(x.limit)}). החשבון הוא לפי המדידה. אפשר לתקן את מה שהוקלד, או לכתוב סיבה ולהמשיך.` });
         }
       }
     }

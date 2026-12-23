@@ -223,7 +223,7 @@ def test_a_typed_reading_is_shown_beside_the_measured_one_and_the_bill_follows_t
     assert exact["accounts"][0]["meters"][0]["typed"] == {"closing": {"value": "2022.000", "difference": "0.000", "limit": "5.000", "large": False}}
     assert exact["notes"] == [] and exact["missing"] == []
     edge = w.preview(**NOON, **typed("2027"))
-    assert edge["ready"] is True and codes(edge["notes"]) == ["reading_compared"] and "5.000" in edge["notes"][0]["text"]
+    assert edge["ready"] is True and codes(edge["notes"]) == ["reading_compared"] and "2,027" in edge["notes"][0]["text"] and " 5 " in edge["notes"][0]["text"] and ".000" not in edge["notes"][0]["text"]
     assert edge["accounts"][0]["final"] == exact["accounts"][0]["final"]
     done = w.ask("POST", w.url(), body_of(w, **NOON, **typed("2017")), expect=201)
     assert record(w, done)["typed"] == [{"m": "energy", "id": "m5", "side": "closing", "value": "2017.000", "measured": "2022.000", "large": False}] and "reason" not in done

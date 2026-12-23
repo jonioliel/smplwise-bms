@@ -158,7 +158,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
     conn, today = reach.conn, svc._today(reach.conn)
     debts, places = owed(reach, today), {}
     for h in add_names(conn, [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} ORDER BY h.rowid").fetchall()]):
-        v = svc._holding_view(h, today)
+        v = svc._holding_view(conn, h, today)
         if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
     rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if _in_lists(reach, c)]

@@ -570,7 +570,7 @@ def _typed(chosen: list[_Account], views: list[dict[str, Any]], said: list[dict[
         kept.append({"m": m.name, "id": x["meter_id"], "side": x["side"], "value": got["value"], "measured": measured, "large": got["large"]})
         if got["difference"] in (None, "0.000"):
             continue
-        words = {"name": views_of[0]["name"], "typed": got["value"], "measured": measured, "difference": got["difference"].lstrip("-"), "limit": got["limit"],
+        words = {"name": views_of[0]["name"], **{k: turnover_hour.plain(v) for k, v in (("typed", got["value"]), ("measured", measured), ("difference", got["difference"].lstrip("-")), ("limit", got["limit"]))},
                  "day": when.said(day), "unit": t(f"turnover_hour.unit_{m.unit}")}
         about = {"medium": m.name, "account_id": a.row["id"], "meter_id": x["meter_id"]}
         (missing if got["large"] else notes).append(_said("reading_differs", "reading_differs", about, **words) if got["large"] else _said("reading_compared", "reading_compared", about, **words))

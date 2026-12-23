@@ -98,4 +98,26 @@ The row that boards later adapts itself. What git does not mark:
 
 `tests/test_bill_hours_2800.py`, `tests/test_turnover_hour_2800.py`, `tests/test_turnover_hour_restore_2800.py`, `tests/test_turnover_hour_keeps_2800.py`, `frontend/tests/turnover-hour-2800.spec.ts`, `unit-turnover-hour-2800.spec.ts`,
 `tests/test_turnover_card_2800.py`, `tests/test_resident_first_day_2800.py`, `frontend/tests/customer-turnover-2780.spec.ts`,
-`unit-customer-turnover-2780.spec.ts`, `unit-resident-2690.spec.ts`, `evidence-resident-2690.spec.ts`. Results are added when they ran.
+`unit-customer-turnover-2780.spec.ts`, `unit-resident-2690.spec.ts`, `evidence-resident-2690.spec.ts`. With another row of 2.80 in the tree:
+`tests/test_turnover_hour_beside_2800.py`, `tests/test_resident_bills_hour_2800.py`, `tests/test_meter_and_customer_same_day_2800.py`.
+
+Results of 2026-12-23, on the test server:
+
+| What | Result |
+|---|---|
+| The hour, the quarter hours that are kept, the restore, the notes of the bills | 97 passed |
+| The resident card, the first day, the days that are shared with other rows | 41 passed, 6 skipped (their rows are not in this branch) |
+| The same on a tree with RESIDENT-BILLS, METERS-RATIO, CUSTOMER-ROLE, BILL-JUMP-REMOVE and EMPTY-DAYS-SUM | 14 and 80 passed, none skipped |
+| Store and restore of the customers; bills and their correction; backup | 76, 41 and 132 passed |
+| Customers, their speed and the change of a customer | 112 and 17 passed |
+| Energy and water; residents; customers and turnovers; contracts and migrations | 151, 372, 252 and 620 passed, and one expected failure in three of them, below |
+| Pages: the hour on three sizes; the turnover on a desktop, a tablet and a phone; the bills and the meters beside it | 21 passed; 102 and 53 passed, and one test that looked at the wrong place was corrected and ran again with the rest of the card, 18 passed; 129 passed |
+| Type checks and lint of the changed files | clean |
+| Unit tests of the pages; the residents' app | 145 passed, and the one that needs the files of the image passed when they were there; 48 passed |
+
+**The expected failure.** On this branch alone every test that wants the migrations without a gap fails, because this row has 0267 and 0266 belongs to METERS-RATIO-2790, which boards before it:
+`test_water_meters_s1.py::test_migration_numbers_contiguous`, `test_tenants_privacy_2690.py::test_migration_0249_is_the_next_number_and_the_sequence_is_contiguous` and
+`test_migrations_263_upgrade.py::test_the_release_numbers_are_contiguous_and_final`. On the tree with both rows the three pass. `scripts/release_check.py` asks for the same. The branch boards only after 0266 is in the train. If METERS-RATIO-2790 leaves
+2.80, this migration becomes 0266 before the merge.
+
+NOT_RUN: the full gate, and `test_release_check.py`, which needs a whole checkout.
