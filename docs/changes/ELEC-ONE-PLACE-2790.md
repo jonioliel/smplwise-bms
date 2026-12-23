@@ -50,7 +50,8 @@ When the main meter cannot give the number, the units behind it stand for it and
 
 `src/electricity/totals-read.ts` asks again when the choice changes. Until the answer of the new choice came there is a dash: the number of the choice before
 is never said about this one, and a late answer is dropped. `src/electricity/totals.ts` has the words. `src/electricity/totals-mock.ts` is the same rule for
-the demo without a backend; no screen adds meters up.
+the demo without a backend; no screen adds up what meters used. The load of a chosen place on the control page is still added there (`totalParts`): the same
+meters are the lines of its chart, and the answer of the server does not name them. The shapes are the generated ones (`wire-consumption.ts`).
 
 Also corrected:
 

@@ -5,49 +5,14 @@
 import { get } from './client';
 import { isApi } from './session';
 import { lazyAdapter } from './demo-load';
+import type * as Wire from './generated/wire-consumption';
 
-/** One period of some meters (kWh, kW for `now`). A number nobody knows is null. */
-export interface EnergyTotal {
-  /** The number a screen says. */
-  total: number | null;
-  /** `main`: what the meters at the top measured; where one has no number, the units behind it stand for it. `units`: the meters that feed no other, alone. */
-  of: 'main' | 'units' | null;
-  /** null while a main meter is not in the total. */
-  main: number | null;
-  units: number | null;
-  /** total - units, only when `of` is `main`; it can be below zero. */
-  gap: number | null;
-  missing: number;
-  units_missing: number;
-  behind: number;
-  /** A main meter was connected after the period began and measured less than the units behind it: they are in the total. */
-  late?: boolean;
-}
-export interface EnergyTotals {
-  reason: 'no_meters' | 'several_mains' | null;
-  main_ids: string[];
-  unit_ids: string[];
-  now: EnergyTotal | null;
-  today: EnergyTotal;
-  /** Yesterday until this time of day, of the meters that made `today`. */
-  yesterday: EnergyTotal;
-  month: EnergyTotal;
-}
-export interface TotalsPoint {
-  t: string;
-  total: number | null;
-}
+/** One period of some meters (kWh; kW for `now`); its fields are explained where the server names them. */
+export type EnergyTotal = Wire.EnergyTotal;
+export type EnergyTotals = Wire.EnergyTotals;
 /** What the units of one place used today. */
-export interface TotalsArea {
-  id: string;
-  name: string | null;
-  floor_id: string | null;
-  floor_name: string | null;
-  unit_kind: string | null;
-  unit_label: string | null;
-  today: number | null;
-  missing: number;
-}
+export type TotalsArea = Wire.EnergyTotalArea;
+export type TotalsPoint = Pick<Wire.EnergyTotalPoint, 't' | 'total'>;
 export interface TotalsPage extends EnergyTotals {
   points: TotalsPoint[] | null;
   areas: TotalsArea[];

@@ -75,7 +75,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
     };
   });
   const alerts = new Map(meters.map((m) => [m.id, said.alerts.filter((a) => a.meter_id === m.id).map((a) => alertOn(m, a)).sort((a, b) => ALERT_KINDS.indexOf(a.kind) - ALERT_KINDS.indexOf(b.kind))]));
-  return { list, meters, alerts, limits: said.limits, summary: said.summary, totals: (said.summary as { totals?: EnergyTotals }).totals ?? null, building, tree: said.tree, reason: said.reason, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
+  return { list, meters, alerts, limits: said.limits, summary: said.summary, totals: said.summary.totals ?? null, building, tree: said.tree, reason: said.reason, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
 }
 
 export async function loadControl(building = '', known: readonly Meter[] | null = null): Promise<Control> {
