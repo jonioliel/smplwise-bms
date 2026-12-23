@@ -18,6 +18,8 @@ import { hostBlockStyles } from '../styles/fragments';
 const n = (s: string | number) => html`<span class="n">${s}</span>`;
 /** What a person typed: without a Hebrew or an Arabic letter it keeps its own direction ("12 Example Street"), as on the PDF. */
 const typed = (s: string) => (/[\u0590-\u06ff]/.test(s) ? s : html`<bdi>${s}</bdi>`);
+/** The hour of a bill that begins, or ends, inside a day. */
+const hour = (at?: string) => (at ? html` בשעה ${n(at)}` : nothing); // i18n-keep: the bill is printed in Hebrew, as its PDF
 
 @customElement('elec-bill-paper')
 export class ElecBillPaper extends LitElement {
@@ -262,7 +264,7 @@ export class ElecBillPaper extends LitElement {
           <div class="two">
             <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />חשבון: ${typed(s.account.name)}</div>
             <div class="bx">
-              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))}${s.period.from_time ? html` בשעה ${n(s.period.from_time)}` : nothing} עד תאריך ${n(fmtDate(s.period.to))}${s.period.to_time ? html` בשעה ${n(s.period.to_time)}` : nothing} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
+              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
             </div>
           </div>
           <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>

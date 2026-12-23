@@ -55,6 +55,7 @@ A turnover may have an hour. Without one everything is as in 2.79, to the letter
   gets the rounded part and whoever enters gets the rest, so the two bills together have exactly what the meter counted that day.
 * An account that has an hour shows it on the bill: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
   a day that is split between two customers.
+  The bill document is in Hebrew in every language, as its PDF is, so its one new text is counted with those (`docs/i18n/EN_RATCHET.json`, 1000 -> 1001).
 * Two customers can hold a place on one day only when their hours do not overlap.
 * **A reading somebody typed** is compared with the measurement and stays with the turnover. The bill follows the measurement. A difference of more
   than 1% of what the meter counted on that day, or 5 kWh / 0.5 m3 (whichever is more), needs a reason, and the server asks for it too. When the
