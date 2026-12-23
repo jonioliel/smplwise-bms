@@ -11,6 +11,8 @@ All the data in the tests and in the pictures is invented. Nothing was run again
 | `83fd3ae6d` | This row |
 | `b3e1a1b28`, `4e61e9135`, `ad6836b24`, `d027ac257` | The customer's part of `A11Y-EXTREME-2800`: two red tests and their two corrections. The sum stands in the same line, so it is built on them, and they board with this row |
 | `d896d9043` | The train of 2.80 at `ea1f264ac`. One conflict, the line of the window in `turnover-dialog.ts`: `.locked=${this.locked}` of 2.79, with the press and the Escape of this row. Compared with the train, only the files of this row differ |
+| `9b9dc7775`, `a9c0418af` | Found by the runs on that tree: a type that was not imported, and a spec that did not wait for the residents of the place |
+| `9241d39c8` | Merge of the train again, with its second group (`073f0764b`): no conflict, and no file that both changed |
 
 The meter pages of `A11Y-EXTREME-2800` are not here. They stay on `pilot/A11Y-EXTREME-2800`, with the names of the pagers of the turnover (its change 4).
 
@@ -54,8 +56,15 @@ All of 2026-12-23, on the test server.
 | 10:11 | `customer-turnover-room-2800` and `customer-figures-2800` with `customer-approval-2790`, before the corrections | red as expected: 5 failed, 17 passed |
 | 10:36 | `customer-card-room-2800`, before the corrections | red as expected: 12 failed, 1 passed |
 | 11:20 | The four new specs, `customer-approval-2790` and `customer-amounts-2790`, on `83fd3ae6d` | 53 passed |
-<!-- the merged head -->
-| waits in the queue of the server | On the head with the train: the four new specs, the turnover, the approval, the amounts, the card, the customers, their review and their fixups; three unit specs; types and lint | NOT_RUN |
+| 20:32 | `customer-empty-use-2800` and `customer-turnover-2780` in three projects, with the train of 2.80 (`df67ff079`) | 136 passed, 146 skipped |
+| 20:38 | The room of the turnover and of the card, the figures, the approval and the amounts, the same head | 48 passed, 1 failed: the approval spec marked the residents before their answer came, corrected in `a9c0418af` |
+| 20:42 | `customer-card-care-2780`, `customer-card-on-2780`, `customers-2790`, `customer-review-2790`, `customer-fixups-2790` in three projects, the same head | 201 passed, 9 skipped |
+| 20:52 | `unit-menu-lint`, `unit-i18n-en-ratchet-2490`, `unit-customer-turnover-2780`, the same head | 36 passed |
+| 20:54 | Types of the application and of the tests, lint of the changed files, the same head | lint clean; one type was not imported, corrected in `9b9dc7775` |
+| 22:52 | Types of the application and of the tests, lint of the changed files, on `a9c0418af` | clean |
+| 22:54 | The sum of the empty days, the room of the turnover and of the card, the figures, the approval and the amounts, on `a9c0418af` | 53 passed |
+| 22:57 | The approval spec ten times, on `a9c0418af` | 60 passed |
+| | All of the above once more on `9241d39c8`, the tree with the second group of the train | waits in the queue of the test server: NOT_RUN |
 
 Not run (NOT_RUN): the full gate and the pixel comparison (they run on the train), a real phone and tablet, a real screen reader, Arabic and Russian.
 
