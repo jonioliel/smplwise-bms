@@ -17,6 +17,8 @@ export const turnoverCss = css`
   .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
   .well .tx small + small { margin-block-start: 0; }
   .nb { white-space: nowrap; }
+  /* an amount is never cut: with no room beside the dates it goes to the next line, whole */
+  .well .tx .owes { white-space: normal; }
   .over b, .well .tx b { unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }
   .well .side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sw-s-1); flex: none; }
   .well[data-off] { background: transparent; border: thin dashed var(--sw-border-strong); }
