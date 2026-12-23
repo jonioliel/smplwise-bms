@@ -9,6 +9,7 @@ import type { PanelState } from '../components/sw-state-panel';
 import type { AccessStation, CallState, StationCodes, StationPrograms, StationProgram, WeekdayName, Period } from '../api/access-stations';
 import type { DeviceTree } from '../api/devices';
 import type { DisplayZone, IntercomFeedState, IntercomLock } from '../api/intercom';
+import { askedDoor } from '../access-control/door-question';
 import { doorsOf } from '../access-control/schedules-logic';
 import { fill, ws, type StationsText } from '../i18n/wiskey-stations';
 import { offsetAt, UTC_ZONE } from './wiskey-format';
@@ -313,7 +314,27 @@ export interface TargetChoice {
   key: string;
   kind: 'station' | 'place' | 'all';
   label: string;
+  /** The target alone, without the number of stations (the confirmation says the number itself). */
+  name: string;
   stationIds: string[];
+}
+
+/** ANNOUNCE-TARGET-2790: a target the open dialog shows. `gone`: it was offered in this opening and is not available now. */
+export interface HeldTarget extends TargetChoice {
+  gone: boolean;
+}
+
+/** ANNOUNCE-TARGET-2790: the targets of an open dialog never change places. One that is offered keeps its position for as long as the
+ * dialog is open, also when it goes away (`gone`: shown, not selectable); what becomes known later (the floors and areas are read after
+ * the stations) is added at the end. */
+export function holdTargets(shown: readonly HeldTarget[], now: readonly TargetChoice[]): HeldTarget[] {
+  const known = new Map(now.map((c) => [c.key, c]));
+  const kept = shown.map((h) => {
+    const c = known.get(h.key);
+    known.delete(h.key);
+    return c ? { ...c, gone: false } : { ...h, gone: true };
+  });
+  return [...kept, ...now.filter((c) => known.has(c.key)).map((c) => ({ ...c, gone: false }))];
 }
 
 export type AnnounceScope = 'scope' | 'station';
@@ -324,20 +345,21 @@ export type AnnounceScope = 'scope' | 'station';
 export function announceChoices(online: readonly Pick<AccessStation, 'id' | 'name'>[], map: PlaceMap | null, scope: AnnounceScope, preselect?: string, text: StationsText = ws()): TargetChoice[] {
   const first = online.find((s) => s.id === preselect);
   const ordered = first ? [first, ...online.filter((s) => s.id !== first.id)] : [...online];
-  const out: TargetChoice[] = ordered.map((s) => ({ key: `station:${s.id}`, kind: 'station', label: s.name, stationIds: [s.id] }));
+  const out: TargetChoice[] = ordered.map((s) => ({ key: `station:${s.id}`, kind: 'station', label: s.name, name: s.name, stationIds: [s.id] }));
   if (scope === 'station' || online.length < 2) return out;
+  // before the places: they are read later than the stations, and nothing that is already offered moves (ANNOUNCE-TARGET-2790)
+  out.push({ key: 'all', kind: 'all', label: fill(text.announceDlg.allStations, { n: online.length }), name: text.announceDlg.all, stationIds: online.map((s) => s.id) });
   if (map) {
     const onlineIds = new Set(online.map((s) => s.id));
     for (const f of map.floors) {
       const ids = online.filter((s) => map.byStation[s.id] !== undefined && floorOfArea(map, map.byStation[s.id]) === f.id).map((s) => s.id);
-      if (ids.length > 1) out.push({ key: `place:floor:${f.id}`, kind: 'place', label: fill(text.announceDlg.place, { name: f.name, n: ids.length }), stationIds: ids });
+      if (ids.length > 1) out.push({ key: `place:floor:${f.id}`, kind: 'place', label: fill(text.announceDlg.place, { name: f.name, n: ids.length }), name: f.name, stationIds: ids });
     }
     for (const a of map.areas) {
       const ids = Object.entries(map.byStation).filter(([sid, aid]) => aid === a.id && onlineIds.has(sid)).map(([sid]) => sid);
-      if (ids.length > 1) out.push({ key: `place:area:${a.id}`, kind: 'place', label: fill(text.announceDlg.place, { name: a.name, n: ids.length }), stationIds: ids });
+      if (ids.length > 1) out.push({ key: `place:area:${a.id}`, kind: 'place', label: fill(text.announceDlg.place, { name: a.name, n: ids.length }), name: a.name, stationIds: ids });
     }
   }
-  out.push({ key: 'all', kind: 'all', label: fill(text.announceDlg.allStations, { n: online.length }), stationIds: online.map((s) => s.id) });
   return out;
 }
 
@@ -398,6 +420,9 @@ interface ProgramView {
   /** The program has a policy whose windows the screen could not read: shown as "unknown". */
   unreadable: boolean;
 }
+
+/** ANNOUNCE-TARGET-2790: what a button and a question call one door of a station ('' = the only door, and it has no name). */
+export const doorOf = (locks: readonly IntercomLock[], index: number, text: StationsText = ws()): string => askedDoor(locks, index, (n) => `${text.door.defaultName} ${n}`);
 
 export function doorName(lock: IntercomLock, text: StationsText = ws()): string {
   return lock.name?.trim() || `${text.door.defaultName} ${lock.physical_index}`;

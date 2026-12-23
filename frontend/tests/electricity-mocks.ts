@@ -57,6 +57,8 @@ interface WireMeterM {
   main?: boolean;
   ratio?: number;
   place?: MeterPlace | null;
+  /** METER-SETTINGS-2790 */
+  stale_after_minutes?: number | null;
 }
 
 export interface ElectricityMock {
@@ -74,6 +76,8 @@ export interface MockOptions {
   meters?: 'ready' | 'empty' | 'error' | 'slow';
   /** the settings answer: ready (default), error */
   settings?: 'ready' | 'error';
+  /** METER-SETTINGS-2790: the server names the times of the measurements, the oldest of each kind and the free space */
+  volume?: { oldest: Record<string, string | null>; free: number | null };
   /** the month-to-date read fails (the screen shows dashes) */
   consumptionFails?: boolean;
   /** the devices tree (the floors of the areas) is refused */
@@ -141,12 +145,13 @@ function wireMeters(): WireMeterM[] {
 }
 
 /** The wire form of a meter: the bookkeeping fields the screens must not see are dropped. */
-const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh, ratio: m.ratio ?? 1, main: m.main ?? false, place: m.place ?? null });
+const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh, ratio: m.ratio ?? 1, main: m.main ?? false, place: m.place ?? null, stale_after_minutes: m.stale_after_minutes ?? null });
 
 export async function installElectricityMock(page: Page, opts: MockOptions = {}): Promise<ElectricityMock> {
   const perms = opts.perms ?? PERMS.bills;
   const st: ElectricityMock = { meters: opts.meters === 'empty' ? [] : wireMeters(), settings: { 'energy.raw_retention_days': 90, 'energy.interval_retention_months': 26, 'energy.bill_retention_years': 7, 'energy.draft_retention_days': 30 }, calls: [] };
   if (opts.ratio) Object.assign(st.meters.find((x) => x.id === opts.ratio!.id)!, { ratio: opts.ratio.ratio, value_kwh: opts.ratio.value_kwh });
+  if (opts.volume) Object.assign(st.settings, { 'energy.measure_detail_days': 90, 'energy.measure_summary_months': 26 });
   const found = structuredClone(opts.found ?? demoFound());
   const failing = new Set(opts.saveFails ?? []);
   const epochs = new Map<string, WireEpochM[]>();
@@ -341,7 +346,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       }
       if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in });
       if (method === 'PATCH') {
-        const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string; floor_id?: string | null; unit_id?: string | null; main?: boolean };
+        const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string; floor_id?: string | null; unit_id?: string | null; main?: boolean; stale_after_minutes?: number | null };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
         if (b.display_name !== undefined) {
           const nm = b.display_name.trim();
@@ -349,6 +354,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
           if (nm !== m.display_name && st.meters.some((o) => o.id !== m.id && o.status !== 'retired' && o.display_name.trim().toLowerCase() === nm.toLowerCase())) return err(route, 409, 'meter_name_taken', 'קיים כבר מונה בשם הזה, לא ניתן להקים שני מונים באותו שם');
           m.display_name = nm;
         }
+        if (b.stale_after_minutes !== undefined) m.stale_after_minutes = b.stale_after_minutes;
         if (b.status) {
           m.status = b.status;
           m.state = b.status === 'paused' ? 'paused' : 'reporting';
@@ -368,17 +374,23 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
     if (e === 'settings') {
       if (opts.settings === 'error') return err(route, 500, 'internal', 'השרת לא ענה');
       if (method === 'PATCH') {
-        const range: Record<string, [number, number]> = { 'energy.raw_retention_days': [7, 366], 'energy.interval_retention_months': [3, 120], 'energy.bill_retention_years': [1, 15], 'energy.draft_retention_days': [7, 365] };
+        const range: Record<string, [number, number]> = { 'energy.raw_retention_days': [7, 366], 'energy.interval_retention_months': [3, 120], 'energy.bill_retention_years': [1, 15], 'energy.draft_retention_days': [7, 365], 'energy.measure_detail_days': [1, 366], 'energy.measure_summary_months': [1, 120] };
         for (const [k, v] of Object.entries(body as Record<string, number>)) if (!range[k] || v < range[k][0] || v > range[k][1]) return err(route, 422, 'validation', `הערך חייב להיות בין ${range[k]?.[0]} ל-${range[k]?.[1]}`);
         Object.assign(st.settings, body);
       }
       const sys = perms.includes('system.configure');
       const mgr = perms.includes('energy.manage');
+      const vol = opts.volume;
+      const MB = 1_048_576;
       return json(route, {
         values: { ...st.settings, 'energy.stale_after_minutes': 60 },
-        editable: { 'energy.raw_retention_days': sys, 'energy.interval_retention_months': sys, 'energy.bill_retention_years': sys, 'energy.draft_retention_days': mgr },
-        ranges: { 'energy.raw_retention_days': { min: 7, max: 366 }, 'energy.interval_retention_months': { min: 3, max: 120 }, 'energy.bill_retention_years': { min: 1, max: 15 }, 'energy.draft_retention_days': { min: 7, max: 365 } },
-        storage: { energy_db_bytes: 308 * 1_048_576, classes: { raw: { rows: 1, bytes_estimate: 212 * 1_048_576 }, intervals: { rows: 1, bytes_estimate: 96 * 1_048_576 }, daily: { rows: 1, bytes_estimate: 2 * 1_048_576 } }, estimate: { meters: st.meters.length } },
+        editable: { 'energy.raw_retention_days': sys, 'energy.interval_retention_months': sys, 'energy.bill_retention_years': sys, 'energy.draft_retention_days': mgr, 'energy.measure_detail_days': sys, 'energy.measure_summary_months': sys },
+        ranges: { 'energy.raw_retention_days': { min: 7, max: 366 }, 'energy.interval_retention_months': { min: 3, max: 120 }, 'energy.bill_retention_years': { min: 1, max: 15 }, 'energy.draft_retention_days': { min: 7, max: 365 }, 'energy.measure_detail_days': { min: 1, max: 366 }, 'energy.measure_summary_months': { min: 1, max: 120 } },
+        storage: {
+          energy_db_bytes: 308 * MB, ...(vol && { disk_free_bytes: vol.free, state_history: { days: 30, sensors: 26, rows: 1000, bytes: 64_000 } }),
+          classes: Object.fromEntries(Object.entries({ raw: 212, intervals: 96, daily: 2, ...(vol && { drafts: 0, measure_detail: 3, measure_summary: 1 }) }).map(([k, mb]) => [k, { rows: 1, bytes_estimate: mb * MB, ...(vol && { oldest_at: vol.oldest[k] ?? null }) }])),
+          estimate: { meters: st.meters.length },
+        },
       });
     }
     return err(route, 404, 'not_found', 'לא נמצא');

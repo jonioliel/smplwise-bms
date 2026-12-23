@@ -451,7 +451,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     snap = comp.snapshot
     out["kwh_so_far"] = snap["totals"]["kwh"]
     out["meters"] = [{"meter_id": m["meter_id"], "name": m["name"], "kwh": m["consumption_kwh"], "last_report_at": m["last_report_at"],
-                      "reporting": m["reported_to_end"] or (m["last_report_at"] is not None and m["last_report_at"] >= eb._iso(eb.now_utc() - eb.stale_after(conn)))} for m in snap["meters"]]
+                      "reporting": m["reported_to_end"] or (m["last_report_at"] is not None and m["last_report_at"] >= eb._iso(eb.now_utc() - eb.stale_after(conn, m["meter_id"])))} for m in snap["meters"]]
     shown = [n for n in snap["notes"] if n["code"] not in ("meter_not_reporting", "opening_first_reading", "reading_difference", "readings_pruned")]
     out["notes"] = eb.note_texts(shown, lang_of(conn, principal))  # I18N-SYSNOTES-2631: `text` in the reader's language
     if _has(conn, principal, BILLS):
@@ -501,7 +501,7 @@ def formula_check(request: Request, principal: Principal = Depends(_view_or_mana
         values[mid] = w.wh
         meters.append({"meter_id": mid, "name": names.get(mid, mid), "kwh": px.s2(w.wh / 1000)})
         last = provider.last_report_at(mid)
-        if last is None or last < eb.now_utc() - eb.stale_after(conn):
+        if last is None or last < eb.now_utc() - eb.stale_after(conn, mid):
             out["warnings"].append({"code": "meter_not_reporting", "message": "המונה לא מדווח כרגע.", "meter_id": mid})
     result = px.r2(comp.evaluate(values) / 1000)
     out["preview"] = {"period": p.as_api(), "meters": meters, "result_kwh": str(result), "negative": result < 0}

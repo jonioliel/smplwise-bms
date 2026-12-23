@@ -51,6 +51,7 @@ import {
   POSTER_MS,
   ageText,
   derivePlaces,
+  doorOf,
   feedPanel,
   inPlace,
   isActiveCall,
@@ -929,7 +930,7 @@ export class WiskeyStations extends LitElement {
     const s = all.find((x) => x.id === c.stationId);
     if (!s) return nothing;
     const t = v.text;
-    const name = s.locks.find((l) => l.physical_index === c.lock)?.name?.trim();
+    const name = doorOf(s.locks, c.lock, t);
     const where = inPlace(s.name);
     const sentence = name ? fill(t.door.confirmNamed, { door: name, inPlace: where }) : fill(t.door.confirmPlain, { inPlace: where });
     const busy = this.actions.releasing.has(`${s.id}/${c.lock}`);

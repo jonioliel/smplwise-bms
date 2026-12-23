@@ -12,7 +12,7 @@ import * as base from '../electricity/fixtures';
 import type { FormulaAst } from '../electricity/elec-formula';
 import { demoControlBuilding } from '../electricity/control-mock';
 import { mt } from '../i18n/meter-control';
-import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, SHOPS, counterAt, dayOf, floorName, historyAnswer, hoursOf, lastReport, linesNow, measurementsNow, nextDay, sinceOf, specs, usedIn, usedThisMonth, usedToday, usedYesterdayByNow } from './fixtures';
+import { FAMILIES, FLOORS, INSTALLED, NOW, OFFICES, OWN_TIME, SHOPS, counterAt, dayOf, floorName, historyAnswer, hoursOf, lastReport, linesNow, measurementsNow, nextDay, sinceOf, specs, usedIn, usedThisMonth, usedToday, usedYesterdayByNow } from './fixtures';
 import { standStill } from './time';
 
 const TODAY = '2026-12-22';
@@ -69,7 +69,7 @@ function meters(accounts: readonly Account[]): Meter[] {
     return {
       id: s.id, name: s.name, device_id: null, device_name: null, entity_name: null, area_id: null, area_name: null, floor_id: s.floor, floor_name: floorName(s.floor), status,
       ...(s.blank ? { reading_kwh: null, last_report_at: null, today_kwh: null, month_kwh: null } : { reading_kwh: counterAt(s.id), last_report_at: iso(last.at), today_kwh: usedToday(s.id), month_kwh: usedThisMonth(s.id) }), accounts: used, accounts_count: used.length, revision: 1,
-      main: s.role === 'main' || s.role === 'board', ratio: s.role === 'main' ? 200 : s.role === 'board' ? 80 : 1,
+      silent_after: OWN_TIME[s.id] ?? null, main: s.role === 'main' || s.role === 'board', ratio: s.role === 'main' ? 200 : s.role === 'board' ? 80 : 1,
       place: { floor_id: s.floor, floor_name: floorName(s.floor), ...BUILDING, unit_id: s.unit ? `un-${s.id}` : null, unit_label: s.unit?.label ?? null, unit_kind: s.unit?.kind ?? null },
     };
   });
@@ -193,7 +193,7 @@ export function useBuilding({ placed = true }: { placed?: boolean } = {}): void 
   });
   const list = rented();
   const accounts = list.flatMap(accountsOf);
-  demoMeterBuilding({ ...base, FIXTURE_NOW: iso(NOW) as typeof base.FIXTURE_NOW, fixtureMeters: () => meters(accounts), fixtureEpochs: epochs, fixtureSeries: series });
+  demoMeterBuilding({ ...base, FIXTURE_NOW: iso(NOW) as typeof base.FIXTURE_NOW, fixtureMeters: () => meters(accounts), fixtureEpochs: epochs, fixtureSeries: series, fixtureSettings: () => ({ ...base.fixtureSettings(NOW), meter_count: specs().length }) });
   demoReadingsBuilding({ log: readingLog, counter });
   seedBuilding(billing(accounts, list));
   demoConnectBuilding(found());

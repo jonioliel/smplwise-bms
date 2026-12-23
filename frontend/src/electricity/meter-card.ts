@@ -15,6 +15,8 @@ import { placeIds, placeKey } from './connect-logic';
 import { placeGroups } from './connect-words';
 import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
+import './silent-dialog';
+import { silentText } from './silent-time';
 import { elecCss } from './styles';
 import { getReadingLog, type ReadingLog } from '../api/electricity-readings';
 import type { OpenDialogDetail, ReadingsDialog } from './meter-readings';
@@ -64,7 +66,7 @@ function barChart(data: { label: string; value: number }[], ariaLabel: string) {
  * CR-DUP-METERS-2440: the drawer, the guarded load, the range switch and the actions row are electricity/meter-card-base.ts (shared with water).
  */
 @customElement('elec-meter-card')
-export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | Exclude<ReadingsDialog, ''>> {
+export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | 'silent' | Exclude<ReadingsDialog, ''>> {
   /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
   protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
@@ -426,6 +428,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ${d.place && d.area_name ? html`<dt>${tr('אזור')}</dt><dd data-meter-area>${d.area_name}</dd>` : nothing}
         <dt>${tr('קריאה נוכחית')}</dt><dd><span class="num">${fmtKwh(d.reading_kwh)}</span> <span class="mut">${tr('קוט״ש')}</span></dd>
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
+        ${d.silent_after ? html`<dt>${tr('לא מדווח אחרי')}</dt><dd data-meter-silent-after>${silentText(d.silent_after)}</dd>` : nothing}
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
         ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('מקדם שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
         <dt>${tr('בחשבונות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
@@ -455,12 +458,14 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ? this.actionsRow({
             rename: tr('שינוי שם'),
             place: tr('מיקום'),
+            silent: tr('זמן דיווח'),
             replace: tr('החלפת מונה'),
             pause: d.status === 'paused' ? tr('חידוש') : tr('השהיה'),
             remove: tr('הסרה'),
             pauseDisabled: this.busy,
             onRename: () => this.openRename(),
             onPlace: () => this.openPlace(),
+            onSilent: () => (this.dlg = 'silent'),
             onReplace: () => this.openReplace(),
             onPause: () => void this.toggleStatus(),
             onRemove: () => {
@@ -511,6 +516,9 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places} @click=${() => void this.savePlace()}>${tr('שמירה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
+      ${this.dlg === 'silent' && this.detail
+        ? html`<elec-silent-dialog .meters=${[this.detail]} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-silent-dialog>`
+        : nothing}
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">
           <sw-field class="fld" label=${tr('קריאה סופית של המונה הישן')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.finalReading)}><input id="fr" class=${finalBad ? 'err' : ''} aria-invalid=${finalBad ? 'true' : 'false'} data-replace-final inputmode="decimal" .value=${this.finalReading} @input=${(e: Event) => this.replaceInput('finalReading', (e.target as HTMLInputElement).value)} /></sw-field>

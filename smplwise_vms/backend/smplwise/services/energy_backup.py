@@ -39,8 +39,8 @@ FILE_COLUMNS = {"energy_bills": ["pdf_path"], "energy_assets": ["storage_path"]}
 # Where those files live under the data directory; backup.RESTORABLE_ROOTS adds them, so a restore writes them back (and keeps the
 # rows that reference them). energy.db itself is never a restored file (the allow-listed import below handles it).
 RESTORABLE_ROOTS = ("energy/bills/", "energy/assets/")
-# METER-RESTORE-KEEP-2790: what an archive written before the column does not say of a meter (migration 0261).
-METER_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id"), "water_meters": ("floor_id", "unit_id")}
+# METER-RESTORE-KEEP-2790: what an archive written before the column does not say of a meter (migration 0261; its own time: METER-SETTINGS-2790).
+METER_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id", "stale_after_minutes"), "water_meters": ("floor_id", "unit_id")}
 DAILY_MEMBER = "energy/daily.json"
 DB_MEMBER = "energy/energy.db"
 MAX_DB_BYTES = 4 * 1024 * 1024 * 1024

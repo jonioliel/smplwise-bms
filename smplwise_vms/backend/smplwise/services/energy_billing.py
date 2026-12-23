@@ -35,6 +35,7 @@ from . import account_span
 from . import bill_ledger as bl
 from . import energy_calendar as ecal
 from . import energy_formula as fx
+from . import energy_meters
 from . import energy_periods as per
 from . import energy_pricing as px
 from . import energy_settings as es
@@ -124,10 +125,11 @@ es.register(es.SettingSpec(SETTINGS_KEY, DEFAULT_SETTINGS, "json", es.MANAGE, re
                            label_he="הגדרות חיוב", own_route="/energy/billing-settings"))
 
 
-def stale_after(conn: sqlite3.Connection) -> dt.timedelta:
-    """A meter whose last report is older than this before the period end is 'not reporting' (energy.stale_after_minutes)."""
+def stale_after(conn: sqlite3.Connection, meter_id: str | None = None) -> dt.timedelta:
+    """A meter whose last report is older than this before the period end is 'not reporting': its own time, or energy.stale_after_minutes."""
     try:
-        return dt.timedelta(minutes=es.stale_after_minutes(conn))
+        row = energy_meters.get(conn, meter_id) if meter_id else None
+        return dt.timedelta(minutes=energy_meters.silent_minutes(row, es.stale_after_minutes(conn)))
     except sqlite3.Error:
         return NOT_REPORTING_AFTER
 
@@ -997,8 +999,8 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     # meters and notes
     notes: list[dict[str, Any]] = [final_note(period.last_day)] if final else []
     meters_out: list[dict[str, Any]] = []
-    stale = stale_after(conn)
     for mid in comp.meter_ids:
+        stale = stale_after(conn, mid)
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = _kwh(w.wh)

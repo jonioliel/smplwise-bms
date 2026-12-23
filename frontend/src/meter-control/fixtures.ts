@@ -7,7 +7,7 @@
  * This file is the building itself: its meters, what they measured and when. building.ts hands it to every electricity page (the meters, the
  * accounts, the bills, the customers), so one number is the same wherever it is written.
  */
-import { mt, words, type MeterControlKey } from '../i18n/meter-control';
+import { mt, typed, words, type MeterControlKey } from '../i18n/meter-control';
 import type * as Wire from '../api/generated/wire-consumption';
 import type { HistoryAsk } from '../api/electricity-control';
 import { ALL_VALUES, UNITS, type AlertKind, type Pt, type Range, type Role, type Slot, type ValueKey } from './model';
@@ -24,6 +24,9 @@ export const INSTALLED = new Date(2025, 8, 14).getTime();
 /** How long a reading is fresh (four rounds of five minutes), and the setting of the meters page. */
 const INTERVAL_S = 300;
 const CLOCK = { fresh_for_seconds: 4 * INTERVAL_S, not_reporting_after_seconds: 3600 };
+/** METER-SETTINGS-2790: the meters with a time of their own until they are not reporting, in minutes. */
+export const OWN_TIME: Readonly<Record<string, number>> = { st2: 1560, fans: 120 };
+const clockOf = (id: string) => (OWN_TIME[id] ? { ...CLOCK, not_reporting_after_seconds: 60 * OWN_TIME[id] } : CLOCK);
 
 export const FLOORS: readonly string[] = ['p1', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'roof'];
 export const TYPES: readonly string[] = ['board', 'shop', 'office', 'apt', 'room', 'ev', 'store', 'shared'];
@@ -343,7 +346,7 @@ export function hoursOf(id: string): { t: number; kwh: number }[] {
 export function lastReport(id: string): { at: number; silent: boolean } {
   const s = BY_ID.get(id);
   const t = s?.down?.at ?? detailAt(SPECS.indexOf(s as Spec));
-  return { at: t, silent: !s?.paused && clockState((NOW - t) / 1000, CLOCK) === 'stale' };
+  return { at: t, silent: !s?.paused && clockState((NOW - t) / 1000, clockOf(id)) === 'stale' };
 }
 const detailAt = (index: number): number => NOW - ((index * 2711) % (INTERVAL_S * 1000 - 9000)) - 4000;
 
@@ -363,14 +366,14 @@ export function measurementsNow(): Wire.MeasurementList {
         const read = s.old && !key.startsWith('energy') ? s.old : key === 'power' && slot === '' ? quick : detail;
         const raw = key === 'energy_import' ? counterAt(s.id) : key === 'energy_export' ? (s.gave ?? (s.seed % 5 === 0 && s.peak ? 0.2 : 0)) : truth(s, key, slot, s.down?.at ?? s.old ?? NOW) * (/power$|current/.test(key) ? k : 1);
         const v = round(raw, KEEP[key]);
-        const clock = clockState((NOW - read) / 1000, CLOCK);
+        const clock = clockState((NOW - read) / 1000, clockOf(s.id));
         const state = clock === 'ok' ? 'ok' : clock === 'late' ? 'late' : s.down?.reason === 'communication_error' ? 'missing' : 'stale';
         const reason = state === 'ok' ? null : state === 'late' ? 'late_reading' : state === 'missing' ? 'communication_error' : 'old_reading';
         return { key, slot: slot || null, value: state === 'ok' ? v : null, unit: UNITS[key] || null, state, reason, read_at: iso(read), last_value: state === 'ok' ? null : v };
       });
       return {
         meter_id: s.id, name: s.name, status: s.paused ? 'paused' : 'active', main: s.role === 'main' || s.role === 'board', place: null, state: s.paused ? 'paused' : lastReport(s.id).silent ? 'not_reporting' : 'reporting',
-        link: s.blank ? { state: 'none', power_read_at: null, detail_read_at: null } : { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(s.old ?? quick), detail_read_at: iso(s.old ?? detail) }, values,
+        link: s.blank ? { state: 'none', power_read_at: null, detail_read_at: null } : { state: s.down?.reason === 'communication_error' ? 'communication_error' : 'ok', power_read_at: iso(s.old ?? quick), detail_read_at: iso(s.old ?? detail) }, not_reporting_after_seconds: clockOf(s.id).not_reporting_after_seconds, values,
       };
     }),
   };
@@ -508,7 +511,7 @@ export function extreme(): void {
   for (let i = 1; i <= 8; i += 1) set(`ev${i}`, { floor: i < 5 ? 'p2' : 'p3' });
   for (let i = 1; i <= 6; i += 1) set(`st${i}`, { floor: 'p4' });
   set('main', { start: 12_345_678.9 });
-  set('sh2', { name: mt('x_long') });
+  set('sh2', { name: typed('x_long') });
   set('sh3', { peak: 4100, start: 0 });
   set('of101', { name: '' });
   set('sh6', { blank: true, down: { at: INSTALLED, reason: 'communication_error' } });
@@ -517,7 +520,7 @@ export function extreme(): void {
   const early = 3 * HOUR + 10 * MIN;
   set('ap5', { daily: early, down: { at: MIDNIGHT + early, reason: 'late_reading' } });
   // main > shared board > machines > lift 1 > pumps > fans
-  set('air', { role: 'board', name: mt('x_board') });
+  set('air', { role: 'board', name: typed('x_board') });
   set('lift1', { role: 'board', parent: 'air' });
   set('pumps', { role: 'board', parent: 'lift1' });
   set('fans', { parent: 'pumps' });

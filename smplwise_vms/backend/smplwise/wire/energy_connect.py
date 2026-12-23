@@ -191,6 +191,7 @@ class MeterMeasurements(WireModel):
     main: bool
     place: MeterPlace | None
     link: MeterLink
+    not_reporting_after_seconds: int  # METER-SETTINGS-2790: of this meter - its own time, or the installation's
     values: list[MeterValue]
 
 
