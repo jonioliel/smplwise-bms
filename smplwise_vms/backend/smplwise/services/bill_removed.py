@@ -129,10 +129,10 @@ def inherit(kind: BillKind, conn: sqlite3.Connection, bill_id: str, replaces: sq
     """A correction begins with what was taken off the bill it corrects."""
     from . import bill_ledger as bl
 
-    names = {m["meter_id"]: m["name"] for m in json.loads(replaces["snapshot_json"]).get("meters") or ()}
+    names = {m["meter_id"]: m.get("name") for m in json.loads(replaces["snapshot_json"]).get("meters") or ()}
     for r, _end in _sealed(replaces):
         if r.bill is None:
-            bl.event(kind, conn, bill_id, REMOVED, actor, {**_said(kind, r, names.get(r.meter_id, r.meter_id)), "from_bill": replaces["number"]})
+            bl.event(kind, conn, bill_id, REMOVED, actor, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "from_bill": replaces["number"]})
 
 
 def text(kind: BillKind, amount: Decimal | int) -> str:

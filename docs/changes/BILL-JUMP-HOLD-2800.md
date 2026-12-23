@@ -44,7 +44,22 @@ correction, the automatic generation and whatever is added later.
 
 ## 3. Measured
 
-@@MEASURED@@
+Seven kinds of use (steady, a home, an office, a hall, a pump, and a load that runs on two days a month or on one), each healthy and with 13 false readings: 91 faults and 14 healthy
+bills, on a meter whose limit is `x` times too low. The first month has nothing before it; later months have 60 days. Each cell: faults that wait / wrong bills that are issued /
+faults that did not change the bill.
+
+| Limit too low by | Electricity, first month | Electricity, later | Water, first month | Water, later | Healthy bills that wait, first month / later |
+|---|---|---|---|---|---|
+| 0.9 (the limit is right) | 53 / 8 / 30 | 53 / 8 / 30 | 55 / 8 / 28 | 55 / 8 / 28 | 0 / 0 |
+| 3 | 71 / 3 / 17 | 61 / 6 / 24 | the same | the same | 4 / 0 |
+| 12 | 77 / 3 / 11 | 67 / 6 / 18 | the same | the same | 4 / 0 |
+| 20 | 78 / 3 / 10 | 70 / 6 / 15 | the same | the same | 4 / 0 |
+| 50 | 83 / 1 / 7 | 74 / 3 / 14 | the same | the same | 4 / 0 |
+| 80 | 91 / 0 / 0 | 91 / 0 / 0 | the same | the same | 14 / 14, once: the limit is too low |
+
+- From 3 on, every wrong bill that is issued had its jumps told in the dialog. At 0.9 the 8 are rises that the limit of the meter allows in the time they
+  took: 5 of them after hours or days of silence. They are not told, but for one.
+- The 4 healthy bills that wait in the first month are the loads that run on one or two days.
 
 What still passes: a false rise that is below the limit of the meter, or within three times what the meter does on ordinary days. On a meter that rests most of the month (a hall)
 such a rise can be a large part of the bill. It is on the bill as a jump only when it is above the limit.
@@ -59,7 +74,12 @@ A load that runs on one or two days a month, above the limit of its meter, is as
 
 ## 4. Tests
 
-@@RESULTS@@
+On the test server, all pass: the rules and the hold 92, the days that were billed already 62, the ledger 159, energy 96 (1 skipped), water 39, customers and turnovers 166, meters 435
+(2 skipped), wire and words 144; the types of the app and of the tests. On the workstation: 96 screen tests in three sizes, 40 unit tests, lint.
+
+Changed with intent: the answer of `before-issue` and the 409 of an issue have `small`, `reason_required` and all their lists, so the exact expectations of
+`test_bill_same_days_2800.py`, `test_bill_readings_2800.py`, `test_bill_ledger_cross_kind.py` and `test_bill_ledger_lifecycle_b.py` name them. The recorded statements of the ledger have one read of
+the event `reading_waits` more for each draft.
 
 ## 5. For the register
 

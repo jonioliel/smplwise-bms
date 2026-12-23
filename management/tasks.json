@@ -47829,9 +47829,11 @@
       "frontend/src/components/sw-state-panel.ts",
       "frontend/tests/evidence-small-findings-2780.spec.ts"
     ],
-    "evidence": [],
+    "evidence": [
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
+    ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48188,7 +48190,7 @@
     "test_ids": [
       "AT-RELEASE-2790-TRAIN-1"
     ],
-    "status": "REVIEW",
+    "status": "DONE",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -48201,10 +48203,11 @@
       "release/2790-all, docs/changes/RELEASE-2790-TRAIN.md, the 2.79.0 release commit, tag and add-on branch"
     ],
     "evidence": [
-      "2026-12-23: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2790-TRAIN.md"
+      "2026-12-23: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2790-TRAIN.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48241,10 +48244,11 @@
       "docs/changes/METER-READ-SPEED-2790.md"
     ],
     "evidence": [
-      "docs/changes/METER-READ-SPEED-2790.md"
+      "docs/changes/METER-READ-SPEED-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48284,10 +48288,11 @@
       "docs/changes/METER-RESTORE-KEEP-2790.md"
     ],
     "evidence": [
-      "docs/changes/METER-RESTORE-KEEP-2790.md"
+      "docs/changes/METER-RESTORE-KEEP-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48324,10 +48329,11 @@
       "docs/changes/HISTORY-SIZE-2790.md"
     ],
     "evidence": [
-      "docs/changes/HISTORY-SIZE-2790.md"
+      "docs/changes/HISTORY-SIZE-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48370,10 +48376,11 @@
       "docs/changes/SMALL-FINDINGS-2790.md"
     ],
     "evidence": [
-      "docs/changes/SMALL-FINDINGS-2790.md"
+      "docs/changes/SMALL-FINDINGS-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48413,10 +48420,11 @@
       "docs/changes/FLAKY-LOAD-2790.md"
     ],
     "evidence": [
-      "docs/changes/FLAKY-LOAD-2790.md"
+      "docs/changes/FLAKY-LOAD-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48457,10 +48465,11 @@
     ],
     "evidence": [
       "docs/changes/CAMERA-DENY-REST-2790.md",
-      "2026-12-23: built on pilot/CAMERA-DENY-REST-2790; Results in docs/changes/CAMERA-DENY-REST-2790.md"
+      "2026-12-23: built on pilot/CAMERA-DENY-REST-2790; Results in docs/changes/CAMERA-DENY-REST-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48499,10 +48508,11 @@
       "docs/changes/METER-TOTALS-2790.md"
     ],
     "evidence": [
-      "docs/changes/METER-TOTALS-2790.md"
+      "docs/changes/METER-TOTALS-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48544,10 +48554,11 @@
       "docs/changes/ELEC-ONE-PLACE-2790.md"
     ],
     "evidence": [
-      "docs/changes/ELEC-ONE-PLACE-2790.md"
+      "docs/changes/ELEC-ONE-PLACE-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48592,10 +48603,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMER-CARD-2780.md",
-      "docs/design/evidence/CUSTOMER-CARD-2780/"
+      "docs/design/evidence/CUSTOMER-CARD-2780/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48636,10 +48648,11 @@
       "docs/changes/CUSTOMER-TWO-DOORS-2780.md"
     ],
     "evidence": [
-      "docs/changes/CUSTOMER-TWO-DOORS-2780.md"
+      "docs/changes/CUSTOMER-TWO-DOORS-2780.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48680,10 +48693,11 @@
       "docs/changes/CUSTOMER-TURNOVER-2780.md"
     ],
     "evidence": [
-      "docs/changes/CUSTOMER-TURNOVER-2780.md"
+      "docs/changes/CUSTOMER-TURNOVER-2780.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48725,10 +48739,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMER-TURNOVER-UI-2780.md",
-      "docs/design/evidence/CUSTOMER-TURNOVER-UI-2780/"
+      "docs/design/evidence/CUSTOMER-TURNOVER-UI-2780/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48773,10 +48788,11 @@
     ],
     "evidence": [
       "docs/changes/UNIT-TYPES-2780.md",
-      "2026-12-22: built red-first on pilot/UNIT-TYPES-2780; results and NOT_RUN in docs/changes/UNIT-TYPES-2780.md section 5; pictures in docs/design/evidence/UNIT-TYPES-2780/"
+      "2026-12-22: built red-first on pilot/UNIT-TYPES-2780; results and NOT_RUN in docs/changes/UNIT-TYPES-2780.md section 5; pictures in docs/design/evidence/UNIT-TYPES-2780/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48817,10 +48833,11 @@
       "docs/changes/CUSTOMER-FIXUPS-2790.md"
     ],
     "evidence": [
-      "docs/changes/CUSTOMER-FIXUPS-2790.md"
+      "docs/changes/CUSTOMER-FIXUPS-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48865,10 +48882,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMERS-2790.md",
-      "docs/design/evidence/CUSTOMERS-2790/"
+      "docs/design/evidence/CUSTOMERS-2790/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48913,10 +48931,11 @@
     ],
     "evidence": [
       "docs/changes/CUSTOMER-REVIEW-2790.md",
-      "docs/design/evidence/CUSTOMER-REVIEW-2790"
+      "docs/design/evidence/CUSTOMER-REVIEW-2790",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48956,10 +48975,11 @@
       "docs/changes/CUSTOMERS-SPEED-2790.md"
     ],
     "evidence": [
-      "docs/changes/CUSTOMERS-SPEED-2790.md"
+      "docs/changes/CUSTOMERS-SPEED-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -48998,10 +49018,11 @@
       "docs/changes/BILL-PAPER-2790.md"
     ],
     "evidence": [
-      "docs/changes/BILL-PAPER-2790.md"
+      "docs/changes/BILL-PAPER-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49046,10 +49067,11 @@
     ],
     "evidence": [
       "docs/changes/METER-SETTINGS-2790.md",
-      "docs/design/evidence/METER-SETTINGS-2790/"
+      "docs/design/evidence/METER-SETTINGS-2790/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49087,10 +49109,11 @@
     ],
     "evidence": [
       "docs/changes/ANNOUNCE-TARGET-2790.md",
-      "docs/design/evidence/ANNOUNCE-TARGET-2790/"
+      "docs/design/evidence/ANNOUNCE-TARGET-2790/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49130,10 +49153,11 @@
     ],
     "evidence": [
       "docs/changes/METERS-A11Y-EXTREME-2790.md",
-      "docs/design/evidence/METERS-A11Y-EXTREME-2790/"
+      "docs/design/evidence/METERS-A11Y-EXTREME-2790/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49171,10 +49195,11 @@
       "docs/changes/CUSTOMER-TURNOVER-2780.md"
     ],
     "evidence": [
-      "docs/changes/CUSTOMER-TURNOVER-2780.md"
+      "docs/changes/CUSTOMER-TURNOVER-2780.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49216,10 +49241,11 @@
       "docs/changes/GUIDES-2790.md"
     ],
     "evidence": [
-      "docs/changes/GUIDES-2790.md"
+      "docs/changes/GUIDES-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49260,10 +49286,11 @@
       "docs/changes/FLAKY-TENANTS-2790.md"
     ],
     "evidence": [
-      "docs/changes/FLAKY-TENANTS-2790.md"
+      "docs/changes/FLAKY-TENANTS-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49301,10 +49328,11 @@
       "frontend/src/electricity/meter-card.ts"
     ],
     "evidence": [
-      "docs/changes/RELEASE-2790-TRAIN.md"
+      "docs/changes/RELEASE-2790-TRAIN.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49343,10 +49371,11 @@
       "frontend/tests/customer-approval-2790.spec.ts"
     ],
     "evidence": [
-      "docs/changes/RELEASE-2790-TRAIN.md"
+      "docs/changes/RELEASE-2790-TRAIN.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49386,10 +49415,11 @@
       "docs/changes/METER-PLACE-EMPTY-2790.md"
     ],
     "evidence": [
-      "docs/changes/METER-PLACE-EMPTY-2790.md"
+      "docs/changes/METER-PLACE-EMPTY-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49427,10 +49457,11 @@
       "docs/changes/BILL-NUMBER-RESTORE-2790.md"
     ],
     "evidence": [
-      "docs/changes/BILL-NUMBER-RESTORE-2790.md"
+      "docs/changes/BILL-NUMBER-RESTORE-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49470,10 +49501,11 @@
       "docs/changes/ELEC-VIRTUAL-METER-2790.md"
     ],
     "evidence": [
-      "docs/changes/ELEC-VIRTUAL-METER-2790.md"
+      "docs/changes/ELEC-VIRTUAL-METER-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49513,10 +49545,11 @@
       "docs/changes/METER-FALSE-READING-2790.md"
     ],
     "evidence": [
-      "docs/changes/METER-FALSE-READING-2790.md"
+      "docs/changes/METER-FALSE-READING-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49555,10 +49588,11 @@
       "docs/changes/METER-ORACLE-2790.md"
     ],
     "evidence": [
-      "docs/changes/METER-ORACLE-2790.md"
+      "docs/changes/METER-ORACLE-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49595,10 +49629,11 @@
       "docs/changes/SCHEDULES-OFF-HINT-2790.md"
     ],
     "evidence": [
-      "docs/changes/SCHEDULES-OFF-HINT-2790.md"
+      "docs/changes/SCHEDULES-OFF-HINT-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49637,10 +49672,11 @@
       "docs/changes/SCHED-BAR-FIT-2790.md"
     ],
     "evidence": [
-      "docs/changes/SCHED-BAR-FIT-2790.md"
+      "docs/changes/SCHED-BAR-FIT-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49679,10 +49715,11 @@
       "docs/changes/RESTORE-ERASED-2790.md"
     ],
     "evidence": [
-      "docs/changes/RESTORE-ERASED-2790.md"
+      "docs/changes/RESTORE-ERASED-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49722,10 +49759,11 @@
     ],
     "evidence": [
       "docs/changes/METER-NOW-FIT-2790.md",
-      "docs/design/evidence/METER-NOW-FIT-2790/"
+      "docs/design/evidence/METER-NOW-FIT-2790/",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   },
   {
@@ -49764,10 +49802,11 @@
       "docs/changes/SITE-DELETE-CUSTOMER-2790.md"
     ],
     "evidence": [
-      "docs/changes/SITE-DELETE-CUSTOMER-2790.md"
+      "docs/changes/SITE-DELETE-CUSTOMER-2790.md",
+      "2026-12-23: Released in 2.79.0 (tag v2.79.0). Gate at 8ffb75ce7 green: full run at 067c3220c, 210 min, backend 54,527 passed, preview 35,239, pixel 542, 8 failures in five test files and none in the product; targeted run at 8ffb75ce7, 15 min, 0 failures (docs/changes/RELEASE-2790-TRAIN.md section 6)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "8ffb75ce7",
     "actual_cost_usd": null
   }
 ]

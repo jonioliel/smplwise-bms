@@ -121,4 +121,8 @@ export const en = {
   '. הסיבה: {reason}': '. Reason: {reason}',
   'בתקופה יש קריאה חריגה של מונה, לאישור': 'The period has an unusual reading of a meter, for approval',
   'אין יותר קריאה חריגה שמחכה לאישור': 'No unusual reading waits for approval any more',
+  // BILL-JUMP-REMOVE-2800
+  'הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}': '{n} kWh were taken off meter {meter}, a jump of {jump}, {name}',
+  'הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}': 'The jump of meter {meter} was put back in the bill, {n} kWh, {name}',
+  ', כמו בחשבון {no}': ', as in bill {no}',
 };

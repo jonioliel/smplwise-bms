@@ -100,8 +100,8 @@ test.describe('electricity', () => {
   test('both at once still fit the dialog', async ({ page }, info) => {
     const d = await elecDialog(page, 'both');
     await expect(d.locator('[data-same-days]')).toBeVisible();
-    await expect(d.locator('[data-same-days]')).toContainText('ועוד 4');
-    await expect(d.locator('[data-odd-readings]')).toBeVisible();
+    await expect(d.locator('[data-same-days]')).toContainText('ועוד 5');
+    await expect(d.locator('[data-odd-readings] [data-take-off]')).toBeVisible();
     await shot(page, info, 'elec-both');
     expect(await scrolls(page)).toEqual([]);
     await noOverflow(page);
@@ -214,6 +214,18 @@ test.describe('water', () => {
     await d.locator('[data-confirm]').click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toMatchObject({ seen: 'w-2', reason: 'מילוי הבריכה' });
+  });
+
+  test('both at once, with the key that takes the jump off, still fit the dialog', async ({ page }, info) => {
+    const other = { ...FOUND.billed[0], bill_id: 'b2', number: 'W-2026-0032', customer: { id: 'c3', customer_number: '0003', name: 'מאפיית השקד' } };
+    await water(page, '/infra/water/bills/b4', undefined, { ...JUMP, billed: [...FOUND.billed, other], readings: [{ ...JUMP.readings[0], take_off: '3.050' }] });
+    await page.locator('[data-act="issue"]').click();
+    const d = page.locator('[data-dialog="issue"]');
+    await expect(d.locator('[data-take-off]')).toBeVisible();
+    await expect(d.locator('[data-same-days]')).toContainText('ועוד 1');
+    await shot(page, info, 'water-both');
+    expect(await scrolls(page)).toEqual([]);
+    await noOverflow(page);
   });
 
   test('an automatic draft that waits says why in the list and on its page', async ({ page }, info) => {
