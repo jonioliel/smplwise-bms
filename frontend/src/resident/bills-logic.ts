@@ -59,6 +59,9 @@ export function priceText(lang: Lang, value: string): string {
   return new Intl.NumberFormat(localeOf(lang), { style: 'currency', currency: 'ILS', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(value));
 }
 
+/** The site of an https address, as the resident sees it before opening it; the address itself is checked where the link is made (dom.ts). */
+export const siteOf = (address: string): string => (/^https:\/\/([^/?#]+)/i.exec(address)?.[1] ?? '').toLowerCase();
+
 /** Money of the gate ("412.60") in the minor units the page's money words take; NaN where no sum came. */
 export const minorOf = (total: string): number => Math.round((numOf(total) ?? NaN) * 100);
 

@@ -51,12 +51,14 @@ interface SessionAnswer { session: string; expires_in: number; device_id?: strin
 export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
 /** RESIDENT-BILLS-UI-2800: the gate's answers about bills (`bills`, `bills/{kind}/{id}`, `bills/usage`). Two keys the gate does not send yet are
- * drawn only when they come: `place`, the unit a bill or a consumption is of, and `how_to_pay`, the management's own words. */
+ * drawn only when they come: `place`, the unit a bill or a consumption is of, and a bill's `how_to_pay`, what the management wrote about paying
+ * (sent with a bill to pay only; a field nobody filled is empty). */
 export interface BillPlace { id: string; name: UnitName; kind: 'apartment' | 'shop' | 'office' | 'storage' | 'parking' | null }
 interface Place { place?: BillPlace | null }
 export type BillRow = ResidentBillRow & Place;
-export type Bills = Omit<ResidentBills, 'items' | 'unbilled'> & { items: BillRow[]; unbilled: (ResidentUnbilled & Place)[]; how_to_pay?: string | null };
-export type Bill = Omit<ResidentBill, 'bill'> & { bill: BillRow };
+export type Bills = Omit<ResidentBills, 'items' | 'unbilled'> & { items: BillRow[]; unbilled: (ResidentUnbilled & Place)[] };
+export interface HowToPay { text: string; payee: string; bank: string; branch: string; account: string; link: string; phone: string }
+export type Bill = Omit<ResidentBill, 'bill'> & { bill: BillRow; how_to_pay?: HowToPay | null };
 export type UsageKind = ResidentUsageKind & Place;
 export interface Usage { items: UsageKind[] }
 /** TENANTS-COMMITTEE-BUILDING-PICKER-2750: one building where this phone has a committee place (`me.committee.buildings`). */

@@ -8,8 +8,8 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placesOf, priceText, rangeText, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
-import { h, icon, ICONS, saveFile } from './dom';
+import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
+import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
 import { MEANS, moneyOf, PAY_WORDS, type Means } from './section-payments';
@@ -51,6 +51,12 @@ const BILL_WORDS = {
   nothingNow: { he: 'בינתיים אין מה לשלם. ההנהלה תעדכן אם נשאר הפרש.', en: 'There is nothing to pay for now. The management will tell you if a difference is left.' },
   outside: { he: 'התשלום נעשה מחוץ לאפליקציה. "שילמתי" רק מודיע להנהלה.', en: 'The payment itself happens outside the app. "I paid" only tells the management.' },
   howTo: { he: 'איך משלמים', en: 'How to pay' },
+  payee: { he: 'למי משלמים', en: 'Pay to' },
+  bank: { he: 'בנק', en: 'Bank' },
+  branch: { he: 'סניף', en: 'Branch' },
+  account: { he: 'חשבון בנק', en: 'Bank account' },
+  site: { he: 'אתר התשלום', en: 'Payment site' },
+  phone: { he: 'טלפון לבירורים', en: 'Phone for questions' },
   sent: { he: 'הדיווח נשלח. ההנהלה תאשר את התשלום.', en: 'Sent. The management will confirm the payment.' },
   file: { he: 'קובץ החשבון', en: 'Bill file' },
   fileBusy: { he: 'מכין את הקובץ…', en: 'Preparing the file…' },
@@ -126,6 +132,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-means .seg{flex-wrap:wrap;border-radius:1.625rem}
 .bl-foot{color:var(--sw-text-3);font-size:.875rem;text-align:center}
 .bl-how{white-space:pre-line;overflow-wrap:anywhere}
+.bl-facts .notice-link{margin-block:-.5625rem;padding-block:.8125rem;font-size:inherit;color:var(--sw-accent-text)}
 .bl-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,3rem);gap:.125rem;border-block-end:0}
 .bl-bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.375rem;block-size:9rem;min-inline-size:0;padding:0;border:0;background:transparent;color:var(--sw-text-3);font-size:min(.75rem,3.4vw);font-variant-numeric:tabular-nums}
 .bl-bar i{inline-size:min(78%,1.625rem);border-radius:.25rem .25rem 0 0;background:var(--sw-accent);opacity:.7;transition:opacity 120ms var(--sw-ease)}
@@ -435,7 +442,7 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
       ...becameOf(ctx, b),
       s.said ? h('p', { class: s.said.ok ? 'note bl-ok' : 'refusal', attrs: { role: s.said.ok ? 'status' : 'alert', 'data-said': '' } }, s.said.words) : null,
       s.asking && b.can_report && ctx.online ? askMeans(ctx, b) : actions(ctx, b)),
-    !settled && !isNil(b) && d.how_to_pay ? card('how', h('h2', null, say(ctx, 'howTo')), h('p', { class: 'bl-how' }, d.how_to_pay)) : null,
+    settled || isNil(b) ? null : howOf(ctx, s.one?.how_to_pay),
     b.receipt ? receiptOf(ctx, b.receipt) : null,
     s.wrong ? trouble(ctx) : s.one ? details(ctx, s.one) : h('p', { class: 'hint' }, text(ctx.lang, 'loading')),
   ];
@@ -482,6 +489,19 @@ function askMeans(ctx: SectionCtx, b: BillRow): HTMLElement {
 
 /** A name and its value; a number (`num`) stays whole on one line, and the name gives way. Without a value there is no row. */
 const fact = (label: string, value: string, cls = '', num = 'num'): HTMLElement | null => (value ? h('li', { class: cls }, h('span', null, label), h('b', { class: num }, h('bdi', null, value))) : null);
+
+/** How to pay, as the management wrote it: the details that were filled, then its own words. The page itself collects nothing. */
+function howOf(ctx: SectionCtx, how: Bill['how_to_pay']): HTMLElement | null {
+  const words = how?.text.trim();
+  const site = how && noticeLink(how.link, siteOf(how.link));
+  if (!how || (!words && !site && !(['payee', 'bank', 'branch', 'account', 'phone'] as const).some((k) => how[k]))) return null;
+  return card('how', h('h2', null, say(ctx, 'howTo')),
+    h('ul', { class: 'bl-facts' },
+      ...(['payee', 'bank', 'branch', 'account'] as const).map((k) => fact(say(ctx, k), how[k], '', '')),
+      site ? h('li', null, h('span', null, say(ctx, 'site')), h('b', null, h('bdi', null, site))) : null,
+      fact(say(ctx, 'phone'), how.phone, '', '')),
+    words ? h('p', { class: 'bl-how' }, words) : null);
+}
 
 /** What the management confirmed: when, how much, how, and in whose name. */
 function receiptOf(ctx: SectionCtx, r: NonNullable<BillRow['receipt']>): HTMLElement {
