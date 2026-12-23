@@ -1,0 +1,52 @@
+/** DIAGRAM-ALL-2810 (MOCKUP): the words of the whole-tree view and of the invented tower, in both languages. */
+import { docLang, fill, type Vars } from '../i18n/core';
+
+const WORDS = {
+  form: ['איך להציג את התרשים', 'How to show the diagram'],
+  whole: ['כל העץ', 'Whole tree'],
+  one: ['לוח אחד', 'One board'],
+  tree: ['כל המונים, מי מזין את מי', 'Every meter, and what feeds it'],
+  inTree: ['בעץ', 'in the tree'],
+  loose: ['עוד לא שויכו', 'Not placed yet'],
+  looseWhy: ['לא ידוע איזה מונה מזין אותם, ולכן הם מחוץ לעץ', 'It is not known which meter feeds them, so they are outside the tree'],
+  place: ['לשיוך', 'Place them'],
+  list: ['הרשימה', 'The list'],
+  hide: ['סגירה', 'Close'],
+  more: ['ועוד {n}', '{n} more'],
+  underN: ['{m} תחתיו', '{m} under it'],
+  looseN: ['עוד לא שויכו', 'not placed yet'],
+  pageOf: ['{a} עד {b}', '{a} to {b}'],
+  measuredShort: ['{n} תחתיו נמדדים', '{n} under it measured'],
+  measuredPart: ['{ok} מ־{n} תחתיו נמדדים', '{ok} of {n} measured'],
+  since: ['לא מדווח מאז {t}', 'Not reporting since {t}'],
+  sinceShort: ['לא מדווח מאז {t}', 'Silent since {t}'],
+  silent: ['לא מדווח', 'Silent'],
+  measured: ['{ok} מתוך {n} המונים שתחתיו נמדדים', '{ok} of the {n} meters under it are measured'],
+  measuredAll: ['כל {n} המונים שתחתיו נמדדים', 'All {n} meters under it are measured'],
+  meters: ['{n} מונים', '{n} meters'],
+  oneMeter: ['מונה אחד', '1 meter'],
+  ofUp: ['{p} מ{up}', '{p} of {up}'],
+  onlyThis: ['רק הלוח הזה', 'This board only'],
+  again: ['המשך', 'continued'],
+  direct: ['ישירות מהלוח', 'Straight from the board'],
+  directN: ['עוד {n} מונים ישירות מהלוח', '{n} more meters straight from the board'],
+  open: ['פתיחת {name}', 'Open {name}'],
+  close: ['סגירת {name}', 'Close {name}'],
+  // the tower
+  n_top: ['שנאי', 'Transformer'],
+  n_top2: ['שנאי {n}', 'Transformer {n}'],
+  n_rent: ['לוח שוכרים', 'Tenants board'],
+  n_sys: ['לוח מערכות', 'Systems board'],
+  n_floor: ['לוח קומה {n}', 'Floor {n} board'],
+  n_wing: ['לוח אגף {n}', 'Wing {n} board'],
+  n_mach: ['לוח מכונות {n}', 'Machines board {n}'],
+  n_line: ['קו {n}', 'Line {n}'],
+  n_machine: ['מכונה {n}', 'Machine {n}'],
+  long1: ['מונה ראשי של מגדל המשרדים והמסחר, הזנה צפונית מתחנת השנאה', 'Main meter of the offices and shops tower, north feed from the transformer station'],
+  long2: ['לוח קומה 2 המזרחית, משרדים 201 עד 220 ושטחי הציבור', 'Floor 2 east board, offices 201 to 220 and the shared areas'],
+  long3: ['משרד 212 ו־213 (מאוחדים) עם חדר שרתים וגלריה', 'Offices 212 and 213 (joined) with a server room and a gallery'],
+  long4: ['QF-GF-03/B-EXT.OFFICE_0214', 'QF-GF-03/B-EXT.OFFICE_0214'],
+} as const;
+
+export const dt = (key: keyof typeof WORDS, vars?: Vars | null): string => fill(WORDS[key][docLang(['en']) === 'en' ? 1 : 0], vars);
+export const metersText = (n: number): string => (n === 1 ? dt('oneMeter') : dt('meters', { n }));

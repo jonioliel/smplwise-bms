@@ -6,6 +6,7 @@
  *   &data=worst | one      the names and the loads that break a screen; a building of one meter
  *   &data=mainsilent | nomain  a main meter without a number for today; a building without one
  *   &data=notree           the same building before anybody said which meter feeds which
+ *   &data=tower | tower300 | deep | mains | names | none | unplaced   DIAGRAM-ALL-2810 (MOCKUP): the tower of 118 meters and its edges (mockup-diagram/tower.ts)
  *   &data=extreme          METERS-A11Y-EXTREME-2790: what real installations have and an invented one forgets (fixtures.ts `extreme`)
  */
 import { html, type TemplateResult } from 'lit';
@@ -14,6 +15,7 @@ import { mt } from '../i18n/meter-control';
 import { useBuilding } from './building';
 import { FLOORS, extreme, keepOnly, silenceMain, unitsOnly, worstNames } from './fixtures';
 import { controlStore } from './store';
+import { TOWERS, tower, type TowerKind } from '../mockup-diagram/tower';
 
 const FOLDED = 'sw.elec.meters.collapsed';
 
@@ -29,6 +31,7 @@ async function start(search: string): Promise<TemplateResult> {
   if (data === 'mainsilent') silenceMain();
   if (data === 'nomain') unitsOnly();
   if (data === 'extreme') extreme();
+  if (TOWERS.includes(data as TowerKind)) tower(data as TowerKind);
   useBuilding({ placed: data !== 'notree' });
   // twelve floors with a unit for each meter: the tree of the meters page opens folded, as a person who works with it would leave it
   if (localStorage.getItem(FOLDED) === null) localStorage.setItem(FOLDED, JSON.stringify(FLOORS));

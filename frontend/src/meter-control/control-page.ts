@@ -18,6 +18,8 @@ import { sinceText, type GoDetail } from './parts';
 import { ControlData, controlStore } from './store';
 import { partOf, viewsOf, type Layout } from './tab-items';
 import { TabRows } from './tabs';
+import { ALL } from '../mockup-diagram/flag';
+import '../mockup-diagram/whole';
 
 const PATH = '/infra/electricity/control';
 
@@ -168,6 +170,7 @@ export class ElecControlPage extends LitElement {
     const { params, layout } = this;
     const { lines } = controlStore;
     const { manage } = this.access;
+    if (view === 'diagram' && ALL) return html`<md-diagram layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></md-diagram>`;
     if (view === 'diagram') return html`<mc-diagram layout=${layout} .data=${data} .lines=${lines} .params=${params} ?canManage=${manage}></mc-diagram>`;
     if (view === 'compare') return html`<mc-compare layout=${layout} .data=${data} .params=${params}></mc-compare>`;
     if (view === 'alerts') return html`<mc-alerts layout=${layout} .data=${data} .params=${params} ?canManage=${manage}></mc-alerts>`;

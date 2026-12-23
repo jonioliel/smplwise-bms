@@ -39,7 +39,7 @@ interface SpecUnit {
   label: string;
   kind: string | null;
 }
-interface Spec {
+export interface Spec {
   id: string;
   name: string;
   role: Role;
@@ -71,8 +71,10 @@ interface Spec {
   replaced?: number;
   start?: number;
   odd?: { slot: Slot; v: number; at: number };
+  /** DIAGRAM-ALL-2810 (MOCKUP): nobody said yet which meter feeds it. */
+  loose?: boolean;
 }
-type Curve = 'apt' | 'shop' | 'office' | 'room' | 'ev' | 'flat' | 'cool' | 'light' | 'lift' | 'sun';
+export type Curve = 'apt' | 'shop' | 'office' | 'room' | 'ev' | 'flat' | 'cool' | 'light' | 'lift' | 'sun';
 
 /** 24 hours of every kind of use, 0..1. */
 const CURVES: Record<Curve, readonly number[]> = {
@@ -108,12 +110,12 @@ function wave(seed: number, t: number, step: number): number {
 
 const SPECS: Spec[] = [];
 const push = (s: Omit<Spec, 'seed'>) => SPECS.push({ ...s, seed: SPECS.length + 11 });
-const even = (n: number): readonly [number, number, number] => {
+export const even = (n: number): readonly [number, number, number] => {
   const a = 0.333 + (hash(n * 31) - 0.5) * 0.14;
   const b = 0.333 + (hash(n * 57) - 0.5) * 0.14;
   return [a, b, 1 - a - b];
 };
-const at = (h: number, m: number, day = 0) => MIDNIGHT + day * DAY + h * HOUR + m * MIN;
+export const at = (h: number, m: number, day = 0) => MIDNIGHT + day * DAY + h * HOUR + m * MIN;
 
 /** The customers of the building: `f1`.. the families, `s1`.. the shops, `o1`.. the offices, the hotel and the committee of the building. */
 export const FAMILIES: readonly string[] = words('names').map((n) => mt('family', { name: n ?? '' }));
@@ -525,6 +527,16 @@ export function extreme(): void {
   set('pumps', { role: 'board', parent: 'lift1' });
   set('fans', { parent: 'pumps' });
   set('lift2', { parent: 'air' });
+  for (const s of SPECS) KIDS.set(s.id, SPECS.filter((x) => x.parent === s.id));
+}
+
+/** DIAGRAM-ALL-2810 (MOCKUP): another invented building in the place of this one, with its own floors. */
+export function rebuild(list: readonly Omit<Spec, 'seed'>[], floors: readonly string[]): void {
+  SPECS.splice(0, SPECS.length, ...list.map((s, i) => ({ ...s, seed: i + 11 })));
+  (FLOORS as string[]).splice(0, FLOORS.length, ...floors);
+  BY_ID.clear();
+  KIDS.clear();
+  for (const s of SPECS) BY_ID.set(s.id, s);
   for (const s of SPECS) KIDS.set(s.id, SPECS.filter((x) => x.parent === s.id));
 }
 

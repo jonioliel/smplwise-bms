@@ -2,6 +2,7 @@
  * METER-CONTROL-2780: the rules of the alerts and of the difference of a board, for the invented building of the demo only. In the product
  * the server judges (services of METER-CONTROL-SERVER-2780) and the page draws its answer; these follow the same table of kinds and limits.
  */
+import { ALL } from '../mockup-diagram/flag';
 import { PHASES, num, read, spread, type AlertKind, type ControlMeter, type Gap, type Limits, type Slot } from './model';
 
 /** What a meter is judged by. */
@@ -30,7 +31,14 @@ export function gapOf(m: Judged, all: readonly Judged[]): Gap | null {
   const kids = all.filter((x) => x.parent === m.id);
   const own = num(m, 'power');
   if (!kids.length || own === null) return null;
-  const vals = kids.map((k) => num(k, 'power'));
+  // DIAGRAM-ALL-2810 (MOCKUP): a board that does not report counts as the meters under it, so it does not raise a second alert on the board above it
+  const under = (k: Judged): number | null => {
+    const v = num(k, 'power');
+    if (v !== null || !ALL) return v;
+    const mine = all.filter((x) => x.parent === k.id).map(under).filter((x): x is number => x !== null);
+    return mine.length ? mine.reduce((a, x) => a + x, 0) : null;
+  };
+  const vals = kids.map(under);
   const sum = vals.reduce<number>((a, v) => a + (v ?? 0), 0);
   return { own, sum, gap: own - sum, pct: own > 0 ? ((own - sum) / own) * 100 : null, missing: vals.filter((v) => v === null).length, count: kids.length };
 }
