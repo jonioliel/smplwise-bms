@@ -235,4 +235,4 @@ def account_choices(reach: Reach, settings: Any, medium: str) -> dict[str, list[
     tariffs = reach.conn.execute(f"SELECT id, name FROM {module}_tariffs WHERE deleted_at IS NULL ORDER BY name, id").fetchall()
     meters = eb.meter_names(provider, include_retired=False)
     return {"tariffs": [{"id": r["id"], "name": r["name"]} for r in tariffs],
-            "meters": [{"id": m, "name": name} for m, name in sorted(meters.items(), key=lambda x: (x[1], x[0]))]}
+            "meters": [{"id": m, "name": name} for m, name in sorted(meters.items(), key=lambda x: (name_key(x[1]), x[0]))]}

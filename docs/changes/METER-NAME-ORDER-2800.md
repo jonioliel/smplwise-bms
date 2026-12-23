@@ -20,7 +20,7 @@ One helper decides it, `services/natural_name.py`, and the server uses it when i
 | The picker of a sensor that is not registered yet | `candidates` of both; the likeliest sensors still come first, and inside each group by name |
 | The meters found on a device | `meter_discovery.find`, which had an order like this of its own and now shares this one |
 | The meters of a floor, of a unit, of a resident | `meter_places.placed_meters` |
-| The meters of a customer | `customer_parts` |
+| The meters of a customer, and the meters in the form of a new account | `customer_parts` |
 | The monthly report of the building, electricity and water; night consumption | `building_report`, `building_report_extra`, `insights_waste` |
 
 | The meters of a new bill, of "so far this month" and of the trial of a calculation, electricity and water | `energy_formula.listed`: the meters that are added, then the ones that are taken off, each of the two in counting order. "Main less the offices" stays the main meter first |

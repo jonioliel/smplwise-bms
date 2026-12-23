@@ -6,6 +6,7 @@ import datetime as dt
 
 import pytest
 import test_water_billing_s3 as water_bill
+from tenants_gate_world import set_switch
 from test_customer_parts_2780 import NOW, account, dana, g, parts, put  # noqa: F401 - fixtures
 from test_energy_integration import _draft, local, rid, world  # noqa: F401 - the fixture
 from test_energy_store import add_meter, feed
@@ -80,6 +81,15 @@ def test_every_list_of_meters_is_in_that_order(house):
     with db.connection(mode="read") as conn:
         placed = meter_places.placed_meters(conn, floor_id=house["ids"]["floor2"])
     assert [(m.medium, m.name) for m in placed] == [(kind, n) for kind in ("electricity", "water") for n in COUNTED]
+
+
+@pytest.mark.parametrize("medium", ["electricity", "water"])
+def test_the_form_of_a_new_account_offers_them_in_that_order(house, medium):
+    """The list whoever keeps the customers gets, who has neither the prices nor the screens of the meters."""
+    set_switch(house["db"], "customers.enabled", True)
+    r = house["c"].get(f"{API}/customers/account-choices", params={"medium": medium})
+    assert r.status_code == 200, r.text
+    assert names(r.json()["meters"]) == COUNTED
 
 
 def test_the_choice_of_a_sensor_is_in_that_order_and_so_is_its_cut(house):
