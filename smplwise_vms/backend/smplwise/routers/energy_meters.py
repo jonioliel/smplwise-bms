@@ -24,7 +24,7 @@ from ..audit import audit
 from ..auth import current_principal, get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, effective_permissions, require
-from ..services import building_filter
+from ..services import account_span, building_filter
 from ..services import energy_billing as billing
 from ..services import energy_calibration as ecal
 from ..services import energy_meters as meters
@@ -289,7 +289,8 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     meters._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
     # METERS-EASY-CONNECT-2780: both readings are typed off the face of a meter; each is multiplied by the ratio of its own meter
     face_final = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
-    final_wh = None if face_final is None else ecal.primary_wh(face_final, float(row["ratio"]), "old_final_reading_kwh")
+    # METERS-RATIO-2790: with the ratio it had then - the replacement may be written down after a correction from a later date
+    final_wh = None if face_final is None else ecal.primary_wh(face_final, mr.line(conn, meter_id).at(int(at.timestamp()) - 1).ratio, "old_final_reading_kwh")
     ratio = mc.new_ratio(conn, row, body.new_source_ref, body.ratio)
     face_start = None if body.new_start_reading_kwh is None else int(round(body.new_start_reading_kwh * 1000))
     start_wh = None if face_start is None else ecal.primary_wh(face_start, ratio, "new_start_reading_kwh")
@@ -658,7 +659,7 @@ def _settings_out(request: Request, conn: sqlite3.Connection, principal: Princip
     at = {"raw": old["readings"], "intervals": old["intervals"], "daily": st.day_bounds(dt.date.fromisoformat(min(days)), tz)[0] if days else None,
           "measure_detail": first.get("detail"), "measure_summary": first.get("hours")}
     storage = {"energy_db_bytes": store.file_bytes(), "measure_db_bytes": measure_bytes, "disk_free_bytes": free_bytes(settings_of(request)),
-               "state_history": ha_history.meters_estimate(conn), "classes": {
+               "state_history": ha_history.meters_estimate(conn), "split_days": len(account_span.split_days(conn, "energy", tz)), "classes": {
         "measure_detail": {"rows": kept["detail"], "bytes_estimate": kept["detail"] * mh.DETAIL_ROW_BYTES},
         "measure_summary": {"rows": kept["hours"], "bytes_estimate": kept["hours"] * mh.HOUR_ROW_BYTES},
         "raw": {"rows": counts["readings"], "bytes_estimate": counts["readings"] * es.RAW_ROW_BYTES},

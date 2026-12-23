@@ -96,7 +96,7 @@ export class ElecAccountsList extends ElecBase {
   render() {
     const perms = energyAccess();
     const money = perms.bills;
-    if (!perms.view) return html`<div class="page" data-elec="accounts" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בחשבונות'))}</div>`;
+    if (!perms.accounts) return html`<div class="page" data-elec="accounts" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בחשבונות'))}</div>`;
     const q = this.q.trim();
     const rows = this.rows.filter((r) => !q || r.account.name.includes(q) || !!r.account.customer?.name.includes(q));
     const head = html`<div class="row">
@@ -104,13 +104,13 @@ export class ElecAccountsList extends ElecBase {
       ${this.phone ? nothing : html`<sw-segmented label=${tr('תצוגה')} value=${this.view} @change=${(e: CustomEvent<SegmentedChange>) => this.setView(e.detail.value as 'cards' | 'table')}
         .options=${[{ value: 'cards', label: tr('כרטיסים'), attrs: { 'data-view': 'cards' } }, { value: 'table', label: tr('טבלה'), attrs: { 'data-view': 'table' } }]}></sw-segmented>`}
       <span class="sp"></span>
-      ${perms.manage ? html`<a class="btn pri ${this.phone ? 'sm' : ''}" data-new-account href=${href.accountNew()}>${tr('+ חשבון חדש')}</a>` : nothing}
+      ${perms.keeps ? html`<a class="btn pri ${this.phone ? 'sm' : ''}" data-new-account href=${href.accountNew()}>${tr('+ חשבון חדש')}</a>` : nothing}
     </div>`;
     let body;
     if (this.st === 'loading') body = skeleton(6);
     else if (this.st === 'error') body = stateBox('error', 'warning', tr('לא ניתן לטעון את החשבונות'), { label: tr('נסה שוב'), run: () => void this.load() });
     else if (this.st === 'empty')
-      body = stateBox('empty', 'bolt', tr('אין חשבונות עדיין'), perms.manage ? { label: tr('+ חשבון חדש'), primary: true, run: () => go(route.accountNew()) } : undefined);
+      body = stateBox('empty', 'bolt', tr('אין חשבונות עדיין'), perms.keeps ? { label: tr('+ חשבון חדש'), primary: true, run: () => go(route.accountNew()) } : undefined);
     else if (!rows.length) body = stateBox('empty', 'search', tr('לא נמצאו חשבונות'));
     else if (this.phone) {
       body = html`<div class="list" data-elec-list>${rows.map((r) => html`<a class="li" href=${href.account(r.account.id)} data-account-row=${r.account.id}>

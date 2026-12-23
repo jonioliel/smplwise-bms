@@ -36,6 +36,8 @@ export class BillGaps extends ElecBase {
   @property({ attribute: false }) givenUp: Wire.EnergyDaysGivenUp[] = [];
   /** null: a reader who may not see bills. The days are named, without the actions. */
   @property({ attribute: false }) actions: GapActions | null = null;
+  /** Whether the server lets this reader say that days stay without a bill, and take that back. A draft may be made without it. */
+  @property({ type: Boolean }) settles = false;
   @property({ type: Boolean }) settled = false;
   @state() private asked: Days | null = null;
   @state() private reason = '';
@@ -74,7 +76,7 @@ export class BillGaps extends ElecBase {
       ${this.actions
         ? html`<div class="row" style="margin-block-start:0.7em">
             <sw-button size="sm" data-gap-draft ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.draft({ from: g.from, to: g.to }))}>${tr('הכנת טיוטה לימים האלה')}</sw-button>
-            <sw-button size="sm" variant="ghost" data-gap-give-up ?disabled=${this.busy} @click=${() => this.ask({ from: g.from, to: g.to })}>${tr('אין צורך בחיוב')}</sw-button>
+            ${this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-give-up ?disabled=${this.busy} @click=${() => this.ask({ from: g.from, to: g.to })}>${tr('אין צורך בחיוב')}</sw-button>` : nothing}
           </div>`
         : nothing}`);
   }
@@ -101,7 +103,7 @@ export class BillGaps extends ElecBase {
     return html`<div class="card" data-card="given-up"><div class="hd"><b class="h3">${tr('ימים בלי חיוב')}</b></div>
       <div class="list">${this.givenUp.map((g) => html`<div class="li" data-given-up=${g.from}><div class="grow"><div class="t1">${daysText(g)}</div>
           <div class="t2">${g.reason}</div><div class="t2">${g.by ? html`${g.by} · ` : nothing}${n(fmtDate(g.at))}</div></div>
-        ${this.actions ? html`<sw-button size="sm" variant="ghost" data-take-back ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.takeBack({ from: g.from, to: g.to }))}>${tr('החזרת האזהרה')}</sw-button>` : nothing}</div>`)}</div></div>`;
+        ${this.actions && this.settles ? html`<sw-button size="sm" variant="ghost" data-take-back ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.takeBack({ from: g.from, to: g.to }))}>${tr('החזרת האזהרה')}</sw-button>` : nothing}</div>`)}</div></div>`;
   }
 }
 declare global {

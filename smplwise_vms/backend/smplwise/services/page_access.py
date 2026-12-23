@@ -384,6 +384,17 @@ def me_block(conn: sqlite3.Connection, principal: Any) -> dict[str, Any] | None:
     }
 
 
+def _passes(conn: sqlite3.Connection, lim: Limits, rule: page_routes.Rule | None) -> bool:
+    return rule is not None and (rule.common or not _chosen(conn, lim).isdisjoint(rule.pages))
+
+
+def routes_open(conn: sqlite3.Connection, principal: Any, paths: Iterable[str]) -> frozenset[str]:
+    """Which of these API routes (below /api/v1, read) `enforce` lets this person through. For an answer that joins two screens: what belongs
+    to a screen that is closed to him is not in it, whichever page he asked from."""
+    lim = limits(conn, principal)
+    return frozenset(p for p in paths if lim is None or _passes(conn, lim, page_routes.rule_for(page_routes.API_PREFIX + p)))
+
+
 _LOCK = threading.Lock()
 _AUDITED: dict[tuple[str, str], float] = {}
 AUDIT_EVERY_S = 60.0  # one audit row per person and route rule per minute: a screen left open must not flood the log
@@ -396,7 +407,7 @@ def enforce(conn: sqlite3.Connection, principal: Any, path: str, request_id: str
     if lim is None:
         return
     rule = page_routes.rule_for(path, root_path, method)
-    if rule is not None and (rule.common or not _chosen(conn, lim).isdisjoint(rule.pages)):
+    if _passes(conn, lim, rule):
         return
     pages = list(rule.pages) if rule is not None else []
     key = (str(principal.user_id), pages[0] if pages else path[:120])

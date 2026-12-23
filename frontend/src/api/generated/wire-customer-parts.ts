@@ -3,6 +3,17 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
+export interface AccountChoice {
+  id: string;
+  name: string;
+}
+
+/** What an account of the electricity or of the water is made of, by name only (CUSTOMER-ROLE-2800). */
+export interface AccountChoices {
+  tariffs: AccountChoice[];
+  meters: AccountChoice[];
+}
+
 /** Who held the unit before. */
 export interface CustomerBefore {
   id: string;
@@ -71,7 +82,10 @@ export interface CustomerHead {
   address?: string;
 }
 
-/** One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. */
+/**
+ * One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. `starts_time` / `ends_time`
+ * (HH:MM): only of a stay that begins or ends inside a day.
+ */
 export interface CustomerHolding {
   id: string;
   unit_id: string | null;
@@ -84,6 +98,8 @@ export interface CustomerHolding {
   building_name: string | null;
   starts_on: string | null;
   ends_on: string | null;
+  starts_time?: string | null;
+  ends_time?: string | null;
   running: boolean;
   together: boolean;
 }
@@ -194,6 +210,7 @@ export interface UnitName {
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface CustomerPartsRoutes {
   "GET /api/v1/customers/overview": CustomerRows;
+  "GET /api/v1/customers/account-choices": AccountChoices;
   "GET /api/v1/customers/units/{unit_id}": UnitCustomer;
   "GET /api/v1/customers/{customer_id}/parts": CustomerParts;
 }

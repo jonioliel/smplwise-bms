@@ -6,8 +6,8 @@ with the ratio it began with (`Span.counted`: energy_meter_epochs.counted, else 
 (`Span.ratio`) when it is read - in energy_calibration.segments, the one line every reader of energy goes through. A bill that was issued is a
 sealed snapshot, and a correction never starts inside one (services/meter_ratio_fix.py).
 
-A meter that replaces a corrected one is counted on the scale of the one before it (`next_life`): both add their energy to the quarter hour of the
-replacement, and one number is read in one way. That quarter hour and that day are divided between the two meters by what they held when the new one
+A meter that replaces a corrected one is counted on the scale of the one before it (`next_life`), unless that is coarser than the meter itself: both add
+their energy to the quarter hour of the replacement, and one number is read in one way. That quarter hour and that day are divided between the two meters by what they held when the new one
 began (`Before`): a correction from the first day of a new meter does not touch what the old one counted.
 
 energy_meters.ratio is the ratio of now. Without a correction both are the same and nothing here changes a number."""
@@ -136,7 +136,9 @@ def next_life(conn: sqlite3.Connection, meter_id: str, ratio: float) -> tuple[fl
     last = line(conn, meter_id).spans[-1]
     if last.ratio == last.counted:
         return None, None
-    return float(ratio), float(Decimal(str(ratio)) * Decimal(str(last.counted)) / Decimal(str(last.ratio)))
+    counted = float(Decimal(str(ratio)) * Decimal(str(last.counted)) / Decimal(str(last.ratio)))
+    # whole Wh are stored: never in larger steps than a Wh on the face of the meter (it has a scale of its own then, and `Before` divides the day)
+    return float(ratio), counted if counted >= min(1.0, ratio) else float(ratio)
 
 
 def text(ratio: float) -> str:

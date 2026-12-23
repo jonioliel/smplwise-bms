@@ -19,7 +19,10 @@ from typing import Any
 from ..errors import not_found
 from . import account_span, water_settings
 from . import customers as svc
+from . import energy_billing as eb
+from . import water_billing as wb
 from .customers import Reach
+from .energy_billing_provider import get_provider
 from .tenants import gate_payments, inquiries, payments, residents
 from .tenants.gate_unit_names import add_names
 
@@ -28,9 +31,9 @@ BILLS_SHOWN = 60
 
 
 def _open(reach: Reach, permission: str) -> list[str]:
-    """The utilities whose screens this caller may open with `<module>.<permission>`."""
-    return [u for u, (module, _) in UTILITIES.items()
-            if reach.viewer.holds_installation(f"{module}.{permission}") and (u != "water" or water_settings.enabled(reach.conn))]
+    """The utilities whose screens this caller may open with `<module>.<permission>`: the bills, or (`view`) the meters and the consumption."""
+    holds = reach.reads_use if permission == "view" else lambda module: reach.holds(f"{module}.{permission}")
+    return [u for u, (module, _) in UTILITIES.items() if holds(module) and (u != "water" or water_settings.enabled(reach.conn))]
 
 
 def _last_day(period_end: str) -> str:
@@ -173,7 +176,7 @@ def parts(reach: Reach, customer_id: str) -> dict[str, Any]:
     c, today = reach.customer(customer_id), svc._today(reach.conn)
     held, people, eid = svc.holdings(reach.conn, customer_id), svc.contacts(reach.conn, customer_id), c["energy_customer_id"]
     here = {x["building_id"] for x in (*held, *people) if x["building_id"]}
-    return {"can": {"details": reach.may_edit_details(c), "places": reach.bills_edit or any(reach.tenants and reach.viewer.holds(residents.MANAGE, b) for b in here)},
+    return {"can": {"details": reach.may_edit_details(c), "places": reach.bills_edit or any(reach.tenants and reach.keeps(b) for b in here)},
             "people": _people(reach, people), "bills": _bills(reach, eid, today), "bills_lost": reach.bills_view and eid is None and c["bills_lost_at"] is not None, "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
             "inquiries": _inquiries(reach, held, people)}
 
@@ -187,14 +190,14 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
         raise not_found(svc.msg("not_found"))
     stays = [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} WHERE h.unit_id = ? OR h.floor_id = ? ORDER BY h.ends_on DESC, h.rowid", (unit_id, u["floor_id"])).fetchall()]
     add_names(conn, stays)
-    now = [h for h in stays if svc._holding_view(h, today)["running"]]
-    before = next((h for h in stays if h["ends_on"] and h["ends_on"] < today), None)
+    now = [h for h in stays if svc.running(h, today)]
+    before = next((h for h in stays if h["ends_on"] and h["ends_on"] <= today and h not in now), None)
     c = reach.customer(now[0]["customer_id"]) if now else None
     eid = c["energy_customer_id"] if c else None
     bills = _bills(reach, eid, today) if c else None
     meters = [m for m in _meters(reach, eid, svc.holdings(conn, c["id"]), today) if m["ends_on"] is None or m["ends_on"] >= today] if c else []
     sharing = [reach.customer(i) for i in dict.fromkeys(h["customer_id"] for h in now[1:]) if i != now[0]["customer_id"]]
-    return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(now[0], today) if now else None, "others": len(sharing),
+    return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(conn, now[0], today) if now else None, "others": len(sharing),
             "also": [svc._head(reach, x) for x in sharing],
             "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": meters,
             "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}
@@ -206,7 +209,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
     conn, today = reach.conn, svc._today(reach.conn)
     debts, places = owed(reach, today), {}
     for h in add_names(conn, [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} ORDER BY h.rowid").fetchall()]):
-        v = svc._holding_view(h, today)
+        v = svc._holding_view(reach.conn, h, today)
         if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
     with reach.every_customer():
@@ -216,3 +219,19 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()]
     return [{"id": cid, "energy_customer_id": eid if reach.bills_view else None, "kind": kind, "name": name, "places": places.get(cid, []),
              "bills": None if debts is None else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: r[3])]
+
+
+# ---------------------------------------------------------------- the form of an account
+
+def account_choices(reach: Reach, settings: Any, medium: str) -> dict[str, list[dict[str, str]]]:
+    """What an account is made of, for whoever keeps the accounts and has neither the prices nor the meters' own screens (CUSTOMER-ROLE-2800):
+    the tariffs, and the meters a formula may name, by name. What a tariff costs and where a meter reads from is not here."""
+    module = UTILITIES["power" if medium == "electricity" else "water"][0]
+    reach.needs(f"{module}.manage")
+    if module == "water" and not water_settings.enabled(reach.conn):
+        raise not_found(svc.msg("not_found"))
+    provider = wb.provider_for(reach.conn, settings) if module == "water" else get_provider(reach.conn, settings)
+    tariffs = reach.conn.execute(f"SELECT id, name FROM {module}_tariffs WHERE deleted_at IS NULL ORDER BY name, id").fetchall()
+    meters = eb.meter_names(provider, include_retired=False)
+    return {"tariffs": [{"id": r["id"], "name": r["name"]} for r in tariffs],
+            "meters": [{"id": m, "name": name} for m, name in sorted(meters.items(), key=lambda x: (x[1], x[0]))]}
