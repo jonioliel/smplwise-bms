@@ -7,7 +7,7 @@ other. Everything about customers stays behind `customers.enabled` (off), except
 
 Migrations: 0263 (customers) and 0264 (unit types), after 0262 of 2.78, with no gap. A database of 2.78 as published (up to 0262), with data, goes up in
 one start: every row stays as it was, a unit of a commercial building keeps the word "unit", the customers stay off, and a second start changes nothing
-(`test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing`). 0265 and 0266 belong to other rows.
+(`test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing`). 0265 belongs to another row.
 
 ## 1. What was added between the parts
 

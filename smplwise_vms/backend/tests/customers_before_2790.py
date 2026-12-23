@@ -227,7 +227,7 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
         shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
         more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
         add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
-            door == RESIDENTS or not c["billing_closed"], partial(_held_now, reach, c["id"]))
+            True, partial(_held_now, reach, c["id"]))  # CUSTOMER-REVIEW-2790: also one whose number was removed
     if reach.bills_view:
         for e in conn.execute("SELECT * FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers c "
                               "WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
@@ -421,15 +421,16 @@ def _daily_many(store: Any, ids: Iterable[str], start: Any, end: Any) -> dict[st
     return {m: store.daily(m, start, end) for m in ids}
 
 
-def _hours(store: Any, ids: Iterable[str], start: int, end: int) -> dict[int, int]:
-    """As the route added the hours of the total."""
-    sums: dict[int, int] = {}
+def _hours(store: Any, ids: Iterable[str], start: int, end: int) -> dict[str, dict[int, int]]:
+    """As the route read the hours of the total, each meter by itself."""
+    out: dict[str, dict[int, int]] = {}
     for m in ids:
+        sums = out.setdefault(m, {})
         for bk, ml, cov, _q in store.intervals(m, start, end):
             if cov > 0:
                 h = bk // 3600 * 3600
                 sums[h] = sums.get(h, 0) + ml
-    return sums
+    return out
 
 
 def _one_consumption(self: EnergyProvider, meter_id: str, start: dt.datetime, end: dt.datetime) -> Consumption:
