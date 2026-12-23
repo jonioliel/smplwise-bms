@@ -123,6 +123,27 @@ test('the card of a customer with one unit opens the turnover, on a phone as wel
   await expect(page.locator('customer-turnover-dialog [data-stage="choose"]')).toBeVisible();
 });
 
+test('the last 24 hours in the card: the hour that has begun again is a bar of its own', async ({ page }) => {
+  await bills(page);
+  await page.route('**/api/v1/energy/meters/*/series*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('step') !== '1h') return route.fallback();
+    const first = Math.floor(Date.parse(url.searchParams.get('from') ?? '') / 3_600_000); // the server answers from the beginning of the hour
+    const items = Array.from({ length: 25 }, (_, i) => ({ start: new Date((first + i) * 3_600_000).toISOString(), kwh: 1 }));
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) });
+  });
+  await gotoApp(page, at('/infra/electricity/customers/e-c7'));
+  const view = page.locator('customer-card-view');
+  await expect(view).toBeVisible();
+  if (test.info().project.name === 'mobile') await view.locator('[data-open="use"]').click();
+  else if (test.info().project.name === 'tablet') await view.getByRole('tab').nth(1).click();
+  await view.locator('customer-meter-use [data-range="hours"]').click();
+  const bars = view.locator('customer-meter-use svg.chart rect.bar');
+  await expect(bars).toHaveCount(25);
+  const heights = await bars.evaluateAll((all) => all.map((e) => e.getAttribute('height')));
+  expect(new Set(heights).size, 'one unit in each hour, and no hour is counted with the same hour of yesterday').toBe(1);
+});
+
 test('the customers of the water: where each one is, and whoever has no bills yet, as in the electricity', async ({ page }) => {
   const [c2] = CUSTOMERS.filter((c) => c.id === 'c2');
   await water(page, [{ id: 'e-c2', customer_number: c2?.number, name: c2?.name, revision: 1, account_count: 1, energy_account_count: 1, address: '', phone: '', email: '', tax_id: '', notes: '', open_balance: '0.00' }]);

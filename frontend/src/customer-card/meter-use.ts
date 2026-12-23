@@ -25,15 +25,19 @@ const RANGES: readonly { value: MeterRange; label: string; step: '1h' | '1d'; da
 /** The same meter may have counted for him in two periods, each with its own row. */
 const keyOf = (m: MeterLink): string => `${m.id}/${m.from ?? ''}`;
 
-/** The points of a meter (kWh or cubic metres) as the chart's bars: an hour, a day, or the sum of a month, by the installation's clock. */
+/**
+ * The points of a meter (kWh or cubic metres) as the chart's bars: an hour, a day, or the sum of a month, by the installation's clock. Each hour is a
+ * bar of its own, as on the page of the meter: the first and the last of the 24 hours have the same name, and so have two hours when the clock goes back.
+ */
 function barsOf(range: MeterRange, points: readonly { t: string; v: number }[], zone: string): Bar[] {
-  const by = new Map<string, number>();
+  const by = new Map<string, Bar>();
   for (const p of points) {
     const d = zonedParts(new Date(p.t), zone);
     const label = range === 'hours' ? String(d.h).padStart(2, '0') : range === 'days' ? `${d.d}/${d.mo}` : `${d.mo}/${String(d.y).slice(2)}`;
-    by.set(label, (by.get(label) ?? 0) + p.v);
+    const key = range === 'hours' ? p.t : label;
+    by.set(key, { label, value: (by.get(key)?.value ?? 0) + p.v });
   }
-  return [...by].map(([label, value]) => ({ label, value }));
+  return [...by.values()];
 }
 
 /**
