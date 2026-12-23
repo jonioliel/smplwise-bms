@@ -35,6 +35,8 @@ class MeterWindow:
     reported_to_end: bool = True
     long_gaps: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
     partial: bool = False
+    jumps: list[tuple[dt.datetime, int]] = field(default_factory=list)  # METER-FALSE-READING-2790: jumps of the counter, in the energy
+    uncounted: list[tuple[dt.datetime, int]] = field(default_factory=list)  # and those that are not
     carried_pieces_wh: list[Decimal] | None = None  # EL5: the carried energy split by `carried_bounds` (kept OUT of pieces_wh)
 
     @property
@@ -94,6 +96,12 @@ def data_until(provider: BillingReadings, meter_id: str) -> dt.datetime | None:
     return fn(meter_id) if fn is not None else provider.last_report_at(meter_id)
 
 
+def is_held(provider: BillingReadings, meter_id: str) -> bool:
+    """METER-FALSE-READING-2790: the meter's last reading may be false, and waits for the next one (the test doubles and NullReadings: never)."""
+    fn = getattr(provider, "held", None)
+    return bool(fn is not None and fn(meter_id))
+
+
 def _consumptions(provider: BillingReadings, meter_id: str, windows: list[tuple[dt.datetime, dt.datetime]]) -> list[Any]:
     """`consumption` of every window. A provider with `consumption_windows` (the real store: one read of the quarter-hour
     buckets for many windows, EL5) answers in one call with the same semantics; any other provider is asked per window."""
@@ -103,6 +111,16 @@ def _consumptions(provider: BillingReadings, meter_id: str, windows: list[tuple[
     if batch is not None and len(windows) > 1:
         return list(batch(meter_id, windows))
     return [provider.consumption(meter_id, a, b) for a, b in windows]
+
+
+def reading_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Anchor:
+    """What a meter showed at `at`, as an opening reading of a bill says it: reading / interpolated / none."""
+    return _anchor(at, provider.reading_at(meter_id, at))
+
+
+def _anchor(at: dt.datetime, br: Any) -> Anchor:
+    v = _value(br)
+    return Anchor(at, v, "none" if v is None else ("reading" if getattr(br, "exact", False) else "interpolated"))
 
 
 def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datetime], carried_from: dt.datetime | None = None,
@@ -160,10 +178,9 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         start = Anchor(eff_start, _value(br), "carried")
     else:
         br = provider.reading_at(meter_id, w_start)
-        v = _value(br)
-        start = Anchor(w_start, v, "none" if v is None else ("reading" if getattr(br, "exact", False) else "interpolated"))
+        start = _anchor(w_start, br)
         first_at, first_wh = getattr(br, "after_at", None), getattr(br, "after_wh", None)
-        if v is None and getattr(br, "before_at", None) is None and first_at is not None and first_wh is not None and first_at < w_end:
+        if start.reading_wh is None and getattr(br, "before_at", None) is None and first_at is not None and first_wh is not None and first_at < w_end:
             # BILL-start-reading: the meter's first stored reading lies inside the window (a meter added during the period). Nothing
             # was measured before it, so the energy billed starts there: the opening reading IS that first reading, at its own
             # instant - end - start then equals the consumption, instead of an empty start column.
@@ -187,5 +204,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     else:
         br = closing(meter_id, until)
         end = Anchor(until, _value(br), "last_report")
-    resets = sorted({e.at for e in events if getattr(e, "kind", "") in RESET_KINDS and eff_start < e.at <= until})
-    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, carried_pieces)
+    seen = [e for e in events if eff_start < e.at <= until]
+    resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
+    jumps, uncounted = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase"))
+    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, carried_pieces)

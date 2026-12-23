@@ -99,10 +99,14 @@ export interface MockOptions {
   noBills?: boolean;
   /** METERS-RATIO-2790: the moment the server's transformer ratio answers are given at (the page's clock is set to the same) */
   now?: string;
+  /** METER-PLACE-EMPTY-2790: the sites with their buildings and floors (without it the catalogue is refused); the tenants module is on */
+  sites?: unknown[];
+  tenants?: boolean;
 }
 
-function me(perms: string[]) {
+function me(perms: string[], tenants = false) {
   return {
+    ...(tenants ? { modules: { tenants: true, tenants_kind: 'residential' } } : {}),
     user: { id: 'u-elec', username: 'elec', display_name: 'דנה', source: 'ingress' }, channel: 'local', remote: null, bindings: [],
     permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done',
   };
@@ -182,7 +186,8 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
     const url = new URL(req.url());
     const p = url.pathname.replace(/^.*\/api\/v1\//, '');
     const method = req.method();
-    if (p === 'me') return json(route, me(perms));
+    if (p === 'me') return json(route, me(perms, opts.tenants));
+    if (p === 'sites' && opts.sites) return json(route, { sites: opts.sites, can_create_site: perms.includes('system.configure') });
     if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a' }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
@@ -213,7 +218,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
     if (e === 'totals') {
       if (!perms.includes('energy.view')) return err(route, 403, 'forbidden', 'אין הרשאה');
       const area = url.searchParams.get('area') ?? '';
-      const all = st.meters.filter((m) => m.status !== 'retired').map((m) => ({ id: m.id, main: !!m.main, place: m.place ?? null, status: m.status === 'paused' ? 'paused' as const : m.state === 'not_reporting' ? 'stale' as const : 'reporting' as const, today_kwh: m.today_kwh, month_kwh: opts.consumptionFails ? null : m.month_kwh, area: m.area_id ?? '_none', floor: `floor:${opts.noFloors ? '_none' : m.floor.id}` }));
+      const all = st.meters.filter((m) => m.status !== 'retired').map((m) => ({ id: m.id, main: !!m.main, place: m.place ?? null, status: m.status === 'paused' ? 'paused' as const : m.state === 'not_reporting' ? 'stale' as const : 'reporting' as const, last_report_at: m.last_report_at, today_kwh: m.today_kwh, month_kwh: opts.consumptionFails ? null : m.month_kwh, area: m.area_id ?? '_none', floor: `floor:${opts.noFloors ? '_none' : m.floor.id}` }));
       return json(route, { ...totalsOf(all.filter((m) => !area || m.area === area || m.floor === area), all, () => undefined, () => null), area: null, range: null, points: null, areas: [] });
     }
     // METER-CONTROL-2780: this server does not answer for the meter control page yet, so the other pages show nothing of it

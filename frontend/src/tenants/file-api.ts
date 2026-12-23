@@ -29,5 +29,5 @@ export const revealHidden = (cardId: string, value: 'code') => post<TenantFileRe
 export async function exportFile(scope: FileScope, id: string, lang: 'he' | 'en'): Promise<void> {
   const base = scope === 'card' ? path`tenants/cards/${id}/file/export` : path`tenants/units/${id}/file/export`;
   const r = await apiBlob(base + query({ lang }));
-  saveBlob(r.blob, dispositionName(r.headers.get('Content-Disposition'), scope === 'card' ? 'resident-file.csv' : 'apartment-file.csv'));
+  saveBlob(r.blob, dispositionName(r.headers.get('Content-Disposition'), scope === 'card' ? 'resident-file.csv' : 'unit-file.csv'));
 }

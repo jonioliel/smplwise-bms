@@ -7,6 +7,7 @@ import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
 import type { TenantMessageCompose, TenantMessageDetail, TenantMessagePreview, TenantMessageSent, TenantRemindPreview } from '../src/api/tenants-messages';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-MSG-2690: the messages screen of Tenant Relations on the REAL build against mocked routes (invented buildings and names, no
 // phone number anywhere) - who (a ready rule, a floor and a unit on the building picture), what (a template, the channels), who gets it
@@ -18,7 +19,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-messages-2690.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../test-results/tenants-msg-2690');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2026-12-15T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.messages.send', 'tenants.messages.urgent', 'tenants.receipts', 'notices.view'];
 

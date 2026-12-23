@@ -9,7 +9,7 @@ import { spotOf } from './unit-name';
 import { shows } from '../components/building-filter-logic';
 import type { EnergyTotal, EnergyTotals, TotalsAdapter, TotalsArea, TotalsPoint } from '../api/electricity-totals';
 
-type M = Pick<Meter, 'id' | 'main' | 'place' | 'status' | 'today_kwh' | 'month_kwh'>;
+type M = Pick<Meter, 'id' | 'main' | 'place' | 'status' | 'today_kwh' | 'month_kwh' | 'last_report_at'>;
 type Feeder = (id: string) => string | null | undefined;
 const NONE: EnergyTotal = { total: null, of: null, main: null, units: null, gap: null, missing: 0, units_missing: 0, behind: 0 };
 
@@ -57,9 +57,11 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
   };
   if (!list.length) return { reason: 'no_meters', main_ids: [], unit_ids: [], now: null, today: NONE, yesterday: NONE, month: NONE };
   const today = period((m) => m.today_kwh);
+  const last = tops.filter((m) => m.status !== 'reporting').map((m) => m.last_report_at);
   return {
     reason: several ? 'several_mains' : null, main_ids: tops.map((m) => m.id), unit_ids: units.map((m) => m.id), now: null,
     today, yesterday: period((m) => yesterday(m.id), today.of ?? undefined), month: period((m) => m.month_kwh),
+    main_silent_since: last.every((t) => t) ? (last.sort()[0] ?? null) : null,
   };
 }
 

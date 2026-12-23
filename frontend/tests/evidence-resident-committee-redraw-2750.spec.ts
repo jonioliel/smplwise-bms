@@ -237,7 +237,7 @@ test.describe('TENANTS-COMMITTEE-MODE-REDRAW-2750 a gate answer draws only what 
     await answered;
     await expect(compose).toContainText('נשארו היום 2 מתוך 2');
     await page.mouse.up();
-    await expect(page.locator('[data-screen="committee"][data-view="preview"]')).toContainText('תגיע ל-41 אנשים ב-24 דירות');
+    await expect(page.locator('[data-screen="committee"][data-view="preview"]')).toContainText('תגיע ל-41 אנשים ב-24 יחידות');
     expect(sent(gate, 'POST /c/message/preview'), 'one press, one request').toHaveLength(1);
     expect(sent(gate, 'POST /c/message/preview')[0]).toMatchObject({ title: 'המים יופסקו ביום שלישי' });
     await shot(page, info, '3-press-landed');

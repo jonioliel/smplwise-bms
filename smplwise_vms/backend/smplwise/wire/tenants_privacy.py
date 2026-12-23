@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
-from .tenants import TenantNumberWatch
+from .tenants import TenantNumberWatch, UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset({"POST /tenants/privacy/requests/{request_id}/copy"})
@@ -35,6 +35,7 @@ class TenantPrivacyCard(ExactModel):
     id: str
     name: str
     unit: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     removed: bool
     purged: bool
 

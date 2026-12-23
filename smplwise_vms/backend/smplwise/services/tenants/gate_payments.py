@@ -61,6 +61,7 @@ from . import activity, gate_card_units
 from . import gate_payments_store as pstore
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
+from .gate_unit_names import add_names
 from .model import UNIT_KINDS, FieldInvalid, clean_text
 
 MEANS: tuple[str, ...] = ("cash", "cheque", "transfer", "app", "other")
@@ -510,14 +511,14 @@ def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -
         return []
     since = move_in_periods(conn, units)
     todo, done = pstore.resident_rows(conn, since, RESIDENT_OPEN_MAX, RESIDENT_ROWS_MAX)
-    return [dict(r) for r in todo] + [dict(r) for r in done]
+    return add_names(conn, [dict(r) for r in todo] + [dict(r) for r in done])
 
 
 def resident_view(row: dict[str, Any], on: str, cfg: dict[str, Any], mode: str) -> dict[str, Any]:
     """One row as the resident sees it: the apartment's state - never who reported, never the treasurer's means or reference."""
     shown = shown_state(row["state"], row["due_date"], on)
     return {"id": row["id"], "title": row["title"], "amount_minor": int(row["amount_minor"]), "currency": row["currency"], "due_date": row["due_date"],
-            "period": row["period"], "state": shown, "notice": notice(shown, row["due_date"], on, cfg), "unit": row["unit_label"],
+            "period": row["period"], "state": shown, "notice": notice(shown, row["due_date"], on, cfg), "unit": row["unit_label"], "unit_name": row.get("unit_name"),
             "building": row["building_name"], "payee": row["payee"], "pay_link": row["pay_link"],
             "can_report": mode != "treasurer_only" and shown in ("unpaid", "late")}
 

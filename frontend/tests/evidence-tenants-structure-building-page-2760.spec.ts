@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
 import { sizeTold, watchPainted } from './helpers/window-size';
 
 // TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 and TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760
@@ -18,7 +19,8 @@ import { sizeTold, watchPainted } from './helpers/window-size';
 // The owner's rule: a control screen never scrolls, either way. Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-structure-building-page-2760.spec.ts --workers=1
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-structure-building-page-2760');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -108,6 +110,7 @@ async function install(page: Page, lang: Lang, data: Data) {
   await page.route('**/api/v1/tenants/**', (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     if (p === 'tenants/summary') return json(route, summary(data));
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(data));
     if (p === 'tenants/buildings/b1/structure/wizard') return json(route, dryRun(data));
     if (p === 'tenants/buildings/b1/floors' && route.request().method() === 'POST') {

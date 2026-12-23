@@ -1,5 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { bidi } from '../i18n/bidi';
+import { unitName } from '../i18n/unit-name';
 import { rfqVendorFileUrl, type TicketDetail, type TicketEvent } from '../api/tickets';
 import type { LinkBlock } from '../api/tickets-s4';
 import { formatMoney } from './cost-model';
@@ -174,7 +175,8 @@ function facts(t: TicketDetail, ctx: OverviewCtx): TemplateResult {
 function residentFact(t: TicketDetail): TemplateResult | typeof nothing {
   const r = t.resident;
   if (!r) return nothing;
-  const who = r.removed || !r.name ? dwt('residentGone', { unit: r.unit }) : dwt('residentLine', { name: r.name, unit: r.unit });
+  const unit = unitName(r) || r.unit; // UNIT-TYPES-2780: the unit's own name ("חדר 304"), never a word before its number
+  const who = r.removed || !r.name ? dwt('residentGone', { unit }) : dwt('residentLine', { name: r.name, unit });
   const line = [who, r.building, r.phone_masked ?? ''].filter(Boolean).join(' · ');
   return html`<div class="f wide" data-fact="resident" data-ticket-resident><small>${dwt('fResident')}</small><span>${bidi(line)}</span></div>`;
 }

@@ -232,6 +232,7 @@ export interface BackupRestoreBackup {
   backgrounds_rejected: unknown[];
   capture_lease_settings: BackupRestoreBackupCaptureLeaseSettings;
   dependents_dropped: Record<string, number>;
+  customers_left_out: Record<string, number>;
   settings_invalid: string[];
   sensitive: BackupRestoreBackupSensitive;
   passwords: BackupRestoreBackupPasswords | null;

@@ -65,7 +65,9 @@ class Rule:
 
 
 RULES: dict[str, Rule] = {
-    "tenant_units": Rule("kept", "the building's apartments: no personal data, they live with the building"),
+    "tenant_units": Rule("kept", "the building's units: no personal data, they live with the building"),
+    "tenant_unit_types": Rule("kept", "the installation's unit types and their names: no personal data"),
+    "tenant_unit_type_defaults": Rule("kept", "the type a new unit gets in a building or on a floor: no personal data"),
     "tenant_cards": Rule("purge", "a resident who left is purged after retention.former_resident_days (card removed or lives_until passed)"),
     "tenant_activity": Rule("clock", "retention.activity_months; reveals and exports retention.activity_sensitive_months"),
     "tenant_activity_retention": Rule("window", "the activity log's delete window: opened and closed inside one pass, never kept"),

@@ -21,6 +21,7 @@ import type { TenantsBuilding } from '../api/generated/wire-tenants';
 import { behalfBuildings, behalfSource } from './privacy-behalf-logic';
 import './privacy-behalf';
 import type { BehalfRecorded } from './privacy-behalf';
+import { unitName } from '../i18n/unit-name';
 
 /** Rows of the list on one page (control screens never scroll: the list pages; an open row is three lines, so five fit a tablet). */
 const PAGE = 5;
@@ -230,7 +231,6 @@ export class TenantsPrivacy extends LitElement {
 
   private row(r: TenantPrivacyRequest) {
     const off = !!this.busy;
-    const unit = tenantsWord('unit', tenantsKind());
     const resident = tenantsWord('resident', tenantsKind()).toLowerCase();
     return html`<li class="row" data-request=${r.id} data-kind=${r.kind} data-state=${r.state}>
       <div class="line">
@@ -240,7 +240,7 @@ export class TenantsPrivacy extends LitElement {
         <span class="tag" data-state=${r.state}>${stateText(r.state)}</span>
       </div>
       <div class="meta">
-        <span>${r.building}${r.card.unit ? ` · ${unit} ${r.card.unit}` : ''}</span>
+        <span>${r.building}${r.card.unit ? ` · ${unitName(r.card)}` : ''}</span>
         <span data-source=${r.via}>${this.source(r)}</span>
         <span>${tr('התקבלה {date}', { date: day(r.created_at) })}</span>
         ${r.state === 'ready' && r.ready_until ? html`<span>${tr('אפשר לצפות עד {date}', { date: day(r.ready_until) })}</span>` : nothing}
@@ -295,7 +295,7 @@ export class TenantsPrivacy extends LitElement {
     const resident = tenantsWord('resident', tenantsKind());
     return html`<sw-dialog open heading=${tr('מחיקת פרטי {resident}', { resident })} @close=${() => (this.erasing = null)} data-erase-dialog>
       <div class="form">
-        <p>${tr('המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. נשארים: שורות התשלום של הדירה עם הערות הגזבר, קריאות שירות שנפתחו מפנייה בנוסח שכתב הצוות, ויומן הפעולות בלי ערכים. גיבויים מלפני המחיקה שומרים את הפרטים עד שיוחלפו, ושחזור מהם מוחק אותם שוב. אי אפשר לבטל את המחיקה.', { name: this.who(r) })}</p>
+        <p>${tr('המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. נשארים: שורות התשלום של היחידה עם הערות הגזבר, קריאות שירות שנפתחו מפנייה בנוסח שכתב הצוות, ויומן הפעולות בלי ערכים. גיבויים מלפני המחיקה שומרים את הפרטים עד שיוחלפו, ושחזור מהם מוחק אותם שוב. אי אפשר לבטל את המחיקה.', { name: this.who(r) })}</p>
         <sw-field label=${tr('כדי לאשר, הקלידו ERASE')}><input data-erase-confirm dir="ltr" autocomplete="off" .value=${this.typed}
           @input=${(e: Event) => (this.typed = (e.target as HTMLInputElement).value.trim())}></sw-field>
       </div>

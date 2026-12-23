@@ -33,6 +33,11 @@ export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return '-';
   return `${fmtDate(iso)} ${fmtTime(iso)}`;
 }
+/** Since when: the hour of today, or the day and the hour of another day. */
+export function fmtSince(iso: string): string {
+  const day = fmtDate(iso);
+  return day === fmtDate(new Date().toISOString()) ? fmtTime(iso) : `${day.slice(0, 5)} ${fmtTime(iso)}`;
+}
 
 /** EL6: meter readings carry up to three decimals (Wh); kWh elsewhere on the screens carry two. */
 const R3 = nf(0, 3);

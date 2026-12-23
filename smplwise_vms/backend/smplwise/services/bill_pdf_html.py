@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -93,6 +94,14 @@ def pct(x: Decimal) -> str:
 def num(text: str) -> str:
     """A number, date or code: always laid out left-to-right inside the right-to-left text."""
     return f'<span class="n">{E(text)}</span>'
+
+
+def typed(text: str, inner: str = "") -> str:
+    """What a person typed. Without a Hebrew or an Arabic letter it is laid out left-to-right, so the house number of
+    "12 Example Street" stays in front of the street. Escaped here, once; `inner`: the text when it was escaped already."""
+    kinds = {unicodedata.bidirectional(c) for c in text}
+    inner = inner or E(text)
+    return f'<span class="l">{inner}</span>' if "L" in kinds and not kinds & {"R", "AL"} else inner
 
 
 def rng(a: date, b: date) -> str:
@@ -264,7 +273,9 @@ def _css(accent: str) -> str:
 html {{ direction: rtl; }}
 body {{ font-family: HeeboHe, HeeboLa, NotoCy, NotoAr, sans-serif; font-size: 9.5pt; color: #1d2433; margin: 0; line-height: 1.3; }}
 .n {{ direction: ltr; unicode-bidi: isolate; text-align: left; white-space: nowrap; }}
+.l {{ direction: ltr; unicode-bidi: isolate; }}
 .r {{ text-align: left; }}
+td.r {{ white-space: nowrap; }}
 .ph {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid {accent};
   padding-bottom: 3mm; }}
 .ph .biz {{ display: flex; gap: 4mm; align-items: flex-start; }}
@@ -291,6 +302,7 @@ td.n, th.n {{ text-align: left; }}
 .note {{ margin-top: 2.5mm; color: #3d4a63; font-size: 9pt; overflow-wrap: anywhere; }}
 .notes-user {{ white-space: pre-line; }}
 .warn {{ border: 1px solid #1d2433; border-radius: 2mm; padding: 1.5mm 3mm; margin-top: 2.5mm; font-size: 9pt; }}
+.tail {{ break-inside: avoid; }}
 .chartbox {{ margin-top: 4mm; break-inside: avoid; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 3mm 4mm; }}
 .chart {{ display: block; width: 100%; height: auto; }}
 .legend {{ font-size: 8.5pt; margin-bottom: 1mm; display: flex; gap: 6mm; flex-wrap: wrap; }}
@@ -302,6 +314,7 @@ table.mini {{ margin-top: 2mm; font-size: 7.5pt; table-layout: fixed; }}
 col.c1 {{ width: 25%; }} col.c2 {{ width: 8.3%; }}
 table.mini td {{ padding: 0.8mm 1.5mm; }}
 table.mini td.cur {{ font-weight: 700; }}
+.chartbox td:nth-child(2), .chartbox td:nth-child(4) {{ border-left: 1px solid #c9d0dd; }}
 section.daily {{ margin-top: 5mm; }}
 table.daily {{ table-layout: auto; font-size: 8pt; }}
 .runhash {{ position: running(runhash); font-size: 8pt; color: #8a94a8; line-height: 1; }}
@@ -335,7 +348,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     if biz.reg_no:
         biz_lines.append(f"ח.פ. {num(biz.reg_no)}")
     if biz.address:
-        biz_lines.append(E(biz.address))
+        biz_lines.append(typed(biz.address))
     # phone and e-mail share a line when it fits; an em space (not " · ") between them, so a wrap leaves no dangling dot
     # at the end of the line (EL8 visual review, narrow header next to a wide logo)
     contact = " ".join(x for x in (num(biz.phone) if biz.phone else "", num(biz.email) if biz.email else "") if x)
@@ -353,21 +366,21 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         meta += f"<br><b>תאריך הפקה:</b> {num(dmy(s.issue_date))}"
     header = (f'<div class="ph"><div><h1>{E(s.title)}</h1><div class="sub">{E(s.subtitle)}</div>'
               f'<div class="meta">{meta}</div></div>'
-              f'<div class="biz"><div class="bizt"><b>{E(biz.name)}</b><br><span class="sub">{"<br>".join(biz_lines)}</span></div>'
+              f'<div class="biz"><div class="bizt"><b>{typed(biz.name)}</b><br><span class="sub">{"<br>".join(biz_lines)}</span></div>'
               f"{logo}</div></div>")
 
     # --- customer and period
-    cust_lines = ["<b>לכבוד</b>", E(cust.name)]
+    cust_lines = ["<b>לכבוד</b>", typed(cust.name)]
     if cust.address:
-        cust_lines.append(E(cust.address))
+        cust_lines.append(typed(cust.address))
     if cust.number:
         cust_lines.append(f"מספר לקוח: {num(cust.number)}")
     if cust.account_name:
-        cust_lines.append(f"חשבון: {E(cust.account_name)}")
+        cust_lines.append(f"חשבון: {typed(cust.account_name)}")
     per_lines = ["<b>תקופת החיוב</b>",
                  f"{num(dmy(s.period_start))} - {num(dmy(s.period_end))} ({counted(s.days, 'ימים')})"]
     if s.tariff_name:
-        per_lines.append(f"תעריף: {E(s.tariff_name)}")
+        per_lines.append(f"תעריף: {typed(s.tariff_name)}")
     if s.due_date:
         per_lines.append(f"לתשלום עד: {num(dmy(s.due_date))}")
     two = f'<div class="two"><div class="bx">{"<br>".join(cust_lines)}</div><div class="bx">{"<br>".join(per_lines)}</div></div>'
@@ -384,13 +397,13 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
             flagged.append(m)
             star = " *"
         share = m.share_text
-        rows.append(f"<tr><td>{E(m.name)}{star}{under(ratio_text(m.start_face, m.end_face))}</td><td class='n'>{E(reading(m.start_reading))}{on_meter(m.start_face)}</td>"
+        rows.append(f"<tr><td>{typed(m.name)}{star}{under(ratio_text(m.start_face, m.end_face))}</td><td class='n'>{E(reading(m.start_reading))}{on_meter(m.start_face)}</td>"
                     f"<td class='n'>{E(reading(m.end_reading))}{on_meter(m.end_face)}</td><td class='n'>{E(kwh(m.consumption_kwh))}</td>"
                     f"<td class='n'>{E(share)}</td><td class='n'>{E(kwh(m.billed_kwh))}</td></tr>")
-    meters = ("<table><thead><tr><th>מונה</th><th>קריאה בתחילת התקופה</th><th>קריאה בסוף התקופה</th>"
-              "<th>צריכה (קוט״ש)</th><th>חלק</th><th>לחיוב (קוט״ש)</th></tr></thead><tbody>"
+    meters = ("<table><thead><tr><th>מונה</th><th class='r'>קריאה בתחילת התקופה</th><th class='r'>קריאה בסוף התקופה</th>"
+              "<th class='r'>צריכה (קוט״ש)</th><th class='r'>חלק</th><th class='r'>לחיוב (קוט״ש)</th></tr></thead><tbody>"
               + "".join(rows) + "</tbody></table>")
-    formula = f'<div class="note">נוסחת החשבון: {E(s.formula_text)}</div>' if s.formula_text else ""
+    formula = f'<div class="note">נוסחת החשבון: {typed(s.formula_text)}</div>' if s.formula_text else ""
 
     # --- charges
     crow = []
@@ -400,7 +413,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         label = E(c.label)
         if (len(pieces) > 1 or (many and not c.band)) and c.period_start and c.period_end:
             label += f" {rng(c.period_start, c.period_end)}"
-        crow.append(f"<tr><td>{label}</td><td class='n'>{E(kwh(c.kwh))} קוט״ש</td>"
+        crow.append(f"<tr><td>{label}</td><td class='r'>{num(kwh(c.kwh))} קוט״ש</td>"
                     f"<td class='n'>{E(price(c.price_per_kwh))} ₪</td><td class='n'>{E(money(c.amount))}</td></tr>")
     crow.append(f"<tr><td>סה״כ לפני מע״מ</td><td></td><td></td><td class='n'>{E(money(s.subtotal))}</td></tr>")
     by_rate: dict[Decimal, Decimal] = {}
@@ -412,7 +425,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     if diff.quantize(_Q2) != 0:
         crow.append(f"<tr><td>הפרשי עיגול</td><td></td><td></td><td class='n'>{E(money(diff))}</td></tr>")
     crow.append(f"<tr class='tot'><td>סה״כ לתשלום</td><td></td><td></td><td class='n'>{with_shekel(s.total)}</td></tr>")
-    charges = ("<table><thead><tr><th>פירוט</th><th>כמות</th><th>מחיר ליחידה</th><th>סכום (₪)</th></tr></thead>"
+    charges = ("<table><thead><tr><th>פירוט</th><th class='r'>כמות</th><th class='r'>מחיר ליחידה</th><th class='r'>סכום (₪)</th></tr></thead>"
                f"<tbody>{''.join(crow)}</tbody></table>")
 
     # --- notes
@@ -444,12 +457,14 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     for text in s.notes:
         notes_html.append(f'<div class="note">{rich(text)}</div>')
     if s.footer_note:
-        notes_html.append(f'<div class="note notes-user"><b>הערות:</b> {rich(s.footer_note)}</div>')
-    if s.snapshot_hash:  # printed in the page footer of every page through a running element
-        notes_html.append(f'<div class="runhash">מזהה חשבון: {num(s.snapshot_hash)}</div>')
+        notes_html.append(f'<div class="note notes-user"><b>הערות:</b> {typed(s.footer_note, rich(s.footer_note))}</div>')
+    # printed in the page footer through a running element, which is on the pages from its own place on: first in the body, so on every page
+    runhash = f'<div class="runhash">מזהה חשבון: {num(s.snapshot_hash)}</div>' if s.snapshot_hash else ""
 
     wm = f'<div class="wm {"void" if s.mark == "void" else ""}">{E(mark)}</div>' if mark else ""
-    body = "".join([wm, header, two, big, meters, formula, charges, chart_section(s), *notes_html, tou_daily_section(s)])
+    # the past periods and the notes go to the next page together, never the notes alone
+    tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
+    body = "".join([runhash, wm, header, two, big, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>{E(title)}</title>'
             f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}</style></head>'
             f"<body>{body}</body></html>")

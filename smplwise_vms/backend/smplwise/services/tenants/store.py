@@ -82,30 +82,40 @@ def get_unit(conn: sqlite3.Connection, unit_id: str) -> dict[str, Any] | None:
                              (unit_id,)).fetchone())
 
 
-def _label_taken(conn: sqlite3.Connection, building_id: str, label: str, exclude: str | None = None) -> bool:
-    row = conn.execute(f"{_UNIT_SQL} WHERE f.building_id = ? AND u.deleted_at IS NULL AND u.label = ? COLLATE NOCASE AND u.id != ?",
-                       (building_id, label, exclude or "")).fetchone()
-    return row is not None
-
-
-def create_unit(conn: sqlite3.Connection, *, floor_id: str, label: str, kind: str = "apartment", entrance: str = "", sort_order: int = 0,
-                actor: Actor) -> dict[str, Any]:
+def create_unit(conn: sqlite3.Connection, *, floor_id: str, label: str, kind: str | None = None, entrance: str = "", sort_order: int = 0,
+                actor: Actor, type_key: str | None = None, vacant: bool = False) -> dict[str, Any]:
+    """A unit on a floor. UNIT-TYPES-2780: `type_key` is what it is (unit_types.check_type) and `vacant` its state; `kind` alone is the
+    way every caller wrote it before. With neither, the unit takes the floor's or the building's default type."""
+    from . import unit_types
     from .access import building_of_floor
 
     building_id = building_of_floor(conn, floor_id)
     if building_id is None:
         raise TenantsError("tenants_floor_gone", 404)
     label = clean_text(label, "label", max_len=LABEL_MAX, required=True)
-    kind = choice(kind, "kind", UNIT_KINDS)
+    if kind is not None:
+        choice(kind, "kind", UNIT_KINDS)
+    types = unit_types.live_types(conn)
+    if type_key is not None:
+        unit_types.check_type(types, type_key)
+    elif kind is None:
+        type_key = unit_types.default_for(conn, building_id, floor_id)
+    elif kind != "vacant":
+        type_key = kind
+    else:
+        type_key = unit_types.configured(conn, building_id, floor_id)
+    if kind is None:
+        label = unit_types.own_label(conn, type_key, label)
+    kind, stored = unit_types.columns(types, type_key, vacant or kind == "vacant")
     entrance = clean_text(entrance or "", "entrance", max_len=ENTRANCE_MAX)
     if isinstance(sort_order, bool) or not isinstance(sort_order, int):
         raise FieldInvalid("sort_order", "integer")
-    if _label_taken(conn, building_id, label):
+    if unit_types.label_taken(conn, building_id, label, type_key):
         raise TenantsError("tenants_label_taken", 409, {"field": "label"})
     uid, now = new_id(), now_iso()
-    conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                 (uid, floor_id, label, kind, entrance, sort_order, now, now))
-    activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=building_id, detail={"kind": kind})
+    conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, type_key, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (uid, floor_id, label, kind, stored, entrance, sort_order, now, now))
+    activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=building_id, detail={"kind": kind, **({"type": stored} if stored else {})})
     return get_unit(conn, uid) or {}
 
 
@@ -123,7 +133,9 @@ def clean_area(value: Any) -> int | None:
 
 def update_unit(conn: sqlite3.Connection, unit_id: str, revision: int, patch: dict[str, Any], *, actor: Actor) -> dict[str, Any]:
     """Rename / change kind / entrance / order / floor (inside the same building) / area (TENANTS-PAY-BY-SIZE-2730: what a demand by
-    area prices the unit by; None clears it); cards and pairings stay with the unit."""
+    area prices the unit by; None clears it); cards and pairings stay with the unit. UNIT-TYPES-2780: `type` (what it is) and `vacant`
+    (its state) are written apart - a vacant unit keeps its type; `kind`, the older way, names the built-in type or `vacant`."""
+    from . import unit_types
     from .access import building_of_floor
 
     unit = get_unit(conn, unit_id)
@@ -134,8 +146,20 @@ def update_unit(conn: sqlite3.Connection, unit_id: str, revision: int, patch: di
     new = dict(unit)
     if "label" in patch:
         new["label"] = clean_text(patch["label"], "label", max_len=LABEL_MAX, required=True)
-    if "kind" in patch:
-        new["kind"] = choice(patch["kind"], "kind", UNIT_KINDS)
+    types = unit_types.load(conn)
+    was = new_type = unit_types.type_key_of(types, unit)
+    if {"kind", "type", "vacant"} & set(patch):
+        vacant = unit["kind"] == "vacant"
+        if "kind" in patch:
+            vacant = choice(patch["kind"], "kind", UNIT_KINDS) == "vacant"
+            new_type = new_type if vacant else patch["kind"]
+        if "type" in patch:
+            new_type = unit_types.check_type(types, patch["type"])
+        if "vacant" in patch:
+            vacant = bool(patch["vacant"])
+        if new_type is None and not vacant:  # it was vacant before types existed: what the floor or the building says
+            new_type = unit_types.default_for(conn, unit["building_id"], unit["floor_id"])
+        new["kind"], new["type_key"] = unit_types.columns(types, new_type, vacant)
     if "entrance" in patch:
         new["entrance"] = clean_text(patch["entrance"] or "", "entrance", max_len=ENTRANCE_MAX)
     if "sort_order" in patch:
@@ -148,14 +172,18 @@ def update_unit(conn: sqlite3.Connection, unit_id: str, revision: int, patch: di
         if building_of_floor(conn, patch["floor_id"]) != unit["building_id"]:
             raise TenantsError("tenants_floor_gone", 404)
         new["floor_id"] = patch["floor_id"]
-    if new["label"] != unit["label"] and _label_taken(conn, unit["building_id"], new["label"], exclude=unit_id):
+    if "label" in patch and "kind" not in patch:
+        new["label"] = unit_types.own_label(conn, new_type, new["label"])
+    if (new["label"] != unit["label"] or new_type != was) and unit_types.label_taken(conn, unit["building_id"], new["label"], new_type, exclude=unit_id):
         raise TenantsError("tenants_label_taken", 409, {"field": "label"})
     changed = {k: _change(unit[k], new[k]) for k in ("label", "kind", "entrance", "sort_order", "floor_id", "area_centi") if unit[k] != new[k]}
+    if unit["type_key"] != new["type_key"]:
+        changed["type"] = {"from": was, "to": new_type}
     if not changed:
         return unit
-    conn.execute("UPDATE tenant_units SET label = ?, kind = ?, entrance = ?, sort_order = ?, floor_id = ?, area_centi = ?, updated_at = ?, "
+    conn.execute("UPDATE tenant_units SET label = ?, kind = ?, type_key = ?, entrance = ?, sort_order = ?, floor_id = ?, area_centi = ?, updated_at = ?, "
                  "revision = revision + 1 WHERE id = ?",
-                 (new["label"], new["kind"], new["entrance"], new["sort_order"], new["floor_id"], new["area_centi"], now_iso(), unit_id))
+                 (new["label"], new["kind"], new["type_key"], new["entrance"], new["sort_order"], new["floor_id"], new["area_centi"], now_iso(), unit_id))
     activity.record(conn, action="unit.updated", actor=actor, unit_id=unit_id, building_id=unit["building_id"], detail=changed)
     return get_unit(conn, unit_id) or {}
 
