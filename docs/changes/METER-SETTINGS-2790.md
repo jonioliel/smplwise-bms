@@ -29,8 +29,12 @@ Without a change every meter is judged exactly as before: the column is empty fo
 | the alert and its message | `meter_watch.run`, by the same state |
 | the bill (its note, `reported_to_end`), the account so far, the check of a formula | `energy_billing.stale_after(conn, meter_id)` |
 | the reading clock that is offered to meters connected earlier | `meter_connect.clocks` |
+| the sums (`METER-TOTALS-2790`), on every screen and in the monthly report: which meters ceased to report before the time was over | `meter_totals.stopped` |
 
-The time changes what is said of a meter. It never changes a reading, a sum or an issued bill (a bill is sealed when it is issued).
+The time changes what is said of a meter. It never changes a reading or an issued bill (a bill is sealed when it is issued). It can change a sum in one case: a main meter that ceased
+to report, and measured less than the units behind it, gives its place to them (the rule of `METER-TOTALS-2790`), and with a longer time that happens later.
+
+The load of now is not of this time: a reading older than 20 minutes is in no load, so a meter that reports once a week is missing from it between its reports, and the sum says so.
 
 A value that is older than 20 minutes is still "late" for a meter with a long time: it is shown with its hour, and never as the value of now.
 
@@ -78,7 +82,19 @@ The older version ignores the column: a meter with a time of its own is judged b
 
 ## Checks
 
-All on the test server, 23.12.2026, with `pilot/TRAIN-2790` (`dcd083f29`) merged.
+All on the test server, 23.12.2026.
+
+With `pilot/TRAIN-2790` @ `74023d9c7` merged:
+
+| What | Result |
+| --- | --- |
+| `test_meter_settings_2790` (22), `test_meter_totals_2790`, `test_meter_parts_2790` | 97 passed, 0 failed |
+| `unit-meter-settings-2790` | 4 passed |
+| `unit-meter-control-pages-2780` and `unit-meter-settings-pages-2790`, on the invented building | 15 passed |
+| Types of the source and of the tests; eslint of the electricity files, lazy tags, design ratchet, `count_forms_check`, wire types | clean |
+| `unused-exports`, ruff, `i18n_missing_keys --ratchet` | refused for what is in the train and not of this row: `liveSettled` (`meter-control/live.ts`), `field` (`services/meter_parts.py`), the English of "הסכום לא נטען", `x_long`, `x_board` |
+
+Before that, with `dcd083f29` merged:
 
 | What | Result |
 | --- | --- |
@@ -107,6 +123,13 @@ stored. It happens once after a time is made shorter, in a file of its own, so i
 
 The size on the page is for the 14 measurements a three-phase meter usually gives (60 bytes a reading). With all 20 at their widest a reading took about 105 bytes here, so an
 installation of such meters takes more than the page says.
+
+### How long the settings page waits for the oldest reading
+
+The same file with all its hours (359 MB). In memory: 2.6 ms. Not in memory, on a disk that is free: 60 ms for `held()` of 2.78 and `oldest()` together. On the same disk while other jobs
+fill it: 7 to 9 s, and the hours are nearly all of it (one page for each meter); `held()` of 2.78 read the same pages, so this row added about 0.6 s of them.
+New readings do not wait for it: 92 writes of 107 meters beside the page while each of its reads took 8.3 s, 2 ms in the middle, 155 ms at 95% and 309 ms at most; alone they took up to
+561 ms. None failed. A small change is possible later: the first hour of each meter is kept in memory until the next deletion, so only the first opening after a start reads the disk.
 
 ## Register rows
 
