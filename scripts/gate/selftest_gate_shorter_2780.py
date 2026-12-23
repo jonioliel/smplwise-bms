@@ -361,6 +361,9 @@ def part_e():
     un = rg.pick_units(cls, costs, set(st) | set(rg.pick_early(cls, costs)))
     check("E the third round: the other unit specs, the tabs and the page access screen, under 120 s each and in no other round",
           sorted(un) == ["evidence-tabs-ui.spec.ts", "page-access-screen-2770.spec.ts", "unit-with-page.spec.ts"], sorted(un))
+    slow = dict(costs, **{"evidence-tabs-ui.spec.ts": 121.0, "page-access-screen-2770.spec.ts": 300.0})
+    check("E a spec named in the list stays in when its recorded time grows (the 120 s limit is for the unit specs)",
+          sorted(rg.pick_units(cls, slow, set(st) | set(rg.pick_early(cls, slow)))) == sorted(un), sorted(rg.pick_units(cls, slow, set())))
     os.environ["GATE_EARLY_UNITS"] = "0"
     check("E GATE_EARLY_UNITS=0: they run in the pool as before", rg.pick_units(cls, costs, set()) == {})
     del os.environ["GATE_EARLY_UNITS"]
@@ -425,6 +428,8 @@ def part_e():
         check("E this tree: the four static specs that were red in the 2.78 gate run first", want <= set(got), sorted(want - set(got)))
         third = rg.pick_units(at, {n: 2.0 for n in at["rest"]}, set(got))
         want = {"unit-fix-fe3-2571-ui.spec.ts", "evidence-tabs-ui.spec.ts", "evidence-tabs-styles.spec.ts", "unit-devices-tiles.spec.ts", "unit-plan-3d-determinism.spec.ts"}
+        named = {n for n in at["rest"] if n.startswith(("evidence-tabs-", "evidence-infra-tabs", "evidence-tabset", "page-access-"))}
+        check("E this tree: every tab spec is in it whatever it costs", len(named) >= 5 and named <= set(rg.pick_units(at, {n: 200.0 for n in at["rest"]}, set())), sorted(named))
         check("E this tree: the other red ones of the 2.78 gate, and the unit specs with a page that were red since 2.66, are in the third round", want <= set(third), sorted(want - set(third)))
 
 
