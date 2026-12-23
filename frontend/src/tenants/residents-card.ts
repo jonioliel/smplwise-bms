@@ -15,6 +15,8 @@ import {
 } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
+import '../customer-card/new-number';
+import type { NewNumberSaid } from '../customer-card/new-number';
 import { tr } from '../i18n/msg/tenants-residents';
 import { unitName } from '../i18n/unit-name';
 
@@ -56,6 +58,8 @@ export class TenantsResidentCard extends LitElement {
   @state() private joinBusy = false;
   @state() private sameBusy = false;
   @state() private sameError = '';
+  /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills offers the same word, so the row of the watch week does not */
+  @state() private wordBelow = false;
   /** TENANTS-GATE-PAIR-RESUME-2730: "resume pairing" - busy, its refusal, and the card it lifted (hidden until the card is read again) */
   @state() private resumeBusy = false;
   @state() private resumeError = '';
@@ -167,11 +171,16 @@ export class TenantsResidentCard extends LitElement {
     const value = st === 'same'
       ? html`<span class="v muted" data-number-watch="same">${tr('אושר שזה אותו דייר')}</span>`
       : html`<span class="v muted" data-number-watch="open">${tr('השגחה על בקשות פרטיות עד {d}', { d: instantDay(w.until) })}</span>`;
-    const action = st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
+    const action = this.wordBelow ? html`<span></span>` : st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
       : st === 'confirm' ? html`<button type="button" class="pill mini" data-same-person ?disabled=${this.sameBusy} @click=${() => void this.samePerson(c)}>${tr('זה אותו דייר')}</button>`
         : html`<span></span>`;
     return html`<div class="kv" data-watch-row><span class="k">${tr('המספר שונה')}</span>${value}${action}</div>
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
+  }
+
+  private numberSaid({ read, written }: NewNumberSaid) {
+    this.wordBelow = !!read && read.bills.count > 0 && (read.may_confirm || read.why_not !== null);
+    if (written) this.fire('card-changed');
   }
 
   private async samePerson(c: TenantCardDetail) {
@@ -490,6 +499,7 @@ export class TenantsResidentCard extends LitElement {
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}
       ${this.watchRow(c)}
+      ${this.canManage ? html`<new-number-bills card-id=${c.id} .revision=${c.revision} @new-number=${(e: CustomEvent<NewNumberSaid>) => this.numberSaid(e.detail)}></new-number-bills>` : nothing}
       ${c.wa_consent ? html`<div class="kv"><span class="k">${tr('וואטסאפ')}</span>
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
         <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}
