@@ -236,7 +236,8 @@ export class TenantsResidentEditor extends LitElement {
         </div>
         ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
           <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}${opensNumberWatch(creating, f)
-            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}</span></div>` : nothing}
+            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}${this.card?.sees_bills
+            ? html` <span data-bills-note>${tr('הסימון ״מקבל חשבונות״ יוסר, עד שמי שאחראי על החשבונות יסמן שוב.')}</span>` : nothing}</span></div>` : nothing}
         <div class="full named"><span class="cap" aria-hidden="true">${tr('הסכמה לוואטסאפ')}</span>
           <sw-segmented label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
             @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented></div>

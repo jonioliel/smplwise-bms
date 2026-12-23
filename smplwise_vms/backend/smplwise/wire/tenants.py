@@ -215,6 +215,8 @@ class TenantCardDetail(TenantCard):
     # three failed attempts, or a per-number cap that lasts more than two minutes; null when nothing is held. The management's only
     # (absent otherwise), like `note`: the card's "paused until" and its "resume pairing" key (POST .../pairing/resume)
     pairing_blocked_until: str | None = None
+    # RESIDENT-BILLS-2790: marked "receives bills" at a customer - a new number ends the mark. The management's, while there are customer cards
+    sees_bills: bool | None = None
 
 
 class TenantCardList(ExactModel):

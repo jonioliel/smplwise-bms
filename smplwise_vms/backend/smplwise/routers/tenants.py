@@ -32,7 +32,7 @@ from ..auth import conn_label, current_principal, current_principal_ro, get_conn
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import customer_doors, customers, step_up
-from ..services.tenants import activity, card_units, privacy, store
+from ..services.tenants import activity, card_units, gate_bills_store, privacy, store
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
 from ..services.tenants.access import Viewer, live_buildings
@@ -153,6 +153,8 @@ def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
         # TENANTS-GATE-PAIR-RESUME-2730: until when the number's new pairings are held (the gate's pause or a lasting cap) - the card's
         # "paused until" and its "resume pairing" key; null when nothing is held
         out["pairing_blocked_until"] = pairing_hold(conn, c.get("phone_key") or "")
+        if customers.enabled(conn):
+            out["sees_bills"] = gate_bills_store.is_marked(conn, c["id"])  # RESIDENT-BILLS-2790: a new number ends it; the editor says so first
     return out
 
 

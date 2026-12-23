@@ -47,7 +47,7 @@ FILES_PER_DEVICE, FILES_TOTAL = 10, 30  # a minute
 USAGE_PER_DEVICE, USAGE_TOTAL = 20, 60
 DRAWING_MAX = 2  # files drawn for residents at the same moment
 NEW_WITHIN_DAYS = 62  # an account that begins this long after the entry is a new resident's (two months: the bill before may be that long)
-FOREVER = "9999-12-31"
+EVER, FOREVER = "0001-01-01", "9999-12-31"
 
 register("resident_bills", {
     "not_found": ("החיוב לא נמצא.", "The bill was not found."),
@@ -70,8 +70,9 @@ Days = tuple[str, str]  # local calendar days, both included
 
 @dataclass(frozen=True)
 class Stay:
-    """One billing customer as one person may see him. `any_place`: the days he held a place of his; `every_place`: the days he held all of
-    them - an account does not say which place it measures, so only on those days are its readings surely his."""
+    """One billing customer as one person may see him. `any_place`: the days this person belonged to him (gate_bills._stay); `every_place`:
+    of them, the days he held every place he ever held - an account does not say which place it measures, so only on those days are its
+    readings surely his."""
     customer_id: str
     any_place: tuple[Days, ...]
     every_place: tuple[Days, ...]
@@ -117,6 +118,14 @@ def common(a: Iterable[Days], b: Iterable[Days]) -> tuple[Days, ...]:
     return merged((max(x[0], y[0]), min(x[1], y[1])) for x in a for y in b)
 
 
+def without(days: Iterable[Days], holes: Iterable[Days]) -> tuple[Days, ...]:
+    out = list(merged(days))
+    for a, b in merged(holes):
+        out = [d for start, end in out for d in ([(start, min(end, _before(a)))] if a > EVER else []) + ([(max(start, _next(b)), end)] if b < FOREVER else [])
+               if d[0] <= d[1]]
+    return tuple(out)
+
+
 def inside(days: Sequence[Days], start: str, end: str) -> bool:
     return any(a <= start and end <= b for a, b in days)
 
@@ -125,8 +134,11 @@ def _next(day: str) -> str:
     return day if day >= FOREVER else (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
 
 
-def _last(end_exclusive: str) -> str:
-    return (dt.date.fromisoformat(end_exclusive) - dt.timedelta(days=1)).isoformat()
+def _before(day: str) -> str:
+    return (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+
+
+_last = _before  # of a period whose end is the first day after it
 
 
 # ---------------------------------------------------------------- the bills of a stay

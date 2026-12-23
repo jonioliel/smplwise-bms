@@ -856,8 +856,11 @@ session see, and on which days. It is answered from the database on every reques
 
 * **Off by default**, for the whole installation, by the system administrator; both this switch and the customer card's must be on.
 * **The person**: a live card of this session's number that is marked "receives bills" at the customer. Setting the mark asks for the bills
-  permission, as it opens the customer's bills to that person.
-* **The days**: from the later of the customer's entry and the person's own, to the earlier of the two exits. A bill is seen only when its
+  permission, as it opens the customer's bills to that person. The mark belongs to the number it was given for: a new number on the card ends
+  it, in the transaction of the change, whoever made the change and also while the gate is off.
+* **The days**: only those on which the person belonged to the customer, whatever the mark still says: the card is of a place the customer held
+  (its home unit or an extra unit), from the later of the customer's entry and the person's own, to the earlier of the two exits. As a bill
+  does not say which place it is of, a day on which the customer held a place that is not of the card too is closed. A bill is seen only when its
   whole period is inside; a place without an entry date opens nothing; the days before a change of the card's number are closed during the
   watch week (section 11), like every other history of the card.
 * **One refusal.** A bill of another customer, of other days, a draft, a cancelled one, an id that does not exist, the other kind, and an

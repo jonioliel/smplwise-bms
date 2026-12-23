@@ -16,11 +16,17 @@
    per building, as billing is not split by building). It works only on top of `customers.enabled` and of the module.
 2. **Only a person marked "receives bills"** (`sees_bills`) at a customer that has a billing customer, and only that customer's bills.
    Marking a person so asks for `energy.bills` besides the right to edit the contact; taking the mark away does not.
+   The mark belongs to the number it was given for: a new number on the card ends it, in the same transaction, and whoever keeps the bills marks
+   the person again. The same number written otherwise changes nothing; a confirmation that it is the same person does not bring the mark back.
+   The card says whether it is marked (`TenantCardDetail.sees_bills`, the management's only), and the editor says so before a new number is saved.
 3. **Only issued bills** (issued, sent, paid). A draft and a cancelled bill do not exist here.
 4. **Only a bill whose whole period is inside the stay.** The stay begins on the later of the customer's entry to a place and the person's
    own first day there (the date on the card, else the day the card was made - the payments tab's rule), and ends on the earlier of the
-   customer's exit and the one on the card. A place nobody dated opens nothing. In the week after the card's number was changed only the
-   days after the change count, until a manager confirms that it is the same person.
+   customer's exit and the one on the card. A place nobody dated opens nothing.
+   **The mark never opens more than the days and the place the person shared with the customer**, whatever it still says: the card has to be of the
+   place (its home unit or an extra unit). A bill does not say which place it is of, so a day on which the customer held another place
+   too, that is not of this person's card, is closed. The gate works this out by itself on every request.
+   In the week after the card's number was changed only the days after the change count, until a manager confirms that it is the same person.
 5. **Everything else is one answer**: the uniform 404 of the gate, the same bytes for a bill of somebody else, a bill of other days, a
    draft, an id that does not exist and an installation that keeps it off. Whoever has no bills at all gets it from the list as well.
 6. **"I paid" is a report.** It marks nothing. Whoever keeps the bills approves it with the bill's own paid mark, or declines it, and then it may
@@ -76,7 +82,9 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
 
 1. A bill that crosses the entry or the exit is not shown at all: it carries days of somebody else.
 2. When the card is removed at the exit the phone is signed out, so the last bill has to reach the person another way.
-3. Accounts are not linked to units yet, hence the rule of two places above.
+3. Accounts are not linked to units yet, hence the rule of two places above. A person whose customer also holds a parking space, a storage room or
+   another home sees the bills of those days only when that place is on his card too (an extra unit, with its first day). A card that
+   moved keeps nothing of its former place.
 4. A report does not notify the management by itself; it waits in the list.
 5. A customer without a billing customer, or a person nobody dated and nobody marked, sees nothing.
 6. **The payment of a corrected bill is not carried over, and there is no credit.** The app only avoids asking for the money twice. The full

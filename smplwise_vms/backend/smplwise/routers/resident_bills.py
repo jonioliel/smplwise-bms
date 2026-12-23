@@ -15,6 +15,7 @@ from ..i18n import t
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import resident_bills as svc
 from ..services.tenants import activity
+from ..services.tenants import gate_bills as _gate_bills  # noqa: F401 - its card hook works also while the residents' gate is not built
 from ..wire import resident_bills as W
 from ..wire import wire
 from ._common import rid as _rid
