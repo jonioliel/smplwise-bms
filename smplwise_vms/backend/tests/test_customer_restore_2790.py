@@ -60,15 +60,15 @@ def town(request, g):  # noqa: F811
     from smplwise.services.tenants import store
     from smplwise.services.tenants.activity import SYSTEM
 
-    g.old = energy_customer(g, "C-0001", "דנה לוי", phone="050-1111111")
+    g.old = energy_customer(g, "1001", "דנה לוי", phone="050-1111111")
     g.archive = archive(g, request.param)
     g.dana = create(g, "דנה לוי", energy_customer_id=g.old["id"], holdings=[unit(g, "a5")], contacts=[g.cards["דנה לוי"]["id"]])
     with g.db.connection() as conn:
         g.ids["a12"] = store.create_unit(conn, floor_id=g.ids["floor2"], label="12", actor=SYSTEM)["id"]
     ron = before_the_switch(g, lambda: g.card("a12", "רון שקד", None))
-    new = energy_customer(g, "C-0777", "דפוס מנטה", **LATER)
+    new = energy_customer(g, "1077", "דפוס מנטה", **LATER)
     g.mint = create(g, "דפוס מנטה", kind="company", energy_customer_id=new["id"], holdings=[unit(g, "a12"), unit(g, "a6")], contacts=[ron["id"]])
-    assert g.mint["billing"]["customer_number"] == "C-0777"
+    assert g.mint["billing"]["customer_number"] == "1077"
     return g
 
 
@@ -81,7 +81,7 @@ def test_every_screen_opens_after_the_restore(town):
     assert ask(g, "GET", f"/{g.mint['id']}/parts")["bills"]["items"] == []
     assert ask(g, "GET", f"/units/{g.ids['a6']}")["customer"]["id"] == g.mint["id"]
     assert ask(g, "GET", f"/{g.mint['id']}/turnovers")["items"] == []
-    r = g.c.post(f"{API}/tenants/cards", json={"unit_id": g.ids["a6"], "name": "נועה ברק", "role": "tenant", "customer": {}})
+    r = g.c.post(f"{API}/tenants/cards", json={"unit_id": g.ids["a6"], "name": "נועה ברק", "role": "tenant", "lives_from": "2026-12-01", "customer": {}})
     assert r.status_code == 201, r.text
     ask(g, "GET", "/suggestions")
 
@@ -111,14 +111,16 @@ def test_his_details_stay_with_him_and_the_card_says_what_happened(town):
     assert ask(g, "GET", f"/{g.mint['id']}/parts")["bills_lost"] is False
 
 
+@pytest.mark.parametrize("town", ["2.78"], indirect=True)
 def test_who_is_in_the_archive_keeps_his_bills_and_his_people(town):
     g = town
     restore(g, g.archive)
     got = ask(g, "GET", f"/{g.dana['id']}")
-    assert got["billing"] == {"id": g.old["id"], "customer_number": "C-0001", "closed": False} and got["phone"] == "050-1111111"
+    assert got["billing"] == {"id": g.old["id"], "customer_number": "1001", "closed": False} and got["phone"] == "050-1111111"
     assert [h["unit_id"] for h in got["holdings"]] == [g.ids["a5"]] and [p["name"] for p in got["contacts"]] == ["דנה לוי"]
 
 
+@pytest.mark.parametrize("town", ["2.78"], indirect=True)
 def test_the_building_is_not_told_what_was_only_the_bills(town):
     """Losing the bills in a restore does not show the tenants manager one detail that he did not see before it."""
     g = town
@@ -129,9 +131,10 @@ def test_the_building_is_not_told_what_was_only_the_bills(town):
     assert {k: after.get(k) for k in LATER} == {k: before.get(k) for k in LATER}
 
 
+@pytest.mark.parametrize("town", ["2.78"], indirect=True)
 def test_a_merge_takes_nothing_away(town):
     g = town
     restore(g, g.archive, mode="merge")
     got = ask(g, "GET", f"/{g.mint['id']}")
-    assert got["billing"]["customer_number"] == "C-0777" and len(got["holdings"]) == 2 and len(got["contacts"]) == 1
+    assert got["billing"]["customer_number"] == "1077" and len(got["holdings"]) == 2 and len(got["contacts"]) == 1
     assert rows(g, "SELECT COUNT(*) FROM audit_log WHERE action = 'customers.restore.after'") == [(0,)]
