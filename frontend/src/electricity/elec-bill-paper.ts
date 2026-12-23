@@ -155,7 +155,10 @@ export class ElecBillPaper extends LitElement {
       overflow-wrap: anywhere;
     }
     .it {
+      display: inline-block; /* a number goes to the next line whole */
+      max-inline-size: 100%;
       margin-inline-end: 1.3em;
+      vertical-align: top;
     }
     .pt {
       white-space: pre-line;

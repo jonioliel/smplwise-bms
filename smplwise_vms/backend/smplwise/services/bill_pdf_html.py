@@ -282,7 +282,7 @@ h2 {{ font-size: 10.5pt; margin: 0 0 2mm; }}
 .pay {{ display: flex; gap: 5mm; margin-top: 2.5mm; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 2mm 5mm; font-size: 9pt; break-inside: avoid; }}
 .pay > .ph2 {{ flex: none; }}
 .pay > div {{ flex: 1; min-width: 0; overflow-wrap: anywhere; }}
-.pay .it {{ margin-inline-end: 5mm; }}
+.pay .it {{ display: inline-block; max-width: 100%; margin-inline-end: 5mm; vertical-align: top; }}
 .pay .pt {{ white-space: pre-line; }}
 table {{ width: 100%; border-collapse: collapse; margin-top: 4mm; }}
 th {{ background: #eef1f6; text-align: right; padding: 1.1mm 2.2mm; font-size: 8.5pt; border-bottom: 1px solid #98a2b6; }}

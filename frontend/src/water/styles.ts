@@ -318,7 +318,10 @@ const waterExtraCss = css`
     min-inline-size: 0;
   }
   .pay .it {
+    display: inline-block; /* a number goes to the next line whole */
+    max-inline-size: 100%;
     margin-inline-end: var(--sw-s-3);
+    vertical-align: top;
   }
   .pay bdi {
     font-weight: var(--sw-fw-semibold);
