@@ -4,10 +4,14 @@ path (`open_door`) for both transports and every caller: the stations screen, a 
 A refusal reads the same in both transports, is audited for every caller, and comes before anything is signed. A live session opens,
 also while an announcement plays and the refresh of the copy waits for it.
 
+The last tests start the whole app and let its own loop make the connection (a scripted socket): a session set by hand says nothing
+about whether one can come up.
+
 Fakes only: the feed's real code over a recorded socket, a fake bridge, synthetic stations. No WisKey, no station, no door."""
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import threading
 from typing import Any
@@ -15,13 +19,16 @@ from typing import Any
 import pytest
 from conftest import bind
 from fake_trusted_bridge import FakeTrustedBridge
+from fastapi.testclient import TestClient
 from starlette.requests import Request
+from support.waiting import wait_for
+from test_intercom import ACTIONS_OVERVIEW, CLOSE, UNLOCK, env, feed, normal, ok, sent  # noqa: F401  (feed: a fixture)
 from test_security_review_wxd_fixes import API, ENTRY, SIDE, _clean, _map_all, _release, _tile, door_world  # noqa: F401  (fixtures)
 
 from smplwise.db import set_setting
 from smplwise.rbac import Principal
 from smplwise.routers import access_control
-from smplwise.services import door_run_guard, intercom_sync, trusted_door
+from smplwise.services import door_run_guard, intercom_sync, trusted_door, wiskey_background_feed, wiskey_feed_session
 
 REAL = {name: getattr(intercom_sync.IntercomSync, name) for name in ("action", "served", "not_live")}
 CALLERS = ("screen", "tile", "automation")
@@ -129,3 +136,53 @@ def test_a_live_session_without_a_copy_of_the_stations_opens_nothing(doors, call
             monkeypatch.setattr(intercom_sync.SYNC, "_cache", None)
         assert doors["open"](caller)[0] == "not_sent", mode
     assert doors["signed"] == [] and doors["bridge"].opens() == [] and doors["frames"] == []
+
+
+# ================================================================ the connection itself: the whole app, its own loop
+
+def _script(msg: dict[str, Any], fake: Any) -> list[Any]:
+    return [ok(msg, {"accepted": True})] if msg["type"] == UNLOCK else normal(msg, fake, ACTIONS_OVERVIEW)
+
+
+def test_the_app_brings_the_connection_up_and_a_door_opens_over_it(feed):  # noqa: F811
+    app, _settings, install = feed
+    access_control.RELAYS.clear()
+    fakes = install(_script)
+    with TestClient(app) as c:
+        wait_for(lambda: intercom_sync.STATE.state == "ready")
+        body = c.get(f"{API}/intercom/overview").json()
+        assert (body["state"], body["fresh"]) == ("ready", True) and "entry-a" in [s["id"] for s in body["overview"]["stations"]]
+        r = c.post(f"{API}/intercom/stations/entry-a/release", json=env(confirmed=True))
+        assert r.status_code == 200, r.text
+    assert len(sent(fakes, "stations/test_unlock")) == 1
+
+
+def test_the_app_refuses_a_door_after_the_connection_fell(feed, monkeypatch):  # noqa: F811
+    import websockets
+
+    app, _settings, install = feed
+    access_control.RELAYS.clear()
+    fakes = install(_script)
+
+    def refused(_url: str, **_kw: Any) -> Any:
+        raise OSError("connection refused")
+
+    with TestClient(app) as c:
+        wait_for(lambda: intercom_sync.STATE.state == "ready")
+        monkeypatch.setattr(websockets, "connect", refused)
+        (live,) = [f for f in fakes if "hikvision_intercom/subscribe" in f.types()]
+        intercom_sync.SYNC._event_loop.call_soon_threadsafe(live.q.put_nowait, CLOSE)
+        wait_for(lambda: intercom_sync.STATE.state == "ha_unavailable")
+        r = c.post(f"{API}/intercom/stations/entry-a/release", json=env(confirmed=True))
+        assert (r.status_code, r.json()["code"], r.json()["details"]["outcome"]) == (503, "intercom_unavailable", "not_sent"), r.text
+    assert not sent(fakes, "stations/test_unlock")
+
+
+@pytest.mark.parametrize("client", [intercom_sync.IntercomSync, wiskey_background_feed.BackgroundFeed])
+def test_a_feed_client_keeps_the_shape_of_what_it_replaces(client):
+    """The two feeds stand on one shared session (`FeedSession`), and its loop calls the methods by name: a method of a feed that has the
+    name of one of them must take the same call."""
+    base = {n: f for n, f in vars(wiskey_feed_session.FeedSession).items() if inspect.isfunction(f) and n != "__init__"}
+    shape = lambda f: (inspect.iscoroutinefunction(f), [p.kind for p in inspect.signature(f).parameters.values() if p.default is p.empty])  # noqa: E731
+    taken = {n: vars(client)[n] for n in base if n in vars(client)}
+    assert taken and {n: shape(f) for n, f in taken.items()} == {n: shape(base[n]) for n in taken}
