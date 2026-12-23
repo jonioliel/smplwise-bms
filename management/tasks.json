@@ -49265,5 +49265,346 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BILLS-2790",
+    "title": "A resident's electricity and water bills in the residents' app: bills, file, consumption by month, \"I paid\" (server, off)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-CARD-2780",
+      "RESIDENT-SAME-PERSON-2780",
+      "TURNOVER-SEAL-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Off by default; a person marked to receive bills gets only the issued bills whose whole period is inside the stay, and everything else is one uniform answer; A report marks nothing paid; the receipt follows the management's own mark; opening a bill is logged; files are limited; Consumption by month from the entry to the exit, never a number of other days; An independent reading of who sees what is closed before the row boards"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-2790-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BILLS-2790-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/resident_bills.py",
+      "smplwise_vms/backend/smplwise/services/tenants/gate_bills.py",
+      "smplwise_vms/backend/smplwise/routers/resident_bills.py",
+      "docs/changes/RESIDENT-BILLS-2790.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/RESIDENT-BILLS-2790. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BILLS-UI-2800",
+    "title": "A resident's electricity and water bills on the residents' page: the card, one bill, all bills, consumption by month",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-2790",
+      "RESIDENT-SAME-PERSON-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A resident who has bills sees what is to pay and by when on the home screen, opens a bill with its readings, lines and file, and sees the consumption month by month; whoever has none sees the page as it was; A bill corrected after it was paid says what was paid, the right amount, and asks for nothing; The bills are loaded only for whoever has some; the page's first load stays under 45,056 B gzip; Nothing of a bill is saved on the phone or drawn for the next person on it"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-UI-2800-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BILLS-UI-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/resident/bills.ts",
+      "frontend/src/resident/bills-logic.ts",
+      "frontend/src/resident/section-bills.ts",
+      "frontend/src/resident/section-download.ts",
+      "docs/changes/RESIDENT-BILLS-UI-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/RESIDENT-BILLS-UI-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-SAME-DAYS-WARN-2800",
+    "title": "Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "TURNOVER-SEAL-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the parts of a meter that the accounts take on a day add up to more than the whole, the person who issues is told which bill and which days, and decides; A meter that is shared by parts up to the whole is not asked about; The automatic run leaves such a bill as a draft with the reason and sends a notice, in electricity and in water; An issued bill does not change"
+    ],
+    "requirement_ids": [
+      "R-BILL-SAME-DAYS-WARN-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-SAME-DAYS-WARN-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/bill_ledger.py",
+      "docs/changes/BILL-SAME-DAYS-WARN-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/BILL-SAME-DAYS-WARN-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HISTORY-DELETE-2800",
+    "title": "What is past its time is deleted a little at every pass",
+    "epic": "PERF",
+    "phase": "V2",
+    "dependencies": [
+      "HISTORY-SIZE-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The state history, the audit log, the events and the device activity are deleted in short transactions, a share at every pass, and the rest goes at the next passes; A pass with nothing old does not take the write lock; A row that is not past its time is never deleted"
+    ],
+    "requirement_ids": [
+      "R-HISTORY-DELETE-2800-1"
+    ],
+    "test_ids": [
+      "AT-HISTORY-DELETE-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/janitors.py",
+      "scripts/measure_old_rows.py",
+      "docs/changes/HISTORY-DELETE-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/HISTORY-DELETE-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "DOOR-NAMES-AND-STALE-2800",
+    "title": "One word for a numbered door on every screen, and the doors of a guest invitation told apart",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "ANNOUNCE-TARGET-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A door without a name is \"lock N\" on every screen, in every language and in the texts of the server; A call on the home screen offers only the doors its station can open; Two doors of a guest invitation never read the same; The page of a station shows its whole name; After a choice in the actions menu of a person the focus stays in the dialog"
+    ],
+    "requirement_ids": [
+      "R-DOOR-NAMES-AND-STALE-2800-1"
+    ],
+    "test_ids": [
+      "AT-DOOR-NAMES-AND-STALE-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/access-control/door-question.ts",
+      "smplwise_vms/backend/smplwise/services/home_v3.py",
+      "docs/changes/DOOR-NAMES-AND-STALE-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/DOOR-NAMES-AND-STALE-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-DIRTY-DATA-2800",
+    "title": "The bill of a meter under reports as they come in a real building, checked to the bill with simulated meters",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "The bill of a meter does not depend on the order, the pace or the repetition of its reports; Every case has a test that goes from the report to the bill and says what the bill is; A building of 300 meters is one of the cases; What a case finds is corrected in a row of its own"
+    ],
+    "requirement_ids": [
+      "R-METERS-DIRTY-DATA-2800-1"
+    ],
+    "test_ids": [
+      "AT-METERS-DIRTY-DATA-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/test_meters_dirty_data_2800.py",
+      "docs/changes/METERS-DIRTY-DATA-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/METERS-DIRTY-DATA-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SMALL-FINDINGS-2800",
+    "title": "The plan editor keeps its message after it reads the floor again, and two guides name pages that exist",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "SMALL-FINDINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A pin or an area another editor changed first, and items that cannot be aligned by themselves, are said on the screen after the floor was read again; When the floor was not read, its reason is shown and unsaved pins stay marked; Every address in the settings that the two guides name is a row of the settings"
+    ],
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-2800-1"
+    ],
+    "test_ids": [
+      "AT-SMALL-FINDINGS-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/screens/explore-plan-editor.ts",
+      "docs/operations/LEGACY_ACCEPTANCE_CHECKLIST_HE.md",
+      "docs/operations/MIGRATION_FROM_LEGACY_HE.md",
+      "docs/changes/SMALL-FINDINGS-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/SMALL-FINDINGS-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "NAV-SHIFT-FONT-2800",
+    "title": "The tab row marks the page that is open; the titles of the pages without a web font keep one typeface",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "SHIFT-HANDOVER-2640",
+      "TENANTS-PAGE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every tab of every area is the marked one at its own address, below it and with a query, and the path line names the same page; A tab that joins a row is marked without a change in the function that marks; In the residents' app and on the public pages no text is heavier than bold, and on Windows one typeface draws every Hebrew word; No font file is added"
+    ],
+    "requirement_ids": [
+      "R-NAV-SHIFT-FONT-2800-1"
+    ],
+    "test_ids": [
+      "AT-NAV-SHIFT-FONT-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/shell/nav.ts",
+      "frontend/src/resident/styles.css",
+      "frontend/src/public-ticket/styles.css",
+      "docs/changes/NAV-SHIFT-FONT-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/NAV-SHIFT-FONT-2800. Nothing of it is in 2.79"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

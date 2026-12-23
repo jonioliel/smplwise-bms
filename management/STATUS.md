@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-23T06:24:53.314590+00:00
+Generated: 2026-12-23T06:32:53.164283+00:00
 
-Tasks: 1172 | Requirements: 1288 | Tests: 1305 | Screens: 32
+Tasks: 1180 | Requirements: 1296 | Tests: 1313 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 22
+- BACKLOG: 30
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 203
+- V2: 211
 - V3: 3
 
 ## Blockers
@@ -1227,3 +1227,11 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METERS-A11Y-EXTREME-2790](tasks/METERS-A11Y-EXTREME-2790.md) | V2 | REVIEW | Meter control with the numbers of real installations: power given back, many floors, big meters on a phone and a tablet | METER-CONTROL-2780 |
 | [TURNOVER-SEAL-2790](tasks/TURNOVER-SEAL-2790.md) | V2 | REVIEW | Every day of a meter is billed to one customer, also around a turnover | CUSTOMER-TURNOVER-2780 |
 | [GUIDES-2790](tasks/GUIDES-2790.md) | V2 | REVIEW | The guide pages of 2.79, in Hebrew and in English: customers, turnover, unit types, meter settings, announcements | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790 |
+| [RESIDENT-BILLS-2790](tasks/RESIDENT-BILLS-2790.md) | V2 | BACKLOG | A resident's electricity and water bills in the residents' app: bills, file, consumption by month, "I paid" (server, off) | CUSTOMER-CARD-2780, RESIDENT-SAME-PERSON-2780, TURNOVER-SEAL-2790 |
+| [RESIDENT-BILLS-UI-2800](tasks/RESIDENT-BILLS-UI-2800.md) | V2 | BACKLOG | A resident's electricity and water bills on the residents' page: the card, one bill, all bills, consumption by month | RESIDENT-BILLS-2790, RESIDENT-SAME-PERSON-2780 |
+| [BILL-SAME-DAYS-WARN-2800](tasks/BILL-SAME-DAYS-WARN-2800.md) | V2 | BACKLOG | Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye | TURNOVER-SEAL-2790 |
+| [HISTORY-DELETE-2800](tasks/HISTORY-DELETE-2800.md) | V2 | BACKLOG | What is past its time is deleted a little at every pass | HISTORY-SIZE-2790 |
+| [DOOR-NAMES-AND-STALE-2800](tasks/DOOR-NAMES-AND-STALE-2800.md) | V2 | BACKLOG | One word for a numbered door on every screen, and the doors of a guest invitation told apart | ANNOUNCE-TARGET-2790 |
+| [METERS-DIRTY-DATA-2800](tasks/METERS-DIRTY-DATA-2800.md) | V2 | BACKLOG | The bill of a meter under reports as they come in a real building, checked to the bill with simulated meters | — |
+| [SMALL-FINDINGS-2800](tasks/SMALL-FINDINGS-2800.md) | V2 | BACKLOG | The plan editor keeps its message after it reads the floor again, and two guides name pages that exist | SMALL-FINDINGS-2790 |
+| [NAV-SHIFT-FONT-2800](tasks/NAV-SHIFT-FONT-2800.md) | V2 | BACKLOG | The tab row marks the page that is open; the titles of the pages without a web font keep one typeface | SHIFT-HANDOVER-2640, TENANTS-PAGE-2690 |
