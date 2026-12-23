@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installStats } from './alarm-stats-mocks';
+import { gotoApp } from './helpers/app-ready';
 import { phoneSkipDesktopShot } from './helpers/phone-skip-shots';
 
 // ALARM-STATS-2670 stage 3: the statistics view of the incidents page (the REAL build, fake server) - which detector to look at, what was
@@ -16,7 +17,8 @@ async function open(page: Page, w: number, h: number, o: Parameters<typeof insta
   await page.setViewportSize({ width: w, height: h });
   await page.clock.setFixedTime(new Date('2027-01-18T10:00:00Z')); // the fake answer's day: the 30 days it holds end today
   const asked = await installStats(page, o);
-  await page.goto(`/?design=a&skin=classic&scheme=${scheme}${query}#/investigate/incidents?view=stats`);
+  // FLAKY-LOAD-2790: the whole application starts here, twice in a test; the 5 s below are for what the statistics themselves do
+  await gotoApp(page, `/?design=a&skin=classic&scheme=${scheme}${query}#/investigate/incidents?view=stats`);
   await expect(view(page).locator('[data-stats-advice]')).toBeVisible();
   return asked;
 }
