@@ -8,6 +8,8 @@
  *                                                    that much later, mocked or real. Images, modules and sockets are not touched.
  *   SW_LOAD_FRAME=<ms>                               what the page asked for "on the next frame" (requestAnimationFrame) comes that much later:
  *                                                    the focus a dialog takes when it opens, a measurement after a render.
+ *   SW_LOAD_RESIZE=<ms>                              the browser tells the page of a new size (ResizeObserver) that much later: a measurement
+ *                                                    taken right after the window changed reads the layout of the old size.
  *   SW_LOAD_CPU=<n>                                  every page runs n times slower (CDP Emulation.setCPUThrottlingRate).
  *
  *   SW_LOAD_FETCH="people/p3/edit=2500" npx playwright test tests/pixel-wiskey-people-writes.spec.ts --project=mobile -g "photo ready"
@@ -67,6 +69,21 @@ export function delayFrames(ms: number): void {
   });
 }
 
+/** Runs in the page before its own code: a ResizeObserver is told late, in the order it would have been, and not at all once it let go. */
+export function delaySizes(ms: number): void {
+  const later = window.setTimeout.bind(window);
+  window.ResizeObserver = class extends window.ResizeObserver {
+    constructor(fn: ResizeObserverCallback) {
+      let gone = false;
+      super((entries) => { later(() => { if (!gone) fn(entries, this); }, ms); });
+      const watch = super.observe.bind(this);
+      const stop = super.disconnect.bind(this);
+      this.observe = (el, how) => { gone = false; watch(el, how); };
+      this.disconnect = () => { gone = true; stop(); };
+    }
+  };
+}
+
 let installed = false;
 
 /** Called from playwright.config.ts (the workers load it too). A no-op without the variables above. */
@@ -74,7 +91,8 @@ export function installLoadLab(env: NodeJS.ProcessEnv = process.env): void {
   const rules = loadRules(env.SW_LOAD_FETCH);
   const cpu = Number(env.SW_LOAD_CPU || 1);
   const frame = Number(env.SW_LOAD_FRAME || 0);
-  if (installed || (!rules.length && !(cpu > 1) && !(frame > 0))) return;
+  const size = Number(env.SW_LOAD_RESIZE || 0);
+  if (installed || (!rules.length && !(cpu > 1) && !(frame > 0) && !(size > 0))) return;
   installed = true;
   const launch = chromium.launch.bind(chromium);
   (chromium as unknown as { launch: typeof launch }).launch = async (...args: Parameters<typeof launch>) => {
@@ -84,6 +102,7 @@ export function installLoadLab(env: NodeJS.ProcessEnv = process.env): void {
       const context = await newContext(...a);
       if (rules.length) await context.addInitScript(delayFetches, rules.map((r) => ({ source: r.re.source, ms: r.ms })));
       if (frame > 0) await context.addInitScript(delayFrames, frame);
+      if (size > 0) await context.addInitScript(delaySizes, size);
       if (cpu > 1) {
         const newPage = context.newPage.bind(context);
         context.newPage = async (): Promise<Page> => {

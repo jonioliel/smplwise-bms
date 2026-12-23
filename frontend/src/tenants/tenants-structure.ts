@@ -117,6 +117,14 @@ export class TenantsStructure extends LitElement {
   private drawnPer = 0;
   /** A font that finished loading (its text may now be taller or shorter) measures again: tighter if it no longer fits. */
   private onFonts = () => this.fitSoon();
+  /** FLAKY-TENANTS-2790: a new size of the scroller (the window, the shell's bars) is fitted at once - the browser tells of it after the
+   * layout and before the frame is painted. Measured a frame later, the layout of the old size was painted once in the new one and
+   * scrolled (5 to 16 px for some 50 ms; over half a second on a slow computer). A new size of the panels alone is measured in the next
+   * frame: it is this screen's own drawing. */
+  private onSize = (entries: ResizeObserverEntry[]) => {
+    if (entries.some((e) => !this.renderRoot.contains(e.target))) void this.fitNow();
+    else this.fitSoon();
+  };
   /** The fit's recent restarts (review F-3: a key that keeps coming back holds the tight layout, `fitRestarts`). */
   private fitLog: FitRestart[] = [];
   /**
@@ -273,7 +281,7 @@ export class TenantsStructure extends LitElement {
       this.tablet = this.tabletMq.matches;
       this.tabletMq.addEventListener('change', this.onTablet);
     }
-    if (typeof ResizeObserver === 'function') this.fitRo = new ResizeObserver(() => this.fitSoon());
+    if (typeof ResizeObserver === 'function') this.fitRo = new ResizeObserver(this.onSize);
     document.fonts?.addEventListener?.('loadingdone', this.onFonts);
     this.addEventListener('pointerdown', this.onWork);
     this.addEventListener('focusin', this.onWork);
@@ -334,13 +342,14 @@ export class TenantsStructure extends LitElement {
       !!this.plan, docLangRaw(), this.shape].join('|');
   }
 
-  /** Watch the scroller and the panels' grid: a new size of either (the window, the shell's bars, a late layout) measures again. */
+  /** Watch the scroller and the panels' grid: a new size of either (the window, the shell's bars, a late layout) measures again. The
+   * scroller by its border box, as in `fitKey`: the fit it starts may take a scroll bar away, which is not a new size. */
   private watchFit() {
     const els = [scrollParentOf(this), this.renderRoot.querySelector('.cols')].filter((e): e is HTMLElement => !!e);
     if (!this.fitRo || (els.length === this.fitWatched.length && els.every((e, i) => e === this.fitWatched[i]))) return;
     this.fitRo.disconnect();
     this.fitWatched = els;
-    for (const e of els) this.fitRo.observe(e);
+    for (const e of els) this.fitRo.observe(e, { box: this.renderRoot.contains(e) ? 'content-box' : 'border-box' });
   }
 
   /** Measure in the next frame, after every element of this render (and of its children) is drawn and laid out. */
