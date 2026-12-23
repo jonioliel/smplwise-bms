@@ -23,9 +23,10 @@ function said(t: EnergyTotal, has: Place): string {
 export const belowText = (t: EnergyTotal, has: Place): string => said(t, has).replace(/ (?=\d)/g, '\u00a0');
 /** What is not whole in it, beside the difference: a main meter whose units stand for it (another building of the site has one that measures), or that
  * stopped in the middle, and units without a number. */
-export function lackText(t: EnergyTotal): string {
-  if (t.of !== 'main' || t.gap === null) return '';
+export function lackParts(t: EnergyTotal): string[] {
+  if (t.of !== 'main' || t.gap === null) return [];
   const top = t.late ? tr('מונה ראשי חובר באמצע התקופה') : t.main === null ? tr('יש מונה ראשי שלא מדווח') : t.behind && t.main === t.total ? tr('המונה הראשי הפסיק לדווח') : '';
   const units = !t.units_missing ? '' : t.units_missing === 1 ? tr('אין נתון ממונה אחד') : tr('אין נתון מ־{n} מונים', { n: t.units_missing });
-  return [top, units].filter(Boolean).join(' · ');
+  return [top, units].filter(Boolean);
 }
+export const lackText = (t: EnergyTotal): string => lackParts(t).join(' · ');

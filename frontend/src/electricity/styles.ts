@@ -211,6 +211,24 @@ export const elecCss = css`
     letter-spacing: 0;
     margin-inline-start: 6px;
   }
+  /* what stands under the number, in parts. The dot stands in the gap before its part: at the start of a line it is out of the box, so no line begins with it */
+  .tile .below {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.9em;
+    overflow: hidden;
+  }
+  .tile .below > span {
+    position: relative;
+    min-inline-size: 0;
+  }
+  .tile .below i {
+    position: absolute;
+    inset-inline-end: 100%;
+    inline-size: 0.9em;
+    font-style: normal;
+    text-align: center;
+  }
   .prog {
     block-size: 8px;
     border-radius: var(--sw-r-2xs);
