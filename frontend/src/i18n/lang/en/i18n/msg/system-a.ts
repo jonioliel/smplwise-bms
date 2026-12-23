@@ -1368,7 +1368,7 @@ export const en = {
   'איך מגדירים?': 'How do I set it up?',
   'להגדרות האבטחה': 'Security settings',
   // MAIL-BY-PERSON-2800
-  'להגדרות ההתראות': 'To the notification settings',
+  'להגדרות ההתראות': 'Notification settings',
   'שירות וידאו': 'Video service',
   'שירותי הווידאו שנמצאו בהתקנה, מצבם, ובאיזה מהם המערכת משתמשת': 'The video services found in the installation, their state, and which one the system uses',
   'נדרשת הרשאת מנהל מערכת.': 'System admin permission is required.',
