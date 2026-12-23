@@ -269,14 +269,15 @@ def test_presence_retention_only_shortens_and_only_with_the_flag(settings):
     with app.state.db.connection() as conn:
         for eid in ("binary_sensor.lobby_motion", "light.lobby"):
             conn.execute("INSERT INTO ha_state_history(entity_id, state, changed_at, recorded_at) VALUES (?, 'on', ?, ?)", (eid, old, old))
-        ha_history.prune(conn)  # flag off: the presence past keeps the general 30 days
+    ha_history.prune_db(app.state.db)  # flag off: the presence past keeps the general 30 days
+    with app.state.db.connection(mode="read") as conn:
         assert conn.execute("SELECT COUNT(*) FROM ha_state_history WHERE changed_at = ?", (old,)).fetchone()[0] == 2
     _on(c)
-    with app.state.db.connection() as conn:
-        assert ha_history.prune(conn) == 1, "flag on: the 10-day-old presence row goes (7 days), the light stays"
+    assert ha_history.prune_db(app.state.db) == 1, "flag on: the 10-day-old presence row goes (7 days), the light stays"
+    with app.state.db.connection(mode="read") as conn:
         left = [r[0] for r in conn.execute("SELECT entity_id FROM ha_state_history WHERE changed_at = ?", (old,)).fetchall()]
         assert left == ["light.lobby"]
-        assert ha_history.prune_presence(conn, 400) == 0, "a longer presence retention never lengthens the 30-day history"
+    assert ha_history.prune_presence(app.state.db, 400) == 0, "a longer presence retention never lengthens the 30-day history"
 
 
 def test_circuit_switches_are_lights_layer_members(settings):

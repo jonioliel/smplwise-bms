@@ -330,13 +330,16 @@ def test_retention_per_entity_cap_and_table_cap(app_s):
         _insert(conn, "switch.sign", old, 3)
         _insert(conn, "switch.sign", fresh, 2)
         conn.execute("INSERT INTO device_activity_gaps(entity_id, started_at, ended_at, reason) VALUES (NULL, ?, ?, 'disconnected')", (old, old))
-        out = da.prune(conn)
-        assert out["expired"] == 3 and conn.execute("SELECT COUNT(*) FROM device_activity").fetchone()[0] == 2
+    out, done = da.prune(app.state.db)
+    with app.state.db.connection() as conn:
+        assert done and out["expired"] == 3 and conn.execute("SELECT COUNT(*) FROM device_activity").fetchone()[0] == 2
         assert conn.execute("SELECT COUNT(*) FROM device_activity_gaps").fetchone()[0] == 0
         _insert(conn, "light.lobby", fresh, 12)
-        out = da.prune(conn, per_entity=10)
+    out, _ = da.prune(app.state.db, per_entity=10)
+    with app.state.db.connection() as conn:
         assert out["per_entity"] == 2 and conn.execute("SELECT COUNT(*) FROM device_activity WHERE entity_id = 'light.lobby'").fetchone()[0] == 10
-        out = da.prune(conn, max_rows=8)
+    out, _ = da.prune(app.state.db, max_rows=8)
+    with app.state.db.connection() as conn:
         assert out["over_cap"] == 4 and conn.execute("SELECT COUNT(*) FROM device_activity").fetchone()[0] == 8
 
 
