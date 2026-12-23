@@ -151,10 +151,10 @@ def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | N
     # the other meters that stand at the top: placed there, or feeding others with nothing above them
     heads = [r["id"] for r in rows if (top is None or r["id"] != top["id"]) and tree.above(r["id"]) is None and (r["id"] in tree.parent or tree.children.get(r["id"]))]
 
-    def beside(meter_id: str) -> bool:
-        """Another meter at the top may be the one that feeds it: in the same building, or nobody said in which."""
-        at = (places.get(meter_id) or {}).get("building_id")
-        return any(at is None or (b := (places.get(h) or {}).get("building_id")) is None or b == at for h in heads)
+    def apart(one: str, other: str) -> bool:
+        """The two are in different buildings; where nobody said in which, they may be in one."""
+        a, b = ((places.get(m) or {}).get("building_id") for m in (one, other))
+        return a is not None and b is not None and a != b
 
     out: dict[str, tuple[str, str]] = {}
     for r in rows:
@@ -166,7 +166,7 @@ def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | N
                 out[mid] = (top["id"], "main_name")
             continue
         if not boards:
-            if top is not None and not beside(mid):
+            if top is not None and not apart(mid, top["id"]) and all(apart(mid, h) for h in heads):  # one more at the top may be the one that feeds it
                 out[mid] = (top["id"], "only_main")
             continue
         place = places.get(mid) or {}

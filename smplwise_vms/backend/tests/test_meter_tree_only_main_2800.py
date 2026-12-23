@@ -5,7 +5,7 @@ The buildings here are invented."""
 from __future__ import annotations
 
 import pytest
-from meter_control_world import TREE, World
+from meter_control_world import API, TREE, World
 from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
 
 from smplwise.services import meter_tree as mt
@@ -74,6 +74,14 @@ def test_the_top_of_another_building_says_nothing_about_this_one():
     assert got == {"floor 1": ("chiller", "only_main")}, "in the other building, and where the building is not known, nothing is proposed"
 
 
+def test_the_main_meter_of_one_building_is_not_proposed_in_another():
+    places = {"chiller": at("a"), "floor 1": at("a"), "floor 2": at("b"), "floor 3": None}
+    assert offered([CHILLER, *FLOOR[:3]], {}, places) == {"floor 1": ("chiller", "only_main"), "floor 3": ("chiller", "only_main")}
+    del places["chiller"]
+    everyone = {m["id"]: ("chiller", "only_main") for m in FLOOR[:3]}
+    assert offered([CHILLER, *FLOOR[:3]], {}, places) == everyone, "nobody said where the main meter is"
+
+
 # ---------------------------------------------------------------- what the meters measured
 
 def test_a_main_meter_that_measures_clearly_less_than_the_others_is_not_proposed():
@@ -126,6 +134,15 @@ def test_the_page_stops_proposing_when_the_top_of_the_tree_is_saved(world):
     out = world.tree({2: None, 3: None})
     assert not any(i["suggested_parent_id"] for i in out["items"]), "the answer of the save says so too"
     assert says(world) == dict.fromkeys(range(1, 6))
+
+
+def test_the_page_proposes_nothing_in_the_other_building(world):
+    other = world.c.post(f"{API}/sites/{world.ids['site']}/buildings", json={"name": "מבנה ב"}).json()["id"]
+    floor = world.c.post(f"{API}/buildings/{other}/floors", json={"name": "קומה 1", "level": 1}).json()["id"]
+    world.put(1, main=True, place={"floor_id": world.ids["floor2"]})
+    world.put(2, place={"floor_id": world.ids["floor2"]})
+    world.put(3, place={"floor_id": floor})
+    assert says(world) == {1: None, 2: "only_main", 3: None}
 
 
 def test_the_page_stops_proposing_when_the_main_meter_measures_less(world):
