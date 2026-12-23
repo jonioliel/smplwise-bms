@@ -30,7 +30,7 @@ test('the meters page says the number of the server, of the place that is chosen
   await page.goto(url(`${EL}/meters`));
   await expect(page.locator('[data-today]')).toHaveText('160', { timeout: 30_000 });
   await expect(page.locator('[data-month]')).toHaveText('1,600');
-  await expect(page.locator('[data-below]')).toHaveText(['נמדד ביחידות 150, הפרש 10', 'נמדד ביחידות 1,500, הפרש 100']);
+  await expect(page.locator('[data-below]')).toHaveText(['ביחידות 150, הפרש 10', 'ביחידות 1,500, הפרש 100']);
   const choose = (area: string) => page.evaluate((a) => { window.location.hash = window.location.hash.replace(/\?.*$/, '') + (a ? `?area=${a}` : ''); }, area);
   await choose('slow');
   await expect(page.locator('[data-today]')).toHaveText('-'); // not the number of the choice before
@@ -49,7 +49,7 @@ test('the home page says the same number, with the same words', async ({ page })
   await page.goto('/#/home/energy');
   const head = page.locator('sw-home .hs-head').first();
   await expect(head).toContainText('160', { timeout: 30_000 });
-  await expect(page.locator('sw-home')).toContainText('נמדד ביחידות 150, הפרש 10');
+  await expect(page.locator('sw-home')).toContainText('ביחידות 150, הפרש 10');
   expect(await noSideScroll(page)).toBe(true);
 });
 
@@ -80,8 +80,8 @@ test.describe('the invented building: the meters page and the control page', () 
       // on a phone the line about the tree says it already
       if (data === 'notree' && (page.viewportSize()?.width ?? 0) < 700) await expect(page.locator('[data-mc-mains]')).toContainText('הסכום הוא של היחידות');
       else {
-        // the same words in one short line; the whole sentence is its hint
-        expect(same(there[1])).toBe(same(list[1]).split(' · ')[0]!.replace('נמדד ', '').replace('המונה הראשי', 'הראשי'));
+        // the same words; what is not whole in the number is the hint of the line
+        expect(same(there[1])).toBe(same(list[1]).split(' · ')[0]);
         if (list[1]) expect(same(await page.locator('mc-overview [data-below]').first().getAttribute('title'))).toBe(same(list[1]));
       }
     });

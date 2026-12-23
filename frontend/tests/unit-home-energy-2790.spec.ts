@@ -27,7 +27,7 @@ test('fifteen meters of 10 are 150, not the 120 of the twelve biggest', async ()
 test('with a main meter: what it measured, the units and the difference beside it, and the rooms are the units', async () => {
   building([meter(99, { id: 'top', main: true, today_kwh: 160, area_name: 'ארון חשמל', area_id: 'e' }), ...Array.from({ length: 15 }, (_, i) => meter(i))], (id) => (id === 'top' ? 160 : 10));
   const e = await loadEnergy();
-  expect(e).toMatchObject({ total: 160, below: 'נמדד ביחידות\u00a0150, הפרש\u00a010' });
+  expect(e).toMatchObject({ total: 160, below: 'ביחידות\u00a0150, הפרש\u00a010' });
   expect(e?.today.reduce<number>((a, b) => a + (b ?? 0), 0)).toBe(160);
   expect(e?.byRoom).toHaveLength(15);
 });

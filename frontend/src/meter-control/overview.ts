@@ -12,7 +12,7 @@ import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { buildAreaTree, countMeters, totalParts, type Meter } from '../api/electricity-meters';
-import { belowText, lackText, shortText } from '../electricity/totals';
+import { belowText, lackText } from '../electricity/totals';
 import { TotalsRead } from '../electricity/totals-read';
 import { clock } from './chart';
 import { href } from '../electricity/elec-routes';
@@ -694,10 +694,9 @@ export class McOverview extends LitElement {
     const s = this.scope();
     const kinds = ALERT_KINDS.map((k) => ({ k, n: s.list.filter((m) => (this.alerts.get(m.id) ?? []).some((a) => a.kind === k)).length })).filter((x) => x.n);
     const phone = this.layout === 'phone';
-    // one short line beside today's use, so the table under the band keeps its rows; the whole sentence, and what is not whole in the number, is its hint
-    const has = { top: !!s.said?.main_ids.length, several: s.several };
-    const below = s.said ? shortText(s.said.today, has) : '';
-    const hint = s.said ? [belowText(s.said.today, has), lackText(s.said.today)].filter(Boolean).join(' · ') : '';
+    // one line beside today's use, so the table under the band keeps its rows; what is not whole in the number is its hint
+    const below = s.said ? belowText(s.said.today, { top: s.said.main_ids.length > 0, several: s.several }) : '';
+    const hint = s.said ? [below, lackText(s.said.today)].filter(Boolean).join(' · ') : '';
     const diff = s.before ? Math.round((((s.today ?? 0) - s.before) / s.before) * 100) : null;
     const max = Math.max(s.today ?? 0, s.before ?? 0, 0.001);
     const reporting = html`<span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.reporting}</span><span class="u">${phone ? `/ ${s.counts.total}` : mt('outOf', { n: s.counts.total })}</span></span>`;

@@ -26,7 +26,7 @@ The home page was a defect and not only a difference: fifteen meters of 10 kWh w
 One rule, worked out on the server (`docs/changes/METER-TOTALS-2790.md`), read by every screen:
 
 - the number is what the meter at the top measured;
-- beside it: "נמדד ביחידות 290, הפרש 10";
+- beside it: "ביחידות 290, הפרש 10";
 - without a main meter the number is the sum of the units, and nothing stands beside it.
 
 The difference on the screen is of the two numbers as they are written, so the reader's own sum agrees. Units that measured more than the main meter (it
@@ -36,8 +36,8 @@ When the main meter cannot give the number, the units behind it stand for it and
 
 | what happened | what stands beside the number |
 |---|---|
-| the main meter is silent | "סכום היחידות. המונה הראשי לא מדווח" |
-| it was connected in the middle of the period and measured less than the units | "סכום היחידות. המונה הראשי חובר באמצע התקופה" |
+| the main meter is silent | "סכום היחידות. הראשי לא מדווח" |
+| it was connected in the middle of the period and measured less than the units | "סכום היחידות. הראשי חובר באמצע התקופה" |
 | several main meters that nobody placed | "סכום היחידות", and the line that leads to the tree |
 | the same in one building of a site, while another building has its main meter | the units and the difference of the site, and "יש מונה ראשי שלא מדווח" |
 
@@ -59,7 +59,7 @@ Also corrected:
 - The home page asks two questions; it asked two for every meter.
 - The home page writes a building whole ("2,617"), as the pages of electricity do; below 100 kWh it keeps one decimal.
 - The scale of its chart has at most seven lines. The step stopped at 5 kWh, so a building had tens of lines, one over another.
-- The band of the control page says it in one short line ("ביחידות 290, הפרש 10"), so the table under it keeps its rows. The whole sentence, and what is not whole in the number, is the hint of the line.
+- The band of the control page says it in one short line ("ביחידות 290, הפרש 10"), so the table under it keeps its rows. What is not whole in the number is the hint of the line there, and stands beside it on the meters page. The words are the same on every page.
 - A main meter that stopped in the middle of the period is said beside the difference: its number is of the days until then while the units go on.
 - The control page: the units of a floor that nobody gave a kind (`place=floor:<id>|`) were the whole floor.
 

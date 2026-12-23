@@ -97,6 +97,6 @@ Version 2.77 has no mark of a main meter, so its totals count it once more, toge
 | "This meter has no live values" | Only the energy counter is connected. The add meters wizard connects the other values |
 | "No history was collected yet" | The charts begin when version 2.78 is installed |
 | "There are several main meters" | Several meters are marked as main and nobody set which feeds which. Until they are arranged in **Which meter feeds which** the use is the sum of the units, and the load now is a dash |
-| "The sum of the units. The main meter is not reporting" | The number is what the units measured, until the main meter reports again |
+| "Sum of the units. Main meter not reporting" | The number is what the units measured, until the main meter reports again |
 | A large board difference | A meter that was not placed, or a consumer without a meter. When the sum is "partial", a meter under the board was not read |
 | "No connection to the infrastructure now" | The values are the last ones received, with their time |
