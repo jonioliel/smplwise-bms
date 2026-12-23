@@ -1529,7 +1529,7 @@ class IntercomSync(FeedSession):
             raise action_error(reply, outcome, lane)
         return reply
 
-    def _session(self, settings: Settings, key: str) -> tuple[dict[str, Any], asyncio.AbstractEventLoop | None]:
+    def _live_reply(self, settings: Settings, key: str) -> tuple[dict[str, Any], asyncio.AbstractEventLoop | None]:
         """The one rule of when a command may be sent: over a session that is live now. The reply as it starts, and the live session's
         loop - None while there is none, and then the reply says why."""
         configured = ha_client.configured(settings)
@@ -1546,7 +1546,7 @@ class IntercomSync(FeedSession):
     def not_live(self, settings: Settings) -> ApiError | None:
         """The refusal a physical command gets while the session is not live (nothing is sent), None while it is. For a caller that decides
         before it hands the command to a transport of its own (routers/access_control_door.py `open_door`)."""
-        reply, loop = self._session(settings, "release")
+        reply, loop = self._live_reply(settings, "release")
         return action_error(reply, "not_sent") if loop is None else None
 
     def _execute(
@@ -1579,7 +1579,7 @@ class IntercomSync(FeedSession):
         It must be quick and must not use the lane itself. Not called when nothing was scheduled (busy, no rate token,
         no live session): the reply alone says so."""
         settled = on_settled or (lambda: None)
-        reply, loop = self._session(settings, key)
+        reply, loop = self._live_reply(settings, key)
         if loop is None:
             settled()
             return reply, "not_sent"

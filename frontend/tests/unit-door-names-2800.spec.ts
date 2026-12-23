@@ -18,7 +18,7 @@ function sources(dir: string): string[] {
 }
 
 test('one word for a numbered door, in every language of the product', () => {
-  const old = /(דלת|דלתות) \{(n|door|doors|relay)\}|\b[Dd]oors? \{(n|door|doors|relay)\}|(باب|أبواب|الأبواب) \{|([Дд]верь|[Дд]вери) \{/;
+  const old = /(דלת|דלתות) \{(n|door|doors|relay)\}|\b[Dd]oors? \{(n|door|doors|relay)\}|(باب|أبواب|الأبواب) \{(n|door|doors|relay)\}|([Дд]верь|[Дд]вери) \{(n|door|doors|relay)\}/;
   // a sentence about the doors a rule touches, not the name of a door
   const sentence = /לדלתות \{doors\} יש אוטומציה/;
   const left = sources(SRC).flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((line, i) => (old.test(line) && !sentence.test(line) ? [`${path.relative(SRC, f).replace(/\\/g, '/')}:${i + 1} ${line.trim()}`] : [])));

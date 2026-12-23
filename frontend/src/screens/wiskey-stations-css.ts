@@ -582,6 +582,9 @@ export const stationsCss = css`
   sw-drawer[data-wk-drawer]::part(title) {
     white-space: normal;
     overflow-wrap: anywhere;
+    /* the letters are taller than the line: room for the last line, without moving what is under it */
+    padding-block-end: 0.15em;
+    margin-block-end: -0.15em;
   }
   .rowtext .t b {
     min-inline-size: 0;
