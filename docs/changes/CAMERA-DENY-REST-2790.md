@@ -52,6 +52,17 @@ No migration, no new route, no change of a wire model, no change on the screens:
   the table above in both languages.
 - `tests/test_rbac_camera_scope.py`, `tests/test_page_access_2770.py`: one camera and all of them still agree.
 
+## Results (2026-12-23, the code of `997660502`, on the runner)
+
+| Check | Result |
+|---|---|
+| `tests/test_camera_deny_rest_2790.py` | PASS, 16 |
+| Denies and permissions: `test_camera_deny_reports_2780`, `test_rbac_camera_scope`, `test_rbac_matrix`, `test_page_access_2770`, `test_page_access_sweep_2770`, `test_page_access_review_2770`, `test_page_routes_2770`, `test_local_identity` | PASS, 327 (1 skipped) |
+| Messages and reports: `test_notify_channels`, `test_notify_recipient_lang_2520`, `test_mobile_push`, `test_recording_proof_2640`, `test_site_handover_2640` (PDF), `test_exports`, `test_cases`, `test_events`, `test_events_cache` | PASS, 169 |
+| 767 read answers for each of five people (a system administrator, one with a viewer deny, a site administrator, a person with no deny, a person with a deny of live video alone), before and after | the same content; only keys, times and the bytes of PDF files, made anew on every run, differ |
+| `ruff`, `scripts/gate/lint_backend.py --strict` | PASS |
+| The other 87 neighbouring files of the backend | NOT_RUN on this branch; the full gate of 2.79 covers them |
+
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
 `management/tasks.json`:
@@ -62,7 +73,7 @@ No migration, no new route, no change of a wire model, no change on the screens:
  "acceptance": ["A deny whose role carries the camera list closes the camera for every permission; a deny of another permission alone takes that one", "One camera, all the cameras and the preview of permissions give the same answer", "A person's own entry says that a camera is closed to him and not which; whoever gives permissions reads every entry whole", "A message about several cameras shows a person the open ones and says how many more there are", "Whoever has no deny, and a system administrator, reads exactly what he had"],
  "requirement_ids": ["R-CAMERA-DENY-REST-2790-1"], "test_ids": ["AT-CAMERA-DENY-REST-2790-1"], "status": "REVIEW", "blocker": null,
  "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/rbac.py", "smplwise_vms/backend/smplwise/services/notify_shared.py", "smplwise_vms/backend/smplwise/services/closed_names.py", "docs/changes/CAMERA-DENY-REST-2790.md"],
- "evidence": ["2026-12-23: built on pilot/CAMERA-DENY-REST-2790; the results are in the agent's report"],
+ "evidence": ["2026-12-23: built on pilot/CAMERA-DENY-REST-2790; Results in docs/changes/CAMERA-DENY-REST-2790.md"],
  "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 
