@@ -365,7 +365,7 @@ export class ElecSettingsBusiness extends ElecBase {
   @state() private busy = false;
   @state() private error = '';
   @state() private ok = false;
-  /** PAY-DETAILS-CONFIRM-2800: what a change of the bank account or the payment link takes, and that the last one was not confirmed */
+  /** PAY-DETAILS-CONFIRM-2800: what a change of where to pay takes, and that the last one was not confirmed */
   @state() private ask: PayConfirm | undefined;
   @state() private unconfirmed = false;
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay is printed on the bills; undefined = a server that does not print it */
@@ -430,7 +430,7 @@ export class ElecSettingsBusiness extends ElecBase {
       this.busy = false;
     }
   }
-  /** The save, asked about when the server asks (another bank account or payment link); null: it was not confirmed, and nothing was saved. */
+  /** The save, asked about when the server asks (another bank account, payment link or free words); null: it was not confirmed, and nothing was saved. */
   private async put(s: BillingSettings): Promise<BillingSettings | null> {
     const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }) };
     let confirmed: { pay_confirmed?: string } = {};
@@ -503,8 +503,8 @@ export class ElecSettingsBusiness extends ElecBase {
         ${this.howFld('phone', tr('טלפון לבירורים'), { ltr: true })}${this.howFld('link', tr('קישור לתשלום'), { ltr: true })}${this.howFld('text', tr('הסבר חופשי'), { wide: true })}
         ${this.onPaper === undefined ? nothing : html`<div class="fld wide" data-pay-paper><sw-toggle label=${tr('להדפיס בחשבון עצמו')} ?checked=${this.onPaper} ?disabled=${!edit} @change=${(e: Event) => (this.onPaper = toggled(e))}></sw-toggle>
           <div class="mut">${tr('כל חשבון נושא את הפרטים כפי שהיו ביום ההפקה. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`}
-        ${this.ask ? html`<div class="fld wide"><span class="lbl">${tr('כשמשנים את חשבון הבנק או את קישור התשלום')}</span>
-          <sw-chip-choice label=${tr('כשמשנים את חשבון הבנק או את קישור התשלום')} value=${this.ask} ?disabled=${!edit} .options=${payChoices()} @change=${(e: CustomEvent<ChipChoiceChange<PayConfirm>>) => (this.ask = e.detail.value)}></sw-chip-choice>
+        ${this.ask ? html`<div class="fld wide"><span class="lbl">${tr('כשמשנים את פרטי התשלום')}</span>
+          <sw-chip-choice label=${tr('כשמשנים את פרטי התשלום')} value=${this.ask} ?disabled=${!edit} .options=${payChoices()} @change=${(e: CustomEvent<ChipChoiceChange<PayConfirm>>) => (this.ask = e.detail.value)}></sw-chip-choice>
           <div class="mut">${tr('כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.')}</div></div>` : nothing}</div>
       ${when ? html`<div class="mut" style="margin-block-start:var(--sw-s-3)" data-how-updated>${saved.updated_by ? tr('עודכן ב־{when} על ידי {who}', { when, who: saved.updated_by }) : tr('עודכן ב־{when}', { when })}</div>` : nothing}</div>`;
   }

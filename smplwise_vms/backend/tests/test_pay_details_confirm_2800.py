@@ -1,5 +1,5 @@
-"""PAY-DETAILS-CONFIRM-2800 (docs/changes/PAY-DETAILS-CONFIRM-2800.md): a change of where the customers pay - the bank account or the payment
-link - is saved only after whoever makes it confirmed exactly that change, old beside new. The billing settings say whether it is asked, asked
+"""PAY-DETAILS-CONFIRM-2800 (docs/changes/PAY-DETAILS-CONFIRM-2800.md): a change of where the customers pay - the bank account, the payment
+link or the free words beside them - is saved only after whoever makes it confirmed exactly that change, old beside new. The billing settings say whether it is asked, asked
 and told to the main administrator, or only logged; a change of that setting is always logged. World: tests/resident_bills_world.py; every
 name and number is invented."""
 from __future__ import annotations
@@ -10,7 +10,7 @@ import pytest
 from resident_bills_world import build, close
 from tenants_gate_world import API
 
-from smplwise.services import notify_policy
+from smplwise.services import backup, notify_policy
 from smplwise.wire import energy_billing as EW
 
 SETTINGS = "/energy/billing-settings"
@@ -94,8 +94,17 @@ def test_a_confirmation_that_is_no_such_text_is_refused(w, said):
 
 def test_what_does_not_say_where_to_pay_is_saved_without_a_question(w):
     save(w, **PAY)
-    for body in ({"how_to_pay": {"text": "אפשר גם במזומן.", "phone": "03-0000000"}}, {"how_to_pay": PAY}, {"business": {"name": "שם"}}, {"auto": {"delay_hours": 7}}):
+    for body in ({"how_to_pay": {"phone": "03-0000000"}}, {"how_to_pay": PAY}, {"business": {"name": "שם"}}, {"auto": {"delay_hours": 7}}):
         w.api("PUT", SETTINGS, body)
+
+
+def test_the_free_words_are_asked_about_too_and_so_is_taking_them_out(w):
+    """An account number can stand in them."""
+    words = "אפשר גם במזומן.\nקומה 1, בימי חול."
+    assert asked(w, {"how_to_pay": {"text": words, "phone": "03-0000000"}})["changes"] == [{"field": "text", "from": "", "to": words}], "with their lines; the telephone is not asked about"
+    save(w, text=words)
+    assert asked(w, {"how_to_pay": {"text": ""}})["changes"] == [{"field": "text", "from": words, "to": ""}]
+    assert [c["field"] for c in asked(w, {"how_to_pay": {**PAY, "text": "אחר"}})["changes"]] == ["payee", "bank", "branch", "account", "link", "text"], "in the order of the paper"
 
 
 def test_a_link_that_is_not_allowed_is_refused_before_anybody_is_asked(w):
@@ -139,6 +148,16 @@ def test_a_setting_nobody_here_wrote_is_the_question(w, stored):
     asked(w, {"how_to_pay": PAY})
 
 
+@pytest.mark.parametrize("stored", [{"account": 7, "link": ["x"], "text": {"a": 1}, "updated_by": 5}, ["x"], None])
+def test_details_that_are_no_text_are_none_and_can_be_written_again(w, stored):
+    """An archive that was changed by hand."""
+    save(w, account="000123456")
+    w.sql("UPDATE settings SET value = json_set(value, '$.how_to_pay', json(?)) WHERE key = 'energy.billing'", json.dumps(stored))
+    now = w.api("GET", SETTINGS)["how_to_pay"]
+    assert not any(now.values())
+    assert save(w, **PAY)["how_to_pay"]["account"] == PAY["account"]
+
+
 # ---------------------------------------------------------------- the main administrator is told
 
 def test_by_the_setting_the_main_administrator_is_told_who_changed_what_without_the_number(w):
@@ -155,6 +174,15 @@ def test_by_the_setting_the_main_administrator_is_told_who_changed_what_without_
         assert "joni" in r["body"], "who changed it (the user of tests/conftest.py)"
     assert "מספר החשבון" in rows[1]["body"] and "הקישור" not in rows[1]["body"]
     assert [r.get("told") for r in log(w, HOW)] == ["created", "created", None]
+
+
+def test_a_change_of_the_free_words_is_told_without_what_they_say(w):
+    w.api("PUT", SETTINGS, {"pay_confirm": "ask_and_tell"})
+    save(w, text="להעביר לחשבון 000555444")
+    (row,) = notices(w)
+    assert "ההסבר החופשי" in row["body"] and "000555444" not in json.dumps(row, ensure_ascii=False)
+    assert "free text" in notify_policy.render(SOURCE, json.loads(row["params_json"]), "en")[1]
+    assert "000555444" not in json.dumps(log(w, HOW), ensure_ascii=False)
 
 
 def test_whoever_turns_the_telling_off_is_told_of(w):
@@ -191,3 +219,48 @@ def test_an_english_reader_is_told_in_english(w):
     row = notices(w)[0]
     title, body = notify_policy.render(SOURCE, json.loads(row["params_json"]), "en")
     assert "Payment details" in title and "account number" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
+
+
+# ---------------------------------------------------------------- a backup that is restored
+
+def archived(w):
+    with w.g.db.connection() as conn:
+        return backup.backups_dir(w.g.settings) / backup.create(w.g.settings, conn)["name"]
+
+
+def restore(w, path, mode: str = "replace") -> None:
+    me = w.g.rows("SELECT actor_user_id FROM audit_log WHERE action = 'energy.billing_settings.update' ORDER BY rowid DESC")[0]["actor_user_id"]
+    with w.g.db.connection() as conn:
+        backup.restore(w.g.settings, conn, path, mode=mode, actor_user_id=me)
+
+
+def test_a_restore_that_brings_other_details_is_logged_and_told(w):
+    """It has its own confirmation; by the setting that was there before it, as every other change."""
+    save(w, **PAY)
+    path = archived(w)
+    w.api("PUT", SETTINGS, {"pay_confirm": "ask_and_tell"})
+    save(w, account="000999888", text="אפשר גם במזומן.")
+    restore(w, path)
+    now = w.api("GET", SETTINGS)
+    assert (now["how_to_pay"]["account"], now["how_to_pay"]["text"], now["pay_confirm"]) == ("000123456", "", "ask")
+    how = log(w, HOW)[-1]
+    assert (sorted(how["fields"]), how["via"], how["told"]) == (["account", "text"], "restore", "created")
+    assert {k: log(w, POLICY)[-1][k] for k in ("from", "to", "via")} == {"from": "ask_and_tell", "to": "ask", "via": "restore"}
+    assert w.g.rows("SELECT actor_user_id FROM audit_log WHERE action = ? ORDER BY rowid DESC", HOW)[0]["actor_user_id"]
+    row = notices(w)[-1]
+    assert "שחזור של גיבוי" in row["body"] and "מספר החשבון" in row["body"] and "joni" in row["body"]
+    assert "000123456" not in json.dumps(row, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_a_restore_that_changes_nothing_of_it_says_nothing(w, mode):
+    w.api("PUT", SETTINGS, {"pay_confirm": "ask_and_tell"})
+    save(w, **PAY)
+    path = archived(w)
+    if mode == "merge":
+        save(w, account="000999888")  # what is there stays
+    before = (len(log(w, HOW)), len(log(w, POLICY)))
+    restore(w, path, mode)
+    assert (len(log(w, HOW)), len(log(w, POLICY))) == before
+    assert not [r for r in notices(w) if "גיבוי" in r["body"]]
+    assert w.api("GET", SETTINGS)["how_to_pay"]["account"] == ("000999888" if mode == "merge" else PAY["account"])

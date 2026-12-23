@@ -216,6 +216,8 @@ NOTES: dict[str, tuple[str, str]] = {
     "pay.branch": ("הסניף", "branch"),
     "pay.account": ("מספר החשבון", "account number"),
     "pay.link": ("הקישור לתשלום", "payment link"),
+    "pay.text": ("ההסבר החופשי", "free text"),
+    "pay.restored": ("השינוי הגיע בשחזור של גיבוי", "The change came with a restored backup"),
     "pay.not_told_any_more": ("לא תישלח יותר הודעה על שינוי של פרטי התשלום", "Changes of the payment details are no longer reported"),
 
     # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params

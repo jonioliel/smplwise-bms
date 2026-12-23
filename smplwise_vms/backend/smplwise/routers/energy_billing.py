@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, customers, how_to_pay
+from ..services import account_span, customers
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -797,15 +797,8 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     before = eb.read_settings(conn)
     by = principal.display_name or principal.username
     out, changed = eb.update_settings(conn, patch, base, by, confirmed)
-    told = enotify.pay_details_changed(conn, before, out, by)
     audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
-    said = how_to_pay.logged(before["how_to_pay"], out["how_to_pay"])
-    if out["pay_confirm"] != before["pay_confirm"]:  # PAY-DETAILS-CONFIRM-2800: always its own row, whatever the setting is
-        audit(conn, actor=principal, action="energy.billing_settings.pay_confirm", decision="allowed", resource_type="energy_settings", resource_id="pay_confirm", request_id=_rid(request),
-              details={"from": before["pay_confirm"], "to": out["pay_confirm"], **told})
-    if said:  # RESIDENT-BILLS-2790: its own row, because it is where residents are told to send money
-        said.update(told)
-        audit(conn, actor=principal, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay", request_id=_rid(request), details=said)
+    enotify.pay_details_saved(conn, before, out, by, principal, _rid(request))
     return out
 
 

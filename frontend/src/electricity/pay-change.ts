@@ -4,7 +4,7 @@ import { confirmDialog } from '../components/confirm-dialog';
 import type { PayMove } from '../api/electricity-billing';
 import { tr } from '../i18n/msg/electricity';
 
-const names = (): Record<PayMove['field'], string> => ({ payee: tr('שם המוטב'), bank: tr('בנק'), branch: tr('סניף'), account: tr('מספר חשבון בנק'), link: tr('קישור לתשלום') });
+const names = (): Record<PayMove['field'], string> => ({ payee: tr('שם המוטב'), bank: tr('בנק'), branch: tr('סניף'), account: tr('מספר חשבון בנק'), link: tr('קישור לתשלום'), text: tr('הסבר חופשי') });
 /** Read from left to right whatever stands around them. */
 const LTR: readonly string[] = ['branch', 'account', 'link'];
 
@@ -27,7 +27,7 @@ export class PayChange extends LitElement {
     small { display: block; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .will { font-weight: var(--sw-fw-semibold); }
     .none { font-weight: var(--sw-fw-regular, normal); color: var(--sw-text-2); }
-    bdi { font-variant-numeric: tabular-nums; }
+    bdi { font-variant-numeric: tabular-nums; white-space: pre-line; }
     p { margin: var(--sw-s-3) 0 0; }
   `;
 

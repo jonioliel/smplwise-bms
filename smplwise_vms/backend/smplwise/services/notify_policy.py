@@ -361,8 +361,8 @@ SOURCES: tuple[Source, ...] = (
     # Listed only while the installation has billing accounts (services/energy_notify.listed); phone app on by default, WhatsApp off.
     _s("energy.bill_draft", "חיובי חשמל: טיוטה מוכנה", "system", "info", "טיוטת חיוב חשמל מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.", who="energy_bills",
        subject="energy_bills", resolves=False, app=True),
-    # PAY-DETAILS-CONFIRM-2800 (services/energy_notify.pay_details_changed): somebody changed the bank account or the payment link the customers
-    # of the electricity and water bills are given, or turned this notice off - to the owner contacts and every other system administrator, as
+    # PAY-DETAILS-CONFIRM-2800 (services/energy_notify.pay_details_changed): somebody changed the bank account, the payment link or the free
+    # words that the customers of the electricity and water bills are given, or turned this notice off - to the owner contacts and every other system administrator, as
     # the bridge key's. Who and which details, never a number or a link. Listed and sent only while the billing settings say so.
     _s("billing.pay_details_changed", "חשבונות: שינוי בפרטי התשלום", "security", "alert", "פרטי התשלום בחשבונות", "{detail}. על ידי {name}.", who="bridge_key_owner",
        email=True, app=True, subject="system", resolves=False),

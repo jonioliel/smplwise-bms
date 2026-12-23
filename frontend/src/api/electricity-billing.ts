@@ -300,11 +300,11 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
 };
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
-/** What a change of the bank account or the payment link takes: a question; a question, and the main administrator is told; nothing, it is only logged. */
+/** What a change of the bank account, the payment link or the free words takes: a question; a question, and the main administrator is told; nothing, it is only logged. */
 export type PayConfirm = Wire.EnergyBillingSettings['pay_confirm'];
 /** One detail of where to pay, as it is and as it will be saved. */
 export interface PayMove {
-  field: 'payee' | 'bank' | 'branch' | 'account' | 'link';
+  field: 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'text';
   from: string;
   to: string;
 }

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { noOverflow, open, screen, watchErrors } from './electricity-ui';
 
-// PAY-DETAILS-CONFIRM-2800: a change of the bank account or the payment link opens a question, old beside new, unless the setting says that it is
+// PAY-DETAILS-CONFIRM-2800: a change of the bank account, the payment link or the free words opens a question, old beside new, unless the setting says that it is
 // only logged. Needs the Vite DEV server, as electricity-accounts.spec.ts. Invented names and numbers only. SW_BILLS_OUT=<folder> keeps a picture.
 const at = '/system/infra/business';
 const dlg = '[data-confirm-dialog]';
@@ -31,8 +31,8 @@ test('pay details: a change is asked about, old beside new, and nothing is saved
   await fill(page, { payee: 'נכסי הדוגמה בע״מ', bank: 'בנק הדוגמה', branch: '000', account: '12-0000000', phone: '03-0000000', text: 'אפשר גם בצ׳ק.' });
   await save(page);
   await expect(page.locator(dlg)).toContainText('לשנות את פרטי התשלום?');
-  expect(await rows(page), 'the first time too; the phone and the free words are no account').toEqual([
-    'שם המוטב עכשיו לא רשום אחרי השינוי נכסי הדוגמה בע״מ', 'בנק עכשיו לא רשום אחרי השינוי בנק הדוגמה', 'סניף עכשיו לא רשום אחרי השינוי 000', 'מספר חשבון בנק עכשיו לא רשום אחרי השינוי 12-0000000']);
+  expect(await rows(page), 'the first time too; the phone says nothing of where to pay').toEqual([
+    'שם המוטב עכשיו לא רשום אחרי השינוי נכסי הדוגמה בע״מ', 'בנק עכשיו לא רשום אחרי השינוי בנק הדוגמה', 'סניף עכשיו לא רשום אחרי השינוי 000', 'מספר חשבון בנק עכשיו לא רשום אחרי השינוי 12-0000000', 'הסבר חופשי עכשיו לא רשום אחרי השינוי אפשר גם בצ׳ק.']);
   await confirmed(page);
   await expect(page.locator(dlg)).toHaveCount(0);
 
@@ -61,11 +61,24 @@ test('pay details: a change is asked about, old beside new, and nothing is saved
 
 test('pay details: what does not say where to pay is saved without a question', async ({ page }) => {
   await start(page);
-  await fill(page, { phone: '03-0000000', text: 'אפשר גם בצ׳ק.' });
+  await fill(page, { phone: '03-0000000' });
   await page.locator('#b-name').fill('עסק חדש בע״מ');
   await save(page);
   await expect(page.locator(saved)).toContainText('נשמרו');
   await expect(page.locator(dlg)).toHaveCount(0);
+});
+
+test('pay details: the free words are asked about too, with their lines', async ({ page }) => {
+  await start(page);
+  await fill(page, { phone: '03-0000000', text: 'אפשר גם בצ׳ק.\nקומה 1, בימי חול.' });
+  await save(page);
+  expect(await rows(page)).toEqual(['הסבר חופשי עכשיו לא רשום אחרי השינוי אפשר גם בצ׳ק. קומה 1, בימי חול.']);
+  expect(await page.locator('pay-change li .will bdi').evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+  }), 'two lines stay two').toBe(2);
+  await confirmed(page);
 });
 
 test('pay details: the setting has three answers, and the one that was saved decides', async ({ page }, info) => {
@@ -104,6 +117,13 @@ test('pay details: the longest details are read to the end in the window', async
   await fill(page, { payee: 'ח'.repeat(100), bank: 'בנק '.repeat(15).trim(), branch: '0'.repeat(20), account: '0'.repeat(40), link: `https://pay.example.org/${'a'.repeat(176)}` });
   await save(page);
   await expect(page.locator('pay-change li')).toHaveCount(5);
+  await confirmed(page);
+  await fill(page, { payee: 'ט'.repeat(100), bank: '', branch: '1'.repeat(20), account: '1'.repeat(40), link: '', text: 'מילה '.repeat(100).trim() });
+  await save(page);
+  await confirmed(page);
+  await fill(page, { payee: 'ח'.repeat(100), bank: 'בנק '.repeat(15).trim(), branch: '0'.repeat(20), account: '0'.repeat(40), link: `https://pay.example.org/${'a'.repeat(176)}`, text: 'אחרת '.repeat(100).trim() });
+  await save(page);
+  await expect(page.locator('pay-change li')).toHaveCount(6);
   await noOverflow(page);
   const over = await page.locator('pay-change').evaluate((el) => [...el.shadowRoot!.querySelectorAll('li, li *')].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline').length);
   expect(over, 'nothing is cut').toBe(0);

@@ -11,7 +11,8 @@
    (holders of water.bills while the water module is on).
 1c. `pay_details_changed` (PAY-DETAILS-CONFIRM-2800) - somebody changed where the customers pay (services/how_to_pay.py), while the setting says
    that the main administrator is told: `billing.pay_details_changed`, to the owner contacts and the system administrators. Who, and which
-   details; never a number or a link.
+   details; never a number, a link or the free words. `pay_details_saved` writes the audit rows of such a change, of a save and of a restored
+   backup alike.
 2. `listed` - the source is listed in the policy matrix (and so reachable) only while the installation has billing accounts; with none, the
    module is not in use and the source does not exist for the administrator.
 3. `state` / `revision` - what the bills screen polls: counts by state, the automatic runs and a revision (a hash of those numbers and the newest
@@ -27,6 +28,7 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
+from ..audit import audit
 from ..sysnote import note, notes_join
 from . import how_to_pay, notify
 
@@ -85,7 +87,22 @@ def water_draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, en
 PAY_SOURCE = "billing.pay_details_changed"
 
 
-def pay_details_changed(conn: sqlite3.Connection, before: Mapping[str, Any], after: Mapping[str, Any], by: str) -> dict[str, str]:
+def pay_details_saved(conn: sqlite3.Connection, before: Mapping[str, Any], after: Mapping[str, Any], by: str, actor: Any, request_id: str | None = None,
+                      restored: bool = False) -> None:
+    """What a save of the billing settings, or a backup that was restored over them, leaves of a change of where to pay: the notice, by the setting
+    that was there before, and always the audit rows - one for the details (where customers are told to send money) and one for the setting."""
+    told = pay_details_changed(conn, before, after, by, restored)
+    via = {"via": "restore"} if restored else {}
+    if after["pay_confirm"] != before["pay_confirm"]:
+        audit(conn, actor=actor, action="energy.billing_settings.pay_confirm", decision="allowed", resource_type="energy_settings", resource_id="pay_confirm",
+              request_id=request_id, details={"from": before["pay_confirm"], "to": after["pay_confirm"], **told, **via})
+    said = how_to_pay.logged(before["how_to_pay"], after["how_to_pay"])
+    if said:
+        audit(conn, actor=actor, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay",
+              request_id=request_id, details={**said, **told, **via})
+
+
+def pay_details_changed(conn: sqlite3.Connection, before: Mapping[str, Any], after: Mapping[str, Any], by: str, restored: bool = False) -> dict[str, str]:
     """Tell of a save of the billing settings (`before`, `after`: all of them) by the setting that was there before it: a change of where to pay,
     and that such changes are not told any more. For the audit rows of the save: what became of the notice; empty when there was nothing to
     tell. Never raises: the save stays."""
@@ -97,6 +114,8 @@ def pay_details_changed(conn: sqlite3.Connection, before: Mapping[str, Any], aft
         what.append(note("pay.not_told_any_more"))
     if not what:
         return {}
+    if restored:
+        what.append(note("pay.restored"))
     try:
         return {"told": notify.emit_full(conn, notify.Signal(
             PAY_SOURCE, "system", "billing", dedupe_key=f"{PAY_SOURCE}:{uuid.uuid4().hex}", params={"detail": notes_join(". ", what), "name": by},

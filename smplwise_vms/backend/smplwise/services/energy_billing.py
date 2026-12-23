@@ -158,6 +158,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
                 out[k] = v
     out["numbering"]["format"] = "YYYY-MM-NNNN"
     out["pay_confirm"] = how_to_pay.confirms(out["pay_confirm"])
+    out["how_to_pay"] = how_to_pay.stored(out["how_to_pay"])
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     return out
 
