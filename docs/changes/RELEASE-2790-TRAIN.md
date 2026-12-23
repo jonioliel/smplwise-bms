@@ -3,14 +3,11 @@
 Prepared on 2026-12-23. Worktree `C:\cloude\wt-train-2790`, branch `pilot/TRAIN-2790`, on 2.78.0 as published (`v2.78.0`, `e7b0db713`). No
 rebase, no force, no stash. No install, no site, meter or device contact.
 
-**Marks.** `[FILL: ...]` is a fact that is not known yet. It is replaced by what a run printed, or by NOT_RUN with the reason. Before the release
-`grep -n "\[FILL" docs/changes/RELEASE-2790-TRAIN.md` finds nothing.
-
 ## State and next step
 
-* **In the train:** the rows of section 1. The registry holds them as REVIEW; every acceptance row is NOT_RUN until the gate.
-* **Next step:** every row of section 1 is in and nothing waits. The version commit is `30aaeb8e3`, the built interface `f80d852a4`, the engine of the gate `fdda9d952` (installed, its self test passed). What is left:
-  the units, the types and the rules again on the last head, the proof of the upgrade, the review (section 4), then the full gate (section 6).
+* **In the train:** the rows of section 1. The registry holds them as REVIEW with the gated commit; their acceptance rows are PASS from the gate.
+* **Released** as 2.79.0 on 2026-12-23, gated at `8ffb75ce7` (section 6). The version commit is `30aaeb8e3`, the built interface `f80d852a4`, the engine of the gate `fdda9d952`.
+  Nothing is installed at any site by the release.
 * **Migrations:** 0263 (customers), 0264 (unit types), 0265 (a reporting time of one meter). The numbers follow the order
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
   migration does not board, the numbers after it move down before the train is closed. The reporting time boarded first (row 11) as 0266 and was given 0265 (`f78978d6d`) when
