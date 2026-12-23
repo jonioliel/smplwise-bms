@@ -582,7 +582,7 @@ export class TenantsFile extends LitElement {
     const all = this.side ?? [];
     const pages = pagesOf(all.length, SIDE_PER_PAGE);
     const page = Math.min(this.sidePage, pages);
-    const unit = unitName(this.head?.card ?? this.unitHead?.unit);
+    const unit = this.head ? unitName(this.head.card) : unitName(this.unitHead?.unit);
     return html`<aside class="panel fside" data-file-side>
       <h3>${tr('הדיירים: {unit}', { unit })}</h3>
       <div class="list">${!this.side ? html`<sw-state-panel state="loading" compact></sw-state-panel>` : all.slice((page - 1) * SIDE_PER_PAGE, page * SIDE_PER_PAGE).map((c) => this.residentLink(c))}</div>

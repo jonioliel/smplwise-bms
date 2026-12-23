@@ -35,6 +35,8 @@ export interface ListPlace {
   show: Show;
   query: string;
   page: number;
+  /** The tallest rows it has drawn: with them a page holds the same customers when he comes back. */
+  tallest?: Map<string, { width: number; height: number }>;
 }
 
 /**
@@ -64,8 +66,9 @@ export class CustomerListView extends CustomerScreen {
     .cust .row { flex-wrap: wrap; }
     .cust .first { inline-size: 36px; block-size: 36px; justify-content: center; padding: 0; flex: none; }
     .cust .who { flex: 1 1 6em; min-inline-size: 0; }
-    .cust .rowlink { display: block; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cust .mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* a name that does not fit loses its end, also a Hebrew one in an English page; the number under it is never cut */
+    .cust .rowlink { display: block; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: -webkit-match-parent; text-align: match-parent; }
+    .cust .mut { overflow-wrap: anywhere; }
     .cust .kv { margin-block-start: var(--sw-s-2); gap: var(--sw-s-1) var(--sw-s-3h); }
     .cust .kv dd { min-inline-size: 0; overflow-wrap: anywhere; }
     .cust .kv .ways { display: flex; flex-wrap: wrap; gap: 0 var(--sw-s-3); }
@@ -79,7 +82,7 @@ export class CustomerListView extends CustomerScreen {
     :host([data-layout='phone']) .cust .owes { align-self: center; }
     :host([data-layout='phone']) input { flex: 1; min-inline-size: 0; }
     /* a phone has no room for a hint over a cut name: everything of a row is whole, in as many lines as it takes */
-    :host([data-layout='phone']) .cust :is(.rowlink, .mut) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+    :host([data-layout='phone']) .cust .rowlink { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.3; }
     /* the narrowest phones: the filter and the matching stay on one line, its icon alone */
     @media (max-width: 24em) { :host([data-layout='phone']) .say { display: none; } }
     .more { display: flex; flex-wrap: wrap; gap: 0 var(--sw-s-3); margin-block-start: var(--sw-s-1); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
@@ -90,6 +93,7 @@ export class CustomerListView extends CustomerScreen {
     if (!changed.has('kept') || !this.kept) return;
     this.show = this.kept.show;
     this.query = this.kept.query;
+    this.tallest = this.kept.tallest ??= this.tallest;
     super.goTo('customers', this.kept.page);
   }
 
@@ -108,7 +112,7 @@ export class CustomerListView extends CustomerScreen {
     const free = html`<span class="chip c-warn nodot">${tr('לא משויך ליחידה')}</span>`;
     return html`<div class="card cust" role="listitem" data-customer-row=${c.key}>
       <div class="row">${c.company ? html`<span class="face first" aria-hidden="true"><sw-icon name="building" size="18"></sw-icon></span>` : html`<sw-avatar class="first" decorative name=${c.name} size="36"></sw-avatar>`}
-        <div class="who"><a class="rowlink h3" title=${c.name} href=${c.href}>${c.name}</a>
+        <div class="who"><a class="rowlink h3" dir="auto" title=${c.name} href=${c.href}>${c.name}</a>
           <div class="mut">${phone ? c.where || tr('לא משויך ליחידה') : c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</div></div>
         ${c.owes ? html`<bdi class="owes ${c.late ? 'late' : ''}" title=${c.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}>${money(c.owes)}</bdi>` : nothing}</div>
       ${phone ? html`<div class="more"><span>${c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</span><span>${tr('חשבונות')} <bdi>${c.accounts ?? 0}</bdi></span>${c.phone ? html`<span><bdi>${c.phone}</bdi></span>` : nothing}${c.email ? html`<span><bdi>${c.email}</bdi></span>` : nothing}</div>` : html`<dl class="kv"><dt>${tr('יחידה')}</dt><dd title=${c.where}>${c.where || free}</dd>

@@ -123,10 +123,10 @@ export class CustomerCardView extends CustomerScreen {
   private add(label: string, event: string) {
     return this.can.places ? html`<button type="button" class="pill mini" data-add=${event} @click=${() => this.say(event)}><sw-icon name="plus" size="14"></sw-icon>${label}</button>` : nothing;
   }
-  /** The day he came in was typed wrong. On a wide card the title row keeps its room for the units, so there it is the icon alone. */
+  /** The day he came in was typed wrong. On a wide card, and on a tablet beside the hint of a turnover, the title row has no room for words: the icon alone. */
   private entryKey(c: Customer) {
     const label = tr('תיקון תאריך כניסה');
-    return this.can.entry && c.holdings.length ? html`<button type="button" class="pill mini" data-entry-key title=${label} aria-label=${label} @click=${() => this.say('card-entry')}><sw-icon name="calendar" size="14"></sw-icon>${this.layout === 'wide' ? nothing : tr('תאריך כניסה')}</button>` : nothing;
+    return this.can.entry && c.holdings.length ? html`<button type="button" class="pill mini" data-entry-key title=${label} aria-label=${label} @click=${() => this.say('card-entry')}><sw-icon name="calendar" size="14"></sw-icon>${this.layout === 'wide' || (this.layout === 'mid' && this.can.turnover === 'unit') ? nothing : tr('תאריך כניסה')}</button>` : nothing;
   }
   /** A row of a list, leading to the screen it comes from when it has one. */
   private row(href: string | undefined, inside: TemplateResult, tone = '') {
@@ -153,7 +153,7 @@ export class CustomerCardView extends CustomerScreen {
         const h = x;
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
-          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small>${h.where} · ${spanText(h)}</small></div>`, on ? '' : 'past');
+          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small><bdi>${h.where}</bdi> · ${spanText(h)}</small></div>`, on ? '' : 'past');
       }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 

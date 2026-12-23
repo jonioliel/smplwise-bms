@@ -109,7 +109,8 @@ def test_his_people_are_reached_as_the_residents_screen_says(g, dana):  # noqa: 
 def test_the_card_says_what_its_reader_may_change(g, dana):  # noqa: F811
     assert parts(g, dana)["can"] == {"details": True, "places": True}
     g.bind("alona", "tenants_manager", "building", g.ids["building"])
-    assert parts(g, dana, user="alona")["can"] == {"details": False, "places": True}  # the details of a customer of the bills are kept with the bills
+    assert parts(g, dana, user="alona")["can"] == {"details": True, "places": True}  # his telephone and mail; what is on the bills is kept with the bills
+    assert ask(g, "GET", f"/{dana['id']}", user="alona")["may"]["details"] == ["email", "phone"]
     g.bind("kobi", "tenants_committee", "building", g.ids["building"])
     assert parts(g, dana, user="kobi")["can"] == {"details": False, "places": False}
 
