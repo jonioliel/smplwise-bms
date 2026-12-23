@@ -46,6 +46,63 @@ const issue = (code: string, more: Partial<TurnoverIssue> = {}): TurnoverIssue =
 const calls = (m: TurnoverMock, call: string) => m.sent.filter((s) => s.call === call);
 const lastBody = <T>(m: TurnoverMock, call: string) => calls(m, call).at(-1)?.body as T;
 
+test.describe('CUSTOMERS-2790 an account that is there already', () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'what is shown does not depend on the size'));
+  /** The next customer has an account on the electricity meter already, and the water account was paused by a person. */
+  const there = with_((v) => ({
+    accounts: v.accounts.map((a) => (a.medium === 'energy'
+      ? { ...a, opens: null, continues: { account_id: 'a-his', name: 'חשמל של עומר', first_period_start: '2026-12-18', auto_mode: 'draft' as const } } : { ...a, paused: true, final: null, opens: null })),
+    missing: [
+      issue('account_continues', { medium: 'energy', account_id: 'a-his' }), issue('account_paused', { medium: 'water', account_id: 'a-w412' }),
+      issue('draft_waits', { medium: 'energy', account_id: 'a-e412', bill_id: 'b-old', days: { from: '2026-11-01', to: '2026-11-30', days: 30 } }),
+    ],
+  }));
+  const lack = async (page: Page, code: string) => {
+    const row = page.locator('[data-missing]', { hasText: `משפט השרת על ${code}` });
+    for (let i = 0; i < 3 && !(await row.count()); i += 1) await page.locator('[data-pager=lacks]').getByRole('button').last().click();
+    return row;
+  };
+
+  test('it goes on and no second one is opened; a paused one is closed without a bill', async ({ page }) => {
+    await open(page, 'preview', { set: there });
+    await fill(page);
+    await look(page);
+    const his = page.locator('[data-continues=a-his]');
+    await expect(his).toContainText('חשמל של עומר');
+    await expect(his).toContainText('ממשיך עם החשבון הקיים');
+    await expect(his).toContainText('18.12.2026');
+    await expect(page.locator('[data-opens]')).toHaveCount(0);
+    await expect(page.locator('section', { has: his })).not.toContainText('חשבונות חדשים');
+    await expect(page.locator('[data-final=a-w412]')).toContainText('מושהה. נסגר בלי חשבון סופי');
+    await expect(page.locator('sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
+  });
+
+  test('each of them can be opened from its sentence, and checked again', async ({ page }) => {
+    const m = await open(page, 'preview', { set: there });
+    await fill(page);
+    await look(page);
+    await expect((await lack(page, 'account_continues')).locator('a')).toHaveAttribute('href', '#/infra/electricity/accounts/a-his');
+    await expect((await lack(page, 'account_paused')).locator('a')).toHaveAttribute('href', '#/infra/water/accounts/a-w412');
+    const draft = await lack(page, 'draft_waits');
+    await expect(draft.locator('a')).toHaveAttribute('href', '#/infra/electricity/bills/b-old');
+    await expect(draft.locator('a')).toHaveText('לטיוטה');
+    await draft.locator('[data-again]').click();
+    await expect.poll(() => calls(m, 'preview').length).toBe(2);
+  });
+
+  for (const code of ['account_in_the_way', 'counted_twice']) {
+    test(`${code}: the account is opened from here, and the same choices are checked again`, async ({ page }) => {
+      await open(page, 'preview', { set: with_(() => ({ blockers: [issue(code, { medium: 'water', account_id: 'a-his' })] })) });
+      await fill(page);
+      await look(page);
+      const row = page.locator(`[data-blocker=${code}]`);
+      await expect(row.locator('a')).toHaveAttribute('href', '#/infra/water/accounts/a-his');
+      await expect(row.locator('[data-again]')).toBeVisible();
+      await expect(approve(page)).toBeDisabled();
+    });
+  }
+});
+
 test.describe('CUSTOMERS-2790 where the reader is', () => {
   test('a refusal is brought to the reader, wherever the pressed key was', async ({ page }) => {
     await open(page, 'preview', { set: (m) => { m.fail['preview'] = { status: 503, code: 'busy', user_message: 'השרת עסוק' }; } });
@@ -229,7 +286,7 @@ test.describe('every code of the contract', () => {
       await expect(row.locator('.do')).not.toBeEmpty();
       await expect(approve(page)).toBeDisabled();
       const links = await row.locator('a').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
-      expect(links, 'only a bill that can be cancelled, or an account that can be corrected, is opened from here').toEqual(code === 'billed_after' ? ['#/infra/water/bills/b-1'] : /^(account|bill)_failed$/.test(code) ? ['#/infra/water/accounts/a-w412'] : []);
+      expect(links, 'only a bill that can be cancelled, or an account that can be corrected, is opened from here').toEqual(code === 'billed_after' ? ['#/infra/water/bills/b-1'] : /^((account|bill)_failed|account_in_the_way|counted_twice)$/.test(code) ? ['#/infra/water/accounts/a-w412'] : []);
       if (code === 'choose_accounts') await expect(page.locator('[data-account]')).toHaveCount(2);
       if (code === 'something_of_next_year') {
         await row.getByRole('button').click();
@@ -369,7 +426,7 @@ test.describe('the days of who entered that no automatic run makes', () => {
     m.source.holders = async (unit) => [...(await holders(unit)), { id: 'c-new', kind: 'person', name: 'עומר דגן', revision: 1, billing: null }];
     m.source.list = async (id) => (id !== 'c-new' ? list(id) : (await list('c2')).map((t): Turnover => ({
       ...t, id: more.id ?? t.id, side: 'entering', finals: [],
-      opened: [{ medium: 'water', account_id: 'w-new', name: 'מים - 412', first_period_start: '2026-10-18', by_hand: DAYS }, { medium: 'energy', account_id: 'e-new', name: 'חשמל - 412', first_period_start: '2026-10-18', by_hand: null }],
+      opened: [{ medium: 'water', account_id: 'w-new', name: 'מים - 412', first_period_start: '2026-10-18', existing: false, by_hand: DAYS }, { medium: 'energy', account_id: 'e-new', name: 'חשמל - 412', first_period_start: '2026-10-18', existing: false, by_hand: null }],
     })));
   };
   const save = async (page: Page) => {
