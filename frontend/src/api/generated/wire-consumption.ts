@@ -23,6 +23,7 @@ export interface CustomerBilling {
   closed: boolean;
 }
 
+/** `bills_until`: the last day `sees_bills` is good for (a turnover wrote it); null: no end. */
 export interface CustomerContact {
   card_id: string;
   name: string;
@@ -30,6 +31,7 @@ export interface CustomerContact {
   unit_id: string;
   left: boolean;
   sees_bills: boolean;
+  bills_until: string | null;
 }
 
 /**

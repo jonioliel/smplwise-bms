@@ -1,7 +1,7 @@
 # CUSTOMER-TURNOVER-2780 - one customer leaves a unit and the next one enters, in one action (SERVER)
 
 Status: **server only, behind `customers.enabled` (off)**. Nothing changes for an installation. The screen is built on this contract by
-the customer card's row. Built on CUSTOMER-CARD-2780. No migration.
+the customer card's row. Built on CUSTOMER-CARD-2780. One column in migration 0263, which is not released yet.
 
 ## 1. What the action does
 
@@ -9,9 +9,9 @@ the customer card's row. Built on CUSTOMER-CARD-2780. No migration.
 
 1. His stay ends on `ends_on` (without it: the day before the next one's `starts_on`).
 2. Each of his chosen accounts gets a **final draft** up to that day and is paused. A person issues it; the action never issues, sends or
-   marks as paid. An issued bill never changes.
+   marks as paid. An issued bill never changes. An account that was paused before is closed on the same day, without a final bill.
 3. The next customer (one that exists, or a new one) holds the place from `starts_on`, and gets an account on the same meters, price and
-   cycle that starts on that day.
+   cycle that starts on that day. Whoever has an account on these meters already goes on with it, and no second one is opened.
 4. Days between the two belong to nobody: they are on no bill of either.
 5. The residents of who leaves are signed out of this place (one who lives elsewhere too keeps the other unit); the residents of who enters
    start on `starts_on`.
@@ -63,7 +63,8 @@ Request:
 ```
 
 `next` of a customer that exists: `{"customer_id": "c-2", "contacts": []}`. Optional: `accounts` (`[{"medium": "energy", "id": "a-1"}]`;
-without it all of his accounts, when this is the only place he holds) and `leaving` (card ids; without it all of his people here).
+without it all of his accounts, when this is the only place he holds; an account on the same meter as a chosen one is always chosen
+too, because a meter passes on whole) and `leaving` (card ids; without it all of his people here).
 
 Answer:
 
@@ -75,23 +76,28 @@ Answer:
            "building_id": "b-1", "building_name": "בניין לדוגמה"},
  "ends_on": "2026-09-14", "starts_on": "2026-09-16", "empty": {"from": "2026-09-15", "to": "2026-09-15", "days": 1},
  "accounts": [
-   {"medium": "energy", "id": "a-1", "name": "חשמל 12", "chosen": true,
+   {"medium": "energy", "id": "a-1", "name": "חשמל 12", "chosen": true, "paused": false,
     "final": {"period": {"from": "2026-09-01", "to": "2026-09-14", "days": 14}, "quantity": "140.00", "unit": "kWh", "total": "82.60", "bill_id": null},
     "meters": [{"meter_id": "m-1", "name": "מונה 12",
                 "closing": {"at": "2026-09-14T21:00:00Z", "value": "1140.000", "kind": "reading"},
                 "opening": {"at": null, "value": null, "kind": "none"},
                 "manual": {"path": "/energy/meters/m-1/manual-readings", "read_at": "2026-09-15T21:00:00Z", "unit": "kWh"}}],
     "replaces": [], "empty": {"period": {"from": "2026-09-15", "to": "2026-09-15", "days": 1}, "quantity": null, "unit": "kWh"},
-    "opens": {"name": "חשמל 12", "first_period_start": "2026-09-16", "tariff_name": "תעריף לדוגמה", "auto_mode": "draft"}}],
- "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "side": "leaving", "action": "disconnect"},
-            {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "side": "entering", "action": "start"}],
+    "opens": {"name": "חשמל 12", "first_period_start": "2026-09-16", "tariff_name": "תעריף לדוגמה", "auto_mode": "draft"}, "continues": null}],
+ "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "side": "leaving", "action": "disconnect", "passes": null},
+            {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "side": "entering", "action": "start", "passes": null}],
  "same": [], "blockers": [],
  "missing": [{"code": "no_opening_reading", "text": "אין קריאה של המונה \"מונה 12\" ליום הכניסה, 16.09.2026.", "medium": "energy",
               "account_id": "a-1", "meter_id": "m-1"}],
- "permanent": [{"code": "phones_disconnected", "text": "הטלפונים של מי שעזבו ינותקו, וביטול לא יחבר אותם מחדש.", "card_id": "card-1"}]}
+ "permanent": [{"code": "phones_disconnected", "text": "הטלפונים של מי שעזבו ינותקו, וביטול לא יחבר אותם מחדש.", "card_id": "card-1"}],
+ "notes": []}
 ```
 
 `ready` is true when there is no blocker and nothing is missing.
+
+`accounts[].continues` (instead of `opens`): the account of the next customer that goes on, with `account_id`, `name`,
+`first_period_start` (the first day of the stay: an account without bills is moved to it) and `auto_mode`. `accounts[].paused`: a person
+paused it before. It has no `final`, `opens` or `continues`.
 
 | `blockers` | |
 |---|---|
@@ -106,6 +112,8 @@ Answer:
 | `account_failed` | An account like this one cannot be opened (`text` says why, for instance a meter that was deleted). |
 | `customer_closed` | The billing card of who enters is closed. |
 | `account_taken` | A chosen account is not an open account of who leaves. |
+| `account_in_the_way` | Who enters has an account (`account_id`) that counts the same meter and cannot go on: it billed other days, counts other meters, or is one of two. A person pauses it, cancels or deletes its bills from the first day on, and asks for a new preview: then a new account is opened. |
+| `counted_twice` | Two accounts of who leaves count the same meter, and who enters would get both. A person pauses one of them and asks for a new preview. |
 
 | `missing` | |
 |---|---|
@@ -113,6 +121,9 @@ Answer:
 | `not_reported` | The meter did not report until the last day ended: the final bill ends at its last report. |
 | `resident_unlinked` | One per resident card (`card_id`) in the place that belongs to no customer. The action does not touch it, so that phone stays connected to the place. The screen offers to link the card to the customer who leaves or enters (`POST /customers/{id}/contacts`, or `next.contacts`) and then a new preview; or the person confirms that it stays. |
 | `first_bill_by_hand` | The turnover is told late: `days` of who enters are over, and the automatic run never makes a period that ended before the account was there. After saving the new customer's card has them in `opened[].by_hand`, until they are on a bill: the screen offers the existing new bill of that account (`POST /energy/accounts/{id}/bills` or `POST /infra/water/accounts/{id}/bills`) with `period` = these days. |
+| `account_continues` | Who enters has an account (`account_id`) that counts the same meters. The confirmation means: go on with it, open no second one. Without the confirmation nothing is saved. |
+| `account_paused` | A paused account (`account_id`) with a meter that no other account bills. It is closed with the rest: the days it did not bill stay without a bill, and nothing is opened from it. To bill, a person activates it first. |
+| `draft_waits` | A draft a person made (`bill_id`, `days`) of days before the final bill was never issued. The screen offers to open it. It is kept after the turnover. |
 | `unbilled_before` | More than a year without a bill: the final draft covers the last cycle only, `days` are the others. |
 
 | `permanent` | |
@@ -120,6 +131,11 @@ Answer:
 | `phones_disconnected` | A resident who left is signed out; an undo does not sign them in again. |
 | `unit_left` | A resident who lives elsewhere too moves to the other unit; an undo does not move the card back. |
 | `customer_number` | A customer number that was given is not given again. |
+
+| `notes` | Only to be read: nothing is asked, and `ready` does not depend on them. |
+|---|---|
+| `contact_moves` | A card (`card_id`) that enters is on the card of who leaves today, and moves to the next customer (`people[].passes` = `moves`). |
+| `bills_until` | A card that receives the bills of who leaves does not go with them: it enters with the next customer (`people[].passes` = `both`) or stays in the place. It sees the bills of the days of the stay, up to the last day. |
 
 ### Save
 
@@ -143,7 +159,8 @@ Answer (201), and one item of the list:
  "undo": {"possible": true, "why": [], "permanent": [{"code": "phones_disconnected", "text": "הטלפונים שנותקו לא יחוברו מחדש.", "card_id": "card-1"}]}}
 ```
 
-On the card of who entered, `side` is `entering`, `opened` has the new accounts, and `finals` and `customer` are empty. After the save the
+On the card of who entered, `side` is `entering`, `opened` has the accounts of the place (`existing`: he had it before, and it went on),
+and `finals` and `customer` are empty. After the save the
 screen of the next customer is found by `GET /customers` (the new customer's card), never through the old one's.
 
 `undo.why` (when `possible` is false): `bill_issued` (a bill of it was issued and not cancelled), `changed_since` (the place, an account or the stay was
@@ -172,7 +189,18 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
   next customer, so the history of both accounts, the chart on the paper and the open period stop at the turnover, and
   `account_passed_on` (409) refuses a bill over the other's days, opening the closed account again, moving it to another customer, and an
   earlier start of the new one. An account that was never part of a turnover has no row, and nothing about it changes.
-- **What an undo needs** is one settings row per turnover: ids and dates, never a name. No migration.
+- **One active account of a customer on a meter** (`account_span.refuse_second`, electricity and water). Two of them charge every day twice,
+  so making a second one, activating a paused one, moving one from another customer and a formula that adds the meter are refused with
+  `account_exists` (409, details: `account_id`, `meter_id`). A meter that is split between accounts (two halves) or taken off in one of
+  them is charged once, and is allowed. Accounts that are there already are not touched. While the customers are off nothing is refused.
+- **An account that went on** gets the same first day as a new one, so it never bills the days of who left. The undo gives back its
+  earlier first day, and is refused once a bill of it was issued after the turnover.
+- **A draft a person made** is removed after 30 days when nobody touched it. On an open account the automatic run makes these days again. A
+  closed account has no such run, so there the clean-up leaves it, like the final draft. A correction that was left is still removed: its
+  days are on the bill it was to correct.
+- **The mark that two customers are in one place together** is of two people and not of the place: who enters gets it only while another
+  customer is still there. Somebody who came to the place after the last day is a change since the turnover, and the undo is refused.
+- **What an undo needs** is one settings row per turnover: ids and dates, never a name.
 - **The account's name** is on the bills of the next customer, so a name that carries a name of who left is written anew from the place.
 - **Audit**: `customers.turnover` and `customers.turnover.undo`, one row for each of the two customers, with ids, dates and codes only. No row
   names the other customer; the id of the turnover joins the two, and it opens nothing by itself.
@@ -194,7 +222,12 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
   permission and know no customer. A test holds that neither a manager of the residents nor a resident gets them.
 - **A resident of the next customer who was registered before the turnover.** A card made in a held unit joins the unit's customer
   (CUSTOMER-TWO-DOORS-2780). When `next.contacts` names it, it moves to the next customer and is not on the card of who left any more; the
-  undo puts it back. A contact who was given the bills of who left keeps them, and stays on that card too.
+  undo puts it back. The plan says so in `notes`.
+- **Who receives the bills of who left** (`customer_contacts.sees_bills`), and does not go with them, receives them up to the last day of the
+  stay: `customer_contacts.bills_until` (migration 0263), a local calendar day, null when there is no end. The bills of the stay remain
+  open. `GET /customers/{id}` has it beside the mark (`contacts[].bills_until`). Whoever marks "receives bills" again, or takes the mark
+  off, removes the day. The undo gives back the day that was there before, only when it is still the one the turnover wrote, and never
+  touches the mark itself. A card that goes with the customer keeps the mark as it is.
 
 ## 4. Not built
 
@@ -226,6 +259,9 @@ file 103 passed and `test_customer_parts_2780.py` 16 passed. 105 neighbouring fi
 `test_migration_numbers_contiguous`: this branch has migration 0263 without 0261 and 0262, which are in the release train, and the sequence
 closes when the branch is merged there. 31 of the neighbouring files ran before the two lines about a cancelled bill were added. The new
 tests were red before the code; the last six on a copy of fe3a5fa54.
+
+Third part (one account on a meter, paused accounts, the mark of two together, an older draft, a card that moves on, the last day of who
+receives the bills): not run yet on the test server.
 
 `tests/fixtures/regular_bill_2780_golden.json` holds four regular bills, electricity and water, with meters that reported and with silent
 ones, recorded from the code before the change. `SW_REGULAR_BILL_GOLDEN_WRITE=1` writes it again, on purpose only.

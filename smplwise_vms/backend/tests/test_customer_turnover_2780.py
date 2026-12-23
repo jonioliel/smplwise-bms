@@ -1407,6 +1407,16 @@ def test_a_resident_who_came_before_the_turnover_goes_with_the_next_customer(w):
     now = w.ask("GET", f"{URL}/{w.old['id']}")
     assert ruth in [p["name"] for p in now["contacts"]]
     before, change = w.state(), {"next": {"name": ruth, "phone": "050-000-0105", "contacts": [card["id"]]}, "leaving": [], "accept": True}
+    asked = {k: v for k, v in change.items() if k != "accept"}
+
+    def said() -> list[tuple]:
+        """BILL-PAPER-2790: the plan says it before the save, in the reader's language, and it stands in nobody's way."""
+        p = w.preview(**asked)
+        assert [x["passes"] for x in p["people"] if x["card_id"] != card["id"]] == [None] * (len(p["people"]) - 1)
+        assert all(ruth in i["text"] and OLD in i["text"] and i["card_id"] == card["id"] for i in p["notes"]) and not set(codes(p["notes"])) & set(codes(p["missing"] + p["blockers"]))
+        return [(i["code"], next(x["passes"] for x in p["people"] if x["card_id"] == card["id"])) for i in p["notes"]]
+
+    assert said() == [("contact_moves", "moves")] and w.preview()["notes"] == []
     done = w.save(**change)
     for url in (f"{URL}/{w.old['id']}", f"{URL}/{w.old['id']}/parts"):
         assert ruth not in json.dumps(w.ask("GET", url), ensure_ascii=False), url
@@ -1415,8 +1425,68 @@ def test_a_resident_who_came_before_the_turnover_goes_with_the_next_customer(w):
     assert codes(w.undo(done)["not_restored"]) == ["customer_number"] and w.state() == before
     with w.db.connection() as conn:
         conn.execute("UPDATE customer_contacts SET sees_bills = 1 WHERE card_id = ?", (card["id"],))
+    assert said() == [("bills_until", "both")]
     w.save(**change)
     assert ruth in [p["name"] for p in w.ask("GET", f"{URL}/{w.old['id']}")["contacts"]], "she was given these bills by somebody"
+
+
+def marked(w, card: dict, on: bool | None = True) -> dict:
+    """A person marks on the customer card who receives the bills."""
+    return w.ask("POST", f"{URL}/{w.old['id']}/contacts", {"card_id": card["id"], **({} if on is None else {"sees_bills": on})})
+
+
+def mark_of(w, card: dict) -> tuple:
+    return next((p["sees_bills"], p["bills_until"]) for p in w.ask("GET", f"{URL}/{w.old['id']}")["contacts"] if p["card_id"] == card["id"])
+
+
+@pytest.mark.parametrize("enters", [True, False])
+def test_the_bills_of_who_left_stay_open_only_up_to_the_last_day(w, enters):
+    """Somebody gave Ruth the bills of Dana. Dana leaves and Ruth does not go with her - she is the next customer, or she stays in the unit
+    with another one: she keeps the bills of the stay and gets none of the ones after it. The undo gives back the day and nothing else."""
+    ruth = "רות אלמוג"
+    card = w.g.card("a5", ruth, "050-000-0105")
+    marked(w, card)
+    assert mark_of(w, card) == (True, None)
+    change = {"next": {"name": ruth, "phone": "050-000-0105", "contacts": [card["id"]]}} if enters else {}
+    before, plan = w.state(), w.preview(leaving=[], **change)
+    note = next(i for i in plan["notes"] if i["code"] == "bills_until")
+    assert note["card_id"] == card["id"] and all(x in note["text"] for x in (ruth, OLD, ".".join(reversed(plan["ends_on"].split("-")))))
+    done = w.save(leaving=[], accept=True, **change)
+    assert mark_of(w, card) == (True, plan["ends_on"])
+    marked(w, card, None)
+    assert mark_of(w, card) == (True, plan["ends_on"]), "saved again without a word about the bills"
+    w.undo(done)
+    assert w.state() == before and mark_of(w, card) == (True, None)
+
+
+def test_the_undo_leaves_what_a_person_said_since(w):
+    card = w.g.card("a5", "רות אלמוג", "050-000-0105")
+    for said, left in ((True, (True, None)), (False, (False, None))):
+        marked(w, card)
+        done = w.save(leaving=[], accept=True)
+        marked(w, card, said)
+        w.undo(done)
+        assert mark_of(w, card) == left
+
+
+def test_an_earlier_last_day_stays(w):
+    card = w.g.card("a5", "רות אלמוג", "050-000-0105")
+    marked(w, card)
+    with w.db.connection() as conn:
+        conn.execute("UPDATE customer_contacts SET bills_until = '2026-08-31' WHERE card_id = ?", (card["id"],))
+    assert "bills_until" not in codes(w.preview(leaving=[])["notes"])
+    w.save(leaving=[], accept=True)
+    assert mark_of(w, card) == (True, "2026-08-31")
+
+
+def test_whoever_goes_with_the_customer_keeps_the_bills(w):
+    """Eli lives elsewhere and only this unit is taken from his card: he goes with Dana."""
+    eli = w.g.card_now("אלי מזרחי")
+    w.ask("POST", f"{API}/tenants/cards/{eli['id']}/units", {"revision": eli["revision"], "unit_id": w.ids["a5"]})
+    marked(w, eli)
+    assert w.preview()["notes"] == []
+    w.save()
+    assert mark_of(w, eli) == (True, None)
 
 
 def test_a_resident_who_is_nobodys_is_said_before_the_save(w):

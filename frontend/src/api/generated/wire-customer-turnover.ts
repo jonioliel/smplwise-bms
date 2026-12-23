@@ -21,17 +21,22 @@ export interface Turnover {
   undo: TurnoverUndo;
 }
 
-/** An account of who leaves. `chosen` false: it stays as it is, and the rest is null or empty. */
+/**
+ * An account of who leaves. `chosen` false: it stays as it is, and the rest is null or empty. `paused`: a person stopped it before, so it
+ * is closed without a final bill and opens nothing. At most one of `opens` and `continues` is set.
+ */
 export interface TurnoverAccount {
   medium: "energy" | "water";
   id: string;
   name: string;
   chosen: boolean;
+  paused: boolean;
   final: TurnoverFinal | null;
   meters: TurnoverMeter[];
   replaces: TurnoverDraft[];
   empty: TurnoverEmpty | null;
   opens: TurnoverOpens | null;
+  continues: TurnoverContinues | null;
 }
 
 /** `state` null: the draft was deleted by hand since. `total` is absent without `energy.bills` / `water.bills`. */
@@ -42,6 +47,14 @@ export interface TurnoverBill {
   period: TurnoverDays;
   state: "draft" | "issued" | "paid" | "sent" | "void" | null;
   total?: string | null;
+}
+
+/** The account the next customer has on these meters already. It goes on from his first day, and no second one is opened. */
+export interface TurnoverContinues {
+  account_id: string;
+  name: string;
+  first_period_start: string;
+  auto_mode: "draft" | "issue" | "off";
 }
 
 /** Local calendar days, both ends included. */
@@ -117,6 +130,7 @@ export interface TurnoverNext {
 }
 
 /**
+ * The account the next customer is billed on here. `existing`: he had it before, and no new one was opened.
  * `by_hand`: days that were over when the turnover was told, and that are on no bill yet. The automatic run never makes them: the
  * screen offers the existing new bill of this account with exactly these days.
  */
@@ -125,6 +139,7 @@ export interface TurnoverOpened {
   account_id: string;
   name: string;
   first_period_start: string;
+  existing: boolean;
   by_hand: TurnoverDays | null;
 }
 
@@ -139,7 +154,9 @@ export interface TurnoverOpens {
 /**
  * A resident card of one of the two customers in this place. `action`: disconnect (the card is removed and its phones are signed out) /
  * leave_unit (only this unit is taken from a card whose home is elsewhere) / start (its first day becomes the first day of the customer) /
- * stay (nothing changes).
+ * stay (nothing changes). `passes`, for a card that enters and is on the card of who leaves today: moves (from the one customer to the
+ * other) / both (it stays on both, because somebody let it see the bills of who leaves, and it sees them up to the last day). `notes` has the
+ * sentences.
  */
 export interface TurnoverPerson {
   card_id: string;
@@ -148,6 +165,7 @@ export interface TurnoverPerson {
   unit_label: string;
   side: "entering" | "leaving";
   action: "disconnect" | "leave_unit" | "start" | "stay";
+  passes: "both" | "moves" | null;
 }
 
 /** The unit, or the whole floor (`unit_id` null). */
@@ -166,7 +184,7 @@ export interface TurnoverPlace {
  * What the action would do. Nothing was written. `plan` goes back with the action: when anything of this changed in between, the action
  * is refused (409 `turnover_changed`) and the person looks again.
  * `blockers`: the action is refused as long as one is there. `missing`: it needs `accept_missing: true`. `permanent`: what an undo does
- * not bring back.
+ * not bring back. `notes`: only to be read; nothing is asked.
  */
 export interface TurnoverPreview {
   plan: string;
@@ -183,6 +201,7 @@ export interface TurnoverPreview {
   blockers: TurnoverIssue[];
   missing: TurnoverIssue[];
   permanent: TurnoverIssue[];
+  notes: TurnoverIssue[];
 }
 
 /**
