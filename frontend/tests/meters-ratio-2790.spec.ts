@@ -93,7 +93,8 @@ test.describe('the transformer ratio', () => {
       await expect(dlg(page, '[data-ratio-save]'), bad).toHaveAttribute('disabled', '');
     }
     expect(st.calls.filter((c) => c.path === 'meters/m3/ratio' && c.method === 'POST')).toEqual([]);
-    await page.goto(url('/infra/electricity/meters?meter=m1'));
+    await page.goto(url('/infra/electricity/meters?meter=m1')); // another meter while the dialog is open: it closes, what was typed was about m3
+    await expect(dlg(page)).toHaveCount(0);
     await page.locator(`${CARD} [data-meter-spot]`).waitFor();
     await page.locator(`${CARD} [data-meter-ratio-fix]`).click();
     await expect(dlg(page, '[data-ratio-included]')).toBeVisible();
@@ -159,7 +160,7 @@ test.describe('the place of a water meter', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await installWaterMock(page, { places: { w2: place('14'), w5: place(null) } });
     await page.goto(waterUrl('/infra/water/meters'));
-    const row = (id: string) => page.locator(`water-meters-page [data-meter="${id}"]`).first();
+    const row = (id: string) => page.locator(`water-meters-page [data-meter="${id}"]:visible`).first();
     await expect(row('w2')).toContainText('משרד 14');
     await expect(row('w2')).toContainText('קומה 2');
     await expect(row('w5')).toContainText('משותף');

@@ -525,11 +525,11 @@ class EnergyProvider:
         return out
 
     def started_with(self, meter_id: str, epoch: sqlite3.Row) -> int | None:
-        """The start reading of a counter life: it was typed with the ratio the life is counted with, and follows a correction from its first day."""
+        """The start reading of a counter life: it was typed with the ratio the life began with, and follows a correction from its first day."""
         wh = epoch["start_reading_wh"]
         line = mr.corrected(self.conn, meter_id) if wh is not None else None
         s = None if line is None else line.at(_ts(parse_utc(epoch["started_at"])))
-        return wh if s is None or s.ratio == s.counted else cal.primary_wh(cal.round_int(mr.face_wh(wh, s.counted)), s.ratio)
+        return wh if s is None or s.ratio == s.began else cal.primary_wh(cal.round_int(mr.face_wh(wh, s.began)), s.ratio)
 
     # daily / monthly / history
     def daily_rows(self, meter_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
@@ -541,15 +541,7 @@ class EnergyProvider:
             return rows
         out: dict[dt.date, tuple[int, int, int]] = {}
         for d, (wh, cov, day_s) in rows.items():
-            a, b = st.day_bounds(d, self.tz)
-            total = cal.round_int(cal.segment_at(segs, a).energy(wh))
-            if len({(s.ratio, s.counted) for _x, _y, s in cal.pieces(segs, a, b)}) > 1:
-                # METERS-RATIO-2790: a meter whose ratio was corrected was replaced on this day - each part of the day has its own scale
-                try:
-                    total = self._calibrated(meter_id, a, b, self.interval_floor())["wh"] or 0
-                except ValueError:  # older than the quarter hours: the day's first scale, as with a calibration
-                    pass
-            out[d] = (total, cov, day_s)
+            out[d] = (cal.round_int(cal.segment_at(segs, st.day_bounds(d, self.tz)[0]).energy(wh)), cov, day_s)
         return out
 
     def daily(self, meter_id: str, start: dt.date, end: dt.date) -> list[tuple[dt.date, int | None]]:

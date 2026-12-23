@@ -85,11 +85,18 @@ def no_face(html: str) -> str:
     return re.sub(r"<div class='face'>.*?</div>", "", html).replace(bill_pdf_html.FACE_CSS, "")
 
 
+def no_seal(html: str) -> str:
+    """The page without the seal in its footer: a digest of the snapshot with its random ids, another one in every run."""
+    out, n = re.subn(r'(<div class="runhash">[^<]*<span class="n">)[0-9a-f]{12}(</span>)', r"\1\2", html)
+    assert n == 1
+    return out
+
+
 def test_every_bill_is_the_same_to_the_letter_and_a_meter_with_a_ratio_adds_its_face(app):
     """The record was made on the code before this row. A row that changes the page of every bill on purpose writes the pages again with
     SW_RECORD_BILL_PAGES=1 and reviews the difference; the numbers (`snapshot`) are never written again."""
     c, db, settings = app
-    got, want = brs.story(c, db, settings), json.loads(GOLDEN.read_text(encoding="utf-8"))
+    got, want = {n: {**v, "html": no_seal(v["html"])} for n, v in brs.story(c, db, settings).items()}, json.loads(GOLDEN.read_text(encoding="utf-8"))
     if os.environ.get("SW_RECORD_BILL_PAGES") == "1":
         want = {n: {**v, "html": no_face(got[n]["html"])} for n, v in want.items()}
         GOLDEN.write_text(json.dumps(want, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
@@ -303,9 +310,35 @@ def test_the_meter_goes_on_counting_with_no_jump(w, forty):  # noqa: F811
     assert [(e["start_reading_kwh"], e["end_reading_kwh"]) for e in m["epochs"]] == [(None, 80_044.8), (100.0, None)]
     assert round(used_kwh(w, mid, t0, now() + dt.timedelta(minutes=5)), 2) == 44.8
     with w["db"].connection(mode="read") as conn:
-        assert [tuple(x) for x in conn.execute("SELECT ratio FROM energy_meter_epochs ORDER BY started_at")] == [(40.0,), (None,)], "the life that ended was counted with 40"
+        lives = [tuple(x) for x in conn.execute("SELECT ratio, counted FROM energy_meter_epochs ORDER BY started_at")]
+    assert lives == [(40.0, None), (20.0, 10.0)], "the first began with 40; the one after it is counted on the same scale, half of what is right"
     old = ok(w["c"].post(f"{E}/meters/{mid}/manual-readings", json={"read_at": z(t0 + dt.timedelta(minutes=2)), "value": 1000, "unit": "kWh", "dry_run": True}))["reading"]
     assert old["value_kwh"] == 80_000.0, "the life that ended keeps its corrected ratio"
+
+
+def test_a_corrected_meter_that_is_replaced_inside_a_quarter_hour_loses_nothing(feeder):
+    """Both meters add their energy to the quarter hour of the replacement, and nothing says how much of it was whose."""
+    f = feeder
+    c, db, mid = f["c"], f["db"], f["mid"]
+    fix(f, "2026-10-11", 80)
+    rev = ok(c.get(f"{E}/meters/{mid}"))["revision"]
+    m = ok(c.post(f"{E}/meters/{mid}/replace", json={"revision": rev, "at": _z(local(2026, 11, 2, 0, 7)), "old_final_reading_kwh": 1060.5, "new_start_reading_kwh": 5,
+                                                     "ratio": 30, "confirm": True}))
+    assert (m["value_kwh"], [(e["start_reading_kwh"], e["end_reading_kwh"]) for e in m["epochs"]]) == (150.0, [(None, 84_840.0), (150.0, None)])
+    with db.connection(mode="read") as conn:
+        assert tuple(conn.execute("SELECT ratio, counted FROM energy_meter_epochs WHERE ended_at IS NULL").fetchone()) == (30.0, 22.5)
+    feed(st.store_for(f["settings"]), mid, [(local(2026, 11, 2, 0, 12), 5_200 * 22.5), (local(2026, 11, 3), 7_000 * 22.5)])
+    assert used(f, (11, 2), (11, 3)) == 0.5 * 80 + 2 * 30
+    for step in ("1d", "1h"):
+        q = {"from": _z(local(2026, 11, 2)), "to": _z(local(2026, 11, 3)), "step": step}
+        items = ok(c.get(f"{E}/meters/{mid}/series", params=q))["items"]
+        assert sum(i["kwh"] or 0 for i in items) == pytest.approx(100.0, abs=0.02), step
+    assert ok(c.get(f"{E}/meters/{mid}"))["value_kwh"] == 7 * 30
+    # the ratio of the new one is corrected as well: from its first whole day on, and the old one stays as it was
+    fix(f, "2026-11-03", 60)
+    assert ok(c.get(f"{E}/meters/{mid}"))["value_kwh"] == 7 * 60 and used(f, (11, 2), (11, 3)) == 100.0 and used(f, (10, 11), (11, 1)) == 1600.0
+    feed(st.store_for(f["settings"]), mid, [(local(2026, 11, 4), 8_000 * 22.5)])
+    assert used(f, (11, 3), (11, 4)) == 60.0
 
 
 def test_a_reading_and_a_calibration_from_before_follow_the_ratio(feeder):
@@ -376,7 +409,8 @@ def test_a_life_that_ended_before_there_were_ratios_had_none(tmp_path):
                              "VALUES (?, 'ha_entity', ?, ?, 'kWh', 1000, ?, 100, 1, 't', 't', 80)", (mid, f"sensor.{mid}", mid, status))
             for i, (mid, a, b, r) in enumerate([("m1", "2026-01-01", "2026-02-01", None), ("m1", "2026-02-01", "2026-03-01", 40), ("m1", "2026-03-01", None, None),
                                                 ("m2", "2026-01-01", "2026-02-01", None)]):
-                conn.execute("INSERT INTO energy_meter_epochs(id, meter_id, started_at, ended_at, reason, created_at, ratio) VALUES (?, ?, ?, ?, 'first', 't', ?)", (f"e{i}", mid, a, b, r))
+                conn.execute("INSERT INTO energy_meter_epochs(id, meter_id, started_at, ended_at, reason, source_ref, created_at, ratio) VALUES (?, ?, ?, ?, 'first', 's', 't', ?)",
+                             (f"e{i}", mid, a, b, r))
     finally:
         dbmod.MIGRATIONS_DIR = keep
     assert db.migrate() == [265] and db.ensure_migration_objects() == []

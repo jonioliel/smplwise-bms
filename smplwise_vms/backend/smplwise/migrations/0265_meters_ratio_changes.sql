@@ -3,9 +3,11 @@
 -- read is brought to the right ratio when it is read (services/meter_ratio.py), as a calibration is.
 --   energy_meter_ratio_changes   "from local midnight of effective_date on the ratio is `ratio`", for one counter life. A later correction from
 --                                an earlier date takes the place of the ones after it: they are voided, never edited or deleted.
---   energy_meter_epochs.ratio    (0261) also of the life that is still open, from its first correction on: the ratio its readings are counted with.
+--   energy_meter_epochs.ratio    (0261) also of the life that is still open, from its first correction on: the ratio it began with.
+--   energy_meter_epochs.counted  what the readings of the life are multiplied by before they are stored, where it is not `ratio`: a meter that
+--                                replaces a corrected one is counted on the scale of the one before it (NULL = `ratio`).
 --   energy_meter_calibrations.ratio   the ratio at effective_from when the calibration was saved, for a meter whose ratio had been corrected: its
---                                offset is energy at that ratio. NULL = the ratio the life is counted with.
+--                                offset is energy at that ratio. NULL = the ratio the life began with.
 CREATE TABLE IF NOT EXISTS energy_meter_ratio_changes (
   id              TEXT PRIMARY KEY,
   meter_id        TEXT NOT NULL REFERENCES energy_meters(id) ON DELETE CASCADE,
@@ -28,6 +30,7 @@ ALTER TABLE energy_meter_calibrations ADD COLUMN ratio REAL;
 -- The column is of 0261. In a database where another file had that number it is not there yet, and the statement below needs it; where it is, the
 -- guard leaves this line out (db.GUARDED_MIGRATIONS).
 ALTER TABLE energy_meter_epochs ADD COLUMN ratio REAL;
+ALTER TABLE energy_meter_epochs ADD COLUMN counted REAL;
 
 -- A counter life that was replaced before there were ratios (2.77 and older) had none. A replacement writes the ratio of the life it closes since
 -- 2.78, so an empty one with a life after it is from before; read as "the ratio of the meter" it would take the ratio of a later meter.

@@ -29,7 +29,7 @@ MAX_BILLS = 3  # named in an answer
 @dataclass(frozen=True)
 class Plan:
     epoch_id: str
-    counted: float
+    began: float  # the ratio the counter life began with
     at: int
     preview: dict[str, Any]
 
@@ -101,11 +101,10 @@ def plan(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row, *, rat
     now = p.ratios(meter["id"])
     if all(s.ratio == ratio for s in now.spans if s.end is None or s.end > at):
         raise conflict("ratio_same", tpl("יחס השנאי של המונה הוא כבר {ratio} מהתאריך הזה.", ratio=mr.text(ratio)), fields=["ratio"])
-    counted = now.spans[-1].counted
     row = {"id": "new", "epoch_id": life["id"], "effective_from": _iso(at), "effective_date": day.isoformat(), "ratio": ratio, "ratio_before": now.at(at).ratio}
     kept = [r for r in mr.changes(conn, meter["id"]) if r["epoch_id"] != life["id"] or r["effective_from"] < row["effective_from"]]
-    q = p.with_ratios(meter["id"], mr.line(conn, meter["id"], rows=[*kept, row], counted=counted))
-    return Plan(life["id"], counted, at, _preview(conn, p, q, meter, row, day))
+    q = p.with_ratios(meter["id"], mr.line(conn, meter["id"], rows=[*kept, row]))
+    return Plan(life["id"], now.spans[-1].began, at, _preview(conn, p, q, meter, row, day))
 
 
 def _preview(conn: sqlite3.Connection, p: EnergyProvider, q: EnergyProvider, meter: sqlite3.Row, row: dict[str, Any], day: dt.date) -> dict[str, Any]:
@@ -132,13 +131,13 @@ def _preview(conn: sqlite3.Connection, p: EnergyProvider, q: EnergyProvider, met
 
 
 def save(conn: sqlite3.Connection, meter: sqlite3.Row, p: Plan, *, note: str | None, actor: str | None) -> str:
-    """Save a correction: the ones after its date make room, the counter keeps what it is counted with, the meter has the ratio of now."""
+    """Save a correction: the ones after its date make room, the counter life keeps the ratio it began with, the meter has the ratio of now."""
     now, cid, v = now_iso(), new_id(), p.preview
     conn.execute("UPDATE energy_meter_ratio_changes SET voided_at = ?, voided_by = ?, void_reason = 'superseded' "
                  "WHERE meter_id = ? AND epoch_id = ? AND voided_at IS NULL AND effective_from >= ?", (now, actor, meter["id"], p.epoch_id, _iso(p.at)))
     conn.execute("""INSERT INTO energy_meter_ratio_changes(id, meter_id, epoch_id, effective_date, effective_from, ratio, ratio_before, note, created_by, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                  (cid, meter["id"], p.epoch_id, v["effective_date"], _iso(p.at), v["ratio"], v["ratio_before"], (note or "").strip()[:500] or None, actor, now))
-    conn.execute("UPDATE energy_meter_epochs SET ratio = ? WHERE id = ?", (p.counted, p.epoch_id))
+    conn.execute("UPDATE energy_meter_epochs SET ratio = ? WHERE id = ?", (p.began, p.epoch_id))
     conn.execute("UPDATE energy_meters SET ratio = ?, max_kw = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (v["ratio"], v["max_kw"], now, meter["id"]))
     return cid

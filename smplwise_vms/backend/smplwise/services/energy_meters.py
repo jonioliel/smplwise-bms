@@ -359,9 +359,11 @@ def epochs(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
 
 
 def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, final_wh: int | None, start_wh: int | None,
-            new_ref: str | None, note: str | None, actor: str | None, ratio: float | None = None, max_kw: float | None = None) -> tuple[str, str]:
+            new_ref: str | None, note: str | None, actor: str | None, ratio: float | None = None, max_kw: float | None = None,
+            life: tuple[float | None, float | None] = (None, None)) -> tuple[str, str]:
     """Close the current epoch and open a new one in the main DB (the store side is energy_store.start_epoch). Returns
-    (new epoch id, reason). `ratio`: the transformer ratio of the new meter, `max_kw`: its power limit (None = as it was)."""
+    (new epoch id, reason). `ratio`: the transformer ratio of the new meter, `max_kw`: its power limit (None = as it was),
+    `life`: what the new life is counted with where that is not its ratio (meter_ratio.next_life)."""
     row = require(conn, meter_id)
     _check_revision(row, revision)
     if row["status"] == "retired":
@@ -378,8 +380,8 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     conn.execute("UPDATE energy_meter_epochs SET ended_at = ?, end_reading_wh = ?, ratio = COALESCE(ratio, ?) WHERE meter_id = ? AND ended_at IS NULL",
                  (at, final_wh, row["ratio"], meter_id))
     eid = new_id()
-    conn.execute("""INSERT INTO energy_meter_epochs(id, meter_id, started_at, start_reading_wh, reason, source_ref, note, created_by, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (eid, meter_id, at, start_wh, reason, ref, (note or None) and note[:500], actor, now_iso()))
+    conn.execute("""INSERT INTO energy_meter_epochs(id, meter_id, started_at, start_reading_wh, reason, source_ref, note, created_by, created_at, ratio, counted)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (eid, meter_id, at, start_wh, reason, ref, (note or None) and note[:500], actor, now_iso(), *life))
     status, sreason = row["status"], row["status_reason"]
     if status == "paused" and sreason == "unit_changed":
         status, sreason = "active", None  # a new device with a valid unit resumes the meter

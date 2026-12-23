@@ -149,6 +149,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   protected beforeLoad() {
     if (this.log?.meter_id !== this.meterId) this.log = null;
+    if (this.dlg === 'ratio') this.dlg = ''; // what was typed is about the meter it was opened on
   }
 
   protected afterLoad() {

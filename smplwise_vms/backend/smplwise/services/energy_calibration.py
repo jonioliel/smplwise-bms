@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Sequence
 from zoneinfo import ZoneInfo
@@ -43,6 +43,7 @@ MAX_VALUE_WH = 10**15          # 1e12 kWh: beyond any real meter
 MAX_OFFSET_WH = 10**15
 UNIT_WH = {"kWh": 1000, "Wh": 1, "MWh": 1_000_000}
 ONE = Decimal(1)
+SAME = Decimal("1e-12")  # two scales written as decimals of a float
 
 EFFECT_TEXT = {
     "open_gap": "הקריאה השלימה את הפער מאז הדיווח האחרון. הצריכה עד הקריאה חולקה לפי זמן.",
@@ -149,6 +150,11 @@ class Segment:
     def identity(self) -> bool:
         return not self.calibrated and self.ratio == self.counted
 
+    def goes_on(self, after: Segment) -> bool:
+        """Does the counter mean the same in both? A meter that was replaced is counted on the scale of the one before it (meter_ratio.next_life)."""
+        a, b = self.ratio * after.counted, after.ratio * self.counted
+        return (self.factor, self.offset_wh, self.calibration_id) == (after.factor, after.offset_wh, after.calibration_id) and abs(a - b) <= a * SAME
+
     def physical(self, raw_wh: int | None) -> int | None:
         if raw_wh is None:
             return None
@@ -204,8 +210,12 @@ def segments(conn: sqlite3.Connection, meter_id: str, line: mr.Line | None = Non
                 continue
             ratio, counted = Decimal(str(sp.ratio)), Decimal(str(sp.counted))
             # a calibration compares the counter with the face of the meter: its offset is a number on that face, at the ratio of that time
-            offset = round_int(s.offset_wh * ratio / Decimal(str(made.get(s.calibration_id) or sp.counted))) if s.offset_wh else 0
-            cut.append(Segment(lo, hi, s.factor, offset, s.calibration_id, s.effective_date, ratio, counted))
+            offset = round_int(s.offset_wh * ratio / Decimal(str(made.get(s.calibration_id) or sp.began))) if s.offset_wh else 0
+            new = Segment(lo, hi, s.factor, offset, s.calibration_id, s.effective_date, ratio, counted)
+            if cut and cut[-1].goes_on(new):
+                cut[-1] = replace(cut[-1], end=hi)
+            else:
+                cut.append(new)
     return cut
 
 

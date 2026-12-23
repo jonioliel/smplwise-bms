@@ -2,16 +2,19 @@
 
 A meter behind a current transformer counts on the secondary side, and energy_sampler multiplies every reading by the ratio when it takes it.
 A ratio that was typed wrong is corrected from a date on without touching what is stored: the counter of a counter life goes on being counted
-with the ratio it began with (`Span.counted`: energy_meter_epochs.ratio, else energy_meters.ratio) and is brought to the right one
+with the ratio it began with (`Span.counted`: energy_meter_epochs.counted, else its ratio, else energy_meters.ratio) and is brought to the right one
 (`Span.ratio`) when it is read - in energy_calibration.segments, the one line every reader of energy goes through. A bill that was issued is a
 sealed snapshot, and a correction never starts inside one (services/meter_ratio_fix.py).
+
+A meter that replaces a corrected one is counted on the scale of the one before it (`next_life`): both add their energy to the quarter hour of the
+replacement, and one number is read in one way.
 
 energy_meters.ratio is the ratio of now. Without a correction both are the same and nothing here changes a number."""
 from __future__ import annotations
 
 import sqlite3
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
@@ -28,6 +31,7 @@ class Span:
     epoch_id: str | None
     ratio: float
     counted: float
+    began: float  # the ratio the life began with
     change_id: str | None = None
     before: float | None = None  # with change_id: what it was corrected from
     date: str | None = None
@@ -69,19 +73,19 @@ def changes(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM energy_meter_ratio_changes WHERE meter_id = ? AND voided_at IS NULL ORDER BY effective_from, created_at", (meter_id,)).fetchall()
 
 
-def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None = None, counted: float | None = None) -> Line:
-    """The ratios of one meter over all time. `rows`: corrections to use instead of the saved ones, `counted`: what the open life is counted with
-    when they are (a correction that is only shown)."""
+def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None = None) -> Line:
+    """The ratios of one meter over all time. `rows`: corrections to use instead of the saved ones (a correction that is only shown)."""
     rows = changes(conn, meter_id) if rows is None else rows
     meter = conn.execute("SELECT ratio FROM energy_meters WHERE id = ?", (meter_id,)).fetchone()
     now = float(meter["ratio"]) if meter is not None else 1.0
-    lives = conn.execute("SELECT id, started_at, ended_at, ratio FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()
+    lives = conn.execute("SELECT id, started_at, ended_at, ratio, counted FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()
     out: list[Span] = []
     for i, e in enumerate(lives):
         lo = 0 if i == 0 else int(_ts(e["started_at"]) or 0)
         hi = _ts(lives[i + 1]["started_at"]) if i + 1 < len(lives) else None
-        life = counted if counted is not None and i + 1 == len(lives) else float(e["ratio"] or now)
-        cur = Span(lo, hi, e["id"], life, life)
+        began = float(e["ratio"] or now)
+        counted = float(e["counted"] or began)
+        cur = Span(lo, hi, e["id"], began, counted, began)
         for c in rows:
             if c["epoch_id"] != e["id"]:
                 continue
@@ -89,10 +93,10 @@ def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None 
             if hi is not None and at >= hi:
                 continue
             if at > cur.start:
-                out.append(Span(cur.start, at, cur.epoch_id, cur.ratio, life, cur.change_id, cur.before, cur.date))
-            cur = Span(at, hi, e["id"], float(c["ratio"]), life, c["id"], float(c["ratio_before"]), c["effective_date"])
+                out.append(replace(cur, end=at))
+            cur = Span(at, hi, e["id"], float(c["ratio"]), counted, began, c["id"], float(c["ratio_before"]), c["effective_date"])
         out.append(cur)
-    return Line(tuple(out) or (Span(0, None, None, now, now),))
+    return Line(tuple(out) or (Span(0, None, None, now, now, now),))
 
 
 def corrected(conn: sqlite3.Connection, meter_id: str) -> Line | None:
@@ -102,6 +106,15 @@ def corrected(conn: sqlite3.Connection, meter_id: str) -> Line | None:
         return None
     found = line(conn, meter_id, rows=rows)
     return found if found.corrected else None
+
+
+def next_life(conn: sqlite3.Connection, meter_id: str, ratio: float) -> tuple[float | None, float | None]:
+    """(the ratio, what it is counted with) of the counter life that begins now with `ratio`, for a meter whose ratio was corrected; (None, None)
+    for every other meter: it is counted with its ratio."""
+    last = line(conn, meter_id).spans[-1]
+    if last.ratio == last.counted:
+        return None, None
+    return float(ratio), float(Decimal(str(ratio)) * Decimal(str(last.counted)) / Decimal(str(last.ratio)))
 
 
 def text(ratio: float) -> str:

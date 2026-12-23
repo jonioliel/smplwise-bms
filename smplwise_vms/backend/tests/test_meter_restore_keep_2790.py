@@ -15,7 +15,8 @@ from test_meters_easy_connect_2780 import M3, connect, device, pick, turn_on, w 
 from smplwise.services import backup
 
 NEW_TABLES = ("energy_meter_sensors", "energy_meter_feeds", "energy_meter_alerts", "energy_meter_ratio_changes")
-NEW_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id"), "water_meters": ("floor_id", "unit_id"), "energy_meter_epochs": ("ratio",)}
+NEW_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id"), "water_meters": ("floor_id", "unit_id"), "energy_meter_epochs": ("ratio", "counted"),
+               "energy_meter_calibrations": ("ratio",)}
 
 
 @pytest.fixture
@@ -73,7 +74,11 @@ def house(world: World) -> None:
 
 def test_a_backup_from_before_the_meter_page_keeps_what_it_does_not_know(world):
     house(world)
-    before = {t: table(world, t) for t in ("energy_meters", *NEW_TABLES)}
+    with world.db.connection() as conn:  # METERS-RATIO-2790: the 80 of the main meter is a correction of 40
+        conn.execute("UPDATE energy_meter_epochs SET ratio = 40 WHERE meter_id = ?", (world.meter[1],))
+        conn.execute("""INSERT INTO energy_meter_ratio_changes(id, meter_id, epoch_id, effective_date, effective_from, ratio, ratio_before, created_at)
+                        SELECT 'c1', meter_id, id, '2026-12-20', '2026-12-19T22:00:00Z', 80, 40, '2026-12-20T09:00:00Z' FROM energy_meter_epochs WHERE meter_id = ?""", (world.meter[1],))
+    before = {t: table(world, t) for t in ("energy_meters", "energy_meter_epochs", *NEW_TABLES)}
     assert all(before.values())
     page = world.control()
     out = restore(world, archive(world))

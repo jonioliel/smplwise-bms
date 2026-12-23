@@ -34,6 +34,7 @@ from ..services import energy_store as st
 from ..services import meter_connect as mc
 from ..services import meter_history as mh
 from ..services import meter_places as mp
+from ..services import meter_ratio as mr
 from ..services import meter_ratio_fix as ratio_fix
 from ..services.energy_provider import EnergyProvider, coverage_of
 from ..services.timeutil import parse_utc
@@ -284,11 +285,13 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     face_final = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
     final_wh = None if face_final is None else ecal.primary_wh(face_final, float(row["ratio"]), "old_final_reading_kwh")
     ratio = mc.new_ratio(conn, row, body.new_source_ref, body.ratio)
-    start_wh = None if body.new_start_reading_kwh is None else ecal.primary_wh(int(round(body.new_start_reading_kwh * 1000)), ratio, "new_start_reading_kwh")
+    face_start = None if body.new_start_reading_kwh is None else int(round(body.new_start_reading_kwh * 1000))
+    start_wh = None if face_start is None else ecal.primary_wh(face_start, ratio, "new_start_reading_kwh")
     # FIX-UTIL3-2571 (CU3-03 / CU3-16): billed span, explicit instant before the latest reading, power cap, monotonic, daily-use judgement
     chk = ecal.replacement_checks(conn, p.store, p.tz, row, at=int(at.timestamp()), final_wh=final_wh, face_final=face_final,
                                   explicit_at=body.at is not None)
-    chk["ratio"] = ratio
+    chk["ratio"], chk["life"] = ratio, mr.next_life(conn, meter_id, ratio)
+    chk["counter_start"] = start_wh if face_start is None or chk["life"][1] is None else ecal.primary_wh(face_start, chk["life"][1], "new_start_reading_kwh")
     if start_wh is not None and (ratio != 1 or row["ratio"] != 1):
         shown = meters.shown_wh(conn, body.new_source_ref or row["source_ref"])
         if shown is not None and not body.new_source_ref and face_final is not None and abs(shown - face_final) <= 1000:
@@ -332,11 +335,11 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     counter_final = chk["counter_final"]
     old = meters.require(conn, meter_id)
     epoch_id, reason = meters.replace(conn, meter_id, body.revision, at=at_iso, final_wh=final_wh, start_wh=start_wh, new_ref=body.new_source_ref,
-                                      note=body.note, actor=principal.user_id, ratio=chk["ratio"], max_kw=mc.raised_limit(old, chk["ratio"]))
+                                      note=body.note, actor=principal.user_id, ratio=chk["ratio"], max_kw=mc.raised_limit(old, chk["ratio"]), life=chk["life"])
     if reason == "source_changed":
         mc.follow_device(conn, meter_id, str(body.new_source_ref))
     meter = meters.require(conn, meter_id)
-    res = p.store.start_epoch(meter_id, at=at_s, epoch_id=epoch_id, tz=p.tz, final_wh=counter_final, start_wh=start_wh,
+    res = p.store.start_epoch(meter_id, at=at_s, epoch_id=epoch_id, tz=p.tz, final_wh=counter_final, start_wh=chk["counter_start"],
                               max_kw=chk["max_kw"], epoch_lo=chk["lo"])
     plan = res["plan"]
     reading_id = None

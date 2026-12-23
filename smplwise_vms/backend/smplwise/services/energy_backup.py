@@ -68,9 +68,9 @@ def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[st
         if life.get("ended_at") and "ratio" not in life:
             life["ratio"] = 1
         elif "ratio" not in life and life.get("meter_id") not in moved:
-            cur = conn.execute("SELECT ratio FROM energy_meter_epochs WHERE id = ? AND ended_at IS NULL", (life.get("id"),)).fetchone()
+            cur = conn.execute("SELECT ratio, counted FROM energy_meter_epochs WHERE id = ? AND ended_at IS NULL", (life.get("id"),)).fetchone()
             if cur is not None:
-                life["ratio"] = cur["ratio"]
+                life.update(dict(cur))
     if "energy_meter_ratio_changes" in aside:
         aside["energy_meter_ratio_changes"] = [r for r in aside["energy_meter_ratio_changes"] if r["meter_id"] not in moved | said]
     if "energy_meter_sensors" in aside:

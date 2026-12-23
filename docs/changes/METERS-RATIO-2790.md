@@ -1,7 +1,7 @@
 # METERS-RATIO-2790 - the transformer ratio of a meter: one word, a correction from a date, and what is written on the meter
 
 Row `METERS-RATIO-2790`, version 2.79. Branch `pilot/METERS-RATIO-2790`, cut from `pilot/TRAIN-2780` (`85b1fbf5e`) with
-`pilot/METER-RESTORE-KEEP-2790` and `pilot/TRAIN-2790` (`8bbed4e74`) merged. Migration `0265` (guarded). It follows `METERS-EASY-CONNECT-2780`.
+`pilot/METER-RESTORE-KEEP-2790` and `pilot/TRAIN-2790` (`3d3e698f8`, with 2.78.0 as published) merged. Migration `0265` (guarded). It follows `METERS-EASY-CONNECT-2780`.
 
 2.78 multiplies the readings of a meter behind a current transformer, but a ratio that was typed wrong could only be put right by a false replacement of the
 meter, the replacement did not ask for the ratio of the new meter, and a bill printed only the energy, which cannot be compared with the meter on the wall.
@@ -28,6 +28,9 @@ every reader (the screens, the bills, the reports) sees one number. A correction
 
 **An issued bill is never touched.** A date inside a period with an issued bill is refused with the number of the bill, its account and its period, and the
 first date that can be used. Drafts from the date on are computed again, and a note on the bill says from when the ratio changed.
+
+A meter that replaces a corrected one is counted on the scale of the one before it (`energy_meter_epochs.counted`). Both add their energy to the quarter hour
+of the replacement, and nothing says how much of it was whose; on one scale the sum is right. A meter that was never corrected has no such value.
 
 A calibration is energy at the ratio of its own date, so it keeps that ratio (`energy_meter_calibrations.ratio`).
 

@@ -64,7 +64,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
                           (SELECT d.attributes_json FROM energy_meter_sensors s JOIN ha_entities d ON d.entity_id = s.source_ref AND d.removed_at IS NULL AND d.disabled = 0
                            WHERE s.meter_id = m.id AND s.role = 'diagnostics') AS read_json,
                           (SELECT id FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS epoch_id,
-                          (SELECT ratio FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS counted
+                          (SELECT COALESCE(p.counted, p.ratio) FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS counted
                    FROM energy_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref WHERE m.status = 'active'"""
             ).fetchall()
         except sqlite3.OperationalError:  # before the migration
