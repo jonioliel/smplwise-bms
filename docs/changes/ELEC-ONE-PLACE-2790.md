@@ -46,7 +46,7 @@ When the main meter cannot give the number, the units behind it stand for it and
 | the meters page | `GET /energy/totals?building=&area=` | the two tiles, for the building and the place that are chosen |
 | the control page | `summary.totals` of `GET /energy/control`; a chosen place: `GET /energy/totals` | the use of today in the band |
 | the home page, energy | `GET /energy/totals` twice: eight days by hour, the weeks by day | the head, the chart, the rooms, the estimate of the cost |
-| the monthly report | `energy.totals` of the report | a line under the total |
+| the monthly report | `energy.totals` of the report | a sentence under the total (written in `METER-TOTALS-2790`) |
 
 `src/electricity/totals-read.ts` asks again when the choice changes. Until the answer of the new choice came there is a dash: the number of the choice before
 is never said about this one, and a late answer is dropped. `src/electricity/totals.ts` has the words. `src/electricity/totals-mock.ts` is the same rule for
@@ -74,7 +74,6 @@ its list was of the floor and its tiles were of the whole building.
 - `frontend/tests/unit-energy-totals-2790.spec.ts` - the rule and the words: a main meter, a board nobody marked, three levels, two buildings, a silent main meter, a place.
 - `frontend/tests/unit-home-energy-2790.spec.ts` - fifteen meters are 150 and not 120; the means without the missing hours.
 - `frontend/tests/elec-one-number-2790.spec.ts` - the meters page and the control page say the same number and the same words in five states; a late answer; the home page.
-- `smplwise_vms/backend/tests/test_report_units_line_2790.py` - the line of the monthly report.
 - `unit-meter-control-pages-2780.spec.ts` expects the sum of the units, and not a dash, for several unplaced main meters.
 - The mocks of the home page and of the electricity screens answer `GET /energy/totals`.
 
@@ -103,7 +102,7 @@ its list was of the floor and its tiles were of the whole building.
 {"id": "AT-ELEC-ONE-PLACE-2790-1", "requirement_ids": ["R-ELEC-ONE-PLACE-2790-1"], "task_ids": ["ELEC-ONE-PLACE-2790"],
  "title": "The use of a building is one number on every screen, with the units and the difference beside it", "kind": "e2e",
  "preconditions": ["Build tied to a recorded commit", "The server side of METER-TOTALS-2790", "The development server for the invented building"],
- "procedure": ["cd frontend && npx playwright test tests/elec-one-number-2790.spec.ts tests/unit-energy-totals-2790.spec.ts tests/unit-home-energy-2790.spec.ts", "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py tests/test_report_units_line_2790.py"],
+ "procedure": ["cd frontend && npx playwright test tests/elec-one-number-2790.spec.ts tests/unit-energy-totals-2790.spec.ts tests/unit-home-energy-2790.spec.ts", "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py"],
  "expected": "All tests pass on the desktop, tablet and mobile projects", "status": "NOT_RUN", "notes": "Registered 2026-12-23; the runs of the branch are in section 5 of the change document.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
