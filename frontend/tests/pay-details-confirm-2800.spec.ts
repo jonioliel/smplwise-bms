@@ -111,3 +111,19 @@ test('pay details: the longest details are read to the end in the window', async
   await page.waitForTimeout(400);
   await picture(page, 'pay-confirm-long', info.project.name);
 });
+
+test('pay details: in English, on a dark screen, the window and the setting say the same', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ }
+  });
+  await open(page, at, { ctl: { resident_bills: true }, scheme: 'dark' });
+  await screen(page, 'settings-business');
+  await expect(page.locator('[data-how]')).toContainText('Ask to confirm');
+  await fill(page, { bank: 'Example Bank', account: '12-0000000' });
+  await save(page);
+  await expect(page.locator(dlg)).toContainText('Change the payment details?');
+  await expect(page.locator(dlg)).not.toContainText(/[א-ת]/);
+  await noOverflow(page);
+  await page.waitForTimeout(400);
+  await picture(page, 'pay-confirm-en', info.project.name);
+});
