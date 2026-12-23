@@ -293,6 +293,24 @@ def test_while_the_customers_are_off_nobody_is_asked_and_nobody_stays_behind(g, 
     assert days(g, own) == [("7", SINCE, YESTERDAY), *([("6", TODAY, None)] if way == "merge" else [])]
 
 
+# ================================================================ an account from a day in the past
+
+@pytest.mark.parametrize("starts_on, over", [("2026-09-10", {"from": "2026-09-10", "to": "2026-11-30"}), ("2026-12-05", None), (FIRST, None), (None, None)])
+def test_the_form_says_which_days_no_automatic_run_will_bill(g, starts_on, over):  # noqa: F811
+    """The same days that the account itself then waits for."""
+    from smplwise.services import customer_turnover as turnover
+    from smplwise.services import energy_billing as eb
+
+    mid, low = meter(g, "Office 7", "a7"), tariff(g)
+    place = at(g, "a7", starts_on=starts_on)
+    [offer] = look(g, "electricity", name="Ofek Studio", customer={"place": place})["accounts"]
+    assert offer["by_hand"] == over
+    bill(g, "Ofek Studio", place=place, accounts=[{"medium": "electricity", "meter_ids": [mid], "tariff_id": low}])
+    with g.db.connection(mode="read") as conn:
+        waits = turnover._by_hand(conn, eb.KIND, conn.execute("SELECT * FROM energy_accounts").fetchone())
+    assert (waits and {k: waits[k] for k in ("from", "to")}) == over
+
+
 # ================================================================ whose managers keep his details
 
 def test_the_details_are_kept_where_he_holds_a_place(g):  # noqa: F811
