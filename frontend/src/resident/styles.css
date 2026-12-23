@@ -4,7 +4,8 @@
  * sizes in rem so the page follows the text size the resident chose on the phone, inputs at 16 px or more (no zoom on focus), touch
  * targets of 44 px or more, press feedback without hover on touch screens. The document scrolls (no inner scroll box): the header and
  * the bottom bar stay in place. Logical properties only: one sheet for Hebrew (RTL) and English (LTR). On a tablet or a desktop the page
- * keeps its phone column in the middle.
+ * keeps its phone column in the middle. NAV-SHIFT-FONT-2800: bold (700) is the heaviest weight: the letters are the device's own, and the
+ * heavier face of Windows has no Hebrew letters (a title fell to a serif).
  */
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -32,9 +33,10 @@ html, body {
 }
 
 h1, h2, p { margin: 0; }
-h1 { font-size: 1.625rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+h1 { font-size: 1.625rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 h1:focus { outline: none; }
 h2 { font-size: 1.0625rem; line-height: 1.3; font-weight: 700; }
+b, strong { font-weight: 700; } /* never "bolder": 900 inside a text of 600 or more */
 small { display: block; font-size: 0.8125rem; color: var(--sw-text-3); }
 bdi { unicode-bidi: isolate; }
 
@@ -253,7 +255,7 @@ button {
   padding-right: calc(var(--sw-gap) + env(safe-area-inset-right, 0rem));
 }
 .section { display: flex; flex-direction: column; gap: 0.75rem; }
-.section-title { font-size: 1.3125rem; font-weight: 800; }
+.section-title { font-size: 1.3125rem; font-weight: 700; }
 .hello { font-size: 1.0625rem; font-weight: 650; color: var(--sw-text-2); }
 
 .tabs {
