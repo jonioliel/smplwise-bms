@@ -43,8 +43,10 @@ export interface LimitSettings {
   editable: boolean;
 }
 
+/** The kinds a message can be sent of: a limit that is too low has none (METER-LEVEL-MEMORY-2800). */
+type MessageKind = Exclude<Wire.MeterAlert['kind'], 'limit'>;
 /** Of which kinds a message is sent too: the notification policy `meters.<kind>` of each. */
-export type AlertMessages = Partial<Record<Wire.MeterAlert['kind'], { enabled: boolean; revision: number }>>;
+export type AlertMessages = Partial<Record<MessageKind, { enabled: boolean; revision: number }>>;
 
 export interface ControlAdapter {
   control(building: string): Promise<MeterControl>;
@@ -59,7 +61,7 @@ export interface ControlAdapter {
   saveLimits(values: Partial<Record<LimitKey, number>>): Promise<LimitSettings>;
   /** null: this person does not manage notifications, or the server has no messages for meters. */
   messages(): Promise<AlertMessages | null>;
-  saveMessage(kind: Wire.MeterAlert['kind'], enabled: boolean, revision: number): Promise<{ enabled: boolean; revision: number }>;
+  saveMessage(kind: MessageKind, enabled: boolean, revision: number): Promise<{ enabled: boolean; revision: number }>;
 }
 
 const ask = (path: string, words: Record<string, string | null>): string => {
