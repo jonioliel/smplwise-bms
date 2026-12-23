@@ -131,9 +131,10 @@ def standing(conn: sqlite3.Connection, scope: Scope, area: str, tree: meter_tree
 
 # ---------------------------------------------------------------- what the meters measured
 
-def measured(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> list[int | None]:
-    """What each of the meters used in a time (Wh), None when nothing is known of it."""
-    return [p.consumption_live(i, start, end) for i in ids]
+def measured(p: EnergyProvider, ids: Sequence[str], *times: tuple[int, int]) -> list[dict[str, int | None]]:
+    """{meter: Wh} of each of the `times` (start, end), None when nothing is known of a meter. All of it is one read of the store, however many meters."""
+    wh = iter(p.consumption_live_many([(i, a, b) for a, b in times for i in ids]))
+    return [{i: next(wh) for i in ids} for _ in times]
 
 
 def until_this_hour(p: EnergyProvider) -> tuple[int, int]:
@@ -144,10 +145,10 @@ def until_this_hour(p: EnergyProvider) -> tuple[int, int]:
 
 
 class Reading:
-    """The sums of the meters of one request, read once. `shown`, `yesterday`: what the caller read already."""
+    """The sums of the meters of one request, read once. `shown`: what the caller read already."""
 
     def __init__(self, conn: sqlite3.Connection, p: EnergyProvider, scope: Scope, *, area: str | None = None,
-                 shown: Mapping[str, ma.Shown] | None = None, yesterday: Mapping[str, int | None] | None = None) -> None:
+                 shown: Mapping[str, ma.Shown] | None = None) -> None:
         self.conn, self.p, self.scope, self.now = conn, p, scope, p.now()
         self.tree = meter_tree.load(conn, living(conn))
         self.homes = meter_tree.buildings_of(conn)
@@ -163,10 +164,8 @@ class Reading:
         today = local_date(self.now, p.tz)
         self.day, self.month = day_bounds(today, p.tz)[0], day_bounds(today.replace(day=1), p.tz)[0]
         every, end = [r["id"] for r in self.rows], until(self.now)
-        ask = [i for i in every if i not in (yesterday or {})]
-        self.wh: dict[str, dict[str, int | None]] = {
-            "today": dict(zip(every, measured(p, every, self.day, end), strict=True)), "month": dict(zip(every, measured(p, every, self.month, end), strict=True)),
-            "yesterday": {**(yesterday or {}), **dict(zip(ask, measured(p, ask, *until_this_hour(p)), strict=True))}}
+        day, month, before = measured(p, every, (self.day, end), (self.month, end), until_this_hour(p))
+        self.wh: dict[str, dict[str, int | None]] = {"today": day, "month": month, "yesterday": before}
 
     def load(self) -> tuple[Parts, dict[str, float | None]] | None:
         """The load now (kW) and its parts, or None when no meter here measures power. The load of a paused meter is not looked at."""

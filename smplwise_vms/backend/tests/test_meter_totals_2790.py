@@ -16,6 +16,7 @@ from test_meter_control_review_2780 import mark, second_building, site
 from test_meter_control_review_2780 import report as monthly
 from test_meters_easy_connect_2780 import turn_on, w  # noqa: F401 - the fixture
 
+from smplwise.db import Database
 from smplwise.services import building_report, building_report_layout, energy_store, meter_totals, page_routes
 from smplwise.services.energy_provider import site_zone_name, zone
 from smplwise.wire import energy_totals as W
@@ -208,6 +209,31 @@ def test_the_points_add_up_to_the_range(world, by):
     assert {p["missing"] for p in points if p["total"] is not None} == {0}
     before = [p for p in points if p["t"] < "2026-12-22T12:00:00Z"]
     assert by == "day" or (before and {p["total"] for p in before} == {None}), "an hour before the meters were connected is unknown, not zero"
+
+
+@pytest.mark.parametrize("path", [TOTALS, CONTROL])
+def test_the_sums_are_one_read_of_the_store_however_many_meters(world, monkeypatch, path):
+    """METER-READ-SPEED-2790 reads a hundred meters at once; today, yesterday and the month of the sums are in that one read too."""
+    db, real, opened = energy_store.store_for(world.settings).db, Database.connection, []
+
+    def counted(self, *a, **k):
+        if self is db:
+            opened.append(k.get("label"))
+        return real(self, *a, **k)
+
+    def reads(count: int) -> list[str]:
+        for n in range(len(world.meter) + 1, count + 1):
+            world.put(n, main=n == 1, total_power="1000")
+        run(world, 2, dict.fromkeys(world.meter, 1.0))
+        with monkeypatch.context() as patch:
+            patch.setattr(Database, "connection", counted)
+            opened.clear()
+            answer = world.get(path)
+        assert len((answer["summary"]["totals"] if path == CONTROL else answer)["unit_ids"]) == count - 1
+        return sorted(map(str, opened))
+
+    few, many = reads(3), reads(9)
+    assert few == many and many.count("energy.consumption") == 1, (few, many)
 
 
 @pytest.mark.parametrize("main", [False, True])

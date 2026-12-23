@@ -137,16 +137,11 @@ A site without a mark, without a tree and without a silent meter sees the same t
 - `EnergyProvider.hours` and `EnergyStore.hours` add the quarter hours of a chart in the database. A calibrated meter is added in Python, by its factor.
 - `Database._open` closes a connection that failed to open. A damaged `measure.db` stayed open on Windows and could not be put aside.
 
-## For the merge
+## Together with METER-READ-SPEED-2790
 
-- `METER-READ-SPEED-2790` reads many meters in one read of the store (`EnergyProvider.consumption_live_many`), and changes the same lines. Take its reads, and:
-  - the body of `meter_totals.measured` becomes `return p.consumption_live_many([(i, start, end) for i in ids])`: every sum goes through it;
-  - `routers/energy_meters.py` (conflict): `_used` and the head of `_meter_out` of that branch, where the end of today and of the month is `meter_totals.until(now)` and
-    not `now`;
-  - `services/meter_control.py` (conflict): the two lines of this branch, `yesterday = ...` and `read = Reading(...)`;
-  - `docs/architecture/ELECTRICITY_INTERFACES.md` (conflict): both parts stay;
-  - the rest merges by itself. `building_report._counted` and `meter_tree.tops` stay out: `services/meter_parts.py` replaces them.
-- `ELEC-ONE-PLACE-2790` has the screens. Its types are the generated ones of this branch.
+The branch holds that row (merged from `pilot/TRAIN-2790`). `meter_totals.measured` asks for today, the month and yesterday of all the meters in one
+`EnergyProvider.consumption_live_many`, so a page is one read of the consumption, however many meters there are. The control page took yesterday in a read of its own
+and takes it from the sums now. `GET /energy/meters` keeps the read of that row, up to `meter_totals.until(now)`.
 
 ## Limits
 
