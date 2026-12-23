@@ -138,7 +138,7 @@ class WaterReadings:
         out += [MeterEvent(_dt(ts), *ec.step_event(flags, p, held)) for ts, flags, p, held in self.store.steps(meter_id, a, b)]
         for e in wm.epochs(self.conn, meter_id):
             if e["reason"] != "first":
-                at = _parse_iso(e["started_at"]) if e["started_at"].endswith("Z") else dt.datetime.fromisoformat(e["started_at"])
+                at = _began(e)
                 if a <= at.timestamp() < b:
                     out.append(MeterEvent(at, "replaced", e["start_reading_ml"]))
         return sorted(out, key=lambda e: e.at)
@@ -154,13 +154,20 @@ class WaterReadings:
             value = before[1]
         elif after is not None and before is None and after[0] - t <= EXACT_S:
             value = after[1]
+        life = next((e["id"] for e in reversed(wm.epochs(self.conn, meter_id)) if _began(e).timestamp() <= t), None)
         return BoundaryReading(meter_id, at, _dt(before[0]) if before else None, before[1] if before else None,
-                               _dt(after[0]) if after else None, after[1] if after else None, value, bool(exact))
+                               _dt(after[0]) if after else None, after[1] if after else None, value, bool(exact), life)
 
     def manual_readings(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[tuple[dt.datetime, int, str]]:
         rows = self.conn.execute("""SELECT read_at, value_ml, effect FROM water_meter_manual_readings WHERE meter_id = ? AND voided_at IS NULL
                                     AND read_at >= ? AND read_at < ? ORDER BY read_at""", (meter_id, _iso(start), _iso(end))).fetchall()
         return [(_parse_iso(r["read_at"]), int(r["value_ml"]), r["effect"]) for r in rows]
+
+
+def _began(epoch: sqlite3.Row) -> dt.datetime:
+    """When a counter life of a meter began."""
+    at = epoch["started_at"]
+    return _parse_iso(at) if at.endswith("Z") else dt.datetime.fromisoformat(at)
 
 
 def _dt(ts: int | None) -> dt.datetime | None:

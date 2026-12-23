@@ -10,11 +10,15 @@ import datetime as dt
 import json
 import re
 import uuid
+from zoneinfo import ZoneInfo
 
 import pytest
 from energy_billing_world import utc
 from tenants_gate_world import API
 from test_customer_turnover_2780 import NEW, URL, WATER, codes, w, water  # noqa: F401 - the world is a fixture
+
+from smplwise.services import energy_store as st
+from smplwise.services import water_meters as wm
 
 NOON = {"starts_on": "2026-09-12", "starts_time": "14:00"}  # 11:00 UTC
 
@@ -261,6 +265,24 @@ def test_the_water_allows_half_a_cubic_metre(w, water):  # noqa: F811
         said = {"typed": [{"medium": "water", "meter_id": w.water_meter, "value": f"{float(measured) + more:.3f}"}]}
         a = next(a for a in w.preview(**NOON, **said)["accounts"] if a["medium"] == "water")
         assert a["meters"][0]["typed"]["closing"]["large"] is large
+
+
+def test_a_water_meter_that_was_replaced_at_the_same_minute(w, water, settings):  # noqa: F811
+    """Noon of 17 September is the last reading. At 12:05 both the meter and the customer change: whoever leaves ends with the last number of the old
+    meter, whoever enters begins with the first of the new one, and the true number of the old meter needs no reason."""
+    w.clock.at = utc(2026, 9, 17, 13)
+    at = {"starts_on": "2026-09-17", "starts_time": "12:05"}
+    with w.db.connection() as conn:  # the meter was entered by the real clock
+        conn.execute("UPDATE water_meter_epochs SET started_at = '2026-07-31T21:00:00Z' WHERE meter_id = ?", (w.water_meter,))
+    meter = w.ask("GET", f"{WATER}/meters/{w.water_meter}")
+    last = 1_000 + (31 + 16) * 24 * 20 + 12 * 20  # litres; 20 an hour from the midnight of 1 August
+    w.ask("POST", f"{WATER}/meters/{w.water_meter}/replace", {"revision": meter["revision"], "at": "2026-09-17T09:05:00Z", "confirm": True,
+                                                                "old_final_reading_l": last + 1, "new_start_reading_l": 7_000})
+    wm.store_for(settings).apply([st.Sample(w.water_meter, int(utc(2026, 9, 17, 10).timestamp()), 7_020_000, 20000.0)], ZoneInfo("Asia/Jerusalem"))
+    said = {"typed": [{"medium": "water", "meter_id": w.water_meter, "side": "closing", "value": f"{(last + 1) / 1000:.3f}"}]}
+    [a] = [a for a in w.preview(**at, **said)["accounts"] if a["medium"] == "water"]
+    assert (a["meters"][0]["closing"]["value"], a["meters"][0]["opening"]["value"]) == (f"{(last + 1) / 1000:.3f}", "7.000")
+    assert a["meters"][0]["typed"]["closing"] == {"value": f"{(last + 1) / 1000:.3f}", "difference": "0.000", "limit": "0.500", "large": False}
 
 
 def test_the_two_sides_of_empty_hours_are_typed_apart(w):  # noqa: F811
