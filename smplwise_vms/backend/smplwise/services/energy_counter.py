@@ -57,7 +57,8 @@ RESET_ABS_WH = 1000
 NOISE_FRACTION = 0.10
 NOISE_ABS_WH = 1000
 JUMP_FRACTION = 0.10  # a jump of more than this part of the counter is never accepted because time passed
-CEILING = 10  # times the cap: what a jump confirmed by its pace, or a restart, can have measured at the very most
+JUMP_TIMES = 100  # and a jump to more than this many times the counter is a false number (x1000) whatever its pace
+CEILING = 10  # times the cap: what a counter that began again can have measured by its first reading, unless its own pace explains more
 CAP_FACTOR = 1.5
 CAP_SLACK_WH = 50
 
@@ -128,9 +129,17 @@ def _restarted(p: int, value_wh: int, profile: CounterProfile) -> bool:
     return value_wh <= RESET_FRACTION * p or value_wh <= profile.reset_abs
 
 
+def _restarted_at_pace(state: CounterState, ts: int, value_wh: int, profile: CounterProfile) -> bool:
+    """The counter began again under a load above the meter's limit: both readings are low, and the held one is no more than the time before it took at
+    (twice) the pace after it."""
+    t0, p, hts, hv = state.last_ts, state.last_value_wh, state.held_ts, state.held_value_wh
+    assert t0 is not None and p is not None and hts is not None and hv is not None
+    return hv < p and value_wh > hv and _restarted(p, hv, profile) and _restarted(p, value_wh, profile) and hv * (ts - hts) <= 2 * (value_wh - hv) * (hts - t0)
+
+
 def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> bool:
     """Does this reading continue from the held one? A greater number does when the meter can have measured the difference, or when it goes on at the
-    pace of the jump itself (a load above the meter's limit). The same number does only for a jump that the time since P explains by now."""
+    pace of the jump itself (a load above the meter's limit, however far above, but never a thousand times the counter). The same number does only for a jump that the time since P explains by now."""
     t0, p, hts, hv = state.last_ts, state.last_value_wh, state.held_ts, state.held_value_wh
     assert t0 is not None and p is not None and hts is not None and hv is not None
     step, jump = value_wh - hv, hv - p
@@ -139,7 +148,7 @@ def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile
     if step < 0:
         return False
     pace, before = step * (hts - t0), jump * (ts - hts)
-    return step <= cap_wh(max_kw, hts, ts, profile) or (0 < before <= 2 * pace <= 4 * before and jump <= CEILING * cap_wh(max_kw, t0, hts, profile))
+    return step <= cap_wh(max_kw, hts, ts, profile) or (0 < before <= 2 * pace <= 4 * before and (p == 0 or jump <= max(JUMP_TIMES * p, CEILING * cap_wh(max_kw, t0, hts, profile)))) or _restarted_at_pace(state, ts, value_wh, profile)
 
 
 def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
@@ -182,11 +191,11 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
         # after a drop the P level is asked first: with time, a counter that is back there is within reach of the low value too
         if _goes_on(state, ts, value_wh, max_kw, profile) and not (back and hv < p):
             out = Outcome(replace(cleared, last_ts=ts, last_value_wh=value_wh), accepted=True)
-            if state.held_kind == "up" and not (p == 0 and hv > 2 * (value_wh - hv)):
+            if state.held_kind == "up" and not (p == 0 and hv * (ts - hts) > CEILING * (value_wh - hv) * (hts - t0)):
                 out.spans.append(Span(t0, hts, hv - p, Q_SPREAD))
                 out.events.append((hts, "jump_accepted", hv - p))
                 out.flags |= F_JUMP_ACCEPTED
-            elif hv < p and _restarted(p, hv, profile) and hv <= CEILING * cap_wh(max_kw, t0, hts, profile):  # the counter began again: what it counted since is its value
+            elif hv < p and _restarted(p, hv, profile) and (hv <= CEILING * cap_wh(max_kw, t0, hts, profile) or _restarted_at_pace(state, ts, value_wh, profile)):  # the counter began again: what it counted since is its value
                 out.spans.append(_span(t0, hts, hv))
                 out.events.append((hts, "reset", hv))
                 out.flags |= F_RESET
