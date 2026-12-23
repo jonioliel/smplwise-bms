@@ -112,6 +112,28 @@ async function water(page: Page, customers: unknown[] = []) {
   });
 }
 
+for (const door of ['electricity', 'water'] as const) {
+  test(`the list of the ${door} knows what was done in the card, without loading the page again`, async ({ page }) => {
+    if (door === 'water') await water(page);
+    else await bills(page);
+    const sent = await turned(page, 'c1', [LEFT]);
+    const there = rowsWire().items[0];
+    const came = { ...there, id: 'n1', energy_customer_id: null, name: 'רות אלמוג' };
+    const json = (items: unknown[]) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) });
+    await page.route('**/api/v1/customers/overview', (route) => route.fulfill(json(sent.length ? [there, came] : [there])));
+    await gotoApp(page, at(`/infra/${door}/customers/e-c1`));
+    await expect(page.locator('customer-card-view')).toBeVisible(FIRST);
+    if (test.info().project.name === 'mobile') await page.locator('customer-card-view [data-open="units"]').click();
+    await (await rowOf(page, 't1')).getByRole('button', { name: 'ביטול ההחלפה' }).click();
+    await page.locator('customer-turnover-dialog [data-undo-yes]').click(FIRST);
+    await page.locator('customer-turnover-dialog [data-shut]').click();
+    await expect(page.locator('customer-turnover-dialog sw-dialog')).toHaveCount(0);
+    await page.getByRole('link', { name: 'כל הלקוחות' }).click();
+    await expect(page).toHaveURL(new RegExp(`/infra/${door}/customers$`));
+    await expect(page.getByText('רות אלמוג').filter({ visible: true }).first()).toBeVisible();
+  });
+}
+
 test('the card of a customer with one unit opens the turnover, on a phone as well', async ({ page }) => {
   await bills(page);
   await turned(page, 'c7', []);
