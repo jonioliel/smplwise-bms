@@ -33439,5 +33439,31 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-UNIT-TYPES-2780-1",
+    "requirement_ids": [
+      "R-UNIT-TYPES-2780-1"
+    ],
+    "task_ids": [
+      "UNIT-TYPES-2780"
+    ],
+    "title": "Unit types: rules, names, defaults, change of many units, import questions, migration from 2.76, no fixed word",
+    "kind": "automated",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "pytest tests/test_unit_types_2780.py",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-unit-types-2780.spec.ts --workers=1",
+      "npx playwright test tests/evidence-unit-types-2780.spec.ts --workers=1"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

@@ -21447,5 +21447,21 @@
     "test_ids": [
       "AT-CUSTOMER-TURNOVER-UI-2780-1"
     ]
+  },
+  {
+    "id": "R-UNIT-TYPES-2780-1",
+    "title": "Unit types: the administrator names what a unit is (apartment, shop, floor, hotel room, storeroom, parking or any name)",
+    "statement": "Types are added, renamed, translated and removed without a release; each behaves like a base kind; Every screen, message, export and the residents' app shows the unit's own type and number; a test fails on a fixed word; A default type per building and floor; the type of many units changes at once, all or nothing; An import with an unknown type offers to map it or to create it; Existing units of a 2.76 database keep their behaviour and their name",
+    "task_ids": [
+      "UNIT-TYPES-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UNIT-TYPES-2780-1"
+    ]
   }
 ]

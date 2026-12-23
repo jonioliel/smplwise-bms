@@ -48730,5 +48730,53 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "UNIT-TYPES-2780",
+    "title": "Unit types: the administrator names what a unit is (apartment, shop, floor, hotel room, storeroom, parking or any name)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-STRUCT-2690",
+      "TENANTS-UNIT-KIND-PARKING-2740",
+      "PAGE-ACCESS-2770"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Types are added, renamed, translated and removed without a release; each behaves like a base kind; Every screen, message, export and the residents' app shows the unit's own type and number; a test fails on a fixed word; A default type per building and floor; the type of many units changes at once, all or nothing; An import with an unknown type offers to map it or to create it; Existing units of a 2.76 database keep their behaviour and their name"
+    ],
+    "requirement_ids": [
+      "R-UNIT-TYPES-2780-1"
+    ],
+    "test_ids": [
+      "AT-UNIT-TYPES-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/tenants/unit_types.py",
+      "smplwise_vms/backend/smplwise/services/tenants/gate_unit_names.py",
+      "smplwise_vms/backend/smplwise/migrations/0264_tenants_unit_types.sql",
+      "frontend/src/tenants/unit-types.ts",
+      "frontend/src/tenants/structure-types.ts",
+      "docs/changes/UNIT-TYPES-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/UNIT-TYPES-2780.md",
+      "2026-12-22: built red-first on pilot/UNIT-TYPES-2780; results and NOT_RUN in docs/changes/UNIT-TYPES-2780.md section 5; pictures in docs/design/evidence/UNIT-TYPES-2780/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
