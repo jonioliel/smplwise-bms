@@ -21511,5 +21511,21 @@
     "test_ids": [
       "AT-CUSTOMER-REVIEW-2790-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMERS-SPEED-2790-1",
+    "title": "The customers, their form, the accounts and the water of a period are read in a few questions, however many there are",
+    "statement": "With 500 customers, 187 meters and two years of bills every list of the customers, the accounts and the meters answers under 200 ms (median), and every answer is the same",
+    "task_ids": [
+      "CUSTOMERS-SPEED-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMERS-SPEED-2790-1"
+    ]
   }
 ]

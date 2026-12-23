@@ -48918,5 +48918,48 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMERS-SPEED-2790",
+    "title": "The customers, their form, the accounts and the water of a period are read in a few questions, however many there are",
+    "epic": "PERF",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-CARD-2780",
+      "CUSTOMER-TWO-DOORS-2780",
+      "CUSTOMER-TURNOVER-2780",
+      "METER-READ-SPEED-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "With 500 customers, 187 meters and two years of bills every list of the customers, the accounts and the meters answers under 200 ms (median), and every answer is the same"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMERS-SPEED-2790-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMERS-SPEED-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/CUSTOMERS-SPEED-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/CUSTOMERS-SPEED-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

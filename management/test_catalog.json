@@ -33541,5 +33541,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMERS-SPEED-2790-1",
+    "requirement_ids": [
+      "R-CUSTOMERS-SPEED-2790-1"
+    ],
+    "task_ids": [
+      "CUSTOMERS-SPEED-2790"
+    ],
+    "title": "The customers, the form, the accounts and the water of a period are answered with the same bytes as before to every kind of caller, and a longer list asks no more questions",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest tests/test_customers_speed_2790.py"
+    ],
+    "expected": "No byte differs from the reads of before; the number of questions and of openings does not grow with the list",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
