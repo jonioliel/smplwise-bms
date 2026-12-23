@@ -289,10 +289,14 @@ export type PaymentTerms = Wire.EnergyPaymentTerms;
 /** The billing settings; `pdf_engine` = the PDF engine of this installation (read only; null or absent from an older server). */
 export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'logo'> & {
   pdf_engine?: PdfEngine | null;
+  /** RESIDENT-BILLS-UI-2800: absent from an older server */
+  how_to_pay?: HowToPay;
 };
+/** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
+export interface HowToPay { text: string; payee: string; bank: string; branch: string; account: string; link: string; phone: string; updated_at: string | null; updated_by: string | null }
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>>;
+type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & { how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'> };
 
 type FormulaCheckWire = Wire.EnergyFormulaCheck;
 /** The editor's live check: each meter's consumption on the last full period and the account result. */

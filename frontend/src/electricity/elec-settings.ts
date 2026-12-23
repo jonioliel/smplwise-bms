@@ -2,8 +2,8 @@
  * CR-023 §7 / §15 / owner decisions 4 and 6 (mockup "הגדרות › תשתיות › חשמל"): the two sections of the billing settings this half
  * owns - <elec-settings-prices> (the fixed price per kWh with versions and the before / including-VAT choice, the separate VAT-rate
  * setting with its history, the default entry mode) and <elec-settings-business> (business details, the logo, the accent colour,
- * the fixed note, the bill numbering, the payment terms - days after issue or a fixed day of the month -, and the automatic
- * generation delay), with a live preview of the bill header. Holders of the manage permission edit; others read (bills) or see
+ * the fixed note, the bill numbering, the payment terms - days after issue or a fixed day of the month -, the automatic
+ * generation delay, and how a resident pays (how-to-pay.ts)), with a live preview of the bill header. Holders of the manage permission edit; others read (bills) or see
  * the forbidden state.
  */
 import { html, nothing } from 'lit';
@@ -19,7 +19,8 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import './elec-tou-editor';
-import { addDays, f4, fmtDate, isIsoDate } from './elec-format';
+import { addDays, f4, fmtDate, fmtDateTime, isIsoDate } from './elec-format';
+import { HOW_FIELDS, howBody, howFormOf, payLinkOk, type HowField, type HowForm } from './how-to-pay';
 import { cloneDef, heOrEn, israelTemplate, type TouDefinition, touName } from './elec-tou';
 import { tariffEditPlan } from './tariff-edit';
 import { dateInputLang } from '../api/day-format';
@@ -350,6 +351,8 @@ export class ElecSettingsBusiness extends ElecBase {
   @state() private biz = { name: '', registration_no: '', address: '', phone: '', email: '', accent_color: '#2767ed', footer_note: '' };
   @state() private terms: PaymentTerms = { mode: 'net_days', days: 14, day_of_month: 15 };
   @state() private delay = '6';
+  /** RESIDENT-BILLS-UI-2800: how to pay; null = the server does not know these fields */
+  @state() private how: HowForm | null = null;
   @state() private errs: Record<string, string> = {};
   @state() private busy = false;
   @state() private error = '';
@@ -373,6 +376,7 @@ export class ElecSettingsBusiness extends ElecBase {
     this.biz = { ...s.business };
     this.terms = { ...s.payment_terms };
     this.delay = String(s.auto.delay_hours);
+    this.how = howFormOf(s.how_to_pay);
   }
   /** FIX-UTIL-A-2570 (review CU2-28 c): a logo upload / removal takes the server's new state (logo, revision) but keeps the business
    * fields and payment terms the user typed and has not saved yet - it used to throw them away. */
@@ -388,6 +392,7 @@ export class ElecSettingsBusiness extends ElecBase {
     if (this.terms.mode === 'net_days' && !(Number.isInteger(this.terms.days) && this.terms.days >= 0 && this.terms.days <= 120)) e.days = tr('מספר הימים חייב להיות בין 0 ל-120');
     if (this.terms.mode === 'day_of_month' && !(Number.isInteger(this.terms.day_of_month) && this.terms.day_of_month >= 1 && this.terms.day_of_month <= 31)) e.day_of_month = tr('היום בחודש חייב להיות בין 1 ל-31');
     if (!/^\d+$/.test(this.delay) || Number(this.delay) > 72) e.delay_hours = tr('ההשהיה חייבת להיות בין 0 ל-72 שעות');
+    if (this.how && !payLinkOk(this.how.link.trim())) e['how_to_pay.link'] = tr('הקישור חייב להתחיל ב־https ולהיות כתובת של אתר');
     this.errs = e;
     return !Object.keys(e).length;
   }
@@ -397,7 +402,7 @@ export class ElecSettingsBusiness extends ElecBase {
     this.error = '';
     this.ok = false;
     try {
-      this.apply(await elec().saveSettings(this.s.revision, { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) } }));
+      this.apply(await elec().saveSettings(this.s.revision, { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, this.s.how_to_pay) }));
       this.ok = true;
     } catch (e) {
       const fe = elecFieldErrors(e);
@@ -439,6 +444,29 @@ export class ElecSettingsBusiness extends ElecBase {
       ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${k}>${err}</div>` : nothing}</sw-field>`;
   }
 
+  private howFld(k: HowField, label: string, o: { wide?: boolean; ltr?: boolean } = {}) {
+    const how = this.how!;
+    const key = `how_to_pay.${k}`;
+    const err = this.errs[key];
+    const typed = (e: Event) => { this.how = { ...how, [k]: (e.target as HTMLInputElement | HTMLTextAreaElement).value }; this.errs = { ...this.errs, [key]: '' }; };
+    return html`<sw-field class="fld ${o.wide ? 'wide' : ''}" label=${label}>
+      ${k === 'text'
+        ? html`<textarea id="h-text" name="how-text" rows="4" maxlength=${HOW_FIELDS.text} .value=${how.text} @input=${typed}></textarea>`
+        : html`<input id="h-${k}" name="how-${k}" autocomplete="off" maxlength=${HOW_FIELDS[k]} class="${o.ltr ? 'ltr' : ''} ${err ? 'err' : ''}" aria-invalid=${err ? 'true' : 'false'} .value=${how[k]} @input=${typed} />`}
+      ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${key}>${err}</div>` : nothing}</sw-field>`;
+  }
+  /** What every resident sees about paying, on a bill that is not paid; and who changed it last, so that a changed account number does not pass unseen. */
+  private howBlock(saved: BillingSettings['how_to_pay']) {
+    if (!this.how || !saved) return nothing;
+    const when = saved.updated_at ? fmtDateTime(saved.updated_at) : '';
+    return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:1px solid var(--sw-border);padding-block-start:16px;margin-block-start:4px">
+      <b class="h3" id="hp">${tr('איך משלמים')}</b>
+      <div class="mut" style="margin-block:4px 12px">${tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.')}</div>
+      <div class="form">${this.howFld('payee', tr('שם המוטב'))}${this.howFld('bank', tr('בנק'))}${this.howFld('branch', tr('סניף'), { ltr: true })}${this.howFld('account', tr('מספר חשבון בנק'), { ltr: true })}
+        ${this.howFld('phone', tr('טלפון לבירורים'), { ltr: true })}${this.howFld('link', tr('קישור לתשלום'), { ltr: true })}${this.howFld('text', tr('הסבר חופשי'), { wide: true })}</div>
+      ${when ? html`<div class="mut" style="margin-block-start:10px" data-how-updated>${saved.updated_by ? tr('עודכן ב־{when} על ידי {who}', { when, who: saved.updated_by }) : tr('עודכן ב־{when}', { when })}</div>` : nothing}</div>`;
+  }
+
   render() {
     const perms = energyAccess();
     if (!perms.bills && !perms.manage) return html`<div class="page" data-elec="settings-business" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לפרטי העסק'))}</div>`;
@@ -470,6 +498,7 @@ export class ElecSettingsBusiness extends ElecBase {
             : html`<sw-field class="terms-n" style="inline-size:132px" unit=${tr('בחודש')}><input class="ltr ${this.errs.day_of_month ? 'err' : ''}" data-day-of-month type="number" min="1" max="31" aria-label=${tr('יום בחודש')} aria-invalid=${this.errs.day_of_month ? 'true' : 'false'} .value=${String(t.day_of_month)} @input=${(e: Event) => (this.terms = { ...t, day_of_month: Number((e.target as HTMLInputElement).value) })} /></sw-field>`}</div>
           ${this.errs.days || this.errs.day_of_month ? html`<div class="msg" role="alert" data-field-error="terms">${this.errs.days || this.errs.day_of_month}</div>` : nothing}</div>
         <sw-field class="fld wide delay" style="max-inline-size:340px" label=${tr('יצירת טיוטה אוטומטית')} unit=${tr('שעות אחרי סוף התקופה')}><input id="dl" class="ltr ${this.errs.delay_hours ? 'err' : ''}" aria-invalid=${this.errs.delay_hours ? 'true' : 'false'} data-delay type="number" min="0" max="72" .value=${this.delay} @input=${(e: Event) => { this.delay = (e.target as HTMLInputElement).value; this.errs = { ...this.errs, delay_hours: '' }; }} />${this.errs.delay_hours ? html`<div class="msg" role="alert" slot="message" data-field-error="delay_hours">${this.errs.delay_hours}</div>` : nothing}</sw-field>
+        ${this.howBlock(s.how_to_pay)}
       </div></fieldset>
       ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}
       ${edit ? html`<div class="row" style="margin-block-start:14px"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>` : nothing}</div>
