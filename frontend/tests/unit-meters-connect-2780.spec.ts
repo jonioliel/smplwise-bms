@@ -3,8 +3,8 @@ import { demoCheck, demoFound } from '../src/electricity/connect-mock';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, matches, nameErrors, pageRows, pagesOf, partsOf, placeIds, placeKey, ratioOf, savedInParts } from '../src/electricity/connect-logic';
 import { checkText, closedText, doubtText, linkText, measuresText, placeGroups, placeKeyText, problemText } from '../src/electricity/connect-words';
 import { afterRatio } from '../src/electricity/format';
-import { unitName } from '../src/electricity/unit-name';
-import { buildAreaTree, spotOf, spotText, summarize, withoutMain, type Meter } from '../src/api/electricity-meters';
+import { spotOf, spotText, unitName } from '../src/electricity/unit-name';
+import { buildAreaTree, summarize, withoutMain, type Meter } from '../src/api/electricity-meters';
 
 // METERS-EASY-CONNECT-2780: what the wizard decides and says, without a browser.
 

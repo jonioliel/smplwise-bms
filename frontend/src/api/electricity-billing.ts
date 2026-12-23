@@ -166,14 +166,22 @@ export interface BillHistory {
   previous: HistoryPoint[];
   same_period_last_year: HistoryPoint | null;
 }
+interface SnapshotReading {
+  at: string;
+  reading_kwh: string | null;
+  kind: string;
+  /** METERS-RATIO-2790: only for a meter with a transformer ratio: the number written on the meter, and the ratio. */
+  face_kwh?: string;
+  ratio?: string;
+}
 export interface SnapshotMeter {
   meter_id: string;
   name: string;
   coefficient: string;
   /** kind: reading | interpolated | carried | first_reading (the meter's first stored reading, inside the period) | manual (an
    *  administrator's opening reading) | none; reading_kwh null = not captured (shown as "לא נקלט") */
-  start: { at: string; reading_kwh: string | null; kind: string };
-  end: { at: string; reading_kwh: string | null; kind: string };
+  start: SnapshotReading;
+  end: SnapshotReading;
   consumption_kwh: string;
   contribution_kwh: string;
   carried_in_kwh?: string;
@@ -293,10 +301,14 @@ export type PaymentTerms = Wire.EnergyPaymentTerms;
 /** The billing settings; `pdf_engine` = the PDF engine of this installation (read only; null or absent from an older server). */
 export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'logo'> & {
   pdf_engine?: PdfEngine | null;
+  /** RESIDENT-BILLS-UI-2800: absent from an older server */
+  how_to_pay?: HowToPay;
 };
+/** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
+export type HowToPay = Wire.EnergyHowToPay;
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>>;
+type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & { how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'> };
 
 type FormulaCheckWire = Wire.EnergyFormulaCheck;
 /** The editor's live check: each meter's consumption on the last full period and the account result. */
@@ -408,6 +420,8 @@ export interface DemoControl {
   tou?: boolean;
   /** BILL-start-reading: the draft shows a meter that began reporting inside the period and one without an opening reading */
   opening?: boolean;
+  /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
+  ratio?: boolean;
 }
 export function demoControl(): DemoControl {
   try {
@@ -555,6 +569,10 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
       return tr('סומן כנשלח {v}', { v: how[String(d.how)] ?? '' }).trim();
     case 'paid':
       return d.reference ? tr('סומן כשולם, אסמכתה {reference}', { reference: String(d.reference) }) : tr('סומן כשולם');
+    case 'resident_reported':
+      return tr('הדייר דיווח ששילם');
+    case 'resident_report_declined':
+      return tr('דיווח הדייר נדחה');
     case 'correct':
       return tr('נוצרה טיוטה מתוקנת');
     case 'void':

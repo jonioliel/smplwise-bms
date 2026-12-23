@@ -64,3 +64,16 @@ test('every name in quotes is on the screen it is said to be on', () => {
   for (const [name, file] of Object.entries(ON_SCREEN)) expect(src(file).includes(`'${name}'`), `"${name}" in src/${file}`).toBe(true);
   for (const [name, file] of Object.entries(STARTS)) expect(src(file).includes(`tr('${name}`), `"${name}" in src/${file}`).toBe(true);
 });
+
+// SMALL-FINDINGS-2800: the two guides of the move from the earlier system name rows of the settings, with the group before the row or without it.
+for (const doc of ['LEGACY_ACCEPTANCE_CHECKLIST_HE', 'MIGRATION_FROM_LEGACY_HE']) {
+  test(`${doc}: every address in the settings is a row of it`, () => {
+    const text = at(`../../docs/operations/${doc}.md`).replace(/ *\n>? *(?!\|)/g, ' ');
+    const addresses = [...text.matchAll(/הגדרות((?: › [^›,.;:()|"—=`]*[^›,.;:()|"—=`\s])+)/g)].map((m) => m[1].split(' › ').slice(1).map((x) => x.trim()));
+    expect(addresses.length).toBeGreaterThan(4);
+    const rows = [...groups.values()].flat();
+    const wrong = addresses.filter(([first, second]) => (groups.has(first) ? !groups.get(first)!.some((r) => r === second) : !rows.includes(first)));
+    expect(wrong.map((a) => ['הגדרות', ...a].join(' › '))).toEqual([]);
+    if (text.includes('גיבוי עכשיו')) expect(text).not.toContain('› גיבוי עכשיו'); // the row is "גיבוי ידני עכשיו"
+  });
+}

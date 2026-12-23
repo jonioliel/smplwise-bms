@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, bill_gaps, customers
+from ..services import account_span, bill_gaps, customers, how_to_pay
 from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
@@ -202,6 +202,17 @@ class AutoIn(_Body):
     delay_hours: int = Field(ge=0, le=72)
 
 
+class HowToPayIn(_Body):
+    """The limits of each field are services/how_to_pay.LIMITS: its refusal names the field and says why."""
+    text: str | None = None
+    payee: str | None = None
+    bank: str | None = None
+    branch: str | None = None
+    account: str | None = None
+    link: str | None = None
+    phone: str | None = None
+
+
 class SettingsPut(_Body):
     base_revision: int | None = None
     default_price_mode: Literal["ex_vat", "inc_vat"] | None = None
@@ -209,6 +220,7 @@ class SettingsPut(_Body):
     business: BusinessIn | None = None
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
+    how_to_pay: HowToPayIn | None = None
 
 
 class BillCreate(_Body):
@@ -802,8 +814,12 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     body = _parse(request, raw, SettingsPut)
     patch = body.model_dump(exclude_unset=True, exclude_none=True)
     base = patch.pop("base_revision", None)
-    out, changed = eb.update_settings(conn, patch, base)
+    before = eb.read_settings(conn)["how_to_pay"]
+    out, changed = eb.update_settings(conn, patch, base, principal.display_name or principal.username)
     audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
+    said = how_to_pay.logged(before, out["how_to_pay"])
+    if said:  # RESIDENT-BILLS-2790: its own row, because it is where residents are told to send money
+        audit(conn, actor=principal, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay", request_id=_rid(request), details=said)
     return out
 
 
@@ -1024,6 +1040,19 @@ PDF_ERROR_HE = {
 }
 
 
+def pdf_refusal(exc: pdfseam.PdfFailed) -> ApiError:
+    """Why the file of a bill could not be drawn (electricity and water)."""
+    msg = PDF_ERROR_HE.get(exc.code, PDF_ERROR_HE["pdf_render_failed"])
+    if exc.code == "pdf_invalid_snapshot" and exc.field:
+        msg = msg[:-1] + f" (שדה: {exc.field})."
+    return ApiError(exc.status, exc.code, msg, retryable=exc.retryable, details={"field": exc.field} if exc.field else None)
+
+
+def pdf_answer(content: bytes, bill: sqlite3.Row) -> Response:
+    name = (bill["number"] or f"draft-{bill['id']}").replace("/", "_")
+    return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
+
+
 def _pdf_failed(request: Request, bid: str, code: str) -> None:
     """Owner round 6: a PDF failure is visible on the bill (Bill.pdf.state = failed) - recorded as a bill event."""
     try:
@@ -1042,17 +1071,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
     data_dir = settings_of(request).data_dir
     snap = json.loads(bill["snapshot_json"])
     watermark = "draft" if bill["state"] == "draft" else ("void" if bill["state"] == "void" else ("copy" if copy else None))
-    content: bytes | None = None
-    if watermark is None and bill["pdf_path"] and bill["pdf_sha256"]:
-        # CR-PATH-CONFINE-2438 (05:P2-13): the stored PDF only from energy/bills/ - a restored row naming another folder is
-        # treated like a missing file (the bill is rendered again from its snapshot)
-        stored_path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
-        try:
-            stored = stored_path.read_bytes() if stored_path is not None else None
-            if stored is not None and hashlib.sha256(stored).hexdigest() == bill["pdf_sha256"]:
-                content = stored
-        except OSError:
-            content = None
+    content = eb.stored_pdf(data_dir, bill) if watermark is None else None
     if content is None:
         limits.take_pdf(request.app, _user_key(principal))  # ELECBILL77: only a render is counted, never a stored file
         logo = eb.logo_bytes(conn, data_dir, ((snap.get("business") or {}).get("logo") or {}).get("sha256"))
@@ -1063,10 +1082,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
             raise ApiError(503, "pdf_unavailable", "הפקת PDF אינה זמינה בגרסה זו.") from None
         except pdfseam.PdfFailed as exc:
             _pdf_failed(request, bid, exc.code)
-            msg = PDF_ERROR_HE.get(exc.code, PDF_ERROR_HE["pdf_render_failed"])
-            if exc.code == "pdf_invalid_snapshot" and exc.field:
-                msg = msg[:-1] + f" (שדה: {exc.field})."
-            raise ApiError(exc.status, exc.code, msg, retryable=exc.retryable, details={"field": exc.field} if exc.field else None) from None
+            raise pdf_refusal(exc) from None
         rel = eb.pdf_rel_path(bill) if watermark is None and bill["state"] in eb.ISSUED_STATES and not bill["pdf_path"] else None
         # CR-PATH-CONFINE-2438 (05:P3-06): the bill id names the file - an id that would leave energy/bills/ stores nothing
         path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", {"pdf_path": rel}) if rel else None
@@ -1083,8 +1099,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
                 if store.mark_pdf_stored(w, bid, rel, hashlib.sha256(content).hexdigest()):
                     eb.pdf_event(w, bid, "pdf", None, {"engine": eb.pdf_engine_name()})
     audit(conn, actor=principal, action="energy.bill.pdf", decision="allowed", resource_type="energy_bill", resource_id=bid, request_id=_rid(request), details={"watermark": watermark})
-    name = (bill["number"] or f"draft-{bid}").replace("/", "_")
-    return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
+    return pdf_answer(content, bill)
 
 
 @router.get("/energy/auto-runs", **wire(W.EnergyAutoRuns))

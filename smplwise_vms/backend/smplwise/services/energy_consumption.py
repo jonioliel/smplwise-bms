@@ -23,6 +23,7 @@ class Anchor:
     at: dt.datetime
     reading_wh: Decimal | None
     kind: str  # reading | interpolated | carried | last_report | first_reading | manual (set by the bill) | none | pruned (CU4-04: raw readings no longer kept)
+    read_at: dt.datetime | None = None  # when the number was read, of a meter that was replaced at `at`; None: at `at`
 
 
 @dataclass
@@ -144,15 +145,21 @@ def _anchor(at: dt.datetime, br: Any) -> Anchor:
     return Anchor(at, v, "none" if v is None else ("reading" if getattr(br, "exact", False) else "interpolated"))
 
 
+def _read_at(br: Any, at: dt.datetime) -> dt.datetime | None:
+    read = getattr(br, "at", at)
+    return read if read != at else None
+
+
 def closing_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Any:
     """The boundary reading a bill ends with. A meter that was replaced at that very instant ends with the last number of the old one: the
     first number of the new one is the opening reading of whoever comes next, and no line is drawn from the one to the other."""
-    br = provider.reading_at(meter_id, at)
+    read = getattr(provider, "closing_at", None) or provider.reading_at  # METERS-RATIO-2790: the ratio of the period, not of what begins at its end
+    br = read(meter_id, at)
     if getattr(br, "before_at", None) == at:
-        old = provider.reading_at(meter_id, at - dt.timedelta(seconds=1))
+        old = read(meter_id, at - dt.timedelta(seconds=1))
         if getattr(old, "epoch_id", None) != getattr(br, "epoch_id", None):
             near = old.before_at is not None and at - old.before_at <= dt.timedelta(seconds=QUARTER_S)
-            return dataclasses.replace(old, value_wh=old.before_wh, after_at=None, after_wh=None, exact=near)
+            return dataclasses.replace(old, at=old.before_at or old.at, value_wh=old.before_wh, after_at=None, after_wh=None, exact=near)
     return br
 
 
@@ -230,13 +237,13 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     reported = until >= w_end and not stopped
     if reported:
         br = closing_on(provider, meter_id, w_end)
-        end = Anchor(w_end, _value(br), "reading" if getattr(br, "exact", False) else "interpolated")
+        end = Anchor(w_end, _value(br), "reading" if getattr(br, "exact", False) else "interpolated", _read_at(br, w_end))
         g = _gap(br)
         if g and g not in gaps:
             gaps.append(g)
     else:
         br = closing_on(provider, meter_id, until)
-        end = Anchor(until, _value(br), "last_report")
+        end = Anchor(until, _value(br), "last_report", _read_at(br, until))
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
     jumps, uncounted = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase"))

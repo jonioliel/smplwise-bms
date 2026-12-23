@@ -24,6 +24,8 @@ export const en = {
   'לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר': 'customers came back without a customer number, because it was given to another customer',
   'כרטיס אחד של דייר שנמחק נשאר בחוץ': 'one card of a resident who was erased stayed out',
   'כרטיסים של דיירים שנמחקו נשארו בחוץ': 'cards of residents who were erased stayed out',
+  'איש קשר אחד הוחזר בלי הסימון ״מקבל חשבונות״': 'one contact came back without the mark "receives bills"',
+  'אנשי קשר הוחזרו בלי הסימון ״מקבל חשבונות״': 'contacts came back without the mark "receives bills"',
   'לא הוחזרו, כי היום רשום אחרת: {list}': 'not brought back, because something else is on record today: {list}',
   'אתרים': 'Sites',
   'מבנים': 'Buildings',

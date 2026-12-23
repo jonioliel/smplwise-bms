@@ -92,7 +92,23 @@ The row that boards later adapts itself. What git does not mark:
 * **BILL-JUMP-REMOVE-2800:** `compute` of both utilities takes `until` and `removals`. A jump over the hour of a turnover is in both bills, each with its
   own part, and is taken off in each.
 * **METERS-RATIO-2790** and **METER-REPLACE-START-2800:** a meter that was replaced on the day of the turnover, before or after its hour.
+  `closing_on` reads with the ratio of the period (`closing_at`), and the number that is written on the meter is taken with the ratio of the meter it was read on (`Anchor.read_at`).
+  A ratio that is corrected later from the day of the replacement is only of the new meter, also in a quarter of an hour that both meters and both customers share.
 * **CUSTOMER-ROLE-2800:** whoever keeps the customers registers no new resident by a turnover (section 1).
+
+## The train merged into this branch
+
+`pilot/TRAIN-2800` was merged here with 0266, the correction of a bill, the bills of the residents and the PDF of a water bill. What was settled by hand and touches a number:
+
+* **`energy_consumption.closing_on`** keeps both rules. It reads through `closing_at` of METERS-RATIO-2790 (at the end of a period the ratio is the one that was in force until then), and a
+  meter that was replaced at that very instant gives the last number of the old meter. `meter_window` calls only `closing_on`, for a whole period and for one that stops at the last report.
+* **`Anchor.read_at`** (new, only for a meter that was replaced at the end of the bill): when its last number was read. `energy_billing._face` takes the ratio of that time, so the number
+  written on the meter and its ratio are of the meter, and of the moment, the reading came from: never of the meter that replaced it, and not of a ratio that began after the reading.
+* **`EnergyProvider.consumption_many`** passes both to the store: how far back the quarter hours are kept, and the instant that splits a day whose quarter hours are kept for two customers.
+* **`BillSnapshot`** has the hours of the period and the mark of a water bill; its quantities are read by the unit of the bill.
+
+The rest does not touch a number: the list of guarded migrations has 0266 and 0267, two imports and the English texts keep both sides, the inventory of the routes was made again, and the
+Hebrew that is kept on purpose is 1005 (counted by `scripts/i18n_missing_keys.mjs`).
 
 ## Tests
 
@@ -117,9 +133,7 @@ Results of 2026-12-23, on the test server:
 | Type checks and lint of the changed files | clean |
 | Unit tests of the pages; the residents' app | 145 passed, and the one that needs the files of the image passed when they were there; 48 passed |
 
-**The expected failure.** On this branch alone every test that wants the migrations without a gap fails, because this row has 0267 and 0266 belongs to METERS-RATIO-2790, which boards before it:
-`test_water_meters_s1.py::test_migration_numbers_contiguous`, `test_tenants_privacy_2690.py::test_migration_0249_is_the_next_number_and_the_sequence_is_contiguous` and
-`test_migrations_263_upgrade.py::test_the_release_numbers_are_contiguous_and_final`. On the tree with both rows the three pass. `scripts/release_check.py` asks for the same. The branch boards only after 0266 is in the train. If METERS-RATIO-2790 leaves
-2.80, this migration becomes 0266 before the merge.
+**The numbers of the migrations.** This row has 0267, right after 0266 of METERS-RATIO-2790. The train was merged into this branch, so both are here and the three tests that want
+the numbers without a gap pass. On the branch before that merge they were the only failures.
 
 NOT_RUN: the full gate, and `test_release_check.py`, which needs a whole checkout.

@@ -37,6 +37,7 @@ from ..sysnote import note
 from . import account_span, bill_gaps
 from . import bill_ledger as bl
 from . import energy_billing as eb
+from . import energy_billing_pdf as pdfseam
 from . import energy_counter as ec
 from . import energy_formula as fx
 from . import energy_periods as per
@@ -936,7 +937,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
                 "sent": {"at": row["sent_at"], "how": row["sent_how"], "note": row["sent_note"]} if row["sent_at"] else None,
                 "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,
                 "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
-                "actions": bill_actions(row), "pdf": {"state": "unavailable", "error_code": "pdf_later"},
+                "actions": bill_actions(row), "pdf": {"state": "ready", "error_code": None} if pdfseam.available() else {"state": "unavailable", "error_code": "pdf_unavailable"},
                 **bl.about_customer(KIND, conn, row)})
     return out
 

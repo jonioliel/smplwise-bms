@@ -80,6 +80,12 @@ export class TenantsResidentEditor extends LitElement {
       .named :is(sw-segmented, sw-dropdown) { flex: 1; min-inline-size: 0; }
       sw-field[data-date]::part(hint) { display: none; }
     }
+    /* RESIDENT-BILLS-2790: a new number brings a warning of a few lines. The hint that says how to keep the old one has nothing to say then,
+       and the rows stand closer, so that the form is still not taller than its dialog: on the phone, and on a low screen (1024 x 768) */
+    @media (max-width: 56.1875em), (max-height: 50em) {
+      .form[data-new-number] { row-gap: var(--sw-s-1); }
+      .form[data-new-number] sw-field[data-phone]::part(hint) { display: none; }
+    }
   `];
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -190,6 +196,14 @@ export class TenantsResidentEditor extends LitElement {
     }
   }
 
+  /** RESIDENT-BILLS-2790: a new number ends the mark "receives bills". Null: this user is not told who has it, so only the rule is said. */
+  private billsNote(): unknown {
+    const marked = this.card?.sees_bills;
+    if (marked === undefined || marked === false) return nothing;
+    return html` <span data-bills-note>${marked ? tr('הסימון ״מקבל חשבונות״ יוסר, עד שמי שאחראי על החשבונות יסמן שוב.')
+      : tr('אם הכרטיס מסומן ״מקבל חשבונות״, הסימון יוסר, עד שמי שאחראי על החשבונות יסמן שוב.')}</span>`;
+  }
+
   private field(name: FieldName): unknown {
     const own = this.errors[name] ? this.errorText(this.errors[name], name) : this.refusal?.field === name ? this.refusalText(this.refusal) : '';
     return own ? html`<span slot="message" class="err" role="alert" data-field-error=${name}>${own}</span>` : nothing;
@@ -212,7 +226,7 @@ export class TenantsResidentEditor extends LitElement {
     // TENANTS-PAY-NO-DATE-START-2730 / TENANTS-MOVE-START-DATE-2730: the date decides from which month the resident sees payments
     const fromHint = f.lives_from ? tr('הדייר רואה תשלומים מהחודש הזה.') : tr('ריק: תשלומים מחודש יצירת הכרטיס.');
     return html`<sw-dialog open wide heading=${creating ? tr('כרטיס דייר חדש') : tr('עריכת כרטיס דייר')} subheading=${this.unitName} ?locked=${this.busy} @close=${() => this.close()}>
-      <div class="form" data-tenants-editor>
+      <div class="form" data-tenants-editor ?data-new-number=${phoneChangeWarning(creating, f)}>
         ${this.turned ? turnoverDone() : nothing}
         <sw-field class="full" label=${tr('שם')}>
           <input data-f="name" .value=${f.name} maxlength=${NAME_MAX + 20} autocomplete="off" @input=${(e: Event) => this.set({ name: (e.target as HTMLInputElement).value })} />
@@ -223,7 +237,7 @@ export class TenantsResidentEditor extends LitElement {
         <div class="named"><span class="cap" aria-hidden="true">${tr('שפת ההודעות')}</span>
           <sw-segmented label=${tr('שפת ההודעות')} .options=${LANG_OPTIONS} .value=${f.lang}
             @change=${(e: CustomEvent<{ value: string }>) => this.set({ lang: e.detail.value as CardForm['lang'] })}></sw-segmented></div>
-        <sw-field class="full" label=${hadPhone ? tr('מספר טלפון חדש') : tr('מספר טלפון')} hint=${hadPhone ? tr('השאירו ריק כדי לשמור את המספר הקיים ({m}).', { m: this.card?.phone_masked ?? '' }) : ''}>
+        <sw-field class="full" data-phone label=${hadPhone ? tr('מספר טלפון חדש') : tr('מספר טלפון')} hint=${hadPhone ? tr('השאירו ריק כדי לשמור את המספר הקיים ({m}).', { m: this.card?.phone_masked ?? '' }) : ''}>
           <input data-f="phone" dir="ltr" inputmode="tel" autocomplete="off" .value=${f.phone} ?disabled=${f.clearPhone} @input=${(e: Event) => this.set({ phone: (e.target as HTMLInputElement).value })} />
           ${this.field('phone')}
         </sw-field>
@@ -236,7 +250,7 @@ export class TenantsResidentEditor extends LitElement {
         </div>
         ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
           <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}${opensNumberWatch(creating, f)
-            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}</span></div>` : nothing}
+            ? html` <span data-watch-note>${tr('שינוי מספר פותח 7 ימי השגחה על בקשות פרטיות.')}</span>` : nothing}${this.billsNote()}</span></div>` : nothing}
         <div class="full named"><span class="cap" aria-hidden="true">${tr('הסכמה לוואטסאפ')}</span>
           <sw-segmented label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
             @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented></div>
