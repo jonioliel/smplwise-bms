@@ -120,15 +120,13 @@ of that branch.
 |---|---|
 | Red, before the code: the details of a match; what is left after an erase or a restore; the mark of the bills told to the residents' side | 4, 2 and 1 failed, as expected |
 | `test_customer_corrections_2790.py`, e556f0cab, against the real `services/meter_places.py` | 45 passed |
-| `test_customer_restore_2790.py`, on the code of 2c6a7749e | 12 passed |
-| `test_customers_2780.py`, `test_customer_doors_2780.py`, `test_customer_parts_2780.py` | 110 passed, 5 failed: four contract examples without `bills_until`, and one test of the rule before 1.5. After f544f137b the 5 passed; the three files were not run whole again |
-| `test_customer_turnover_2780.py`, on f544f137b | 126 passed, 5 failed: expectations of the tests, corrected in 61f126f4d. NOT_RUN after it on this branch |
+| 5fbc6cfc7, all of `test_customer_turnover_2780.py`, `test_customer_restore_2790.py`, `test_customers_2780.py`, `test_customer_parts_2780.py`, `test_customer_doors_2780.py` and `test_migration_numbers_2750.py` | 262 passed |
+| `gen_wire_types.py --check`, 5fbc6cfc7 | clean |
 | `tsc` of the screens and the browser tests, 9ad7ef293 | clean |
 | `scripts/i18n_missing_keys.mjs` | nothing missing in the customer screens |
 | `tests/customer-fixups-2790.spec.ts`, Hebrew and English, desktop, tablet and phone, f544f137b | 54 passed |
 
-NOT_RUN on this branch: the billing of the electricity and the water, residents, privacy, backup, page routes, `gen_wire_types.py --check`,
-`test_migration_numbers_2750.py`, the unit specs, the other browser specs of the customers, ruff and eslint.
+NOT_RUN on this branch: the billing of the electricity and the water, residents, privacy, backup, page routes, the unit specs, the other browser specs of the customers, ruff and eslint.
 
 ## 5. For the register
 
