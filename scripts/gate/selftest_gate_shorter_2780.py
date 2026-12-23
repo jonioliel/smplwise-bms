@@ -298,7 +298,8 @@ def fake_frontend():
     (fe / "tests").mkdir(parents=True, exist_ok=True)
     for name, text in {"unit-scan-a.spec.ts": SCAN, "unit-scan-b.spec.ts": SCAN.replace("fs.readdirSync('src')", "String('git ls-files')"),
                        "unit-scan-slow.spec.ts": SCAN, "unit-named.spec.ts": NAMED, "unit-with-page.spec.ts": PAGE, "evidence-scan.spec.ts": SCAN,
-                       "layout-noscroll-1.spec.ts": PLAIN, "layout-other.spec.ts": PLAIN, "pixel-a.spec.ts": PIXEL}.items():
+                       "layout-noscroll-1.spec.ts": PLAIN, "layout-other.spec.ts": PLAIN, "pixel-a.spec.ts": PIXEL,
+                       "unit-heavy.spec.ts": PAGE, "evidence-tabs-ui.spec.ts": PLAIN, "page-access-screen-2770.spec.ts": PLAIN}.items():
         (fe / "tests" / name).write_text(text, encoding="utf-8")
     snap = fe / "tests" / "pixel-a.spec.ts-snapshots"
     snap.mkdir(exist_ok=True)
@@ -306,9 +307,13 @@ def fake_frontend():
     return fe
 
 
+CAPS = []        # the cap argument of each round of the last run_pool_of()
+
+
 def run_pool_of(rg, fe, red):
     """run_frontend_v2 with every outside call replaced: [the spec files of each round, in order], the exit message (or None)."""
     rounds, notes = [], []
+    CAPS.clear()
     rg.start_vite, rg.reap, rg.free_port = (lambda *a, **k: (None, True)), (lambda *a, **k: None), (lambda: 1)
     rg.list_tests, rg.visual_block = (lambda *a, **k: (None, "not read here")), (lambda *a, **k: None)
     rg.left = lambda: 999.0
@@ -325,6 +330,7 @@ def run_pool_of(rg, fe, red):
 
     def run_pool(jobs, slots, runner, cap=None, order=None, **k):
         rounds.append([(j["label"], list(j["names"])) for j in (order or rg._order(jobs))])
+        CAPS.append(cap)
         return {j["label"]: (runner(j), 0, 1) for j in jobs}
 
     rg.run_pw, rg.settle, rg.run_pool = run_pw, settle, run_pool
@@ -341,7 +347,7 @@ def part_e():
     (TMP / "logs").mkdir(exist_ok=True)
     rg = engine("e")
     cls = rg.classify(fe, "L")
-    costs = {"unit-scan-a.spec.ts": 4.0, "unit-scan-b.spec.ts": 2.4, "unit-named.spec.ts": 1.5, "unit-scan-slow.spec.ts": 400.0}
+    costs = {"unit-scan-a.spec.ts": 4.0, "unit-scan-b.spec.ts": 2.4, "unit-named.spec.ts": 1.5, "unit-scan-slow.spec.ts": 400.0, "unit-heavy.spec.ts": 500.0}
     st = rg.pick_static(cls, costs)
     check("E the static specs: unit specs that read the source and use no page, cheap by the recorded cost", sorted(st) == ["unit-named.spec.ts", "unit-scan-a.spec.ts", "unit-scan-b.spec.ts"], sorted(st))
     check("E the scanners of the whole tree are taken before the readers of one named file, whatever they cost", list(st) == ["unit-scan-b.spec.ts", "unit-scan-a.spec.ts", "unit-named.spec.ts"], list(st))
@@ -352,26 +358,54 @@ def part_e():
     js = rg.plan_early_jobs(cls, st, costs, "early_static_")
     check("E one short job, not wider than four workers", [sorted(j["names"]) for j in js] == [sorted(st)] and js[0]["label"].startswith("early_static_") and js[0]["workers"] <= 4, js)
 
+    un = rg.pick_units(cls, costs, set(st) | set(rg.pick_early(cls, costs)))
+    check("E the third round: the other unit specs, the tabs and the page access screen, under 120 s each and in no other round",
+          sorted(un) == ["evidence-tabs-ui.spec.ts", "page-access-screen-2770.spec.ts", "unit-with-page.spec.ts"], sorted(un))
+    os.environ["GATE_EARLY_UNITS"] = "0"
+    check("E GATE_EARLY_UNITS=0: they run in the pool as before", rg.pick_units(cls, costs, set()) == {})
+    del os.environ["GATE_EARLY_UNITS"]
+    check("E ... in jobs that fit under a low cap (two workers at most)", all(j["workers"] <= 2 and j["label"].startswith("early_units_") for j in rg.plan_early_jobs(cls, un, costs, "early_units_")))
+
     rg.prior_costs = lambda: dict(costs)
+    rg.pool_cap_fn = lambda slots: (lambda: 5)
     rounds, end, _ = run_pool_of(rg, fe, ())
     flat = [[n for _, names in r for n in names] for r in rounds]
-    check("E three rounds: static, layout, the pool", len(flat) == 3 and sorted(flat[0]) == sorted(st) and flat[1] == ["layout-noscroll-1.spec.ts"] and end is None, (flat, end))
+    check("E four rounds: static, layout, units and tabs, the pool",
+          len(flat) == 4 and sorted(flat[0]) == sorted(st) and flat[1] == ["layout-noscroll-1.spec.ts"] and sorted(flat[2]) == sorted(un) and end is None, (flat, end))
+    check("E the third round keeps under the memory cap of the pool (the shards have grown by then)", CAPS[2] is not None and CAPS[2]() == 5 and CAPS[3] is CAPS[2], CAPS)
     check("E nothing is lost and nothing runs twice (a pixel file has its own pixel run next to its other tests)",
           sorted(sum(flat, [])) == sorted(list(cls["rest"]) + cls["pixel"]), flat)
     check("E the pixel job starts first in the pool", rounds[-1][0][0].startswith("pixel"), rounds[-1])
     check("E the report says what the static round did", rg.EARLY["static"]["failures"] == 0 and rg.EARLY["static"]["specs"] == sorted(st) and rg.EARLY["specs"] == ["layout-noscroll-1.spec.ts"], rg.EARLY)
+    check("E ... and the third round", rg.EARLY["units"]["failures"] == 0 and rg.EARLY["units"]["specs"] == sorted(un), rg.EARLY)
 
-    rounds, end, _ = run_pool_of(rg, fe, ("unit-scan-b.spec.ts", "layout-noscroll-1.spec.ts"))
+    # a red one is written at once; the short rounds still run, so that one stop gives the whole list; the pool never starts
+    seen = []
+    keep = rg.write_early_report
+    rg.write_early_report = lambda bad, *a, **k: (seen.append([i["id"] for i in bad]), keep(bad, *a, **k))
+    rounds, end, _ = run_pool_of(rg, fe, ("unit-scan-b.spec.ts", "evidence-tabs-ui.spec.ts"))
     rep = rg.RES / "gate_pilot-E_eee5555.early.md"
-    check("E a red static spec stops the gate before the layout stage and the pool", len(rounds) == 1 and "early" in (end or "") and rg.EARLY["stopped"] is True, (len(rounds), end))
-    check("E ... and is named in the early report", rep.is_file() and "unit-scan-b.spec.ts:3" in rep.read_text(encoding="utf-8"))
+    text = rep.read_text(encoding="utf-8") if rep.is_file() else ""
+    check("E a red static spec: the gate ends after the early rounds, before the pool", len(rounds) == 3 and "early" in (end or "") and rg.EARLY["stopped"] is True, (len(rounds), end))
+    check("E ... the early report is written at once, with the first red one alone", seen and len(seen[0]) == 1 and "unit-scan-b.spec.ts:3" in seen[0][0], seen)
+    check("E ... and names all of them at the end", "unit-scan-b.spec.ts:3" in text and "evidence-tabs-ui.spec.ts:3" in text, text[-400:])
     rounds, end, _ = run_pool_of(rg, fe, ("layout-noscroll-1.spec.ts",))
-    check("E a red layout spec still stops the gate after the second round", len(rounds) == 2 and "early layout stage failed" in (end or ""), (len(rounds), end))
+    check("E a red layout spec still stops the gate before the pool", len(rounds) == 3 and "early layout stage failed" in (end or ""), (len(rounds), end))
+    rg.EARLY_STOP_FILES = 1
+    rounds, end, _ = run_pool_of(rg, fe, ("unit-scan-a.spec.ts", "unit-scan-b.spec.ts"))
+    check("E many red files in one round (the build itself is broken): no further round", len(rounds) == 1 and "early" in (end or ""), (len(rounds), end))
+    rg.EARLY_STOP_FILES = 8
+    rg.EARLY_FAILFAST = "continue"
+    rounds, end, _ = run_pool_of(rg, fe, ("unit-scan-b.spec.ts",))
+    check("E GATE_EARLY_FAILFAST=continue: reported, and the pool runs", len(rounds) == 4 and end is None, (len(rounds), end))
+    rg.EARLY_FAILFAST = "stop"
+    check("E a finding of the spec wait lint is one of the early reasons", [i["id"] for i in rg.early_bad([{"category": "lint", "id": "a.spec.ts:228", "status": "FAIL"},
+          {"category": "backend", "id": "b", "status": "FAIL"}, {"category": "preview", "id": "c", "status": "PASS"}], 3)] == ["a.spec.ts:228"])
 
     rounds, end, out = run_pool_of(rg, fe, ("pixel-a.spec.ts",))
     note = rg.RES / "gate_pilot-E_eee5555.early_pixel.md"
     check("E a picture that differs is reported when its file ends, before the retry; the gate goes on",
-          end is None and len(rounds) == 3 and "pixel-a.spec.ts" in out and note.is_file() and "pixel-a.spec.ts:3" in note.read_text(encoding="utf-8"), out[-300:])
+          end is None and len(rounds) == 4 and "pixel-a.spec.ts" in out and note.is_file() and "pixel-a.spec.ts:3" in note.read_text(encoding="utf-8"), out[-300:])
     check("E ... and the note is never read as a gate report", any(x in note.name for x in rg.BASELINE_REF_SKIP))
     off = engine("eoff", GATE_PIXEL_FIRST="0")
     check("E GATE_PIXEL_FIRST=0: the old start order", [bool(j.get("first")) for j in off.pixel_jobs(["pixel-a.spec.ts"], 1500)] == [False]
@@ -385,6 +419,9 @@ def part_e():
         check("E this tree: the two static specs that were red in the 2.77 gate run first", want <= set(got), sorted(got)[:60])
         want = {"unit-i18n-en-ratchet-2490.spec.ts", "unit-empty-state-icons.spec.ts", "unit-i18n-cal-elec-completeness.spec.ts", "unit-a11y-r4-leftovers-2380.spec.ts"}
         check("E this tree: the four static specs that were red in the 2.78 gate run first", want <= set(got), sorted(want - set(got)))
+        third = rg.pick_units(at, {n: 2.0 for n in at["rest"]}, set(got))
+        want = {"unit-fix-fe3-2571-ui.spec.ts", "evidence-tabs-ui.spec.ts", "evidence-tabs-styles.spec.ts", "unit-devices-tiles.spec.ts", "unit-plan-3d-determinism.spec.ts"}
+        check("E this tree: the other red ones of the 2.78 gate, and the unit specs with a page that were red since 2.66, are in the third round", want <= set(third), sorted(want - set(third)))
 
 
 # ------------------------------------------------------------------------------------------------------------ Part W: wiring
