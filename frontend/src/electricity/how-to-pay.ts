@@ -32,6 +32,15 @@ export function payAsk(err: unknown): { changes: PayMove[]; confirm: string } | 
   return Array.isArray(changes) && changes.length && typeof confirm === 'string' && confirm ? { changes, confirm } : null;
 }
 
+/** BILL-PAPER-HOW-TO-PAY-2800: what a bill says about how to pay, from what was sealed into it on the day it was issued: where to transfer, then the
+ *  payment site and whom to ask, then the free words. An empty field is not named; null: the bill was issued without any. */
+export function paperPay(sealed: Partial<HowForm> | null | undefined): { rows: [HowField, string][][]; text: string } | null {
+  const of = (k: HowField): string => { const v: unknown = sealed?.[k]; return typeof v === 'string' ? v : ''; };
+  const lines: HowField[][] = [['payee', 'bank', 'branch', 'account'], ['link', 'phone']];
+  const rows = lines.map((l) => l.filter(of).map((k): [HowField, string] => [k, of(k)])).filter((l) => l.length);
+  return rows.length || of('text') ? { rows, text: of('text') } : null;
+}
+
 /** Empty, or an https address of a named site: no name or password before the site, plain characters only (a site in another script in its `xn--` form). */
 export const payLinkOk = (v: string): boolean =>
   !v || (v.length <= HOW_FIELDS.link && /^https:\/\/([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:\d{1,5})?([/?#][\x21-\x7e]*)?$/i.test(v) && !/[<>"'`{}\\^|]/.test(v));

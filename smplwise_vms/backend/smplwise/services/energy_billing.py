@@ -122,7 +122,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "auto": {"delay_hours": 6},
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
-    "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: the residents' app shows it beside a bill that is to pay
+    "pay_on_paper": True,
+    "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 # One registry of energy.* settings (services/energy_settings.py): the billing document is registered there with its own route.
@@ -157,6 +158,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
                 out[k] = v
     out["numbering"]["format"] = "YYYY-MM-NNNN"
     out["pay_confirm"] = how_to_pay.confirms(out["pay_confirm"])
+    out["pay_on_paper"] = out["pay_on_paper"] is not False
     return out
 
 
@@ -204,6 +206,9 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "pay_confirm" in patch:
         cur["pay_confirm"] = patch["pay_confirm"]
         changed.append("pay_confirm")
+    if "pay_on_paper" in patch:
+        cur["pay_on_paper"] = patch["pay_on_paper"]
+        changed.append("pay_on_paper")
     cur["revision"] += 1
     _store_settings(conn, cur)
     return cur, changed
@@ -1135,6 +1140,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
+        **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot

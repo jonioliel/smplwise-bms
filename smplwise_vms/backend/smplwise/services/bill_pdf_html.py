@@ -279,6 +279,11 @@ h2 {{ font-size: 10.5pt; margin: 0 0 2mm; }}
 .big {{ display: flex; justify-content: space-between; align-items: center; margin-top: 4mm; background: #f1f4f9;
   border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 2.5mm 5mm; break-inside: avoid; }}
 .big b {{ font-size: 18pt; }}
+.pay {{ display: flex; gap: 5mm; margin-top: 2.5mm; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 2mm 5mm; font-size: 9pt; break-inside: avoid; }}
+.pay > .ph2 {{ flex: none; }}
+.pay > div {{ flex: 1; min-width: 0; overflow-wrap: anywhere; }}
+.pay .it {{ margin-inline-end: 5mm; }}
+.pay .pt {{ white-space: pre-line; }}
 table {{ width: 100%; border-collapse: collapse; margin-top: 4mm; }}
 th {{ background: #eef1f6; text-align: right; padding: 1.1mm 2.2mm; font-size: 8.5pt; border-bottom: 1px solid #98a2b6; }}
 td {{ border-bottom: 1px solid #dfe3ea; padding: 1.1mm 2.2mm; overflow-wrap: anywhere; vertical-align: top; }}
@@ -373,6 +378,14 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     two = f'<div class="two"><div class="bx">{"<br>".join(cust_lines)}</div><div class="bx">{"<br>".join(per_lines)}</div></div>'
     big = f'<div class="big"><span>סה״כ לתשלום</span><b>{with_shekel(s.total)}</b></div>'
 
+    # --- how to pay, beside what is to pay: numbers and addresses from left to right
+    pay = ""
+    if s.pay:
+        lines = "".join("<div>" + "".join(f'<span class="it">{name}: <b>{num(v) if name in ("סניף", "חשבון", "לבירורים") else typed(v)}</b></span>' for name, v in row) + "</div>"
+                        for row in s.pay.lines)
+        text = f'<div class="pt">{typed(s.pay.text)}</div>' if s.pay.text else ""
+        pay = f'<div class="pay"><b class="ph2">איך משלמים</b><div>{lines}{text}</div></div>'
+
     # --- meters
     flagged = []
     rows = []
@@ -449,7 +462,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     wm = f'<div class="wm {"void" if s.mark == "void" else ""}">{E(mark)}</div>' if mark else ""
     # the past periods and the notes go to the next page together, never the notes alone
     tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
-    body = "".join([runhash, wm, header, two, big, meters, formula, charges, tail, tou_daily_section(s)])
+    body = "".join([runhash, wm, header, two, big, pay, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>{E(title)}</title>'
             f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}</style></head>'
             f"<body>{body}</body></html>")

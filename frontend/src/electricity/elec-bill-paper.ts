@@ -12,12 +12,19 @@ import './elec-chart';
 import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText } from './elec-format';
 import { factorLabel } from './elec-formula';
+import { type HowField, paperPay } from './how-to-pay';
 import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
 const n = (s: string | number) => html`<span class="n">${s}</span>`;
 /** What a person typed: without a Hebrew or an Arabic letter it keeps its own direction ("12 Example Street"), as on the PDF. */
 const typed = (s: string) => (/[\u0590-\u06ff]/.test(s) ? s : html`<bdi>${s}</bdi>`);
+
+// i18n-keep-start: the bill document is issued in Hebrew (the names on it, as on the PDF)
+const PAY_HE: Record<HowField, string> = { payee: 'לזכות', bank: 'בנק', branch: 'סניף', account: 'חשבון', link: 'קישור לתשלום', phone: 'לבירורים', text: '' };
+// i18n-keep-end
+/** Read from left to right whatever stands around them. */
+const PAY_LTR: readonly HowField[] = ['branch', 'account', 'link', 'phone'];
 
 @customElement('elec-bill-paper')
 export class ElecBillPaper extends LitElement {
@@ -130,6 +137,29 @@ export class ElecBillPaper extends LitElement {
     .big b {
       font-size: 26px;
     }
+    .pay {
+      display: flex;
+      gap: 18px;
+      margin-block-start: 10px;
+      padding: 8px 18px;
+      border: 1px solid var(--bp-rule);
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    .pay > b {
+      flex: none;
+    }
+    .pay > div {
+      flex: 1;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    .it {
+      margin-inline-end: 16px;
+    }
+    .pt {
+      white-space: pre-line;
+    }
     table {
       inline-size: 100%;
       border-collapse: collapse;
@@ -237,6 +267,7 @@ export class ElecBillPaper extends LitElement {
     const prev = s.history.previous.filter((p) => p.kwh !== null);
     const prevKwh = prev.length ? prev[prev.length - 1].kwh : null;
     const wm = this.watermark;
+    const pay = paperPay(s.how_to_pay);
     // i18n-keep-start: the bill document is issued in Hebrew (a server-issued Hebrew document; the PDF is the same)
     return html`<div class="wrap" data-elec-paper>
       <div class="box" style="zoom:${this.zoom}">
@@ -266,6 +297,9 @@ export class ElecBillPaper extends LitElement {
             </div>
           </div>
           <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>
+          ${pay ? html`<div class="pay" data-paper-pay><b>איך משלמים</b><div>
+            ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAY_HE[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
+            ${pay.text ? html`<div class="pt">${typed(pay.text)}</div>` : nothing}</div></div>` : nothing}
           <table>
             <thead><tr><th>מונה</th><th class="r">קריאה בתחילת התקופה</th><th class="r">קריאה בסוף התקופה</th><th class="r">צריכה (קוט״ש)</th><th class="r">חלק</th><th class="r">לחיוב (קוט״ש)</th></tr></thead>
             <tbody>

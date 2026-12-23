@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..audit import audit
@@ -221,6 +221,7 @@ class SettingsPut(_Body):
     auto: AutoIn | None = None
     how_to_pay: HowToPayIn | None = None
     pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
+    pay_on_paper: StrictBool | None = None
     pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 

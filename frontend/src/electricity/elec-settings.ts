@@ -29,6 +29,7 @@ import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
 import { confirmDialog } from '../components/confirm-dialog';
 import { vatDeletable, vatRows } from './vat-rows';
+import { toggled } from '../components/sw-toggle';
 import '../components/sw-chip-choice';
 import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import '../components/sw-table';
@@ -327,7 +328,7 @@ export class ElecSettingsPrices extends ElecBase {
 }
 
 // ================================================================================================ business
-function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: boolean): BillSnapshot {
+function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: boolean, how: HowForm | null): BillSnapshot {
   const today = elecToday();
   return {
     schema: 'arx.energy.bill_snapshot/1',
@@ -345,6 +346,7 @@ function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: bo
     notes: [],
     history: { current: null, previous: [], same_period_last_year: null },
     meta: { software_version: '', computed_at: '' },
+    ...(how ? { how_to_pay: how } : {}),
   };
 }
 
@@ -366,6 +368,8 @@ export class ElecSettingsBusiness extends ElecBase {
   /** PAY-DETAILS-CONFIRM-2800: what a change of the bank account or the payment link takes, and that the last one was not confirmed */
   @state() private ask: PayConfirm | undefined;
   @state() private unconfirmed = false;
+  /** BILL-PAPER-HOW-TO-PAY-2800: how to pay is printed on the bills; undefined = a server that does not print it */
+  @state() private onPaper: boolean | undefined;
 
   connectedCallback() {
     super.connectedCallback();
@@ -387,6 +391,7 @@ export class ElecSettingsBusiness extends ElecBase {
     this.delay = String(s.auto.delay_hours);
     this.how = howFormOf(s.how_to_pay);
     this.ask = s.pay_confirm;
+    this.onPaper = s.pay_on_paper;
   }
   /** FIX-UTIL-A-2570 (review CU2-28 c): a logo upload / removal takes the server's new state (logo, revision) but keeps the business
    * fields and payment terms the user typed and has not saved yet - it used to throw them away. */
@@ -427,7 +432,7 @@ export class ElecSettingsBusiness extends ElecBase {
   }
   /** The save, asked about when the server asks (another bank account or payment link); null: it was not confirmed, and nothing was saved. */
   private async put(s: BillingSettings): Promise<BillingSettings | null> {
-    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm) };
+    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }) };
     let confirmed: { pay_confirmed?: string } = {};
     for (;;) {
       try {
@@ -436,7 +441,7 @@ export class ElecSettingsBusiness extends ElecBase {
         const q = payAsk(e);
         if (!q) throw e;
         this.busy = false; // the focus goes back to the button
-        if (!(await askPayChange(q.changes, s.pay_confirm === 'ask_and_tell'))) return null;
+        if (!(await askPayChange(q.changes, s.pay_confirm === 'ask_and_tell', !!s.pay_on_paper))) return null;
         this.busy = true;
         confirmed = { pay_confirmed: q.confirm };
       }
@@ -485,15 +490,19 @@ export class ElecSettingsBusiness extends ElecBase {
         : html`<input id="h-${k}" name="how-${k}" autocomplete="off" maxlength=${HOW_FIELDS[k]} class="${o.ltr ? 'ltr' : ''} ${err ? 'err' : ''}" aria-invalid=${err ? 'true' : 'false'} .value=${how[k]} @input=${typed} />`}
       ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${key}>${err}</div>` : nothing}</sw-field>`;
   }
-  /** What every resident sees about paying, on a bill that is not paid; and who changed it last, so that a changed account number does not pass unseen. */
+  /** What is said about paying, to a resident on a bill that is not paid and on the printed bill; and who changed it last, so that a changed account
+   *  number does not pass unseen. */
   private howBlock(saved: BillingSettings['how_to_pay'], edit: boolean) {
-    if (!this.how || !saved || !residentBillsOn()) return nothing;
+    const app = residentBillsOn();
+    if (!this.how || !saved || (!app && this.onPaper === undefined)) return nothing;
     const when = saved.updated_at ? fmtDateTime(saved.updated_at) : '';
     return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:thin solid var(--sw-border);padding-block-start:var(--sw-s-4);margin-block-start:var(--sw-s-1)">
       <b class="h3" id="hp">${tr('איך משלמים')}</b>
-      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.')}</div>
+      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${app ? tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.') : tr('מודפס בכל חשבון חשמל ומים. שדה ריק לא מוצג.')}</div>
       <div class="form">${this.howFld('payee', tr('שם המוטב'))}${this.howFld('bank', tr('בנק'))}${this.howFld('branch', tr('סניף'), { ltr: true })}${this.howFld('account', tr('מספר חשבון בנק'), { ltr: true })}
         ${this.howFld('phone', tr('טלפון לבירורים'), { ltr: true })}${this.howFld('link', tr('קישור לתשלום'), { ltr: true })}${this.howFld('text', tr('הסבר חופשי'), { wide: true })}
+        ${this.onPaper === undefined ? nothing : html`<div class="fld wide" data-pay-paper><sw-toggle label=${tr('להדפיס גם בחשבון עצמו')} ?checked=${this.onPaper} ?disabled=${!edit} @change=${(e: Event) => (this.onPaper = toggled(e))}></sw-toggle>
+          <div class="mut">${tr('כל חשבון נושא את הפרטים כפי שהיו ביום ההפקה. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`}
         ${this.ask ? html`<div class="fld wide"><span class="lbl">${tr('כשמשנים את חשבון הבנק או את קישור התשלום')}</span>
           <sw-chip-choice label=${tr('כשמשנים את חשבון הבנק או את קישור התשלום')} value=${this.ask} ?disabled=${!edit} .options=${payChoices()} @change=${(e: CustomEvent<ChipChoiceChange<PayConfirm>>) => (this.ask = e.detail.value)}></sw-chip-choice>
           <div class="mut">${tr('כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.')}</div></div>` : nothing}</div>
@@ -535,7 +544,7 @@ export class ElecSettingsBusiness extends ElecBase {
       </div></fieldset>
       ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}${this.unconfirmed ? alertBox('info', tr('לא נשמר. פרטי התשלום נשארו כמו שהיו.')) : nothing}
       ${edit ? html`<div class="row" style="margin-block-start:14px"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>` : nothing}</div>
-      <div class="card"><div class="hd"><b class="h3">${tr('תצוגה מקדימה')}</b></div><div style="overflow:hidden;max-block-size:320px;border-radius:var(--sw-r-sm)" data-preview><elec-bill-paper .snapshot=${sample(this.biz, t, !!s.logo)} .logo=${logoSrc} hash=""></elec-bill-paper></div></div></div>
+      <div class="card"><div class="hd"><b class="h3">${tr('תצוגה מקדימה')}</b></div><div style="overflow:hidden;max-block-size:320px;border-radius:var(--sw-r-sm)" data-preview><elec-bill-paper .snapshot=${sample(this.biz, t, !!s.logo, this.onPaper ? this.how : null)} .logo=${logoSrc} hash=""></elec-bill-paper></div></div></div>
     </div>`;
   }
 }

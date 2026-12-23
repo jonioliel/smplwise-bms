@@ -478,7 +478,8 @@ class EnergyPdfEngine(WireModel):
 
 
 class EnergyHowToPay(WireModel):
-    """How a resident pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, never printed or sealed.
+    """How a customer pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, and, unless `pay_on_paper` is
+    off, sealed into a bill on the day it is issued and printed on it (`snapshot.how_to_pay`, the seven texts).
     An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any."""
     text: str
     payee: str
@@ -495,7 +496,7 @@ class EnergyBillingSettings(WireModel):
     """The billing settings (shared with water). `pay_confirm` (PAY-DETAILS-CONFIRM-2800): a change of the bank account or the payment link in
     `how_to_pay` is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
     to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
-    `pdf_engine` on GET only (null while a test renderer is registered)."""
+    `pay_on_paper`: how to pay is printed on the bills that are issued from now on. `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
     default_price_mode: PriceMode
     payment_terms: EnergyPaymentTerms
@@ -505,6 +506,7 @@ class EnergyBillingSettings(WireModel):
     logo: EnergyLogo | None
     how_to_pay: EnergyHowToPay
     pay_confirm: Literal["ask", "ask_and_tell", "log"]
+    pay_on_paper: bool
     pdf_engine: EnergyPdfEngine | None = None
 
 

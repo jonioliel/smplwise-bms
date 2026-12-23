@@ -1,6 +1,9 @@
 """RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md): how a resident pays his electricity and water bills, as the office wrote it - one
-section of the billing settings (services/energy_billing.py), for the whole installation. It is today's text and no part of a bill: never
-sealed, never printed, and sent only beside a bill that is to pay (services/resident_bills.detail).
+section of the billing settings (services/energy_billing.py), for the whole installation. A resident is sent today's text, beside a bill that is
+to pay (services/resident_bills.detail).
+
+BILL-PAPER-HOW-TO-PAY-2800: unless the setting `pay_on_paper` is off, a bill carries it as it was on the day it was issued (`for_paper`): sealed into
+its snapshot as `how_to_pay` and printed. A bill that has none was issued before, without the setting, or with nothing to pay.
 
 PAY-DETAILS-CONFIRM-2800: a change of where to pay (`WHERE`: the bank account, the payment link) is saved only with a confirmation of exactly
 that change, unless the setting `pay_confirm` (`CONFIRMS`) says that it is only logged."""
@@ -9,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -89,3 +93,10 @@ def told(section: Mapping[str, Any]) -> dict[str, str] | None:
     if out["link"] and not https_link(out["link"]):
         out["link"] = ""
     return out if any(out.values()) else None
+
+
+def for_paper(settings: Mapping[str, Any], total: str, paid_before: bool) -> dict[str, dict[str, str]]:
+    """What a bill that is computed now carries: `{"how_to_pay": ...}`, or nothing. `paid_before`: it corrects a bill that was paid, so it does not
+    ask for the money again (as the residents' page)."""
+    said = told(settings["how_to_pay"]) if settings["pay_on_paper"] and not paid_before and Decimal(total) > 0 else None
+    return {"how_to_pay": said} if said else {}

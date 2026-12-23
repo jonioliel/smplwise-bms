@@ -235,6 +235,8 @@ export interface BillSnapshot {
   notes: { code: string; text_he: string }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
+  /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
+  how_to_pay?: Pick<HowToPay, 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'phone' | 'text'>;
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
 }
 export type BillAction = Wire.EnergyBill['actions'][number];
@@ -293,6 +295,8 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   how_to_pay?: HowToPay;
   /** PAY-DETAILS-CONFIRM-2800: absent from an older server */
   pay_confirm?: PayConfirm;
+  /** BILL-PAPER-HOW-TO-PAY-2800: absent from an older server */
+  pay_on_paper?: boolean;
 };
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
@@ -309,6 +313,7 @@ type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbac
 type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & {
   how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
   pay_confirm?: PayConfirm;
+  pay_on_paper?: boolean;
   /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
   pay_confirmed?: string;
 };

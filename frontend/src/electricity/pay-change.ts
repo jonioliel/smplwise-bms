@@ -14,6 +14,8 @@ export class PayChange extends LitElement {
   @property({ attribute: false }) changes: readonly PayMove[] = [];
   /** The main administrator is told of the change. */
   @property({ type: Boolean }) told = false;
+  /** BILL-PAPER-HOW-TO-PAY-2800: how to pay is printed on the bills, so the ones that went out keep what they say. */
+  @property({ type: Boolean }) printed = false;
 
   static styles = css`
     :host { display: block; color: var(--sw-text); font-size: var(--sw-fs-md); line-height: 1.45; }
@@ -38,13 +40,13 @@ export class PayChange extends LitElement {
     return html`<ul>${this.changes.map((m) => html`<li data-change=${m.field}><b>${name[m.field]}</b>
       <div><small>${tr('עכשיו')}</small> ${this.value(m, m.from, tr('לא רשום'))}</div>
       <div class="will"><small>${tr('אחרי השינוי')}</small> ${this.value(m, m.to, tr('יימחק'))}</div></li>`)}</ul>
-      <p>${tr('מרגע האישור הלקוחות ישלמו לפי הפרטים החדשים.')}${this.told ? html` ${tr('הודעה על השינוי תישלח למנהל הראשי.')}` : nothing}</p>`;
+      <p>${tr('מרגע האישור הלקוחות ישלמו לפי הפרטים החדשים.')}${this.printed ? html` ${tr('בחשבונות שכבר הופקו נשארים הפרטים שהודפסו בהם.')}` : nothing}${this.told ? html` ${tr('הודעה על השינוי תישלח למנהל הראשי.')}` : nothing}</p>`;
   }
 }
 
 /** The question itself. It opens on "cancel": a key that was pressed by mistake changes nothing. */
-export const askPayChange = (changes: readonly PayMove[], told: boolean): Promise<boolean> =>
-  confirmDialog({ heading: tr('לשנות את פרטי התשלום?'), body: html`<pay-change .changes=${changes} ?told=${told}></pay-change>`, confirmLabel: tr('אישור השינוי'), focusCancel: true });
+export const askPayChange = (changes: readonly PayMove[], told: boolean, printed: boolean): Promise<boolean> =>
+  confirmDialog({ heading: tr('לשנות את פרטי התשלום?'), body: html`<pay-change .changes=${changes} ?told=${told} ?printed=${printed}></pay-change>`, confirmLabel: tr('אישור השינוי'), focusCancel: true });
 
 declare global {
   interface HTMLElementTagNameMap {

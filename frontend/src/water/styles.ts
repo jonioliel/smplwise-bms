@@ -304,6 +304,28 @@ const waterExtraCss = css`
     flex-direction: column;
     gap: 10px;
   }
+  .pay {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--sw-border-strong);
+    border-radius: var(--sw-r-sm);
+    overflow-wrap: anywhere;
+  }
+  .pay > div {
+    flex: 1 1 240px;
+    min-inline-size: 0;
+  }
+  .pay .it {
+    margin-inline-end: 14px;
+  }
+  .pay bdi {
+    font-weight: var(--sw-fw-semibold);
+  }
+  .pay .pt {
+    white-space: pre-line;
+  }
   .paper table {
     inline-size: 100%;
     border-collapse: collapse;
