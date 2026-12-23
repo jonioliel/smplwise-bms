@@ -166,7 +166,7 @@ export class CustomerCardChanges extends LitElement {
         ${this.buildings.length > 1 ? this.pick(tr('בניין'), this.buildings.map((b) => ({ id: b.id, label: b.name })), this.building, (id) => void this.pickBuilding(id)) : nothing}
         <div class="two">${this.pick(tr('קומה'), this.floors.map((f) => ({ id: f.id, label: f.name })), this.floor, (id) => { this.floor = id; this.unit = ''; })}
           ${this.pick(tr('יחידה'), [{ id: 'floor', label: tr('כל הקומה') }, ...units.map((u) => ({ id: u.id, label: placeText({ ...u, unit_id: u.id, floor_name: '' }) }))], this.unit, (id) => (this.unit = id))}</div>
-        <sw-field label=${tr('מיום')}><input type="date" lang=${dateInputLang()} data-from .value=${this.from} @input=${(e: Event) => (this.from = (e.target as HTMLInputElement).value)} /></sw-field>
+        <sw-field label=${tr('מתאריך')}><input type="date" lang=${dateInputLang()} data-from .value=${this.from} @input=${(e: Event) => (this.from = (e.target as HTMLInputElement).value)} /></sw-field>
         <p class="hint">${tr('חשבונות, פניות ותשלומי ועד מלפני היום הזה שייכים למי שהיה שם קודם.')}</p>${this.problem()}</div>
       ${this.foot(tr('הוספה'), save, !this.unit || !this.floor)}`;
   }

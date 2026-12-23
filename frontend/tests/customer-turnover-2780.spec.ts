@@ -497,7 +497,7 @@ test.describe('the states', () => {
     await expect(page.locator('[data-loading]')).toBeVisible();
     go();
     await expect(stage(page, 'error')).toContainText('תקלה בשרת');
-    await page.getByRole('button', { name: 'ניסיון נוסף' }).click();
+    await page.getByRole('button', { name: 'לנסות שוב' }).click();
     await expect(stage(page, 'choose')).toBeVisible();
     expect(calls(m, 'card')).toHaveLength(2);
   });

@@ -450,7 +450,7 @@ export class CustomerTurnoverDialog extends LitElement {
 
   private known() {
     if (this.customers === 'loading') return html`<sw-skeleton variant="block" height="14rem"></sw-skeleton>`;
-    if (this.customers === 'error') return html`<sw-state-panel state="error" bare compact heading=${tr('הלקוחות לא נטענו')} actionLabel=${tr('ניסיון נוסף')} @action=${() => void this.needCustomers()}></sw-state-panel>`;
+    if (this.customers === 'error') return html`<sw-state-panel state="error" bare compact heading=${tr('הלקוחות לא נטענו')} actionLabel=${tr('לנסות שוב')} @action=${() => void this.needCustomers()}></sw-state-panel>`;
     const q = this.find.trim().toLowerCase();
     const at = this.page('known', this.customers.filter((c) => !q || `${c.name} ${c.billing?.customer_number ?? ''} ${c.phone ?? ''}`.toLowerCase().includes(q)), this.layout === 'mid' ? 4 : 5);
     return html`<sw-field type="search" .value=${this.find} label=${tr('חיפוש לקוחות')} placeholder=${tr('שם, מספר לקוח או טלפון')} data-find @input=${(e: Event) => { this.find = (e.target as HTMLInputElement).value; this.pages = { ...this.pages, known: 1 }; }}></sw-field>
@@ -484,7 +484,7 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`${this.told()}<div class="two">${this.leaver()}
       <fieldset><legend>${tr('הלקוח הבא')}</legend>
         <sw-segmented block label=${tr('מי נכנס')} .options=${options} .value=${c.who} @change=${(e: CustomEvent<{ value: string }>) => this.onWho(e.detail.value as Who)}></sw-segmented>
-        ${c.who === 'new' ? this.newcomer() : c.who === 'known' ? this.known() : html`<div class="note-box calm" data-empty><sw-icon name="info" size="16"></sw-icon><span>${tr('לא ייפתח חשבון חדש, והצריכה לא תחויב עד שמישהו נכנס. אפשר להכניס את הלקוח הבא אחר כך, מאותו המקום.')}</span></div>`}
+        ${c.who === 'new' ? this.newcomer() : c.who === 'known' ? this.known() : html`<div class="note-box calm" data-empty><sw-icon name="info" size="16"></sw-icon><span>${tr('לא ייפתח חשבון חדש, והצריכה לא תחויב עד שמישהו נכנס. אפשר להכניס את הלקוח הבא אחר כך, מהכרטיס של מי שעזב.')}</span></div>`}
         ${this.already()}</fieldset></div>`;
   }
 
@@ -630,7 +630,7 @@ export class CustomerTurnoverDialog extends LitElement {
   private body() {
     switch (this.phase) {
       case 'loading': return html`<div class="two" data-loading aria-label=${tr('טעינה')}><sw-skeleton variant="block" height="18rem"></sw-skeleton><sw-skeleton variant="block" height="18rem"></sw-skeleton></div>`;
-      case 'error': return html`<div class="center"><sw-state-panel state="error" bare heading=${tr('הפרטים לא נטענו')} hint=${this.refusal} actionLabel=${tr('ניסיון נוסף')} @action=${() => void this.load()}></sw-state-panel></div>`;
+      case 'error': return html`<div class="center"><sw-state-panel state="error" bare heading=${tr('הפרטים לא נטענו')} hint=${this.refusal} actionLabel=${tr('לנסות שוב')} @action=${() => void this.load()}></sw-state-panel></div>`;
       case 'forbidden': return html`<div class="center" data-forbidden><sw-state-panel state="empty" bare forbidden icon="lock" heading=${tr('אין הרשאה להחלפת לקוח')} hint=${this.refusal || tr('ההחלפה דורשת ניהול דיירים בבניין, ניהול חשבונות וצפייה בסכומים.')}></sw-state-panel></div>`;
       case 'nowhere': return this.nowhere();
       case 'choose': return this.choose();
