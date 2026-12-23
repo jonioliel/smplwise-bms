@@ -619,7 +619,7 @@ let off: { amount: string; kwh: string; total: string } | null = null;
 const NOTHING_TOLD: BeforeIssue = { billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false };
 /** The bill with the jump taken off or put back: a price for each kWh, so the total follows the kWh. */
 function withJump(b: StoredBill, amount: string | null): { amount: string; total: string } {
-  const was = off ?? { kwh: b.kwh, total: b.total };
+  const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
   if (amount === null) return { amount: was.kwh, total: was.total };
   const x = Number(amount);
   if (!(x > 0 && x <= Math.min(412.5, Number(was.kwh)))) throw err(422, 'jump_amount', 'אפשר להוריד יותר מאפס ועד 412.50, גודל הקפיצה.', { fields: ['amount'] });
@@ -1065,7 +1065,7 @@ export const mockBackend: ElecBackend = {
     staleVersion(b, s.row_version);
     if (!c.reason) throw err(422, 'reason_required', 'יש לכתוב סיבה.', { fields: ['reason'] });
     const after = withJump(b, c.amount);
-    const was = off ?? { kwh: b.kwh, total: b.total };
+    const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
     off = c.amount === null ? null : { ...was, amount: c.amount };
     Object.assign(b, { kwh: after.amount, total: after.total });
     log(b, eventText({ at: '', action: off ? 'jump_removed' : 'jump_restored', actor: { kind: 'user', display_name: 'דנה' }, details: { kwh: c.amount ?? '', meter: b.snapshot.meters[0].name, jump: '412.50', reason: c.reason } }));

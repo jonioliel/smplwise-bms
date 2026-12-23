@@ -151,7 +151,7 @@ export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_s
 /** A bill in a list. `total` is absent from the reads answered without energy.bills (money-free): the screens show a dash then. */
 export type BillSummary = Pick<
   Wire.EnergyBillSummary,
-  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total' | 'waits_for'
+  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total' | 'waits_for' | 'waits_for_period'
 >;
 
 export interface HistoryPoint {
