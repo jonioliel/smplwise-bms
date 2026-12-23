@@ -32,6 +32,7 @@ from ..i18n import DEFAULT_LANG, Msg, cat
 from .. import sysnote
 from ..sysnote import note, notes_join
 from . import account_span
+from . import before_issue
 from . import bill_ledger as bl
 from . import how_to_pay
 from . import energy_calendar as ecal
@@ -1528,6 +1529,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     }
     if money:
         out["total"] = row["total"]
+        out["waits_for"] = before_issue.waits_for(KIND, conn, row)
     return out
 
 
@@ -1682,11 +1684,11 @@ def check_correctable(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
 AutoOutcome = bl.AutoOutcome  # created / issued / failed / skipped of one pass (shared with water)
 
 
-def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date) -> None:
+def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> None:
     """ELECBILL77: a draft is waiting for review - told once, in the pass's transaction (never for an auto-issued bill)."""
     from . import energy_notify
 
-    energy_notify.draft_ready(conn, bid, start, end)
+    energy_notify.draft_ready(conn, bid, start, end, waits)
 
 
 def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> AutoOutcome:
@@ -1705,7 +1707,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         get_bill=lambda c, bid: get_bill(c, bid),
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
-        draft_ready=lambda c, bid, start, end: _draft_ready(c, bid, start, end),
+        draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
     ))
 
 

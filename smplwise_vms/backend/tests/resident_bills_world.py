@@ -62,11 +62,17 @@ class World:
                                                                "contacts": [self.g.cards[card]["id"]] if card else []}, 201)
         return self.customers[name]
 
-    def bill(self, name: str, period: tuple[str, str], *, issue: bool = True) -> dict[str, Any]:
+    def bill(self, name: str, period: tuple[str, str], *, issue: bool = True, over: list[str] | None = None) -> dict[str, Any]:
+        """`over`: the issued bills that have the same meter and days. They are said before the issue, and it is confirmed (BILL-SAME-DAYS-WARN-2800)."""
         b = self.api("POST", f"/energy/accounts/{self.accounts[name]['id']}/bills",
                      {"client_request_id": crid(), "period": {"from": period[0], "to": period[1]}}, 201)
         if issue:
-            b = self.api("POST", f"/energy/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
+            seen = None
+            if over:
+                told = self.api("GET", f"/energy/bills/{b['id']}/before-issue")
+                assert [x["bill_id"] for x in told["billed"]] == over
+                seen = told["revision"]
+            b = self.api("POST", f"/energy/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid(), "seen": seen})
         return b
 
     def correct(self, bill: dict[str, Any], base: str = "/energy") -> dict[str, Any]:

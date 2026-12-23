@@ -519,6 +519,14 @@ class EnergyProvider:
         out.sort(key=lambda e: e.at)
         return out
 
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading of the counter and touches (start, end)."""
+        return [MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh)))
+                for ts, kind, wh in self.store.odd_steps(meter_id, _ts(start), _ts(end))]
+
+    def kept_from(self, meter_id: str) -> dt.datetime | None:
+        return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))
+
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         return self._reading_at(meter_id, at)
 

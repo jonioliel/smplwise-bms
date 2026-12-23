@@ -113,6 +113,8 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
+    waits_for: Literal["billed_days", "meter_reading"] | None = None
+    """BILL-SAME-DAYS-WARN-2800: why an automatic bill is still a draft; only for energy.bills holders, null for any other bill."""
 
 
 class EnergyCustomer(WireModel):
@@ -634,6 +636,44 @@ class EnergyBillEvent(WireModel):
 
 class EnergyBillEvents(WireModel):
     items: list[EnergyBillEvent]
+
+
+class EnergyMeterRef(WireModel):
+    id: str
+    name: str
+
+
+class EnergyBilledDays(WireModel):
+    """An issued bill that already charges `meters` for the days `from`..`to` (both included)."""
+    bill_id: str
+    account_id: str
+    account_name: str
+    customer: EnergyCustomerRef
+    number: str
+    meters: list[EnergyMeterRef]
+    from_: str = Field(alias="from")
+    to: str
+    multiplied: bool
+    """The formulas multiply the meter, so a share cannot be told from a whole."""
+
+
+class EnergyOddReading(WireModel):
+    """A step of a meter that was not an ordinary reading; `amount` in kWh or m3, null when the reading was lower than the one before it."""
+    meter: EnergyMeterRef
+    kind: Literal["jump", "uncounted", "reset", "held"]
+    """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading."""
+    at: str
+    day: str
+    amount: str | None
+
+
+class EnergyBeforeIssue(WireModel):
+    """What is said before a bill is issued (electricity and water); `revision` names exactly this and goes back as `seen` of the issue."""
+    billed: list[EnergyBilledDays]
+    readings: list[EnergyOddReading]
+    unchecked_until: str | None
+    """The last day of the bill whose readings were deleted already, so nothing can be said about them; it asks for no confirmation."""
+    revision: str | None
 
 
 class EnergyAutoRun(WireModel):

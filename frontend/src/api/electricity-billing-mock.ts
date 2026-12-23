@@ -18,7 +18,8 @@
  */
 import type * as Wire from './generated/wire-consumption';
 import { ApiError } from './client';
-import { buildHistory, buildStatus, demoControl, ERROR_TEXT, PDF_RETRYABLE } from './electricity-billing';
+import { buildHistory, buildStatus, demoControl, ERROR_TEXT, eventText, PDF_RETRYABLE } from './electricity-billing';
+import type { BeforeIssue } from '../electricity/before-issue-text';
 import type {
   Account, AccountBody, AccountHistoryWire, AccountRow, AccountStatusWire, AutoMode, Bill, BillAction, BillEvent, BillHistory, BillList, BillPdf, BillSnapshot, BillState, BillSummary, BillsQuery, BillingSettings,
   CalendarDay, CalendarYear, Customer, ElecBackend, FormulaPreview, HistoryPeriodWire, HistoryPoint, PeriodChoice, PriceMode, SnapshotLine, SnapshotTou, Tariff, TariffVersionBody, TariffVersionPlan, VatRates, StatusMeterWire,
@@ -616,11 +617,33 @@ const fullCust = (c: MCust, deep = false): Customer => {
   }
   return out;
 };
+const waitsFor = (b: StoredBill) => {
+  const t = b.state === 'draft' ? toldOf(b.id) : null;
+  return t?.billed.length ? ('billed_days' as const) : t?.readings.length ? ('meter_reading' as const) : null;
+};
 const summary = (b: StoredBill): BillSummary => {
   const { snapshot: _s, snapshot_sha256: _h, sent: _a, paid: _b, void: _c, actions: _d, _events: _e, ...rest } = b;
   void [_s, _h, _a, _b, _c, _d, _e];
-  return moneyAllowed() ? rest : { ...rest, total: '' };
+  return moneyAllowed() ? { ...rest, waits_for: waitsFor(b) } : { ...rest, total: '' };
 };
+/** BILL-SAME-DAYS-WARN-2800, demo control `sameDays`: what is said before the draft b101 is issued (`race`: only once it is issued) */
+let raced = false;
+function toldOf(id: string): BeforeIssue {
+  const ctl = demoControl().sameDays;
+  if (!ctl || id !== 'b101' || (ctl === 'race' && !raced)) return { billed: [], readings: [], unchecked_until: null, revision: null };
+  if (ctl === 'unchecked') return { billed: [], readings: [], unchecked_until: '2026-09-24', revision: null };
+  const [m] = getBillRaw(id).snapshot.meters;
+  const meter = { id: m.meter_id, name: m.name };
+  const others = ctl === 'readings' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
+  const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
+    bill_id: `sd${i}`, account_id: 'a2', account_name: c.name, customer: { id: c.id, customer_number: c.customer_number, name: c.name }, number: `2026-09-${c.customer_number}`,
+    meters: [meter], from: '2026-09-16', to: '2026-09-30', multiplied: ctl === 'multiplied',
+  }));
+  const readings: BeforeIssue['readings'] = ctl === 'readings' || ctl === 'both'
+    ? [{ meter, kind: 'jump', at: '2026-09-10T06:00:00Z', day: '2026-09-10', amount: '412.50' }, { meter, kind: 'held', at: '2026-09-30T15:00:00Z', day: '2026-09-30', amount: '95.00' }]
+    : [];
+  return { billed, readings, unchecked_until: null, revision: `demo-${ctl}` };
+}
 const lastBill = (accountId: string): StoredBill | null => bills.filter((b) => b.account_id === accountId && b.state !== 'void').sort((x, y) => (x.period.to < y.period.to ? 1 : -1))[0] ?? null;
 
 function wireAccount(a: MA): Account {
@@ -661,7 +684,7 @@ function pdfOf(b: StoredBill): BillPdf {
 const full = (b: StoredBill): Bill => {
   const { _events: _e, ...rest } = b;
   void _e;
-  return { ...rest, actions: ACTIONS[b.state], total: b.total, pdf: pdfOf(b), ...(b.state === 'draft' ? aboutCustomer(b) : {}) };
+  return { ...rest, actions: ACTIONS[b.state], total: b.total, pdf: pdfOf(b), waits_for: waitsFor(b), ...(b.state === 'draft' ? aboutCustomer(b) : {}) };
 };
 /** BILL-CORRECT-CUSTOMER-2800: what the server says on a draft about its customer */
 function aboutCustomer(b: StoredBill): Pick<Bill, 'changed_details' | 'account_customer'> {
@@ -1066,11 +1089,19 @@ export const mockBackend: ElecBackend = {
     if (b.state !== 'draft') throw err(409, 'bill_not_draft', 'אפשר למחוק רק טיוטה.');
     bills = bills.filter((x) => x.id !== s.id);
   },
-  async issueBill(s) {
+  async beforeIssue(id) {
+    await tick();
+    guardMoney();
+    return toldOf(id);
+  },
+  async issueBill(s, seen) {
     await tick();
     guardMoney();
     const b = getBillRaw(s.id);
     if (b.state !== 'draft') throw err(409, 'bill_not_draft', 'אפשר להנפיק רק טיוטה.');
+    raced = true;
+    const found = toldOf(b.id);
+    if (found.revision && found.revision !== seen) throw err(409, 'issue_needs_confirmation', 'לפני ההנפקה יש מה לראות.', { ...found });
     const a = accOf(b.account_id);
     const orig = b.replaces_bill_id ? bills.find((x) => x.id === b.replaces_bill_id) ?? null : null;
     const no = nextNumber(b.period.to, custOf(a.customer_id).customer_number, orig?.number ?? null, b.revision);
@@ -1081,6 +1112,8 @@ export const mockBackend: ElecBackend = {
     b.snapshot = { ...b.snapshot, bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
+    if (found.unchecked_until) log(b, eventText({ at: MOCK_TODAY, action: 'readings_unchecked', details: { until: found.unchecked_until } }));
+    if (found.revision) log(b, eventText({ at: MOCK_TODAY, action: 'issue_confirmed', details: { bills: found.billed, readings: found.readings }, actor: { kind: 'user', display_name: 'דנה' } }));
     if (orig && orig.state !== 'void') {
       orig.state = 'void';
       orig.replaced_by_bill_id = b.id;

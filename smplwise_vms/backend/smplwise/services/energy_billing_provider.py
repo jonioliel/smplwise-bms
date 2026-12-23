@@ -40,6 +40,7 @@ class MeterInfo:
 class MeterEvent:
     at: dt.datetime
     kind: str  # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    # `steps` (BILL-SAME-DAYS-WARN-2800): jump (counted) | uncounted (a jump that was not) | reset | held
     detail_wh: int | None = None
 
 

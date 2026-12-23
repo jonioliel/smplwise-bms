@@ -16,7 +16,7 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
-import { addDays, billNumber, daysInclusive, fmtRange, monthShort, r2 } from '../electricity/elec-format';
+import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2 } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
@@ -151,7 +151,7 @@ export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_s
 /** A bill in a list. `total` is absent from the reads answered without energy.bills (money-free): the screens show a dash then. */
 export type BillSummary = Pick<
   Wire.EnergyBillSummary,
-  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total'
+  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total' | 'waits_for'
 >;
 
 export interface HistoryPoint {
@@ -421,6 +421,8 @@ export interface DemoControl {
   tou?: boolean;
   /** BILL-start-reading: the draft shows a meter that began reporting inside the period and one without an opening reading */
   opening?: boolean;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked';
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
 }
@@ -481,7 +483,10 @@ export interface ElecBackend {
   takeDaysBack(accountId: string, days: { from: string; to: string }): Promise<Wire.EnergyMissingDays>;
   recalcBill(b: BillSummary): Promise<Bill>;
   deleteDraft(b: BillSummary): Promise<void>;
-  issueBill(b: BillSummary): Promise<Bill>;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before this draft is issued */
+  beforeIssue(id: string): Promise<Wire.EnergyBeforeIssue>;
+  /** `seen`: the revision of what the person saw; 409 `issue_needs_confirmation` with the list when there is something else */
+  issueBill(b: BillSummary, seen?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
@@ -553,7 +558,7 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
 }
 
 /** Hebrew line of the bill log for a server event. */
-export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> }): string {
+export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> & Partial<BillEventWire['actor']> }): string {
   const d = e.details ?? {};
   const how = { email: tr('בדוא״ל'), hand: tr('במסירה ידנית'), other: tr('באופן אחר') } as Record<string, string>;
   switch (e.action) {
@@ -566,6 +571,16 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'issue':
     case 'auto_issue':
       return d.replaces ? tr('הונפק, מחליף את {replaces}', { replaces: String(d.replaces) }) : tr('הונפק');
+    case 'issue_confirmed': {
+      const numbers = ((d.bills as { number: string }[] | undefined) ?? []).map((b) => b.number).join(', ');
+      const p = { numbers, name: e.actor?.display_name ?? '' };
+      if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p);
+      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
+    }
+    case 'readings_unchecked':
+      return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });
+    case 'auto_held':
+      return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
       return tr('סומן כנשלח {v}', { v: how[String(d.how)] ?? '' }).trim();
     case 'paid':
@@ -732,7 +747,8 @@ const rest: ElecBackend = {
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),
-  issueBill: (b) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid() }),
+  beforeIssue: (id) => get(`${E}bills/${id}/before-issue`),
+  issueBill: (b, seen) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
   giveDaysUp: (accountId, days, reason) => post<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),

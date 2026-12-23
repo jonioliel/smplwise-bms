@@ -1,6 +1,7 @@
 """METERS-RATIO-2790: the electricity bills of six accounts over two months - plain meters, a calibrated one, a replaced one, time-of-use prices
-and meters behind a transformer - as snapshots and as the printed page. It uses only what TRAIN-2780 (85b1fbf5e) has too: its record there
-(tests/fixtures/bill_ratio_2790.json) is what this version must answer for every bill (tests/test_meters_ratio_2790.py)."""
+and meters behind a transformer - as snapshots and as the printed page. It uses only what TRAIN-2780 (85b1fbf5e) has too, and since
+BILL-SAME-DAYS-WARN-2800 the confirmation that the second bill of one meter asks for: its record there (tests/fixtures/bill_ratio_2790.json)
+is what this version must answer for every bill (tests/test_meters_ratio_2790.py)."""
 from __future__ import annotations
 
 import copy
@@ -53,8 +54,8 @@ def draft(c, aid: str, frm: str, to: str) -> dict:
     return ok(c.post(f"{E}/accounts/{aid}/bills", json={"period": {"from": frm, "to": to}, "client_request_id": uuid.uuid4().hex}), 201)
 
 
-def issue(c, bill: dict) -> dict:
-    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex}))
+def issue(c, bill: dict, seen: str | None = None) -> dict:
+    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, "seen": seen}))
 
 
 def page(snapshot: dict) -> str:
@@ -101,7 +102,12 @@ def story(c, db, settings) -> dict[str, dict]:
     def keep(key: str, bill: dict) -> None:
         out[key] = {"snapshot": _plain(copy.deepcopy(bill["snapshot"]), names), "html": _plain(page(bill["snapshot"]), names)}
 
+    asked: dict[str, list[str]] = {}
     for n, aid in accounts.items():
-        keep(f"{n} 09", issue(c, draft(c, aid, "2026-09-01", "2026-09-30")))
+        september = draft(c, aid, "2026-09-01", "2026-09-30")
+        told = ok(c.get(f"{E}/bills/{september['id']}/before-issue"))
+        asked[n] = [b["account_name"] for b in told["billed"]]
+        keep(f"{n} 09", issue(c, september, told["revision"]))
         keep(f"{n} 10", draft(c, aid, "2026-10-01", "2026-10-31"))
+    assert asked == {"plain": [], "hours": ["plain"], "eighty": [], "sixty": [], "eighty-hours": ["eighty"], "mixed": ["plain", "hours", "eighty", "eighty-hours"]}
     return out
