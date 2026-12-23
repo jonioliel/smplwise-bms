@@ -55,6 +55,19 @@ def reading(x: Decimal | None) -> str:
     return text[:-1] if text.endswith("0") else text
 
 
+# METERS-RATIO-2790: under a reading of a meter with a transformer ratio, the number that is written on the meter. The rule is on the page only
+# when there is one: the page of every other bill is as it was.
+FACE_CSS = ".face { direction: rtl; font-size: 7.5pt; color: #5b6a85; font-weight: 400; }\n"
+
+
+def ratio_text(start: tuple[Decimal, Decimal] | None, end: tuple[Decimal, Decimal] | None) -> str:
+    """The transformer ratio of a meter on its bill, '' without one: one number, or the two of a period in which it was corrected or replaced."""
+    ratios = [f"{side[1].normalize():f}" for side in (start, end) if side is not None]
+    if not ratios:
+        return ""
+    return f"יחס שנאי {ratios[0]}" if len(set(ratios)) == 1 else f"יחס שנאי {ratios[0]} בתחילת התקופה, {ratios[1]} בסופה"
+
+
 def price(x: Decimal) -> str:
     return f"{x.quantize(_Q4, rounding=ROUND_HALF_UP):,.4f}"
 
@@ -376,14 +389,16 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     # --- meters
     flagged = []
     rows = []
+    under = lambda text: f"<div class='face'>{E(text)}</div>" if text else ""  # noqa: E731
+    on_meter = lambda face: under(f"על המונה: {reading(face[0])}" if face is not None else "")  # noqa: E731
     for m in s.meters:
         star = ""
         if m.last_report is not None:
             flagged.append(m)
             star = " *"
         share = m.share_text
-        rows.append(f"<tr><td>{typed(m.name)}{star}</td><td class='n'>{E(reading(m.start_reading))}</td>"
-                    f"<td class='n'>{E(reading(m.end_reading))}</td><td class='n'>{E(kwh(m.consumption_kwh))}</td>"
+        rows.append(f"<tr><td>{typed(m.name)}{star}{under(ratio_text(m.start_face, m.end_face))}</td><td class='n'>{E(reading(m.start_reading))}{on_meter(m.start_face)}</td>"
+                    f"<td class='n'>{E(reading(m.end_reading))}{on_meter(m.end_face)}</td><td class='n'>{E(kwh(m.consumption_kwh))}</td>"
                     f"<td class='n'>{E(share)}</td><td class='n'>{E(kwh(m.billed_kwh))}</td></tr>")
     meters = ("<table><thead><tr><th>מונה</th><th class='r'>קריאה בתחילת התקופה</th><th class='r'>קריאה בסוף התקופה</th>"
               "<th class='r'>צריכה (קוט״ש)</th><th class='r'>חלק</th><th class='r'>לחיוב (קוט״ש)</th></tr></thead><tbody>"
@@ -451,5 +466,5 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
     body = "".join([runhash, wm, header, two, big, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>{E(title)}</title>'
-            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}</style></head>'
+            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}</style></head>'
             f"<body>{body}</body></html>")

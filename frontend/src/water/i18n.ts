@@ -83,6 +83,7 @@ const he = {
   // the meter card
   cardLoadError: 'לא ניתן לטעון את המונה',
   fArea: 'אזור',
+  fPlace: 'מיקום',
   fReading: 'קריאה נוכחית',
   fLast: 'דיווח אחרון',
   fUnit: 'יחידה',

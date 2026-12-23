@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 from ..count_form import counted
 from .bill_pdf_html import (ASSET_SCHEME, BRAND_FILE, BRAND_URL, FONT_FILES, LOGO_URL, STATE_MARKS, build_html, chart_series, dmy, kwh, moment,
-                            money, price, reading)
+                            money, price, ratio_text, reading)
 from .bill_pdf_model import BillSnapshot
 from .pdf_shaping import HEBREW
 from ..sysnote import note
@@ -218,6 +218,10 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
           [[m.name + (" *" if m.last_report is not None else ""), reading(m.start_reading), reading(m.end_reading),
             kwh(m.consumption_kwh), m.share_text.replace("\u2212", "-"),
             kwh(m.billed_kwh)] for m in s.meters], [48, 30, 30, 28, 16, 30])
+    for m in s.meters:  # METERS-RATIO-2790: the number written on a meter with a transformer ratio
+        sides = [f"{reading(f[0])} {where}" for f, where in ((m.start_face, "בתחילת התקופה"), (m.end_face, "בסופה")) if f is not None]
+        if sides:
+            write(f"{m.name}: {ratio_text(m.start_face, m.end_face)}. על המונה: {', '.join(sides)}", 9)
     if s.formula_text:
         write("נוסחת החשבון: " + s.formula_text, 9)
     pieces = {(c.period_start, c.period_end) for c in s.charges}

@@ -4,7 +4,8 @@
  * the demo (api/electricity-totals.ts).
  */
 import { controlApi } from '../api/electricity-control';
-import { listMeters, meterSeries, spotOf, type Meter } from '../api/electricity-meters';
+import { listMeters, meterSeries, type Meter } from '../api/electricity-meters';
+import { spotOf } from './unit-name';
 import { shows } from '../components/building-filter-logic';
 import type { EnergyTotal, EnergyTotals, TotalsAdapter, TotalsArea, TotalsPoint } from '../api/electricity-totals';
 

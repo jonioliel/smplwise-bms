@@ -23,7 +23,7 @@ export interface Draft {
   name: string;
   place: PlaceKey;
   main: boolean;
-  /** the current-transformer ratio as typed */
+  /** the transformer ratio as typed */
   ratio: string;
   suggestPlace: PlaceKey;
   suggestMain: boolean;
