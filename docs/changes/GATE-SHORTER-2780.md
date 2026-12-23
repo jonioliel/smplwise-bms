@@ -101,6 +101,8 @@ The early stage has three rounds now, beside the backend shards; the pool starts
   (`scans_source()`), the third round by name patterns (`static` and `units` in `gate_early_layout.json`), so a new spec is in without a list.
   The tab specs and the page access screen are in whatever they cost (`named`). Eleven `unit-*` specs are over 120 s (five of them 3D
   drawing); they stay in the pool.
+* **A spec that leaves the stage because its recorded time grew is named in every run**, in the log and in the gate's summary (`left_out`), with
+  its seconds. The first version dropped `evidence-tabs-styles` at 121 s without a word.
 * **Coverage:** all eight red spec files of the 2.78 gate, both static ones of 2.77 and all 13 unit specs are in rounds 1 and 3. The lint
   finding is listed with them.
 * **A red one** is retried once alone and written at once to `gate_<tag>_<sha>.early.md` and the log. The rounds left still run, so that one stop
@@ -176,9 +178,9 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 
 | what | machine | result |
 |---|---|---|
-| `selftest_gate_shorter_2780.py` | PC | PASSED, 68 checks |
+| `selftest_gate_shorter_2780.py` | PC | PASSED, 72 checks |
 | `selftest_gate_fast`, `_pool_chunks`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync` | PC | PASSED |
-| all 16 `selftest_*.py` on `2941d5e99` | runner | NOT_RUN yet (four of them PASSED on the PC) |
+| all 16 `selftest_*.py` on `f85685f64` | runner | NOT_RUN yet (four of them PASSED on the PC) |
 | **all 16 `selftest_*.py` on `277e87522`** (a clean checkout; the engine before the last fix) | runner | PASSED: engine_sync 38, entry_check 45, fe_static 30, anchor_chain 73, engine_2580 32, eslint_tests 33, fast 58, mem_2630 69, oom_2590 71, plan_mem 62, pool_chunks 39, selftest_gate 91, recycle 71, shorter_2780 66, speed_2550 62, trust 53 |
 | `tests/test_gate_*.py` | runner | 452 passed with the first static round; on `277e87522` NOT_RUN yet |
 | the 51 files of the first static round, without a browser, one worker | PC | 432 passed |
@@ -198,7 +200,7 @@ the merged tree (an install from here would take that line back).
 it applies without a conflict and the self-test passes (PC, with the engine of `277e87522`):
 
 ```
-git diff v2.76.0 2941d5e99 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
+git diff v2.76.0 f85685f64 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
 python3 scripts/gate/selftest_gate_shorter_2780.py && git commit
 ```
 
