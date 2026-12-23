@@ -347,6 +347,13 @@ export const elecCss = css`
     resize: vertical;
     min-block-size: 70px;
   }
+  /* the reason of issuing anyway: one line on a phone, where the dialog needs its height for what it says */
+  @media (max-width: 767px) {
+    textarea[data-issue-reason] {
+      block-size: 44px;
+      min-block-size: 44px;
+    }
+  }
   input:focus,
   select:focus,
   textarea:focus {

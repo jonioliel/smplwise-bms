@@ -121,7 +121,7 @@ export function missingOf(p: Pick<TurnoverPreview, 'missing' | 'accounts'>): Mis
     if (known) return void known.texts.push(m.text);
     const meter = m.meter_id ? p.accounts.flatMap((a) => a.meters).find((x) => x.meter_id === m.meter_id) : undefined;
     out.push({ key: m.meter_id ?? m.card_id ?? `${m.code}-${i}`, texts: [m.text], medium: m.medium ?? 'energy', meterId: m.meter_id ?? '', accountId: m.account_id ?? '', cardId: m.card_id ?? '', manual: meter?.manual ?? null,
-      opens: m.code === 'draft_waits' && m.bill_id ? { bill: m.bill_id } : m.account_id && ACCOUNT_TO_CHANGE.includes(m.code) ? { account: m.account_id } : null });
+      opens: (m.code === 'draft_waits' || m.code === 'final_waits') && m.bill_id ? { bill: m.bill_id } : m.account_id && ACCOUNT_TO_CHANGE.includes(m.code) ? { account: m.account_id } : null });
   });
   return out.sort((a, b) => Number(!!a.cardId) - Number(!!b.cardId));
 }

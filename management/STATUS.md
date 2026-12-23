@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T09:21:43.757790+00:00
+Generated: 2026-12-23T10:33:37.162908+00:00
 
-Tasks: 1179 | Requirements: 1295 | Tests: 1312 | Screens: 32
+Tasks: 1184 | Requirements: 1300 | Tests: 1317 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 567
+- REVIEW: 572
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 210
+- V2: 215
 - V3: 3
 
 ## Blockers
@@ -1234,3 +1234,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ELEC-VIRTUAL-METER-2790](tasks/ELEC-VIRTUAL-METER-2790.md) | V2 | REVIEW | A main meter that does not report is a dash, with the sum of the units under it as a virtual meter | ELEC-ONE-PLACE-2790, METER-TOTALS-2790 |
 | [METER-FALSE-READING-2790](tasks/METER-FALSE-READING-2790.md) | V2 | REVIEW | A reset or a jump of a meter counts only after a new reading goes on from it, electricity and water | METER-CONTROL-SERVER-2780, METER-READ-SPEED-2790, METER-SETTINGS-2790 |
 | [METER-ORACLE-2790](tasks/METER-ORACLE-2790.md) | V2 | REVIEW | The counting of the meters is checked against invented meters whose right total is known | METER-FALSE-READING-2790 |
+| [SCHEDULES-OFF-HINT-2790](tasks/SCHEDULES-OFF-HINT-2790.md) | V2 | REVIEW | The settings of the schedules say that the schedules are off and how to turn them on | — |
+| [SCHED-BAR-FIT-2790](tasks/SCHED-BAR-FIT-2790.md) | V2 | REVIEW | The schedules are fitted again when the bar over them takes a second row | FLAKY-LOAD-2790 |
+| [RESTORE-ERASED-2790](tasks/RESTORE-ERASED-2790.md) | V2 | REVIEW | A resident who was erased does not come back with a restore of an earlier backup | CUSTOMERS-2790 |
+| [METER-NOW-FIT-2790](tasks/METER-NOW-FIT-2790.md) | V2 | REVIEW | Every value of a meter can be read on its first screen: a laptop with an alert, a tablet in English | METER-CONTROL-2780 |
+| [SITE-DELETE-CUSTOMER-2790](tasks/SITE-DELETE-CUSTOMER-2790.md) | V2 | REVIEW | A floor that a customer holds is not deleted, and nobody is registered in a place that is gone | CUSTOMERS-2790 |

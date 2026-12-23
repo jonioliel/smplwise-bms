@@ -54,7 +54,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'meters.pf': ('Low power factor', '{name}: {detail}.', 'Power factor is back in range'),
     'meters.gap': ('Difference between a meter and the meters it feeds', '{name}: {detail}.', 'Difference is back in range'),
     'meters.never': ('Meter has not counted yet', '{name}: {detail}.', 'Meter started counting'),
-    'water.bill_draft': ('Water bill draft ready', 'The draft for the period {period} is ready for review.', 'Ended'),
+    'water.bill_draft': ('Water bill draft ready', 'The draft for the period {period} is ready for review.{why}', 'Ended'),
     'scenario.fired': ('Scenario fired', '{name}: {detail}', 'Conditions no longer apply'),
     'scenario.fired_generic': ('Scenario fired', '{name}. You do not have permission to view the details.', 'Conditions no longer apply'),
     'scenario.degraded': ('Scenario cannot be evaluated', '{name}: {detail}', 'Scenario is running again'),
@@ -120,7 +120,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'access.denied_attempt': ('Entry attempt refused', '{place}: entry attempt refused ({reason}) at {time}. Access {ref}.', 'Ended'),
     'access.visitor.arrived': ('Your visitor came in', 'Your visitor came in: {place}, at {time}.', 'Ended'),
     'privacy.needs_review': ('Report needs review', '{count} people are waiting for review in the needs-review report. Review and deletion are manual.', 'Ended'),
-    'energy.bill_draft': ('Electricity bill draft ready', 'The draft for the period {period} is ready for review.', 'Ended'),
+    'energy.bill_draft': ('Electricity bill draft ready', 'The draft for the period {period} is ready for review.{why}', 'Ended'),
     'rule.alert': ('{name}', '{message}', 'Handled'),
     'camera.motion': ('Motion', '{name}.', 'Ended'),
     'camera.person': ('Person detected', '{name}.', 'Ended'),
@@ -156,7 +156,15 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
 # RELEASE-2520-TRAIN: a few sources fill a placeholder with a FIXED Hebrew phrase of their own (not a name typed by someone): the English
 # phrase for each, keyed by the source and the placeholder, then by the Hebrew value. render(lang="en") swaps a value found here; any
 # other value (a name, a number, an older text) stays as written. The Hebrew rendering never reads this table.
+_WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.': ' It is waiting for approval: the meter was already billed for these days in another bill.',
+                  ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.',
+                  ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.',
+                  ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.'}}
+
 PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {
+    # BILL-SAME-DAYS-WARN-2800: services/energy_notify.WAITS_HE
+    'energy.bill_draft': _WAITS,
+    'water.bill_draft': _WAITS,
     # MFA-FACTOR-HARDEN-2520 N-6: services/notify_sources.FACTOR_CHANGES_HE (a test keeps the two in step)
     'security.second_factor_changed': {
         'change': {

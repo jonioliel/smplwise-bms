@@ -19,7 +19,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -32,7 +32,10 @@ from ..i18n import DEFAULT_LANG, Msg, cat
 from .. import sysnote
 from ..sysnote import note, notes_join
 from . import account_span
+from . import before_issue
 from . import bill_ledger as bl
+from . import bill_readings
+from . import bill_removed
 from . import energy_calendar as ecal
 from . import energy_formula as fx
 from . import energy_meters
@@ -837,6 +840,7 @@ class Computed:
     kwh: str
     total: str
     end_caps: dict[str, str]
+    readings: bill_readings.Readings = field(default_factory=bill_readings.Readings)  # what was unusual in them: whoever keeps or issues this has it
 
 
 # test-only: no product caller; the name is read only by tests: tests/test_bill_ledger_lifecycle_b.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -967,11 +971,22 @@ def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: 
     return out
 
 
+def removed_notes(kind: bl.BillKind, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
+    """BILL-JUMP-REMOVE-2800: what was taken off this bill, and in a jump over midnight of the period, that the rest is in the bill beside it (both bills)."""
+    out = []
+    for r, wh in w.removed:
+        at = bill_removed.at_of(r.jump.at)
+        code = f"bill.jump_removed_{'part_' if bill_removed.text(kind, wh) != bill_removed.text(kind, r.amount) else ''}{kind.quantity}"
+        out.append(bill_note("jump_removed", note(code, name=name, at=_fmt_local(at, tz), amount=bill_removed.text(kind, wh), jump=bill_removed.text(kind, r.jump.counted)), meter_id=mid, at=_iso(at)))
+    return out
+
+
 def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, period: per.Period, *, origin: str = "manual",
-            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False) -> Computed:
+            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False,
+            removals: Sequence[bill_removed.Removal] | None = None) -> Computed:
     """The draft snapshot of `account` for `period` (raises ApiError: formula_invalid / formula_negative / tariff_missing /
     vat_missing). Reads only. `final`: the account is about to be closed with this period (CUSTOMER-TURNOVER-2780); an account that was
-    closed is known by its own last day."""
+    closed is known by its own last day. `removals`: what is taken off (BILL-JUMP-REMOVE-2800); None: what the log of the bill says."""
     now = now or now_utc()
     final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]
@@ -992,19 +1007,21 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     w_start, w_end = bounds[0], bounds[-1]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
+    if removals is None:
+        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces)
     windows: dict[str, MeterWindow] = {}
     lines: list[px.Line] = []
     tou_part: TouPart | None = None
     kinds = {p.price.definition is not None for p in pieces}
     if kinds == {True}:
-        tou_part = compute_tou(conn, provider, period, pieces, comp, carried, caps, tz, names_all)
+        tou_part = compute_tou(conn, provider, period, pieces, comp, carried, caps, tz, names_all, removals)
         windows, lines = tou_part.windows, tou_part.lines
     elif len(kinds) > 1:
         raise _err(422, "tariff_kind_mixed", "בתקופה יש גם מחיר קבוע וגם תעריף לפי שעות. יש לתקן את גרסאות התעריף.")
     else:
         for mid in comp.meter_ids:
             try:
-                windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+                windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid), removals=removals)
             except ValueError:
                 raise edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
         # lines: the formula per piece
@@ -1050,6 +1067,8 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             entry["calibrations"] = [{"from": s.effective_date, "factor": str(s.factor), "offset_kwh": str(px.r3(_kwh(Decimal(s.offset_wh))))} for s in cals]
         if manual:
             entry["manual_readings"] = [{"at": _iso(at), "reading_kwh": str(px.r3(_kwh(Decimal(v)))), "effect": eff} for at, v, eff in manual[:12]]
+        if w.removed:
+            entry["removed"] = bill_removed.sealed(KIND, w.removed)
         meters_out.append(entry)
         notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz))
         if known_to is None or known_to < w_end - stale:
@@ -1065,6 +1084,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         for r in w.resets:
             notes.append(bill_note("meter_reset", note("bill.meter_reset", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
         notes.extend(jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))))
+        notes.extend(removed_notes(KIND, mid, name, w, tz))
         for g0, g1 in w.long_gaps:
             notes.append(bill_note("allocated_by_time", note("bill.allocated_by_time", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))
     if len(pieces) > 1:
@@ -1111,7 +1131,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
         snapshot["meta"]["tou_engine"] = tou.ENGINE
-    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()})
+    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()}, bill_readings.read(KIND, provider, snapshot))
 
 
 # ---------------------------------------------------------------- EL5: time-of-use
@@ -1130,7 +1150,8 @@ class TouPart:
 
 
 def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per.Period, pieces: list[px.Piece], comp: fx.Compiled,
-                carried: dict[str, dt.datetime], caps: dict[str, dt.datetime], tz: str, names_all: dict[str, str]) -> TouPart:
+                carried: dict[str, dt.datetime], caps: dict[str, dt.datetime], tz: str, names_all: dict[str, str],
+                removals: Sequence[bill_removed.Removal]) -> TouPart:
     """Time-of-use lines of one bill (docs/architecture/ELECTRICITY_TOU.md section 5).
 
     1. The window [local midnight of the start, local midnight of the end) is classified into segments (energy_tou.segments):
@@ -1161,7 +1182,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
         cs = tou.segments(cf, w_start, z, lambda _d: 0, definition_of, cal.kind) if cf is not None and cf < w_start else []
         carried_segs[mid] = cs
         try:
-            windows[mid] = meter_window(provider, mid, bounds, cf, caps.get(mid), carried_bounds=[s.start for s in cs] + [cs[-1].end] if cs else None)
+            windows[mid] = meter_window(provider, mid, bounds, cf, caps.get(mid), carried_bounds=[s.start for s in cs] + [cs[-1].end] if cs else None, removals=removals)
         except ValueError:
             raise _err(422, "tou_needs_interval_data", "לחישוב לפי שעות (תעו״ז) נדרשים נתוני רבע שעה, ולתקופה זו הם כבר לא נשמרים. "
                        "אפשר להפיק את החיוב בתעריף קבוע או להאריך את שמירת נתוני רבע השעה בהגדרות.", meter_id=mid) from None
@@ -1419,6 +1440,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     }
     if money:
         out["total"] = row["total"]
+        out.update(before_issue.waiting(KIND, conn, row))
     return out
 
 
@@ -1538,11 +1560,11 @@ def number_for(conn: sqlite3.Connection, bill: sqlite3.Row, customer_number: str
 
 
 def seal(conn: sqlite3.Connection, bill: sqlite3.Row, comp: Computed, *, actor: Any | None, issue_date: dt.date, request_id: str | None,
-         client_request_id: str | None) -> None:
+         client_request_id: str | None, found: before_issue.Found, seen: str | None = None, reason: str | None = None) -> None:
     """Issue a draft inside the caller's write transaction: overlap check, number, sealed snapshot + hash, the original of a
     correction cancelled. `comp` is the fresh computation the caller made before taking the write lock."""
     bl.seal(KIND, conn, bill, comp, actor=actor, issue_date=issue_date, request_id=request_id, client_request_id=client_request_id,
-            clock=lambda: now_utc())
+            clock=lambda: now_utc(), found=found, seen=seen, reason=reason)
 
 
 # ====================================================================== lifecycle marks
@@ -1572,11 +1594,11 @@ def check_correctable(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
 AutoOutcome = bl.AutoOutcome  # created / issued / failed / skipped of one pass (shared with water)
 
 
-def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date) -> None:
+def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> None:
     """ELECBILL77: a draft is waiting for review - told once, in the pass's transaction (never for an auto-issued bill)."""
     from . import energy_notify
 
-    energy_notify.draft_ready(conn, bid, start, end)
+    energy_notify.draft_ready(conn, bid, start, end, waits)
 
 
 def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> AutoOutcome:
@@ -1595,7 +1617,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         get_bill=lambda c, bid: get_bill(c, bid),
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
-        draft_ready=lambda c, bid, start, end: _draft_ready(c, bid, start, end),
+        draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
     ))
 
 

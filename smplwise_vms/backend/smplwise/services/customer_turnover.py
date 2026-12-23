@@ -25,7 +25,7 @@ from ..db import get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, conflict, not_found
 from ..i18n import lang_of, localize, register, t
 from ..rbac import INSTALLATION, require
-from . import account_span, customers
+from . import account_span, before_issue, customers
 from . import energy_billing as eb
 from . import energy_billing_provider as readings
 from . import energy_formula as fx
@@ -58,6 +58,7 @@ register("customer_turnover", {
                     "There are days after {day} in the draft of \"{name}\" for {first} to {last}. Delete it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
     "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב. אפשר גם לבחור יום אחר.",
                          "There are days after {day} in the correction draft of bill {number}, for {first} to {last}. Delete it on the bills screen and check again. Or choose another day."),
+    "place_gone": ("המקום הזה הוסר, ולכן אף לקוח לא יכול להיכנס אליו.", "This place was removed, so no customer can enter it."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
     "customer_same": ("יש כבר לקוח עם אותם פרטים. זה אותו לקוח?", "There is already a customer with the same details. Is it the same customer?"),
     "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו חשבון.", "The billing card of the entering customer is closed, so no account can be opened on it."),
@@ -83,6 +84,8 @@ register("customer_turnover", {
                        "The account \"{name}\" is paused. It is closed on {day}: the days it did not bill yet stay without a bill, and no such account is opened for the next customer. To bill, activate it and check again."),
     "draft_waits": ("הטיוטה של \"{name}\" לימים {first} עד {last} עוד לא הופקה. היא נשמרת גם אחרי ההחלפה, אבל רק אדם יכול להפיק אותה, וכדאי לעשות זאת עכשיו.",
                     "The draft of \"{name}\" for {first} to {last} was not issued yet. It is kept after the turnover too, but only a person can issue it, and now is a good time."),
+    "final_waits": ("בחשבון הסופי של \"{name}\" יש קריאה חריגה של מונה. ההחלפה לא מחכה לזה. החשבון יישאר טיוטה עד שמי שמנהל את החשבונות יאשר אותו ויכתוב סיבה.",
+                    "The final bill of \"{name}\" has an unusual reading of a meter. The turnover does not wait for it. The bill stays a draft until whoever manages the bills approves it with a reason."),
     "contact_moves": ("הכרטיס של {name} רשום היום אצל {leaving}, ויעבור אל {next}.", "The card of {name} is with {leaving} today and moves to {next}."),
     "bills_until": ("הכרטיס של {name} לא עובר עם {leaving}, ולכן החשבונות של {leaving} יישארו פתוחים לו רק עד {day}.",
                     "The card of {name} does not go with {leaving}, so the bills of {leaving} stay open to it only up to {day}."),
@@ -379,8 +382,8 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
             blockers.append(_issue("customer_same"))
     try:
         customers._held(reach, {**h, "starts_on": first.isoformat(), "ends_on": None}, h["id"])
-    except ApiError:
-        blockers.append(_issue("place_held"))
+    except ApiError as e:
+        blockers.append(_issue("place_gone" if e.code == "customer_place_gone" else "place_held"))
     return {**who, "opens_billing": accounts and not billing}, about, same, blockers
 
 
@@ -487,6 +490,8 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
     if waiting is not None:  # he left before, and his last draft still waits
         a.bill_id = waiting["id"]
         view["final"] = {"period": _days(_period(waiting)), "quantity": waiting[m.kind.quantity], "unit": m.unit, "total": waiting["total"], "bill_id": waiting["id"]}
+        if before_issue.waits_for(m.kind, conn, waiting) in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL):
+            missing.append(_issue("final_waits", {**about, "bill_id": waiting["id"]}, name=row["name"]))
         return json.loads(waiting["snapshot_json"])
     if start >= end:
         return None  # billed until his last day, or an account that would have started later
@@ -498,6 +503,8 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
         a.period = None
         return None
     view["final"] = {"period": _days(a.period), "quantity": m.quantity(a.comp), "unit": m.unit, "total": a.comp.total, "bill_id": None}
+    if before_issue.drafted(m.kind, conn, a.comp.readings):  # BILL-JUMP-HOLD-2800: only the bill waits, never the turnover
+        missing.append(_issue("final_waits", about, name=row["name"]))
     return a.comp.snapshot
 
 

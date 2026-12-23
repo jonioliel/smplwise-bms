@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
 from . import energy_counter as ec
+from . import meter_pace
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy")
@@ -900,18 +901,23 @@ class EnergyStore:
     def events_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, list[tuple[int, int, int]]]:
         """`events` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
         with self.db.connection(mode="read", label="energy.events") as conn:
-            out: dict[str, list[tuple[int, int, int]]] = {}
-            for ext in ext_ids:
-                mid = self._mid(conn, ext, create=False)
-                rows = [(r[0], r[1], r[2]) for r in conn.execute(
-                    """SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) != 0
-                         AND ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY ts""",
-                    (mid, start, EVENT_FLAGS, mid, end, NOT_ACCEPTED, end)).fetchall()]  # the first accepted one after the end confirms what was held at the end
-                for i, (ts, _value, flags) in enumerate(rows):
-                    if flags & ec.F_RESET and not flags & (ec.F_LAST_RESET | ec.F_MANUAL) and (h := self._was_held(conn, mid, ts)) is not None:
-                        rows[i] = (h[0] - 1, h[1], flags)
-                out[ext] = sorted(r for r in rows if start <= r[0] < end)
-            return out
+            return {ext: self._events(conn, ext, start, end) for ext in ext_ids}
+
+    def marks_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, tuple[list[tuple[int, int, int]], list[tuple[int, int, int, int | None]]]]:
+        """`events` and `steps` of each of these meters, in one opening of the store, however many they are."""
+        with self.db.connection(mode="read", label="energy.marks") as conn:
+            return {ext: (self._events(conn, ext, start, end), self._steps(conn, ext, start, end)) for ext in ext_ids}
+
+    def _events(self, conn: sqlite3.Connection, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
+        mid = self._mid(conn, ext_id, create=False)
+        rows = [(r[0], r[1], r[2]) for r in conn.execute(
+            """SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) != 0
+                 AND ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY ts""",
+            (mid, start, EVENT_FLAGS, mid, end, NOT_ACCEPTED, end)).fetchall()]  # the first accepted one after the end confirms what was held at the end
+        for i, (ts, _value, flags) in enumerate(rows):
+            if flags & ec.F_RESET and not flags & (ec.F_LAST_RESET | ec.F_MANUAL) and (h := self._was_held(conn, mid, ts)) is not None:
+                rows[i] = (h[0] - 1, h[1], flags)
+        return sorted(r for r in rows if start <= r[0] < end)
 
     def _was_held(self, conn: sqlite3.Connection, mid: int | None, ts: int) -> tuple[int, int] | None:
         """(when it came first, what it showed) of the reading that was held when the one at `ts` decided; None when nothing was."""
@@ -929,24 +935,73 @@ class EnergyStore:
         that the meter can have measured takes the answer with it: that jump is here too, as one that was not counted. So is a held reading that was
         dropped and can have been a counter that began again (METER-LEVEL-MEMORY-2800)."""
         with self.db.connection(mode="read", label="energy.steps") as conn:
+            return self._steps(conn, ext_id, start, end)
+
+    def _steps(self, conn: sqlite3.Connection, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
+        mid = self._mid(conn, ext_id, create=False)
+        if mid is None:
+            return []
+        last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) = 0 ORDER BY x.ts DESC LIMIT 1)"
+        found = conn.execute(
+            f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED)} AS t0, {last.format("x.value_wh", NOT_ACCEPTED)} AS p
+                FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
+                  AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
+            (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET | ec.F_MAYBE_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
+        rows = [(r, self._was_held(conn, mid, r["ts"])) for r in found if r["t0"] is not None]
+        out = [(h[0] - 1, r["flags"], r["p"], h[1]) if h is not None else (r["ts"], r["flags"], r["p"], None) for r, h in rows if not r["flags"] & ec.F_RESET]
+        for r, h in rows:
+            if r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (h is not None and h[1] > r["p"]) and (up := conn.execute(
+                    """SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ?
+                         AND ((flags & ?) != 0 OR value_wh <= ?) ORDER BY value_wh DESC LIMIT 1""",
+                    (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], ec.F_POSSIBLE, int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
+                out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
+        return sorted(x for x in out if start <= x[0] < end)
+
+    def odd_steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, str, int | None]]:
+        """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading and touches (start, end), oldest first: [(ts, kind, amount)]. Only what the counter
+        rules wrote on the readings, so only while these are kept: jump (counted), uncounted (a jump that was not), reset (the counter began again: what
+        it shows since; 0 for a lower level that stayed), held (waits for the next reading; None when it is lower). A restart that the source announces
+        and a meter that was replaced are ordinary."""
+        with self.db.connection(mode="read", label="energy.odd_steps") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
                 return []
-            last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) = 0 ORDER BY x.ts DESC LIMIT 1)"
-            found = conn.execute(
-                f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED)} AS t0, {last.format("x.value_wh", NOT_ACCEPTED)} AS p
-                    FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
-                      AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
-                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET | ec.F_MAYBE_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
-            rows = [(r, self._was_held(conn, mid, r["ts"])) for r in found if r["t0"] is not None]
-            out = [(h[0] - 1, r["flags"], r["p"], h[1]) if h is not None else (r["ts"], r["flags"], r["p"], None) for r, h in rows if not r["flags"] & ec.F_RESET]
-            for r, h in rows:
-                if r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (h is not None and h[1] > r["p"]) and (up := conn.execute(
-                        """SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ?
-                             AND ((flags & ?) != 0 OR value_wh <= ?) ORDER BY value_wh DESC LIMIT 1""",
-                        (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], ec.F_POSSIBLE, int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
-                    out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
-        return sorted(x for x in out if start <= x[0] < end)
+            after = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
+            cur = self._cursor(conn, mid)
+        last = end if after is None else after + 1  # the first reading after the end still counts time before it
+        ordinary = ec.F_MANUAL | ec.F_LAST_RESET
+        out: list[tuple[int, str, int | None]] = [(ts, "reset", value) for ts, value, flags in self.events(ext_id, start + 1, last) if flags & ec.F_RESET and not flags & ordinary]
+        for ts, flags, p, held in self.steps(ext_id, start, last):  # the second before the reading that jumped, whenever it was confirmed
+            if not flags & ordinary and (held is not None or ts > start):
+                kind, up = ec.step_event(flags, p, held)
+                if kind == "maybe_reset":
+                    continue  # nothing was added, and the bill says what is missing if it was one (reset_in_doubt)
+                out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up else (ts, "reset", 0))
+        if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
+            up = cur["held_value_wh"] - cur["last_value_wh"]
+            out.append((cur["held_ts"], "held", up if up > 0 else None))
+        return sorted(out, key=lambda x: x[0])
+
+    def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
+        """BILL-JUMP-HOLD-2800: how each jump rose that `odd_steps` names for the same (start, end)."""
+        with self.db.connection(mode="read", label="energy.rises") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return {}
+            after = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
+            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts",
+                                (mid, start - meter_pace.BEFORE_S, 2**62 if after is None else after)).fetchall()  # nothing accepted since the end: what waits there too
+        return meter_pace.rises((tuple(r) for r in rows), lambda ts: (ts - start) // meter_pace.DAY)
+
+    def kept_from(self, ext_id: str, raw_before: int) -> int | None:
+        """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no
+        reading is left. A single reading that is kept longer, because a manual reading beside it can still be undone, does not count."""
+        with self.db.connection(mode="read", label="energy.kept_from") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return None
+            manual = conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) != 0 LIMIT 1", (mid, raw_before, ec.F_MANUAL_READING)).fetchone()
+            return conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ?", (mid, raw_before if manual else 0)).fetchone()[0]
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

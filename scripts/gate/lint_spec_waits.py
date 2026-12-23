@@ -6,7 +6,8 @@ on the measuring line or the line above). Reads files only, starts nothing.
 A finding: a click/tap (`.click(`, `.tap(`, `.dblclick(`, `.press(`, `.hover(`) followed within WINDOW lines (default 8, same test)
 by a geometry read (`boundingBox(`, `getBoundingClientRect`, `offsetWidth/Height`, `clientWidth/Height`, `scrollWidth/Height`,
 `scrollTop`, `getComputedStyle(...)` of width/height/transform) with NO wait in between (`settle(` from helpers/settle.ts,
-`waitForTimeout(`, `waitForFunction(`, `getAnimations`, `expect.poll(`, `toHaveCSS(`, `toPass(`, `requestAnimationFrame`).
+`quiet(` / `resized(` from helpers/quiet.ts, `waitForTimeout(`, `waitForFunction(`, `getAnimations`, `expect.poll(`, `toHaveCSS(`,
+`toPass(`, `requestAnimationFrame`).
 Why: a dropdown that opens from scale(0.97) reads 232.8 instead of 240 px when measured at once (GATE-FIX-2270).
 
   lint_spec_waits.py --new-since <ref> [--root <checkout>]   only spec files ADDED since <ref> (what the gate runs); exit 1 on a finding
@@ -25,7 +26,7 @@ WINDOW = 8
 CLICK = re.compile(r"\.(click|tap|dblclick|press|hover)\(")
 MEASURE = re.compile(r"boundingBox\(|getBoundingClientRect|\b(offset|client|scroll)(Width|Height)\b|\bscrollTop\b|"
                      r"getComputedStyle\([^)]*\)[^;\n]*\b(width|height|transform|top|left)\b")
-WAIT = re.compile(r"\bsettle\(|waitForTimeout\(|waitForFunction\(|getAnimations|expect\.poll\(|toHaveCSS\(|\.toPass\(|requestAnimationFrame")
+WAIT = re.compile(r"\b(?:settle|quiet|resized)\(|waitForTimeout\(|waitForFunction\(|getAnimations|expect\.poll\(|toHaveCSS\(|\.toPass\(|requestAnimationFrame")
 TEST_START = re.compile(r"^\s*(test|it)(\.\w+)*\(")
 OK = "lint-wait: ok"
 

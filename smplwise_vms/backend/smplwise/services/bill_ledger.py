@@ -30,6 +30,8 @@ from ..audit import audit as _audit_row
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from . import account_span
+from . import before_issue
+from . import bill_removed
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
@@ -164,6 +166,16 @@ def overlap_error(r: sqlite3.Row) -> ApiError:
     return conflict("period_overlap", tpl("התקופה חופפת לחיוב {number} שכבר הונפק.", number=r['number']), bill_id=r["id"], number=r["number"])
 
 
+def refuse_days(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> None:
+    """The days of a draft that no confirmation lets through: the place passed on, or its own account already billed them."""
+    eb = _eb()
+    p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
+    account_span.refuse_bill(conn, kind.name, bill["account_id"], p)  # TURNOVER-SEAL-2790: the place may have passed on since the draft was made
+    hit = overlapping(kind, conn, bill["account_id"], p, exclude=(bill["replaces_bill_id"],) if bill["replaces_bill_id"] else ())
+    if hit:
+        raise overlap_error(hit)
+
+
 def number_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, customer_number: str) -> tuple[str, str, int]:
     """(number, base, seq) in the SHARED number space: YYYY-MM-CCCC[/S][-R]; month = month of the period's LAST day (owner round 2).
     The sequence and the uniqueness are checked against `kind.number_tables` (the ledger of numbers ever used first)."""
@@ -186,17 +198,15 @@ def number_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, cust
 
 
 def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any, *, actor: Any | None, issue_date: dt.date, request_id: str | None,
-         client_request_id: str | None, clock: Callable[[], dt.datetime]) -> None:
+         client_request_id: str | None, clock: Callable[[], dt.datetime], found: before_issue.Found, seen: str | None = None, reason: str | None = None) -> None:
     """Issue a draft inside the caller's write transaction: overlap check, number (shared ledger), sealed snapshot + hash, the original of a
-    correction cancelled. `comp` is the fresh computation the caller made before taking the write lock (its `kind.quantity` attribute and
+    correction cancelled. `found` (before_issue.look) is what somebody has to decide on first: with anything in it only the person who saw
+    exactly this (`seen`) gets through, and an unusual reading needs a `reason` too (BILL-JUMP-HOLD-2800). `comp` is the fresh computation the caller made before taking the write lock (its `kind.quantity` attribute and
     `total`); `clock` is the owning module's clock seam, looked up by the wrapper at call time."""
     eb = _eb()
     account = conn.execute(f"SELECT * FROM {kind.account_table} WHERE id = ?", (bill["account_id"],)).fetchone() if kind.account_table else None
-    p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
-    account_span.refuse_bill(conn, kind.name, bill["account_id"], p)  # TURNOVER-SEAL-2790: the place may have passed on since the draft was made
-    hit = overlapping(kind, conn, bill["account_id"], p, exclude=(bill["replaces_bill_id"],) if bill["replaces_bill_id"] else ())
-    if hit:
-        raise overlap_error(hit)
+    refuse_days(kind, conn, bill)  # said first: nothing to decide about a bill that cannot be issued
+    found.check(seen, reason)
     snap = comp.snapshot
     number, base, seq = number_for(kind, conn, bill, snap["customer"]["customer_number"])
     due = px.due_date(issue_date, snap["bill"]["payment_terms"])
@@ -219,6 +229,7 @@ def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any,
     event(kind, conn, bill["id"], action, actor, {"number": number})
     account_id = (account["id"] if account else None) if kind.account_table else bill["account_id"]
     audit(kind, conn, actor, f"bill.{action}", bill["id"], request_id, {"number": number, "sha256": digest[:12], "account_id": account_id})
+    before_issue.record(kind, conn, bill["id"], found, actor, request_id, reason)
     if bill["replaces_bill_id"]:
         orig = get_bill(kind, conn, bill["replaces_bill_id"])
         if orig["state"] != "void":
@@ -265,11 +276,15 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
     action = "correct" if replaces is not None else ("auto_draft" if origin == "auto" and actor is None else "draft")
     event(kind, conn, bid, action, actor, {"replaces": replaces["number"]} if replaces is not None else None)
     audit(kind, conn, actor, f"bill.{action}", bid, request_id, {"account_id": account["id"], "period": p.as_api()})
+    if replaces is not None:
+        bill_removed.inherit(kind, conn, bid, replaces, actor)
+    before_issue.note(kind, conn, bid, comp.readings)
     return bid
 
 
 def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any, actor: Any | None, request_id: str | None,
-                       row_version: int) -> None:
+                       row_version: int, said: tuple[str, dict[str, Any]] | None = None) -> None:
+    """`said`: the event (its action and details) of an act that changed the draft, instead of a plain computation; its caller audits it."""
     cur = get_bill(kind, conn, bill["id"])
     if cur["state"] != "draft":
         raise conflict("bill_not_draft", "החיוב אינו טיוטה.", state=cur["state"])
@@ -281,8 +296,12 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
     snap["bill"]["id"] = bill["id"]
     conn.execute(f"UPDATE {kind.table} SET {kind.quantity} = ?, total = ?, snapshot_json = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (getattr(comp, kind.quantity), comp.total, json.dumps(snap, ensure_ascii=False), now_iso(), bill["id"]))
-    event(kind, conn, bill["id"], "recalculate", actor)
-    audit(kind, conn, actor, "bill.recalculate", bill["id"], request_id)
+    if said is None:
+        event(kind, conn, bill["id"], "recalculate", actor)
+        audit(kind, conn, actor, "bill.recalculate", bill["id"], request_id)
+    else:
+        event(kind, conn, bill["id"], said[0], actor, said[1])
+    before_issue.note(kind, conn, bill["id"], comp.readings)
 
 
 def delete_draft(kind: BillKind, conn: sqlite3.Connection, bid: str, row_version: int, actor: Any, request_id: str | None) -> None:
@@ -452,7 +471,7 @@ class AutoHooks:
     max_per_account: int
     retry: dt.timedelta
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
-    draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date], Any] | None = None  # told once per new draft (electricity)
+    draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
 
 
 AUTO_RETRY_CAP = dt.timedelta(hours=24)  # LOWS-BACKEND-2550 (D-08): the longest wait between two attempts of a failing (account, period)
@@ -592,17 +611,20 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                                hooks.retry)
                     out.skipped += 1
                     continue
-                status = "created"
-                if cur["auto_mode"] == "issue":
-                    bill = hooks.get_bill(conn, bid)
+                status, waits = "created", None
+                bill = hooks.get_bill(conn, bid) if cur["auto_mode"] == "issue" else None
+                found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings) if bill is not None else before_issue.Found()
+                if found.why:
+                    waits = before_issue.hold(kind, conn, bid, found)  # BILL-SAME-DAYS-WARN-2800: a person decides
+                elif bill is not None:
                     try:
-                        hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None)
+                        hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None, found=found)
                         status = "issued"
                         out.issued += 1
                     except ApiError as e:
                         hooks.log.warning(f"automatic {kind.log_word}issue refused: %s", e.code)
                 if status == "created" and hooks.draft_ready is not None:  # a draft waits for review: told once, in this transaction
-                    hooks.draft_ready(conn, bid, p.start, p.end)
+                    hooks.draft_ready(conn, bid, p.start, p.end, waits)
                 record_run(kind, conn, acc["id"], p, status, bid, None, now, hooks.retry)
                 out.created += 1
     return out

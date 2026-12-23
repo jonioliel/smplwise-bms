@@ -15,7 +15,8 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
-import { addDays, billNumber, daysInclusive, fmtRange, monthShort, r2 } from '../electricity/elec-format';
+import type { JumpChange } from '../electricity/bill-jump';
+import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
@@ -150,7 +151,7 @@ export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_s
 /** A bill in a list. `total` is absent from the reads answered without energy.bills (money-free): the screens show a dash then. */
 export type BillSummary = Pick<
   Wire.EnergyBillSummary,
-  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total'
+  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total' | 'waits_for'
 >;
 
 export interface HistoryPoint {
@@ -402,6 +403,8 @@ export interface DemoControl {
   tou?: boolean;
   /** BILL-start-reading: the draft shows a meter that began reporting inside the period and one without an opening reading */
   opening?: boolean;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous';
 }
 export function demoControl(): DemoControl {
   try {
@@ -458,7 +461,13 @@ export interface ElecBackend {
   createBill(accountId: string, period: PeriodChoice): Promise<Bill>;
   recalcBill(b: BillSummary): Promise<Bill>;
   deleteDraft(b: BillSummary): Promise<void>;
-  issueBill(b: BillSummary): Promise<Bill>;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before this draft is issued */
+  beforeIssue(id: string): Promise<Wire.EnergyBeforeIssue>;
+  /** BILL-JUMP-REMOVE-2800: a false jump of a meter is taken off the draft, or put back (`amount` null); `previewJump` writes nothing */
+  changeJump(b: BillSummary, c: JumpChange): Promise<Bill>;
+  previewJump(b: BillSummary, c: JumpChange): Promise<Wire.EnergyJumpPreview>;
+  /** `seen`: the revision of what the person saw; 409 `issue_needs_confirmation` with the list when there is something else */
+  issueBill(b: BillSummary, seen?: string, reason?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
@@ -529,7 +538,7 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
 }
 
 /** Hebrew line of the bill log for a server event. */
-export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> }): string {
+export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> & Partial<BillEventWire['actor']> }): string {
   const d = e.details ?? {};
   const how = { email: tr('בדוא״ל'), hand: tr('במסירה ידנית'), other: tr('באופן אחר') } as Record<string, string>;
   switch (e.action) {
@@ -542,6 +551,25 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'issue':
     case 'auto_issue':
       return d.replaces ? tr('הונפק, מחליף את {replaces}', { replaces: String(d.replaces) }) : tr('הונפק');
+    case 'issue_confirmed': {
+      const numbers = ((d.bills as { number: string }[] | undefined) ?? []).map((b) => b.number).join(', ');
+      const p = { numbers, name: e.actor?.display_name ?? '' };
+      const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
+      if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
+      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
+    }
+    case 'readings_unchecked':
+      return tr('הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { day: fmtDate(String(d.until ?? '')) });
+    case 'reading_waits':
+      return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
+    case 'jump_removed':
+    case 'jump_restored': {
+      const p = { n: String(d.kwh ?? ''), meter: String(d.meter ?? ''), jump: String(d.jump ?? ''), name: e.actor?.display_name ?? '' };
+      const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
+      return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
+    }
+    case 'auto_held':
+      return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
       return tr('סומן כנשלח {v}', { v: how[String(d.how)] ?? '' }).trim();
     case 'paid':
@@ -561,7 +589,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
 
 /** A period's label: the month for a period of one calendar month, the dates otherwise. */
 function periodRowLabel(from: string, to: string): string {
-  return from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && addDays(to, 1).endsWith('-01') ? monthShort(to) : fmtRange(from, to);
+  return wholeMonth(from, to) ? monthShort(to) : fmtRange(from, to);
 }
 
 /** The account page's history model from the history answer (shared by the REST adapter and the mock): one row per ended period, a period with
@@ -693,7 +721,10 @@ const rest: ElecBackend = {
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),
-  issueBill: (b) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid() }),
+  beforeIssue: (id) => get(`${E}bills/${id}/before-issue`),
+  changeJump: (b, c) => post<Bill>(`${E}bills/${b.id}/jumps`, { row_version: b.row_version, ...c }),
+  previewJump: (b, c) => post(`${E}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
+  issueBill: (b, seen, reason) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen, reason }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),

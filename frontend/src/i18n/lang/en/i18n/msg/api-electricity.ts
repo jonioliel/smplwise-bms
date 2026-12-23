@@ -112,4 +112,13 @@ export const en = {
   'הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.': 'The consumption of that time is already measured and stored (its raw readings are no longer kept). The reading is kept for comparison only and adds no consumption.',
   // METERS-EASY-CONNECT-2780
   'משותף': 'Shared',
+  // BILL-SAME-DAYS-WARN-2800
+  'הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}': 'Issued after confirming days that were already billed ({numbers}), {name}',
+  'הונפק אחרי אישור על קריאה חריגה של מונה, {name}': 'Issued after confirming an unusual reading of a meter, {name}',
+  'הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}': 'Issued after confirming days that were already billed ({numbers}) and an unusual reading of a meter, {name}',
+  'הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו': 'The days until {day} were not checked for unusual readings, because the readings were already deleted',
+  'ההפקה האוטומטית השאירה טיוטה, לאישור': 'The automatic run left a draft, for approval',
+  '. הסיבה: {reason}': '. Reason: {reason}',
+  'בתקופה יש קריאה חריגה של מונה, לאישור': 'The period has an unusual reading of a meter, for approval',
+  'אין יותר קריאה חריגה שמחכה לאישור': 'No unusual reading waits for approval any more',
 };

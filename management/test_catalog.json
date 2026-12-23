@@ -33907,5 +33907,126 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SCHEDULES-OFF-HINT-2790-1",
+    "requirement_ids": [
+      "R-SCHEDULES-OFF-HINT-2790-1"
+    ],
+    "task_ids": [
+      "SCHEDULES-OFF-HINT-2790"
+    ],
+    "title": "The settings of the schedules with the switch off and on, in three sizes, Hebrew and English",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/unit-schedules-off-hint-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SCHED-BAR-FIT-2790-1",
+    "requirement_ids": [
+      "R-SCHED-BAR-FIT-2790-1"
+    ],
+    "task_ids": [
+      "SCHED-BAR-FIT-2790"
+    ],
+    "title": "The list of the schedules does not scroll when the bar over it grows after it was fitted",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-noscroll-295.spec.ts --project=desktop"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESTORE-ERASED-2790-1",
+    "requirement_ids": [
+      "R-RESTORE-ERASED-2790-1"
+    ],
+    "task_ids": [
+      "RESTORE-ERASED-2790"
+    ],
+    "title": "Restore an earlier backup, replacing and merging, after a resident was erased",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_restore_erased_2790.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-restore-left-out-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-NOW-FIT-2790-1",
+    "requirement_ids": [
+      "R-METER-NOW-FIT-2790-1"
+    ],
+    "task_ids": [
+      "METER-NOW-FIT-2790"
+    ],
+    "title": "The first screen of a meter with an alert and of one without, five sizes, two languages",
+    "kind": "ui",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meter-now-fit-2790.spec.ts"
+    ],
+    "expected": "All 10 tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SITE-DELETE-CUSTOMER-2790-1",
+    "requirement_ids": [
+      "R-SITE-DELETE-CUSTOMER-2790-1"
+    ],
+    "task_ids": [
+      "SITE-DELETE-CUSTOMER-2790"
+    ],
+    "title": "A floor is deleted while a customer holds it, with the customers on and off; an undo, a date and a restore for a place that was removed",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_site_delete_customer_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

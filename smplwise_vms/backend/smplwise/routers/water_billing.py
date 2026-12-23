@@ -24,8 +24,12 @@ from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import customers
+from ..services import before_issue
+from ..services import bill_ledger as bl
+from ..services import bill_removed
 from ..services import energy_billing as eb
 from ..services import energy_formula as fx
+from ..services import energy_limits as limits
 from ..services import energy_periods as per
 from ..services import energy_pricing as px
 from ..services import energy_billing_store as estore
@@ -35,7 +39,7 @@ from ..services import water_settings as ws
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
 from .customer_doors import save_bills
-from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
+from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, FormulaIn, JumpIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse, _user_key
 from .water import module_off
 
 router = APIRouter()
@@ -111,6 +115,8 @@ class IssueIn(_Body):
     row_version: int
     client_request_id: str = RID
     issue_date: dt.date | None = None
+    seen: str | None = Field(default=None, max_length=64)  # BILL-SAME-DAYS-WARN-2800: the `revision` of what the person was told (before-issue)
+    reason: str | None = Field(default=None, max_length=300)  # BILL-JUMP-HOLD-2800: why, when a reading of the meter is unusual (`reason_required`)
 
 
 class CorrectIn(_Body):
@@ -458,6 +464,42 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
     return Response(status_code=204)
 
 
+@router.get(f"{API}/bills/{{bid}}/before-issue", **wire(EW.EnergyBeforeIssue))
+def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters."""
+    return before_issue.preview(wb.KIND, conn, wb.get_bill(conn, bid), _provider(conn, request)).api()
+
+
+def _jump(request: Request, conn: sqlite3.Connection, bid: str, body: JumpIn, preview: bool = False) -> tuple[sqlite3.Row, bill_removed.Change]:
+    bill = wb.get_bill(conn, bid)
+    if bill["state"] != "draft":
+        raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+    bl.check_version(bill, body.row_version)
+    acc, provider = wb.get_account_any(conn, bill["account_id"]), _provider(conn, request)
+    return bill, bill_removed.change(wb.KIND, conn, bill, provider, body.meter_id, body.at, body.amount, None if preview else body.reason, lambda off: wb.compute(
+        conn, provider, acc, _period(bill), origin=bill["origin"], replaces=_replaces(conn, bill), bill_id=bid, removals=off))
+
+
+@router.post(f"{API}/bills/{{bid}}/jumps", **wire(W.WaterBill))
+def change_jump(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Takes a false jump of a meter off a draft, or puts it back; with a reason, and only for whoever issues bills. The reading itself stays."""
+    body = _parse(request, raw, JumpIn)
+    with limits.recompute(request.app, _user_key(principal), bid):
+        bill, change = _jump(request, rconn, bid, body)
+        with _db(request).connection(label="water.bill.jump") as w:
+            bill_removed.store(wb.KIND, w, bill, change, principal, _rid(request), body.row_version)
+            return wb.bill_dict(w, wb.get_bill(w, bid), lang_of(w, principal))
+
+
+@router.post(f"{API}/bills/{{bid}}/jumps/preview", **wire(EW.EnergyJumpPreview))
+def preview_jump(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the bill would come to after it. Writes nothing."""
+    body = _parse(request, raw, JumpIn)
+    with limits.recompute(request.app, _user_key(principal), bid):
+        comp = _jump(request, rconn, bid, body, preview=True)[1].comp
+        return {"amount": comp.m3, "total": comp.total}
+
+
 @router.post(f"{API}/bills/{{bid}}/issue", **wire(W.WaterBill))
 def issue(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     body = _parse(request, raw, IssueIn)
@@ -491,7 +533,8 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
             fresh = wb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_m3": bill["m3"], "new_m3": comp.m3, "row_version": fresh["row_version"]})
-        wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
+        wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
+                found=before_issue.look(wb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
         return wb.bill_dict(w, wb.get_bill(w, bid), lang_of(w, principal))
 
 
