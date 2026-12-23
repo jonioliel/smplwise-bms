@@ -1036,7 +1036,6 @@ export const en = {
   'אורות בבית': 'Lights in the house',
   'כבה הכל': 'Turn everything off',
   'חשמל היום: {v1} קוט״ש': 'Electricity today: {v1} kWh',
-  'לא מדווח': 'Not reporting',
   'נעל': 'Lock',
   'מה יש ב': 'What is in ',
   'מה יש בבית': 'What is in the house',

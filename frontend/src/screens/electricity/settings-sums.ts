@@ -40,9 +40,6 @@ export class ElecSettingsMeterSums extends LitElement {
         gap: var(--sw-s-1) var(--sw-s-4);
         padding-block: var(--sw-s-2);
       }
-      .r + .r {
-        border-block-start: 1px solid var(--sw-border);
-      }
       .who {
         display: grid;
       }
