@@ -71,6 +71,10 @@ The record of a replacement (`audit_log`) has the ratio and the limit of before 
 then multiplied by the ratio the meter had at the replacement, not by the one of now. The screens never send a time; the API may. A correction from the day of
 a replacement names the ratio of the new meter as the one before it, and the same correction again is refused (`ratio_same`).
 
+**A ratio that was forgotten twice.** A meter that replaces a corrected one is counted on the scale of the one before it. When its own ratio is too low as well,
+the two mistakes multiply and a stored Wh would stand for 6.4 kWh (80 twice) or 160 kWh (400 twice). In that case the new meter is counted with its own ratio,
+so a stored step is never larger than a Wh on the face of the meter.
+
 ## Counter lives from before 2.78
 
 A life that was closed before there were ratios has no ratio of its own and was read with the ratio of the meter of today. After a replacement by a meter with a
