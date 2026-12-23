@@ -121,7 +121,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     limits = ma.Limits.of(es.values(conn))
     tree = meter_tree.load(conn, em_ids(conn))
     states = p.statuses(scope.ids)
-    items = mm.of_meters(conn, scope.rows, scope.reader, states={i: s.state for i, s in states.items()}, stale_s=60 * limits.silent_after, now=now)
+    items = mm.of_meters(conn, scope.rows, scope.reader, states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=now)
     shown = {i["meter_id"]: ma.Shown(i, now) for i in items}
     beyond = _below_elsewhere(conn, scope, tree, limits, now)
     names = any(authorize(conn, principal, perm, INSTALLATION).allowed for perm in (es.BILLS, es.MANAGE))
@@ -164,7 +164,7 @@ def _below_elsewhere(conn: sqlite3.Connection, scope: Scope, tree: meter_tree.Tr
     if not away:
         return {}
     rows = [r for r in em.list_rows(conn) if r["id"] in away]
-    return {i["meter_id"]: ma.Shown(i, now) for i in mm.of_meters(conn, rows, scope.reader, states=dict.fromkeys(away, ""), stale_s=60 * limits.silent_after, now=now)}
+    return {i["meter_id"]: ma.Shown(i, now) for i in mm.of_meters(conn, rows, scope.reader, states=dict.fromkeys(away, ""), general=limits.silent_after, now=now)}
 
 
 def lines(conn: sqlite3.Connection, principal: Principal, store: mh.MeasureStore | None, building: str | None, hours: int, now: float) -> dict[str, Any]:
@@ -209,7 +209,7 @@ def history(conn: sqlite3.Connection, store: mh.MeasureStore | None, tz: Any, *,
         end = int(now) + 1
         start = end - RANGES[span]
     vals = es.values(conn)
-    items = mm.of_meters(conn, [rows[i] for i in ids], mh.NoPlaces(), states=dict.fromkeys(ids, ""), stale_s=60 * int(vals["energy.stale_after_minutes"]), now=now)
+    items = mm.of_meters(conn, [rows[i] for i in ids], mh.NoPlaces(), states=dict.fromkeys(ids, ""), general=int(vals["energy.stale_after_minutes"]), now=now)
     measured = {(i["meter_id"], s) for i in items for k, s in ma.Shown(i, now).has if k == key}
     if store is None:
         return {"key": key, "unit": mh.UNITS[key], "start": start, "end": end, "step_seconds": mh.step_of(start, end, 0), "kept_from": None,

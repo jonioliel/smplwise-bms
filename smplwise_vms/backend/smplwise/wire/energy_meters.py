@@ -138,6 +138,8 @@ class EnergyMeter(WireModel):
     ratio: float
     main: bool
     place: MeterPlace | None
+    # METER-SETTINGS-2790: this meter's own time until it is not reporting; null = the installation's (`stale_after_minutes` of the list)
+    stale_after_minutes: int | None
     # MULTI-BUILDING-NEXT-2500: the buildings the meter's area serves - only in a list answer that carries `building_filter`
     buildings: list[str] | None = None
 
@@ -313,6 +315,8 @@ class EnergySettingRange(WireModel):
 class EnergyStorageClass(WireModel):
     rows: int
     bytes_estimate: int
+    # METER-SETTINGS-2790: the oldest of them, so a page can say what a shorter time deletes; null = there is none, or it is not known
+    oldest_at: str | None = None
 
 
 class EnergyStorageClasses(WireModel):
@@ -335,9 +339,20 @@ class EnergyStorageEstimate(WireModel):
     total_bytes: int
 
 
+class EnergyStateHistory(WireModel):
+    """What the installation's state history (the main database) keeps of the electricity meters: a fixed time, and its size when it is full."""
+    days: int
+    sensors: int
+    rows: int
+    bytes: int
+
+
 class EnergyStorage(WireModel):
     energy_db_bytes: int
     measure_db_bytes: int
+    # METER-SETTINGS-2790: free on the disk of the data; null = it could not be read
+    disk_free_bytes: int | None = None
+    state_history: EnergyStateHistory | None = None
     classes: EnergyStorageClasses
     estimate: EnergyStorageEstimate
 

@@ -29,8 +29,6 @@ let live: MeterLive | null = null;
 let settled = false;
 const hosts = new Set<ReactiveControllerHost>();
 export const meterLive = (): MeterLive | null => live;
-/** The answer came, or the read ended without one: only then a page may say why something is missing. */
-export const liveSettled = (): boolean => settled;
 /** Called by start.ts with every answer; the pages on the screen are drawn again. */
 export function setMeterLive(l: MeterLive | null, ended = !!l): void {
   if (!l && !live && ended === settled) return;

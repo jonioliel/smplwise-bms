@@ -18,6 +18,9 @@ const he = {
     door: 'פתיחת דלת',
     doorNamed: 'פתיחת {name}',
     doorAsk: 'לפתוח את {name}?',
+    /** ANNOUNCE-TARGET-2790: a station with more than one door - which door, and where. */
+    doorAskAt: 'לפתוח את {door} בעמדה {station}?',
+    doorNumber: 'מנעול {n}',
     doorYes: 'פתיחה',
     doorNo: 'ביטול',
     doorSending: 'שולח…',

@@ -485,6 +485,7 @@ export const en = {
   'החלפה': 'Change',
   'מאת': 'From',
   'נמענים': 'Recipients',
+  'מקבלות את כל ההתראות של ההתקנה': 'Receive all installation notifications',
   'כתובת Arx לקישור': 'Arx address for links',
   'שולח…': 'Sending…',
   'שליחת בדיקה': 'Send a test',

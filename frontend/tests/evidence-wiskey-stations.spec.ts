@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { installStationsMock, newMock, openStations, type StationsMock } from './wiskey-stations-mocks';
 import { tallDesktop } from './helpers/tall-desktop';
 import { ddItems, ddValue, pickOption } from './helpers/wk-choose';
@@ -519,6 +519,13 @@ test.describe('wiskey-stations: calls', () => {
   });
 });
 
+/** ANNOUNCE-TARGET-2790: more than one station is confirmed first; the question's button answers after a moment. */
+async function confirmSend(dlg: Locator) {
+  const button = dlg.locator('[data-wk-announce-confirm-send]');
+  await expect(button).not.toHaveAttribute('disabled', '');
+  await button.click();
+}
+
 test.describe('wiskey-stations: announcements', () => {
   tallDesktop(); // NOSCROLL-1366-2437: every card of the mock on one page from 1024 px
   test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
@@ -553,6 +560,7 @@ test.describe('wiskey-stations: announcements', () => {
     await dlg.locator('[data-wk-target="all"]').click();
     await dlg.locator('[data-wk-announce-message]').fill('בדיקת הכרזה');
     await dlg.locator('[data-wk-announce-send]').click();
+    await confirmSend(dlg);
     await expect(dlg.locator('[data-wk-announce-result]')).toContainText('ההכרזה נשלחה ל־5 תחנות');
     expect(mock.spoken.map((s) => s.station)).toEqual(['gate', 'lobby', 'park', 'lab', 'mgmt']);
     // and the composer still names what happened, so a second press is the operator's own decision
@@ -568,6 +576,7 @@ test.describe('wiskey-stations: announcements', () => {
     await dlg.locator('[data-wk-target="place:floor:f0"]').click();
     await dlg.locator('[data-wk-announce-message]').fill('הודעה לקומה');
     await dlg.locator('[data-wk-announce-send]').click();
+    await confirmSend(dlg);
     await expect(dlg.locator('[data-wk-announce-result]')).toContainText('3 תחנות');
     expect(mock.spoken.map((s) => s.station).sort()).toEqual(['gate', 'lobby', 'park']);
   });
@@ -580,6 +589,7 @@ test.describe('wiskey-stations: announcements', () => {
     await dlg.locator('[data-wk-target="all"]').click();
     await dlg.locator('[data-wk-announce-message]').fill('בדיקה');
     await dlg.locator('[data-wk-announce-send]').click();
+    await confirmSend(dlg);
     await expect(dlg.locator('[data-wk-announce-result]')).toHaveAttribute('data-tone', 'warn');
     await expect(dlg.locator('[data-wk-announce-result]')).toContainText('נשלחה ל־4');
     await expect(dlg.locator('[data-wk-announce-result]')).toContainText('לובי');

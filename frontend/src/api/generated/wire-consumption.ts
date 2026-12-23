@@ -839,6 +839,7 @@ export interface EnergyMeter {
   ratio: number;
   main: boolean;
   place: MeterPlace | null;
+  stale_after_minutes: number | null;
   buildings?: string[] | null;
 }
 
@@ -1063,6 +1064,14 @@ export interface EnergySettings {
   storage: EnergyStorage;
 }
 
+/** What the installation's state history (the main database) keeps of the electricity meters: a fixed time, and its size when it is full. */
+export interface EnergyStateHistory {
+  days: number;
+  sensors: number;
+  rows: number;
+  bytes: number;
+}
+
 export interface EnergyStatusMeter {
   meter_id: string;
   name: string;
@@ -1074,6 +1083,8 @@ export interface EnergyStatusMeter {
 export interface EnergyStorage {
   energy_db_bytes: number;
   measure_db_bytes: number;
+  disk_free_bytes?: number | null;
+  state_history?: EnergyStateHistory | null;
   classes: EnergyStorageClasses;
   estimate: EnergyStorageEstimate;
 }
@@ -1081,6 +1092,7 @@ export interface EnergyStorage {
 export interface EnergyStorageClass {
   rows: number;
   bytes_estimate: number;
+  oldest_at?: string | null;
 }
 
 export interface EnergyStorageClasses {
@@ -1507,6 +1519,7 @@ export interface MeterMeasurements {
   main: boolean;
   place: MeterPlace | null;
   link: MeterLink;
+  not_reporting_after_seconds: number;
   values: MeterValue[];
 }
 

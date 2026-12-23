@@ -35,7 +35,12 @@ The three readers of permissions use it, so they agree: one camera (`Evaluator.a
 A message says the lowest camera of the open ones when the one it named is closed (`recording_proof.lowest_note`, from the results of that
 day or before).
 
-No migration, no new route, no change of a wire model, no change on the screens: every text comes from the server.
+The addresses of the outgoing mail are the installation's: whoever manages the notifications sets them, and they receive all the
+notifications of the installation. The settings say so under the field ("מקבלות את כל ההתראות של ההתקנה" / "Receive all installation
+notifications").
+
+No migration, no new route, no change of a wire model. The sentence under the mail addresses is the one change on the screens: every other
+text comes from the server.
 
 ## The parts
 
@@ -61,6 +66,7 @@ No migration, no new route, no change of a wire model, no change on the screens:
 | Messages and reports: `test_notify_channels`, `test_notify_recipient_lang_2520`, `test_mobile_push`, `test_recording_proof_2640`, `test_site_handover_2640` (PDF), `test_exports`, `test_cases`, `test_events`, `test_events_cache` | PASS, 169 |
 | 767 read answers for each of five people (a system administrator, one with a viewer deny, a site administrator, a person with no deny, a person with a deny of live video alone), before and after | the same content; only keys, times and the bytes of PDF files, made anew on every run, differ |
 | `ruff`, `scripts/gate/lint_backend.py --strict` | PASS |
+| The sentence under the mail addresses: `frontend/tests/evidence-notifications.spec.ts` at 390, 1024 and 1440 (a PC, the commit of the sentence) | PASS, 89 (7 skipped); one line at every width, no scrolling that was not there |
 | The other 87 neighbouring files of the backend | NOT_RUN on this branch; the full gate of 2.79 covers them |
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)

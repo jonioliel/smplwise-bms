@@ -7,12 +7,22 @@ Rules (docs/architecture/ELECTRICITY_INTERFACES.md section 4, CR-023 section 8, 
 measured, a gap loses nothing because the delta between readings stays correct):
 
 - 0 <= R - P <= cap: accepted, spread over [t0, t1]. cap = max_kw x hours x 1.5 x 1000 + 50 Wh.
-- R - P > cap: held (a possible spike). The next reading decides: it continues from R -> the jump was real (counted over
-  [t0, tR]); it is back at the P level -> R was a spike and is dropped; otherwise the new reading is held instead.
-- R < P: R <= 10% of P or R <= 1000 Wh -> a reset (the counter restarted; the energy since the restart, R, counts);
-  a drop under 10% of P and under 1000 Wh -> noise, ignored (P stays the reference); any other drop is held, and when the
-  next reading continues from it the counter is rebased with NO energy for that step (never invented).
-- a change of `last_reset` (state_class total) -> a reset.
+- R - P > cap: held (a possible spike).
+- R < P: a drop under 10% of P and under 1000 Wh -> noise, ignored (P stays the reference), unless R is where a counter that restarted would
+  be (R <= 10% of P or R <= 1000 Wh); any other drop is held.
+- a change of `last_reset` (state_class total) -> a reset: the source itself says so.
+
+A held reading counts nothing until the meter itself says what it was (METER-FALSE-READING-2790). The server looks at the mirror every minute and
+a gateway reads its meters every few minutes, so the same number once more is the same reading and proves nothing. What decides is a reading
+that differs:
+- it continues from R -> R was real. A jump: R - P counts over [t0, tR], except from a P of exactly 0: a counter does not leave 0 at once, so it is
+  the 0 that was false, and nothing counts. A restart: the energy since it, R, counts. Any other drop: the counter is
+  rebased with NO energy for that step (never invented).
+- it is back at the P level -> R was false and is dropped, and the energy is the difference from P.
+- neither -> R is forgotten and the new reading is judged against P, and may be held in turn.
+A number that stays as it is: a drop is held for as long as it stays. A jump of up to a tenth of P is accepted once the time that passed makes it
+possible (a counter with coarse steps, a load above the limit that was set for the meter); a greater one is held for as long as it stays.
+The state on the disk is the one it was: a held restart is a held drop ('down'), told apart by its value.
 """
 from __future__ import annotations
 
@@ -43,6 +53,7 @@ RESET_FRACTION = 0.10
 RESET_ABS_WH = 1000
 NOISE_FRACTION = 0.10
 NOISE_ABS_WH = 1000
+JUMP_FRACTION = 0.10  # a jump of more than this part of the counter is never accepted because time passed
 CAP_FACTOR = 1.5
 CAP_SLACK_WH = 50
 
@@ -108,6 +119,25 @@ def _span(t0: int, t1: int, wh: int) -> Span:
     return Span(t0, t1, wh, quality_of(t0, t1))
 
 
+def _restarted(p: int, value_wh: int, profile: CounterProfile) -> bool:
+    """A value below `p` that a counter which began again would show."""
+    return value_wh <= RESET_FRACTION * p or value_wh <= profile.reset_abs
+
+
+def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> bool:
+    """Does this reading continue from the held one? A greater number does when the meter can have measured the difference, or when it goes on at the
+    pace of the jump itself (a load above the meter's limit). The same number does only for a jump that the time since P explains by now."""
+    t0, p, hts, hv = state.last_ts, state.last_value_wh, state.held_ts, state.held_value_wh
+    assert t0 is not None and p is not None and hts is not None and hv is not None
+    step, jump = value_wh - hv, hv - p
+    if step == 0:
+        return 0 < jump <= min(JUMP_FRACTION * p, cap_wh(max_kw, t0, ts, profile))
+    if step < 0:
+        return False
+    pace, before = step * (hts - t0), jump * (ts - hts)
+    return step <= cap_wh(max_kw, hts, ts, profile) or 0 < before <= 2 * pace <= 4 * before
+
+
 def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_reset: str | None = None, profile: CounterProfile = ENERGY) -> Outcome:
     """Apply one reading. Out-of-order or duplicate readings (ts <= last accepted) change nothing. `profile` carries the
     absolute thresholds of the medium (default: electricity, Wh)."""
@@ -128,18 +158,26 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
     if state.held_ts is not None and state.held_value_wh is not None:
         hts, hv = state.held_ts, state.held_value_wh
         cleared = replace(state, held_ts=None, held_value_wh=None, held_kind=None)
-        if 0 <= value_wh - hv <= cap_wh(max_kw, hts, ts, profile):  # the held reading is confirmed by this one
+        back = 0 <= value_wh - p <= cap_wh(max_kw, t0, ts, profile)
+        # after a drop the P level is asked first: with time, a counter that is back there is within reach of the low value too
+        if _goes_on(state, ts, value_wh, max_kw, profile) and not (back and hv < p):
             out = Outcome(replace(cleared, last_ts=ts, last_value_wh=value_wh), accepted=True)
-            if state.held_kind == "up":
+            if state.held_kind == "up" and not (p == 0 and hv > 2 * (value_wh - hv)):
                 out.spans.append(Span(t0, hts, hv - p, Q_SPREAD))
                 out.events.append((hts, "jump_accepted", hv - p))
                 out.flags |= F_JUMP_ACCEPTED
-            else:  # a drop that persists: rebase, the step [t0, hts] gets no energy and stays uncovered
-                out.events.append((hts, "rebase", None))
+            elif hv < p and _restarted(p, hv, profile):  # the counter began again: what it counted since is its value
+                out.spans.append(_span(t0, hts, hv))
+                out.events.append((hts, "reset", hv))
+                out.flags |= F_RESET
+            else:  # a drop that persists, or the 0 before it was the false one: rebase, the step [t0, hts] gets no energy and stays uncovered
+                out.events.append((hts, "rebase", hv - p if hv > p else None))
                 out.flags |= F_REBASE
             out.spans.append(_span(hts, ts, value_wh - hv))
             return out
-        if 0 <= value_wh - p <= cap_wh(max_kw, t0, ts, profile):  # back at the old level: the held reading was a spike
+        if value_wh == hv:  # the same reading once more, or a number that is stuck
+            return Outcome(state, flags=F_GLITCH)
+        if back:  # at the old level: the held reading was false
             out = Outcome(replace(cleared, last_ts=ts, last_value_wh=value_wh), accepted=True)
             out.spans.append(_span(t0, ts, value_wh - p))
             out.events.append((hts, "spike_dropped", hv - p))
@@ -156,14 +194,7 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
         out = Outcome(replace(state, held_ts=ts, held_value_wh=value_wh, held_kind="up"))
         out.flags |= F_GLITCH
         return out
-    if value_wh <= RESET_FRACTION * p or value_wh <= profile.reset_abs:
-        energy = max(0, value_wh)
-        out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh), accepted=True)
-        out.spans.append(_span(t0, ts, energy))
-        out.flags |= F_RESET
-        out.events.append((ts, "reset", energy))
-        return out
-    if -d < NOISE_FRACTION * p and -d < profile.noise_abs:
+    if not _restarted(p, value_wh, profile) and -d < NOISE_FRACTION * p and -d < profile.noise_abs:
         out = Outcome(state)
         out.flags |= F_NOISE
         out.events.append((ts, "noise_ignored", -d))

@@ -37,6 +37,7 @@ const plain = (list: readonly Meter[]): ControlBuilding => ({
     connected: true, fresh_for_seconds: 1200, not_reporting_after_seconds: 3600,
     items: list.map((m) => ({
       meter_id: m.id, name: m.name, status: m.status === 'paused' ? 'paused' : 'active', state: m.status === 'stale' ? 'not_reporting' : m.status, main: !!m.main, place: m.place ?? null, link: { state: NO_LINE, power_read_at: null, detail_read_at: null },
+      not_reporting_after_seconds: 60 * (m.silent_after ?? 60),
       values: [{ key: 'energy_import', slot: null, value: m.status === 'reporting' ? m.reading_kwh : null, unit: 'kWh', state: m.status === 'reporting' ? 'ok' : 'stale', reason: m.status === 'reporting' ? null : 'old_reading', read_at: m.last_report_at, last_value: m.reading_kwh }],
     })),
   }),
@@ -63,17 +64,19 @@ const refuse = (status: number, code: string, details: Record<string, unknown> =
 const wait = <T>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v), 60));
 
 const RANGES: LimitSettings['ranges'] = {
+  stale_after_minutes: [15, 1440],
   alert_voltage_nominal: [100, 500], alert_voltage_pct: [1, 30], alert_spread_pct: [5, 200], alert_spread_min_a: [0, 1000], alert_pf_min_pct: [50, 100], alert_pf_min_kva: [0, 1000], alert_gap_pct: [1, 100], alert_gap_min_kw: [0, 1000],
   alert_start_minutes: [0, 120], alert_end_minutes: [0, 120], alert_keep_months: [1, 120],
 };
 const values = (): LimitSettings['values'] => (limits ??= {
+  stale_after_minutes: 60,
   alert_voltage_nominal: 230, alert_voltage_pct: 10, alert_spread_pct: 40, alert_spread_min_a: 5, alert_pf_min_pct: 92, alert_pf_min_kva: 2, alert_gap_pct: 5, alert_gap_min_kw: 1, alert_start_minutes: 10, alert_end_minutes: 10, alert_keep_months: 12,
 });
 function rules(): Wire.AlertLimits {
   const v = values();
   const off = (v.alert_voltage_nominal * v.alert_voltage_pct) / 100;
   return {
-    ...DEFAULT_LIMITS, voltage_nominal: v.alert_voltage_nominal, voltage_pct: v.alert_voltage_pct, voltage_low: v.alert_voltage_nominal - off, voltage_high: v.alert_voltage_nominal + off, spread_pct: v.alert_spread_pct, spread_min_a: v.alert_spread_min_a,
+    ...DEFAULT_LIMITS, silent_after_minutes: v.stale_after_minutes, voltage_nominal: v.alert_voltage_nominal, voltage_pct: v.alert_voltage_pct, voltage_low: v.alert_voltage_nominal - off, voltage_high: v.alert_voltage_nominal + off, spread_pct: v.alert_spread_pct, spread_min_a: v.alert_spread_min_a,
     pf_min: v.alert_pf_min_pct / 100, pf_min_kva: v.alert_pf_min_kva, gap_pct: v.alert_gap_pct, gap_min_kw: v.alert_gap_min_kw, start_after_minutes: v.alert_start_minutes, end_after_minutes: v.alert_end_minutes,
   };
 }
@@ -91,9 +94,10 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
   const { bills, manage } = energyAccess();
   const limit = rules();
   const at = (id: string, kind: AlertKind): string => iso(b.since(id, kind) ?? b.now());
-  const limitOf: Record<AlertKind, number | null> = { silent: limit.silent_after_minutes, voltage: null, spread: limit.spread_pct, pf: limit.pf_min, gap: limit.gap_pct, never: null };
+  const own = new Map(list.map((m) => [m.id, m.silent_after]));
+  const limitOf = (id: string): Record<AlertKind, number | null> => ({ silent: own.get(id) ?? limit.silent_after_minutes, voltage: null, spread: limit.spread_pct, pf: limit.pf_min, gap: limit.gap_pct, never: null });
   const alerts = judged.flatMap((j): Wire.MeterAlert[] => alertsOf(j, judged, limit).map((a) => ({
-    id: `${j.id}-${a.kind}`, meter_id: j.id, meter_name: list.find((m) => m.id === j.id)?.name ?? '', kind: a.kind, slot: a.slot || null, value: a.value, limit: a.kind === 'voltage' ? ((a.value ?? 0) < limit.voltage_nominal ? limit.voltage_low : limit.voltage_high) : limitOf[a.kind],
+    id: `${j.id}-${a.kind}`, meter_id: j.id, meter_name: list.find((m) => m.id === j.id)?.name ?? '', kind: a.kind, slot: a.slot || null, value: a.value, limit: a.kind === 'voltage' ? ((a.value ?? 0) < limit.voltage_nominal ? limit.voltage_low : limit.voltage_high) : limitOf(j.id)[a.kind],
     missing: a.missing, started_at: at(j.id, a.kind), ended_at: null, end_reason: null,
   })));
   const meters = list.map((m, i): Wire.ControlMeter => {
