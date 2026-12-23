@@ -344,10 +344,24 @@ mean and decides no alert. While the infrastructure is disconnected nothing is s
 
 ### 3.8 The sum of the meters (METER-TOTALS-2790)
 
-`services/meter_totals.py` is the only code that adds electricity meters together. It answers `summary.totals` in
+`services/meter_totals.py` is the only code that adds the electricity meters of a building together (the sums a person defines are section 3.9). It answers `summary.totals` in
 `GET /energy/control`, `GET /energy/totals` (a building, a chosen place, a time, by the hour or the day) and the electricity of the monthly report. The
 shapes and every field: `docs/changes/METER-TOTALS-2790.md`, `smplwise/wire/energy_totals.py`. A new screen that shows a sum reads it from there and adds nothing
 itself. Bills are of a meter: `services/energy_billing*.py`, `energy_provider.py` and `energy_store.py` do not know these modules.
+
+### 3.9 Virtual meters (VIRTUAL-METER-2810)
+
+A sum of meters with a name and a place: `GET / POST /energy/virtual-meters`, `/offers`, `/check`, `/lines`, `GET / PATCH / DELETE /energy/virtual-meters/{id}` and its `/history`. The contract with an
+example of every answer is in `docs/changes/VIRTUAL-METER-2810.md`, the models in `smplwise/wire/energy_virtual.py`.
+
+| Module | What it knows |
+|---|---|
+| `services/virtual_meters.py` | the table `energy_virtual_meters` (0269), who may see one, what may be saved, the sums a building offers, a meter that is counted twice |
+| `services/virtual_meter_sums.py` | what one shows: now, the periods, the lines and the history, and who is missing from each number |
+
+Rules: the formula is the tree of an account's formula (`energy_formula`, with the wider `Limits` `SUM`), and the values are those of `EnergyProvider`, `meter_measurements` and `meter_history`. Nothing else in the server
+reads the table: a virtual meter is in no sum of the building, no count, no diagram and no bill, and an account that takes its formula gets a copy. A meter that is missing is never 0: every number names who is not
+counted. The table has no foreign keys, so a removed meter stays in the sum as a missing one.
 
 ## 4. Counter rules implemented in the store (for reference)
 
@@ -422,12 +436,13 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   (`readings`, `intervals`, `daily`, `cursor`, `meter_map`) are copied from the archived file into the live `energy.db`, only
   for meter ids that exist in the restored main DB, inside one `energy.db` transaction; the archived file is opened
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
-- The tree of the meters and their alerts (`energy_meter_feeds`, `energy_meter_alerts`) are in `MAIN_TABLES`. The history of the measurements
+- The tree of the meters, their alerts and the virtual meters (`energy_meter_feeds`, `energy_meter_alerts`, `energy_virtual_meters`) are in `MAIN_TABLES`. The history of the measurements
   (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
 - An archive written before the tree, the other measurements, the places, the main mark and the ratio (2.77 and older) leaves them as they are now, for every meter it
   brings; the ratio and the measurements only while the meter reads the same source (METER-RESTORE-KEEP-2790).
 
 ## Change log
+- 2026-12-23 (VIRTUAL-METER-2810): section 3.9, migration `0269_virtual_meters.sql`, the wider limits of a formula that is not of an account.
 - 2026-12-23 (METER-SETTINGS-2790): migration `meter_own_time`; `stale_after_minutes` on a meter and `not_reporting_after_seconds` on each measured
   meter; `storage` of the settings adds `oldest_at` per class, `disk_free_bytes` and `state_history`.
 - 2026-12-23 (METER-TOTALS-2790): section 3.8, `GET /energy/totals`, `summary.totals` in `GET /energy/control`.

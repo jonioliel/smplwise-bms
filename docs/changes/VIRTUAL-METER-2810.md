@@ -3,9 +3,8 @@
 Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.79.0 (`274dab673`). Migration `0269` (provisional: 0266 to 0268 are of 2.80).
 
 ## State and next step
-- **State:** the contract. The routes answer 501 `not_ready` until the code of this row; the models and the examples below are what the screen builds on. After this
-  commit the contract changes only by additions.
-- **Next step:** the code, with a test that fails before it.
+- **State:** the server is built: the table, the routes, the backup and the tests. The contract below is what the routes answer.
+- **Next step:** the merge into 2.81 after 2.80 (section "After `pilot/METERS-RATIO-2790` is merged"), with the final number of the migration.
 
 ## What it is
 A name, a place (a building or a floor), the meters that are added and the meters that are subtracted. The owner approved the pictures of `VIRTUAL-METER-2800` on 2026-12-23,
@@ -281,6 +280,23 @@ Read at `2b901cd75d`. It changes how a counter is turned into energy, below the 
 4. `EnergyProvider`: this row calls `consumption_live_many`, `hours`, `daily_rows` and `statuses`. Their signatures are the same there; their numbers follow a corrected ratio, and so does every virtual meter.
    It must not call `_calibrated_by`, `segments` or `physical_at`, whose meaning changes there.
 5. `ELECTRICITY_INTERFACES.md`, `error_text_en.json` and `wire-consumption.ts`: additions side by side; the last one is generated again (`python scripts/gen_wire_types.py`).
-6. `tests/test_customer_restore_2790.py` and the lists of tables per version: both add a table.
 
 The history of the load (`measure.db`) is what was measured at the time in both, so a corrected ratio changes the energy of the past and not the load of the past, for a meter and for a virtual meter alike.
+
+## How it works
+- `migrations/0269_virtual_meters.sql`: the table `energy_virtual_meters`. `services/virtual_meters.py`: who may see one, what may be saved, the offers, a meter that is counted twice.
+  `services/virtual_meter_sums.py`: the numbers. `routers/energy_virtual.py`: the routes. Nothing else in the server reads the table (a test walks the services).
+- **One read for all.** A list reads each store once, however many virtual meters it holds: the counters in one `consumption_live_many`, the current values in one `of_meters`.
+- **No third engine.** The formula is `energy_formula` with wider `Limits` (500 meters; an account stays at 64). A long sum is stored as short chains that are added in pairs, so it stays below the depth a formula may
+  have and an account can take it up to 64 meters. The energy is that of `EnergyProvider`, the load that of `meter_measurements` and `meter_history`, the parts of a building those of `meter_parts`.
+- **New meters.** The offer a virtual meter was made from is kept (`source`), with the meters that fit it and were left out (`known_json`). A new one fits it now, is not in the sum and was not left out.
+- **Backup.** The table is in `energy_backup.MAIN_TABLES`: it travels with the meters, and an archive from before this version leaves the virtual meters as they are.
+- `meter_control.asked_time` was taken out of `meter_control.history`, so both charts read a time in the same way. Nothing changed in it.
+
+## Choices made here
+1. A sum can hold a removed meter for as long as nobody changes it. The number says who is missing and since when, and the dialog that removes a meter can ask beforehand (`meter_id`).
+2. A paused meter is missing from the load also when a value still arrives, as in the sums of the building.
+3. A virtual meter cannot hold another virtual meter: a change of one would silently change the other.
+4. A name is refused when another virtual meter or a meter in use has it: the two stand in the same lists.
+5. The day everything was connected is not held against anybody: without this a new installation would open with a warning on every sum.
+6. A sum of one meter is refused, unless it is multiplied ("30% of the stairs").

@@ -188,6 +188,20 @@ def _instant(field: str, text: str) -> int:
         raise _bad(field, "זמן לא תקין.", "The time is not valid.") from None
 
 
+def asked_time(span: str, frm: str | None, to: str | None, now: float) -> tuple[int, int]:
+    """The time a chart is asked for: `span` up to now, or between two instants."""
+    if (frm is None) != (to is None):
+        raise _bad("from" if frm is None else "to", "יש לבחור התחלה וסוף.", "Choose a beginning and an end.")
+    if frm is not None and to is not None:
+        start, end = _instant("from", frm), min(_instant("to", to), int(now) + 1)
+        if not 0 < end - start <= mh.MAX_SPAN_S:
+            raise _bad("from", "טווח הזמן לא תקין.", "The time range is not valid.")
+    else:
+        end = int(now) + 1
+        start = end - RANGES[span]
+    return start, end
+
+
 def history(conn: sqlite3.Connection, store: mh.MeasureStore | None, tz: Any, *, meter_ids: str, key: str, slots: str | None, span: str, frm: str | None, to: str | None,
             now: float) -> dict[str, Any]:
     ids = list(dict.fromkeys(i.strip() for i in meter_ids.split(",") if i.strip()))
@@ -199,15 +213,7 @@ def history(conn: sqlite3.Connection, store: mh.MeasureStore | None, tz: Any, *,
     chosen: list[str | None] = list(dict.fromkeys(s.strip() for s in slots.split(",") if s.strip())) if slots else [None]
     if not chosen or len(chosen) > SLOTS_MAX or any((key, s) not in mh.COLUMNS for s in chosen):
         raise _bad("slots", "הפאזה שנבחרה לא קיימת.", "The chosen phase does not exist.")
-    if (frm is None) != (to is None):
-        raise _bad("from" if frm is None else "to", "יש לבחור התחלה וסוף.", "Choose a beginning and an end.")
-    if frm is not None and to is not None:
-        start, end = _instant("from", frm), min(_instant("to", to), int(now) + 1)
-        if not 0 < end - start <= mh.MAX_SPAN_S:
-            raise _bad("from", "טווח הזמן לא תקין.", "The time range is not valid.")
-    else:
-        end = int(now) + 1
-        start = end - RANGES[span]
+    start, end = asked_time(span, frm, to, now)
     vals = es.values(conn)
     items = mm.of_meters(conn, [rows[i] for i in ids], mh.NoPlaces(), states=dict.fromkeys(ids, ""), general=int(vals["energy.stale_after_minutes"]), now=now)
     measured = {(i["meter_id"], s) for i in items for k, s in ma.Shown(i, now).has if k == key}
