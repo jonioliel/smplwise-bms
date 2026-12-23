@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/RESIDENT-BILLS-PHONE-OK-UI-2800`, from the server's branch at `c2a35761d` with `pilot/RESIDENT-BILLS-UI-2800` (`0b071dc97`) merged into it |
+| Branch | `pilot/RESIDENT-BILLS-PHONE-OK-UI-2800`, from the server's branch at `2db1da498` with `pilot/RESIDENT-BILLS-UI-2800` (`0b071dc97`) merged into it |
 | Contract | `RESIDENT-BILLS-PHONE-OK-2800.md`, `BillsNewNumber`; nothing in it was changed |
 | Data | every name and number in the tests and pictures is invented |
 
