@@ -75,7 +75,7 @@ test('the bills no resident is shown: how many, why, and the meters that lack a 
   await box.locator('summary').click();
   await expect(box.locator('[data-hidden-row]')).toHaveCount(2);
   await expect(box.locator('[data-hidden-row]').first()).toContainText('יוסי כהן');
-  await expect(box.locator('[data-hidden-row]').first()).toContainText('למונה אין יחידה');
+  await expect(box.locator('[data-hidden-row]').first()).toContainText('למונים אין יחידה');
   await expect(box.locator('[data-hidden-row]').first().locator('a')).toHaveCount(2);
   await expect(box.locator('[data-hidden-row]').first().locator('a').first()).toHaveAttribute('href', '#/infra/electricity/control?meter=m2');
   await noOverflow(page);
