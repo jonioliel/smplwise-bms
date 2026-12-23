@@ -51,14 +51,14 @@ def one_customer_in_a_place(w) -> None:  # noqa: F811
 
 
 def merge(w, path) -> dict:  # noqa: F811
-    """The merge, twice: the second one adds nothing and leaves out the same rows. Returns what the first one left out."""
+    """The merge, twice: the second one adds nothing and leaves out the same rows. Returns what the first one left out, and what came in to rest."""
     said = []
     for _ in range(2):
         with w.db.connection() as conn:
             said.append(backup.restore(w.g.settings, conn, path, mode="merge")["customers_left_out"])
         set_switch(w.db, "customers.enabled", True)
         one_customer_in_a_place(w)
-    assert said[0] == said[1]
+    assert {k: n for k, n in said[0].items() if k != "accounts"} == said[1]
     return said[0]
 
 
@@ -91,24 +91,26 @@ def test_a_water_draft_from_before_the_turnover_does_not_come_back(w, water):  #
     assert drafts(w, w.old, WATER) == [("2026-09-01", LEAVES, "118.95")]
 
 
-def test_a_draft_of_his_own_days_still_comes_back(w):  # noqa: F811
-    """August was cancelled and made again as a draft, which was deleted since: its days are Dana's and on no other bill."""
-    w.ask("POST", f"{API}/energy/bills/{w.august['id']}/void", {"row_version": w.august["row_version"], "reason": "טעות"})
-    again = w.draft(w.acc["id"], {"from": "2026-08-01", "to": "2026-08-31"})
+def test_a_draft_of_her_own_days_still_comes_back(w):  # noqa: F811
+    """A correction of August that was opened before the turnover and deleted since: every day of it is Dana's."""
+    fix = w.ask("POST", f"{API}/energy/bills/{w.august['id']}/correct", {"client_request_id": uuid.uuid4().hex}, expect=201)
     path = archive(w)
-    w.ask("DELETE", f"{API}/energy/bills/{again['id']}?row_version={again['row_version']}", expect=204)
+    w.ask("DELETE", f"{API}/energy/bills/{fix['id']}?row_version={fix['row_version']}", expect=204)
     w.save(accept=True)
     before = drafts(w, w.old)
-    assert merge(w, path) == {}
-    assert sorted(drafts(w, w.old)) == sorted([*before, ("2026-08-01", "2026-08-31", again["total"])]) or before == []
+    with w.db.connection() as conn:
+        assert backup.restore(w.g.settings, conn, path, mode="merge")["customers_left_out"] == {}
+    assert sorted(drafts(w, w.old)) == sorted([*before, ("2026-08-01", "2026-08-31", fix["total"])])
 
 
 def test_a_resident_who_moved_to_the_next_customer_stays_with_him(w):  # noqa: F811
-    ruth = w.g.card("a5", "רות אלמוג", "050-000-0105")
+    ruth = "רות אלמוג"
+    card = w.g.card("a5", ruth, "050-000-0105")
     path = archive(w)
-    w.save(accept=True, leaving=[], next={"name": "רות אלמוג", "phone": "050-000-0105", "contacts": [ruth["id"]]})
+    w.save(accept=True, leaving=[], next={"name": ruth, "phone": "050-000-0105", "contacts": [card["id"]]})
     assert merge(w, path) == {}
-    assert [r[0] for r in rows(w, "SELECT c.name FROM customer_contacts k JOIN customers c ON c.id = k.customer_id WHERE k.card_id = ?", ruth["id"])] == ["רות אלמוג"]
+    assert ruth not in [p["name"] for p in w.ask("GET", f"{URL}/{w.old['id']}")["contacts"]]
+    assert [p["card_id"] for p in w.next_card(ruth)["contacts"]] == [card["id"]]
 
 
 # ================================================================ after the undo
@@ -180,9 +182,10 @@ def test_a_stay_over_the_stay_of_another_customer_does_not_come_back(w, place): 
     """Whoever holds the unit, or its whole floor, is the only one there. Dana's bill of August comes back with her; her account on the
     meter that is Noam's now rests until a person decides."""
     path = archive(w)
+    noam = w.customer(NEW)
     forget(w, w.old)
     floor = rows(w, "SELECT floor_id FROM tenant_units WHERE id = ?", w.ids["a5"])[0][0]
-    noam = w.customer(NEW, holdings=[{**({"unit_id": w.ids["a5"]} if place == "unit" else {"floor_id": floor}), "starts_on": ENTERS}])
+    w.ask("POST", f"{URL}/{noam['id']}/holdings", {**({"unit_id": w.ids["a5"]} if place == "unit" else {"floor_id": floor}), "starts_on": ENTERS})
     w.account(noam, "[מונה 5]", first=ENTERS)
     assert merge(w, path) == {"holdings": 1, "accounts": 1}
     back = w.ask("GET", f"{URL}/{w.old['id']}")
