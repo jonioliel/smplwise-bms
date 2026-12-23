@@ -142,7 +142,7 @@ async function openImport(page: Page, lang: Lang) {
   await english(page, lang);
   await page.route('**/api/v1/notices**', (r) => json(r, { notices: [], can: { view: true, manage: false, manage_all: false, push: false, boards: false, configure: false }, now: NOW,
     defaults: { default_days: 7, default_severity: 'info', push_default: 'by_severity' } }));
-  const floors = [0, 1, 2].map((level) => ({ id: `f${level}`, name: `קומה ${level}`, level, removable: false, units: [1, 2].map((i) => ({ id: `u${level}-${i}`, label: `${level}${i}`, kind: 'apartment',
+  const floors = [0, 1, 2].map((level) => ({ id: `f${level}`, name: `קומה ${level}`, level, cards: 0, removable: false, units: [1, 2].map((i) => ({ id: `u${level}-${i}`, label: `${level}${i}`, kind: 'apartment',
     cards: 0, revision: 1, floor_id: `f${level}`, entrance: '', sort_order: 0, state: 'empty', area_centi: null })) }));
   await page.route('**/api/v1/tenants/**', (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
