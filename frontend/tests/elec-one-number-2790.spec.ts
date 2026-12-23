@@ -17,6 +17,19 @@ const one = (main: number | null, units: number): EnergyTotal => ({ total: main 
 const answer = (today: EnergyTotal, month: EnergyTotal) => ({ reason: null, main_ids: today.main === null ? [] : ['m1'], unit_ids: ['m2'], now: null, today, yesterday: today, month, area: null, range: null, points: null, areas: [] });
 const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+/** What scrolls up and down: the page itself, and every part of it. */
+const scrolls = (page: Page) => page.evaluate(() => {
+  const root = document.documentElement;
+  const out = root.scrollHeight > window.innerHeight + 1 ? ['the page'] : [];
+  const walk = (r: ParentNode): void => {
+    for (const e of r.querySelectorAll('*')) {
+      if (e.shadowRoot) walk(e.shadowRoot);
+      if (e !== root && e.scrollHeight > e.clientHeight + 1 && e.checkVisibility() && /auto|scroll/.test(getComputedStyle(e).overflowY)) out.push(`${e.localName} ${e.getAttribute('class') ?? ''}`.trim());
+    }
+  };
+  walk(document);
+  return out;
+});
 
 test('the meters page says the number of the server, of the place that is chosen now', async ({ page }) => {
   await installElectricityMock(page);
@@ -244,7 +257,7 @@ test.describe('the invented building: the meters page and the control page', () 
     for (const [data, hash] of [['', 'control'], ['mainsilent', 'control'], ['extreme', 'control'], ['', 'control?dense=1']] as const) {
       await said(page, hash, data === 'mainsilent' ? 'mc-overview [data-virtual]' : CONTROL, data);
       await expect(page.locator('mc-overview [data-below]')).toBeVisible();
-      const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), pages: await page.locator('mc-overview .foot [data-pager-at]').allInnerTexts() });
+      const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), pages: await page.locator('mc-overview .foot [data-pager-at]').allInnerTexts(), scrolls: await scrolls(page) });
       await page.waitForTimeout(1500);
       const withIt = await read();
       for (const e of await page.locator('mc-overview [data-below], mc-overview [data-virtual]').all()) await e.evaluate((x) => { (x as HTMLElement).style.display = 'none'; });
@@ -252,6 +265,7 @@ test.describe('the invented building: the meters page and the control page', () 
       const without = await read();
       console.log(`${hash} ${data}: ${JSON.stringify(withIt)} ${JSON.stringify(without)}`);
       if (!hash.includes('dense')) expect(withIt.pages.join(), hash).toMatch(/1 \/ \d+/);
+      expect(withIt.scrolls, `${hash} ${data}: no new scrolling`).toEqual(without.scrolls);
       // on a phone the virtual meter has a line of its own: the list may lose one row, only while the main meter is silent
       if (data === 'mainsilent' && (page.viewportSize()?.width ?? 0) < 700) expect(withIt.band - without.band).toBeLessThanOrEqual(46);
       else expect(withIt.pages, hash).toEqual(without.pages);
