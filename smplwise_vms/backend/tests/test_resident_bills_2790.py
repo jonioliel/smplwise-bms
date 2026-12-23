@@ -176,18 +176,18 @@ def test_the_mark_opens_only_the_days_and_the_place_the_person_shared_with_the_c
     assert w.ids(PARTNER) == [own["id"], old["id"]], "his own bills, as the customer he is now"
 
 
-@pytest.mark.parametrize("last, seen", [("2026-11-30", 2), ("2026-11-29", 1), ("2026-10-31", 1), ("2026-10-30", 0)])
+@pytest.mark.parametrize("last, seen", [("2026-11-30", 2), ("2026-11-29", 1), ("2026-10-31", 1), ("2026-10-30", 0), ("2026-09-30", None)])
 def test_a_mark_with_a_last_day_opens_nothing_after_it(w, last, seen):
     """CUSTOMER-TURNOVER-2780 writes it for whoever stays when the customer leaves; it is of the card, and included."""
     bills = [w.bill(DANA, OCT)["id"], w.bill(DANA, NOV)["id"]]
     w.mark(DANA, PARTNER)
     w.sql("UPDATE customer_contacts SET bills_until = ? WHERE card_id = ?", last, w.g.cards[PARTNER]["id"])
     w.sign_in(PARTNER, PHONE_PARTNER)
-    if seen:
-        assert w.ids(PARTNER) == bills[:seen][::-1] and w.get(PARTNER)["until"] == last
-    else:
+    if seen is None:
         closed(w, PARTNER)
-    for bill in bills[seen:]:
+    else:
+        assert w.ids(PARTNER) == bills[:seen][::-1] and w.get(PARTNER)["until"] == last
+    for bill in bills[seen or 0:]:
         assert ask_all(w, PARTNER, bill) == nothing_there(w, PARTNER)
     w.sign_in(DANA, PHONE_A)
     assert w.ids(DANA) == bills[::-1], "nobody else's"

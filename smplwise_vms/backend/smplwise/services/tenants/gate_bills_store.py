@@ -15,8 +15,9 @@ def _marks(ids: Sequence[str]) -> str:
 
 
 def customers_of(conn: Any, card_ids: Sequence[str]) -> Rows:
-    """(card_id, customer_id, energy_customer_id) where the card is marked "receives bills" and the customer has a billing customer."""
-    return conn.execute("SELECT k.card_id, k.customer_id, c.energy_customer_id FROM customer_contacts k JOIN customers c ON c.id = k.customer_id "
+    """(card_id, customer_id, energy_customer_id, bills_until) where the card is marked "receives bills" and the customer has a billing
+    customer. `bills_until`: the mark's last day, included; null without one."""
+    return conn.execute("SELECT k.card_id, k.customer_id, k.bills_until, c.energy_customer_id FROM customer_contacts k JOIN customers c ON c.id = k.customer_id "
                         f"WHERE k.sees_bills = 1 AND c.energy_customer_id IS NOT NULL AND k.card_id IN ({_marks(card_ids)}) ORDER BY k.rowid", tuple(card_ids)).fetchall()
 
 

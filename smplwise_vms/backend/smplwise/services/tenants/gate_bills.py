@@ -6,7 +6,7 @@ The rule, in one place (`stays`), read again from the database on every request:
 * the session's own live card is marked "receives bills" (`sees_bills`) at a customer that has a billing customer;
 * only the days this person belonged to the customer count, whatever the mark still says: his card is of a place the customer held, from the
   later of the customer's entry to it and his own first day there (the payments tab's rule: "lives from", else the day the card was made),
-  until the earlier of the customer's exit and the one written on the card. A place nobody dated opens nothing, and a day on which the
+  until the earliest of the customer's exit, the one written on the card and the mark's own last day (`bills_until`). A place nobody dated opens nothing, and a day on which the
   customer held another place too, that is not of this person's card, opens nothing. In the week after the card's number changed, only days
   after the change;
 * a new number on the card ends its mark (`card_hook`, in the transaction of the change): whoever keeps the bills marks it again;
@@ -59,10 +59,11 @@ def stays(conn: Any, who: Resident) -> list[rb.Stay]:
     for h in store.holdings_of(conn, sorted({k["customer_id"] for k in links})):
         held.setdefault(h["customer_id"], []).append(h)
     lived = _lived(conn, who, sorted({k["card_id"] for k in links}))
-    marked: dict[tuple[str, str], list[str]] = {}  # two cards of one person at the same customer: one stay
+    marked: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}  # two cards of one person at the same customer: one stay
     for k in links:
-        marked.setdefault((k["customer_id"], k["energy_customer_id"]), []).append(k["card_id"])
-    found = (_stay(who, billed, held.get(customer, []), {c: lived[c] for c in card_ids}) for (customer, billed), card_ids in marked.items())
+        own = lived[k["card_id"]]
+        marked.setdefault((k["customer_id"], k["energy_customer_id"]), {})[k["card_id"]] = {**own, "until": min(own["until"], k["bills_until"] or rb.FOREVER)}
+    found = (_stay(who, billed, held.get(customer, []), cards) for (customer, billed), cards in marked.items())
     return [s for s in found if s is not None]
 
 

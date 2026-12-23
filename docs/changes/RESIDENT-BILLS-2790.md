@@ -26,6 +26,7 @@
    **The mark never opens more than the days and the place the person shared with the customer**, whatever it still says: the card has to be of the
    place (its home unit or an extra unit). A bill does not say which place it is of, so a day on which the customer held another place
    too, that is not of this person's card, is closed. The gate works this out by itself on every request.
+   A mark may have a last day of its own (`customer_contacts.bills_until`, CUSTOMER-TURNOVER-2780): it is included, and nothing after it is open.
    In the week after the card's number was changed only the days after the change count, until a manager confirms that it is the same person.
 5. **Everything else is one answer**: the uniform 404 of the gate, the same bytes for a bill of somebody else, a bill of other days, a
    draft, an id that does not exist and an installation that keeps it off. Whoever has no bills at all gets it from the list as well.
