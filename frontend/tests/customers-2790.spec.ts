@@ -4,7 +4,7 @@ import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { rowsWire } from './customer-card-wire';
-import { ENTERED, LEFT, card, limited, rowOf, turned } from './customer-turned-mock';
+import { ENTERED, FIRST, LEFT, card, limited, rowOf, turned } from './customer-turned-mock';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
@@ -21,7 +21,7 @@ test.describe('a turnover after its window was closed', () => {
     await expect(row).toContainText(`החלפה מיום ${fmtDate('2024-03-01')}`);
     await row.getByRole('button', { name: 'ביטול ההחלפה' }).click();
     const ask = page.locator('customer-turnover-dialog [data-undo-ask]');
-    await expect(ask, 'what does not come back is said before the answer').toContainText('הטלפונים שנותקו לא יחוברו מחדש.');
+    await expect(ask, 'what does not come back is said before the answer').toContainText('הטלפונים שנותקו לא יחוברו מחדש.', FIRST);
     expect(sent, 'nothing was done yet').toEqual([]);
     await ask.locator('[data-undo-yes]').click();
     await expect(page.locator('customer-turnover-dialog [data-undone]')).toBeVisible();
@@ -60,7 +60,7 @@ test.describe('a turnover after its window was closed', () => {
     await expect(row.getByRole('button', { name: 'ביטול ההחלפה' }), 'and it can be undone as well').toBeVisible();
     await row.getByRole('button', { name: 'בחירת הלקוח הבא' }).click();
     const dialog = page.locator('customer-turnover-dialog');
-    await expect(dialog.locator('[data-stage=choose]')).toBeVisible();
+    await expect(dialog.locator('[data-stage=choose]')).toBeVisible(FIRST);
     await dialog.locator('[data-field=name]').fill('עומר דגן');
     await dialog.locator('[data-field=starts]').fill('2024-03-01');
     await dialog.locator('[data-look]').click();
@@ -120,7 +120,7 @@ test('the card of a customer with one unit opens the turnover, on a phone as wel
   await expect(key).toHaveText('החלפת לקוח');
   await expect(key).toHaveCount(1);
   await key.click();
-  await expect(page.locator('customer-turnover-dialog [data-stage="choose"]')).toBeVisible();
+  await expect(page.locator('customer-turnover-dialog [data-stage="choose"]')).toBeVisible(FIRST);
 });
 
 test('the last 24 hours in the card: the hour that has begun again is a bar of its own', async ({ page }) => {
@@ -169,7 +169,7 @@ test('a new customer in the water who replaces somebody: his card opens, as in t
   await expect(form.locator('[data-new-customer-form]')).toBeAttached({ timeout: 20_000 });
   await form.evaluate((e) => e.dispatchEvent(new CustomEvent('turned', { detail: { id: 'c2' } })));
   await expect(page).toHaveURL(/water\/customers\/e-c2$/);
-  await expect(page.locator('water-customers-page customer-card-view')).toBeVisible();
+  await expect(page.locator('water-customers-page customer-card-view')).toBeVisible(FIRST);
 });
 
 test('the residents: a unit with a customer and without residents is not called empty, as in the turnover', async ({ page }) => {
