@@ -784,7 +784,7 @@ def test_an_account_that_rests_passes_on_with_the_meter_when_only_the_other_was_
 def test_an_account_that_rested_opens_none_for_who_enters_later(w):
     set_account(w, w.acc["id"], status="paused")
     now = w.account(w.old, "[מונה 5]", name="חשמל 5 חדש", first="2026-09-01")
-    w.save(next=None, starts_on=None, ends_on="2026-09-10")
+    w.save(next=None, starts_on=None, ends_on="2026-09-10", accept=True)  # Noam's card is there already, and is nobody's yet
     p = w.preview()
     assert p["ready"] is True and {a["id"]: bool(a["opens"]) for a in p["accounts"] if a["chosen"]} == {now["id"]: True}
     w.save()
