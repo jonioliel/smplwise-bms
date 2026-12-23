@@ -18,6 +18,7 @@ from typing import Any
 
 from ..errors import not_found
 from . import account_span, water_settings
+from . import customer_turnover as turnover
 from . import customers as svc
 from . import energy_billing as eb
 from . import water_billing as wb
@@ -34,7 +35,7 @@ BILLS_SHOWN = 60
 def _open(reach: Reach, permission: str) -> list[str]:
     """The utilities whose screens this caller may open with `<module>.<permission>`: the bills, or (`view`) the meters and the consumption."""
     holds = reach.reads_use if permission == "view" else lambda module: reach.holds(f"{module}.{permission}")
-    return [u for u, (module, _) in UTILITIES.items() if holds(module) and (u != "water" or water_settings.enabled(reach.conn))]
+    return [u for u, (module, _) in UTILITIES.items() if holds(module) and (u != "water" or reach.water_on)]
 
 
 def _mine(reach: Reach, utility: str, permission: str, column: str) -> tuple[str, list[Any]]:
@@ -213,7 +214,9 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
     bills = _bills(reach, c, today) if c else None
     meters = [m for m in _meters(reach, eid, svc.holdings(conn, c["id"]), today) if m["ends_on"] is None or m["ends_on"] >= today] if c else []
     sharing = [reach.customer(i) for i in dict.fromkeys(h["customer_id"] for h in now[1:]) if i != now[0]["customer_id"]]
+    here = [(x, [h for h in now if h["customer_id"] == x["id"]]) for x in ([c, *sharing] if c else [])]
     return {"customer": svc._head(reach, c) if c else None, "holding": svc._holding_view(now[0], today) if now else None, "others": len(sharing),
+            "turns": [x["id"] for x, stays_of in here if turnover.turns(reach, x, stays_of)],
             "also": [svc._head(reach, x) for x in sharing],
             "bills": {k: bills[k] for k in ("to_pay", "open", "late")} if bills else None, "use": _use(reach, eid), "meters": meters,
             "before": {"id": before["customer_id"], "name": reach.customer(before["customer_id"])["name"], "starts_on": before["starts_on"], "ends_on": before["ends_on"]} if before else None}

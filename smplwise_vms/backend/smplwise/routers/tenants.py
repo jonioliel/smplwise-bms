@@ -155,7 +155,8 @@ def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
         out["pairing_blocked_until"] = pairing_hold(conn, c.get("phone_key") or "")
         if customers.enabled(conn):
             # RESIDENT-BILLS-2790: a new number ends it; the editor says so first. Null as on the customer card: who sees no bills is not told
-            out["sees_bills"] = gate_bills_store.is_marked(conn, c["id"]) if customers.Reach(conn, v.principal).bills_view else None
+            reach = customers.Reach(conn, v.principal)
+            out["sees_bills"] = gate_bills_store.is_marked(conn, c["id"]) if reach.bills_view and reach.span.at(c["building_id"], *reach.READS) else None
     return out
 
 

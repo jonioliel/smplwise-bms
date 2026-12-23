@@ -245,6 +245,11 @@ class Reach:
     def _day(self) -> str:
         return _today(self.conn)
 
+    @cached_property
+    def water_on(self) -> bool:
+        """The water module, read once and not again for each customer of a list."""
+        return water_settings.enabled(self.conn)
+
     def _stays(self, c: Mapping[str, Any]) -> list[tuple[Any, str | None]]:
         """(the building, the last day) of every stay of his, in the order of `holdings`."""
         if not self._once:
@@ -427,20 +432,23 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     """The customer card, each part by its own permission; `elsewhere`: he also has a part this caller may not see. `partial` is there for
     everybody without the bills side, about every customer: it says nothing of this one, and neither does a contact (`sees_bills` null: who
     does not see that he has bills is not told who receives them). `may`: which buttons to show."""
+    from .customer_turnover import turns
+
     c = reach.customer(customer_id)
     held, people, today = holdings(reach.conn, customer_id), contacts(reach.conn, customer_id), _today(reach.conn)
     mine = add_names(reach.conn, [h for h in held if reach.edits_at(h["building_id"]) or reach.building(h["building_id"])])
     seen = [p for p in people if reach.building(p["building_id"])]
     bills, whole = reach.reads_bills(c), reach.whole(c)
+    told = {p["card_id"] for p in seen if bills and reach.span.at(p["building_id"], *reach.READS)}
     elsewhere = len(mine) < len(held) or len(seen) < len(people) or bills and not reach.span.all_of(customer_id, None, *reach.READS)
     may = {"details": reach.changes(c), "gives_bills": reach.gives_bills(customer_id),
            "entry_day": bool(mine) and (whole or not bills_in_use(reach.conn) and any(reach.keeps(h["building_id"]) for h in mine)),
            "separate": whole and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
-           and all(reach.keeps(x["building_id"]) for x in (*held, *people))}
+           and all(reach.keeps(x["building_id"]) for x in (*held, *people)), "turns": turns(reach, c, mine)}
     return {**_head(reach, c), "holdings": [_holding_view(h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
-                          "sees_bills": bool(p["sees_bills"]) if bills else None,
-                          "bills_until": p["bills_until"] if p["sees_bills"] and bills else None} for p in seen],
+                          "sees_bills": bool(p["sees_bills"]) if p["card_id"] in told else None,
+                          "bills_until": p["bills_until"] if p["sees_bills"] and p["card_id"] in told else None} for p in seen],
             "elsewhere": elsewhere, "may": may, **({"partial": True} if elsewhere or not whole else {})}
 
 
@@ -710,6 +718,8 @@ def update(reach: Reach, c: Mapping[str, Any], revision: int, patch: Mapping[str
 def reopen_billing(reach: Reach, c: Mapping[str, Any]) -> None:
     """His billing customer was removed while his people live there, and he gets bills again: under the number he had, beside the old ones."""
     reach.edits_bills()
+    if not reach.whole(c):  # one number, for all his places
+        require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
     reach.conn.execute("UPDATE energy_customers SET deleted_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?", (now_iso(), c["energy_customer_id"]))
 
 

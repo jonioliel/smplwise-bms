@@ -64,7 +64,8 @@ building) and may be changed, whether or not he has bills. The tax number, the i
 anybody. The name and the kind may be changed only while the installation has no billing customer. A billing customer that nobody matched
 is not seen.
 
-`GET /customers/{id}` has two more keys: `may` (`details`: the fields this caller may change; `gives_bills`, `entry_day`, `separate`) and
+`GET /customers/{id}` has two more keys: `may` (`details`: the fields this caller may change; `gives_bills`, `entry_day`, `separate`; since 2.81
+`turns`, CUSTOMER-ROLE-MIXED-RIGHTS-2810) and
 `partial`, true for everybody without the bills side, about every customer, or when he also has parts elsewhere.
 
 ### 1.6 A meter that nobody pays for

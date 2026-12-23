@@ -17,15 +17,19 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from functools import cached_property
-from typing import Any, Callable, Iterable, Mapping, TypeVar
+from typing import Any, Callable, Iterable, Iterator, Mapping, TypeVar
 
+from ..errors import ApiError, conflict
+from ..i18n import t
 from ..rbac import INSTALLATION, Decision, Evaluator, Principal, authorize, require
 from . import energy_formula as fx
 from .customer_rights import BILLS_ROUTES, INSTEAD
 from .meter_places import Places
 
 MEDIA = ("energy", "water")
+READS = {m: (f"{m}.view", f"{m}.manage", f"{m}.bills") for m in MEDIA}  # any one of them opens the lists of the accounts
 BY_BUILDING = frozenset({"tenants.manage"})  # a permission that is asked of a building; the others are asked of the installation, whatever smaller they were given for
 T = TypeVar("T")
 
@@ -164,6 +168,14 @@ class Span:
         return self._once((medium, permissions), lambda: frozenset(
             a for a, (_, homes) in self._homes(medium).items() if all(b in mine if b else loose for b in homes)))
 
+    def read_accounts(self, medium: str) -> frozenset[str] | None:
+        """As `accounts`, for the lists: by any one of the permissions that open them."""
+        return self.accounts(medium, *READS[medium])
+
+    def placed(self, medium: str, account_id: str) -> bool:
+        """Whether it is known where every meter of an account stands."""
+        return None not in self._homes(medium).get(account_id, ("", frozenset({None})))[1]
+
     def account(self, medium: str, account_id: str, *permissions: str) -> bool:
         mine = self.accounts(medium, *permissions)
         return mine is None or account_id in mine
@@ -208,6 +220,10 @@ class Span:
             return None
         return self._once(("billing", permissions), lambda: frozenset(
             r[0] for r in self.conn.execute("SELECT id FROM energy_customers").fetchall() if self.sees(None, r[0], *permissions)))
+
+    def read_customers(self) -> frozenset[str] | None:
+        """As `billing_customers`, for the electricity's list of them."""
+        return self.billing_customers(*READS["energy"])
 
     # ---------------------------------------------------------------- what an account is made of
 
@@ -267,6 +283,18 @@ def refuse_shared(conn: sqlite3.Connection, principal: Principal, span: Span, ei
     whoever keeps that part too (the audited 403)."""
     if not span.all_of(None, eid, manage):
         require(conn, principal, manage, INSTALLATION)
+
+
+@contextmanager
+def unnamed(span: Span, medium: str) -> Iterator[None]:
+    """A refusal that names another account of the same customer (services/account_span.refuse_second) names it to whoever sees that account."""
+    try:
+        yield
+    except ApiError as e:
+        mine = span.read_accounts(medium)
+        if e.code != "account_exists" or mine is None or e.details["account_id"] in mine:
+            raise
+        raise conflict(e.code, t("account_span.exists_elsewhere"), meter_id=e.details["meter_id"]) from None
 
 
 def account_body(conn: sqlite3.Connection, span: Span, body: Mapping[str, Any], manage: str) -> None:

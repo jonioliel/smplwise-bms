@@ -275,6 +275,8 @@ INCIDENTAL = {
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
     ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
+    ("routers.energy_billing._part.<locals>.gate", "energy.view"): "one of the three permissions that open the lists of accounts and customers; the pages of the bills and of the customers open them by theirs",
+    ("routers.energy_billing._formed_of", "energy.view"): "the names of all the meters, beside the check of a formula; without it the meters of the caller's own buildings",
     ("routers.energy_billing.formula_check", "energy.view"): "what the meters counted, beside the check of a formula; without it the check alone",
     ("routers.search.search", "alarm.view"): "the hits of the global search are those of the open pages",
     ("routers.search.search", "entity.state.read"): "the hits of the global search are those of the open pages",
@@ -289,7 +291,7 @@ INCIDENTAL = {
     ("services.shared_spaces.station_visible", "access.read"): "an entry station as a member of a shared space",
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
-    ("services.customers.Reach.__init__", "energy.view"): "the billing part of a customer card, for whoever has the bills",
+    ("services.customer_doors.Door.__init__", "energy.view"): "the billing part of a customer, for whoever has the bills",
     ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 

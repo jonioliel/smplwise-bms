@@ -157,8 +157,7 @@ def _part(*permissions: str, alone: tuple[str, ...] = ()):
 
 
 # CUSTOMER-ROLE-2800: the same, also for whoever keeps the customers (services/customer_rights.py; as in routers/energy_billing.py)
-READS = (VIEW, MANAGE, BILLS)
-_accounts_read = _part(*READS)
+_accounts_read = _part(VIEW, MANAGE, BILLS)
 _customers_read = _part(BILLS, MANAGE)
 _form = _part(MANAGE, alone=(VIEW, BILLS))
 _keep = _part(MANAGE)
@@ -354,7 +353,7 @@ def delete_version(tid: str, vid: str, request: Request, principal: Principal = 
 def list_accounts(request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn), customer_id: str | None = Query(None, max_length=64),
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     span = Span(conn, principal)
-    items = _accounts(conn, principal, _provider(conn, request), store.accounts(conn, customer_id, q, status, span.accounts("water", *READS)), span)
+    items = _accounts(conn, principal, _provider(conn, request), store.accounts(conn, customer_id, q, status, span.read_accounts("water")), span)
     drafts = store.draft_count(conn, span.accounts("water", BILLS)) if span.anywhere(BILLS) else None
     return {"items": items, "summary": {"active": sum(1 for a in items if a["status"] == "active"), "drafts": drafts}}
 
@@ -367,7 +366,8 @@ def create_account(request: Request, principal: Principal = Depends(_keep), raw:
     data = body.model_dump()
     data["formula"] = body.formula.model_dump()
     customer_span.account_body(conn, span, data, MANAGE)
-    aid = wb.create_account(conn, span.readings(provider, "water", MANAGE), principal.user_id, data, _tz(conn))
+    with customer_span.unnamed(span, "water"):
+        aid = wb.create_account(conn, span.readings(provider, "water", MANAGE), principal.user_id, data, _tz(conn))
     _a(conn, principal, "account.create", "water_account", aid, request, {"meters": fx.meter_ids(json.loads(wb.get_account(conn, aid)["formula_json"]))})
     return _accounts(conn, principal, provider, [wb.get_account(conn, aid)])[0]
 
@@ -386,7 +386,8 @@ def patch_account(aid: str, request: Request, principal: Principal = Depends(_ke
     before, provider, span = wb.get_account(conn, aid), _provider(conn, request), Span(conn, principal)
     rights.automatic_issue(conn, principal, MANAGE, data, before)
     customer_span.account_body(conn, span, data, MANAGE)
-    changed = wb.update_account(conn, span.readings(provider, "water", MANAGE, also=fx.meter_ids(json.loads(before["formula_json"]))), aid, data, _tz(conn))
+    with customer_span.unnamed(span, "water"):
+        changed = wb.update_account(conn, span.readings(provider, "water", MANAGE, also=fx.meter_ids(json.loads(before["formula_json"]))), aid, data, _tz(conn))
     _a(conn, principal, "account.update", "water_account", aid, request, {"fields": changed})
     return _accounts(conn, principal, provider, [wb.get_account(conn, aid)])[0]
 

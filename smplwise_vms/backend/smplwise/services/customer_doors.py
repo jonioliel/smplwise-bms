@@ -21,7 +21,7 @@ from typing import Any, NoReturn
 from ..audit import audit
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import Principal, require
+from ..rbac import INSTALLATION, Principal, require
 from . import account_span
 from . import customers as cs
 from . import energy_billing as eb
@@ -186,11 +186,14 @@ def _holder_views(reach: Door, rows: list[dict[str, Any]]) -> list[dict[str, Any
     out, ids = [], list(dict.fromkeys(h["customer_id"] for h in rows))
     with reach.every_customer():
         seen = {c["id"]: c for c in reach.conn.execute(f"{cs._SQL} WHERE c.id IN ({_marks(ids)})", ids).fetchall() if reach.sees(c)}
+    from .customer_turnover import turns
+
     for h in rows:
         c = seen.get(h["customer_id"])
         if c is not None:
             out.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "customer_number": c["customer_number"] if reach.reads_bills(c) else None,
-                        "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"])})
+                        "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"]),
+                        "turns": len(rows) == 1 and bool(turns(reach, c, [h]))})  # the form offers it for one stay
     return out
 
 
@@ -549,6 +552,10 @@ def save_bills(reach: Door, settings: Any, door: str, typed: dict[str, Any], sai
         reach.edits(building_id)
         require(reach.conn, reach.principal, cs.TENANTS_MANAGE, ("building", building_id))
     _settle(reach, plan, door)
+    known = reach.customer(plan.customer) if plan.customer else None
+    if known and (known["energy_customer_id"] is None or known["billing_closed"]) and not reach.whole(known):  # he gets a number, and that is one for all his places
+        reach.edits_bills()
+        require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
     _check_accounts(reach, settings, plan)
     log = _Log(reach, actor.request_id)
     with cs._whole(reach.conn):

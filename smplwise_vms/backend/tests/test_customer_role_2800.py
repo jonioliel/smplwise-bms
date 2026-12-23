@@ -2,11 +2,10 @@
 
 What it gives is one table over the application's own list of routes: a route that is added to the electricity, the water or the customers
 and is not decided here fails the first test. Then: nobody else gets more or less than before, the role is given for the whole
-installation only, nobody holds it by itself, and the work of a day done from beginning to end by somebody who holds nothing else.
+installation, a site or a building and for nothing smaller, nobody holds it by itself, and the work of a day done from beginning to end by somebody who holds nothing else.
 Every name, number and reading is invented."""
 from __future__ import annotations
 
-import json
 import re
 import uuid
 from pathlib import Path

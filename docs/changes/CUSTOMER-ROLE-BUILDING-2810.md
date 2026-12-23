@@ -1,0 +1,207 @@
+# CUSTOMER-ROLE-BUILDING-2810 - "customer management" for a site or a building
+
+Stage 2 of CUSTOMER-ROLE-2800. The role, and each of its two permissions in a custom role, is given for the whole installation, a site or a
+building. Whoever holds it for a building reads and changes the customers, units, meters, accounts and bills of that building, and nothing tells
+them about another one. No migration. Rules: `services/customer_span.py`, `services/customer_rights.py`, `services/customers.py` (`Reach`).
+Tests: `tests/test_customer_role_building_2800.py`, `tests/test_customer_role_routes_2810.py`.
+
+Everything section 1 of `CUSTOMER-ROLE-2800.md` keeps outside the role stays outside: an issued bill is not changed, nothing is deleted, no
+permission is given. Section 1.4 there (the whole installation only) is replaced by this document.
+
+## 1. What belongs to a building
+
+| Thing | Belongs where |
+|---|---|
+| Meter | the building of its unit or its floor, today |
+| Account | the buildings of all the meters it counts. It is in the caller's part only when **all** of them are |
+| Bill | where its account belongs today, also when the bill was made while a meter stood elsewhere |
+| Stay of a customer | the building of the unit or the floor |
+| Customer | every building he has or had a stay or an account in |
+
+- An account over a meter that was not placed belongs where its customer is, when all his stays and contacts are in one building. Otherwise, like
+  an unplaced meter and a customer who was never placed, it belongs to whoever holds the permission for the whole installation.
+- A customer who was not placed yet is shown to whoever created him as well, so that the work can be finished.
+- A meter that moves takes its account and its bills along: from that day they belong to the new building.
+- A block in a building wins over a permission for the whole installation, and a block on `energy.*` / `water.*` / `tenants.manage` over the role.
+- A site is its buildings, also one that is added later. A floor or anything smaller is refused with 422 `scope_not_allowed_for_role`, for an
+  allow and for a block.
+
+## 2. A customer who is in two buildings (decided)
+
+The careful rule: what is of the other building is not shown, and nothing that reaches it can be done.
+
+| | Whoever keeps one of the two | Whoever keeps both |
+|---|---|---|
+| The customer | shown, with the stays, contacts, accounts, bills and sums of this building alone. `elsewhere: true` says that there is more, without a name or a number | everything |
+| Name, telephone, email, id number, address | read only | changed |
+| Match with the bills, separating it, opening or reopening a customer number, the first day of a stay, "receives bills" of a contact | refused, 403 | allowed |
+| A new stay or a contact in this building | allowed | allowed |
+| Turnover of the stay in this building, and its undo | allowed when no account counts a meter of both buildings, else 403 | allowed |
+| An account that counts meters of both | is nowhere: 404, and in no list or sum | shown |
+
+- A stay that is over counts as well: whoever kept the past of a customer has a say in what is written on him today.
+- When a customer who leaves has an open account that nobody could place, the preview of the turnover says so before anything is saved
+  (`account_unplaced`), without naming it. The account stays open until whoever keeps the whole installation closes it.
+- An account that would count a meter twice is refused as always (`account_exists`). When the other account is not the caller's, the refusal
+  does not name it.
+
+## 3. The routes
+
+Every route the role opens says how it keeps to the building; `HOW` in `test_customer_role_routes_2810.py` is this table, and a route that is
+opened and is not in it fails.
+
+| Word | Meaning |
+|---|---|
+| id | what the path names is of the caller's buildings, or the answer is the one of an id that does not exist |
+| part | lists, counts and sums are of the caller's buildings alone |
+| body | what is sent may name the caller's buildings alone; an id of another one is an id of nothing |
+| whole | only whoever keeps every building of this customer |
+| installation | one for the whole installation, and says nothing of a customer |
+
+### 3.1 Customers
+
+| Route | Decision |
+|---|---|
+| `GET /customers` | part |
+| `POST /customers` | body |
+| `GET /customers/{customer_id}` | id, part |
+| `PATCH /customers/{customer_id}` | id, whole |
+| `GET /customers/overview` | part |
+| `GET /customers/units/{unit_id}` | id, part |
+| `GET /customers/{customer_id}/parts` | id, part |
+| `GET /customers/account-choices` | part |
+| `POST /customers/preview` | body |
+| `GET /customers/suggestions` | part |
+| `POST /customers/suggestions` | body |
+| `POST /customers/{customer_id}/billing` | id, whole |
+| `POST /customers/{customer_id}/separate` | id, whole |
+| `POST /customers/{customer_id}/holdings` | id, body |
+| `PATCH /customers/{customer_id}/holdings/{holding_id}` | id, whole |
+| `POST /customers/{customer_id}/contacts` | id, body |
+| `DELETE /customers/{customer_id}/contacts/{card_id}` | id, body |
+| `GET /customers/{customer_id}/turnovers` | id, part |
+| `POST /customers/{customer_id}/turnovers/preview` | id, body |
+| `POST /customers/{customer_id}/turnovers` | id, body |
+| `POST /customers/{customer_id}/turnovers/{turnover_id}/undo` | id |
+
+### 3.2 Electricity
+
+| Route | Decision |
+|---|---|
+| `GET /energy/customers` | part |
+| `GET /energy/customers/{cid}` | id, part |
+| `GET /energy/customers/next-number` | installation |
+| `POST /energy/customers` | body |
+| `PATCH /energy/customers/{cid}` | id, whole |
+| `GET /energy/accounts` | part |
+| `GET /energy/accounts/{aid}` | id |
+| `GET /energy/accounts/{aid}/periods` | id |
+| `GET /energy/accounts/{aid}/history` | id |
+| `GET /energy/accounts/{aid}/status` | id |
+| `POST /energy/accounts` | body |
+| `PATCH /energy/accounts/{aid}` | id, body |
+| `POST /energy/formula/check` | body |
+| `POST /energy/formula/preset` | body |
+| `GET /energy/accounts/{aid}/bills` | id |
+| `POST /energy/accounts/{aid}/bills` | id |
+| `GET /energy/bills` | part |
+| `GET /energy/bills/state` | part |
+| `GET /energy/bills/{bid}` | id |
+| `GET /energy/bills/{bid}/events` | id |
+| `GET /energy/bills/{bid}/pdf` | id |
+| `POST /energy/bills/{bid}/recalculate` | id |
+| `DELETE /energy/bills/{bid}` | id |
+| `POST /energy/bills/{bid}/issue` | id |
+| `POST /energy/bills/{bid}/sent` | id |
+| `GET /energy/billing-settings/logo` | installation |
+
+### 3.3 Water
+
+| Route | Decision |
+|---|---|
+| `GET /infra/water/status` | installation |
+| `GET /infra/water/customers` | part |
+| `GET /infra/water/customers/{cid}` | id, part |
+| `GET /infra/water/customers/next-number` | installation |
+| `POST /infra/water/customers` | body |
+| `PATCH /infra/water/customers/{cid}` | id, whole |
+| `GET /infra/water/accounts` | part |
+| `GET /infra/water/accounts/{aid}` | id |
+| `GET /infra/water/accounts/{aid}/status` | id |
+| `GET /infra/water/accounts/{aid}/history` | id |
+| `POST /infra/water/accounts` | body |
+| `PATCH /infra/water/accounts/{aid}` | id, body |
+| `POST /infra/water/formula/preset` | body |
+| `GET /infra/water/accounts/{aid}/bills` | id |
+| `POST /infra/water/accounts/{aid}/bills` | id |
+| `GET /infra/water/bills` | part |
+| `GET /infra/water/bills/{bid}` | id |
+| `GET /infra/water/bills/{bid}/events` | id |
+| `GET /infra/water/bills/{bid}/pdf` | id |
+| `POST /infra/water/bills/{bid}/recalculate` | id |
+| `DELETE /infra/water/bills/{bid}` | id |
+| `POST /infra/water/bills/{bid}/issue` | id |
+| `POST /infra/water/bills/{bid}/sent` | id |
+
+### 3.4 Closed
+
+| What | Decision |
+|---|---|
+| `DELETE` of a customer or an account; `paid`, `void`, `correct` of a bill, and every act on the draft of a correction; `GET /energy/auto-runs`; days without a bill | closed, as in stage 1 |
+| Tariffs, VAT, the calendar, billing settings, meters, readings, consumption, the meter tree, the control pages, the water settings, events and alerts, `consumption.csv` | closed, as in stage 1 |
+| Residents (`/tenants/...`) | what `tenants.view` opens in that building, as before. On a resident's card the mark "receives bills" is told only where the caller reads the bills of the card's building |
+| Reports, exports, the audit log, searches of other modules, the bills on the home interface, the messages about drafts | cannot be cut by building for this role: closed |
+
+The sweep in `test_no_read_of_the_application_tells_the_role_about_another_building` asks every read of the application, with ids of the other
+building, as three people, and compares: the role opens nothing outside the three families, and adds nothing of the other building.
+
+### 3.5 What is the same for everybody
+
+`next-number` and "this number is taken" go over all the customers, because a customer number is unique in the installation; so are the names of
+the tariffs, the logo and whether the water module is on. None of them names a customer.
+
+## 4. Known limits
+
+- Give every meter a unit or a floor before the role is given for a building: an unplaced meter is offered to nobody but whoever keeps the whole
+  installation, and so is an account over it when its customer is not in one building alone.
+- Next numbers are given in order over the whole installation, so somebody who opens customers can tell that others were opened in between.
+- A mix where an account is read by `energy.view` and may not be changed gets 403 or 404 on a write. Nothing is written in either case.
+
+## 5. For whoever adds a route
+
+A route under `/customers`, `/energy` or `/infra/water` is closed until it is written in `OPENS` (`test_customer_role_2800.py`). One that is opened
+has to say in `HOW` how it keeps to the building. In the code:
+
+- the gate of a billing route is `_part(...)`: it asks for the permission and for the account, bill or customer of the path;
+- a list or a sum takes the accounts from `Span.accounts(medium, permission)` or `Span.read_accounts(medium)`; `None` means all of them;
+- what changes a customer himself asks `Reach.needs_whole(c)`, and what stands in a building `Reach.needs_at(building, permission)`.
+
+## 6. Tests
+
+NOT_RUN
+
+## 7. For the register
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMER-ROLE-BUILDING-2810", "title": "The role of customer management for a site or a building", "epic": "ACCESS",
+ "phase": "V2", "dependencies": ["CUSTOMER-ROLE-2800"], "chapters": [], "screens": [], "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["Whoever holds the role for a building reads and changes the customers, units, meters, accounts and bills of that building alone; An id of another building answers as an id that does not exist; Of a customer of two buildings only the part of this one is shown, and nothing that reaches the other can be done; A route that is opened and does not say how it keeps to a building fails the tests"],
+ "requirement_ids": ["R-CUSTOMER-ROLE-BUILDING-2810-1"], "test_ids": ["AT-CUSTOMER-ROLE-BUILDING-2810-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/customer_span.py", "docs/security/HA_IDENTITY_RBAC_HE.md", "docs/changes/CUSTOMER-ROLE-BUILDING-2810.md"],
+ "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMER-ROLE-BUILDING-2810-1", "requirement_ids": ["R-CUSTOMER-ROLE-BUILDING-2810-1"], "task_ids": ["CUSTOMER-ROLE-BUILDING-2810"],
+ "title": "The role of customer management for one building: every route, a customer of two buildings, a mix of permissions", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customer_role_building_2800.py smplwise_vms/backend/tests/test_customer_role_routes_2810.py"],
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-24.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
+
+`CUSTOMER-ROLE-MIXED-RIGHTS-2810` is registered already; its status may go to REVIEW with `docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md`.

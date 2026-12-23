@@ -318,8 +318,7 @@ def _part(*permissions: str, alone: tuple[str, ...] = ()):
 
 # CUSTOMER-ROLE-2800: the same, also for whoever keeps the customers (services/customer_rights.py). A route takes one of these only when it is decided;
 # the prices, the settings, removing, and an issued bill's paid / void / correct stay with the gates above.
-READS = (VIEW, MANAGE, BILLS)
-_accounts_read = _part(*READS)
+_accounts_read = _part(VIEW, MANAGE, BILLS)
 _form = _part(MANAGE, alone=(VIEW,))
 _keep = _part(MANAGE)
 _logo = _part(BILLS, alone=(MANAGE,))
@@ -367,12 +366,12 @@ def _user_key(principal: Principal) -> str:
 def list_customers(principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
                    q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
     span = Span(conn, principal)
-    total, rows = store.customers_page(conn, q, limit, offset, span.billing_customers(*READS))
+    total, rows = store.customers_page(conn, q, limit, offset, span.read_customers())
     return {"items": [_customer(conn, span, r) for r in rows], "total": total}
 
 
 def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
-    return eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.accounts("energy", *READS))
+    return eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.read_accounts("energy"))
 
 
 @router.get("/energy/customers/next-number", **wire(W.EnergyNextNumber))
@@ -395,7 +394,7 @@ def create_customer(request: Request, principal: Principal = Depends(_keep), raw
 def get_customer(cid: str, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     span = Span(conn, principal)
     out = _customer(conn, span, eb.get_customer(conn, cid))
-    out["accounts"] = [{"id": a["id"], "name": a["name"], "status": a["status"]} for a in store.customer_accounts(conn, cid, span.accounts("energy", *READS))]
+    out["accounts"] = [{"id": a["id"], "name": a["name"], "status": a["status"]} for a in store.customer_accounts(conn, cid, span.read_accounts("energy"))]
     if span.anywhere(BILLS):
         out["bills"] = [eb.bill_summary(conn, b) for b in store.customer_bills(conn, cid, span.accounts("energy", BILLS))]
     return out
@@ -423,7 +422,7 @@ def delete_customer(cid: str, request: Request, base_revision: int = Query(...),
 def list_accounts(request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn), customer_id: str | None = Query(None, max_length=64),
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     span = Span(conn, principal)
-    rows = store.accounts(conn, customer_id, q, status, span.accounts("energy", *READS))
+    rows = store.accounts(conn, customer_id, q, status, span.read_accounts("energy"))
     return {"items": _accounts(conn, principal, get_provider(conn, settings_of(request)), rows, span)}
 
 
@@ -435,7 +434,8 @@ def create_account(request: Request, principal: Principal = Depends(_keep), raw:
     data = body.model_dump()
     data["formula"] = body.formula.model_dump()
     customer_span.account_body(conn, span, data, MANAGE)
-    aid = eb.create_account(conn, span.readings(provider, "energy", MANAGE), principal.user_id, data, _tz(conn))
+    with customer_span.unnamed(span, "energy"):
+        aid = eb.create_account(conn, span.readings(provider, "energy", MANAGE), principal.user_id, data, _tz(conn))
     audit(conn, actor=principal, action="energy.account.create", decision="allowed", resource_type="energy_account", resource_id=aid, request_id=_rid(request),
           details={"meters": eb.fx.meter_ids(json.loads(eb.get_account(conn, aid)["formula_json"]))})
     return _accounts(conn, principal, provider, [eb.get_account(conn, aid)])[0]
@@ -456,7 +456,8 @@ def patch_account(aid: str, request: Request, principal: Principal = Depends(_ke
     rights.automatic_issue(conn, principal, MANAGE, data, before)
     provider, span = get_provider(conn, settings_of(request)), Span(conn, principal)
     customer_span.account_body(conn, span, data, MANAGE)
-    changed = eb.update_account(conn, span.readings(provider, "energy", MANAGE, also=fx.meter_ids(json.loads(before["formula_json"]))), aid, data, _tz(conn))
+    with customer_span.unnamed(span, "energy"):
+        changed = eb.update_account(conn, span.readings(provider, "energy", MANAGE, also=fx.meter_ids(json.loads(before["formula_json"]))), aid, data, _tz(conn))
     details: dict[str, Any] = {"fields": changed}
     if "formula_json" in changed:
         details["meters_before"] = fx.meter_ids(json.loads(before["formula_json"]))

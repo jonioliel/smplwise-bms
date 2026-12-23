@@ -22,6 +22,7 @@ The bills, inquiries and usage of the customer who left stay on their own card. 
 You need both sides: `tenants.manage` in the building, `energy.manage` and `energy.bills`. With a water account you also need
 `water.manage` and `water.bills`. Of the built-in roles: the system administrator, and "Customer management" (2.80). Without permission the screen says
 "No permission for a customer turnover".
+The button is shown only beside a customer you may replace (2.81). A customer with one account over two buildings is replaced only by somebody responsible for both.
 
 ## How to open it
 

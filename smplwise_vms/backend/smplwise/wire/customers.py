@@ -65,11 +65,12 @@ class CustomerContact(ExactModel):
 
 class CustomerMay(ExactModel):
     """What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
-    `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong."""
+    `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong; `turns`: the stays he may turn over to somebody else."""
     details: list[str]
     gives_bills: bool
     entry_day: bool
     separate: bool
+    turns: list[str]
 
 
 class CustomerCard(CustomerHead):
