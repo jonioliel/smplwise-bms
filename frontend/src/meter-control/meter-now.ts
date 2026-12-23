@@ -435,6 +435,19 @@ export class McMeterNow extends LitElement {
         line-height: 1.2;
         text-align: end;
       }
+      /* the same on a phone: only the two rows of the imbalance are higher where the word takes two lines */
+      @media (max-height: 53.75rem) {
+        :host([layout='phone']) .grid {
+          min-block-size: auto;
+          grid-template-rows: auto minmax(min-content, 1fr);
+        }
+        :host([layout='phone']) .mxs {
+          gap: var(--sw-s-1);
+        }
+        :host([layout='phone']) .mx {
+          grid-template-rows: auto repeat(6, minmax(1.4rem, auto));
+        }
+      }
       :host([layout='phone']) .mx span[role='rowheader'],
       :host([layout='phone']) .mx span[role='columnheader'] {
         font-size: var(--sw-fs-sm);
