@@ -40,7 +40,8 @@ class FakeReadings:
     def __init__(self) -> None:
         self.m: dict[str, FakeMeter] = {}
         self.calls = 0
-        self.odd: list[tuple[str, dt.datetime, dt.datetime, str, int | None]] = []  # (meter, since, at, jump | held, Wh)
+        self.odd: list[tuple[str, dt.datetime, dt.datetime, str, int | None]] = []  # (meter, since, at, jump | uncounted | held, Wh)
+        self.kept: dict[str, dt.datetime | None] = {}  # meter -> its oldest reading that is still kept (a meter that is not here: all of them)
 
     def add_meter(self, mid: str, name: str) -> FakeMeter:
         self.m[mid] = FakeMeter(name)
@@ -133,6 +134,11 @@ class FakeReadings:
         found = [MeterStep(s.t0, s.t1, "reset", s.wh) for s in self._segs(meter_id) if s.reset] if meter_id in self.m else []
         found += [MeterStep(t0, t1, kind, wh) for mid, t0, t1, kind, wh in self.odd if mid == meter_id]
         return sorted((x for x in found if x.at > start and x.since < end), key=lambda x: x.at)
+
+    def kept_from(self, meter_id: str) -> dt.datetime | None:
+        """BILL-SAME-DAYS-WARN-2800 (optional in the protocol): the time of the oldest reading of the meter that is still kept."""
+        r = self.m[meter_id].readings if meter_id in self.m else []
+        return self.kept.get(meter_id, r[0][0] if r else None)
 
     def history_wh(self, *a, **k):  # pragma: no cover - not part of the protocol billing uses
         raise NotImplementedError

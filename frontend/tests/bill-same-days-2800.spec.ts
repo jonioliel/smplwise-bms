@@ -96,6 +96,16 @@ test.describe('electricity', () => {
     await noOverflow(page);
   });
 
+  test('days whose readings were deleted: said, and the buttons stay as they are', async ({ page }, info) => {
+    const d = await elecDialog(page, 'unchecked');
+    await expect(d.locator('[data-unchecked]')).toContainText('הימים עד 24 בספטמבר לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.');
+    await expect(d.locator('[data-confirm]')).toHaveText('הנפקה');
+    await shot(page, info, 'elec-unchecked');
+    await d.locator('[data-confirm]').click();
+    await expect(page.locator('[data-elec="bill"]')).toHaveAttribute('data-bill-state', 'issued');
+    await expect(page.locator('[data-bill-log]')).toContainText('לא נבדקו לקריאות חריגות');
+  });
+
   test('nothing to say: the dialog is as it was', async ({ page }) => {
     const d = await elecDialog(page, undefined);
     await expect(d.locator('[data-same-days]')).toHaveCount(0);
@@ -127,7 +137,7 @@ test.describe('electricity', () => {
 
 test.describe('water', () => {
   const FOUND = {
-    revision: 'w-1', readings: [],
+    revision: 'w-1', unchecked_until: null, readings: [],
     billed: [{ bill_id: 'b1', account_id: 'ac2', account_name: 'משרדים צפון', customer: { id: 'c2', customer_number: '0002', name: 'משרדי הצפון' }, number: 'W-2026-0031',
       meters: [{ id: 'w2', name: 'משרדים צפון' }], from: '2026-10-01', to: '2026-10-09', multiplied: false }],
   };

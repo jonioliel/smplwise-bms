@@ -132,7 +132,7 @@ def test_a_void_bill_a_draft_and_the_replaced_original_are_not_counted(w):
     assert _days(w, corr.json())["billed"] == []  # a correction replaces its original
     first = w.c.get(f"{API}/bills/{first['id']}").json()
     assert w.c.post(f"{API}/bills/{first['id']}/void", json={"reason": "נשלח בטעות"}).status_code == 200
-    assert _days(w, second) == {"billed": [], "readings": [], "revision": None}
+    assert _days(w, second) == {"billed": [], "readings": [], "unchecked_until": None, "revision": None}
     assert _issue(w, second).status_code == 200
 
 
@@ -145,7 +145,7 @@ def test_issue_stops_once_then_issues_and_keeps_who_and_when(w):
     r = _issue(w, d)
     assert r.status_code == 409 and r.json()["code"] == "issue_needs_confirmation", r.text
     seen = _days(w, d)
-    assert {k: r.json()["details"][k] for k in ("billed", "readings", "revision")} == seen
+    assert {k: r.json()["details"][k] for k in ("billed", "readings", "unchecked_until", "revision")} == seen
     assert w.c.get(f"{API}/bills/{d['id']}").json()["state"] == "draft"
     assert _issue(w, d, "another-list").json()["code"] == "issue_needs_confirmation"
     ok = _issue(w, d, seen["revision"])
@@ -339,7 +339,7 @@ def test_a_divided_water_meter_is_issued_without_a_question(app):
     a, b = account(c, ids, "דירה 12", _share(c, "30", ids["apt"])), account(c, ids, "דירה 14", _share(c, "70", ids["apt"]))
     assert _water_issue(c, _water_draft(c, a["id"])).status_code == 200
     d = _water_draft(c, b["id"])
-    assert c.get(f"{WAPI}/bills/{d['id']}/before-issue").json() == {"billed": [], "readings": [], "revision": None}
+    assert c.get(f"{WAPI}/bills/{d['id']}/before-issue").json() == {"billed": [], "readings": [], "unchecked_until": None, "revision": None}
     assert _water_issue(c, d).status_code == 200
 
 

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { billedText, readingsText, type BeforeIssue } from '../src/electricity/before-issue-text';
+import { billedText, readingsText, uncheckedText, type BeforeIssue } from '../src/electricity/before-issue-text';
 
 // BILL-SAME-DAYS-WARN-2800: the sentences of the issue dialog: days another issued bill already charges on the same meter, and a step of a meter
 // that was not an ordinary reading.
@@ -61,6 +61,7 @@ test('a step of the counter: what happened, the day, the amount, and whether it 
   expect(readingsText([step({ kind: 'reset', amount: '3.00' })], 'energy').rows).toEqual(['המונה לוח ראשי התחיל מחדש ב־10 בספטמבר. בקריאה הראשונה אחרי האיפוס נספרו 3.00 קוט״ש.']);
   expect(readingsText([step({ kind: 'held' })], 'energy').rows).toEqual(['המונה לוח ראשי שלח ב־10 בספטמבר קריאה שגבוהה מהקודמת ב־412.50 קוט״ש. היא עוד לא נספרה.']);
   expect(readingsText([step({ kind: 'held', amount: null })], 'energy').rows).toEqual(['המונה לוח ראשי שלח ב־10 בספטמבר קריאה נמוכה מהקודמת. היא עוד לא נספרה.']);
+  expect(readingsText([step({ kind: 'uncounted', amount: '150066.00' })], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר ב־150066.00 קוט״ש. הקפיצה לא נספרה בחשבון.']);
   expect(readingsText([step()], 'water').rows[0]).toContain('412.50 מ״ק');
 });
 
@@ -68,4 +69,8 @@ test('many steps: three lines and how many are left', () => {
   const t = readingsText(Array.from({ length: 8 }, () => step()), 'energy');
   expect(t.rows).toHaveLength(3);
   expect(t.more).toBe('ועוד 5');
+});
+
+test('days whose readings were deleted: one sentence', () => {
+  expect(uncheckedText('2026-09-24')).toBe('הימים עד 24 בספטמבר לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.');
 });
