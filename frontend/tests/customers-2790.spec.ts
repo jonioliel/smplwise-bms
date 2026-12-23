@@ -122,9 +122,9 @@ test('the customers of the water: where each one is, and whoever has no bills ye
   const place = there?.places[0]?.unit_name?.he ?? '';
   expect(place).not.toBe('');
   await expect(row('e-c2')).toContainText(place, { timeout: 20_000 });
-  await expect(row('n1')).toContainText('רות אלמוג');
-  await expect(row('n1')).toContainText(place);
-  await row('n1').click();
+  await expect(row('card/n1')).toContainText('רות אלמוג');
+  await expect(row('card/n1')).toContainText(place);
+  await row('card/n1').click();
   await expect(page).toHaveURL(/water\/customers\/card\/n1$/);
 });
 
