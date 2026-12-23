@@ -38,7 +38,7 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
   const people = (ask: TurnoverAsk): TurnoverPerson[] => {
     const row = (id: string, name: string, side: TurnoverPerson['side'], action: TurnoverPerson['action']): TurnoverPerson => ({ card_id: id, name, unit_id: 'u412', unit_label: '412', unit_name: NAMED, side, action, passes: null });
     const leaves = (id: string, name: string, usual: boolean) => row(id, name, 'leaving', (ask.leaving ? ask.leaving.includes(id) : usual) ? 'disconnect' : 'stay');
-    const enters = (id: string, name: string) => (ask.next?.contacts?.includes(id) ? [row(id, name, 'entering', 'start')] : []);
+    const enters = (id: string, name: string) => (ask.next?.contacts?.includes(id) ? [{ ...row(id, name, 'entering', 'start'), passes: id === 'p9' && (worst || state === 'missing') ? ('moves' as const) : null }] : []);
     return [leaves('p1', leaver, true), leaves('p2', 'איתן ברקת', true), ...(linked ? [leaves('p8', 'ליאור שחף', true)] : []), leaves('p3', 'חיה דרורי', false), ...enters('p9', 'עומר דגן'), ...enters('p8', 'ליאור שחף')];
   };
 
@@ -90,7 +90,10 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
       plan: JSON.stringify(ask).length.toString(16).padStart(64, '0'), ready: !missing.length && !blockers.length, customer: { id: 'c2', name: leaver },
       next: ask.next ? { id: ask.next.customer_id ?? null, name: known?.name ?? ask.next.name ?? '', opens_billing: !known?.billing } : null, place, ends_on: endsOn, starts_on: start, empty: gap,
       accounts: [account('energy', ask, endsOn, gap), account('water', ask, endsOn, gap)], people: folk, same: [], blockers, missing,
-      notes: [],
+      notes: folk.flatMap((p) => (p.passes ? [
+        { code: 'contact_moves', card_id: p.card_id, text: `הכרטיס של ${p.name} רשום היום אצל ${leaver}, ויעבור אל ${known?.name ?? ask.next?.name ?? ''}.` },
+        { code: 'bills_until', card_id: p.card_id, text: `הכרטיס של ${p.name} לא עובר עם ${leaver}, ולכן החשבונות של ${leaver} יישארו פתוחים לו רק עד ${fmtDate(endsOn)}.` },
+      ] : [])),
       permanent: folk.filter((p) => p.action === 'disconnect').map((p) => ({ code: 'phones_disconnected', text: `הטלפונים של ${p.name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.`, card_id: p.card_id })),
     };
   };
