@@ -20,6 +20,16 @@ _LINKS = (("holdings", "customer_holdings", "(unit_id IS NOT NULL AND unit_id NO
           ("answers", "customer_not_same", "energy_customer_id NOT IN (SELECT id FROM energy_customers) OR unit_id NOT IN (SELECT id FROM tenant_units)"))
 
 
+def leave_out(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> None:
+    """A merge only adds: a customer of the archive whose billing customer belongs to another customer by now stays out, with his units and his
+    people. One billing customer has one customer, so his row would not come in and theirs would point at nobody - which refuses the restore."""
+    now = {r[0]: r[1] for r in conn.execute("SELECT energy_customer_id, id FROM customers WHERE energy_customer_id IS NOT NULL").fetchall()}
+    out = {c["id"] for c in data.get("customers", ()) if now.get(c.get("energy_customer_id"), c["id"]) != c["id"]}
+    for table, key in (("customers", "id"), ("customer_holdings", "customer_id"), ("customer_contacts", "customer_id")):
+        if out and table in data:
+            data[table] = [r for r in data[table] if r.get(key) not in out]
+
+
 def remember(conn: sqlite3.Connection, kept: list[str]) -> list[dict[str, Any]] | None:
     """Before the rows are replaced: the details of every customer with a billing customer, and its revision, which was part of his (`seen`:
     a form that was opened before the restore never fits again). None: the archive brings its own customers."""

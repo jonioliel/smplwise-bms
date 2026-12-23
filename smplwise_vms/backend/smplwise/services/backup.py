@@ -1036,6 +1036,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         from . import customer_restore
 
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
+        if mode == "merge":
+            customer_restore.leave_out(conn, data)
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()

@@ -76,7 +76,7 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 - **Privacy**: a purged resident leaves his customer; a private customer without a number goes with his last resident. The details of a
   billing customer stay with the bills.
 - **Backup**: the four tables travel with the residents' tables; an older archive keeps the current rows.
-- **A backup from before the customers, restored over customers that exist** (`services/customer_restore.py`, two calls in
+- **A backup from before the customers, restored over customers that exist** (`services/customer_restore.py`, three calls in
   `backup.restore`): the billing customers, the units and the residents are then the archive's. What a customer points at and is not there
   any more is taken off - the billing customer, a stay in a unit or floor, a contact, an answer of the matching - with one audit row,
   `customers.restore.after`, that holds four counts and nothing else. His name and details, which lived in the billing customer, stay with
@@ -84,6 +84,8 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   not in the backup that was restored and offers the matching (`bills_lost` of `/parts`, `customers.bills_lost_at`), until he has a billing
   customer again. An inquiry is linked through its resident and its unit, so nothing of it is stored on the customer. A turnover and the days
   of an account are settings, and come back or go with the archive's settings.
+- **A backup that is merged** (`leave_out`): when the billing customer of an archived customer belongs to another customer by now, the archived one
+  stays out with his units and his people. Without it his units pointed at nobody and the whole merge was refused, with nothing restored.
 
 ## 3. The product (switch on)
 
@@ -148,6 +150,8 @@ built: the file import through the same path, following a unit that is merged in
 - `smplwise_vms/backend/tests/test_customer_restore_2790.py`: a backup of 2.76, 2.77 and 2.78 restored over customers that exist; every screen
   opens, what is gone is unlinked and counted, his details stay, and a form that was open before the restore is refused.
   PC, 2026-12-23: 12 passed at `83a8b36d7`; the nine of them that run for every version all failed on the code before the correction.
+  A merge with a billing customer that changed hands: PC, 2026-12-23, failed before the correction (a foreign key error) and passed after it, with
+  the merge test that was there (2 passed).
 - `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
 - `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer,
   a taken unit and the way to the turnover and back, the days of each customer on one meter, a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
