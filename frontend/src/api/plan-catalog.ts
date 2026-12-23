@@ -82,9 +82,14 @@ interface CustomItemBody {
 let cache: CatalogLibrary | null = null;
 let inflight: Promise<CatalogLibrary> | null = null;
 
-/** The library, fetched once per revision: a caller that knows the bundle's catalog_revision passes it. */
-export function loadLibrary(revision?: string | null): Promise<CatalogLibrary> {
-  if (cache && (!revision || cache.revision === revision)) return Promise.resolve(cache);
+/** The library, fetched once per revision: a caller that knows the bundle's catalog_revision passes it. `fresh`: ask the server
+ * (SMALL-FINDINGS-2790: a read that has to prove a change cannot be answered from the copy kept here). */
+export async function loadLibrary(revision?: string | null, fresh = false): Promise<CatalogLibrary> {
+  if (fresh) {
+    await inflight?.catch(() => undefined); // asked for before the change: it proves nothing about it
+    invalidateLibrary();
+  }
+  if (cache && (!revision || cache.revision === revision)) return cache;
   if (!inflight) {
     inflight = get<CatalogLibrary>('catalog/objects')
       .then((lib) => {
