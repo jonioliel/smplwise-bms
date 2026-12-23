@@ -29,7 +29,7 @@ register("turnover_card", {
                   "There is already a resident card in this building for this telephone or customer: {name}. It can be linked to the entering customer. Without that no other card is made."),
     "card_taken": ("הטלפון הזה כבר רשום במקום הזה, ולכן לא ייפתח כרטיס דייר נוסף.", "This telephone is already registered in this place, so no other resident card is made."),
     "card_full": ("ביחידה אחת אפשר לרשום עד {limit} טלפונים, והמקום מלא. לכן לא ייפתח כרטיס דייר. אפשר להסיר כרטיס ישן ולבדוק שוב.",
-                  "Up to {limit} telephones can be registered in one unit, and there is no room left, so no resident card is made. Remove an old card and check again."),
+                  "Up to {limit} phones can be registered in one unit, and there is no room left, so no resident card is made. Remove an old card and check again."),
     "card_no_room": ("הכרטיס של {name} ישויך ללקוח, אבל אי אפשר להוסיף לו את המקום הזה: {why}", "The card of {name} is linked to the customer, but this place cannot be added to it: {why}"),
     "card_no_unit": ("בקומה הזו אין יחידות, ולכן אין היכן לרשום דייר.", "This floor has no units, so there is nowhere to register a resident."),
     "card_elsewhere": ("ל{name} יש כרטיס דייר גם ב{building}. כרטיס שייך לבניין אחד, ולכן ייפתח כאן כרטיס נפרד.",
