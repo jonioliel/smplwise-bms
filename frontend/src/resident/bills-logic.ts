@@ -21,12 +21,15 @@ const lastOf = (month: string): string => {
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
 
+/** Russian writes "2026 г."; on a phone the two letters fall alone to the next line, and the year reads the same without them. */
+const bare = (words: string): string => words.replace(/\sг\.$/, '');
+
 /** A calendar day in the page's words. */
-export const dayText = (lang: Lang, day: string): string => dateText(lang, `${day}T12:00:00Z`);
+export const dayText = (lang: Lang, day: string): string => bare(dateText(lang, `${day}T12:00:00Z`));
 
 /** `2026-11` as "November 2026". */
 export function monthText(lang: Lang, month: string): string {
-  return new Intl.DateTimeFormat(localeOf(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
+  return bare(new Intl.DateTimeFormat(localeOf(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`)));
 }
 
 /** From one day to another; the year once when it is the same one. */

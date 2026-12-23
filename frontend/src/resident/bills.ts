@@ -109,7 +109,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-sum{flex:none;margin-inline-start:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bl-row>.flip{inline-size:1.125rem;block-size:1.125rem;color:var(--sw-text-3)}
 .card .bl-big{font-size:min(2.125rem,10vw);font-weight:700;line-height:1.15;color:var(--sw-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.bl-big small{font-size:min(1.125rem,6vw);font-weight:650;color:var(--sw-text-2)}
+.bl-big small{display:inline;font-size:min(1.125rem,6vw);font-weight:650;color:var(--sw-text-2)}
 .card .bl-due{font-size:1rem}.card .bl-due.late{color:var(--sw-warning);font-weight:600}
 .bl-ok{color:var(--sw-success)}
 .bl-head{flex-wrap:wrap;align-items:flex-start}.bl-head .grow{flex:1 1 7rem;overflow-wrap:anywhere}
@@ -119,6 +119,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-facts li:first-child{border-block-start:0}
 .bl-facts span{color:var(--sw-text-2);min-inline-size:0}.bl-facts b{font-weight:650;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .bl-facts .bl-total{font-size:1.0625rem}.bl-facts .bl-total span{color:var(--sw-text);font-weight:700}
+.seg.bl-pick{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}.bl-pick .seg-btn{overflow-wrap:anywhere}
 .bl-foot{color:var(--sw-text-3);font-size:.875rem;text-align:center}
 .bl-how{white-space:pre-line;overflow-wrap:anywhere}
 .bl-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,3rem);gap:.125rem;border-block-end:0}
@@ -382,7 +383,7 @@ function picker(ctx: SectionCtx, places: string[]): HTMLElement | null {
   if (places.length < 2) return null;
   const pick = (value: string | null, label: string) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': s.place === value ? 'true' : 'false', 'data-place': value ?? '' },
     on: { click: () => { s.place = value; s.shown = PAGE; ctx.rerender(); } } }, label);
-  return h('div', { class: 'seg langs', attrs: { role: 'group', 'aria-label': text(ctx.lang, 'unitPick'), 'data-key': 'places' } },
+  return h('div', { class: 'seg langs bl-pick', attrs: { role: 'group', 'aria-label': text(ctx.lang, 'unitPick'), 'data-key': 'places' } },
     pick(null, say(ctx, 'allPlaces')), ...places.map((p) => pick(p, p)));
 }
 
