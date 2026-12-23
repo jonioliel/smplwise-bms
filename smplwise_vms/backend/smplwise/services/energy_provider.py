@@ -194,11 +194,11 @@ def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit
     """`steps` of a provider, electricity and water: every step of the store with how much of it is beyond the ordinary pace of the meter
     (BILL-JUMP-HOLD-2800). `limit`: of the meter, a second. The readings are read again only when a jump is among the steps."""
     found = store.odd_steps(meter_id, start, end)
-    paces = store.paces(meter_id, start, end) if any(kind != "reset" and wh is not None for _ts, kind, wh in found) else None
+    rises = store.rises(meter_id, start, end) if any(kind != "reset" and wh is not None for _ts, kind, wh in found) else {}
     out = []
     for ts, kind, wh in found:
-        rise = paces.rises.get(None if kind == "held" else ts + 1) if paces is not None and kind != "reset" else None  # a jump is told a second before its reading
-        beyond, over = (rise.beyond, paces.over(rise, limit)) if paces is not None and rise is not None else (None, None)
+        rise = rises.get(None if kind == "held" else ts + 1) if kind != "reset" else None  # a jump is told a second before its reading
+        beyond, over = (rise.beyond, rise.over(limit)) if rise is not None else (None, None)
         if scale is not None:
             wh, beyond, over = (None if x is None else scale(ts, x) for x in (wh, beyond, over))
         out.append(MeterEvent(_dt(ts), kind, wh, beyond, over))  # type: ignore[arg-type]

@@ -10,7 +10,7 @@ A step that is longer than a day (the meter was silent) is compared with the thi
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from . import energy_counter as ec
 
@@ -26,25 +26,21 @@ Leg = tuple[int, int]  # (seconds, how much it rose)
 
 @dataclass(frozen=True)
 class Rise:
+    """How a jump rose."""
     fastest: float  # a second, between two readings of the step
     beyond: int  # what rose faster than the ordinary pace allows; 0: an ordinary load of this meter
+    ordinary: float | None = None  # the ordinary pace, a second; None: fewer than DAYS days are known
 
-
-@dataclass(frozen=True)
-class Paces:
-    ordinary: float | None = None  # a second; None: fewer than DAYS days are known
-    rises: dict[int | None, Rise] = field(default_factory=dict)  # by every reading of the jump that waited (or the one that counted it); None: the one that still waits
-
-    def over(self, rise: Rise, limit: float) -> int | None:
+    def over(self, limit: float) -> int | None:
         """The ordinary pace, an hour, when this jump is ordinary for the meter and still far above its limit (a second): the limit is too low, or
         the meter has sent a wrong scale for days. Nobody can tell which from the readings, so a person is asked."""
-        return int(self.ordinary * 3600) if self.ordinary is not None and not rise.beyond and rise.fastest > ALWAYS * limit else None
+        return int(self.ordinary * 3600) if self.ordinary is not None and not self.beyond and self.fastest > ALWAYS * limit else None
 
 
 def _steps(rows: Iterable[Row]) -> Iterator[tuple[list[int | None], list[tuple[int, int]], int, bool]]:
     """(the readings that waited or else the end, the readings of the step, how many of them belong to the jump, is it one). A reading that
-    waited and was dropped is not a pace of the meter, and neither is the step from the last reading of a replaced counter."""
-    last: tuple[int, int, int] | None = None
+    waited and was dropped is not a pace of the meter."""
+    last: tuple[int, int] | None = None
     waited: list[tuple[int, int]] = []
     for ts, value, flags in rows:
         if flags & ec.F_NOISE:
@@ -52,13 +48,13 @@ def _steps(rows: Iterable[Row]) -> Iterator[tuple[list[int | None], list[tuple[i
         if flags & ec.F_GLITCH:
             waited.append((ts, value))
             continue
-        if last is not None and not last[2] & ec.F_MANUAL and not flags & ec.F_RESET and ts > last[0]:
+        if last is not None and not flags & ec.F_RESET and ts > last[0]:
             jump = bool(flags & (ec.F_JUMP_ACCEPTED | ec.F_REBASE))
-            path = [last[:2], *(waited if jump else ()), (ts, value)]
+            path = [last, *(waited if jump else ()), (ts, value)]
             yield ([x[0] for x in waited] if jump and waited else [ts]), path, len(path) - bool(jump and waited), jump
-        last, waited = (ts, value, flags), []
+        last, waited = (ts, value), []
     if last is not None and waited:
-        path = [last[:2], *waited]
+        path = [last, *waited]
         yield [None], path, len(path), True
 
 
@@ -67,8 +63,19 @@ def _third(by_day: dict[int, float]) -> float | None:
     return ranked[DAYS - 1] if len(ranked) >= DAYS else None
 
 
-def paces(rows: Iterable[Row], day_of: Callable[[int], int]) -> Paces:
-    """Of the stored readings of a meter, oldest first, held ones included."""
+def rises(rows: Iterable[Row], day_of: Callable[[int], int]) -> dict[int | None, Rise]:
+    """The jumps among the stored readings of a meter (oldest first, held ones included), each by every reading of it that waited, or by the one that
+    counted it when none did; None: by the one that still waits. A replaced meter is another meter: its pace says nothing about the new one."""
+    meters: list[list[Row]] = [[]]
+    for row in rows:
+        if row[2] & ec.F_MANUAL:  # typed when the meter was replaced
+            meters.append([])
+        else:
+            meters[-1].append(row)
+    return {ts: rise for meter in meters for ts, rise in _of_one(meter, day_of).items()}
+
+
+def _of_one(rows: list[Row], day_of: Callable[[int], int]) -> dict[int | None, Rise]:
     peak: dict[int, float] = {}
     used: dict[int, float] = {}
     jumps: list[tuple[list[int | None], list[Leg], int]] = []
@@ -84,7 +91,11 @@ def paces(rows: Iterable[Row], day_of: Callable[[int], int]) -> Paces:
         if jump:
             jumps.append((at, legs, path[own - 1][1] - path[0][1]))
     ordinary, daily = _third(peak), _third(used)
-    return Paces(ordinary, {ts: rise for at, legs, whole in jumps for rise in [Rise(max(up / s for s, up in legs), _beyond(legs, whole, ordinary, daily))] for ts in at})
+    out: dict[int | None, Rise] = {}
+    for at, legs, whole in jumps:
+        rise = Rise(max(up / s for s, up in legs), _beyond(legs, whole, ordinary, daily), ordinary)
+        out.update((ts, rise) for ts in at)
+    return out
 
 
 def _beyond(legs: list[Leg], whole: int, ordinary: float | None, daily: float | None) -> int:

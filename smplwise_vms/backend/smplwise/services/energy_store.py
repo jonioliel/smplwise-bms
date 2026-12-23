@@ -899,16 +899,16 @@ class EnergyStore:
             out.append((cur["held_ts"], "held", up if up > 0 else None))
         return sorted(out, key=lambda x: x[0])
 
-    def paces(self, ext_id: str, start: int, end: int) -> meter_pace.Paces:
-        """BILL-JUMP-HOLD-2800: the ordinary pace of the meter and the rise of each jump that `odd_steps` names for the same (start, end)."""
-        with self.db.connection(mode="read", label="energy.paces") as conn:
+    def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
+        """BILL-JUMP-HOLD-2800: how each jump rose that `odd_steps` names for the same (start, end)."""
+        with self.db.connection(mode="read", label="energy.rises") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
-                return meter_pace.Paces()
+                return {}
             after = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
             rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts",
                                 (mid, start - meter_pace.BEFORE_S, 2**62 if after is None else after)).fetchall()  # nothing accepted since the end: what waits there too
-        return meter_pace.paces((tuple(r) for r in rows), lambda ts: (ts - start) // meter_pace.DAY)
+        return meter_pace.rises((tuple(r) for r in rows), lambda ts: (ts - start) // meter_pace.DAY)
 
     def kept_from(self, ext_id: str, raw_before: int) -> int | None:
         """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no

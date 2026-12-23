@@ -36,13 +36,13 @@ def _month(how: str, over: float, wrong=lambda t, v: v, before: int = 0) -> tupl
     return rows, int(true - at0), counted
 
 
-def _paces(rows: list[tuple[int, int, int]]) -> mp.Paces:
-    return mp.paces(rows, lambda ts: (ts - T0) // DAY)
+def _rises(rows: list[tuple[int, int, int]]) -> dict[int | None, mp.Rise]:
+    return mp.rises(rows, lambda ts: (ts - T0) // DAY)
 
 
 def _beyond(rows: list[tuple[int, int, int]]) -> int:
     """Of the 30 days; a jump is under each of its readings that waited, and is one."""
-    return sum(r.beyond for r in {id(r): r for at, r in _paces(rows).rises.items() if at is None or at >= T0}.values())
+    return sum(r.beyond for r in {id(r): r for at, r in _rises(rows).items() if at is None or at >= T0}.values())
 
 
 @pytest.mark.parametrize("over", [0.9, 3, 12, 20, 50, 80])
@@ -85,21 +85,21 @@ def test_a_jump_after_two_silent_days_is_compared_with_days():
 def test_the_reading_that_still_waits_at_the_end_is_measured_too():
     _rows, true, _counted = _month("home", 0.9)
     rows, _true, _counted = _month("home", 0.9, lambda t, v: v + (true if t >= 30 * DAY - STEP else 0))
-    assert _paces(rows).rises[None].beyond >= true
+    assert _rises(rows)[None].beyond >= true
 
 
 def test_with_less_than_three_days_every_jump_is_unusual():
     rows = [r for r in _month("steady", 12)[0] if r[0] < T0 + 2 * DAY]
-    got = _paces(rows)
-    assert got.ordinary is None and all(r.beyond > 0 for r in got.rises.values())
+    got = _rises(rows)
+    assert got and all(r.ordinary is None and r.beyond > 0 for r in got.values())
 
 
 def test_a_pace_far_above_the_limit_on_every_day_is_told_apart():
     limit = LIMIT / 3.6
     for over, asked in ((12, False), (45, False), (80, True)):
-        got = _paces(_month("steady", over)[0])
-        assert {got.over(r, limit) is not None for r in got.rises.values()} == {asked}, over
-    assert got.over(next(iter(got.rises.values())), limit) == pytest.approx(80 * LIMIT * 1000, rel=0.01)
+        got = _rises(_month("steady", over)[0])
+        assert {r.over(limit) is not None for r in got.values()} == {asked}, over
+    assert next(iter(got.values())).over(limit) == pytest.approx(80 * LIMIT * 1000, rel=0.01)
 
 
 def test_a_wrong_scale_from_one_day_on_is_told():
@@ -107,10 +107,24 @@ def test_a_wrong_scale_from_one_day_on_is_told():
     assert _beyond(rows) > 100 * true
 
 
-def test_a_dropped_spike_and_a_replaced_meter_are_no_pace():
-    day = lambda ts: (ts - T0) // DAY  # noqa: E731
-    rows = [(T0 + h * 3600, 1000 * h, 0) for h in range(24 * 5)]
-    ordinary = mp.paces(rows, day).ordinary
+def _hours(days: int, a_day: int, since: int = 0) -> list[tuple[int, int, int]]:
+    return [(T0 + since + h * 3600, a_day // 24 * h, 0) for h in range(24 * days)]
+
+
+def test_a_spike_that_was_dropped_is_no_pace():
+    rows = _hours(6, 24_000)
+    rows[-1] = (rows[-1][0], rows[-1][1] + 500_000, ec.F_JUMP_ACCEPTED)
     spiked = sorted(rows + [(T0 + d * DAY + 60, 9_000_000, ec.F_GLITCH) for d in range(5)])
-    replaced = sorted(rows[:24] + [(T0 + DAY - 1, 24_000, ec.F_MANUAL)] + [(ts, v + 9_000_000, f) for ts, v, f in rows[24:]])
-    assert mp.paces(spiked, day).ordinary == mp.paces(replaced, day).ordinary == ordinary
+    want = {rows[-1][0]: mp.Rise(501_000 / 3600, 501_000, 1000 / 3600)}
+    assert _rises(rows) == _rises(spiked) == want
+
+
+@pytest.mark.parametrize("typed", [("final", "start"), ("final",), ("start",)])
+def test_a_replaced_meter_does_not_lend_its_pace_to_the_new_one(typed):
+    """The old one counted a thousand times too much, which is why it was replaced."""
+    at = T0 + 6 * DAY
+    old, new = _hours(6, 24_000_000), _hours(6, 24_000, since=6 * DAY + 60)
+    new[-1] = (new[-1][0], new[-1][1] + 500_000, ec.F_JUMP_ACCEPTED)
+    swap = [r for r, name in (((at - 1, 144_000_000, ec.F_MANUAL), "final"), ((at, 0, ec.F_MANUAL), "start")) if name in typed]
+    [rise] = _rises(old + swap + new).values()
+    assert (rise.beyond, rise.ordinary) == (501_000, 1000 / 3600)
