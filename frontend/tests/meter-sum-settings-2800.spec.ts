@@ -8,6 +8,8 @@ import { expect, test, type Page } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 const EL = '/infra/electricity';
 const VIRTUAL = /מונה וירטואלי\s*· סכום היחידות\s[\d,]+\sקוט״ש/;
+/** On a phone the load ends the line of the virtual meter, so the name is said once. */
+const NOW = /^, עכשיו\s\u2066?[\d,.]+\skW/;
 const LOAD = /מונה וירטואלי\s*· סכום היחידות\s\u2066?[\d,.]+\skW/;
 
 async function open(page: Page, hash: string, query = ''): Promise<void> {
@@ -41,6 +43,11 @@ test('the two choices: made in the settings, saved at once, and seen on the page
   await expect(key('place_sums', 'של כל הבניין')).toHaveAttribute('aria-pressed', 'true');
   expect(await noSideScroll(page)).toBe(true);
   expect(await cut(page, '[data-elec="meter-sums"] .who > *')).toEqual([]);
+  // on a desktop both choices are seen without scrolling, under a full page of the list
+  if ((page.viewportSize()?.height ?? 0) >= 900 && (page.viewportSize()?.width ?? 0) >= 1400) {
+    const box = await card.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+  }
   await go(page, `#${EL}/meters`);
   await expect(page.locator('[data-today]')).toHaveText('–', { timeout: 30_000 });
   await expect(page.locator('[data-below]').first()).toContainText('כמה מונים ראשיים שלא סודרו');
@@ -55,7 +62,7 @@ test('several main meters with a dash: the control page says the same, of the lo
   await expect(band.locator('[data-mc-today]')).toHaveText('–', { timeout: 60_000 });
   await expect(band.locator('.load .num')).toHaveText(/^–/);
   await expect(band.locator('[data-virtual]')).toHaveText(VIRTUAL);
-  await expect(band.locator('[data-virtual-load]')).toHaveText(LOAD);
+  await expect(band.locator('[data-virtual-load]')).toHaveText(wide(page) ? LOAD : NOW);
   await expect(band.locator('[data-mc-mains]')).toContainText('אין מספר מדוד');
   await expect(band.locator('.calc')).toHaveCount(0);
   expect(await noSideScroll(page)).toBe(true);
@@ -65,7 +72,7 @@ test('the main meter does not report: the load is a dash and a virtual meter; wi
   test.slow();
   const load = page.locator('mc-overview .band .load .num');
   await open(page, `${EL}/control`, '&data=mainsilent');
-  await expect(page.locator('mc-overview [data-virtual-load]')).toHaveText(LOAD, { timeout: 60_000 });
+  await expect(page.locator('mc-overview [data-virtual-load]')).toHaveText(wide(page) ? LOAD : NOW, { timeout: 60_000 });
   await expect(load).toHaveText(/^–/);
   expect(await cut(page, 'mc-overview [data-virtual-load]')).toEqual([]);
   // the number and its unit read in their order, from the left

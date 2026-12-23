@@ -22,7 +22,8 @@ import './settings-sums';
 
 /** The answer "nothing feeds it": a main meter, fed from the street. */
 const TOP = '_top';
-const PER = 13;
+/** With the two choices about the sums under it (settings-sums.ts), the page of a desktop does not scroll. */
+const PER = 10;
 
 /**
  * Settings, electricity, "which meter feeds which" (METER-CONTROL-2780): every meter under the one that feeds it. The server proposes a place by the main

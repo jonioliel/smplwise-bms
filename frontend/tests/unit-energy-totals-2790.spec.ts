@@ -103,7 +103,7 @@ test('several main meters nobody placed, when a dash was chosen for them: the re
 });
 
 test('the load now is a virtual meter only when a main meter should have given it', () => {
-  const load = (t: EnergyTotals) => plain(virtualLoad(t, '216.7') ?? '').replace(/[\u2066\u2069]/g, '');
+  const load = (t: EnergyTotals) => plain(virtualLoad(t, '216.7')?.text ?? '').replace(/[\u2066\u2069]/g, '');
   expect(load(of([m('top', null, true), m('a', 60)]))).toBe('מונה וירטואלי · סכום היחידות 216.7 kW');
   expect(load(of([m('top', 40, true, 'b1', 'stale', '2026-11-03T20:14:00Z'), m('a', 30)])), 'it measured today until it stopped').toBe('מונה וירטואלי · סכום היחידות 216.7 kW');
   expect(load(of([m('top', 300, true), m('a', 290)])), 'it reports, and has no sensor of its load').toBe('');

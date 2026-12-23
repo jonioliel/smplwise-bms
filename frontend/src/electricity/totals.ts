@@ -58,11 +58,12 @@ export function saidOf(page: EnergyTotals, t: EnergyTotal): Said {
   return { value: t.total, below: tied(below(t, top, several)), lack: lack(t), virtual: null };
 }
 /** The load now, which the server adds up from the units when the main meter gives none: the same virtual meter, in kW. `load`: that sum as it is written; null = the load
- * stays a number (a main meter measures it, there is none, or it reports and has no sensor of its load). */
-export function virtualLoad(page: EnergyTotals, load: string): string | null {
+ * stays a number (a main meter measures it, there is none, or it reports and has no sensor of its load). `kw`: the number and its unit, in their own order. */
+export function virtualLoad(page: EnergyTotals, load: string): { text: string; kw: string } | null {
   const several = page.reason === 'several_mains';
   if (!page.main_ids.length || !(several ? page.unplaced_dash : page.main_silent_since || saidOf(page, page.today).virtual)) return null;
-  return `${tr('מונה וירטואלי')}\u00a0· ${tied(tr('סכום היחידות {n}', { n: `\u2066${load}\u00a0kW\u2069` }))}`;
+  const kw = `\u2066${load}\u00a0kW\u2069`;
+  return { kw, text: `${tr('מונה וירטואלי')}\u00a0· ${tied(tr('סכום היחידות {n}', { n: kw }))}` };
 }
 /** All of it in one line, for a hint. */
 export const saidText = (s: Said): string => [s.below, ...s.lack, ...(s.virtual ? [s.virtual.name, s.virtual.text] : [])].filter(Boolean).join(' · ');

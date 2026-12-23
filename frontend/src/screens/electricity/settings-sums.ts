@@ -38,10 +38,13 @@ export class ElecSettingsMeterSums extends LitElement {
         align-items: center;
         justify-content: space-between;
         gap: var(--sw-s-1) var(--sw-s-4);
-        padding-block: var(--sw-s-2);
+        padding-block: var(--sw-s-1);
       }
       .who {
-        display: grid;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: var(--sw-s-2);
       }
       .who small {
         color: var(--sw-text-3);

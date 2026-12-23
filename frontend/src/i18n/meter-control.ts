@@ -100,6 +100,7 @@ const he = {
   unfold: 'פתיחה',
   summary: 'סיכום',
   loadNow: 'הספק עכשיו',
+  nowIs: 'עכשיו\u00a0{v}',
   load24: 'הספק ב־24 השעות האחרונות',
   peakAt: 'שיא ב־24 שעות: {v} ב־{time}',
   partSilentOne: 'חלקי, מונה אחד בלי קריאה עכשיו',

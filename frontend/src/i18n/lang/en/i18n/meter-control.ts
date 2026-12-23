@@ -92,6 +92,7 @@ export const en = {
   unfold: 'Open',
   summary: 'Summary',
   loadNow: 'Power now',
+  nowIs: 'now\u00a0{v}',
   load24: 'Power in the last 24 hours',
   peakAt: '24 h peak: {v} at {time}',
   partSilentOne: 'Partial, one meter has no reading now',
