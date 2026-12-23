@@ -152,7 +152,8 @@ left out is empty. A meter that is in it already and was removed since may stay 
 {"revision": 2, "leave_out": ["m9"]}
 ```
 
-A meter that a person took out is not a new one, and the system does not ask about it.
+A meter that a person took out is not a new one, and the system does not ask about it. In a sum that was made from a floor it asks about a new unit, and about a new shared meter only when the
+sum holds a shared meter of that floor already.
 
 ### `POST /energy/virtual-meters/check`
 
@@ -180,21 +181,24 @@ meter under it). `sure: false` = the diagram does not have the meter, and it sta
 {"items": [
   {"kind": "unit_type", "ref": "b1:shop", "label": {"he": "חנויות", "en": "Shops", "ar": "متاجر", "ru": "Магазины"}, "name": null,
    "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": "f0", "floor_name": "Ground"}, "add": ["m1", "m2", "m3"], "subtract": [],
-   "made_as": "vm-0a1b2c3d4e5f6071"},
+   "shared": [], "made_as": "vm-0a1b2c3d4e5f6071"},
   {"kind": "floor", "ref": "f3", "label": null, "name": "Floor 3",
-   "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": "f3", "floor_name": "Floor 3"}, "add": ["m31", "m32"], "subtract": [], "made_as": null},
+   "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": "f3", "floor_name": "Floor 3"}, "add": ["m31", "m32"], "subtract": [],
+   "shared": [{"meter_id": "m-lift", "name": "Lift"}], "made_as": null},
   {"kind": "main_minus_units", "ref": "m-main", "label": null, "name": "Main meter",
    "place": {"building_id": "b1", "building_name": "Tower A", "floor_id": null, "floor_name": null}, "add": ["m-main"], "subtract": ["m1", "m2", "m3", "m31", "m32"],
-   "made_as": null}]}
+   "shared": [], "made_as": null}]}
 ```
 
 - `unit_type`: the units of one type, by the types of the installation, the ones the administrator added too. `label` is the plural in every
   language of the product; the screen writes "כל ה" + the word, or "all the ...". Only for a person who may see the units of the building (`tenants.view`). On a site with several buildings
   there is one for each building.
-- `floor`: every meter that was placed on the floor and feeds no other, the shared ones (a lift, the stairs) too. A board is not in it: the meters under it are.
+- `floor`: `add` has the meters of the units of the floor, and only them, as in the approved pictures. The other meters that were placed on the floor and feed no other (a lift, the stairs)
+  are in `shared`, by name: the screen shows each as an addition with a tick of its own, not ticked. The ones that are ticked go into `add` of the check and of the save. A board is in
+  neither: the meters under it are. A person who may not see the units of the building gets all of the floor in `shared` and an empty `add`, as the meters page shows it to them.
 - `main_minus_units`: a main meter less the units behind it.
 - `ref` is sent back as it is in `source`; the screen reads nothing from it.
-- An offer has at least two meters, and never one that is counted twice. A dialog leaves out those with `made_as`.
+- An offer has at least two meters together with `shared`, and never one that is counted twice, whatever is ticked. With fewer than two in `add` the save is refused until one is ticked. A dialog leaves out those with `made_as`.
 
 ### `GET /energy/virtual-meters/lines`
 

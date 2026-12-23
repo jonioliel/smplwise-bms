@@ -154,9 +154,16 @@ class VirtualCheck(VirtualValues):
     overlaps: list[VirtualOverlap]
 
 
+class VirtualShared(WireModel):
+    """A meter of a floor that is not of a unit: a lift, the stairs. It is not in the offer, and can be ticked beside it."""
+    meter_id: str
+    name: str
+
+
 class VirtualOffer(WireModel):
     """A sum this building offers by itself. `label` = the word for a unit type in the plural, in every language of the product ("shops", or the name the
-    administrator gave the type); `name` = the name of the floor, or of the main meter. No meter in an offer is counted twice. `made_as` = the
+    administrator gave the type); `name` = the name of the floor, or of the main meter. `shared` = what can be added to a floor, each by name and not
+    ticked; empty in the other offers. No meter in an offer is counted twice. `made_as` = the
     virtual meter that was made from it already. `ref` names the offer and is sent back as it is."""
     kind: OfferKind
     ref: str
@@ -165,6 +172,7 @@ class VirtualOffer(WireModel):
     place: VirtualPlace | None
     add: list[str]
     subtract: list[str]
+    shared: list[VirtualShared]
     made_as: str | None
 
 

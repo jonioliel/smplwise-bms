@@ -1736,7 +1736,8 @@ export interface VirtualNow {
 
 /**
  * A sum this building offers by itself. `label` = the word for a unit type in the plural, in every language of the product ("shops", or the name the
- * administrator gave the type); `name` = the name of the floor, or of the main meter. No meter in an offer is counted twice. `made_as` = the
+ * administrator gave the type); `name` = the name of the floor, or of the main meter. `shared` = what can be added to a floor, each by name and not
+ * ticked; empty in the other offers. No meter in an offer is counted twice. `made_as` = the
  * virtual meter that was made from it already. `ref` names the offer and is sent back as it is.
  */
 export interface VirtualOffer {
@@ -1747,6 +1748,7 @@ export interface VirtualOffer {
   place: VirtualPlace | null;
   add: string[];
   subtract: string[];
+  shared: VirtualShared[];
   made_as: string | null;
 }
 
@@ -1773,6 +1775,12 @@ export interface VirtualPlace {
   building_name: string;
   floor_id: string | null;
   floor_name: string | null;
+}
+
+/** A meter of a floor that is not of a unit: a lift, the stairs. It is not in the offer, and can be ticked beside it. */
+export interface VirtualShared {
+  meter_id: string;
+  name: string;
 }
 
 /** The offer it was made from, as `VirtualOffer` names it. */
