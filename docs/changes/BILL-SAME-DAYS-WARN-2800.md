@@ -1,6 +1,6 @@
 # BILL-SAME-DAYS-WARN-2800 - what is said before a bill is issued
 
-Electricity and water. Base: TURNOVER-SEAL-2790 and METER-FALSE-READING-2790 on TRAIN-2790, merged with `pilot/TRAIN-2800` at `073f0764b`. No migration.
+Electricity and water. Base: TURNOVER-SEAL-2790 and METER-FALSE-READING-2790 on TRAIN-2790, merged with `pilot/TRAIN-2800` at `38fd56f7c`. No migration.
 BILL-JUMP-HOLD-2800 changes which steps of a meter are asked about (1.2) and adds a reason; where the two differ, that document holds.
 Rules: `services/before_issue.py`, `services/bill_same_days.py`, `services/bill_readings.py`. Screens: `frontend/src/electricity/before-issue*.ts`.
 
@@ -62,7 +62,8 @@ the same channel and in the same words for electricity and water. The row of the
 
 ## 2. API
 
-- `GET /energy/bills/{id}/before-issue`, `GET /infra/water/bills/{id}/before-issue` (holders of `energy.bills` / `water.bills`):
+- `GET /energy/bills/{id}/before-issue`, `GET /infra/water/bills/{id}/before-issue` (whoever may issue the bill: `energy.bills` / `water.bills`, or
+  `customers.bills`):
   `{billed: [...], readings: [...], unchecked_until, revision}`. `revision` names exactly what has to be confirmed, and is null when nothing has.
 - `POST .../bills/{id}/issue` takes `seen`, the `revision` the person saw. With something else to say it answers 409
   `issue_needs_confirmation` with the list. It is checked inside the write, so of two people who issue together the second one is told.
@@ -75,13 +76,40 @@ the same channel and in the same words for electricity and water. The row of the
 ## 3. The screen
 
 The issue dialog that exists, one list in it. One bill is one sentence: the meter, the days, the customer and the number. Several bills are one
-list of up to four lines and how many are left, so the dialog does not scroll. The buttons are "Issue anyway" and "Back". The list is read
-before the dialog opens, so nothing moves under the pointer; when something came up in between, the click shows it and issues nothing.
+list of up to four lines and how many are left; when readings are said beside them, each of the two has up to two lines. So the dialog does not
+scroll, on a phone too. The buttons are "Issue anyway" and "Back". The list is read before the dialog opens, so nothing moves under the pointer;
+when something came up in between, the click shows it and issues nothing.
 There is no issue of several bills at once in the product, so there is none here.
 
 ## 4. Tests
 
-@@RESULTS@@
+`tests/test_bill_same_days_2800.py`, `tests/test_bill_readings_2800.py`, `tests/test_bill_note_and_question_2800.py`, `frontend/tests/bill-same-days-2800.spec.ts` and
+`frontend/tests/unit-bill-same-days-2800.spec.ts`. 23 and 24 December. "Train" is the commit of
+`pilot/TRAIN-2800` that the branch was merged with when the check ran.
+
+| What | Train | Result |
+|---|---|---|
+| The rule of the hours before the change | `073f0764b` | 3 failed |
+| The three server files of the row, the ratio of a meter, the change of an account's customer, the speed of the customers' page, the customers role | `38fd56f7c` | 215 passed |
+| The turnover, the seal, the corrections, the draft clean-up, both billing APIs, the data rules, the bills of the residents (16 files) | `38fd56f7c` | 827 passed, 2 skipped |
+| Routes, wire types, texts of the server, notices (26 files) | `38fd56f7c` | 1,124 passed |
+| The meters, their alerts, totals and settings, the history and the restore of bills (20 files) | `38fd56f7c` | 466 passed |
+| The rest of the bills, customers and utilities (33 files) | `38fd56f7c` | 663 passed, 1 skipped |
+| Whoever scans the code: gates, reports, the count forms | `38fd56f7c` | 1,976 passed, 10 skipped, 3 expected failures (xfail) |
+| The ledger, its recorded statements | `38fd56f7c` | 75 passed, with the days that are said |
+| The pages of this row on desktop, tablet and phone | `38fd56f7c` | 42 passed |
+| The unit file of this row, the count forms | `38fd56f7c` | 17 passed |
+| Days on no bill, the ratio, the bills of the residents, how to pay, the water paper, desktop and phone | `073f0764b` | 53 passed, 11 skipped |
+| The electricity bills and accounts, desktop and phone, and the layout of every electricity page | `073f0764b` | 85 passed, 4 skipped, 1 failed: the formula step of the layout guard was not drawn within 5 seconds in one theme. Alone, on `38fd56f7c`: passed |
+| The water pages, desktop | `073f0764b` | 107 passed, 32 skipped |
+| The unit files of the interface | `073f0764b` | 7,569 passed, 42 skipped, 1 failed: the copy on the runner had no `www-resident` folder. With the folder, on `38fd56f7c`: 59 passed, with the count forms and the missing texts |
+| Types of the application and of the tests, lint, missing texts, count forms, the design ratchet | `38fd56f7c` | no error |
+
+Four tests of other rows bill one meter for the same days in two accounts. Each reads what is said before the issue and confirms it, and what it
+compares did not change: `test_account_customer_change_2790`, `test_meters_ratio_2790` (the story of the ratio), `test_meter_control_upgrade_2780` and
+`test_resident_bills_2790`.
+
+The full gate did not run (NOT_RUN).
 
 ## 5. For the register
 
