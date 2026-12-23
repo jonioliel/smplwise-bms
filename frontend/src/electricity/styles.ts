@@ -347,6 +347,10 @@ export const elecCss = css`
     resize: vertical;
     min-block-size: 70px;
   }
+  /* a line with a key of its own, and the next one: on a phone the key wraps under its text */
+  .row:has(> [data-take-off], > [data-put-back]) + .row {
+    margin-block-start: 8px;
+  }
   /* the reason of issuing anyway: one line on a phone, where the dialog needs its height for what it says */
   @media (max-width: 767px) {
     textarea[data-issue-reason] {
