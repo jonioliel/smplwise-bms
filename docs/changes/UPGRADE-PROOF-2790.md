@@ -9,8 +9,8 @@ released 2.78.0 made by itself, and then goes back.
 | `0264_tenants_unit_types.sql` | UNIT-TYPES-2780 | two new tables, `tenant_units.type_key`; the apartments of a commercial building get the type `unit` |
 | `0265_meter_own_time.sql` | METER-SETTINGS-2790 | `energy_meters.stale_after_minutes`, empty |
 
-The version of the program is part of the proof: the copy before an upgrade is written only when the stored version differs. A tree that still says
-2.78.0 writes none, so the script gives it the number it will be released with.
+The version of the program is part of the proof: the copy before an upgrade is written only when the stored version differs. The release commit says
+2.79.0 by itself; a tree that does not yet can be given the number (`--new-version`).
 
 METERS-RATIO-2790 (the ratio of a meter that goes on counting) moved to 2.80. The script knows it: when its table is there, the one value it writes in
 an old row (`energy_meter_epochs.ratio` of a life that ended before there were ratios) is expected, and the step `used` corrects two ratios.
@@ -31,19 +31,12 @@ There is no "credited" state in the product: a bill that was paid and then corre
 
 ## What was checked
 
-**The full round on the release commit of 2.79.0 is NOT_RUN.** What is below ran on 23 December 2026 on the test server, light lane, one process at a
-time, on trial merges of the train that were never pushed:
-
-* `first`, `again`, `routes`, `serve`, `copy`, `cut`, `repair`: on `60c7211d8`, whose server code is that of the train at `d3256d867`;
-* `held`: on METER-FALSE-READING-2790 at `3297d4e10`;
-* `customers`: on `f1d3add5f` (the train at `6c7852298`, CUSTOMER-REVIEW-2790 at `8b4a46039`, METER-FALSE-READING-2790 at `5e40e76ab`). One comparison
-  in it failed on the chart of a new customer's bill, which 2.79 changed on purpose (see "Going back"); the script expects that now and was not run again;
-* `backup`, `back`, `used`: on `e6551e097` (the train at `f78978d6d` and CUSTOMER-REVIEW-2790 at `ed33e4905`), before BILL-PAPER-2790 and the last
-  changes of the customers.
+The full round ran on 23 December 2026 on the release commit of 2.79.0, `30aaeb8e3`, against 2.78.0 (`e7b0db713`), on the test server. Nothing in the
+tree was changed for it: the version is the one the commit says, so the copy before the upgrade takes its real way. Two processes at most ran at a time. 227 checks passed, none failed.
 
 | Step | What was asked | Result |
 | --- | --- | --- |
-| `first` | the new release starts on the old database | the three migrations take 0.1 s; the copy before them 0.5 to 0.7 s (a small archive: 0.9 MB) |
+| `first` | the new release starts on the old database | the three migrations take 0.1 s; the copy before them 0.5 to 8 s, by how busy the server was (a small archive: 0.9 MB) |
 | | rows and values | every row and every value of every table of the four databases is there; five units of the commercial building got their type |
 | `again` | a second start | migrates nothing, changes no row, writes no second copy |
 | `serve` | the program itself (`python -m smplwise`), with its workers, twice | answers, no error in the log |
@@ -55,6 +48,8 @@ time, on trial merges of the train that were never pushed:
 | `copy` | the archive the upgrade writes first | written before the migrations, opens, restored by 2.78.0 in three places, stays among 48 archives |
 | `cut` | the process killed before and inside each migration, and after the last | seven cuts; each start after a cut ends in the database of an upgrade that was not cut |
 | `repair` | a migration that is recorded and its column or tables are missing | the start adds them and fills the rows, once; an ordinary upgrade needs no repair |
+| `erased` | two residents, one with an issued bill in his name, erased in 2.79 as they asked; then archives of 2.78.0 and of 2.79 from before that, as merge and as replace | nobody comes back, as a resident or as a customer, also after the next start; the issued bill keeps its sum and its file, and the details of its billing customer stay, by the rule of what is kept. On the train before RESTORE-ERASED-2790 the merge fails here: what they had written came back |
+| `floor` | a floor that a customer holds, and one where he has a unit | not deleted, also with `force=true`, and the answer names him. Deleted while the customers are switched off, it stays deleted after a merge of an archive of either release, and nobody is registered in it; an archive as replace brings the floor and the customer back together |
 | `backup` | an archive of 2.78.0 into 2.79 on the same and on a new installation, an archive of 2.79 into itself; each as replace and as merge | six of six restored; bills and PDFs as above, no dangling reference |
 | `back` | 2.78.0 on the upgraded database | see "Going back" |
 | `used` | cards, a unit type and a meter's own time used, then archived, restored, and taken back to 2.78.0 | nothing lost |
@@ -79,6 +74,7 @@ new layout. These are compared by what they say.
 | A new customer on a meter that was somebody else's | 2.78 draws the months of the customer before in the chart of the bill; 2.79 leaves them out |
 | New bills after a turnover of a customer | NOT checked: 2.78 does not know the days of a turnover |
 | A meter whose false high number is still held | 2.78 counts it as energy when it comes again, as it always did; 2.79 does not |
+| A floor that a customer holds, deleted in 2.78 | 2.78 does not know the customer and deletes it. When 2.79 starts again he is still registered in it; the stay can be ended on his card. An archive restored in 2.79 ends it by itself |
 | A counter that began again, still held | 2.78 goes on from it; the energy up to its first reading is not counted |
 | An archive made by 2.79 | refused: "backup schema 265 is newer than this installation (262); update the add-on first" |
 
@@ -98,6 +94,7 @@ None of them blocks the upgrade.
 3. **The cleaning goes by the time of the file.** When five copies of the kind are dated later than the clock (a clock that went back), the copy that
    was just written is the one it deletes. With ordinary times it stays, also with 48 archives there. PRE-UPGRADE-COPY-2800.
 4. **A cut between two migrations leaves two copies**: the second start writes one of a database that is half way. The first one is the way back.
+5. **A floor deleted in 2.78.0 after going back** leaves the stay of its customer in 2.79 (see "Going back"). Rare, and corrected by hand.
 
 ## Not proven here
 
@@ -112,7 +109,7 @@ None of them blocks the upgrade.
 
 * `scripts/upgrade_proof.py`: the proof, for this release and the next ones.
 * `smplwise_vms/backend/tests/test_upgrade_cut_2790.py`: one release only, no process: every migration after 0262 cut before it and inside it, and the
-  start after that ends in the same schema and rows as an upgrade that was not cut. 6 passed on `d3256d867`.
+  start after that ends in the same schema and rows as an upgrade that was not cut. 6 passed on `30aaeb8e3`.
 
 ## Registry lines (for `management/*.json`; this row does not edit them)
 
