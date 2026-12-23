@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { installCaptureGuard } from './tests/helpers/capture-guard';
 import { runOutputDir } from './tests/helpers/run-output';
+
+// FLAKY-LOAD-2790: a picture Chromium refused is taken again (helpers/capture-guard.ts); an assertion never is.
+installCaptureGuard();
 
 // TENANTS-COMMITTEE-ITEMS-PICKED-BUILDING-2760: the committee's schedule values of the picked building on the residents' page WITHOUT any
 // server - evidence-resident-committee-items-picked-2760.spec.ts serves the BUILT residents' bundle (npm run build:resident ->

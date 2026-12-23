@@ -430,9 +430,12 @@ test.describe('the people screen against the fixture WisKey (wiskey_fake_ha.py)'
 
     // a change notice reads the list again; the open person is read again only when ITS revision changed
     await closePerson(page);
+    // FLAKY-LOAD-2790: u002 was read once already, when it was opened above. Waiting for "at least one read" was true before this opening
+    // had asked, and on a busy server its own read then arrived after the count and looked like a read the change of u010 had caused.
+    const earlier = (await fetched()).filter((id) => id === 'u002').length;
     await openPerson(page, 'u002');
     await expect(d).toHaveAttribute('heading', 'Yossi Levi');
-    await expect.poll(async () => (await fetched()).filter((id) => id === 'u002').length, { timeout: 15000 }).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await fetched()).filter((id) => id === 'u002').length, { timeout: 15000 }).toBeGreaterThan(earlier);
     const reads = (await fetched()).filter((id) => id === 'u002').length;
     let queries = (await queried()).length;
     expect((await control.post('/people/touch', { data: { id: 'u010' } })).status()).toBe(200);

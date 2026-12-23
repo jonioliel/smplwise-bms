@@ -14,8 +14,8 @@ from ..db import bump_permission_revision, new_id, now_iso, permission_revision
 from ..errors import ApiError, field_error
 from ..i18n import t
 from ..rbac import (
-    INSTALLATION, LOCAL_ID_PREFIX, ROLES, STATION, STATION_PERMISSIONS, Principal, _active_bindings, all_roles, effective_permissions, is_system_admin,
-    permissions_anywhere, role_name, role_permissions, scope_name,
+    INSTALLATION, LOCAL_ID_PREFIX, ROLES, STATION, STATION_PERMISSIONS, Principal, _active_bindings, all_roles, effective_permissions, entry_names,
+    is_system_admin, permissions_anywhere, role_name, role_permissions, scope_name,
 )
 from . import access_custom_roles_store as roles_store
 from . import page_access as pa
@@ -83,8 +83,8 @@ def document(conn: sqlite3.Connection, actor: Principal, kind: str, sid: str) ->
                 place[pa.source_id(r["recorder_id"])] += 1
         bindings = [b for b in _active_bindings(conn, who) if b["effect"] != "deny"]
         with_choice = {r[0] for r in conn.execute("SELECT subject_id FROM page_access WHERE subject_kind = 'role'").fetchall()}
-        roles = [{"id": b["role_id"], "name": role_name(conn, b["role_id"]), "scope_name": scope_name(conn, b["scope_type"], b["scope_id"]),
-                  "choice": b["role_id"] in with_choice} for b in bindings]
+        where = [{"scope_type": b["scope_type"], "scope_id": b["scope_id"], "scope_name": scope_name(conn, b["scope_type"], b["scope_id"])} for b in bindings]
+        roles = [{"id": b["role_id"], "name": role_name(conn, b["role_id"]), "scope_name": x["scope_name"], "choice": b["role_id"] in with_choice} for b, x in zip(bindings, entry_names(conn, actor)(where))]
         name = rbac_admin._subject_name(conn, "user", sid)
     else:
         anywhere = installation = sorted(role_permissions(conn, sid))

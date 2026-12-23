@@ -1,4 +1,8 @@
 import { defineConfig } from '@playwright/test';
+import { installCaptureGuard } from './tests/helpers/capture-guard';
+
+// FLAKY-LOAD-2790: a picture Chromium refused is taken again (helpers/capture-guard.ts); an assertion never is.
+installCaptureGuard();
 
 // WISKEY-ADOPT-2272: the WisKey owner28 media reproduction (delivery frontend/owner28-playwright.config.ts) - the ORIGINAL station live
 // view (MSE video) next to the ORIGINAL listen player (G.711 -> WebAudio), synthetic sockets only (no station, no backend, no speaker:

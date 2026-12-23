@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { installCaptureGuard } from './tests/helpers/capture-guard';
 import { runOutputDir } from './tests/helpers/run-output';
+
+// FLAKY-LOAD-2790: a picture Chromium refused is taken again (helpers/capture-guard.ts); an assertion never is.
+installCaptureGuard();
 
 // CR-038 slice 4: the slice's evidence WITHOUT any server (one browser, nothing else running):
 // - evidence-public-ticket.spec.ts serves the BUILT handler page (smplwise_vms/www-public) by route interception with the public

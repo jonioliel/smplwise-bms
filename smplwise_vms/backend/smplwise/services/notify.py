@@ -527,7 +527,7 @@ class _FakeSettings:
 
 
 def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, reach: Reach, rec: sqlite3.Row | None = None, data_dir: Any = None) -> dict[str, Any]:
-    n = _row_note(row)
+    n = reach.shown(_row_note(row))
     if rec is None:
         rec = conn.execute("SELECT * FROM notification_recipients WHERE notification_id = ? AND user_id = ?", (n["id"], principal.user_id)).fetchone()
     mine = [
