@@ -407,10 +407,13 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
 - The tree of the meters and their alerts (`energy_meter_feeds`, `energy_meter_alerts`) are in `MAIN_TABLES`. The history of the measurements
   (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
+- An archive written before the tree, the other measurements, the places, the main mark and the ratio (2.77 and older) leaves them as they are now, for every meter it
+  brings; the ratio and the measurements only while the meter reads the same source (METER-RESTORE-KEEP-2790).
 
 ## Change log
 - 2026-12-23 (METER-SETTINGS-2790): migration `meter_own_time`; `stale_after_minutes` on a meter and `not_reporting_after_seconds` on each measured
   meter; `storage` of the settings adds `oldest_at` per class, `disk_free_bytes` and `state_history`.
+- 2026-12-23 (METER-RESTORE-KEEP-2790): section 7, a restore of an archive from before the meter page.
 - 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0262_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
   `energy.alert_*`, notification sources `meters.*`.
 - 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio (also of every typed reading), main

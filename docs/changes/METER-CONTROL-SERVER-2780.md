@@ -273,7 +273,8 @@ together a day costs 210.7 MB in 92,210 writes, with the readings of one moment 
 - `migrations_measure/M001_core.sql`: the new file `measure.db`. `scripts/migration_downgrade_check.py` and `scripts/gate/gate2_select.py` know the folder.
 - Rollback: an older version ignores both tables, the file and the settings. The history stops growing and is not deleted; `measure.db` can be removed
   by hand while the add-on is stopped. After going forward again the time between is a gap in the charts, and a bill is the same in all three.
-- As with every version, an archive of this one is refused by an older version. An archive of an older version leaves the tree and the alerts as they are.
+- As with every version, an archive of this one is refused by an older version. An archive of an older version, restored over this one,
+  removes the tree, the alerts, the measurements and the places of the meters with the meters it replaces; `METER-RESTORE-KEEP-2790` (2.79) keeps them.
 
 ## Tests
 

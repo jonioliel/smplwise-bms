@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import gc
 import logging
 import os
 import sqlite3
@@ -490,6 +491,7 @@ def _put_aside(path: Path) -> None:
     kept = [p for p in path.parent.glob(f"{path.name}.damaged-*") if not p.name.endswith(("-wal", "-shm"))]
     if len(kept) >= ASIDE_MAX:
         raise sqlite3.DatabaseError(f"the file is damaged, and {len(kept)} damaged ones are kept beside it already")
+    gc.collect()  # the connection that failed to open is still in a reference cycle, and an open file cannot be renamed on Windows
     name = f"{path.name}.damaged-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S-%f}"
     for suffix in ("", "-wal", "-shm"):
         if (part := path.with_name(path.name + suffix)).exists():
@@ -514,7 +516,7 @@ def store_for(settings: Any) -> MeasureStore:
         except sqlite3.DatabaseError as exc:
             if not _damaged(exc):
                 raise
-        if store is None:  # here and not above: the failed connection is closed by now, and an open file cannot be renamed on Windows
+        if store is None:  # here and not above: the exception holds the failed connection until its clause ends
             _put_aside(path)
             store = MeasureStore(path)
         _STORES[_key(path)] = store

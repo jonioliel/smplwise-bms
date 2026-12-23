@@ -40,7 +40,7 @@ def _stored(conn: sqlite3.Connection) -> tuple[dict[str, str | None], int]:
     return {r["meter_id"]: r["parent_id"] for r in rows}, max((int(r["revision"]) for r in rows), default=0)
 
 
-def _living_parent(stored: Mapping[str, str | None], meter_id: str, living: set[str]) -> str | None:
+def living_parent(stored: Mapping[str, str | None], meter_id: str, living: set[str]) -> str | None:
     """The nearest meter above that is in use; None at the top, and for a circle a damaged database may hold."""
     seen, p = {meter_id}, stored.get(meter_id)
     while p is not None and p not in living:
@@ -69,7 +69,7 @@ def circle(parent: Mapping[str, str | None]) -> list[str]:
 def load(conn: sqlite3.Connection, living: Sequence[str]) -> Tree:
     stored, revision = _stored(conn)
     alive = set(living)
-    parent = {m: _living_parent(stored, m, alive) for m in living if m in stored}
+    parent = {m: living_parent(stored, m, alive) for m in living if m in stored}
     while ring := circle(parent):  # never through a save; a restored or damaged table must not hang the page
         parent[min(ring)] = None
     tree = Tree(revision, parent)
