@@ -176,9 +176,9 @@ const CASES: Case[] = [
     words: 'הפריט "ספה של הלובי" נוסף לספרייה', proves: true,
   },
   {
-    ...EDITOR, name: 'the plan editor: a library imported', read: 'catalog/objects', answer: library, write: 'POST catalog/import', written: { imported: 3, replaced: 1, revision: 'st7-more' },
+    ...EDITOR, name: 'the plan editor: a library imported', read: 'catalog/objects', answer: library, write: 'POST catalog/import', written: { imported: 3, replaced: 2, revision: 'st7-more' },
     press: (page) => editor(page, (e) => void e.importLibrary(new File([JSON.stringify({ format: 'smplwise-catalog-1', items: [{}] })], 'library.json'))),
-    words: '3 יובאו, 1 הוחלפו', proves: false,
+    words: '3 יובאו, 2 הוחלפו', proves: false,
   },
 ];
 
@@ -345,7 +345,7 @@ test('the plan editor: a pin moved while the state is not confirmed is saved bef
   const c = caseOf('the plan editor: an item placed');
   const door = anchor('door', 'דלת הכניסה', 0.2);
   const server = await open(page, { ...c, answer: (on) => floorMap({ anchors: on ? [door, anchor('lamp', 'מנורת הסלון', 0.4)] : [door] }) });
-  await page.route(`${ORIGIN}/api/v1/anchors/door`, (route) => {
+  await page.route(`${ORIGIN}/api/v1/map-anchors/door`, (route) => {
     server.sent.push('saved');
     Object.assign(door, { position: { x: 0.7, y: 0.4 }, revision: 2 });
     return route.fulfill(json(door));
@@ -424,7 +424,8 @@ const REFUSED: Refused[] = [
     name: 'a group\'s members', tag: 'system-access', reads: ACCESS, read: 'identity/users', write: 'PUT access/groups/g1/members', ready: 'sw-table',
     press: async (page) => {
       await page.locator('system-access').evaluate((el, g) => {
-        const s = el as unknown as { members: Set<string>; saveMembers(g: unknown): Promise<void> };
+        const s = el as unknown as { tab: string; members: Set<string>; saveMembers(g: unknown): Promise<void> };
+        s.tab = 'groups';
         s.members = new Set(['u-dan']);
         void s.saveMembers(g);
       }, GROUP);
