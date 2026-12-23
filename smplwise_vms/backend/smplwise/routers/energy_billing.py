@@ -24,7 +24,7 @@ from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, customers
-from ..services import before_issue, bill_ledger, bill_readings
+from ..services import before_issue
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -225,6 +225,7 @@ class IssueIn(_Body):
     client_request_id: str = RID
     issue_date: dt.date | None = None
     seen: str | None = Field(default=None, max_length=64)  # BILL-SAME-DAYS-WARN-2800: the `revision` of what the person was told (before-issue)
+    reason: str | None = Field(default=None, max_length=300)  # BILL-JUMP-HOLD-2800: why, when a reading of the meter is unusual (`reason_required`)
 
 
 class SentIn(_Body):
@@ -934,7 +935,6 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     stale = comp.total != bill["total"] or comp.kwh != bill["kwh"]
-    readings = bill_readings.read(eb.KIND, get_provider(rconn, settings_of(request)), comp.snapshot)
     with _db(request).connection(label="energy.bill.issue") as w:
         cur = eb.get_bill(w, bid)
         if cur["state"] != "draft":
@@ -949,12 +949,8 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
             fresh = eb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_kwh": bill["kwh"], "new_kwh": comp.kwh, "row_version": fresh["row_version"]})
-        bill_ledger.refuse_days(eb.KIND, w, cur)  # said first: nothing to decide about a bill that cannot be issued
-        found = before_issue.look(eb.KIND, w, cur, comp.snapshot, readings)
-        if found.why and found.revision != body.seen:
-            raise found.refusal()
-        eb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
-        before_issue.record(eb.KIND, w, bid, found, principal, _rid(request))
+        eb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
+                found=before_issue.look(eb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
         return eb.bill_dict(w, eb.get_bill(w, bid), lang_of(w, principal))
 
 

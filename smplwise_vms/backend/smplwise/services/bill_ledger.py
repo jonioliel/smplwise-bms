@@ -31,7 +31,6 @@ from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from . import account_span
 from . import before_issue
-from . import bill_readings
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
@@ -198,13 +197,15 @@ def number_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, cust
 
 
 def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any, *, actor: Any | None, issue_date: dt.date, request_id: str | None,
-         client_request_id: str | None, clock: Callable[[], dt.datetime]) -> None:
+         client_request_id: str | None, clock: Callable[[], dt.datetime], found: before_issue.Found, seen: str | None = None, reason: str | None = None) -> None:
     """Issue a draft inside the caller's write transaction: overlap check, number (shared ledger), sealed snapshot + hash, the original of a
-    correction cancelled. `comp` is the fresh computation the caller made before taking the write lock (its `kind.quantity` attribute and
+    correction cancelled. `found` (before_issue.look) is what somebody has to decide on first: with anything in it only the person who saw
+    exactly this (`seen`) gets through, and an unusual reading needs a `reason` too (BILL-JUMP-HOLD-2800). `comp` is the fresh computation the caller made before taking the write lock (its `kind.quantity` attribute and
     `total`); `clock` is the owning module's clock seam, looked up by the wrapper at call time."""
     eb = _eb()
     account = conn.execute(f"SELECT * FROM {kind.account_table} WHERE id = ?", (bill["account_id"],)).fetchone() if kind.account_table else None
-    refuse_days(kind, conn, bill)
+    refuse_days(kind, conn, bill)  # said first: nothing to decide about a bill that cannot be issued
+    found.check(seen, reason)
     snap = comp.snapshot
     number, base, seq = number_for(kind, conn, bill, snap["customer"]["customer_number"])
     due = px.due_date(issue_date, snap["bill"]["payment_terms"])
@@ -227,6 +228,7 @@ def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any,
     event(kind, conn, bill["id"], action, actor, {"number": number})
     account_id = (account["id"] if account else None) if kind.account_table else bill["account_id"]
     audit(kind, conn, actor, f"bill.{action}", bill["id"], request_id, {"number": number, "sha256": digest[:12], "account_id": account_id})
+    before_issue.record(kind, conn, bill["id"], found, actor, request_id, reason)
     if bill["replaces_bill_id"]:
         orig = get_bill(kind, conn, bill["replaces_bill_id"])
         if orig["state"] != "void":
@@ -273,6 +275,7 @@ def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row,
     action = "correct" if replaces is not None else ("auto_draft" if origin == "auto" and actor is None else "draft")
     event(kind, conn, bid, action, actor, {"replaces": replaces["number"]} if replaces is not None else None)
     audit(kind, conn, actor, f"bill.{action}", bid, request_id, {"account_id": account["id"], "period": p.as_api()})
+    before_issue.note(kind, conn, bid, comp.readings)
     return bid
 
 
@@ -291,6 +294,7 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
                  (getattr(comp, kind.quantity), comp.total, json.dumps(snap, ensure_ascii=False), now_iso(), bill["id"]))
     event(kind, conn, bill["id"], "recalculate", actor)
     audit(kind, conn, actor, "bill.recalculate", bill["id"], request_id)
+    before_issue.note(kind, conn, bill["id"], comp.readings)
 
 
 def delete_draft(kind: BillKind, conn: sqlite3.Connection, bid: str, row_version: int, actor: Any, request_id: str | None) -> None:
@@ -562,17 +566,13 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
         work = [(acc, due_periods(kind, rconn, acc, now, delay, hooks.max_per_account)) for acc in accounts]
     for acc, periods in work:
         for p in periods:
-            readings = bill_readings.Readings()
             try:
                 with db.connection(mode="read", label=f"{kind.name}.auto.compute") as rconn:
                     if rconn.execute(f"SELECT 1 FROM {kind.table} WHERE account_id = ? AND period_start < ? AND period_end > ? AND state != 'void' LIMIT 1",
                                      (acc["id"], p.end.isoformat(), p.start.isoformat())).fetchone():
                         comp, error = None, "exists"
                     else:
-                        provider = hooks.provider(rconn)
-                        comp, error = hooks.compute(rconn, provider, acc, p, now), None
-                        if acc["auto_mode"] == "issue":
-                            readings = bill_readings.read(kind, provider, comp.snapshot)
+                        comp, error = hooks.compute(rconn, hooks.provider(rconn), acc, p, now), None
             except ApiError as e:
                 comp, error = None, e.code
             except Exception:  # noqa: BLE001 - one account never stops the others
@@ -606,13 +606,12 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                     continue
                 status, waits = "created", None
                 bill = hooks.get_bill(conn, bid) if cur["auto_mode"] == "issue" else None
-                found = before_issue.look(kind, conn, bill, comp.snapshot, readings) if bill is not None else before_issue.Found()
+                found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings) if bill is not None else before_issue.Found()
                 if found.why:
                     waits = before_issue.hold(kind, conn, bid, found)  # BILL-SAME-DAYS-WARN-2800: a person decides
                 elif bill is not None:
                     try:
-                        hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None)
-                        before_issue.record(kind, conn, bid, found, None, None)
+                        hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None, found=found)
                         status = "issued"
                         out.issued += 1
                     except ApiError as e:

@@ -19,7 +19,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,7 @@ from ..sysnote import note, notes_join
 from . import account_span
 from . import before_issue
 from . import bill_ledger as bl
+from . import bill_readings
 from . import energy_calendar as ecal
 from . import energy_formula as fx
 from . import energy_meters
@@ -838,6 +839,7 @@ class Computed:
     kwh: str
     total: str
     end_caps: dict[str, str]
+    readings: bill_readings.Readings = field(default_factory=bill_readings.Readings)  # what was unusual in them: whoever keeps or issues this has it
 
 
 # test-only: no product caller; the name is read only by tests: tests/test_bill_ledger_lifecycle_b.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -1111,7 +1113,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
         snapshot["meta"]["tou_engine"] = tou.ENGINE
-    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()})
+    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()}, bill_readings.read(KIND, provider, snapshot))
 
 
 # ---------------------------------------------------------------- EL5: time-of-use
@@ -1539,11 +1541,11 @@ def number_for(conn: sqlite3.Connection, bill: sqlite3.Row, customer_number: str
 
 
 def seal(conn: sqlite3.Connection, bill: sqlite3.Row, comp: Computed, *, actor: Any | None, issue_date: dt.date, request_id: str | None,
-         client_request_id: str | None) -> None:
+         client_request_id: str | None, found: before_issue.Found, seen: str | None = None, reason: str | None = None) -> None:
     """Issue a draft inside the caller's write transaction: overlap check, number, sealed snapshot + hash, the original of a
     correction cancelled. `comp` is the fresh computation the caller made before taking the write lock."""
     bl.seal(KIND, conn, bill, comp, actor=actor, issue_date=issue_date, request_id=request_id, client_request_id=client_request_id,
-            clock=lambda: now_utc())
+            clock=lambda: now_utc(), found=found, seen=seen, reason=reason)
 
 
 # ====================================================================== lifecycle marks

@@ -25,7 +25,7 @@ from test_water_billing_s3 import TZ, account, app, local  # noqa: F401 - `app` 
 from test_water_billing_s3 import setup_billing as water_world
 
 DAY10 = utc(2026, 9, 10, 9)
-NOTHING = {"billed": [], "readings": [], "unchecked_until": None, "revision": None}
+NOTHING = {"billed": [], "readings": [], "small": [], "unchecked_until": None, "revision": None, "reason_required": False}
 HELD = utc(2026, 9, 30, 18)
 
 
@@ -40,13 +40,14 @@ def test_a_counted_jump_is_said_with_its_day_and_amount_and_the_issue_stops_once
     d = _draft(w, a["id"])
     seen = _days(w, d)
     assert seen["billed"] == [] and seen["revision"]
-    assert seen["readings"] == [{"meter": {"id": "m1", "name": "לוח ראשי"}, "kind": "jump", "at": "2026-09-10T09:00:00Z", "day": "2026-09-10", "amount": "412.50"}]
+    assert seen["readings"] == [{"meter": {"id": "m1", "name": "לוח ראשי"}, "kind": "jump", "at": "2026-09-10T09:00:00Z", "day": "2026-09-10",
+                                 "last_day": "2026-09-10", "amount": "412.50", "count": 1, "pace": None}]
     r = _issue(w, d)
     assert r.status_code == 409 and r.json()["code"] == "issue_needs_confirmation" and r.json()["details"]["readings"] == seen["readings"]
-    assert _issue(w, d, seen["revision"]).status_code == 200
+    assert _issue(w, d, seen["revision"], reason="נבדק מול המונה").status_code == 200
     ev = w.c.get(f"{API}/bills/{d['id']}/events").json()["items"][-1]
     assert ev["action"] == "issue_confirmed" and ev["actor"]["display_name"] and ev["details"]["readings"] == [
-        {"meter_id": "m1", "kind": "jump", "at": "2026-09-10T09:00:00Z", "amount": "412.50"}]
+        {"meter_id": "m1", "kind": "jump", "at": "2026-09-10T09:00:00Z", "amount": "412.50", "count": 1, "pace": None}]
 
 
 def test_a_restart_and_a_held_reading_are_said(w):
@@ -173,7 +174,7 @@ def test_the_real_store_a_jump_that_was_counted(app):
     got = c.get(f"/api/v1/infra/water/bills/{d['id']}/before-issue").json()
     assert [(x["meter"]["id"], x["kind"], x["day"], x["amount"]) for x in got["readings"]] == [(ids["apt"], "jump", "2026-10-05", "200.050")]
     assert _water_issue(c, d).json()["code"] == "issue_needs_confirmation"
-    assert _water_issue(c, d, got["revision"]).status_code == 200
+    assert _water_issue(c, d, got["revision"], "נבדק מול המונה").status_code == 200
 
 
 def test_the_real_store_a_reading_that_is_still_held(app):

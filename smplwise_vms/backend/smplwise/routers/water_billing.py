@@ -24,7 +24,7 @@ from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import customers
-from ..services import before_issue, bill_ledger, bill_readings
+from ..services import before_issue
 from ..services import energy_billing as eb
 from ..services import energy_formula as fx
 from ..services import energy_periods as per
@@ -113,6 +113,7 @@ class IssueIn(_Body):
     client_request_id: str = RID
     issue_date: dt.date | None = None
     seen: str | None = Field(default=None, max_length=64)  # BILL-SAME-DAYS-WARN-2800: the `revision` of what the person was told (before-issue)
+    reason: str | None = Field(default=None, max_length=300)  # BILL-JUMP-HOLD-2800: why, when a reading of the meter is unusual (`reason_required`)
 
 
 class CorrectIn(_Body):
@@ -486,7 +487,6 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = wb.compute(rconn, _provider(rconn, request), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     stale = comp.total != bill["total"] or comp.m3 != bill["m3"]
-    readings = bill_readings.read(wb.KIND, _provider(rconn, request), comp.snapshot)
     with _db(request).connection(label="water.bill.issue") as w:
         cur = wb.get_bill(w, bid)
         if cur["state"] != "draft":
@@ -500,12 +500,8 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
             fresh = wb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_m3": bill["m3"], "new_m3": comp.m3, "row_version": fresh["row_version"]})
-        bill_ledger.refuse_days(wb.KIND, w, cur)  # said first: nothing to decide about a bill that cannot be issued
-        found = before_issue.look(wb.KIND, w, cur, comp.snapshot, readings)
-        if found.why and found.revision != body.seen:
-            raise found.refusal()
-        wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
-        before_issue.record(wb.KIND, w, bid, found, principal, _rid(request))
+        wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
+                found=before_issue.look(wb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
         return wb.bill_dict(w, wb.get_bill(w, bid), lang_of(w, principal))
 
 

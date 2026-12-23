@@ -41,10 +41,12 @@ def _days(w: W, bill: dict, **kw) -> dict:
     return r.json()
 
 
-def _issue(w: W, bill: dict, seen: str | None = None, request_id: str | None = None):
+def _issue(w: W, bill: dict, seen: str | None = None, request_id: str | None = None, reason: str | None = None):
     body = {"row_version": bill["row_version"], "client_request_id": request_id or rid()}
     if seen is not None:
         body["seen"] = seen
+    if reason is not None:
+        body["reason"] = reason
     return w.c.post(f"{API}/bills/{bill['id']}/issue", json=body)
 
 
@@ -126,7 +128,7 @@ def test_a_bill_that_cannot_be_issued_is_refused_and_not_asked(w):
     long, short = _draft(w, b["id"]), _draft(w, b["id"], {"from": "2026-09-01", "to": "2026-09-05"})
     assert _issue(w, short).status_code == 200
     _issued(w, a["id"], {"from": "2026-09-06", "to": "2026-09-30"})
-    assert _days(w, long) == {"billed": [], "readings": [], "unchecked_until": None, "revision": None}
+    assert _days(w, long) == {"billed": [], "readings": [], "small": [], "unchecked_until": None, "revision": None, "reason_required": False}
     assert _issue(w, long).json()["code"] == "period_overlap"
 
 
@@ -142,7 +144,7 @@ def test_a_void_bill_a_draft_and_the_replaced_original_are_not_counted(w):
     assert _days(w, corr.json())["billed"] == []  # a correction replaces its original
     first = w.c.get(f"{API}/bills/{first['id']}").json()
     assert w.c.post(f"{API}/bills/{first['id']}/void", json={"reason": "נשלח בטעות"}).status_code == 200
-    assert _days(w, second) == {"billed": [], "readings": [], "unchecked_until": None, "revision": None}
+    assert _days(w, second) == {"billed": [], "readings": [], "small": [], "unchecked_until": None, "revision": None, "reason_required": False}
     assert _issue(w, second).status_code == 200
 
 
@@ -316,8 +318,8 @@ def _water_draft(c, aid: str) -> dict:
     return r.json()
 
 
-def _water_issue(c, b: dict, seen: str | None = None):
-    body = {"row_version": b["row_version"], "client_request_id": rid(), **({"seen": seen} if seen else {})}
+def _water_issue(c, b: dict, seen: str | None = None, reason: str | None = None):
+    body = {"row_version": b["row_version"], "client_request_id": rid(), **({"seen": seen} if seen else {}), **({"reason": reason} if reason else {})}
     return c.post(f"{WAPI}/bills/{b['id']}/issue", json=body)
 
 
@@ -350,7 +352,7 @@ def test_a_divided_water_meter_is_issued_without_a_question(app):
     a, b = account(c, ids, "דירה 12", _share(c, "30", ids["apt"])), account(c, ids, "דירה 14", _share(c, "70", ids["apt"]))
     assert _water_issue(c, _water_draft(c, a["id"])).status_code == 200
     d = _water_draft(c, b["id"])
-    assert c.get(f"{WAPI}/bills/{d['id']}/before-issue").json() == {"billed": [], "readings": [], "unchecked_until": None, "revision": None}
+    assert c.get(f"{WAPI}/bills/{d['id']}/before-issue").json() == {"billed": [], "readings": [], "small": [], "unchecked_until": None, "revision": None, "reason_required": False}
     assert _water_issue(c, d).status_code == 200
 
 

@@ -1,0 +1,96 @@
+"""BILL-JUMP-HOLD-2800: how fast a meter ordinarily rises, and how much of a jump is beyond that. Pure: rows of readings in, numbers out.
+
+The limit of a meter cannot answer this: on a meter whose limit was set too low nearly every reading is a jump, and all of them are real. So a
+jump is compared with the meter itself. Its ordinary pace is the third highest of the fastest rise of each day, that is a pace it reached on
+three different days: one wrong day, or two, cannot raise it, and a load that comes back every week is in it. The days before the period count
+too, so a hall that is used twice a month is known from the second month on.
+
+A step is measured between every two readings it is made of, the ones that waited included. Its average would hide a jump that waited for hours.
+A step that is longer than a day (the meter was silent) is compared with the third highest day instead."""
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
+
+from . import energy_counter as ec
+
+TIMES = 3  # a rise above this many times the ordinary one is unusual
+DAYS = 3  # the ordinary pace was reached on this many days; with fewer days to compare with, every jump is unusual
+ALWAYS = 50  # a pace above this many times the limit is asked about also when the meter reaches it every day
+DAY = 86400
+BEFORE_S = 60 * DAY  # how long before the period the meter is looked at
+
+Row = tuple[int, int, int]  # (ts, value, flags) of a stored reading
+Leg = tuple[int, int]  # (seconds, how much it rose)
+
+
+@dataclass(frozen=True)
+class Rise:
+    fastest: float  # a second, between two readings of the step
+    beyond: int  # what rose faster than the ordinary pace allows; 0: an ordinary load of this meter
+
+
+@dataclass(frozen=True)
+class Paces:
+    ordinary: float | None = None  # a second; None: fewer than DAYS days are known
+    rises: dict[int | None, Rise] = field(default_factory=dict)  # by every reading of the jump that waited (or the one that counted it); None: the one that still waits
+
+    def over(self, rise: Rise, limit: float) -> int | None:
+        """The ordinary pace, an hour, when this jump is ordinary for the meter and still far above its limit (a second): the limit is too low, or
+        the meter has sent a wrong scale for days. Nobody can tell which from the readings, so a person is asked."""
+        return int(self.ordinary * 3600) if self.ordinary is not None and not rise.beyond and rise.fastest > ALWAYS * limit else None
+
+
+def _steps(rows: Iterable[Row]) -> Iterator[tuple[list[int | None], list[tuple[int, int]], int, bool]]:
+    """(the readings that waited or else the end, the readings of the step, how many of them belong to the jump, is it one). A reading that
+    waited and was dropped is not a pace of the meter, and neither is the step from the last reading of a replaced counter."""
+    last: tuple[int, int, int] | None = None
+    waited: list[tuple[int, int]] = []
+    for ts, value, flags in rows:
+        if flags & ec.F_NOISE:
+            continue
+        if flags & ec.F_GLITCH:
+            waited.append((ts, value))
+            continue
+        if last is not None and not last[2] & ec.F_MANUAL and not flags & ec.F_RESET and ts > last[0]:
+            jump = bool(flags & (ec.F_JUMP_ACCEPTED | ec.F_REBASE))
+            path = [last[:2], *(waited if jump else ()), (ts, value)]
+            yield ([x[0] for x in waited] if jump and waited else [ts]), path, len(path) - bool(jump and waited), jump
+        last, waited = (ts, value, flags), []
+    if last is not None and waited:
+        path = [last[:2], *waited]
+        yield [None], path, len(path), True
+
+
+def _third(by_day: dict[int, float]) -> float | None:
+    ranked = sorted(by_day.values(), reverse=True)
+    return ranked[DAYS - 1] if len(ranked) >= DAYS else None
+
+
+def paces(rows: Iterable[Row], day_of: Callable[[int], int]) -> Paces:
+    """Of the stored readings of a meter, oldest first, held ones included."""
+    peak: dict[int, float] = {}
+    used: dict[int, float] = {}
+    jumps: list[tuple[list[int | None], list[Leg], int]] = []
+    for at, path, own, jump in _steps(rows):
+        legs = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(path, path[1:]) if b[0] > a[0]]
+        if not legs:
+            continue
+        if at[-1] is not None:
+            day = day_of(at[-1])
+            peak[day] = max(peak.get(day, 0.0), max(up / s for s, up in legs))
+            if path[-1][0] - path[0][0] < DAY:
+                used[day] = used.get(day, 0.0) + max(0, path[-1][1] - path[0][1])
+        if jump:
+            jumps.append((at, legs, path[own - 1][1] - path[0][1]))
+    ordinary, daily = _third(peak), _third(used)
+    return Paces(ordinary, {ts: rise for at, legs, whole in jumps for rise in [Rise(max(up / s for s, up in legs), _beyond(legs, whole, ordinary, daily))] for ts in at})
+
+
+def _beyond(legs: list[Leg], whole: int, ordinary: float | None, daily: float | None) -> int:
+    if ordinary is None:
+        return max(0, whole)
+    seconds, rose = sum(s for s, _up in legs), sum(up for _s, up in legs)
+    if seconds >= DAY and rose > TIMES * (daily or 0) * seconds / DAY:
+        return rose
+    return sum(up for s, up in legs if up > TIMES * ordinary * s)

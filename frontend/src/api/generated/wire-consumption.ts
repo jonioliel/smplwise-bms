@@ -356,8 +356,10 @@ export interface EnergyAutoState {
 export interface EnergyBeforeIssue {
   billed: EnergyBilledDays[];
   readings: EnergyOddReading[];
+  small: EnergyOddReading[];
   unchecked_until: string | null;
   revision: string | null;
+  reason_required: boolean;
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */
@@ -380,7 +382,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
@@ -458,7 +460,7 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
 }
 
 export interface EnergyBillVoid {
@@ -894,13 +896,19 @@ export interface EnergyNumbering {
   format: string;
 }
 
-/** A step of a meter that was not an ordinary reading; `amount` in kWh or m3, null when the reading was lower than the one before it. */
+/**
+ * Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
+ * or m3, null when the reading was lower than the one before it.
+ */
 export interface EnergyOddReading {
   meter: EnergyMeterRef;
-  kind: "held" | "jump" | "reset" | "uncounted";
+  kind: "held" | "jump" | "low_limit" | "reset" | "uncounted";
   at: string;
   day: string;
+  last_day: string;
   amount: string | null;
+  count: number;
+  pace: number | null;
 }
 
 export interface EnergyPaymentTerms {
@@ -1690,7 +1698,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
@@ -1753,7 +1761,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "billed_days" | "meter_reading" | null;
+  waits_for?: "billed_days" | "meter_limit" | "meter_reading" | null;
 }
 
 export interface WaterBillSums {

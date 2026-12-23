@@ -95,7 +95,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why an automatic bill is still a draft; only for energy.bills holders, null for any other bill."""
 
 
@@ -608,22 +608,32 @@ class EnergyBilledDays(WireModel):
 
 
 class EnergyOddReading(WireModel):
-    """A step of a meter that was not an ordinary reading; `amount` in kWh or m3, null when the reading was lower than the one before it."""
+    """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
+    or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held"]
-    """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading."""
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit"]
+    """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
+    above its limit every day, so the limit is probably too low (asked about once)."""
     at: str
     day: str
+    last_day: str
     amount: str | None
+    count: int
+    pace: int | None
+    """low_limit only: the ordinary pace of the meter, Wh or ml an hour."""
 
 
 class EnergyBeforeIssue(WireModel):
     """What is said before a bill is issued (electricity and water); `revision` names exactly this and goes back as `seen` of the issue."""
     billed: list[EnergyBilledDays]
     readings: list[EnergyOddReading]
+    small: list[EnergyOddReading]
+    """Jumps that are ordinary for the meter, or hardly change the bill: told, and asked about no more than `unchecked_until`."""
     unchecked_until: str | None
     """The last day of the bill whose readings were deleted already, so nothing can be said about them; it asks for no confirmation."""
     revision: str | None
+    reason_required: bool
+    """The issue needs a `reason`: a reading of a meter is unusual (409 `issue_needs_confirmation`, 422 `issue_reason_required`)."""
 
 
 class EnergyAutoRun(WireModel):
