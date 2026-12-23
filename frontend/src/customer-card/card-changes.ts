@@ -105,7 +105,7 @@ export class CustomerCardChanges extends LitElement {
       const units = new Map(now.filter((h) => h.unit_id).map((h) => [h.unit_id ?? '', placeText(h)]));
       for (const b of new Set(now.filter((h) => !h.unit_id).map((h) => h.building_id ?? ''))) {
         const s = await tenantsStructure(b);
-        for (const f of s.floors) if (now.some((h) => !h.unit_id && h.floor_id === f.id)) for (const u of f.units) units.set(u.id, placeText({ unit_id: u.id, label: u.label, kind: u.kind, floor_name: f.name }));
+        for (const f of s.floors) if (now.some((h) => !h.unit_id && h.floor_id === f.id)) for (const u of f.units) units.set(u.id, placeText({ ...u, unit_id: u.id, floor_name: f.name }));
       }
       for (const p of c.contacts) if (!p.left && !units.has(p.unit_id)) units.set(p.unit_id, '');
       const lists = await Promise.all([...units].map(async ([id, place]) => (await tenantsUnitCards(id)).cards.filter((x) => x.unit_id === id).map((x) => ({ ...x, place }))));
@@ -165,7 +165,7 @@ export class CustomerCardChanges extends LitElement {
     return html`<div class="body">
         ${this.buildings.length > 1 ? this.pick(tr('בניין'), this.buildings.map((b) => ({ id: b.id, label: b.name })), this.building, (id) => void this.pickBuilding(id)) : nothing}
         <div class="two">${this.pick(tr('קומה'), this.floors.map((f) => ({ id: f.id, label: f.name })), this.floor, (id) => { this.floor = id; this.unit = ''; })}
-          ${this.pick(tr('יחידה'), [{ id: 'floor', label: tr('כל הקומה') }, ...units.map((u) => ({ id: u.id, label: placeText({ unit_id: u.id, label: u.label, kind: u.kind, floor_name: '' }) }))], this.unit, (id) => (this.unit = id))}</div>
+          ${this.pick(tr('יחידה'), [{ id: 'floor', label: tr('כל הקומה') }, ...units.map((u) => ({ id: u.id, label: placeText({ ...u, unit_id: u.id, floor_name: '' }) }))], this.unit, (id) => (this.unit = id))}</div>
         <sw-field label=${tr('מיום')}><input type="date" lang=${dateInputLang()} data-from .value=${this.from} @input=${(e: Event) => (this.from = (e.target as HTMLInputElement).value)} /></sw-field>
         <p class="hint">${tr('חשבונות, פניות ותשלומי ועד מלפני היום הזה שייכים למי שהיה שם קודם.')}</p>${this.problem()}</div>
       ${this.foot(tr('הוספה'), save, !this.unit || !this.floor)}`;

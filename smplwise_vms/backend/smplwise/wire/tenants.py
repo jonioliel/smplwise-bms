@@ -9,6 +9,7 @@ from pydantic import Field
 
 from . import ExactModel
 from .customers import CustomerDone
+from .unit_name import UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -18,16 +19,6 @@ UNMODELLED: frozenset[str] = frozenset()
 UnitKind = Literal["apartment", "shop", "office", "storage", "parking", "vacant"]  # services/tenants/model.UNIT_KINDS
 CardRole = Literal["owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other"]
 Consent = Literal["unknown", "yes", "no"]
-
-
-class UnitName(ExactModel):
-    """UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
-    language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
-    and never writes a word of its own before a label."""
-    he: str
-    en: str
-    ar: str
-    ru: str
 
 
 class TenantsSwitches(ExactModel):

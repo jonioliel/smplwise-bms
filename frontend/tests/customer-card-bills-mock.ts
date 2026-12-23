@@ -3,6 +3,7 @@ import { BUILDING, CUSTOMERS, FLOORS } from '../src/customer-card/fixtures';
 import type { Customer } from '../src/customer-card/model';
 import { LEFT, LEFT_ON, cardWire, heldWire, partsWire, previewWire, rowsWire, suggestionsWire } from './customer-card-wire';
 import { ADMIN } from './page-access-fixtures';
+import { nameOf } from './helpers/unit-types';
 import { installPageAccessMock, type Person } from './page-access-mock';
 
 // CUSTOMER-CARD-2780: the electricity's customers of the real app on the invented customers, with the customer card's switch on.
@@ -44,7 +45,7 @@ export async function bills(page: Page, lang: 'he' | 'en' = 'he', customers = tr
     'customers/overview': rowsWire(), 'customers/suggestions': suggestionsWire(),
     ...Object.fromEntries([...CUSTOMERS, LEFT].flatMap((c) => [[`customers/${c.id}`, cardWire(c)], [`customers/${c.id}/parts`, partsWire(c)]])),
     'tenants/summary': { kind: 'mixed', buildings: [{ id: 'b1', name: BUILDING, site_id: 's1', site_name: BUILDING, kind: 'mixed', floors: FLOORS.length, units: 0, cards: 0, committee: false, can_manage: true, sees_phones: true }], can: { view: true, manage: true } },
-    'tenants/buildings/b1/structure': { building_id: 'b1', revision: 'r1', floors: FLOORS },
+    'tenants/buildings/b1/structure': { building_id: 'b1', revision: 'r1', floors: FLOORS.map((f) => ({ ...f, units: f.units.map(({ typeKey, ...u }) => ({ ...u, type: typeKey, unit_name: nameOf(typeKey, u.label) })) })) },
     'tenants/settings': { revision: 1, switches: { enabled: true, gate_enabled: false, gate_prefix: 'home', gate_browser: false }, values: { 'site.kind': 'mixed' }, buildings: {},
       schema: [{ key: 'site.kind', default: 'mixed', type: 'choice', who: 'sys', per_building: true, choices: ['residential', 'commercial', 'mixed'] }], can: { mgmt: true, sys: true, mgmt_buildings: ['b1'] }, places: [{ id: 'b1', name: BUILDING, site_name: BUILDING }] },
   };

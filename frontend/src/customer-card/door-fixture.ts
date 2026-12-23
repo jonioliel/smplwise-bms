@@ -56,7 +56,7 @@ const sameOf = (c: Customer, reasons: CustomerSame['reasons']): CustomerSame => 
   places: c.holdings.filter((h) => isRunning(h, TODAY)).map((h) => {
     const f = h.whole ? FLOORS.find((x) => x.id === h.place) : floorOf(h.place);
     const u = f?.units.find((x) => x.id === h.place);
-    return { unit_id: h.whole ? null : h.place, floor_id: h.whole ? h.place : null, label: u?.label ?? null, kind: u?.kind ?? null, floor_name: f?.name ?? null, building_name: BUILDING };
+    return { unit_id: h.whole ? null : h.place, floor_id: h.whole ? h.place : null, label: u?.label ?? null, kind: u?.kind ?? null, unit_name: u?.unit_name ?? null, floor_name: f?.name ?? null, building_name: BUILDING };
   }),
 });
 /** Whom the picture of the question is about. */

@@ -62,6 +62,7 @@ export interface CustomerSamePlace {
   floor_id: string | null;
   label: string | null;
   kind: string | null;
+  unit_name: UnitName | null;
   floor_name: string | null;
   building_name: string | null;
 }
@@ -110,6 +111,18 @@ export interface PlacePerson {
   role: string;
   unit_id: string;
   customer_ids: string[];
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

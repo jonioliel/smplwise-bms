@@ -5,6 +5,7 @@ import {
   askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving, type Choice,
 } from '../src/customer-card/turnover-logic';
 import { demoTurnovers } from '../src/customer-card/turnover-demo';
+import { nameOf } from './helpers/unit-types';
 import { askExample, codesOf, previewExample, saveExample, turnoverExample, undoneExample } from './customer-turnover-contract';
 
 // CUSTOMER-TURNOVER-UI-2780: the rules of the turnover screen against the server's contract. No page of the app is opened here.
@@ -13,7 +14,7 @@ import { askExample, codesOf, previewExample, saveExample, turnoverExample, undo
 const TODAY = '2026-12-22';
 const choice = (more: Partial<Choice> = {}): Choice => ({ ...freshChoice(TODAY), name: 'דוגמה חדשה', ...more });
 const stay = (id: string, more: Partial<CustomerHolding> = {}): CustomerHolding => ({
-  id, unit_id: 'u-1', floor_id: null, label: '12', kind: 'apartment', floor_name: 'קומה 3', building_id: 'b-1', building_name: 'בניין לדוגמה', starts_on: '2026-01-01', ends_on: null, running: true, together: false, ...more,
+  id, unit_id: 'u-1', floor_id: null, label: '12', kind: 'apartment', unit_name: nameOf('apartment', '12'), floor_name: 'קומה 3', building_id: 'b-1', building_name: 'בניין לדוגמה', starts_on: '2026-01-01', ends_on: null, running: true, together: false, ...more,
 });
 const preview = (more: Partial<TurnoverPreview> = {}): TurnoverPreview => ({ ...previewExample(), ...more });
 
@@ -122,7 +123,7 @@ test('the accounts are chosen only when there is a choice', () => {
 test('one person can stay while the rest leave', () => {
   const p = preview();
   expect(withLeaving(p, 'card-1', false)).toEqual([]);
-  expect(withLeaving(preview({ people: [{ card_id: 'o', name: 'x', unit_id: 'u-1', unit_label: '12', side: 'leaving', action: 'stay' }, ...p.people] }), 'o', true).sort()).toEqual(['card-1', 'o']);
+  expect(withLeaving(preview({ people: [{ card_id: 'o', name: 'x', unit_id: 'u-1', unit_label: '12', unit_name: null, side: 'leaving', action: 'stay' }, ...p.people] }), 'o', true).sort()).toEqual(['card-1', 'o']);
 });
 
 test('the same customer is answered by every id the question named', () => {

@@ -1,4 +1,5 @@
 import { CUSTOMERS, FLOORS, TODAY, customerOf, meterName, metersOf, peopleOf, unitById, unitCustomer, floorOf } from '../src/customer-card/fixtures';
+import { nameOf } from './helpers/unit-types';
 import { isRunning, lastUse, toPay, unpaid, type Customer, type Holding } from '../src/customer-card/model';
 
 // CUSTOMER-CARD-2780: the invented customers of the pictures as the server's answers (routers/customers.py, routers/customer_parts.py). The
@@ -14,7 +15,7 @@ export const headOf = (c: Customer) => ({
 
 export const holdingOf = (h: Holding) => {
   const u = unitById(h.place);
-  return { id: h.id, unit_id: h.whole ? null : h.place, floor_id: h.whole ? h.place : null, label: u?.label ?? null, kind: u?.kind ?? null, floor_name: h.whole ? h.what : (floorOf(h.place)?.name ?? null), building_id: 'b1',
+  return { id: h.id, unit_id: h.whole ? null : h.place, floor_id: h.whole ? h.place : null, label: u?.label ?? null, kind: u?.kind ?? null, unit_name: u ? nameOf(u.typeKey, u.label) : null, floor_name: h.whole ? h.what : (floorOf(h.place)?.name ?? null), building_id: 'b1',
     building_name: 'מגדל האלה', starts_on: h.from, ends_on: h.until, running: isRunning(h, TODAY), together: false };
 };
 
@@ -63,7 +64,7 @@ export function rowsWire() {
   return {
     items: [...all.values()].map((c) => ({
       id: c.id, energy_customer_id: c.number ? `e-${c.id}` : null, kind: c.kind, name: c.name, bills: owedOf(c),
-      places: c.holdings.filter((h) => isRunning(h, TODAY)).map((h) => { const x = holdingOf(h); return { unit_id: x.unit_id, floor_id: x.floor_id, label: x.label, kind: x.kind, floor_name: x.floor_name, building_name: x.building_name }; }),
+      places: c.holdings.filter((h) => isRunning(h, TODAY)).map((h) => { const x = holdingOf(h); return { unit_id: x.unit_id, floor_id: x.floor_id, label: x.label, kind: x.kind, unit_name: x.unit_name, floor_name: x.floor_name, building_name: x.building_name }; }),
     })),
   };
 }
@@ -79,7 +80,7 @@ export const partsWire = (c: Customer) => ({
   can: { details: true, places: true }, people: c.contacts.map((p) => ({ card_id: `${c.id}-${p.id}`, channel: channelOf(p) })),
   bills: { ...owedOf(c), items: c.bills.filter((b) => b.utility !== 'house').map((b) => ({ id: b.id, utility: b.utility, account_id: 'a1', number: b.number, starts_on: b.from, ends_on: b.to, due_date: b.due || null, total: b.amount.toFixed(2), state: b.state })) },
   bills_lost: false, use: useOf(c), meters: metersWire(c),
-  dues: c.bills.filter((b) => b.utility === 'house').map((b) => ({ id: b.id, charge_id: b.id, title: b.title ?? '', unit_id: '', label: '', due_date: b.due || b.to, amount_minor: Math.round(b.amount * 100), currency: 'ILS', state: b.state })),
+  dues: c.bills.filter((b) => b.utility === 'house').map((b) => ({ id: b.id, charge_id: b.id, title: b.title ?? '', unit_id: '', label: '', unit_name: null, due_date: b.due || b.to, amount_minor: Math.round(b.amount * 100), currency: 'ILS', state: b.state })),
   inquiries: c.inquiries.filter((i) => i.kind === 'ticket').map((i) => ({ id: i.id, subject: i.title, state: i.open ? 'open' : 'closed', open: i.open, created_at: `${i.when}T08:00:00Z` })),
 });
 /** `GET /customers/suggestions`: the people the customers of the bills look like. */
@@ -87,7 +88,7 @@ export const suggestionsWire = () => ({
   items: CUSTOMERS.filter((c) => c.number && c.contacts.length && c.holdings.length && !c.holdings[0]?.whole).map((c, i) => {
     const h = holdingOf(c.holdings[0] as Holding);
     const reasons = [['phone', 'name', 'unit'], ['phone', 'unit'], ['unit']][i % 3] ?? [];
-    return { energy_customer_id: `e-${c.id}`, customer_number: c.number, name: c.name, unit_id: h.unit_id ?? '', label: h.label ?? '', kind: h.kind ?? '', floor_name: h.floor_name ?? '', building_id: 'b1', building_name: h.building_name,
+    return { energy_customer_id: `e-${c.id}`, customer_number: c.number, name: c.name, unit_id: h.unit_id ?? '', label: h.label ?? '', kind: h.kind ?? '', unit_name: h.unit_name, floor_name: h.floor_name ?? '', building_id: 'b1', building_name: h.building_name,
       card_ids: [`${h.unit_id}-0`], people: [c.contacts[0]?.name ?? ''], reasons, sure: reasons.length > 1 };
   }),
 });

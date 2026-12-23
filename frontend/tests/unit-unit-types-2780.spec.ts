@@ -147,6 +147,7 @@ const folder = (dir: string, name: RegExp) => readdirSync(path.join(SRC, dir)).f
 const SCREENS = [
   ...folder('tenants', /\.ts$/), ...folder('resident', /\.ts$/), ...folder('i18n', /^tenants.*\.ts$/), ...folder('i18n/msg', /^tenants.*\.ts$/),
   ...folder('i18n/lang/en/i18n', /^tenants.*\.ts$/), ...folder('i18n/lang/en/i18n/msg', /^tenants.*\.ts$/),
+  ...folder('customer-card', /^(?!.*(?:fixture|demo)).*\.ts$/), // CUSTOMERS-2790; the example building is not a screen
   'i18n/unit-name.ts', 'tickets/drawer-text.ts', 'i18n/lang/en/tickets/drawer-text.ts', 'tickets/overview-tab.ts',
 ];
 

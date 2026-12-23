@@ -227,6 +227,7 @@ export interface CustomerHolding {
   floor_id: string | null;
   label: string | null;
   kind: string | null;
+  unit_name: UnitName | null;
   floor_name: string | null;
   building_id: string | null;
   building_name: string | null;
@@ -1417,6 +1418,18 @@ export interface PowerLines {
   reason: "no_history" | "no_meters" | null;
   items: PowerLine[];
   building_filter?: BuildingFilter | null;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 export interface WaterAccount {

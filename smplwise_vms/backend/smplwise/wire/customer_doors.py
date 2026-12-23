@@ -6,6 +6,7 @@ from typing import Literal
 
 from . import ExactModel
 from .customers import Made
+from .unit_name import UnitName
 
 NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
@@ -17,6 +18,7 @@ class CustomerSamePlace(ExactModel):
     floor_id: str | None
     label: str | None
     kind: str | None
+    unit_name: UnitName | None
     floor_name: str | None
     building_name: str | None
 

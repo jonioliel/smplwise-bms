@@ -98,6 +98,28 @@ test('a total: empty without one number, and no total for several main meters no
   expect(totalParts(three, (id) => ({ top: 'left', left: 'top', right: 'top' })[id])).toEqual([]);
 });
 
+test('a total: a meter that feeds others here is never added to them, marked as main or not', () => {
+  const place = { floor_id: 'f', floor_name: 'f', building_id: 'b1', building_name: 'b1', unit_id: null, unit_label: null, unit_kind: null };
+  const m = (id: string, today: number, main = false) => ({ id, name: id, main, place, today_kwh: today, month_kwh: today * 10, status: 'reporting' }) as unknown as Meter;
+  const by = (tree: Record<string, string | null>) => (id: string) => tree[id];
+  const [board, a, b] = [m('board', 100), m('a', 60), m('b', 38)];
+  const tree = by({ board: null, a: 'board', b: 'board' });
+  // 100 that feeds 60 and 38 is 98, not 198; marked as main too, the same
+  expect(summarize([board, a, b], tree)).toMatchObject({ today_kwh: 98, month_kwh: 980, several_mains: false, total: 3 });
+  expect(summarize([m('board', 100, true), a, b], tree).today_kwh).toBe(98);
+  // three levels, and the one in the middle left out of the list
+  const deep = by({ top: null, board: 'top', a: 'board', b: 'board' });
+  expect(summarize([m('top', 101), board, a, b], deep).today_kwh).toBe(98);
+  expect(summarize([m('top', 101, true), board, a, b], deep).today_kwh).toBe(98);
+  expect(summarize([m('top', 101), a, b], deep).today_kwh).toBe(98);
+  // the board is not in the list, or what it feeds is not
+  expect(summarize([a, b], tree).today_kwh).toBe(98);
+  expect(summarize([board, m('other', 5)], tree).today_kwh).toBe(105);
+  // no tree: the sum of the list, as it always was
+  expect(summarize([board, a, b]).today_kwh).toBe(198);
+  expect(summarize([board, a, b], by({})).today_kwh).toBe(198);
+});
+
 test('who feeds a meter: a meter that feeds others is a top until it is placed itself', () => {
   const feeder = feederOf([meter('top', {}, { placed: false }), meter('a', {}, { parent: 'top' }), meter('b', {}, { placed: false }), meter('c', {})]);
   expect(['top', 'a', 'b', 'c', 'nobody'].map(feeder)).toEqual([null, 'top', undefined, null, undefined]);
@@ -484,8 +506,9 @@ test('the invented building is only in the development server; the product loads
   const file = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
   for (const f of ['shell/nav.ts', 'shell/sw-app.ts', 'shell/lazy-screens.ts', 'screens/system-index.ts']) expect(file(f), f).not.toMatch(/(from|import\()\s*'[^']*meter-control\//);
   const screen = file('screens/infra-electricity.ts');
-  expect(screen.match(/'\.\.\/meter-control\/[a-z-]+'/g)?.sort()).toEqual(["'../meter-control/boot'", "'../meter-control/control-page'", "'../meter-control/start'"]);
-  expect(screen, 'none of the three is fetched with the screen').not.toMatch(/^import [^\n]*meter-control/m);
+  // live.ts comes with the screen anyway (page-meters.ts asks it); the screen tells it when no answer will come
+  expect(screen.match(/'\.\.\/meter-control\/[a-z-]+'/g)?.sort()).toEqual(["'../meter-control/boot'", "'../meter-control/control-page'", "'../meter-control/live'", "'../meter-control/start'"]);
+  expect(screen, 'none of the three is fetched with the screen').not.toMatch(/^import [^\n]*meter-control\/(?!live')/m);
   expect(screen).toMatch(/if \(import\.meta\.env\.DEV && MOCKUP[^\n]*import\('\.\.\/meter-control\/boot'\)/);
   // nothing the product loads reaches the building, its fixtures or its rules
   for (const f of ['control-page', 'start', 'store', 'data', 'overview', 'diagram', 'compare', 'alerts', 'meter-page', 'meter-now', 'parts', 'touches', 'lines', 'history', 'tree', 'chart', 'model']) expect(file(`meter-control/${f}.ts`), f).not.toMatch(/from '\.\/(fixtures|building|boot|rules)'/);

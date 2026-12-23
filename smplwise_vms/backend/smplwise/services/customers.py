@@ -26,6 +26,7 @@ from . import water_settings
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
 from .tenants import settings_doc as tenants_settings
 from .tenants.access import Viewer
+from .tenants.gate_unit_names import add_names
 from .tenants.model import MANAGE as TENANTS_MANAGE
 from .tenants.model import VIEW as TENANTS_VIEW
 from .tenants.model import FieldInvalid, normalise_phone
@@ -215,9 +216,10 @@ def _head(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _holding_view(h: Mapping[str, Any], today: str) -> dict[str, Any]:
+    """`h`: a stay with the name of its unit (`add_names`; None for a whole floor)."""
     running = (h["starts_on"] is None or h["starts_on"] <= today) and (h["ends_on"] is None or h["ends_on"] >= today)
     return {**{k: h[k] for k in ("id", "unit_id", "floor_id", "label", "kind", "floor_name", "building_id", "building_name", "starts_on", "ends_on")},
-            "running": running, "together": bool(h["together"])}
+            "unit_name": h["unit_name"], "running": running, "together": bool(h["together"])}
 
 
 def view(reach: Reach, customer_id: str) -> dict[str, Any]:
@@ -225,7 +227,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     everybody without the bills side, about every customer: it says nothing of this one. `may`: which buttons to show."""
     c = reach.customer(customer_id)
     held, people, today = holdings(reach.conn, customer_id), contacts(reach.conn, customer_id), _today(reach.conn)
-    mine = [h for h in held if reach.bills_edit or reach.building(h["building_id"])]
+    mine = add_names(reach.conn, [h for h in held if reach.bills_edit or reach.building(h["building_id"])])
     seen = [p for p in people if reach.building(p["building_id"])]
     elsewhere = len(mine) < len(held) or len(seen) < len(people)
     may = {"details": reach.changes(c), "gives_bills": reach.gives_bills(),
@@ -494,7 +496,7 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
         "JOIN tenant_units u ON u.id = t.unit_id JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id "
         "WHERE t.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL AND b.deleted_at IS NULL ORDER BY b.name, u.sort_order, u.label, t.rowid"
     ).fetchall()]
-    cards = [c for c in cards if reach.viewer.holds(TENANTS_MANAGE, c["building_id"])]
+    cards = add_names(conn, [c for c in cards if reach.viewer.holds(TENANTS_MANAGE, c["building_id"])])
     by_phone: dict[str, list[dict[str, Any]]] = {}
     by_name: dict[str, list[dict[str, Any]]] = {}
     for c in cards:
@@ -517,7 +519,7 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
             c = s["card"]
             reasons = s["reasons"] + (["unit"] if c["label"].lower() in re.findall(r"[^\W_]+", e["address"].lower()) else [])
             out.append({"energy_customer_id": e["id"], "customer_number": e["customer_number"], "name": e["name"], "unit_id": unit_id, "label": c["label"],
-                        "kind": c["kind"], "floor_name": c["floor_name"], "building_id": c["building_id"], "building_name": c["building_name"],
+                        "kind": c["kind"], "unit_name": c["unit_name"], "floor_name": c["floor_name"], "building_id": c["building_id"], "building_name": c["building_name"],
                         "card_ids": s["card_ids"], "people": [p["name"] for p in cards if p["id"] in s["card_ids"]], "reasons": reasons,
                         "sure": is_sure(reasons)})
     return sorted(out, key=lambda s: not s["sure"])

@@ -49,6 +49,7 @@ export interface CustomerHolding {
   floor_id: string | null;
   label: string | null;
   kind: string | null;
+  unit_name: UnitName | null;
   floor_name: string | null;
   building_id: string | null;
   building_name: string | null;

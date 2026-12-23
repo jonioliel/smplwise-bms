@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from . import ExactModel
 from .customers import CustomerHead, CustomerHolding
+from .unit_name import UnitName
 
 NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
@@ -61,6 +62,7 @@ class CustomerDue(ExactModel):
     title: str
     unit_id: str
     label: str
+    unit_name: UnitName | None
     due_date: str
     amount_minor: int
     currency: str
@@ -123,6 +125,7 @@ class CustomerPlace(ExactModel):
     floor_id: str | None
     label: str | None
     kind: str | None
+    unit_name: UnitName | None
     floor_name: str | None
     building_name: str | None
 

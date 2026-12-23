@@ -46,6 +46,35 @@ const issue = (code: string, more: Partial<TurnoverIssue> = {}): TurnoverIssue =
 const calls = (m: TurnoverMock, call: string) => m.sent.filter((s) => s.call === call);
 const lastBody = <T>(m: TurnoverMock, call: string) => calls(m, call).at(-1)?.body as T;
 
+test.describe('CUSTOMERS-2790 where the reader is', () => {
+  test('a refusal is brought to the reader, wherever the pressed key was', async ({ page }) => {
+    await open(page, 'preview', { set: (m) => { m.fail['preview'] = { status: 503, code: 'busy', user_message: 'השרת עסוק' }; } });
+    await fill(page);
+    await page.locator('[data-look]').click();
+    await expect(page.locator('[data-refusal]')).toBeFocused();
+    await expect(page.locator('[data-refusal]')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('a key that is gone with its press leaves the reader in the step, not at the top of the page', async ({ page }) => {
+    await open(page);
+    await fill(page);
+    await look(page);
+    await approve(page).click();
+    await expect(stage(page, 'saved')).toBeVisible();
+    const inside = () => page.evaluate(() => {
+      let a: Element | null = document.activeElement;
+      for (; a?.shadowRoot?.activeElement; a = a.shadowRoot.activeElement);
+      return !!a && a !== document.body;
+    });
+    await page.locator('[data-undo]').click();
+    await expect(page.locator('[data-undo-ask]')).toBeVisible();
+    await expect.poll(inside, 'the question took the place of the key').toBe(true);
+    await page.locator('[data-undo-no]').click();
+    await expect(page.locator('[data-undo]')).toBeVisible();
+    await expect.poll(inside).toBe(true);
+  });
+});
+
 test.describe('the action', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'what is sent does not depend on the size'));
 
@@ -124,7 +153,8 @@ test.describe('the action', () => {
     await expect(page.locator('[data-customer=c5]')).toBeVisible();
     await expect(page.locator('.choice[data-customer=c2]')).toHaveCount(0);
     await page.locator('[data-look]').click();
-    await expect(page.locator('customer-turnover-dialog').getByRole('alert')).toHaveText('בחרו לקוח מהרשימה.');
+    await expect(page.locator('customer-turnover-dialog .err')).toHaveText('בחרו לקוח מהרשימה.');
+    await expect(page.locator('customer-turnover-dialog [data-find] input'), 'and the reader stands where it is mended').toBeFocused();
     await page.locator('[data-find] input').fill('1091');
     await expect(page.locator('.choice[data-customer]')).toHaveCount(1);
     await page.locator('[data-customer=c9]').click();
@@ -137,7 +167,10 @@ test.describe('the action', () => {
     const m = await open(page);
     await page.locator('[data-field=starts]').fill('2026-12-20');
     await page.locator('[data-look]').click();
-    await expect(page.locator('customer-turnover-dialog').getByRole('alert')).toHaveText(['היום הראשון חייב להיות אחרי היום האחרון.', 'חובה למלא שם.']);
+    await expect(page.locator('customer-turnover-dialog .err')).toHaveText(['היום הראשון חייב להיות אחרי היום האחרון.', 'חובה למלא שם.']);
+    await expect(page.locator('[data-field=starts]'), 'the first of them has the focus').toBeFocused();
+    await expect(page.locator('[data-field=starts]')).toHaveAccessibleDescription('היום הראשון חייב להיות אחרי היום האחרון.');
+    await expect(page.locator('[data-field=name]')).toHaveAccessibleDescription('חובה למלא שם.');
     expect(calls(m, 'preview')).toHaveLength(0);
   });
 

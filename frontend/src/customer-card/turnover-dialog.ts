@@ -16,6 +16,7 @@ import type { CustomerSame } from '../api/generated/wire-customer-doors';
 import type { CustomerCard, CustomerHead, CustomerHolding } from '../api/generated/wire-customers';
 import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverOpened, TurnoverPerson, TurnoverPreview, TurnoverUndone, TurnoverWho } from '../api/generated/wire-customer-turnover';
 import { commandId } from '../api/request-id';
+import { focusIfLost } from '../components/focus-return';
 import { TabsModeController } from '../shell/tabs-mode';
 import { addDays } from '../format/day-key';
 import { tr } from '../i18n/msg/customer-turnover';
@@ -118,11 +119,28 @@ export class CustomerTurnoverDialog extends LitElement {
   }
 
   protected updated(changed: Map<PropertyKey, unknown>) {
-    // the pressed key is gone with its step: the reader (and the keyboard) goes on from the top of the new one
-    if (!changed.has('phase') || changed.get('phase') === undefined || !this.open) return;
+    if (!this.open) return;
     const stage = this.renderRoot.querySelector<HTMLElement>('.stage');
-    stage?.focus({ preventScroll: true });
-    if (this.layout === 'phone') stage?.scrollIntoView({ block: 'start' }); // a phone scrolls: a new step starts at its top
+    // the pressed key is gone with its step: the reader (and the keyboard) goes on from the top of the new one
+    if (changed.has('phase') && changed.get('phase') !== undefined) {
+      stage?.focus({ preventScroll: true });
+      if (this.layout === 'phone') stage?.scrollIntoView({ block: 'start' }); // a phone scrolls: a new step starts at its top
+    } else if (this.refusal && changed.has('refusal')) this.bring('[data-refusal]'); // the key that was refused may stand far below it
+    // a key that its own press took away (the undo and its question, a resident who was linked, a draft that was made)
+    else if (['askUndo', 'view', 'made', 'busy'].some((k) => changed.has(k))) focusIfLost(this.renderRoot.querySelector<HTMLElement>('[data-undo-ask]') ?? stage);
+  }
+
+  /** The first thing to mend: a field that is marked, or the search of the customers (its input is in the shared field's own tree). */
+  private mend() {
+    const field = this.renderRoot.querySelector<HTMLElement>('[aria-invalid=true]') ?? this.renderRoot.querySelector('sw-field[data-find]')?.shadowRoot?.querySelector('input');
+    field?.focus();
+  }
+
+  /** The reader and the screen go to a part of the step. */
+  private bring(what: string) {
+    const el = this.renderRoot.querySelector<HTMLElement>(what);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: 'start' });
   }
 
   // ------------------------------------------------------------------------------------------------ the steps
@@ -194,6 +212,7 @@ export class CustomerTurnoverDialog extends LitElement {
     this.problems = problemsOf(this.choice);
     if (this.problems.length) {
       this.phase = 'choose';
+      void this.updateComplete.then(() => this.mend());
       return;
     }
     const my = ++this.turn;
@@ -387,7 +406,7 @@ export class CustomerTurnoverDialog extends LitElement {
 
   private input(label: string, value: string, set: (v: string) => void, o: { ltr?: boolean; type?: string; error?: string; name: string; max?: string; min?: string; off?: boolean }) {
     return html`<sw-field label=${label}><input data-field=${o.name} .value=${value} type=${o.type ?? 'text'} dir=${o.ltr ? 'ltr' : 'auto'} autocomplete="off" max=${o.max ?? nothing} min=${o.min ?? nothing} ?disabled=${o.off ?? false}
-      aria-invalid=${o.error ? 'true' : nothing} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} />${o.error ? html`<span slot="message" class="err" role="alert">${o.error}</span>` : nothing}</sw-field>`;
+      aria-invalid=${o.error ? 'true' : nothing} aria-describedby=${o.error ? `err-${o.name}` : nothing} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} />${o.error ? html`<span slot="message" class="err" id=${`err-${o.name}`}>${o.error}</span>` : nothing}</sw-field>`;
   }
 
   private pager(id: string, at: { page: number; pages: number }) {
@@ -472,7 +491,7 @@ export class CustomerTurnoverDialog extends LitElement {
   // ------------------------------------------------------------------------------------------------ what will happen
 
   private told() {
-    return this.refusal ? html`<div class="issue bad" role="alert" data-refusal><sw-icon name="warning" size="18"></sw-icon><div class="say"><p>${this.refusal}</p></div></div>` : nothing;
+    return this.refusal ? html`<div class="issue bad" role="alert" tabindex="-1" data-refusal><sw-icon name="warning" size="18"></sw-icon><div class="say"><p>${this.refusal}</p></div></div>` : nothing;
   }
 
   /** The handover in one line. */
@@ -552,7 +571,7 @@ export class CustomerTurnoverDialog extends LitElement {
         <section class="col" aria-label=${tr('הלקוח הבא')}><div class="hd"><h3>${tr('חשבונות חדשים')}</h3><span class="sp"></span>${this.pager('in', into)}</div>
           ${into.rows.length ? html`<p class="dim">${tr('אותם מונים ואותו מחיר, מקריאת יום הכניסה.')}</p><div class="list">${into.rows.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v.next ? tr('לא נפתח חשבון חדש.') : tr('אין לקוח בא, ולכן לא נפתח חשבון חדש.')}</p>`}
           ${come.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('entering', come)}</div><div class="list">${come.rows.map((p) => this.person(p))}</div>` : nothing}</section></div>
-      ${permanent.length || missing.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')} data-before>
+      ${permanent.length || missing.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')} tabindex="-1" data-before>
         ${permanent.length ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
         ${lacks.rows.map((m) => this.lack(m))}
         ${missing.length ? html`<div class="row"><sw-checkbox data-accept label=${tr('ראיתי מה חסר, ואפשר להמשיך כך')} .checked=${this.accepted} ?disabled=${!!this.busy || v.blockers.length > 0} @change=${(e: CustomEvent<{ checked: boolean }>) => (this.accepted = e.detail.checked)}></sw-checkbox><span class="sp"></span>${this.pager('lacks', lacks)}</div>` : nothing}</div>` : nothing}`;
@@ -577,7 +596,7 @@ export class CustomerTurnoverDialog extends LitElement {
             : html`${opened.length ? html`<div class="list">${opened.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${tr('החשבונות שנפתחו נמצאים בכרטיס של הלקוח שנכנס.')}</p>`}${this.late()}`}</section></div>
       <div class="before" data-undo-box>${kept ? html`<div class="note-box calm" data-kept><sw-icon name="lock" size="16"></sw-icon><span>${tr('אי אפשר לבטל את ההחלפה.')} ${textsOf(t.undo.why).join(' ')}</span></div>`
         : this.askUndo ? html`<div class="issue" role="group" aria-label=${tr('ביטול ההחלפה')} data-undo-ask><sw-icon name="history" size="18"></sw-icon><div class="say"><p class="do">${tr('לבטל את ההחלפה? הטיוטות והחשבונות החדשים יימחקו, והמקום יחזור ללקוח היוצא.')}</p>${textsOf(t.undo.permanent).map((x) => html`<p>${x}</p>`)}</div>
-            <div class="keys"><button type="button" class="pill mini" ?disabled=${this.busy === 'undo'} @click=${() => (this.askUndo = false)}>${tr('לא לבטל')}</button><button type="button" class="pill mini danger" data-undo-yes ?disabled=${this.busy === 'undo'} @click=${() => void this.undo()}>${tr('ביטול ההחלפה')}</button></div></div>`
+            <div class="keys"><button type="button" class="pill mini" ?disabled=${this.busy === 'undo'} data-undo-no @click=${() => (this.askUndo = false)}>${tr('לא לבטל')}</button><button type="button" class="pill mini danger" data-undo-yes ?disabled=${this.busy === 'undo'} @click=${() => void this.undo()}>${tr('ביטול ההחלפה')}</button></div></div>`
           : html`<div class="note-box calm"><sw-icon name="history" size="16"></sw-icon><span>${tr('אפשר לבטל את ההחלפה כל עוד אף חשבון שלה לא הופק.')}</span><button type="button" class="pill mini danger" data-undo @click=${() => (this.askUndo = true)}>${tr('ביטול ההחלפה')}</button></div>`}</div>`;
   }
 
@@ -635,8 +654,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const v = this.view;
     if (this.layout !== 'phone' || !v || v.blockers.length || !v.missing.length || this.accepted) return null;
     const n = missingOf(v).length;
-    const go = () => this.renderRoot.querySelector('[data-before]')?.scrollIntoView({ block: 'start' });
-    return html`<button type="button" class="issue waits" data-waits @click=${go}><sw-icon name="warning" size="18"></sw-icon><span class="say">${n === 1 ? tr('חסר דבר אחד. לצפייה ולאישור') : tr('חסרים {n} דברים. לצפייה ולאישור', { n })}</span></button>`;
+    return html`<button type="button" class="issue waits" data-waits @click=${() => this.bring('[data-before]')}><sw-icon name="warning" size="18"></sw-icon><span class="say">${n === 1 ? tr('חסר דבר אחד. לצפייה ולאישור') : tr('חסרים {n} דברים. לצפייה ולאישור', { n })}</span></button>`;
   }
 
   private footer() {
