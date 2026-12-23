@@ -122,7 +122,7 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   the test and passes after it; three whole files in three sizes 59, 59 and 47 passed, five neighbours 21, 39 and 23; 49 unit tests passed, 4 skipped; types and lint 0.
 * GUIDES-2790: every quoted name on the pages 53 to 57 was looked up in the code, in the language of the page, and found. Nothing was checked on a running system, and there are no screenshots.
 <!-- end of the entry checks -->
-* The automatic entry check was paused on the morning of 23 December because of the load on the test server; the runs above stand in its place. [FILL: what it checked after it came back]
+* The automatic entry check was paused on the morning of 23 December because of the load on the test server; the runs above stand in its place. It stayed paused until the gate: NOT_RUN on this train.
 
 ## 2. Conflicts and their resolution
 
@@ -141,17 +141,21 @@ Known before the merge, from the rows' documents:
 | `tsc` of the source and of the tests | `30aaeb8e3` | exit 0, both; the source is checked by the build |
 | `eslint` on the changed files of `src` and `tests` | `30aaeb8e3` | 352 files, exit 0 |
 | The spec lint over every changed spec | `30aaeb8e3` | 105 files, one finding, corrected in `182b28110` |
-| The unit specs, in four parts | `30aaeb8e3` | 1,867, 1,888, 1,867 and 1,871 passed; 4 failed, two in the third part and two in the fourth: the first two tests of `unit-read-back-2780` and of `unit-true-results-2780`, each at the limit of 30 seconds. The first file ran again, 54 of 54; the second did not run again yet |
-| The tab specs | [FILL: commit] | [FILL: passed, failed, skipped] |
+| The unit specs, in four parts | `30aaeb8e3` | 1,867, 1,888, 1,867 and 1,871 passed; 4 failed, two in the third part and two in the fourth: the first two tests of `unit-read-back-2780` and of `unit-true-results-2780`, each at the limit of 30 seconds. Both files ran again alone, 54 of 54 and 48 of 48 |
+| The unit specs, in four parts, again on the last source | `b622e44bc` | 1,867, 1,888, 1,869 and 1,873 passed, none failed |
+| Types of the tests, `eslint` (352 files), the spec lint (105 files), the design and translation ratchets, the count forms, the wire types, `project_status.py` | `b622e44bc` | exit 0, no finding |
+| The tab and page specs | `b622e44bc` | exit 0; the last group 37 passed |
+| The static checks of the server | `30aaeb8e3` | 987 passed, 2 skipped, 1 failed: a word was missing in the lists of the count forms. Added in `b622e44bc`; that file and the false reading ran again there, 427 passed, 2 skipped |
+| `npm run build:addon`, again after that word | `b622e44bc` | exit 0; committed in `067c3220c` |
 | The server suites of the rows | `30aaeb8e3` | no failure: a floor that is deleted and a resident who was erased 39; the restore of customers 15; meters and bill numbers after a restore 21; a merged backup and the parts 36; the two doors and the customers 99; customers, review and corrections 96; the turnover 131; the speed 17; a false reading 338 (2 skipped); the reads of the energy, the version and what is new 229 and 394 (2 skipped) |
 | `npm run build:addon`, with the budgets | `30aaeb8e3` | exit 0 at 10:46 UTC, 2,600 input files, stamp `74b11fe4f69d`; committed in `f80d852a4` |
 | `scripts/count_forms_check.mjs`, the check of the translation | `30aaeb8e3` | exit 0 |
 | `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check` | `30aaeb8e3` | exit 0 |
 | `scripts/project_status.py` | `30aaeb8e3` | exit 0 |
 | `scripts/api_inventory.py` | `6d6ef5ccf` | 2,211 routes (2,184 in 2.78.0) |
-| The migrations 0263 to 0265 over a database of 2.78.0, with a restart in the middle of each | [FILL: commit] | [FILL] |
-| The bills of a database of 2.78.0 before and after the upgrade | [FILL: commit] | [FILL] |
-| `scripts/release_check.py` | [FILL: the commit with the built UI] | [FILL] |
+| The migrations 0263 to 0265 over a database of 2.78.0, with a restart in the middle of each | `30aaeb8e3` | passed: the copy before the upgrade is written first, 7 cuts and one missing migration are repaired by the next start, a second start changes nothing |
+| The bills of a database of 2.78.0 before and after the upgrade | `30aaeb8e3` | passed: every issued bill and draft is the same, and 35 kept PDF files are the same byte for byte. The whole proof is 227 checks, none failed; it holds 922 read routes, 6 restores of an archive, and the way back to 2.78.0 |
+| `scripts/release_check.py` | `067c3220c` | ready for approval; the tag does not exist yet, and the green gate is checked on the test server |
 
 ### Reference pictures
 
@@ -184,7 +188,17 @@ the list of schedules is in a picture, in the matrix. The full gate runs all of 
 
 ## 4. An independent review before the gate
 
-[FILL: who read what, at which commit, and a table: fault, outcome. NOT_RUN when there was none]
+A reviewer who wrote none of the rows read the customers, the bills and the restore, and then wrote eight files of tests of their own. They ran on `30aaeb8e3`, on the test server:
+money, migrations, restore, who sees what, two actions at once, a real database and archive of 2.78.0, the hours of the meters, and a resident who was erased. All passed, with no
+finding that blocks the release.
+
+| Rule that the review asked for | Outcome |
+|---|---|
+| Somebody who was erased does not come back from an archive | RESTORE-ERASED-2790 |
+| A floor that a customer holds is not deleted, and the answer names the customer | SITE-DELETE-CUSTOMER-2790 |
+| The ratio of a meter is corrected without changing days before the replacement of that meter | not in this release: METERS-RATIO-2790 moved to 2.80 |
+
+Known limit: after a return to 2.78.0, a floor removed there, and another upgrade, a stay can point at the removed floor. It is ended on the customer's card (tested).
 
 ## 5. NOT_RUN before the gate
 
@@ -193,7 +207,6 @@ the list of schedules is in a picture, in the matrix. The full gate runs all of 
 * Four load runs of FLAKY-LOAD-2790. A green gate shows that those tests still pass, and not that the failure under load is gone.
 * A meter that begins again under a load above the limit that was set for it: the readings that waited at that moment are not counted, a known difference from 2.78 (METER-FALSE-READING-2790), and
   the bill does not always say all of it.
-* On the merged tree, when this was written: `unit-true-results-2780` again after its two timeouts, and the units, the types and the rules on the last head.
 * RESTORE-ERASED-2790: the backup screen in a browser, and an archive of a real 2.78.0.
 * METER-NOW-FIT-2790: a real tablet, Arabic and Russian. On a phone of 360 x 740 the last row of the card hangs out of it and is read by scrolling; it waits for 2.80.
 
