@@ -63,7 +63,9 @@
     "שוחזרו {n}, {k} לא שוחזרו: {why}": "automation items (פריטים, masculine)",
     "{n} כבר היו מחוברים.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
     "{n} לא נשמרו.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
-    "{n} לא היו מוכנים ונשארו בחוץ.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own"
+    "{n} לא היו מוכנים ונשארו בחוץ.": "meters (מונים, masculine); drawn only for two or more: one has a text of its own",
+    "הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו": "not a count: a date",
+    "הימים עד {day} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.": "not a count: a date"
   },
   "server": {
     " · {n} לא יתנגנו": "main streams (זרמים, masculine)",

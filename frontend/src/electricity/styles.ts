@@ -1251,6 +1251,11 @@ export const elecCss = css`
     :host([data-skin='bubble']) {
       --elec-touch: 44px;
     }
+    /* the reason of issuing anyway: one line, because the dialog needs its height for what it says */
+    textarea[data-issue-reason] {
+      block-size: var(--elec-touch);
+      min-block-size: var(--elec-touch);
+    }
 
     .page {
       padding-inline: var(--sw-page-pad);
@@ -1282,6 +1287,12 @@ export const elecCss = css`
     }
   }
   @media (max-width: 767px) {
+    .row:has(> [data-take-off], > [data-put-back]) {
+      flex-wrap: wrap;
+    }
+    .row:has(> [data-take-off], > [data-put-back]) > .grow {
+      flex: 0 1 auto;
+    }
     .page {
       padding: 12px 14px 20px;
       gap: 12px;
