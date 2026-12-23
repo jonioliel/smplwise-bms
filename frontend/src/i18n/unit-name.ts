@@ -20,8 +20,14 @@ export function inLang(words: UnitWords | null | undefined, lang: string = docLa
 /** What every answer about a unit carries: its name, and its number or label under one of these keys. */
 export interface NamedUnit { unit_name?: UnitWords | null; name?: unknown; unit_label?: string | null; label?: string; unit?: string | null }
 
+/**
+ * A row's type must know `unit_name`: a row copied on the way without it still has a label, and the screen would show the bare number
+ * with nothing to tell (the names of who will not get a message did). The compiler stops it here.
+ */
+type Named<T> = 'unit_name' extends keyof T ? unknown : { unit_name: UnitWords | null };
+
 /** The unit's name as people read it. A row without one (a unit that is gone) shows its label alone. */
-export function unitName(row: NamedUnit | null | undefined, lang?: string): string {
+export function unitName<T extends NamedUnit>(row: (T & Named<T>) | null | undefined, lang?: string): string {
   return inLang(row?.unit_name, lang) || row?.unit_label || row?.label || row?.unit || '';
 }
 
