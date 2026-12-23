@@ -50,7 +50,38 @@ The demo without a server now adds up the load of several unplaced main meters, 
 
 ## Runs
 
-@RUNS@
+State on 23.12.2026, 13:05: **not finished**. No check ran on the head of the branch (`65ff8b118`, the train of 2.79 at `9cd107a82` merged in, and the commit of this table). The rows below are of earlier commits of the branch.
+
+| Check | Commit | Result |
+|---|---|---|
+| types, lint, build | `37b4bbe53` | 0 errors, 0 errors, built |
+| units (`unit-energy-totals-2790`, `unit-home-energy-2790`, `unit-meter-control-2780`, `unit-meters-connect-2780`) | `37b4bbe53`, `675dcb0d7` | 60 passed, 60 passed |
+| `unit-meter-control-pages-2780` | `37b4bbe53` | 12 passed |
+| `meter-sum-settings-2800` desktop, tablet, phone | `37b4bbe53` | 4, 4, 4 passed |
+| `elec-one-number-2790` desktop, tablet | `37b4bbe53` | 13 passed 4 skipped, 12 passed 5 skipped |
+| `elec-one-number-2790` phone | `37b4bbe53` | 15 passed, 1 skipped, **1 failed**: the band of the control page was 123 px high against 62, 46 more are allowed. Changed in `675dcb0d7` (the load ends the line of the virtual meter); that test did not fail there |
+| reports (`insights`) | `37b4bbe53` | 95 passed, 7 skipped |
+| server tests | `37b4bbe53` | about 930 passed, **1 failed**: `test_energy_api.py::test_settings_values_ranges_and_estimate`, which the train had fixed in `637ab95f1`; that commit came in with the merge |
+| words catalogue, design rules | `37b4bbe53` | 52 passed **1 failed**, exit 1. Fixed in `52ffc2140` |
+| words catalogue, design rules | `675dcb0d7` | 53 passed, exit 0 |
+| types, lint | `675dcb0d7` | source 0 errors; the types of the tests hit the time limit, no result; lint 0 errors |
+| `meter-sum-settings-2800` desktop, tablet, phone | `675dcb0d7` | 3 passed **1 failed**, 4 passed, 4 passed. The failure: the card of the two choices ended at 925 px of 900. Changed in `65ff8b118` (9 meters on a page of the tree), not run since |
+| `unit-meter-control-pages-2780` | `675dcb0d7` | 9 passed, **3 failed**, all at the time limit of 90 s |
+| `elec-one-number-2790` desktop, tablet | `675dcb0d7` | 8 passed 4 skipped **5 failed**, 5 passed 5 skipped **7 failed**, all at the time limit of 60 s |
+| `elec-one-number-2790` phone | `675dcb0d7` | 12 passed, 1 skipped, **4 failed**. Three: a time limit or a closed page. One is not a time limit: "one number: the whole building", where the line "ביחידות 2,384, הפרש 233" of the control page was read empty |
+
+The failures on `675dcb0d7` came while the test server was heavily loaded, and the same tests had passed on `37b4bbe53`. That the load is the cause is an assumption: it was not proven by a second run, and the empty line of the phone is to be looked at first if it comes back.
+
+NOT_RUN on the head of the branch, each with its command (in `frontend/`, on a dev server, unless said otherwise):
+
+- `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`, and the same with `tsconfig.tests.json`; `eslint` on the changed files; `vite build`
+- `npx playwright test tests/meter-sum-settings-2800.spec.ts` and `npx playwright test tests/elec-one-number-2790.spec.ts`, in three sizes
+- `npx playwright test tests/elec-existing-abilities-2780.spec.ts` in three sizes: never run on this branch
+- the home page specs in three sizes: never run on this branch
+- `SW_UNIT_PAGES=1 npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-pages-2780.spec.ts`, the units, the words catalogue and the design rules, the reports
+- in `smplwise_vms/backend`: `python -m pytest tests/test_meter_sum_settings_2800.py tests/test_meter_totals_2790.py tests/test_meter_control_review_2780.py tests/test_energy_api.py` and the rest of the energy and report tests
+- `meter-sum-settings-2800` has one more assertion since `cda7be80e` (the words of the tiles keep off the arrow): it has never run
+- pictures: the ones that were looked at are of `37b4bbe53`; the phone band, the heads of the tiles and the settings page changed after them
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
