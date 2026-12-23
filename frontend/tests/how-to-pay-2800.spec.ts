@@ -31,6 +31,7 @@ test('how to pay: ordered details beside free words, a link only to a named http
   await page.locator('#h-link').fill('https://pay.example.org/ela');
   await expect(page.locator('[data-field-error="how_to_pay.link"]')).toHaveCount(0);
   await page.locator('[data-save]').click();
+  await page.locator('[data-confirm-dialog] [data-confirm-ok]').click(); // PAY-DETAILS-CONFIRM-2800: where to pay is saved after a question
   await expect(page.locator('[data-elec="settings-business"] .alert.ok')).toContainText('נשמרו');
   await expect(page.locator('[data-how-updated]')).toHaveText(/^עודכן ב־\d\d\.\d\d\.\d{4} \d\d:\d\d על ידי .+/);
   await expect(page.locator('#h-account')).toHaveValue('12-0000000');
