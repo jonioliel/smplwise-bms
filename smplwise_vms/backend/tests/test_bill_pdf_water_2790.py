@@ -4,6 +4,7 @@ electricity bill prints as before (tests/test_bill_pdf.py). Everything here is i
 from __future__ import annotations
 
 import copy
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -60,7 +61,7 @@ def test_a_price_that_changed_in_the_middle_prints_the_dates_of_each_line():
 
 
 def test_an_electricity_bill_has_no_word_of_water():
-    html = build_html(BillSnapshot.from_billing_snapshot(S.base()), False)
+    html = re.sub(r"<[^>]+>", "", build_html(BillSnapshot.from_billing_snapshot(S.base()), False))
     assert "מ״ק" not in html and "776.20 קוט״ש" in html and "צריכה בתקופות קודמות (קוט״ש)" in html
 
 
