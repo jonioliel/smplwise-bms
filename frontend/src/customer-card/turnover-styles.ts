@@ -17,8 +17,8 @@ export const turnoverCss = css`
   .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
   .well .tx small + small { margin-block-start: 0; }
   .nb { white-space: nowrap; }
-  /* an amount is never cut: with no room beside the dates it goes to the next line, whole */
-  .well .tx .owes { white-space: normal; }
+  /* an amount, a consumption and a day are never cut: with no room beside the dates they go to the next line, whole */
+  .well .tx .owes, [data-final] .tx small, [data-opens] .tx small:last-child { white-space: normal; }
   .over b, .well .tx b { unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }
   .well .side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sw-s-1); flex: none; }
   .well[data-off] { background: transparent; border: thin dashed var(--sw-border-strong); }
@@ -28,7 +28,7 @@ export const turnoverCss = css`
   .choice[aria-checked='true'] .mark { border-color: var(--sw-accent); border-width: calc(var(--sw-s-1) + var(--sw-focus-w)); }
 
   /* the handover: who holds the place until when, the days of nobody, and who holds it from when */
-  .over { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); flex: none; }
+  .over { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(40%) minmax(0, 1fr); flex: none; }
   .over > div { display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; padding-block-end: var(--sw-s-2); border-block-end: var(--sw-s-1) solid var(--sw-border-strong); }
   .over .in { text-align: end; border-block-end-color: var(--sw-accent); }
   .over .gap { align-items: center; justify-content: flex-end; text-align: center; padding-inline: var(--sw-s-5); border-block-end-style: dashed; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
