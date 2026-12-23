@@ -15,6 +15,8 @@ change first: whoever issues bills takes the jump off it.
 - **It leaves the time in which it was counted.** With a time-of-use tariff it leaves the hours that had it.
 - **A jump over midnight between two periods** is in both bills, and each takes off its own part. The next bill does it by itself once the first is issued. Until then
   it stays a draft and says which bill it waits for.
+- **A quarter of an hour that is cut** - by a turnover at an hour (TURNOVER-HOUR-AND-CARD-2800), or by a meter that stopped reporting - is split by time between the two bills,
+  as its energy is. Both ask about a jump that was counted in it, and each takes off its own part. After a turnover the bills are of two accounts, so a person decides in each.
 - **It can be put back** while the bill is a draft, also with a reason. What an earlier bill took off is put back only there.
 - **A correction** begins with what was taken off the bill it corrects. A new computation keeps it too.
 - **What stays as it is:** the readings, the charts of the meter, and every other bill of the same meter.
@@ -31,6 +33,7 @@ Electricity: 0.60 a kWh before VAT of 18 %. Water: 8.00 a m3.
 | Electricity | 1,050.00 kWh | 400.90 in an hour, usually 0.90 | 400.00 | 650.00 | 743.40 | 460.20 |
 | Water | 17.880 m3 | 3.020 in an hour, usually 0.020 | 3.000 | 14.880 | 168.79 | 140.47 |
 | Over midnight, one hour on each side | | 401.80 in two hours | 400.00 | 200.00 less in each of the two bills | | |
+| A turnover at 14:06, the jump at 14:00 | 540.12 and 623.88 kWh | 300.02 in a minute, usually 0.02 | 300.00 | 420.12 and 443.88 | | |
 
 **A meter that several accounts share.** The amount is of the meter, and a bill with 30 % of the meter goes down by 30 % of it. So all the bills together never go down by more
 than the jump, as long as their shares are not above the whole meter. When two bills each charge the whole meter, the false jump is in both of them, and it can be taken off each.

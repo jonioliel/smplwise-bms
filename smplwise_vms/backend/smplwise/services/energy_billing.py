@@ -1112,8 +1112,8 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             removals: Sequence[bill_removed.Removal] | None = None) -> Computed:
     """The draft snapshot of `account` for `period` (raises ApiError: formula_invalid / formula_negative / tariff_missing /
     vat_missing). Reads only. `final`: the account is about to be closed with this period (CUSTOMER-TURNOVER-2780), `until` an instant inside
-    its last day; an account that was closed is known by its own last day. `removals`: what is taken off (BILL-JUMP-REMOVE-2800); None: what
-    the log of the bill says."""
+    its last day; an account that was closed is known by its own last day. `removals`: what is taken off (BILL-JUMP-REMOVE-2800); None: what the log
+    of the bill says."""
     now = now or now_utc()
     final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]

@@ -130,7 +130,7 @@ def _consumptions(provider: BillingReadings, meter_id: str, windows: list[tuple[
 QUARTER_S = 900
 
 
-def _quarter(at: dt.datetime) -> dt.datetime:
+def quarter(at: dt.datetime) -> dt.datetime:
     return at - dt.timedelta(seconds=at.timestamp() % QUARTER_S)
 
 
@@ -138,7 +138,7 @@ def between(provider: BillingReadings, meter_id: str, a: dt.datetime, b: dt.date
     """`consumption` of a window whose edge may be the instant of a turnover (TURNOVER-HOUR-AND-CARD-2800). The readings are kept by quarter
     hours, and one that is cut is split by time. Whoever leaves gets the rounded part before the instant, and whoever enters the rest of
     the same quarter, so the two always add up to what was measured, to the watt-hour."""
-    qa, qb = _quarter(a), _quarter(b)
+    qa, qb = quarter(a), quarter(b)
     c = provider.consumption(meter_id, a, b)
     if (qa, qb) == (a, b):
         return c
@@ -188,7 +188,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
 
     `removals` (BILL-JUMP-REMOVE-2800): false jumps that somebody took off the bill. Each leaves the pieces it was counted in."""
     w_start, w_end = bounds[0], bounds[-1]
-    cut = {at for at in (w_start, w_end) if _quarter(at) != at}  # the hour of a turnover: every other edge of a bill is a midnight
+    cut = {at for at in (w_start, w_end) if quarter(at) != at}  # the hour of a turnover: every other edge of a bill is a midnight
     stopped = stop_at is not None and stop_at < w_end
     if stopped:
         w_end = max(stop_at, w_start)

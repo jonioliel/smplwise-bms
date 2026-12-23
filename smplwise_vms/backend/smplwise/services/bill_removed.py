@@ -87,7 +87,7 @@ def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.
     from . import bill_ledger as bl
 
     prev = bl.prev_bill(kind, conn, account_id, start)
-    return [replace(r, bill=r.bill or prev["number"]) for r, end in _sealed(prev) if any(b > end for _a, b, _wh in r.jump.parts)] if prev is not None else []
+    return [replace(r, bill=r.bill or prev["number"]) for r, end in _sealed(prev) if r.jump.goes_on(end)] if prev is not None else []
 
 
 def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces: sqlite3.Row | None) -> list[Removal]:
