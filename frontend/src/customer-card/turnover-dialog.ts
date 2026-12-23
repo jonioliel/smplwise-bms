@@ -87,12 +87,16 @@ export class CustomerTurnoverDialog extends LitElement {
   @state() private askUndo = false;
   @state() private hits: readonly CustomerSame[] = [];
   @state() private low = false;
+  /** The confirmation of what is missing is not on the screen: with many meters and people it lies below the edge. */
+  @state() private below = false;
   @state() private reading: Missing | null = null;
   private asked: TurnoverAsk | null = null;
   private requestId = '';
   private turn = 0;
   private widths: MediaQueryList[] = [];
   private readonly tabs = new TabsModeController(this, 'area');
+  private watched: Element | null = null;
+  private readonly sight = new IntersectionObserver((seen) => (this.below = (seen.at(-1)?.intersectionRatio ?? 1) < 0.9), { threshold: [0, 0.9] });
   private readonly onWidth = () => {
     this.layout = this.widths[1]?.matches ? 'phone' : this.widths[0]?.matches ? 'mid' : 'wide';
     this.low = !!this.widths[2]?.matches;
@@ -109,6 +113,7 @@ export class CustomerTurnoverDialog extends LitElement {
 
   disconnectedCallback() {
     for (const w of this.widths) w.removeEventListener('change', this.onWidth);
+    this.watch(null);
     this.turn += 1;
     super.disconnectedCallback();
   }
@@ -118,7 +123,15 @@ export class CustomerTurnoverDialog extends LitElement {
     else if (changed.has('open')) this.turn += 1;
   }
 
+  private watch(tick: Element | null) {
+    if (tick === this.watched) return;
+    this.sight.disconnect();
+    this.watched = tick;
+    if (tick) this.sight.observe(tick);
+  }
+
   protected updated(changed: Map<PropertyKey, unknown>) {
+    this.watch(this.renderRoot.querySelector('[data-accept]'));
     if (!this.open) return;
     const stage = this.renderRoot.querySelector<HTMLElement>('.stage');
     // the pressed key is gone with its step: the reader (and the keyboard) goes on from the top of the new one
@@ -667,10 +680,10 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`<div class="sum">${tags.length ? html`<span>${tr('ייווצר:')}</span>${tags.map((t) => html`<span class="tag acc">${t}</span>`)}` : nothing}</div>`;
   }
 
-  /** On a phone what is missing lies below the first screen: while it holds the approval, the way to it stands beside the locked key. */
+  /** On a phone what is missing lies below the first screen, and elsewhere when there is much to show: while it holds the approval, the way to it stands beside the locked key. */
   private waits() {
     const v = this.view;
-    if (this.layout !== 'phone' || !v || v.blockers.length || !v.missing.length || this.accepted) return null;
+    if ((this.layout !== 'phone' && !this.below) || !v || v.blockers.length || !v.missing.length || this.accepted) return null;
     const n = missingOf(v).length;
     return html`<button type="button" class="issue waits" data-waits @click=${() => this.bring('[data-before]')}><sw-icon name="warning" size="18"></sw-icon><span class="say">${n === 1 ? tr('חסר דבר אחד. לצפייה ולאישור') : tr('חסרים {n} דברים. לצפייה ולאישור', { n })}</span></button>`;
   }
