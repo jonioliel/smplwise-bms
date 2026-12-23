@@ -29,6 +29,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 13 | TURNOVER-HOUR-AND-CARD-2800 | `9ed5818ee` | `2cd738793` |
 | 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
+| 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -100,7 +101,7 @@ After them, each on a head that holds what it stands on:
 | ANNOUNCE-CARD-SAVE-2800 (`bb0137e78`; approved) | any | in the train, clean. The maps of the source of a published version are not replaced by a build of a branch any more |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-PAPER-WATER-2800, for the staff (`pilot/BILL-PAPER-WATER-2800-STAFF`, `4324adde3`; approved) | 9 | in the train. `API_INVENTORY.md`, made again, and the imports of `screens/water/page-bills.ts`: `ApiError` of this row with both imports of the residents' bills |
-| PAY-DETAILS-CONFIRM-2800 and BILL-PAPER-HOW-TO-PAY-2800 (`3a300aed3`, which holds both; approved). With them all of BILL-HOW-TO-PAY-2800 is in | 9 | in the train. `bill_ledger.py` and `bill_pdf_model.py`: both sides. `routers/energy_billing.py`: the imports of the train. `wkwater-mocks.ts`: the answers of the PDF stay, and the bill in them takes `opts.pay`. `wire-consumption.ts`: made again |
+| PAY-DETAILS-CONFIRM-2800 and BILL-PAPER-HOW-TO-PAY-2800 (`3a300aed3`, which holds both; approved). With them all of BILL-HOW-TO-PAY-2800 is in | 9 | in the train. `bill_ledger.py` and `bill_pdf_model.py`: both sides. `routers/energy_billing.py`: the imports of the train, without `how_to_pay`, whose row in the log is written by `energy_notify.pay_details_saved` now. `wkwater-mocks.ts`: the answers of the PDF stay, and the bill in them takes `opts.pay`. `wire-consumption.ts`: made again |
 | BILL-JUMP-HOLD-2800, then BILL-JUMP-REMOVE-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
