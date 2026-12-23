@@ -23,6 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import account_span, customers
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -38,6 +39,7 @@ from ..services.energy_billing_provider import get_provider
 from ..services.energy_consumption import meter_window
 from ..wire import energy_billing as W, wire
 from ._common import db_of as _db, is_json as _is_json, raw_body as _raw_body, rid as _rid
+from .customer_doors import BillsSaid, save_bills
 
 router = APIRouter()
 
@@ -69,6 +71,11 @@ class CustomerCreate(_Body):
     email: str | None = Field(default=None, max_length=200)
     tax_id: str | None = Field(default=None, max_length=20)
     notes: str | None = Field(default=None, max_length=1000)
+
+
+class CustomerDoor(CustomerCreate):
+    """CUSTOMER-TWO-DOORS-2780: the body while the customers are on (also the water's)."""
+    customer: BillsSaid = Field(default_factory=BillsSaid)
 
 
 class CustomerPatch(CustomerCreate):
@@ -313,6 +320,9 @@ def next_number(principal: Principal = Depends(_manage), conn: sqlite3.Connectio
 
 @router.post("/energy/customers", status_code=201, **wire(W.EnergyCustomer))
 def create_customer(request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    if customers.enabled(conn):
+        saved = save_bills(request, conn, principal, "electricity", _parse(request, raw, CustomerDoor))
+        return {**eb.customer_dict(conn, eb.get_customer(conn, str(saved.billing_id)), True), "customer": saved.customer}
     body = _parse(request, raw, CustomerCreate)
     cid = eb.create_customer(conn, principal.user_id, body.model_dump())
     audit(conn, actor=principal, action="energy.customer.create", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
@@ -426,6 +436,9 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     provider = get_provider(conn, settings_of(request))
     today = _today(acc["timezone"])
     p = per.period_containing(eb.cycle_of(acc), max(today, eb.cycle_of(acc).first_start))
+    last = account_span.of(conn, "energy", aid).last
+    if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
+        p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
                            "billing_gaps": eb.billing_gaps(conn, aid)}  # DATA-RULES-2-2550: days between issued bills that no bill covers
     if p is None:
@@ -1005,17 +1018,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
     data_dir = settings_of(request).data_dir
     snap = json.loads(bill["snapshot_json"])
     watermark = "draft" if bill["state"] == "draft" else ("void" if bill["state"] == "void" else ("copy" if copy else None))
-    content: bytes | None = None
-    if watermark is None and bill["pdf_path"] and bill["pdf_sha256"]:
-        # CR-PATH-CONFINE-2438 (05:P2-13): the stored PDF only from energy/bills/ - a restored row naming another folder is
-        # treated like a missing file (the bill is rendered again from its snapshot)
-        stored_path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
-        try:
-            stored = stored_path.read_bytes() if stored_path is not None else None
-            if stored is not None and hashlib.sha256(stored).hexdigest() == bill["pdf_sha256"]:
-                content = stored
-        except OSError:
-            content = None
+    content = eb.stored_pdf(data_dir, bill) if watermark is None else None
     if content is None:
         limits.take_pdf(request.app, _user_key(principal))  # ELECBILL77: only a render is counted, never a stored file
         logo = eb.logo_bytes(conn, data_dir, ((snap.get("business") or {}).get("logo") or {}).get("sha256"))

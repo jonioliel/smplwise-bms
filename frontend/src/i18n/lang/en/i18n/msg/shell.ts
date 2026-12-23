@@ -289,4 +289,12 @@ export const en = {
   'הדף הזה לא פתוח לך': 'This page is not open to you',
   'צריכים אותו? פנו למנהל המערכת.': 'Need it? Ask the system administrator.',
   'לדף הבית שלי': 'To my home page',
+  'יחידות ואנשים': 'Units and people',
+  'חשבונות וצריכה': 'Bills and usage',
+  'פניות': 'Inquiries',
+  'בטוחות': 'Sure',
+  'לבדיקה': 'To check',
+  'בלי התאמה': 'No match',
+  'הבניין': 'The building',
+  'היחידה': 'The unit',
 };

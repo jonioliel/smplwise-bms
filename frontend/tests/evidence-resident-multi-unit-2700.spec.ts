@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { named, nameOf } from './helpers/unit-types';
 
 // TENANTS-MULTI-UNIT evidence (docs/changes/TENANTS-MULTI-UNIT.md): one person, several units, on the residents' page - from its BUILT
 // bundle (npm run build:resident -> frontend/dist-resident, or SW_RESIDENT_BUNDLE), served by route interception on an invented https
@@ -35,8 +36,9 @@ function newGate(units = TWO): Gate {
   return { units, rows, bodies: [] };
 }
 
+// UNIT-TYPES-2780: every unit of an answer carries its name, as the gate sends it
 const json = (route: Route, status: number, body: unknown) =>
-  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(named(body)) });
 
 async function serve(page: Page, gate: Gate): Promise<void> {
   let session: string | null = null;
@@ -64,7 +66,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
     if (name === 'GET /me') {
       return json(route, 200, {
         device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-12-15T09:00:00Z' },
-        cards: [{ id: 'c1', name: 'דנה לוי', role: 'owner', building: 'מגדל האלה', unit: '23', lang: 'he', units: gate.units }],
+        cards: [{ id: 'c1', name: 'דנה לוי', role: 'owner', building: 'מגדל האלה', unit: '23', lang: 'he', units: gate.units.map((u) => ({ ...u, name: nameOf('apartment', u.label) })) }],
         consent: { asked: false, answer: 'yes' }, consent_editable: true, new_devices: 0, features: ['payments', 'inquiries'],
       });
     }
@@ -106,10 +108,10 @@ test.describe('TENANTS-MULTI-UNIT the residents\' page', () => {
     await expect(s.locator('[data-charge]')).toHaveCount(3);
     const picker = s.locator('[data-unit-picker]');
     await expect(picker.locator('button')).toHaveText(['כל היחידות', 'דירה 23', 'דירה 24']);
-    await picker.locator('[data-unit-pick="מגדל האלה|24"]').click();
+    await picker.locator('[data-unit-pick="מגדל האלה|דירה 24"]').click();
     await expect(s.locator('[data-charge]')).toHaveCount(1);
     await expect(s.locator('[data-charge="r24"]')).toBeVisible();
-    await expect(picker.locator('[data-unit-pick="מגדל האלה|24"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(picker.locator('[data-unit-pick="מגדל האלה|דירה 24"]')).toHaveAttribute('aria-pressed', 'true');
     await sideways(page);
     await shot(page, 'payments', info);
     await picker.locator('[data-unit-pick="all"]').click();
@@ -134,7 +136,7 @@ test.describe('TENANTS-MULTI-UNIT the residents\' page', () => {
     await page.locator('nav [data-tab="inquiries"]').click();
     await page.locator('[data-action="inquiry-new"]').click();
     const sel = page.locator('select[data-field="card"]');
-    await expect(sel.locator('option')).toHaveText(['מגדל האלה · 23', 'מגדל האלה · 24']);
+    await expect(sel.locator('option')).toHaveText(['מגדל האלה · דירה 23', 'מגדל האלה · דירה 24']);
     await sel.selectOption('c1|u24');
     await page.locator('[data-field="subject"]').fill('נזילה בחניה');
     await sideways(page);

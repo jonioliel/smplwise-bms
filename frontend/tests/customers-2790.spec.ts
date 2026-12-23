@@ -1,0 +1,164 @@
+import { expect, test, type Page } from '@playwright/test';
+import { CUSTOMERS } from '../src/customer-card/fixtures';
+import type { Customer } from '../src/customer-card/model';
+import { fmtDate } from '../src/electricity/elec-format';
+import { bills } from './customer-card-bills-mock';
+import { ENTERED, LEFT, card, rowOf, turned } from './customer-turned-mock';
+import { cardWire } from './customer-card-wire';
+import { ADMIN } from './page-access-fixtures';
+import { gotoApp } from './helpers/app-ready';
+import { at } from './page-access-mock';
+
+// CUSTOMERS-2790: the seams between the customer card, the turnover and the unit types - what one part leaves for another (invented customers only).
+//   npx playwright test tests/customers-2790.spec.ts --workers=2
+
+test.describe('a turnover after its window was closed', () => {
+  test('is undone from the card of who left, with one question before it', async ({ page }) => {
+    await bills(page);
+    const sent = await turned(page, 'c1', [LEFT]);
+    await card(page, 'c1');
+    const row = await rowOf(page, 't1');
+    await expect(row).toContainText(`החלפה מיום ${fmtDate('2024-03-01')}`);
+    await row.getByRole('button', { name: 'ביטול ההחלפה' }).click();
+    const ask = page.locator('customer-turnover-dialog [data-undo-ask]');
+    await expect(ask, 'what does not come back is said before the answer').toContainText('הטלפונים שנותקו לא יחוברו מחדש.');
+    expect(sent, 'nothing was done yet').toEqual([]);
+    await ask.locator('[data-undo-yes]').click();
+    await expect(page.locator('customer-turnover-dialog [data-undone]')).toBeVisible();
+    expect(sent.map((s) => s.line)).toEqual(['customers/c1/turnovers/t1/undo']);
+    await page.locator('customer-turnover-dialog [data-shut]').click();
+    await expect(page.locator('customer-turnover-dialog sw-dialog')).toHaveCount(0);
+    await expect(page.locator('customer-card-view [data-part="units"]')).toBeVisible();
+    await expect(page.locator('[data-turned]'), 'the card was read again').toHaveCount(0);
+  });
+
+  test('says why when the server does not let it be undone, and has no key', async ({ page }) => {
+    await bills(page);
+    await turned(page, 'c1', [{ ...LEFT, undo: { possible: false, why: [{ code: 'bill_issued', text: 'חשבון מההחלפה הזו כבר הופק.' }], permanent: [] } }]);
+    await card(page, 'c1');
+    const row = await rowOf(page, 't1');
+    await expect(row).toContainText('חשבון מההחלפה הזו כבר הופק.');
+    await expect(row.getByRole('button')).toHaveCount(0);
+  });
+
+  test('on the card of who entered: from which day and where the undo is, and nobody else is named', async ({ page }) => {
+    await bills(page);
+    await turned(page, 'c2', [ENTERED]);
+    await card(page, 'c2');
+    const row = await rowOf(page, 't2');
+    await expect(row).toContainText(`החלפה מיום ${fmtDate('2026-03-01')}`);
+    await expect(row).toContainText('הביטול נעשה מהכרטיס של הלקוח שעזב.');
+    await expect(row.getByRole('button')).toHaveCount(0);
+  });
+
+  test('left the place empty: the next customer is chosen from the card of who left', async ({ page }) => {
+    await bills(page);
+    const sent = await turned(page, 'c1', [{ ...LEFT, starts_on: null }]);
+    await card(page, 'c1');
+    const row = await rowOf(page, 't1');
+    await expect(row).toContainText('עוד לא נבחר מי נכנס.');
+    await expect(row.getByRole('button', { name: 'ביטול ההחלפה' }), 'and it can be undone as well').toBeVisible();
+    await row.getByRole('button', { name: 'בחירת הלקוח הבא' }).click();
+    const dialog = page.locator('customer-turnover-dialog');
+    await expect(dialog.locator('[data-stage=choose]')).toBeVisible();
+    await dialog.locator('[data-field=name]').fill('עומר דגן');
+    await dialog.locator('[data-look]').click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]?.line).toBe('customers/c1/turnovers/preview');
+    expect(sent[0]?.body, 'on the place he left, and his last day stays').toMatchObject({ holding_id: 'h3', starts_on: '2024-03-01', next: { name: 'עומר דגן' } });
+    expect(sent[0]?.body).not.toHaveProperty('ends_on');
+  });
+
+  test('days of who entered that no run will ever bill get their draft from the card', async ({ page }) => {
+    await bills(page);
+    const days = { from: '2026-03-01', to: '2026-03-31', days: 31 };
+    const sent = await turned(page, 'c2', [{ ...ENTERED, opened: [{ medium: 'energy', account_id: 'a2', name: 'חשמל 412', first_period_start: '2026-03-01', existing: false, by_hand: days }] }]);
+    await card(page, 'c2');
+    const row = await rowOf(page, 't2');
+    await expect(row).toContainText(`אין עדיין חשבון לימים ${fmtDate('2026-03-01')} עד ${fmtDate('2026-03-31')}`);
+    await row.getByRole('button', { name: 'יצירת טיוטה' }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]?.line).toBe('energy/accounts/a2/bills');
+    expect(sent[0]?.body).toMatchObject({ period: { from: '2026-03-01', to: '2026-03-31' } });
+    await expect(page).toHaveURL(/#\/infra\/electricity\/bills\/hand-1$/);
+  });
+
+  test('of one place that passed on in two steps: the last step alone', async ({ page }) => {
+    await bills(page);
+    await turned(page, 'c1', [{ ...LEFT, id: 't9' }, { ...LEFT, starts_on: null, undo: { possible: false, why: [{ code: 'changed_since', text: 'המקום או אחד החשבונות השתנו מאז ההחלפה.' }], permanent: [] } }]);
+    await card(page, 'c1');
+    await expect(await rowOf(page, 't9')).toBeVisible();
+    await expect(await rowOf(page, 't1')).toHaveCount(0);
+  });
+
+  test('that could not be read leaves the card as it is', async ({ page }) => {
+    await bills(page);
+    await turned(page, 'c1', 'broken');
+    const units = await card(page, 'c1');
+    await expect(units.locator('[data-fit="units"] > *').first()).toBeVisible();
+    await expect(page.locator('[data-turned]')).toHaveCount(0);
+  });
+});
+
+test.describe('who receives the bills after a turnover', () => {
+  /** The first contact of the customer sees the bills up to the last day of who left. */
+  async function limited(page: Page): Promise<unknown[]> {
+    await bills(page);
+    await turned(page, 'c1', []);
+    const sent: unknown[] = [];
+    let until: string | null = '2026-09-14';
+    const wire = cardWire(CUSTOMERS.find((x) => x.id === 'c1') as Customer);
+    await page.route('**/api/v1/tenants/units/*/cards', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ unit: null, cards: wire.contacts.map((p) => ({ id: p.card_id, unit_id: p.unit_id, name: p.name, role: p.role })) }) }));
+    await page.route(/\/api\/v1\/customers\/c1(\/contacts)?$/, async (route) => {
+      if (route.request().method() !== 'GET') {
+        sent.push(route.request().postDataJSON());
+        until = null;
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...wire, contacts: wire.contacts.map((p, i) => (i ? p : { ...p, sees_bills: true, bills_until: until })) }) });
+    });
+    await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+    const view = page.locator('customer-card-view');
+    await expect(view).toBeVisible();
+    if (test.info().project.name === 'mobile') await view.locator('[data-open="people"]').click();
+    else if (!(await view.locator('[data-part="people"]').isVisible())) await view.getByRole('tab').nth(1).click();
+    return sent;
+  }
+
+  test('the card says up to which day', async ({ page }) => {
+    await limited(page);
+    await expect(page.locator('customer-card-view [data-part="people"]')).toContainText(`מקבל חשבונות עד ${fmtDate('2026-09-14')}`);
+  });
+
+  test('the limit is taken away from the list of contacts, and the mark stays', async ({ page }) => {
+    const sent = await limited(page);
+    await page.locator('customer-card-view [data-add="card-add-person"]').click();
+    const row = page.locator('customer-card-changes [data-person]').first();
+    await expect(row).toContainText(`עד ${fmtDate('2026-09-14')}`);
+    await row.getByRole('button', { name: 'להסיר את ההגבלה' }).click();
+    await expect.poll(() => sent).toMatchObject([{ sees_bills: true }]);
+    await expect(row.getByRole('button', { name: 'להסיר את ההגבלה' })).toHaveCount(0);
+    await expect(row.locator('sw-checkbox').last()).toHaveJSProperty('checked', true);
+  });
+});
+
+test.describe('the customers page opens to whoever the server lets create a customer', () => {
+  const MANAGER = { id: 'uri', name: 'אורי', permissions: [...new Set([...ADMIN.filter((p) => p !== 'energy.bills'), 'energy.view', 'energy.manage', 'tenants.view'])] };
+  test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'who may enter does not depend on the size'));
+
+  test('with the customer card on: the page is in the row, with the list and the way to a new customer, and no amount', async ({ page }) => {
+    await bills(page, 'he', true, MANAGER);
+    await gotoApp(page, at('/infra/electricity/customers'));
+    await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'לקוחות' })).toBeVisible();
+    await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'חיובים' }), 'the bills stay with the permission of the bills').toHaveCount(0);
+    await expect(page.locator('customer-list-view [data-customer-row]').first()).toBeVisible();
+    await expect(page.locator('customer-list-view a[href$="/customers/new"]')).toBeVisible();
+  });
+
+  test('with it off: as it always was, for the permission of the bills alone', async ({ page }) => {
+    await bills(page, 'he', false, MANAGER);
+    await gotoApp(page, at('/infra/electricity/customers'));
+    await expect(page.locator('[data-elec="customers"][data-state="forbidden"]')).toBeVisible();
+    await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'לקוחות' })).toHaveCount(0);
+  });
+});

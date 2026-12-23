@@ -12,7 +12,7 @@ import { loadTree, type CatalogTree } from '../api/catalog';
 import { listCameras } from '../api/maps';
 import { listZones, type SpatialZone } from '../api/zones';
 import { EVENT_LABEL, type EventKind } from '../api/events';
-import { DAY_LABEL, SOURCE_LABEL_RULE, ackAlert, createRule, deleteRule, dryRunRule, emptyRule, listAlerts, listRules, updateRule, type DryRunResult, type Rule, type RuleAction, type RuleAlert, type RuleBody, type RuleTrigger } from '../api/rules';
+import { DAY_LABEL, SOURCE_LABEL_RULE, ackAlert, createRule, deleteRule, dryRunRule, emptyRule, listAlerts, listRules, ruleBody, updateRule, type DryRunResult, type Rule, type RuleAction, type RuleAlert, type RuleBody, type RuleTrigger } from '../api/rules';
 import type { Camera } from '../api/types';
 import '../components/sw-card';
 import '../components/sw-badge';
@@ -67,7 +67,7 @@ export class InvestigateRules extends LitElement {
   @state() private error = '';
   @state() private busy = false;
   @state() private loading = false;
-  @state() private editing: { id: string | null; revision: number; body: RuleBody } | null = null;
+  @state() private editing: { id: string | null; revision: number; hidden: number; body: RuleBody } | null = null;
   @state() private dry: DryRunResult | null = null;
   @state() private dryBusy = false;
   @state() private tree: CatalogTree | null = null;
@@ -146,12 +146,10 @@ export class InvestigateRules extends LitElement {
     this.dry = null;
     this.zones = [];
     if (r) {
-      const { id, revision, alerts, created_by_username, updated_by_username, created_at, updated_at, last_fired_at, ...body } = r;
-      void alerts; void created_by_username; void updated_by_username; void created_at; void updated_at; void last_fired_at;
-      this.editing = { id, revision, body: JSON.parse(JSON.stringify(body)) as RuleBody };
-      if (body.scope.floor_ids.length === 1) void this.loadZones(body.scope.floor_ids[0]);
+      this.editing = { id: r.id, revision: r.revision, hidden: r.hidden_cameras ?? 0, body: ruleBody(r) };
+      if (r.scope.floor_ids.length === 1) void this.loadZones(r.scope.floor_ids[0]);
     } else {
-      this.editing = { id: null, revision: 0, body: emptyRule() };
+      this.editing = { id: null, revision: 0, hidden: 0, body: emptyRule() };
     }
   }
 
@@ -181,7 +179,7 @@ export class InvestigateRules extends LitElement {
     this.dryBusy = true;
     this.error = '';
     try {
-      this.dry = this.editing.id ? await dryRunRule({ ...this.editing.body }, 24) : await dryRunRule(this.editing.body, 24);
+      this.dry = await dryRunRule(this.editing.body, 24, this.editing.id);
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -200,10 +198,16 @@ export class InvestigateRules extends LitElement {
     });
   }
 
+  /** CAMERA-DENY-REPORTS-2780: the cameras of the scope this person may not see, said without which. */
+  private hiddenText(n: number): string {
+    return n === 1 ? tr('מצלמה נוספת שאינה פתוחה לך') : tr('{n} מצלמות נוספות שאינן פתוחות לך', { n });
+  }
+
   private summary(r: Rule) {
+    const hidden = r.hidden_cameras ?? 0;
     const t = r.trigger.types.length ? r.trigger.types.map((x) => EVENT_LABEL[x as EventKind] ?? x).join(', ') : tr('כל הסוגים');
-    const scope = r.scope.floor_ids.length || r.scope.zone_ids.length || r.scope.camera_ids.length || r.scope.building_ids.length || r.scope.site_ids.length
-      ? [r.scope.floor_ids.length ? tr('{n} קומות', { n: r.scope.floor_ids.length }) : '', r.scope.zone_ids.length ? tr('{n} אזורים', { n: r.scope.zone_ids.length }) : '', r.scope.camera_ids.length ? tr('{n} מצלמות', { n: r.scope.camera_ids.length }) : ''].filter(Boolean).join(' · ')
+    const scope = r.scope.floor_ids.length || r.scope.zone_ids.length || r.scope.camera_ids.length || r.scope.building_ids.length || r.scope.site_ids.length || hidden
+      ? [r.scope.floor_ids.length ? tr('{n} קומות', { n: r.scope.floor_ids.length }) : '', r.scope.zone_ids.length ? tr('{n} אזורים', { n: r.scope.zone_ids.length }) : '', r.scope.camera_ids.length ? tr('{n} מצלמות', { n: r.scope.camera_ids.length }) : '', hidden ? this.hiddenText(hidden) : ''].filter(Boolean).join(' · ')
       : tr('כל המתקן');
     const win = r.window.from || r.window.to || r.window.days.length ? `${r.window.days.map((d) => DAY_LABEL[d] ?? d).join('') || tr('כל יום')} ${r.window.from ?? '00:00'}–${r.window.to ?? '24:00'}` : tr('תמיד');
     return `${t} · ${scope} · ${win} · ${tr('השהיה {n} שנ׳', { n: r.cooldown_s })} · ${r.owner === 'ha' ? tr('בבעלות תשתית המערכת ({id})', { id: r.ha_automation_id ?? '' }) : tr('התראה במערכת')}`;
@@ -226,7 +230,9 @@ export class InvestigateRules extends LitElement {
       </div>
       <sw-field label=${tr('היקף: קומות (ריק = כל המתקן)')}><div class="chips">${this.floors.map((f) => html`<sw-chip data-rule-floor=${f.id} ?selected=${b.scope.floor_ids.includes(f.id)} @click=${() => { this.edit((x) => this.toggleIn(x.scope.floor_ids, f.id)); const sel = this.editing?.body.scope.floor_ids ?? []; if (sel.length === 1) void this.loadZones(sel[0]); else this.zones = []; }}>${f.name}</sw-chip>`)}</div></sw-field>
       ${this.zones.length ? html`<sw-field label=${tr('חדרים / אזורים בקומה שנבחרה')}><div class="chips">${this.zones.map((z) => html`<sw-chip ?selected=${b.scope.zone_ids.includes(z.id)} @click=${() => this.edit((x) => this.toggleIn(x.scope.zone_ids, z.id))}>${z.name}</sw-chip>`)}</div></sw-field>` : nothing}
-      <sw-field label=${tr('מצלמות ספציפיות (לא חובה)')}><div class="chips">${this.cams.map((c) => html`<sw-chip ?selected=${b.scope.camera_ids.includes(c.id)} @click=${() => this.edit((x) => this.toggleIn(x.scope.camera_ids, c.id))}>${c.name}</sw-chip>`)}</div></sw-field>
+      <sw-field label=${tr('מצלמות ספציפיות (לא חובה)')}><div class="chips">${this.cams.map((c) => html`<sw-chip ?selected=${b.scope.camera_ids.includes(c.id)} @click=${() => this.edit((x) => this.toggleIn(x.scope.camera_ids, c.id))}>${c.name}</sw-chip>`)}</div>${e.hidden
+        ? html`<div class="hint" data-rule-hidden-cameras>${this.hiddenText(e.hidden)} · ${tr('שמירת החוק לא תשנה זאת')}</div>`
+        : nothing}</sw-field>
       <sw-field label=${tr('ימים (ריק = כל יום)')}><div class="chips">${this.meta.days.map((d) => html`<sw-chip ?selected=${b.window.days.includes(d)} @click=${() => this.edit((x) => this.toggleIn(x.window.days, d))}>${DAY_LABEL[d] ?? d}</sw-chip>`)}</div></sw-field>
       <div class="two">
         <sw-field label=${tr('משעה (זמן האתר)')}><input type="time" lang=${dateInputLang()} data-ltr .value=${b.window.from ?? ''} @change=${(ev: Event) => this.edit((x) => (x.window.from = (ev.target as HTMLInputElement).value || null))} /></sw-field>
@@ -276,7 +282,7 @@ export class InvestigateRules extends LitElement {
                     <div class="ic"><sw-icon name=${r.owner === 'ha' ? 'home' : 'bell'} size=${16}></sw-icon></div>
                     <div class="txt"><b>${r.name}</b><small>${this.summary(r)}</small><small>${tr('התראות: {open} פתוחות מתוך {total}', { open: r.alerts.open, total: r.alerts.total })} · ${tr('שונה על ידי {user}', { user: r.updated_by_username ?? r.created_by_username ?? '—' })} ${this.fmt(r.updated_at)}</small></div>
                     <span class="last">${tr('הופעל:')} ${r.last_fired_at ? this.fmt(r.last_fired_at) : '—'}</span>
-                    <sw-toggle controlled ?checked=${r.enabled} ?disabled=${this.busy || r.owner === 'ha'} labelHidden label=${tr('פעיל')} data-rule-toggle @change=${(ev: CustomEvent<{ checked: boolean }>) => void this.run(async () => { const { id, revision, alerts, created_by_username, updated_by_username, created_at, updated_at, last_fired_at, ...body } = r; void alerts; void created_by_username; void updated_by_username; void created_at; void updated_at; void last_fired_at; await updateRule(id, { ...body, enabled: ev.detail.checked, revision }); })}></sw-toggle>
+                    <sw-toggle controlled ?checked=${r.enabled} ?disabled=${this.busy || r.owner === 'ha'} labelHidden label=${tr('פעיל')} data-rule-toggle @change=${(ev: CustomEvent<{ checked: boolean }>) => void this.run(async () => { await updateRule(r.id, { ...ruleBody(r), enabled: ev.detail.checked, revision: r.revision }); })}></sw-toggle>
                     <sw-button size="sm" data-rule-edit @click=${() => this.openEditor(r)}>${tr('עריכה')}</sw-button>
                     <sw-button variant="ghost" size="sm" iconOnly icon="trash" label=${tr('מחיקה')} data-rule-delete @click=${() => (this.confirmDelete = r)}></sw-button>
                   </div>`)}</div></sw-card>`

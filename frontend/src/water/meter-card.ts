@@ -45,6 +45,9 @@ const inWindow = (m: number, r: NightWindow) => {
 @customElement('water-meter-card')
 export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'reading'> {
   @property({ type: Boolean }) canAck = false;
+  /** CUSTOMER-TURNOVER-UI-2780: opened only for a manual reading of this moment (ISO). The form opens with the card and the card closes with
+   * the form; `reading-saved` says that a reading was saved. */
+  @property() readingAt = '';
   /** FIX-FE4-2572 (FE4-08): the stored night window, or null when this viewer cannot know it (no window is named or shaded then). */
   @property({ attribute: false }) rules: NightWindow | null = null;
   @property({ attribute: false }) snooze: SnoozeSettings | null = null;
@@ -75,12 +78,17 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     super('hours');
   }
 
+  protected updated(changed: Map<string, unknown>) {
+    if (this.readingAt && changed.get('dlg') === 'reading' && !this.dlg) this.fire('close');
+  }
+
   protected fetchDetail() {
     return water.meter(this.meterId);
   }
 
   protected async afterLoad(current: () => boolean) {
     if (this.canManage) void this.loadReadings();
+    if (this.readingAt && this.canManage) this.openDlg('reading');
     await this.loadAlerts(); // the 24-hour chart paints a leak's night bars: the alerts first
     if (current()) void this.loadSeries();
   }
@@ -193,7 +201,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   private openDlg(k: 'remove' | 'replace' | 'rename' | 'reading') {
     const d = this.detail;
     this.actionError = '';
-    this.f1 = k === 'rename' ? d?.display_name ?? '' : k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? zonedInput(new Date(), waterZone()) : '';
+    this.f1 = k === 'rename' ? d?.display_name ?? '' : k === 'replace' ? (d?.value_l != null ? String(d.value_l / 1000) : '') : k === 'reading' ? zonedInput(this.readingAt ? new Date(this.readingAt) : new Date(), waterZone()) : '';
     this.f2 = k === 'replace' ? '0' : '';
     this.f3 = '';
     this.replacePv = null;
@@ -242,6 +250,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       void this.act(() => water.addManual(d.id, { read_at: at.toISOString(), value: v, unit: this.unit, note: this.f3.trim() || undefined }), () => {
         this.dlg = '';
         this.flash(wt('readingSaved'));
+        this.fire('reading-saved');
         void this.loadReadings();
         void this.refresh();
       });

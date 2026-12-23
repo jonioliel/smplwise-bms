@@ -35,6 +35,7 @@ GATE_ROUTER_MODULES: tuple[str, ...] = (
     "gate_payments",   # row PAY: my apartment's demands, "I paid"
     "gate_download",   # row LINK: the download page, the release offer, the package file
     "gate_privacy",    # row PRIVACY: a copy of my data, erasure
+    "gate_bills",      # row RESIDENT-BILLS-2790: my electricity and water bills, consumption by month, "I paid"
     # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 10.6): named now so rows MODE and SCHEDULES add only their own files
     "gate_committee",        # row TENANTS-COMMITTEE-MODE-2740: committee mode (inquiries to the committee, "I paid" approvals, a message)
     "gate_committee_items",  # row TENANTS-COMMITTEE-SCHEDULES-2740: the schedule values exposed to the committee (rows written only)

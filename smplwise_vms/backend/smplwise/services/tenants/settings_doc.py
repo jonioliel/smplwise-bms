@@ -147,6 +147,9 @@ SCHEMA: dict[str, Spec] = {
     "payments.remind_before_days": _int(3, 1, 14, zero_ok=True),  # 0 = no reminder before the due date
     "payments.remind_on_day": _bool(True),
     "payments.remind_weekly_after": _bool(True),
+    # RESIDENT-BILLS-2790: a resident marked "receives bills" sees the electricity and water bills of the stay in the residents' app. Off
+    # until the system administrator turns it on, for the whole installation: billing is not split by building
+    "bills.enabled": _bool(False, "sys"),
     # what the committee sees beyond its permissions (CR section 7.3: a second condition, never a replacement)
     "committee.phones": _bool(True, "mgmt", True),  # owner Q10 (not the recommendation): visible to the whole committee
     "committee.payments": _choice("chair_treasurer", ("chair_treasurer", "committee", "nobody"), "mgmt", True),

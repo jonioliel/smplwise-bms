@@ -17,7 +17,7 @@ from ..capabilities import resolve as resolve_capabilities
 from ..config import Settings
 from ..db import get_setting, now_iso, permission_revision, recent_storage_refusal_age
 from ..errors import reason_of
-from ..i18n import cat, join, t
+from ..i18n import Lit, cat, join, t
 from . import health_report_text  # noqa: F401 - registers the `health.*` texts (I18N-BACKEND-2490)
 from . import autosync, events_derive, events_ingest, ha_bridge, ha_client, ha_sync, media_store, thumbnails
 from . import backup as backup_svc
@@ -643,7 +643,7 @@ def tenants_pair_holds_check(conn: sqlite3.Connection, now: float | None = None)
         return None
     if not n:
         return None
-    shown = [t("health.tenants_pair_holds.card", building=c["building"], unit=c["unit"], n=c["holds"]) for c in cards[:PAIR_HOLDS_SHOWN]]
+    shown = [t("health.tenants_pair_holds.card", building=c["building"], unit=Lit(c["unit_name"]) if c.get("unit_name") else c["unit"], n=c["holds"]) for c in cards[:PAIR_HOLDS_SHOWN]]
     listing = join("; ", shown)
     if n > len(shown):
         listing = cat(listing, t("health.tenants_pair_holds.more", n=n - len(shown)))

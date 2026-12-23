@@ -41,7 +41,8 @@ interface Gate {
   calls: string[];
   bodies: Array<{ route: string; body: Record<string, unknown> }>;
 }
-const COMMITTEE = [{ id: 'r-jan', title: 'ועד בית - ינואר', amount_minor: 25000, currency: 'ILS', due_date: '2027-01-20', period: '2027-01', state: 'unpaid', can_report: true, notice: null, unit: '23', building: 'מגדל האלה' }];
+const APT = { he: 'דירה 23', en: 'Apartment 23', ar: 'شقة 23', ru: 'Квартира 23' };
+const COMMITTEE = [{ id: 'r-jan', title: 'ועד בית - ינואר', amount_minor: 25000, currency: 'ILS', due_date: '2027-01-20', period: '2027-01', state: 'unpaid', can_report: true, notice: null, unit: '23', unit_name: APT, building: 'מגדל האלה' }];
 const newGate = (over: Partial<Gate> = {}): Gate => ({
   lang: 'he', bundle: BUNDLE!, bills: STORY, usage: USAGE, billsDown: false, gone: new Set(), charges: COMMITTEE, chargesOff: false, calls: [], bodies: [], ...over,
 });
@@ -93,7 +94,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       case 'GET /me':
         return json(route, 200, {
           device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-06-12T09:00:00Z' },
-          cards: [{ id: 'c1', name: he ? 'דנה לוי' : 'Dana Levi', role: 'tenant', building: he ? 'מגדל האלה' : 'Oak Tower', unit: '23', lang: gate.lang }],
+          cards: [{ id: 'c1', name: he ? 'דנה לוי' : 'Dana Levi', role: 'tenant', building: he ? 'מגדל האלה' : 'Oak Tower', unit: '23', unit_name: APT, lang: gate.lang }],
           consent: { asked: false, answer: 'yes' }, consent_editable: true, new_devices: 0, features: ['messages', 'inquiries', 'payments', 'bills'],
         });
       case 'GET /messages':
@@ -102,7 +103,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       case 'GET /charges':
         return gate.chargesOff ? json(route, 404, { code: 'not_found' }) : json(route, 200, { charges: gate.charges, can_report: true });
       case 'GET /inquiries':
-        return json(route, 200, { inquiries: [], options: [{ card_id: 'c1', building: 'מגדל האלה', unit: '23', to: ['management'] }], photo: false, unread: 0 });
+        return json(route, 200, { inquiries: [], options: [{ card_id: 'c1', building: 'מגדל האלה', unit: '23', unit_name: APT, to: ['management'] }], photo: false, unread: 0 });
       default:
         return json(route, 404, { code: 'not_found' });
     }

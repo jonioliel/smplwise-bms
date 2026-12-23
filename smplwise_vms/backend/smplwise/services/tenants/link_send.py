@@ -53,6 +53,7 @@ from ...test_reset import register_reset
 from . import activity, gate_crypto, gate_links, registry, residents, store, wa
 from . import settings_doc as sd
 from .activity import Actor
+from .gate_unit_names import add_names
 
 log = logging.getLogger("smplwise.tenants.link_send")
 UTC = dt.timezone.utc
@@ -207,11 +208,11 @@ def audience(conn: sqlite3.Connection, *, building_id: str | None = None, floor_
         cards = [c for c in cards if c["id"] == card_id]
     on = residents.today(conn)
     cards = [c for c in cards if residents.status_of(c, on) != "former"]
-    return building_id, sorted(cards, key=residents._order)  # noqa: SLF001
+    return building_id, sorted(add_names(conn, cards), key=residents._order)  # noqa: SLF001
 
 
 def _person(c: dict[str, Any]) -> dict[str, Any]:
-    return {"card_id": c["id"], "name": c["name"], "unit": c["unit_label"]}
+    return {"card_id": c["id"], "name": c["name"], "unit": c["unit_label"], "unit_name": c.get("unit_name")}
 
 
 def _live_sends(conn: sqlite3.Connection, card_ids: list[str], ref: str) -> tuple[dict[str, int], dict[str, int]]:

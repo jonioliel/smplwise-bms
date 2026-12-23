@@ -4,6 +4,7 @@ import type { TenantsStructure } from '../api/generated/wire-tenants';
 import type { TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
 import { floorsTopDown, type Reach } from './residents-logic';
 import { tr } from '../i18n/msg/tenants-residents';
+import { unitName } from '../i18n/unit-name';
 
 /**
  * TENANTS-RESIDENTS-2690 `<tenants-residents-picture>`: the building as a picture, read by contact channel - floors stacked from the roof
@@ -81,7 +82,7 @@ export class TenantsResidentsPicture extends LitElement {
             ? f.units.map((u) => {
                 const r = this.reach.get(u.id)?.reach ?? 'empty';
                 return html`<button type="button" class="u" data-unit=${u.id} data-s=${r} data-kind=${u.kind} aria-current=${u.id === this.selected ? 'true' : 'false'}
-                  aria-label=${tr('יחידה {label}, {floor}, {reach}', { label: u.label, floor: f.name, reach: this.reachText(r) })} title=${`${u.label} · ${this.reachText(r)}`}
+                  aria-label=${tr('{unit}, {floor}, {reach}', { unit: unitName(u), floor: f.name, reach: this.reachText(r) })} title=${`${unitName(u)} · ${this.reachText(r)}`}
                   @click=${() => this.fire('unit-pick', u.id)}><span>${u.label}</span></button>`;
               })
             : html`<span class="u" data-s="empty" aria-hidden="true"></span>`}

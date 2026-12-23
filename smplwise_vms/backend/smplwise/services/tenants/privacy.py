@@ -53,11 +53,13 @@ from typing import Any
 from ...db import now_iso
 from ...i18n import Msg, register, t
 from ...test_reset import register_reset
+from .. import customers
 from ..delayed_worker import DelayedWorker
 from . import activity, card_units, gate_devices, gate_number_watch, registry, retention, store, wa
 from . import gate_privacy_data as pd
 from . import settings_doc as sd
 from .gate_inquiry_store import delete_inquiry, remove_file
+from .gate_unit_names import add_names
 from .model import FieldInvalid, tail2
 
 log = logging.getLogger("smplwise.tenants.privacy")
@@ -151,7 +153,7 @@ class PrivacyError(Exception):
 _CARD_BUILDING = "COALESCE(f.building_id, r.building_id)"
 # TENANTS-PRIVACY-ON-BEHALF: a request the management recorded names its recorder to the management (the user as known now - see
 # _recorder); a request from the app has none
-_LIST_SQL = ("SELECT r.*, c.name AS card_name, c.removed_at AS card_removed_at, c.purged_at AS card_purged_at, u.label AS unit_label, "
+_LIST_SQL = ("SELECT r.*, c.name AS card_name, c.removed_at AS card_removed_at, c.purged_at AS card_purged_at, c.unit_id AS card_unit_id, u.label AS unit_label, "
              # TENANTS-PRIVACY-PHONE-SWAP-2730: the card's last number change by the management (its watch week) and who made it
              "c.phone_changed_at AS card_phone_changed_at, c.phone_changed_by AS card_phone_changed_by, "
              # TENANTS-NUMBER-CHANGE-CLOCK-2750 review F1: the change's order stamp (a request after it is inside its week)
@@ -268,7 +270,7 @@ def view(r: Mapping[str, Any], me: str | None = None) -> dict[str, Any]:
             "number_notice": r.get("number_notice_state") if _watched(r) else None, "copy_from": _copy_from(r),
             # TENANTS-PRIVACY-ON-BEHALF (owner M1): the resident's wait, how they were told, why it was withdrawn
             "hold_until": r.get("hold_until"), "on_hold": _on_hold(r), "notice": r.get("notice") or "", "withdrawn_why": r.get("withdrawn_why"),
-            "card": {"id": r["card_id"], "name": r.get("card_name") or "", "unit": r.get("unit_label") or "",
+            "card": {"id": r["card_id"], "name": r.get("card_name") or "", "unit": r.get("unit_label") or "", "unit_name": r.get("card_unit_name"),
                      "removed": r.get("card_removed_at") is not None, "purged": r.get("card_purged_at") is not None}}
 
 
@@ -287,12 +289,13 @@ def list_requests(conn: sqlite3.Connection, buildings: set[str] | None, *, state
         args.append(state)
     rows = conn.execute(f"{_LIST_SQL} WHERE {where} ORDER BY CASE r.state WHEN 'open' THEN 0 WHEN 'ready' THEN 1 ELSE 2 END, r.created_at DESC, r.id "
                         "LIMIT ?", (*args, limit)).fetchall()
-    return [view(_number_notice_state(conn, dict(r)), me) for r in rows]
+    named = add_names(conn, [dict(r) for r in rows], id_key="card_unit_id", name_key="card_unit_name")  # UNIT-TYPES-2780
+    return [view(_number_notice_state(conn, r), me) for r in named]
 
 
 def get_request(conn: sqlite3.Connection, request_id: str) -> dict[str, Any] | None:
     r = conn.execute(f"{_LIST_SQL} WHERE r.id = ?", (request_id,)).fetchone()
-    return _number_notice_state(conn, dict(r)) if r else None
+    return _number_notice_state(conn, add_names(conn, [dict(r)], id_key="card_unit_id", name_key="card_unit_name")[0]) if r else None
 
 
 def _building_of(r: Mapping[str, Any]) -> str | None:
@@ -890,6 +893,7 @@ def purge_card(conn: sqlite3.Connection, card_id: str, *, why: str, keep_request
     if c is None or c["removed_at"] is None or c["purged_at"] is not None:
         return 0
     stamp = now_iso()
+    customers.forget_card(conn, c)  # CUSTOMER-CARD-2780: he leaves the customer he belonged to; before his name and number are cleared
     conn.execute(f"UPDATE tenant_cards SET {_CLEARED}, purged_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (stamp, stamp, card_id))
     _forget_number(conn, c["phone_key"])
     conn.execute("DELETE FROM tenant_payment_reports WHERE card_id = ?", (card_id,))  # with the note of "I paid" (ANSWERS-B Q14)

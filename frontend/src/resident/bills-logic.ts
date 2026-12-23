@@ -4,7 +4,7 @@
  * here: a total is written as the gate sent it.
  */
 import type { BillPlace, BillRow, Bills, UsageKind } from './api';
-import { dateText, localeOf, type Lang } from './text';
+import { dateText, localeOf, unitOf, type Lang } from './text';
 
 type Period = BillRow['period'];
 type Month = UsageKind['months'][number];
@@ -78,7 +78,7 @@ export function placesOf(rows: readonly { place?: BillPlace | null }[]): BillPla
   return [...new Map(rows.flatMap((r) => (r.place ? [[r.place.id, r.place] as const] : []))).values()];
 }
 /** A unit in the page's language, as the gate wrote it: its kind's word and its number. */
-export const placeName = (lang: Lang, p: BillPlace | null | undefined): string => (p ? p.name[lang] || p.name.he : '');
+export const placeName = (lang: Lang, p: BillPlace | null | undefined): string => unitOf(lang, p?.name, '');
 
 const whole = (m: Month): boolean => m.complete && m.quantity !== null && m.period.start === `${m.month}-01` && m.period.end === lastOf(m.month);
 

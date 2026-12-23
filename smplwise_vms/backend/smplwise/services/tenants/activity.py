@@ -43,6 +43,8 @@ ACTIONS: frozenset[str] = frozenset({
     "inquiry.opened", "inquiry.replied", "inquiry.closed", "inquiry.to_ticket",
     "payment.reported", "payment.approved", "payment.exempt",
     "payment.reset", "charge.created", "charge.closed", "charge.deleted",  # TENANTS-PAY-2690: back to unpaid; a demand opened / closed / deleted
+    # RESIDENT-BILLS-2790: a resident opened a bill / its file (once a day each), reported it paid; the management declined the report
+    "bill.opened", "bill.file", "bill.reported", "bill.report_declined",
     # the app link (LINK)
     "link.sent", "link.replaced",
     "link.poster",  # TENANTS-LOBBY-QR-2750: a lobby poster of the building was made (its poster code and pdf / print; never the link)
@@ -76,7 +78,7 @@ ACTIONS: frozenset[str] = frozenset({
 })
 SENSITIVE_ACTIONS: frozenset[str] = frozenset({"reveal.phone", "reveal.code", "file.exported", "privacy.export", "search.phone"})
 # TENANTS-COMMITTEE-SCREEN-2740: every `committee.` word is audited too, but a change requested (the request alone changes nothing)
-AUDITED_PREFIXES: tuple[str, ...] = ("reveal.", "pair.", "privacy.", "committee.")
+AUDITED_PREFIXES: tuple[str, ...] = ("reveal.", "pair.", "privacy.", "committee.", "bill.")
 AUDITED_ACTIONS: frozenset[str] = frozenset({a for a in ACTIONS if a.startswith(AUDITED_PREFIXES)} | {"file.exported", "device.revoked", "device.signed_out",
                                                                                                     "link.replaced", "search.phone",
                                                                                                     "link.posters_replaced"}) - {"committee.change_requested"}

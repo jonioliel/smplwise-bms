@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
 
 // TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750 (docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-TABLET-2750.md): on the tablet (1024x768) the
 // structure screen's floor step lists at most 6 apartments a page (three rows of two), with "previous" and "next" keys beside the list,
@@ -15,7 +16,8 @@ import { settle } from './helpers/settle';
 // is one page, with no keys. The phone (4 a page) and the desktop (1440x900: 8 a page, no keys) are unchanged. Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-floor-paging-tablet-2750.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-floor-paging-tablet-2750');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -74,6 +76,7 @@ async function install(page: Page, lang: Lang, n: number) {
   await page.route('**/api/v1/tenants/**', (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     if (p === 'tenants/summary') return json(route, summary(floors()));
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(floors()));
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: editor(floors()).floors });
     return json(route, NF, 404);

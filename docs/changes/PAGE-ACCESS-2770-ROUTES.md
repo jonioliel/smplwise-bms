@@ -93,7 +93,8 @@ Each was decided by the rules above. What a limited person loses is written so i
    existing behaviour of those reports for a person without the permission.
 4. The check of `uses` reads the code (`tests/step_up_route_scan.py` helpers), it does not run it. It over-approximates; permissions asked in a way it cannot
    follow stand in `NOT_SEEN` with the place of the check.
-5. `analytics.read` exists in `shell/nav.ts` only, not in `roles.json` (`NAV_ONLY` in the test). It opens nothing on the server.
+5. `analytics.read` stood in `shell/nav.ts` only, not in `roles.json`, and opened nothing on the server. Removed by SMALL-FINDINGS-2780: every permission
+   of the catalogue is one a role can hold.
 
 ## Beyond the contract
 

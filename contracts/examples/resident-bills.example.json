@@ -1,0 +1,127 @@
+{
+  "comment": "RESIDENT-BILLS-2790: the answers of the residents' gate about bills, and the management's list of reports. Invented data. Models: smplwise/wire/tenants_resident.py and smplwise/wire/resident_bills.py.",
+  "ResidentBills": {
+    "since": "2030-01-12",
+    "until": null,
+    "items": [
+      {
+        "kind": "electricity",
+        "id": "0a1b2c3d4e5f4071",
+        "number": "2030-02-1007",
+        "period": {"start": "2030-02-01", "end": "2030-02-28"},
+        "issued_on": "2030-03-02",
+        "due_on": "2030-03-16",
+        "quantity": "312.40",
+        "unit": "kwh",
+        "total": "221.17",
+        "state": "to_pay",
+        "corrected": null,
+        "receipt": null,
+        "report": {"state": "waiting", "on": "2030-03-05"},
+        "can_report": false,
+        "file": true
+      },
+      {
+        "kind": "water",
+        "id": "1b2c3d4e5f604182",
+        "number": "2030-02-1007/2",
+        "period": {"start": "2030-02-01", "end": "2030-02-28"},
+        "issued_on": "2030-03-02",
+        "due_on": null,
+        "quantity": "11.250",
+        "unit": "m3",
+        "total": "98.55",
+        "state": "paid",
+        "corrected": null,
+        "receipt": {"paid_on": "2030-03-10", "total": "98.55", "name": "Example Resident", "means": "transfer"},
+        "report": null,
+        "can_report": false,
+        "file": false
+      },
+      {
+        "kind": "electricity",
+        "id": "2c3d4e5f60714293",
+        "number": "2030-01-1007-2",
+        "period": {"start": "2030-01-16", "end": "2030-01-31"},
+        "issued_on": "2030-03-04",
+        "due_on": null,
+        "quantity": "180.20",
+        "unit": "kwh",
+        "total": "127.58",
+        "state": "corrected_after_payment",
+        "corrected": {"paid_total": "131.02", "paid_on": "2030-02-20"},
+        "receipt": null,
+        "report": null,
+        "can_report": false,
+        "file": true
+      }
+    ],
+    "latest": {"electricity": "0a1b2c3d4e5f4071", "water": "1b2c3d4e5f604182"},
+    "more": false,
+    "unbilled": [{"kind": "electricity", "period": {"start": "2030-01-12", "end": "2030-01-15"}}]
+  },
+  "ResidentBill": {
+    "bill": {
+      "kind": "electricity",
+      "id": "0a1b2c3d4e5f4071",
+      "number": "2030-02-1007",
+      "period": {"start": "2030-02-01", "end": "2030-02-28"},
+      "issued_on": "2030-03-02",
+      "due_on": "2030-03-16",
+      "quantity": "312.40",
+      "unit": "kwh",
+      "total": "221.17",
+      "state": "to_pay",
+      "corrected": null,
+      "receipt": null,
+      "report": null,
+      "can_report": true,
+      "file": true
+    },
+    "lines": [
+      {
+        "what": "energy",
+        "label": null,
+        "period": {"start": "2030-02-01", "end": "2030-02-28"},
+        "quantity": "312.40",
+        "unit_price": "0.6000",
+        "amount": "187.44",
+        "vat": "33.73",
+        "total": "221.17"
+      }
+    ],
+    "readings": [{"start": "12480.620", "end": "12793.020"}],
+    "amount": "187.44",
+    "vat": "33.73"
+  },
+  "ResidentUsage": {
+    "items": [
+      {
+        "kind": "electricity",
+        "unit": "kwh",
+        "months": [
+          {"month": "2030-01", "period": {"start": "2030-01-12", "end": "2030-01-31"}, "quantity": "201.10", "complete": true},
+          {"month": "2030-02", "period": {"start": "2030-02-01", "end": "2030-02-28"}, "quantity": "312.40", "complete": true},
+          {"month": "2030-03", "period": {"start": "2030-03-01", "end": "2030-03-05"}, "quantity": null, "complete": false}
+        ]
+      }
+    ]
+  },
+  "BillReports": {
+    "items": [
+      {
+        "kind": "electricity",
+        "bill_id": "0a1b2c3d4e5f4071",
+        "number": "2030-02-1007",
+        "customer_number": "1007",
+        "customer_name": "Example Resident",
+        "period": {"start": "2030-02-01", "end": "2030-02-28"},
+        "total": "221.17",
+        "due_on": "2030-03-16",
+        "means": "transfer",
+        "reported_at": "2030-03-05T09:12:00Z",
+        "row_version": 2
+      }
+    ]
+  }
+}

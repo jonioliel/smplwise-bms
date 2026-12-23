@@ -39,7 +39,7 @@ import { h, icon, ICONS } from './dom';
 import { requestId } from './inquiries-logic';
 import type { SectionCtx } from './registry';
 import { moneyOf, PAY_WORDS } from './section-payments';
-import { dateText, fill, type Words } from './text';
+import { dateText, fill, unitOf, type UnitName, type Words } from './text';
 
 /** The words of committee mode, Hebrew and English side by side (exported for the unit spec). */
 export const COMMITTEE_WORDS = {
@@ -64,12 +64,11 @@ export const COMMITTEE_WORDS = {
   msgLine: { he: 'נשארו היום {left} מתוך {per}', en: '{left} of {per} left today' },
   noInq: { he: 'אין פניות פתוחות לוועד', en: 'No open inquiries to the committee' },
   own: { he: 'שלכם', en: 'Yours' },
-  ownInq: { he: 'זו פנייה של הדירה שלכם: חבר ועד אחר או ההנהלה יטפלו בה.', en: 'This is your own unit\'s inquiry: another member or the management will handle it.' },
+  ownInq: { he: 'זו פנייה של היחידה שלכם: חבר ועד אחר או ההנהלה יטפלו בה.', en: 'This is your own unit\'s inquiry: another member or the management will handle it.' },
   'st.new': { he: 'חדשה', en: 'New' },
   'st.open': { he: 'נקראה', en: 'Read' },
   'st.answered': { he: 'נענתה', en: 'Answered' },
   'st.closed': { he: 'סגורה', en: 'Closed' },
-  unit: { he: 'דירה {unit}', en: 'Apt {unit}' },
   page: { he: '{n} מתוך {of}', en: '{n} of {of}' },
   prev: { he: 'הקודם', en: 'Previous' },
   next: { he: 'הבא', en: 'Next' },
@@ -98,7 +97,7 @@ export const COMMITTEE_WORDS = {
   refHint: { he: 'בלי מספרי כרטיס או חשבון.', en: 'No card or account numbers.' },
   refMissing: { he: 'בחרו איך שולם וכתבו אסמכתא.', en: 'Choose how it was paid and write a reference.' },
   refRefused: { he: 'האסמכתא לא נשמרה: היא ארוכה מדי או נראית כמו מספר כרטיס או חשבון.', en: 'The reference was not saved: it is too long or looks like a card or account number.' },
-  ownPay: { he: 'זו הדירה שלכם: גזבר אחר או ההנהלה יאשרו.', en: 'This is your own unit: another treasurer or the management will approve it.' },
+  ownPay: { he: 'זו היחידה שלכם: גזבר אחר או ההנהלה יאשרו.', en: 'This is your own unit: another treasurer or the management will approve it.' },
   handled: { he: 'הדיווח כבר טופל.', en: 'This report was already handled.' },
   approved: { he: 'התשלום אושר.', en: 'The payment was approved.' },
   wasReset: { he: 'הדיווח הוחזר ל"לא שולם".', en: 'The report was sent back to unpaid.' },
@@ -107,7 +106,7 @@ export const COMMITTEE_WORDS = {
   msgBody: { he: 'תוכן (רשות)', en: 'Text (optional)' },
   writeTitle: { he: 'כתבו כותרת.', en: 'Write a title.' },
   preview: { he: 'לראות למי זה יגיע', en: 'See who gets it' },
-  reach: { he: 'תגיע ל-{people} אנשים ב-{units} דירות', en: 'Reaches {people} people in {units} units' },
+  reach: { he: 'תגיע ל-{people} אנשים ב-{units} יחידות', en: 'Reaches {people} people in {units} units' },
   channels: { he: 'באפליקציה {app} · בוואטסאפ {wa}', en: 'In the app {app} · By WhatsApp {wa}' },
   notReached: { he: 'לא יקבלו: {n}', en: 'Will not get it: {n}' },
   sendTo: { he: 'לשלוח ל-{people}', en: 'Send to {people}' },
@@ -171,13 +170,13 @@ function adopt(): void {
 
 interface Can { inquiries: boolean; messages: boolean; payments: boolean; schedules: boolean }
 interface Home { capacity: string; can: Can; inquiries: { new: number; open: number }; payments: { reported: number } | null; messages: { left: number; per_day: number } | null }
-interface Item { id: string; subject: string; unit: string; name: string; state: string; own: boolean; updated_at: string; revision: number }
+interface Item { id: string; subject: string; unit: string; unit_name?: UnitName | null; name: string; state: string; own: boolean; updated_at: string; revision: number }
 interface InqPage { page: number; pages: number; open: number; new: number; items: Item[] }
 interface Msg { id: string; author: 'resident' | 'committee'; mine: boolean; text: string; at: string; photo: { id: string } | null }
 interface Conversation { inquiry: Item; messages: Msg[] }
 interface Counts { unpaid: number; late: number; reported: number; paid: number; exempt: number; total: number }
 interface Charge { id: string; title: string; amount_minor: number; currency: string; period: string; counts: Counts }
-interface Row { id: string; unit: string; state: string; means: string | null; reported_at: string | null; own: boolean; revision: number }
+interface Row { id: string; unit: string; unit_name?: UnitName | null; state: string; means: string | null; reported_at: string | null; own: boolean; revision: number }
 interface RowPage { charge: Charge; page: number; pages: number; rows: Row[] }
 interface Preview { people: number; units: number; in_app: number; by_whatsapp: number; not_reached: { reason: string; n: number }[]; token: string; left: number; per_day: number }
 interface Sent { id: string; title: string; people: number; at: string; mine: boolean }
@@ -589,7 +588,7 @@ function inquiriesView(ctx: SectionCtx, page: number): Parts {
   if (!data) return [top, waiting(ctx)];
   if (!data.items.length) return [top, h('div', { class: 'empty', attrs: { 'data-key': 'empty' } }, icon(ICONS.inbox, 'ic big'), h('h2', null, say(ctx, 'noInq')))];
   return [top, list(...data.items.map((i) => row('open', i.subject,
-    [say(ctx, 'unit', { unit: i.unit }), i.name, say(ctx, `st.${i.state}` as Key)].filter(Boolean).join(' · '),
+    [unitOf(ctx.lang, i.unit_name, i.unit), i.name, say(ctx, `st.${i.state}` as Key)].filter(Boolean).join(' · '),
     () => go(ctx, { k: 'conv', id: i.id, page: -1 }), i.own ? say(ctx, 'own') : undefined, i.id))),
   pager(ctx, data.page, data.pages, (n) => ({ k: 'inq', page: n }))];
 }
@@ -623,7 +622,7 @@ function conversationView(ctx: SectionCtx, id: string, page: number): Parts {
   }
   // the screen fits 360 x 640: two short messages a page; a pressed message opens alone (ten lines); a notice takes the meta line's place
   return [bar(ctx, i.subject, back),
-    shown(ctx) ?? h('small', { class: 'cm-one', attrs: { 'data-key': 'meta' } }, [say(ctx, 'unit', { unit: i.unit }), i.name, say(ctx, `st.${i.state}` as Key)].filter(Boolean).join(' · ')),
+    shown(ctx) ?? h('small', { class: 'cm-one', attrs: { 'data-key': 'meta' } }, [unitOf(ctx.lang, i.unit_name, i.unit), i.name, say(ctx, `st.${i.state}` as Key)].filter(Boolean).join(' · ')),
     h('div', { class: 'stack', attrs: { 'data-key': 'msgs' } }, ...msgs), opened ? null : pager(ctx, at, pages, (n) => ({ k: 'conv', id, page: n })), actions];
 }
 
@@ -683,7 +682,7 @@ function rowsView(ctx: SectionCtx, id: string, page: number): Parts {
   const top = bar(ctx, data ? `${data.charge.title} · ${data.charge.period}` : say(ctx, 'charges'), { k: 'charges', page: 0 });
   if (!data) return [top, waiting(ctx)];
   return [top, shown(ctx), list(...data.rows.map((r) => row('row',
-    say(ctx, 'unit', { unit: r.unit }), payState(ctx, r), () => { draft.means = r.means ?? ''; draft.ref = ''; go(ctx, { k: 'row', charge: id, page, id: r.id }); },
+    unitOf(ctx.lang, r.unit_name, r.unit), payState(ctx, r), () => { draft.means = r.means ?? ''; draft.ref = ''; go(ctx, { k: 'row', charge: id, page, id: r.id }); },
     r.own ? say(ctx, 'own') : undefined, r.id))),
   pager(ctx, data.page, data.pages, (n) => ({ k: 'rows', id, page: n }))];
 }
@@ -693,7 +692,7 @@ function decisionView(ctx: SectionCtx, chargeId: string, page: number, id: strin
   const back: View = { k: 'rows', id: chargeId, page };
   const r = data?.rows.find((x) => x.id === id);
   if (!data || !r) return [bar(ctx, say(ctx, 'reports'), back), data ? h('p', { class: 'note', attrs: { 'data-key': 'handled' } }, say(ctx, 'handled')) : waiting(ctx)];
-  const top = [bar(ctx, say(ctx, 'unit', { unit: r.unit }), back), h('small', { attrs: { 'data-key': 'meta' } }, `${data.charge.title} · ${payState(ctx, r)}`), whereLine(ctx)];
+  const top = [bar(ctx, unitOf(ctx.lang, r.unit_name, r.unit), back), h('small', { attrs: { 'data-key': 'meta' } }, `${data.charge.title} · ${payState(ctx, r)}`), whereLine(ctx)];
   if (r.own) return [...top, h('p', { class: 'note', attrs: { 'data-key': 'handled' } }, say(ctx, 'ownPay'))];
   if (r.state !== 'reported') return [...top, shown(ctx), h('p', { class: 'note', attrs: { 'data-key': 'handled' } }, say(ctx, 'handled'))];
   const refused = (f: Failure): Key | null => (f.code === 'own_item' ? 'ownPay' : f.code === 'not_reported' ? 'handled'

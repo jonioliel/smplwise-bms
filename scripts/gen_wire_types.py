@@ -31,7 +31,7 @@ PREFIX = "/api/v1"
 
 # family -> (output file, router modules). One file per family keeps a frontend module's import small and its diff readable.
 FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "Consumption": ("wire-consumption.ts", ("energy_meters", "energy_billing", "water", "water_billing")),
+    "Consumption": ("wire-consumption.ts", ("energy_control", "energy_connect", "energy_meters", "energy_billing", "water", "water_billing")),
     # CR-RESPONSE-MODELS-B-2450: the routers whose SQL moved in CR-ROUTER-SQL-2450, one file per router
     "Events": ("wire-events.ts", ("events",)),
     "Catalog": ("wire-catalog.ts", ("catalog",)),
@@ -192,9 +192,15 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "Settings": ("wire-settings.ts", ("settings",)),
     "ShiftHandover": ("wire-shift-handover.ts", ("shift_handover",)),  # SHIFT-HANDOVER-2640: write, acknowledge, history, settings
     "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
+    "CustomerParts": ("wire-customer-parts.ts", ("customer_parts",)),  # CUSTOMER-CARD-2780: what other modules keep about a customer
+    "CustomerDoors": ("wire-customer-doors.ts", ("customer_doors",)),  # CUSTOMER-TWO-DOORS-2780: what the creation form shows before it saves
+    "Customers": ("wire-customers.ts", ("customers",)),  # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents
+    "CustomerTurnover": ("wire-customer-turnover.ts", ("customer_turnover",)),  # CUSTOMER-TURNOVER-2780: a unit passes to the next customer
     "Tenants": ("wire-tenants.ts", ("tenants",)),  # TENANTS-CORE-2690: Tenant Relations - settings, summary, building picture, resident cards
     "TenantsStructure": ("wire-tenants-structure.ts", ("tenants_structure",)),  # TENANTS-STRUCT-2690: the structure editor and the file import
+    "TenantsUnitTypes": ("wire-tenants-unit-types.ts", ("tenants_unit_types",)),  # UNIT-TYPES-2780: the unit types, the change of many units
     "TenantsResidents": ("wire-tenants-residents.ts", ("tenants_residents",)),  # TENANTS-RESIDENTS-2690: the residents screen's reads
+    "ResidentBills": ("wire-resident-bills.ts", ("resident_bills",)),  # RESIDENT-BILLS-2790: the reports residents sent, for whoever keeps the bills
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
     "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
     "TenantsLink": ("wire-tenants-link.ts", ("tenants_link",)),  # TENANTS-LINK-2690: the app link, the release offer, sending the link

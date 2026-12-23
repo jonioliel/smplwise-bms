@@ -49,9 +49,11 @@ from collections.abc import Callable
 from typing import Any
 
 from ...i18n import Msg, register, t
+from ..default_names import lang_of
 from . import activity, registry
 from . import gate_payments as gp
 from .access import Viewer
+from .gate_unit_names import UnitNames, names as unit_words, pick, unit_names
 from .model import MANAGE
 from .residents import NumberSearches
 
@@ -221,6 +223,7 @@ def _payment(r: dict[str, Any], with_reporter: bool) -> dict[str, Any]:
         out["reported_by_card"] = bool(r["reported_by_card"])
     if r.get("unit_label"):  # TENANTS-MULTI-UNIT: the row's unit, when the card holds more than one
         out["unit_label"] = r["unit_label"]
+        out["unit_name"] = r.get("unit_name")
     return out
 
 
@@ -325,9 +328,9 @@ def _activity_where(v: Viewer, s: Subject, *, actions: tuple[str, ...] | None, w
     return " AND ".join(cond), args, allowed
 
 
-def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[str]) -> dict[int, str]:
+def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[str], lang: str = "he") -> dict[int, str]:
     """A short reference of a row, from data the viewer already sees in the parts: the subject of an inquiry, the title of a message or
-    of a demand, the labels of the units of a move - each only from the buildings in `allowed` (F1: an apartment of another building
+    of a demand, the names of the units of a move - each only from the buildings in `allowed` (F1: an apartment of another building
     is "—")."""
     out: dict[int, str] = {}
     want: dict[str, set[str]] = {"inquiry": set(), "msg": set(), "charge": set(), "unit": set()}
@@ -348,8 +351,9 @@ def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[s
     subj = lookup("SELECT id, subject FROM tenant_inquiries WHERE id IN ({q}) AND building_id IN ({b})", want["inquiry"])
     titles = lookup("SELECT id, title FROM tenant_messages WHERE id IN ({q}) AND building_id IN ({b})", want["msg"])
     charges = lookup("SELECT id, title FROM tenant_charges WHERE id IN ({q}) AND building_id IN ({b})", want["charge"])
-    units = lookup("SELECT u.id, u.label FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id IN ({q}) AND f.building_id IN ({b})",
-                   want["unit"])
+    here = lookup("SELECT u.id, u.label FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id IN ({q}) AND f.building_id IN ({b})",
+                  want["unit"])
+    units = {k: pick(name, lang) for k, name in unit_names(conn, here).items()}  # UNIT-TYPES-2780: "חדר 304 -> חדר 305"
     for r in rows:
         d = r["detail"]
         text = subj.get(d.get("inquiry") or "") or titles.get(d.get("msg") or "") or charges.get(d.get("charge") or "")
@@ -374,11 +378,34 @@ def without_values(detail: dict[str, Any]) -> dict[str, Any]:
     return {k: ({"changed": True} if isinstance(val, dict) and ("from" in val or "to" in val) else val) for k, val in detail.items()}
 
 
+VACANT_WORD = {"he": "פנוי", "en": "Vacant", "ar": "شاغرة", "ru": "Свободно"}
+
+
+def _unit_words(namer: UnitNames, detail: dict[str, Any], lang: str) -> dict[str, Any]:
+    """UNIT-TYPES-2780: a unit's row says its type and state in words ("דירה" -> "חדר"), never a key of a type."""
+    def word(key: Any) -> Any:
+        if key == "vacant":
+            return VACANT_WORD.get(lang) or VACANT_WORD["he"]
+        return pick({k: one for k, (one, _many) in namer.forms(key).items()}, lang) if isinstance(key, str) else key
+
+    out = dict(detail)
+    if "type" in out and isinstance(out.get("kind"), dict) and "vacant" not in out["kind"].values():
+        out.pop("kind")  # the new type already says it: what it behaves like follows the type
+    for k in ("kind", "type"):
+        if isinstance(out.get(k), dict):
+            out[k] = {side: word(x) for side, x in out[k].items()}
+        elif k in out:
+            out[k] = word(out[k])
+    return out
+
+
 def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str = "all", offset: int = 0,
-           limit: int = PAGE_DEFAULT) -> tuple[int, list[dict[str, Any]]]:
+           limit: int = PAGE_DEFAULT, lang: str | None = None) -> tuple[int, list[dict[str, Any]]]:
     """(total, one page) of the subject's activity rows, newest first. `history`: the `details` part (the card's own life, and the
-    unit's for the apartment file); else the whole log with the filters `who` (all / resident / management / system) and `topic`."""
+    unit's for the apartment file); else the whole log with the filters `who` (all / resident / management / system) and `topic`. `lang`: the language
+    of the units' names and types (None = the reader's)."""
     conn = s.conn
+    lang = lang or lang_of(conn, v.principal)
     if history:
         actions: tuple[str, ...] | None = HISTORY_ACTIONS + (UNIT_HISTORY_ACTIONS if s.is_unit else ())
         where, args, allowed = _activity_where(v, s, actions=actions, who=None, topic=())
@@ -400,7 +427,12 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
         if r["card_id"] in erased:
             r["detail"] = without_values(r["detail"])
     names = _names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
-    about = _about(conn, rows, allowed)
+    about = _about(conn, rows, allowed, lang)
+    if any(r["action"].startswith("unit.") for r in rows):
+        namer = unit_words(conn)
+        for r in rows:
+            if r["action"].startswith("unit."):
+                r["detail"] = _unit_words(namer, r["detail"], lang)
     out = []
     for r in rows:
         item = {"id": str(r["id"]), "at": r["at"], "action": r["action"], "actor_kind": r["actor_kind"],
@@ -497,13 +529,14 @@ ACTOR_WORDS: dict[str, dict[str, str]] = {
 }
 ACTION_WORDS: dict[str, dict[str, str]] = {
     "he": {
-        "card.created": "כרטיס הדייר נפתח", "card.updated": "עדכון פרטים", "card.moved": "העברה לדירה אחרת", "card.removed": "הכרטיס הוסר",
+        "card.created": "כרטיס הדייר נפתח", "card.updated": "עדכון פרטים", "card.moved": "העברה ליחידה אחרת", "card.removed": "הכרטיס הוסר",
         "card.purged": "הפרטים נמחקו", "unit.created": "היחידה נוצרה", "unit.updated": "עדכון היחידה", "unit.removed": "היחידה הוסרה",
         "unit.merged": "היחידה מוזגה", "pair.started": "בקשת קוד התחברות", "pair.completed": "טלפון צומד", "pair.failed": "ניסיון צימוד נכשל",
         "pair.resumed": "הצימוד שוחרר", "device.revoked": "צימוד הסתיים", "device.signed_out": "יציאה מהאפליקציה", "device.approved": "טלפון אושר",
         "consent.changed": "שינוי הסכמה לוואטסאפ", "message.delivered": "הודעה התקבלה", "message.read": "הודעה נקראה",
         "message.whatsapp": "הודעת וואטסאפ", "inquiry.opened": "פנייה חדשה", "inquiry.replied": "תשובה בפנייה", "inquiry.closed": "פנייה נסגרה",
         "inquiry.to_ticket": "נפתחה קריאת שירות", "payment.reported": "דיווח תשלום", "payment.approved": "תשלום אושר",
+        "bill.opened": "חשבון נפתח", "bill.file": "קובץ חשבון נפתח", "bill.reported": "דיווח על תשלום חשבון", "bill.report_declined": "דיווח תשלום נדחה",
         "payment.exempt": "פטור מתשלום", "payment.reset": "תשלום הוחזר ללא שולם", "charge.created": "דרישת תשלום נפתחה",
         "charge.closed": "דרישת תשלום נסגרה", "charge.deleted": "דרישת תשלום נמחקה", "link.sent": "קישור לאפליקציה נשלח",
         "link.replaced": "קישור הבניין הוחלף", "link.poster": "הוכנה כרזה ללובי", "link.posters_replaced": "סומן שהכרזות בלובי הוחלפו", "reveal.phone": "הצגת מספר הטלפון", "reveal.code": "הצגת הקוד", "file.exported": "ייצוא התיק",
@@ -513,13 +546,14 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "pair.held": "הצימוד הושהה",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
     "en": {
-        "card.created": "Resident card opened", "card.updated": "Details changed", "card.moved": "Moved to another apartment",
+        "card.created": "Resident card opened", "card.updated": "Details changed", "card.moved": "Moved to another unit",
         "card.removed": "Card removed", "card.purged": "Details erased", "unit.created": "Unit created", "unit.updated": "Unit changed",
         "unit.removed": "Unit removed", "unit.merged": "Unit merged", "pair.started": "Sign-in code asked", "pair.completed": "Phone paired",
         "pair.failed": "Pairing failed", "pair.resumed": "Pairing released", "device.revoked": "Pairing ended", "device.signed_out": "Signed out of the app",
         "device.approved": "Phone approved", "consent.changed": "WhatsApp consent changed", "message.delivered": "Message delivered",
         "message.read": "Message read", "message.whatsapp": "WhatsApp message", "inquiry.opened": "New inquiry", "inquiry.replied": "Inquiry answered",
         "inquiry.closed": "Inquiry closed", "inquiry.to_ticket": "Service ticket opened", "payment.reported": "Payment reported",
+        "bill.opened": "Bill opened", "bill.file": "Bill file opened", "bill.reported": "Bill payment reported", "bill.report_declined": "Payment report declined",
         "payment.approved": "Payment approved", "payment.exempt": "Exempt from payment", "payment.reset": "Payment back to unpaid",
         "charge.created": "Payment demand opened", "charge.closed": "Payment demand closed", "charge.deleted": "Payment demand deleted",
         "link.sent": "App link sent", "link.replaced": "Building link replaced", "link.poster": "Lobby poster made", "link.posters_replaced": "Lobby posters marked replaced", "reveal.phone": "Phone number shown", "reveal.code": "Code shown",
@@ -537,9 +571,9 @@ STATE_WORDS: dict[str, dict[str, str]] = {
 }
 FIELD_WORDS: dict[str, dict[str, str]] = {
     "he": {"name": "שם", "role": "תפקיד", "phone": "טלפון", "lang": "שפה", "lives_from": "מגורים מ־", "lives_until": "מגורים עד",
-           "note": "הערה", "marketing_consent": "הסכמה לפרסום", "ticket": "קריאה"},
+           "note": "הערה", "marketing_consent": "הסכמה לפרסום", "ticket": "קריאה", "kind": "סוג", "type": "סוג", "label": "מספר או שם", "entrance": "כניסה"},
     "en": {"name": "name", "role": "role", "phone": "phone", "lang": "language", "lives_from": "lives from", "lives_until": "lives until",
-           "note": "note", "marketing_consent": "marketing consent", "ticket": "ticket"},
+           "note": "note", "marketing_consent": "marketing consent", "ticket": "ticket", "kind": "type", "type": "type", "label": "number or name", "entrance": "entrance"},
 }
 
 
@@ -586,7 +620,7 @@ def export_table(v: Viewer, s: Subject, parts: list[str], lang: str) -> list[lis
         if p in ("details", "activity"):
             if p == "details" and lvl != "full":
                 continue
-            _, rows = events(v, s, history=p == "details", offset=0, limit=EXPORT_ROWS_MAX)
+            _, rows = events(v, s, history=p == "details", offset=0, limit=EXPORT_ROWS_MAX, lang=lang)
             for r in rows:
                 who = (r["actor_name"] if staff_names else None) or actors.get(r["actor_kind"], "")
                 item = words.get(r["action"], r["action"]) + (f": {r['about']}" if r.get("about") else "") + whose(r)

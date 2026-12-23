@@ -19,6 +19,7 @@
 import type { ResidentBill, ResidentBillRow, ResidentBills, ResidentMe, ResidentUnbilled, ResidentUsageKind } from '../api/generated/wire-tenants-resident';
 import { apiBase } from './base';
 import { bridgeAnswer, type AppBridge } from './bridge';
+import type { UnitName } from './text';
 
 export interface Failure {
   status: number;
@@ -51,7 +52,7 @@ export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_beh
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
 /** RESIDENT-BILLS-UI-2800: the gate's answers about bills (`bills`, `bills/{kind}/{id}`, `bills/usage`). Two keys the gate does not send yet are
  * drawn only when they come: `place`, the unit a bill or a consumption is of, and `how_to_pay`, the management's own words. */
-export interface BillPlace { id: string; name: Record<'he' | 'en' | 'ar' | 'ru', string>; kind: 'apartment' | 'shop' | 'office' | 'storage' | 'parking' | null }
+export interface BillPlace { id: string; name: UnitName; kind: 'apartment' | 'shop' | 'office' | 'storage' | 'parking' | null }
 interface Place { place?: BillPlace | null }
 export type BillRow = ResidentBillRow & Place;
 export type Bills = Omit<ResidentBills, 'items' | 'unbilled'> & { items: BillRow[]; unbilled: (ResidentUnbilled & Place)[]; how_to_pay?: string | null };

@@ -31,6 +31,7 @@ import { audienceBody, cardBody, formatBytes, pageOf, posterAfterMade, posterNot
 import { printPoster } from './lobby-poster';
 import { uiLocale } from '../i18n/locale';
 import { tr } from '../i18n/msg/tenants-link';
+import { unitName } from '../i18n/unit-name';
 
 // ------------------------------------------------------------------------------------------------ calls
 
@@ -182,7 +183,7 @@ abstract class InviteBase extends LitElement {
 
   private names(key: string, people: readonly PreviewPerson[]) {
     const pg = pageOf(people, this.pages[key] ?? 1, perGroup());
-    return html`<ul>${pg.items.map((x) => html`<li title=${`${x.name} · ${x.unit}`}>${x.name} · ${x.unit}</li>`)}</ul>
+    return html`<ul>${pg.items.map((x) => html`<li title=${`${x.name} · ${unitName(x)}`}>${x.name} · ${unitName(x)}</li>`)}</ul>
       ${pg.pages > 1 ? html`<div class="pg"><sw-pager .page=${pg.page} .pages=${pg.pages}
           @page-change=${(e: CustomEvent<{ page: number }>) => (this.pages = { ...this.pages, [key]: e.detail.page })}></sw-pager></div>` : nothing}`;
   }
@@ -418,13 +419,13 @@ export class TenantsInviteKey extends InviteBase {
       ` : html`
       <div class="row">
         <sw-segmented size="sm" label=${tr('למי לשלוח')} data-invite-scope .value=${this.scope}
-          .options=${[{ value: 'building', label: tr('כל הבניין') }, { value: 'floor', label: tr('קומה') }, { value: 'unit', label: tr('דירה') }]}
+          .options=${[{ value: 'building', label: tr('כל הבניין') }, { value: 'floor', label: tr('קומה') }, { value: 'unit', label: tr('יחידה') }]}
           @change=${(e: CustomEvent<{ value: string }>) => { this.scope = e.detail.value as AudienceScope; this.preview = null; }}></sw-segmented>
         ${this.scope !== 'building' ? html`<sw-dropdown dd-size="sm" label=${tr('קומה')} data-invite-floor .value=${this.floorId}
             .items=${floors.map((f): DropdownItem => ({ id: f.id, label: f.name }))}
             @change=${(e: CustomEvent<{ id: string }>) => { this.floorId = e.detail.id; this.pickedUnit = ''; this.preview = null; }}></sw-dropdown>` : nothing}
-        ${this.scope === 'unit' ? html`<sw-dropdown dd-size="sm" label=${tr('דירה')} placeholder=${tr('בחרו דירה')} data-invite-unit .value=${this.pickedUnit}
-            .items=${units.map((u): DropdownItem => ({ id: u.id, label: u.label }))}
+        ${this.scope === 'unit' ? html`<sw-dropdown dd-size="sm" label=${tr('יחידה')} placeholder=${tr('בחרו יחידה')} data-invite-unit .value=${this.pickedUnit}
+            .items=${units.map((u): DropdownItem => ({ id: u.id, label: unitName(u) }))}
             @change=${(e: CustomEvent<{ id: string }>) => { this.pickedUnit = e.detail.id; this.preview = null; }}></sw-dropdown>` : nothing}
         <span class="sp"></span>
         <button type="button" class="pill" data-invite-check ?disabled=${this.busy || (this.scope === 'unit' && !this.pickedUnit)} @click=${() => void this.loadPreview()}>

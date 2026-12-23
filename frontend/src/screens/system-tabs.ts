@@ -572,8 +572,8 @@ export class SystemTabsConfig extends LitElement {
             <span class="lbl">${tr('סגנון סרגל')}<span class="muted">${tr('רמה {n}', { n: def.level })}</span></span>
             <span class="ctl">
               <sw-field><select data-style-section=${def.id} aria-label=${`${tr('סגנון סרגל')}: ${def.label}`} ?disabled=${!this.canEdit} @change=${(e: Event) => this.setSectionStyle(def, (e.target as HTMLSelectElement).value as TabStyle | '')}>
-                <option value="" ?selected=${own === ''}>${tr('לפי ברירת המחדל של הרמה')}</option>
-                ${(['pill', 'underline', 'underline-compact'] as TabStyle[]).map((s) => html`<option value=${s} ?selected=${own === s}>${STYLE_LABEL[s]}</option>`)}
+                <option value="" ?selected=${own === ''}>${def.look ? `${STYLE_LABEL[def.look]} ${tr('(ברירת מחדל)')}` : tr('לפי ברירת המחדל של הרמה')}</option>
+                ${(['pill', 'underline', 'underline-compact'] as TabStyle[]).filter((s) => s !== def.look).map((s) => html`<option value=${s} ?selected=${own === s}>${STYLE_LABEL[s]}</option>`)}
               </select></sw-field>
             </span>
           </div>`}
@@ -591,7 +591,7 @@ export class SystemTabsConfig extends LitElement {
             return html`<li data-sec=${def.id} data-tab=${id} class=${`${this.dragging?.id === id && this.dragging.section === def.id ? 'dragging' : ''} ${off ? 'off' : ''}`}>
               <button type="button" class="handle" data-drag=${id} ?disabled=${!this.canEdit} aria-label=${tr('גרור את {name}', { name: label })} aria-roledescription=${tr('ידית גרירה')}
                 @pointerdown=${(e: PointerEvent) => this.onPointerDown(e, def, id)} @keydown=${(e: KeyboardEvent) => this.onHandleKey(e, def, id)}><sw-icon name="grip" size=${20}></sw-icon></button>
-              <span class="name">${label}${locked ? html`<sw-icon class="lock" name="lock" size=${13} title=${tr('הדרך חזרה לעורך הזה: אי אפשר להסתיר')}></sw-icon>` : nothing}</span>
+              <span class="name">${label}${locked ? html`<sw-icon class="lock" name="lock" size=${13} title=${def.id === 'system' ? tr('הדרך חזרה לעורך הזה: אי אפשר להסתיר') : tr('המסך לא עובד בלי הלשונית הזו: אי אפשר להסתיר')}></sw-icon>` : nothing}</span>
               <button type="button" class="mv" data-move="up" aria-label=${tr('הזז למעלה: {name}', { name: label })} aria-disabled=${!this.canEdit || i === 0 ? 'true' : 'false'} @click=${() => this.canEdit && i > 0 && this.move(def, id, i - 1, 'up')}><sw-icon name="arrowUp" size=${18}></sw-icon></button>
               <button type="button" class="mv" data-move="down" aria-label=${tr('הזז למטה: {name}', { name: label })} aria-disabled=${!this.canEdit || i === n - 1 ? 'true' : 'false'} @click=${() => this.canEdit && i < n - 1 && this.move(def, id, i + 1, 'down')}><sw-icon name="arrowDown" size=${18}></sw-icon></button>
               <sw-toggle data-visible=${id} .checked=${!off} ?disabled=${!this.canEdit || cannotHide} label=${tr('הצגת {name}', { name: label })} labelHidden @change=${(e: CustomEvent<{ checked: boolean }>) => this.setVisible(def, id, e.detail.checked)}></sw-toggle>
