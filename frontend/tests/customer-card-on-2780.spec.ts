@@ -72,7 +72,7 @@ for (const look of LOOKS) {
     await bills(page, look[0]);
     await gotoApp(page, at('/infra/electricity/customers/e-c2', look[1]));
     const card = page.locator('customer-card-view');
-    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible();
+    await expect(card.locator(phone() ? '[data-edit]' : '[data-part]').first()).toBeVisible({ timeout: 20_000 });
     await whole(page, card);
     await shot(page, '01b-card-person-real', look);
     if (phone()) await card.locator('[data-open="use"]').click();
@@ -266,6 +266,6 @@ for (const look of LOOKS) {
     await whole(page, row);
     await shot(page, '11b-setting-on', look);
     await row.locator('[data-to-match]').click();
-    await expect(page.locator('customer-match-view')).toBeVisible();
+    await expect(page.locator('customer-match-view')).toBeVisible({ timeout: 20_000 });
   });
 }

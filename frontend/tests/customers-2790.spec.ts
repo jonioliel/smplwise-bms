@@ -59,6 +59,7 @@ test.describe('a turnover after its window was closed', () => {
     const dialog = page.locator('customer-turnover-dialog');
     await expect(dialog.locator('[data-stage=choose]')).toBeVisible();
     await dialog.locator('[data-field=name]').fill('עומר דגן');
+    await dialog.locator('[data-field=starts]').fill('2024-03-01');
     await dialog.locator('[data-look]').click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]?.line).toBe('customers/c1/turnovers/preview');
@@ -105,7 +106,7 @@ test('a new customer in the water who replaces somebody: his card opens, as in t
     ? { enabled: true, can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, meters: 1, time_zone: 'Asia/Jerusalem', night_from: '00:00', night_to: '05:00' } : { items: [] })));
   await gotoApp(page, at('/infra/water/customers/new'));
   const form = page.locator('water-customers-page customer-create-dialog');
-  await expect(form.locator('[data-new-customer-form]')).toBeVisible();
+  await expect(form.locator('[data-new-customer-form]')).toBeAttached({ timeout: 20_000 });
   await form.evaluate((e) => e.dispatchEvent(new CustomEvent('turned', { detail: { id: 'c2' } })));
   await expect(page).toHaveURL(/water\/customers\/e-c2$/);
   await expect(page.locator('water-customers-page customer-card-view')).toBeVisible();

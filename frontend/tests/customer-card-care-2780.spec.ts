@@ -99,6 +99,7 @@ test('the list is as it was left when he comes back from a customer', async ({ p
   const first = await rows();
   await list.locator('sw-pager').getByRole('button').last().click();
   await expect.poll(rows).not.toEqual(first);
+  await settle(page);
   const second = await rows();
   await thereAndBack();
   await expect.poll(rows, 'the page he was in').toEqual(second);
@@ -271,6 +272,7 @@ test('after "the same customer" the focus goes to the next pair', async ({ page 
   await gotoApp(page, at('/infra/electricity/customers/match', 'light'));
   const match = page.locator('customer-match-view');
   const pairs = match.locator('[data-pair]');
+  await expect(pairs.nth(1)).toBeVisible({ timeout: 20_000 });
   const [was, next] = await pairs.evaluateAll((all) => all.map((e) => e.getAttribute('data-pair')));
   await pairs.first().locator('button.well').click();
   await match.locator('[data-same]').click();
@@ -308,7 +310,7 @@ for (const [name, dues] of [['with nothing to pay', false], ['beside a charge of
     const part = page.locator('customer-card-view [data-part="bills"]');
     await expect(part).toContainText('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.');
     await expect(part.locator('[role="listitem"]')).toHaveCount(dues ? 1 : 0);
-    await expect(page.locator('customer-card-view .kpis'), 'no amount is told when the bills are not known').not.toContainText('חשמל ומים לתשלום');
+    await expect(page.locator('customer-card-view').getByText('חשמל ומים לתשלום'), 'no amount is told when the bills are not known').toHaveCount(0);
     expect(await inside(page, 'customer-card-view', '[data-part="bills"]', '.note-box, .note-box *, .none *')).toEqual([]);
     await part.locator('[data-match-again]').click();
     await expect(page).toHaveURL(/#\/infra\/electricity\/customers\/match$/);

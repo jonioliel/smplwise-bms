@@ -35,6 +35,8 @@ export interface ListPlace {
   show: Show;
   query: string;
   page: number;
+  /** The tallest rows it has drawn: with them a page holds the same customers when he comes back. */
+  tallest?: Map<string, { width: number; height: number }>;
 }
 
 /**
@@ -90,6 +92,7 @@ export class CustomerListView extends CustomerScreen {
     if (!changed.has('kept') || !this.kept) return;
     this.show = this.kept.show;
     this.query = this.kept.query;
+    this.tallest = this.kept.tallest ??= this.tallest;
     super.goTo('customers', this.kept.page);
   }
 
