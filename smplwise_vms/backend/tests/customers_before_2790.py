@@ -271,7 +271,8 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
             else:
                 take.append(row)
         tariffs, tariff_id = _tariffs(reach.conn, medium)
-        out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id})
+        out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id,
+                    "by_hand": doors._over_already(places[0]["starts_on"], cs._today(reach.conn)) if take else None})  # CUSTOMER-REVIEW-2790: a field of its own
     return out
 
 
