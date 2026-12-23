@@ -19,6 +19,8 @@ of the turnover does both, unless the person who fills it in says no.
 * It is saved with the turnover or not at all. An undo erases a card that nobody changed or used since; otherwise it stays, with its
   customer, and the answer says so (`card_kept`).
 * Whoever may not edit the residents of the building gets no card, no proposal and no word about one.
+* A new card is made only by whoever may register a resident in that building. Whoever may do the turnover and link a card, but not register one,
+  is offered only to link a card that is there.
 
 The turnover sends no message, makes no join code, connects no telephone and marks nobody as receiving bills.
 
@@ -75,6 +77,17 @@ Code: `services/turnover_hour.py`, `services/account_span.py` (`Span.starts_at` 
 
 **Going back to 2.79:** 2.79 does not know the hour. After a turnover with one it bills the whole day of the turnover to both customers in any bill
 that is computed there, and it deletes the quarter hours of that day with the rest. Bills that were issued do not change.
+
+## Beside the other rows of 2.80
+
+The row that boards later adapts itself. What git does not mark:
+
+* **BILL-SAME-DAYS-WARN-2800** compares bills by their days. The day of a turnover with an hour is on two bills, so `bill_same_days` has to compare the
+  hours too (`period.from_time` / `to_time` of the snapshot). Without it every first bill after such a turnover asks about "days that were billed".
+* **BILL-JUMP-REMOVE-2800:** `compute` of both utilities takes `until` and `removals`. A jump over the hour of a turnover is in both bills, each with its
+  own part, and is taken off in each.
+* **METERS-RATIO-2790** and **METER-REPLACE-START-2800:** a meter that was replaced on the day of the turnover, before or after its hour.
+* **CUSTOMER-ROLE-2800:** whoever keeps the customers registers no new resident by a turnover (section 1).
 
 ## Tests
 
