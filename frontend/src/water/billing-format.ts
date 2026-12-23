@@ -6,7 +6,7 @@
  */
 import { uiLocale } from '../i18n/locale';
 import { tr } from '../i18n/msg/screens';
-import { wt } from './i18n';
+import { wt, wtSealed } from './i18n';
 import type { Account, BillLine, BillState, SnoozeSettings } from '../api/water-billing';
 
 const M3 = new Intl.NumberFormat(uiLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -48,6 +48,17 @@ export const BILL_STATE: Record<BillState, { label: string; cls: string }> = {
   paid: { label: tr('שולם'), cls: 'c-ok' },
   void: { label: tr('בוטל'), cls: 'c-err' },
 };
+
+/** WATER-BILL-WORDS-2800: the head of a bill on the screen says what the bill is now. The title is sealed with the bill and is the same in every
+ * state; the state is beside the number, as the file of a draft or of a cancelled bill says it across the page. */
+export function billHead(b: { state: BillState; number: string | null }, doc?: { title_he?: string; subtitle_he?: string }): { title: string; note: string; number: string; state: string } {
+  return {
+    title: doc?.title_he ? wtSealed(doc.title_he, 'docBill', 'docFinal') : wt(b.state === 'draft' ? 'billDraft' : 'docBill'),
+    note: doc?.subtitle_he ? wtSealed(doc.subtitle_he, 'docNote') : '',
+    number: b.number ?? '',
+    state: b.state === 'draft' || b.state === 'void' ? BILL_STATE[b.state].label : '',
+  };
+}
 
 /** The account chip of the list and the account page: paused wins, then a stale meter (it is not counted until it reports), else active. */
 export function accountChip(a: Pick<Account, 'status' | 'stale_meters'>): { label: string; cls: string } {
