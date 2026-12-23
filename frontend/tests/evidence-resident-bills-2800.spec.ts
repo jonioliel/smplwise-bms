@@ -301,6 +301,10 @@ test('states: no answer, no bills yet, all paid, a cancelled bill, moved out, th
   await shot(page, info, 'state-left-bill');
 });
 
+/** Text at 200%. The four icon frames of the page's own bar (nav.tabs, 3.5rem each) are wider than a phone - so before the bills too, and not theirs to
+ * settle; the bar is clipped here, so that what is measured is the bills. */
+const large = (page: Page) => page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync('html{font-size:200%!important}nav.tabs{overflow:hidden}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; });
+
 test('worst case: long names, amounts in the millions, two units, two meters, thirteen months, text at 200%', async ({ page }, info) => {
   const flat = placeOf('u128', 'דירה 128 - אגף צפוני, קומה 27');
   const shop = placeOf('u3', 'חנות "פרחי אלכסנדרה ואחיותיה"', undefined, 'shop');
@@ -327,9 +331,7 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
   await tap(page, '[data-action="bills-use"]');
   await expect(page.locator('.bl-bars')).toHaveCount(2);
   await shot(page, info, 'worst-use');
-  // text at 200%: the four icon frames of the page's own bar (nav.tabs, 3.5rem each) are wider than a phone - so before the bills too, and not theirs to
-  // settle; the bar is clipped here, so that what is measured is the bills
-  await page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync('html{font-size:200%!important}nav.tabs{overflow:hidden}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; });
+  await large(page);
   await shot(page, info, 'worst-use-200');
   await tap(page, '[data-action="bills-back"]');
   await shot(page, info, 'worst-home-200');
@@ -344,7 +346,7 @@ test('worst case: names without a space, a bill by hours with fourteen lines, a 
   const [he, en] = [placeOf('u304', 'חדר304/אגףמזרחי/כניסהמהחצרהאחורית', undefined, 'office'), placeOf('u1204', 'Suite1204EastWingRearCourtyardEntranceB', undefined, 'office')];
   const long = toPay('electricity', '2026-12', '2027-01-20', { id: 'h1', places: [he], total: '147236.98' });
   const d = bills([long, toPay('electricity', '2026-11', '2027-01-20', { id: 'h2', places: [en] }), row('water', '2026-12', { id: 'h3', places: [placeOf('u7', 'דירה 7')], receipt: { paid_on: '2027-01-08', total: '1284310.55', name: 'Bartholomew Fitzgerald-Montgomery III, Northwind Industries Holdings', means: 'transfer' } })]);
-  const gate = newGate({ bills: d });
+  const gate = newGate({ bills: { ...d, unbilled: [{ kind: 'electricity', places: [en], period: { start: '2026-12-30', end: '2026-12-31' } }] }, usage: { items: USAGE.items.map((u, k) => ({ ...u, places: [k ? he : en] })) } });
   const base = billOf(long);
   const hours = ['פסגה, חורף, ימי חול 17:00 עד 22:00', 'שפל, חורף', 'גבע, אביב וסתיו, ימי שישי וערבי חג 07:00 עד 20:00'];
   const how = { payee: 'חברתהניהולוהאחזקהשלמגדלהאלהוהסביבהבע״מ', bank: 'Bartholomew Fitzgerald-Montgomery Mutual Savings Bank', branch: '000-0000', account: 'XX00 0000 0000 0000 0000 0000 0000', link: `https://payments.residents-of-the-northern-towers.example.org/${'a'.repeat(120)}`,
@@ -363,6 +365,12 @@ test('worst case: names without a space, a bill by hours with fourteen lines, a 
   await tap(page, '[data-bill="h3"]');
   await expect(page.locator('[data-card="receipt"]')).toBeVisible();
   await shot(page, info, 'names-receipt');
+  await tap(page, '[data-action="bills-back"]');
+  await large(page);
+  await shot(page, info, 'names-list-200');
+  await tap(page, '[data-action="bills-use"]');
+  await expect(page.locator('.bl-bars')).toHaveCount(2);
+  await shot(page, info, 'names-use-200');
 });
 
 for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
