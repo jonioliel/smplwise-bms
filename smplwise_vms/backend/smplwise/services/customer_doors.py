@@ -21,7 +21,7 @@ from typing import Any, NoReturn
 from ..audit import audit
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import Principal
+from ..rbac import Principal, require
 from . import account_span
 from . import customers as cs
 from . import energy_billing as eb
@@ -91,7 +91,12 @@ class Door(cs.Reach):
             self.needs(OPENS[medium])
 
     def manages(self, building_id: str) -> bool:
+        """The residents who are registered there may be linked to a customer."""
         return self.building(building_id) and self.keeps(building_id)
+
+    def registers(self, building_id: str) -> bool:
+        """A new resident may be registered there: that is the residents' manager alone, at both doors."""
+        return self.building(building_id) and self.viewer.holds(cs.TENANTS_MANAGE, building_id)
 
 
 @dataclass(frozen=True)
@@ -487,7 +492,7 @@ def preview(reach: Door, settings: Any, door: str, typed: dict[str, Any], said: 
     if door == RESIDENTS and said["replace"]:
         _instead(reach, plan, said["replace"])
     units = _units(reach.conn, plan.places)
-    can_contact = bool(units) and all(reach.manages(u["building_id"]) for u in units)
+    can_contact = bool(units) and all(reach.registers(u["building_id"]) for u in units)
     plan.contact = plan.contact and (can_contact or door == RESIDENTS)
     offered = offers(reach, settings, plan.places)
     ids = {m["id"] for o in offered for m in o["meters"]}
@@ -539,6 +544,7 @@ def save_bills(reach: Door, settings: Any, door: str, typed: dict[str, Any], sai
         raise ApiError(422, "customer_contact_unit", msg("contact_unit"), details={"fields": ["customer.contact"]})
     for building_id in sorted({u["building_id"] for u in homes}):
         reach.edits(building_id)
+        require(reach.conn, reach.principal, cs.TENANTS_MANAGE, ("building", building_id))
     _settle(reach, plan, door)
     _check_accounts(reach, settings, plan)
     log = _Log(reach, actor.request_id)

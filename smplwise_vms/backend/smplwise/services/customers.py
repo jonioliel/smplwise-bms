@@ -24,7 +24,7 @@ from ..audit import audit
 from ..db import get_setting, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import Principal, require
+from ..rbac import INSTALLATION, Evaluator, Principal, require
 from . import customer_rights as rights
 from . import energy_billing as eb
 from . import water_settings
@@ -122,6 +122,7 @@ class Reach:
 
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
         self.conn, self.principal, self.viewer = conn, principal, Viewer(conn, principal)
+        self._judge, self._instead = Evaluator(conn, principal).authorize, dict[tuple[str, tuple[str, str]], bool]()
         self.tenants = tenants_settings.module_on(conn)
         self.bills_view = self.holds("energy.view") or self.holds("energy.bills")
         self.bills_edit = self.holds("energy.manage")
@@ -132,7 +133,12 @@ class Reach:
 
     def holds(self, permission: str) -> bool:
         """A permission of the bills' side for the whole installation, or the one that stands instead of it."""
-        return self.viewer.holds_installation(permission) or rights.opened_by(self.viewer.holds_installation, permission) is not None
+        return self.viewer.holds_installation(permission) or self._opened(permission, INSTALLATION)
+
+    def _opened(self, permission: str, scope: tuple[str, str]) -> bool:
+        if (permission, scope) not in self._instead:
+            self._instead[permission, scope] = rights.instead(self.conn, self._judge, permission, scope) is not None
+        return self._instead[permission, scope]
 
     def needs(self, permission: str) -> None:
         """As `holds`, with the audited 403."""
@@ -140,7 +146,7 @@ class Reach:
 
     def keeps(self, building_id: str) -> bool:
         """The residents' side of a customer in this building: its residents' manager, or whoever keeps the customers and sees its residents."""
-        return self.viewer.holds(TENANTS_MANAGE, building_id) or self.building(building_id) and self.viewer.holds_installation(rights.MANAGE)
+        return self.viewer.holds(TENANTS_MANAGE, building_id) or self.building(building_id) and self._opened(TENANTS_MANAGE, ("building", building_id))
 
     def needs_keeper(self, building_id: str) -> None:
         """As `keeps`, with the audited 403."""

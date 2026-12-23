@@ -293,7 +293,7 @@ def test_her_own_turnover_is_taken_back(w, rona):  # noqa: F811
     back = w.undo(w.save(user=rona), user=rona)
     now = w.state()
     assert {t: rows for t, rows in now.items() if t != "tenant_cards"} == {t: rows for t, rows in was.items() if t != "tenant_cards"}
-    assert codes(back["not_restored"]) == ["phones_disconnected"], "as for everybody: a telephone that was disconnected is invited again"
+    assert codes(back["not_restored"]) == ["customer_number", "phones_disconnected"], "as for everybody: the number the next one got, and a telephone is invited again"
 
 
 def test_a_customer_is_opened_matched_and_put_right(w, rona):  # noqa: F811
@@ -325,6 +325,10 @@ def test_the_form_of_an_account_gets_names_and_no_prices(w, water, rona):  # noq
         shown = [a for a in w.ask("GET", API + path, user=rona)["items"] if a["id"] == acc["id"]] + [w.ask("GET", f"{API}{path}/{acc['id']}", user=rona)]
         assert len(shown) == 2 and all(a["tariff"]["name"] and not {k for k, v in a["tariff"].items() if v and k not in ("id", "name", "kind")} for a in shown)
         assert "price" in str({k for k, v in w.ask("GET", f"{API}{path}/{acc['id']}")["tariff"].items() if v}), "whoever sets the prices sees them there"
+    typed = {"formula": {"text": "[מונה 5]"}, "period": {"from": "2026-08-01", "to": "2026-08-31"}}
+    checked = w.ask("POST", f"{API}/energy/formula/check", typed, user=rona)
+    assert checked["ok"] is True and checked["preview"] is None, "what a meter counted is not in the form"
+    assert w.ask("POST", f"{API}/energy/formula/check", typed)["preview"]
 
 
 def new_account(w, **more) -> dict:  # noqa: F811
@@ -392,8 +396,10 @@ def test_nothing_of_the_system_is_hers(w, rona):  # noqa: F811
     held = set(w.ask("GET", f"{API}/me", user=rona)["permissions_any"])
     assert held == {MANAGE, BILLS, "tenants.view"}
     for path in ("/access/roles", "/access/bindings", "/audit", "/cameras", "/recorders", "/doors"):
-        r = w.c.get(API + path, headers=as_user(rona))
-        assert r.status_code in (403, 404) or r.json() in ([], {"items": []}, {"cameras": []}) or not json.dumps(r.json()).count('"id"'), (path, r.status_code, r.text[:200])
+        hers, nobodys = (w.c.get(API + path, headers=as_user(who)) for who in (rona, "nobody"))
+        told = [re.sub(r'"correlation_id":"[^"]*"', "", r.text) for r in (hers, nobodys)]
+        assert (hers.status_code, told[0]) == (nobodys.status_code, told[1]), path
+    assert w.c.get(f"{API}/cameras", headers=as_user(rona)).json()["cameras"] == []
     assert w.ask("GET", f"{API}/settings", user=rona)["can_edit"] is False
     w.ask("PATCH", f"{API}/settings", {"media.wall_fit": "contain"}, user=rona, expect=403)
 
@@ -413,3 +419,68 @@ def test_with_the_residents_off_only_the_bills_side_is_left(w, rona):  # noqa: F
     assert w.ask("GET", f"{URL}/{w.old['id']}", user=rona)["contacts"] == []
     assert w.ask("GET", f"{API}/energy/bills", user=rona)["items"]
     assert NOTHING and NEW and WATER
+
+
+# ================================================================ where the bills office and the residents' manager go on alone
+
+@pytest.mark.parametrize("act", ["issue", "recalculate", "delete"])
+@pytest.mark.parametrize("medium", ["energy", "water"])
+def test_a_correction_belongs_to_the_bills_permission(w, water, rona, medium, act):  # noqa: F811
+    """Whatever is done to its draft. She reads it, without a button that changes it."""
+    base = f"{API}/energy" if medium == "energy" else WATER
+    issued = w.august if medium == "energy" else w.issue(w.draft(water["id"], {"from": "2026-09-01", "to": "2026-09-14"}, WATER), WATER)
+    fix = w.ask("POST", f"{base}/bills/{issued['id']}/correct", {"client_request_id": uuid.uuid4().hex}, expect=201)
+    assert set(w.ask("GET", f"{base}/bills/{fix['id']}", user=rona)["actions"]) <= {"pdf"}
+    row = {"row_version": fix["row_version"], "client_request_id": uuid.uuid4().hex}
+    method, url, body = {"issue": ("POST", f"/{fix['id']}/issue", row), "recalculate": ("POST", f"/{fix['id']}/recalculate", {"row_version": fix["row_version"]}),
+                         "delete": ("DELETE", f"/{fix['id']}?row_version={fix['row_version']}", None)}[act]
+    assert w.ask(method, f"{base}/bills{url}", body, user=rona, expect=403)["details"]["permission"] == f"{medium}.bills"
+    assert [w.ask("GET", f"{base}/bills/{i}")["state"] for i in (issued["id"], fix["id"])] == ["issued", "draft"]
+    w.ask(method, f"{base}/bills{url}", body, expect=204 if act == "delete" else 200)
+
+
+@pytest.mark.parametrize("door", ["electricity", "water"])
+def test_a_new_resident_is_registered_by_the_residents_manager(w, water, rona, door):  # noqa: F811
+    """At both doors. A resident who is registered already is linked to the customer by her, as before."""
+    base, cards = f"{API}/energy" if door == "electricity" else WATER, "SELECT id FROM tenant_cards ORDER BY id"
+    was = w.g.rows(cards)
+    place = {"unit_ids": [w.ids["a9"]], "starts_on": "2026-10-01"}
+    asked = w.ask("POST", f"{URL}/preview", {"door": door, "name": "Tamar Niv", "customer": {"place": place}}, user=rona)
+    assert asked["can_contact"] is False and "contact" not in asked["makes"]
+    r = w.ask("POST", f"{base}/customers", {"name": "Tamar Niv", "customer": {"place": place, "contact": {"name": "Tamar Niv", "phone": "050-000-0177"}}}, user=rona, expect=403)
+    assert r["details"]["permission"] == "tenants.manage" and w.g.rows(cards) == was
+    w.ask("POST", f"{base}/customers", {"name": "Tamar Niv", "customer": {"place": place, "contacts": [w.g.cards[NEW]["id"]]}}, user=rona, expect=201)
+    assert w.g.rows(cards) == was
+
+
+@pytest.mark.parametrize("medium", ["energy", "water"])
+def test_an_account_that_was_stopped_goes_on_with_drafts(w, water, rona, medium):  # noqa: F811
+    """Whoever holds the administration of the accounts gives it the automatic issue back."""
+    url = f"{API}/energy/accounts/{w.acc['id']}" if medium == "energy" else f"{WATER}/accounts/{water['id']}"
+
+    def change(user: str | None = None, **body) -> dict:
+        return w.ask("PATCH", url, {"base_revision": w.ask("GET", url)["revision"], **body}, **({"user": user} if user else {}))
+
+    for sent in ({}, {"auto_mode": "issue"}):
+        assert change(auto_mode="issue", status="paused")["auto_mode"] == "issue"
+        assert [change(rona, status="active", **sent)[k] for k in ("status", "auto_mode")] == ["active", "draft"]
+    change(auto_mode="issue", status="paused")
+    assert change(status="active")["auto_mode"] == "issue"
+
+
+def test_with_the_customers_off_the_role_opens_nothing(w, water, rona):  # noqa: F811
+    from tenants_gate_world import set_switch
+
+    set_switch(w.db, "customers.enabled", False)
+    got = {f"{m} {p}": ask(w, rona, m, p).status_code for m, p in routes(w.c.app) if OPENS[f"{m} {p}"] and OPENS[f"{m} {p}"] is not ANY}
+    assert {r: n for r, n in got.items() if n not in (403, 404)} == {}
+
+
+def test_a_block_wins_over_what_stands_instead(w, rona):  # noqa: F811
+    """She holds the role and was blocked from the administration of the electricity: the accounts are read, and changed by others."""
+    office = w.ask("POST", f"{API}/access/roles", {"name": "office", "permissions": ["energy.manage"], "sensitive": []}, expect=201)["id"]
+    now = {"base_revision": w.ask("GET", f"{API}/energy/accounts/{w.acc['id']}")["revision"], "name": "X"}
+    w.ask("POST", f"{API}/access/bindings", {"subject_kind": "user", "subject_id": f"dev-{rona}", "role_id": office, "scope_type": "installation", "scope_id": "*",
+                                             "effect": "deny"}, expect=201)
+    w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", now, user=rona, expect=403)
+    assert w.ask("GET", f"{API}/energy/bills", user=rona)["items"], "the bills are another permission"

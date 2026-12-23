@@ -155,7 +155,7 @@ def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, row
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
     """A bill as this caller gets it, with the actions that are open to them."""
-    return rights.own_actions(conn, principal, BILLS, wb.bill_dict(conn, bill, lang_of(conn, principal)))
+    return rights.own_actions(conn, principal, BILLS, bill, wb.bill_dict(conn, bill, lang_of(conn, principal)))
 
 
 def _tz(conn: sqlite3.Connection) -> str:
@@ -334,7 +334,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_accounts_rea
 @router.post(f"{API}/accounts", status_code=201, **wire(W.WaterAccount))
 def create_account(request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, AccountCreate)
-    rights.automatic_issue(conn, principal, MANAGE, body.auto_mode)
+    rights.automatic_issue(conn, principal, MANAGE, {"auto_mode": body.auto_mode})
     provider = _provider(conn, request)
     data = body.model_dump()
     data["formula"] = body.formula.model_dump()
@@ -354,7 +354,7 @@ def patch_account(aid: str, request: Request, principal: Principal = Depends(_ke
     data = body.model_dump(exclude_unset=True)
     if body.formula is not None:
         data["formula"] = body.formula.model_dump()
-    rights.automatic_issue(conn, principal, MANAGE, body.auto_mode, wb.get_account(conn, aid)["auto_mode"])
+    rights.automatic_issue(conn, principal, MANAGE, data, wb.get_account(conn, aid))
     provider = _provider(conn, request)
     changed = wb.update_account(conn, provider, aid, data, _tz(conn))
     _a(conn, principal, "account.update", "water_account", aid, request, {"fields": changed})
@@ -463,6 +463,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
     bill = wb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     acc = wb.get_account(rconn, bill["account_id"])
     comp = wb.compute(rconn, _provider(rconn, request), acc, _period(bill), origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     with _db(request).connection(label="water.bill.recalculate") as w:
@@ -472,6 +473,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
 
 @router.delete(f"{API}/bills/{{bid}}", status_code=204)
 def delete_bill(bid: str, request: Request, row_version: int = Query(...), principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    rights.on_draft(conn, principal, BILLS, wb.get_bill(conn, bid))
     wb.delete_draft(conn, bid, row_version, principal, _rid(request))
     return Response(status_code=204)
 
@@ -484,6 +486,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         if bill["issue_request_id"] and bill["issue_request_id"] == body.client_request_id:
             return _bill(rconn, principal, bill)
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
     acc = wb.get_account_any(rconn, bill["account_id"])

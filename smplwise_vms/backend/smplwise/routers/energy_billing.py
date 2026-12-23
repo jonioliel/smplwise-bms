@@ -301,7 +301,7 @@ def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, row
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
     """A bill as this caller gets it, with the actions that are open to them."""
-    return rights.own_actions(conn, principal, BILLS, eb.bill_dict(conn, bill, lang_of(conn, principal)))
+    return rights.own_actions(conn, principal, BILLS, bill, eb.bill_dict(conn, bill, lang_of(conn, principal)))
 
 
 def _tz(conn: sqlite3.Connection) -> str:
@@ -386,7 +386,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_accounts_rea
 @router.post("/energy/accounts", status_code=201, **wire(W.EnergyAccount))
 def create_account(request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, AccountCreate)
-    rights.automatic_issue(conn, principal, MANAGE, body.auto_mode)
+    rights.automatic_issue(conn, principal, MANAGE, {"auto_mode": body.auto_mode})
     provider = get_provider(conn, settings_of(request))
     data = body.model_dump()
     data["formula"] = body.formula.model_dump()
@@ -408,7 +408,7 @@ def patch_account(aid: str, request: Request, principal: Principal = Depends(_ke
     if body.formula is not None:
         data["formula"] = body.formula.model_dump()
     before = eb.get_account(conn, aid)
-    rights.automatic_issue(conn, principal, MANAGE, body.auto_mode, before["auto_mode"])
+    rights.automatic_issue(conn, principal, MANAGE, data, before)
     provider = get_provider(conn, settings_of(request))
     changed = eb.update_account(conn, provider, aid, data, _tz(conn))
     details: dict[str, Any] = {"fields": changed}
@@ -505,6 +505,8 @@ def formula_check(request: Request, principal: Principal = Depends(_form), raw: 
         return out
     api = eb.formula_api(provider, comp.ast)
     out.update({"ok": True, **api, "coefficients": {m: fx._dec_str(c) for m, c in comp.coefficients.items()}, "warnings": comp.warnings})
+    if not any(rights.itself(conn, principal, p) for p in (VIEW, MANAGE)):
+        return out  # CUSTOMER-ROLE-2800: whether it can be computed, and not what the meters counted
     tz = body.timezone if body.timezone and per.valid_zone(body.timezone) else _tz(conn)
     p = per.Period(body.period.from_, body.period.to + dt.timedelta(days=1)) if body.period else _last_full_month(tz)
     if p.end <= p.start or p.days > per.MAX_PERIOD_DAYS:
@@ -910,6 +912,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
     bill = eb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     acc = eb.get_account(rconn, bill["account_id"])
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     with limits.recompute(request.app, _user_key(principal), bid):  # ELECBILL77: per user + installation window, and one computation per bill at a time
@@ -921,6 +924,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
 
 @router.delete("/energy/bills/{bid}", status_code=204)
 def delete_bill(bid: str, request: Request, row_version: int = Query(...), principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    rights.on_draft(conn, principal, BILLS, eb.get_bill(conn, bid))
     eb.delete_draft(conn, bid, row_version, principal, _rid(request))
     return Response(status_code=204)
 
@@ -933,6 +937,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         if bill["issue_request_id"] and bill["issue_request_id"] == body.client_request_id:
             return _bill(rconn, principal, bill)  # a double click: the same issued bill
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
     acc = eb.get_account(rconn, bill["account_id"])

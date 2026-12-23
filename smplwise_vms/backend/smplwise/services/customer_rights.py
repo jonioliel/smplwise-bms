@@ -14,11 +14,11 @@ accounts and the bills are not told apart by building yet."""
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Mapping
 
 from ..errors import ApiError
 from ..i18n import t
-from ..rbac import INSTALLATION, Principal, authorize, require
+from ..rbac import INSTALLATION, Decision, Evaluator, Principal, authorize, require
 
 MANAGE, BILLS = "customers.manage", "customers.bills"
 INSTEAD: dict[str, tuple[str, ...]] = {
@@ -28,23 +28,27 @@ INSTEAD: dict[str, tuple[str, ...]] = {
 }
 
 
-def opened_by(allows: Callable[[str], bool], permission: str) -> str | None:
-    """Which of the new permissions opens what `permission` opens; `allows` answers for the whole installation."""
-    return next((p for p in INSTEAD.get(permission, ()) if allows(p)), None)
+def instead(conn: sqlite3.Connection, judge: Callable[[str, tuple[str, str]], Decision], permission: str, scope: tuple[str, str] = INSTALLATION) -> str | None:
+    """Which of the two opens what `permission` opens in `scope`. None while the customers are switched off, and for somebody who was blocked
+    from the permission itself: a block wins over whatever stands instead."""
+    from .customers import enabled
+
+    if not enabled(conn) or judge(permission, scope).reason == "explicit_deny":
+        return None
+    return next((p for p in INSTEAD.get(permission, ()) if judge(p, INSTALLATION).allowed), None)
 
 
 def has(conn: sqlite3.Connection, principal: Principal, *permissions: str) -> bool:
     """Any one of them for the whole installation, or what stands instead of it."""
-    def allows(p: str) -> bool:
-        return authorize(conn, principal, p, INSTALLATION).allowed
-
-    return any(allows(p) or opened_by(allows, p) is not None for p in permissions)
+    judge = Evaluator(conn, principal).authorize
+    return any(judge(p, INSTALLATION).allowed or instead(conn, judge, p) is not None for p in permissions)
 
 
 def need(conn: sqlite3.Connection, principal: Principal, permission: str, scope: tuple[str, str] = INSTALLATION) -> None:
     """`rbac.require` of the permission, or of what stands instead of it. The refusal, and its line in the log, name the first."""
-    if not authorize(conn, principal, permission, scope).allowed:
-        other = opened_by(lambda p: authorize(conn, principal, p, INSTALLATION).allowed, permission)
+    judge = Evaluator(conn, principal).authorize
+    if not judge(permission, scope).allowed:
+        other = instead(conn, judge, permission, scope)
         if other is not None:
             require(conn, principal, other, INSTALLATION)
             return
@@ -62,20 +66,37 @@ def itself(conn: sqlite3.Connection, principal: Principal, permission: str) -> b
     return authorize(conn, principal, permission, INSTALLATION).allowed
 
 
-def automatic_issue(conn: sqlite3.Connection, principal: Principal, manage: str, mode: Any, was: Any = None) -> None:
-    """Turning the automatic issue on: `manage` itself (the audited 403). An account that has it already keeps it."""
-    if mode == "issue" and was != "issue":
+def automatic_issue(conn: sqlite3.Connection, principal: Principal, manage: str, body: dict[str, Any], was: Mapping[str, Any] | None = None) -> None:
+    """Turning the automatic issue on: `manage` itself (the audited 403). An account that issues by itself goes on; one that was stopped and
+    goes on again by somebody without `manage` starts with drafts, as after a turnover (`body` is what will be saved)."""
+    had = was is not None and was["auto_mode"] == "issue"
+    if body.get("auto_mode") == "issue" and not had:
         require(conn, principal, manage, INSTALLATION)
+    if had and was["status"] != "active" and body.get("status") == "active" and body.get("auto_mode") in (None, "issue") and not itself(conn, principal, manage):
+        body["auto_mode"] = "draft"
 
 
 ISSUED_ACTS = frozenset({"paid", "void", "correct"})  # they change a bill that went out: the bills permission itself, also where the bill can be issued
+DRAFT_ACTS = frozenset({"recalculate", "delete", "issue"})
 
 
-def own_actions(conn: sqlite3.Connection, principal: Principal, bills: str, bill: dict[str, Any]) -> dict[str, Any]:
+def _of_the_office(bill: Mapping[str, Any]) -> bool:
+    """A draft that comes instead of a bill that went out is a correction, until it is issued."""
+    return bill["state"] == "draft" and bill["replaces_bill_id"] is not None
+
+
+def on_draft(conn: sqlite3.Connection, principal: Principal, bills: str, bill: Mapping[str, Any]) -> None:
+    """Every action that changes a draft: a correction belongs to the bills permission itself (the audited 403)."""
+    if _of_the_office(bill):
+        require(conn, principal, bills, INSTALLATION)
+
+
+def own_actions(conn: sqlite3.Connection, principal: Principal, bills: str, row: Mapping[str, Any], bill: dict[str, Any]) -> dict[str, Any]:
     """The bill with the actions this caller may take, for the screen that draws a button for each."""
     if itself(conn, principal, bills):
         return bill
-    return {**bill, "actions": [a for a in bill["actions"] if a not in ISSUED_ACTS]}
+    closed = ISSUED_ACTS | DRAFT_ACTS if _of_the_office(row) else ISSUED_ACTS
+    return {**bill, "actions": [a for a in bill["actions"] if a not in closed]}
 
 
 def by_name(conn: sqlite3.Connection, principal: Principal, bills: str, accounts: list[dict[str, Any]]) -> list[dict[str, Any]]:
