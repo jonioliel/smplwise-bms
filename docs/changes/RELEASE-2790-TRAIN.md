@@ -14,7 +14,9 @@ rebase, no force, no stash. No install, no site, meter or device contact.
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
   migration does not board, the numbers after it move down before the train is closed. The reporting time boarded first (row 11) as 0266 and was given 0265 (`f78978d6d`) when
   METERS-RATIO-2790 moved to 2.80. The train has a gap until 0263 and 0264, which come with the customers, are in it. [FILL: the migrations that boarded, without a gap]
-* **Going back to 2.78.0:** by restoring the backup taken before the upgrade. Said in the CHANGELOG.
+* **Going back to 2.78.0:** by restoring the backup taken before the upgrade. After a unit passed to another customer in 2.79 there is no other way: 2.78 does not know the last day of the
+  customer who left, so it is not started on the same data. Before the upgrade a manual backup is downloaded and the free space is checked. Said in the CHANGELOG, in
+  `docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md` (chapters 2, 3 and 5) and in the guide pages 60 and 83 (`pilot/GUIDES-2790`).
 * **Off after the upgrade:** the customer card, behind its setting in Tenant Relations. The unit types work wherever Tenant Relations is in use.
 
 ## 1. Contents (merge order)
