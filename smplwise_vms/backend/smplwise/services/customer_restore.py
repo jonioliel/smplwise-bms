@@ -7,8 +7,8 @@ restored (`bills_lost_at`), until he is matched again or gets a billing customer
 
 The days of each account and the turnovers stay with the customers (`KEPT_SETTINGS`, `_own_days_again`).
 
-A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today. Whoever was
-erased does not come in with them (`forget_again`)."""
+A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today. Who was
+taken off a customer stays off (`_Merge.removed`), and whoever was erased does not come in (`forget_again`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -269,6 +269,18 @@ class _Merge:
                 r["sees_bills"] = 0
                 self.left["marks"] += not erased[r["card_id"]]  # an erased one stays out with his card, and is told with it
 
+    def removed(self) -> None:
+        """The people of a customer who is here are the ones of today: a resident who is here and is not on his card was taken off it, and what
+        he was let see went with that. A resident who is not here comes in with his place at the customer."""
+        now = {tuple(r) for r in self.conn.execute("SELECT customer_id, card_id FROM customer_contacts").fetchall()}
+        residents = {r[0] for r in self.conn.execute("SELECT id FROM tenant_cards WHERE purged_at IS NULL").fetchall()}  # an erased one is counted by himself
+
+        def off(r: dict[str, Any]) -> bool:
+            return r.get("customer_id") in self.customers and r.get("card_id") in residents and (r.get("customer_id"), r.get("card_id")) not in now
+
+        self.left["contacts"] += sum(off(r) for r in _rows(self.data, "customer_contacts"))
+        self.drop("customer_contacts", off)
+
 
 def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     """A merge only adds rows, so a row that says something else than today about a place, about the days of an account or about whose a bill
@@ -283,6 +295,7 @@ def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     m.held()
     m.own_days()
     m.moved()
+    m.removed()
     m.unmarked()
     return {k: n for k, n in m.left.items() if n}
 

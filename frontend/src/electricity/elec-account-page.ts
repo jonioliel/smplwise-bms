@@ -101,7 +101,7 @@ export class ElecAccountPage extends ElecBase {
           <div class="mut">${a ? html`${perms.bills && a.customer ? html`<a data-content class="lnk" href=${href.customer(a.customer.id)}>${a.customer.name}</a>` : customerName(a)} · ${periodLabel(a.period_months, a.period_anchor_day, a.period_anchor_month)}` : ''}</div></div>
         <span class="sp"></span>
         ${perms.bills && a ? html`<sw-button variant="primary" data-create-bill @click=${() => (this.createOpen = true)}>${tr('הפקת חיוב')}</sw-button>` : nothing}
-        ${perms.manage && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
+        ${perms.keeps && a ? html`<a class="btn" data-edit-account href=${href.account(a.id, 'edit')}>${tr('עריכה')}</a>` : nothing}
       </div>
       ${this.tabRow.row({ section: 'infra.electricity.account', label: tr('חלקי החשבון'), at: this.tab,
         items: INFRA_ELECTRICITY_ACCOUNT_PARTS.filter((t) => t.id !== 'bills' || perms.bills).map((t) => ({ ...t, href: href.account(this.accountId, t.id === 'status' ? '' : (t.id as 'history' | 'bills')), attrs: { 'data-tab': t.id } })) })}`;
@@ -109,7 +109,7 @@ export class ElecAccountPage extends ElecBase {
 
   render() {
     const perms = energyAccess();
-    if (!perms.view) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בחשבון'))}</div>`;
+    if (!perms.accounts) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לצפות בחשבון'))}</div>`;
     if (this.tab === 'bills' && !perms.bills) return html`<div class="page" data-elec="account" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לחיובים'))}</div>`;
     if (this.st === 'loading') return html`<div class="page" data-elec="account" data-state="loading">${skeleton(5)}</div>`;
     if (this.st === 'error' || !this.status)
@@ -164,7 +164,7 @@ export class ElecAccountPage extends ElecBase {
     takeBack: (days) => elec().takeDaysBack(this.accountId, days),
   };
   private gaps(s: AccountStatus, perms: EnergyAccess, settled: boolean) {
-    return html`<bill-gaps .gaps=${s.gaps} .givenUp=${s.given_up} .actions=${perms.bills ? this.gapActions : null} ?settled=${settled}
+    return html`<bill-gaps .gaps=${s.gaps} .givenUp=${s.given_up} .actions=${perms.bills ? this.gapActions : null} ?settles=${perms.settles} ?settled=${settled}
       @changed=${(e: CustomEvent<Wire.EnergyMissingDays>) => (this.status = { ...s, gaps: e.detail.billing_gaps, given_up: e.detail.days_given_up })}></bill-gaps>`;
   }
 

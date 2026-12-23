@@ -55,6 +55,7 @@ export const en = {
   colText: 'Announcement',
   colStatus: 'Status',
   saved: 'Saved',
+  othersSaved: 'The other changes were saved.',
   sent: 'Announcement sent',
   forbidden: 'System administrator permission is required.',
   local: 'This setting is available on the local network only.',

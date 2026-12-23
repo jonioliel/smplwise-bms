@@ -26,6 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bill_gaps, customers
 from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
+from ..services import customer_rights as rights
 from ..services import energy_billing_pdf as pdfseam
 from ..services import energy_formula as fx
 from ..services import energy_limits as limits
@@ -137,11 +138,39 @@ def _gate(*perms: str):
     return read_gate(check)
 
 
-_view = _gate(VIEW, MANAGE, BILLS)
+def _part(*permissions: str, alone: tuple[str, ...] = ()):
+    """As `_part` of routers/energy_billing.py, while the water is on."""
+    def check(conn: sqlite3.Connection, principal: Principal) -> None:
+        if not ws.enabled(conn):
+            raise module_off()
+        if not any(_has(conn, principal, p) for p in alone) and not rights.has(conn, principal, *permissions):
+            require(conn, principal, (*alone, *permissions)[0], INSTALLATION)
+
+    return read_gate(check)
+
+
 _manage = _gate(MANAGE)
-_customers_read = _gate(BILLS, MANAGE)
 _money_read = _gate(MANAGE, BILLS)
 _bills = _gate(BILLS)
+# CUSTOMER-ROLE-2800: the same, also for whoever keeps the customers (services/customer_rights.py; as in routers/energy_billing.py)
+_accounts_read = _part(VIEW, MANAGE, BILLS)
+_customers_read = _part(BILLS, MANAGE)
+_form = _part(MANAGE, alone=(VIEW, BILLS))
+_keep = _part(MANAGE)
+_issuing = _part(BILLS)
+
+
+def _money(conn: sqlite3.Connection, principal: Principal) -> bool:
+    return rights.has(conn, principal, "water.bills")
+
+
+def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
+    return rights.by_name(conn, principal, BILLS, wb.account_dicts(conn, provider, rows, _money(conn, principal)))
+
+
+def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
+    """A bill as this caller gets it, with the actions that are open to them."""
+    return rights.own_actions(conn, principal, BILLS, bill, wb.bill_dict(conn, bill, lang_of(conn, principal)))
 
 
 def _tz(conn: sqlite3.Connection) -> str:
@@ -186,32 +215,32 @@ def shared_settings(principal: Principal = Depends(_money_read), conn: sqlite3.C
 @router.get(f"{API}/customers", **wire(W.WaterCustomerList))
 def list_customers(principal: Principal = Depends(_customers_read), conn: sqlite3.Connection = Depends(get_read_conn),
                    q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
-    money = _has(conn, principal, BILLS)
+    money = _money(conn, principal)
     total, rows = estore.customers_page(conn, q, limit, offset)
     return {"items": [wb.customer_dict(conn, r, money, money) for r in rows], "total": total, "shared_with": "electricity"}
 
 
 @router.get(f"{API}/customers/next-number", **wire(EW.EnergyNextNumber))
-def next_number(principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def next_number(principal: Principal = Depends(_keep), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     return {"customer_number": eb.next_customer_number(conn)}
 
 
 @router.post(f"{API}/customers", status_code=201, **wire(W.WaterCustomer))
-def create_customer(request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def create_customer(request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     if customers.enabled(conn):
         saved = save_bills(request, conn, principal, "water", _parse(request, raw, CustomerDoor))
-        contact = _has(conn, principal, BILLS)
+        contact = _money(conn, principal)
         return {**wb.customer_dict(conn, eb.get_customer(conn, str(saved.billing_id)), contact, contact), "customer": saved.customer}
     body = _parse(request, raw, CustomerCreate)
     cid = eb.create_customer(conn, principal.user_id, body.model_dump())
     _a(conn, principal, "customer.create", "energy_customer", cid, request)
-    money = _has(conn, principal, BILLS)  # FIX-UTIL-A-2570 (CU2-23): contact fields and money - water.bills only, as get_customer
+    money = _money(conn, principal)  # FIX-UTIL-A-2570 (CU2-23): contact fields and money - water.bills only, as get_customer
     return wb.customer_dict(conn, eb.get_customer(conn, cid), money, money)
 
 
 @router.get(f"{API}/customers/{{cid}}", **wire(W.WaterCustomer))
 def get_customer(cid: str, principal: Principal = Depends(_customers_read), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    money = _has(conn, principal, BILLS)
+    money = _money(conn, principal)
     out = wb.customer_dict(conn, eb.get_customer(conn, cid), money, money)  # contact fields and money: water.bills only (section 16)
     out["accounts"] = [{"id": a["id"], "name": a["name"], "status": a["status"]} for a in wb.water_accounts_of(conn, cid)]
     if money:
@@ -220,11 +249,11 @@ def get_customer(cid: str, principal: Principal = Depends(_customers_read), conn
 
 
 @router.patch(f"{API}/customers/{{cid}}", **wire(W.WaterCustomer))
-def patch_customer(cid: str, request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def patch_customer(cid: str, request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, CustomerPatch)
     changed = eb.update_customer(conn, cid, body.model_dump(exclude_unset=True))
     _a(conn, principal, "customer.update", "energy_customer", cid, request, {"fields": changed})
-    money = _has(conn, principal, BILLS)  # FIX-UTIL-A-2570 (CU2-23): contact fields and money - water.bills only, as get_customer
+    money = _money(conn, principal)  # FIX-UTIL-A-2570 (CU2-23): contact fields and money - water.bills only, as get_customer
     return wb.customer_dict(conn, eb.get_customer(conn, cid), money, money)
 
 
@@ -310,41 +339,41 @@ def delete_version(tid: str, vid: str, request: Request, principal: Principal = 
 # ====================================================================== accounts
 
 @router.get(f"{API}/accounts", **wire(W.WaterAccountList))
-def list_accounts(request: Request, principal: Principal = Depends(_view), conn: sqlite3.Connection = Depends(get_read_conn), customer_id: str | None = Query(None, max_length=64),
+def list_accounts(request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn), customer_id: str | None = Query(None, max_length=64),
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
-    money = _has(conn, principal, BILLS)
-    provider = _provider(conn, request)
-    items = wb.account_dicts(conn, provider, store.accounts(conn, customer_id, q, status), money)
-    drafts = store.draft_count(conn) if money else None
+    items = _accounts(conn, principal, _provider(conn, request), store.accounts(conn, customer_id, q, status))
+    drafts = store.draft_count(conn) if _money(conn, principal) else None
     return {"items": items, "summary": {"active": sum(1 for a in items if a["status"] == "active"), "drafts": drafts}}
 
 
 @router.post(f"{API}/accounts", status_code=201, **wire(W.WaterAccount))
-def create_account(request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def create_account(request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, AccountCreate)
+    rights.automatic_issue(conn, principal, MANAGE, {"auto_mode": body.auto_mode})
     provider = _provider(conn, request)
     data = body.model_dump()
     data["formula"] = body.formula.model_dump()
     aid = wb.create_account(conn, provider, principal.user_id, data, _tz(conn))
     _a(conn, principal, "account.create", "water_account", aid, request, {"meters": fx.meter_ids(json.loads(wb.get_account(conn, aid)["formula_json"]))})
-    return wb.account_dict(conn, provider, wb.get_account(conn, aid), _has(conn, principal, BILLS))
+    return _accounts(conn, principal, provider, [wb.get_account(conn, aid)])[0]
 
 
 @router.get(f"{API}/accounts/{{aid}}", **wire(W.WaterAccount))
-def get_account(aid: str, request: Request, principal: Principal = Depends(_view), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    return wb.account_dict(conn, _provider(conn, request), wb.get_account(conn, aid), _has(conn, principal, BILLS))
+def get_account(aid: str, request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    return _accounts(conn, principal, _provider(conn, request), [wb.get_account(conn, aid)])[0]
 
 
 @router.patch(f"{API}/accounts/{{aid}}", **wire(W.WaterAccount))
-def patch_account(aid: str, request: Request, principal: Principal = Depends(_manage), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def patch_account(aid: str, request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, AccountPatch)
     data = body.model_dump(exclude_unset=True)
     if body.formula is not None:
         data["formula"] = body.formula.model_dump()
+    rights.automatic_issue(conn, principal, MANAGE, data, wb.get_account(conn, aid))
     provider = _provider(conn, request)
     changed = wb.update_account(conn, provider, aid, data, _tz(conn))
     _a(conn, principal, "account.update", "water_account", aid, request, {"fields": changed})
-    return wb.account_dict(conn, provider, wb.get_account(conn, aid), _has(conn, principal, BILLS))
+    return _accounts(conn, principal, provider, [wb.get_account(conn, aid)])[0]
 
 
 @router.delete(f"{API}/accounts/{{aid}}", status_code=204)
@@ -355,9 +384,9 @@ def delete_account(aid: str, request: Request, base_revision: int = Query(...), 
 
 
 @router.get(f"{API}/accounts/{{aid}}/status", **wire(W.WaterAccountStatus))
-def account_status(aid: str, request: Request, principal: Principal = Depends(_view), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def account_status(aid: str, request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The open period so far: the meters of the formula with opening / current reading and consumption; stale meters named."""
-    return wb.account_status(conn, _provider(conn, request), wb.get_account(conn, aid), _has(conn, principal, BILLS))
+    return wb.account_status(conn, _provider(conn, request), wb.get_account(conn, aid), _money(conn, principal))
 
 
 @router.post(f"{API}/accounts/{{aid}}/days-without-bill", **wire(EW.EnergyMissingDays))
@@ -378,19 +407,19 @@ def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias
 
 
 @router.get(f"{API}/accounts/{{aid}}/history", **wire(W.WaterAccountHistory))
-def account_history(aid: str, request: Request, principal: Principal = Depends(_view), conn: sqlite3.Connection = Depends(get_read_conn),
+def account_history(aid: str, request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
                     past: int = Query(12, ge=1, le=24)) -> dict[str, Any]:
-    return wb.account_history(conn, _provider(conn, request), wb.get_account(conn, aid), past, _has(conn, principal, BILLS))
+    return wb.account_history(conn, _provider(conn, request), wb.get_account(conn, aid), past, _money(conn, principal))
 
 
 @router.get(f"{API}/accounts/{{aid}}/bills", **wire(W.WaterBillList))
-def account_bills(aid: str, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def account_bills(aid: str, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     wb.get_account(conn, aid)
     return {"items": [wb.bill_summary(conn, r) for r in store.account_bills(conn, aid)]}
 
 
 @router.post(f"{API}/formula/preset", **wire(EW.EnergyFormulaPreset))
-def formula_preset(request: Request, principal: Principal = Depends(_view), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def formula_preset(request: Request, principal: Principal = Depends(_form), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The formula presets of electricity over water meters: sum, main minus the sub-meters (the losses account), share."""
     body = _parse(request, raw, PresetIn)
     try:
@@ -404,7 +433,7 @@ def formula_preset(request: Request, principal: Principal = Depends(_view), raw:
 # ====================================================================== bills
 
 @router.get(f"{API}/bills", **wire(W.WaterBillsPage))
-def list_bills(principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn), account_id: str | None = Query(None, max_length=64),
+def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn), account_id: str | None = Query(None, max_length=64),
                customer_id: str | None = Query(None, max_length=64), state: Literal["draft", "issued", "sent", "paid", "void"] | None = None,
                q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
     rows, total, counts, sums = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, q=q, limit=limit, offset=offset)
@@ -414,11 +443,11 @@ def list_bills(principal: Principal = Depends(_bills), conn: sqlite3.Connection 
 def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str, principal: Principal) -> JSONResponse:
     if row["account_id"] != aid:
         raise ApiError(409, "request_reused", "מזהה הבקשה כבר שימש לחשבון אחר.")
-    return JSONResponse(status_code=200, content=wb.bill_dict(conn, row, lang_of(conn, principal)))
+    return JSONResponse(status_code=200, content=_bill(conn, principal, row))
 
 
 @router.post(f"{API}/accounts/{{aid}}/bills", status_code=201, **wire(W.WaterBill))
-def create_bill(aid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> JSONResponse:
+def create_bill(aid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> JSONResponse:
     body = _parse(request, raw, BillCreate)
     existing = wb.by_create_request(rconn, body.client_request_id)
     if existing is not None:
@@ -437,16 +466,16 @@ def create_bill(aid: str, request: Request, principal: Principal = Depends(_bill
         if cur["revision"] != acc["revision"]:
             raise ApiError(409, "revision_conflict", "החשבון שונה בזמן החישוב. יש לנסות שוב.", details={"current_revision": cur["revision"]})
         bid = wb.insert_draft(w, cur, p, comp, actor=principal, origin="manual", request_id=_rid(request), client_request_id=body.client_request_id)
-        return JSONResponse(status_code=201, content=wb.bill_dict(w, wb.get_bill(w, bid), lang_of(w, principal)))
+        return JSONResponse(status_code=201, content=_bill(w, principal, wb.get_bill(w, bid)))
 
 
 @router.get(f"{API}/bills/{{bid}}", **wire(W.WaterBill))
-def get_bill(bid: str, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    return wb.bill_dict(conn, wb.get_bill(conn, bid), lang_of(conn, principal))
+def get_bill(bid: str, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    return _bill(conn, principal, wb.get_bill(conn, bid))
 
 
 @router.get(f"{API}/bills/{{bid}}/events", **wire(W.WaterBillEvents))
-def bill_events(bid: str, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def bill_events(bid: str, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     wb.get_bill(conn, bid)
     return {"items": [{"at": r["at"], "action": r["action"], "actor": {"kind": r["actor_kind"], "display_name": r["actor_name"]},
                        "details": json.loads(r["details_json"]) if r["details_json"] else None} for r in store.bill_events(conn, bid)]}
@@ -461,32 +490,35 @@ def _period(bill: sqlite3.Row) -> per.Period:
 
 
 @router.post(f"{API}/bills/{{bid}}/recalculate", **wire(W.WaterBill))
-def recalculate(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def recalculate(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     body = _parse(request, raw, RowVersionIn)
     bill = wb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     acc = bl.owned(wb.get_account(rconn, bill["account_id"]), bill)
     comp = wb.compute(rconn, _provider(rconn, request), acc, _period(bill), origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     with _db(request).connection(label="water.bill.recalculate") as w:
         wb.store_recalculated(w, bill, comp, principal, _rid(request), body.row_version)
-        return wb.bill_dict(w, wb.get_bill(w, bid), lang_of(w, principal))
+        return _bill(w, principal, wb.get_bill(w, bid))
 
 
 @router.delete(f"{API}/bills/{{bid}}", status_code=204)
-def delete_bill(bid: str, request: Request, row_version: int = Query(...), principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+def delete_bill(bid: str, request: Request, row_version: int = Query(...), principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    rights.on_draft(conn, principal, BILLS, wb.get_bill(conn, bid))
     wb.delete_draft(conn, bid, row_version, principal, _rid(request))
     return Response(status_code=204)
 
 
 @router.post(f"{API}/bills/{{bid}}/issue", **wire(W.WaterBill))
-def issue(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     body = _parse(request, raw, IssueIn)
     bill = wb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         if bill["issue_request_id"] and bill["issue_request_id"] == body.client_request_id:
-            return wb.bill_dict(rconn, bill, lang_of(rconn, principal))
+            return _bill(rconn, principal, bill)
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
     acc = bl.owned(wb.get_account_any(rconn, bill["account_id"]), bill)
@@ -503,7 +535,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         cur = wb.get_bill(w, bid)
         if cur["state"] != "draft":
             if cur["issue_request_id"] and cur["issue_request_id"] == body.client_request_id:
-                return wb.bill_dict(w, cur, lang_of(w, principal))
+                return _bill(w, principal, cur)
             raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": cur["state"], "number": cur["number"]})
         if cur["row_version"] != body.row_version:
             raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": cur["row_version"]})
@@ -513,16 +545,16 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_m3": bill["m3"], "new_m3": comp.m3, "row_version": fresh["row_version"]})
         wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
-        return wb.bill_dict(w, wb.get_bill(w, bid), lang_of(w, principal))
+        return _bill(w, principal, wb.get_bill(w, bid))
 
 
 @router.post(f"{API}/bills/{{bid}}/sent", **wire(W.WaterBill))
-def mark_sent(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+def mark_sent(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, SentIn)
     bill = wb.get_bill(conn, bid)
     at = (body.at or _today(wb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
     wb.mark_sent(conn, bid, at, body.how, body.note, principal, _rid(request), body.row_version)
-    return wb.bill_dict(conn, wb.get_bill(conn, bid), lang_of(conn, principal))
+    return _bill(conn, principal, wb.get_bill(conn, bid))
 
 
 @router.post(f"{API}/bills/{{bid}}/paid", **wire(W.WaterBill))
@@ -531,14 +563,14 @@ def mark_paid(bid: str, request: Request, principal: Principal = Depends(_bills)
     bill = wb.get_bill(conn, bid)
     at = (body.at or _today(wb.get_account_any(conn, bill["account_id"])["timezone"])).isoformat()
     wb.mark_paid(conn, bid, at, body.reference, principal, _rid(request), body.row_version)
-    return wb.bill_dict(conn, wb.get_bill(conn, bid), lang_of(conn, principal))
+    return _bill(conn, principal, wb.get_bill(conn, bid))
 
 
 @router.post(f"{API}/bills/{{bid}}/void", **wire(W.WaterBill))
 def void(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, VoidIn)
     wb.void_bill(conn, bid, body.reason, principal, _rid(request), body.row_version)
-    return wb.bill_dict(conn, wb.get_bill(conn, bid), lang_of(conn, principal))
+    return _bill(conn, principal, wb.get_bill(conn, bid))
 
 
 @router.post(f"{API}/bills/{{bid}}/correct", status_code=201, **wire(W.WaterBill))
@@ -546,7 +578,7 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
     body = _parse(request, raw, CorrectIn)
     existing = wb.by_create_request(rconn, body.client_request_id)
     if existing is not None and existing["replaces_bill_id"] == bid:
-        return JSONResponse(status_code=200, content=wb.bill_dict(rconn, existing, lang_of(rconn, principal)))
+        return JSONResponse(status_code=200, content=_bill(rconn, principal, existing))
     orig = wb.get_bill(rconn, bid)
     wb.check_correctable(rconn, orig)
     acc = bl.owned(wb.get_account_any(rconn, orig["account_id"]), orig)
@@ -555,15 +587,15 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
     with _db(request).connection(label="water.bill.correct") as w:
         again = wb.by_create_request(w, body.client_request_id)
         if again is not None and again["replaces_bill_id"] == bid:
-            return JSONResponse(status_code=200, content=wb.bill_dict(w, again, lang_of(w, principal)))
+            return JSONResponse(status_code=200, content=_bill(w, principal, again))
         cur = wb.get_bill(w, bid)
         wb.check_correctable(w, cur)
         nid = wb.insert_draft(w, acc, p, comp, actor=principal, origin="manual", request_id=_rid(request), client_request_id=body.client_request_id, replaces=cur)
-        return JSONResponse(status_code=201, content=wb.bill_dict(w, wb.get_bill(w, nid), lang_of(w, principal)))
+        return JSONResponse(status_code=201, content=_bill(w, principal, wb.get_bill(w, nid)))
 
 
 @router.get(f"{API}/bills/{{bid}}/pdf")
-def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
+def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
     """The water bill on the paper of the electricity bill, drawn from its sealed snapshot at every request: a draft and a cancelled bill say so
     across the page. No file is kept."""
     bill = wb.get_bill(conn, bid)

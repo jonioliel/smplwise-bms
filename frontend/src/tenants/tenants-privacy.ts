@@ -296,6 +296,7 @@ export class TenantsPrivacy extends LitElement {
     return html`<sw-dialog open heading=${tr('מחיקת פרטי {resident}', { resident })} @close=${() => (this.erasing = null)} data-erase-dialog>
       <div class="form">
         <p>${tr('המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. נשארים: שורות התשלום של היחידה עם הערות הגזבר, קריאות שירות שנפתחו מפנייה בנוסח שכתב הצוות, ויומן הפעולות בלי ערכים. גיבויים מלפני המחיקה שומרים את הפרטים עד שיוחלפו, ושחזור מהם מוחק אותם שוב. אי אפשר לבטל את המחיקה.', { name: this.who(r) })}</p>
+        <p data-erase-bills>${tr('אם יש לו כרטיס לקוח בחשבונות החשמל או המים, השם והפרטים נשארים בו ובחשבונות שהופקו.')}</p>
         <sw-field label=${tr('כדי לאשר, הקלידו ERASE')}><input data-erase-confirm dir="ltr" autocomplete="off" .value=${this.typed}
           @input=${(e: Event) => (this.typed = (e.target as HTMLInputElement).value.trim())}></sw-field>
       </div>

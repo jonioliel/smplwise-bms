@@ -9,7 +9,7 @@ import { energyAccess } from './access';
  */
 export async function refreshInfraVisibility(): Promise<void> {
   const a = energyAccess();
-  if (!isApi() || !a.view || a.manage) return applyInfraMeters(true);
+  if (!isApi() || !a.view || a.keeps) return applyInfraMeters(true);
   try {
     applyInfraMeters((await listMeters()).length > 0);
   } catch {

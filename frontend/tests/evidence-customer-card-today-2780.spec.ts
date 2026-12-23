@@ -49,7 +49,7 @@ const CARD_PARTS = ['[data-edit]', '[data-move]', '[data-add-unit]', '[data-remo
 const LOOKS = [['he', 'light'], ['en', 'light'], ['he', 'dark']] as const;
 type Look = (typeof LOOKS)[number];
 const suffix = ([lang, scheme]: Look) => `${lang === 'he' ? '' : `-${lang}`}${scheme === 'light' ? '' : '-dark'}`;
-const STEPS = { he: ['הבניין', 'הדירה'], en: ['Building', 'Apartment'] } as const;
+const STEPS = { he: ['הבניין', 'היחידה'], en: ['Building', 'Unit'] } as const; // the names since UNIT-TYPES-2780
 
 async function openUnit(page: Page, project: string, unit: string, [lang, scheme]: Look) {
   await gotoApp(page, at('/tenants/residents', scheme));
