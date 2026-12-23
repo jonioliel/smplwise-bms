@@ -16,8 +16,11 @@ import { controlStore } from './store';
 
 const FOLDED = 'sw.elec.meters.collapsed';
 
-/** Returns the mark of the mockup, for the head of the page. */
-export async function startMockup(search: string): Promise<TemplateResult> {
+let started: Promise<TemplateResult> | null = null;
+/** Returns the mark of the mockup, for the head of the page. The building starts once: whoever comes back from the settings finds what was changed there. */
+export const startMockup = (search: string): Promise<TemplateResult> => (started ??= start(search));
+
+async function start(search: string): Promise<TemplateResult> {
   const q = new URLSearchParams(search);
   const data = q.get('data');
   if (data === 'worst') worstNames();
