@@ -130,9 +130,9 @@ class MeterStatus:
 @dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
-    kind: Literal["reset", "rebase", "spike_dropped", "jump_accepted", "noise_ignored", "replaced", "unit_changed"]
+    kind: Literal["reset", "rebase", "spike_dropped", "jump_accepted", "noise_ignored", "replaced", "unit_changed", "maybe_reset"]
     detail_wh: int | None       # e.g. the energy counted at a reset (the value after it), the dropped spike size, the energy a jump added; of a rebase
-                                # what the meter showed above P and was not counted (None after a drop)
+                                # what the meter showed above P and was not counted (None after a drop); of maybe_reset what is missing if it was one
 
 @dataclass(frozen=True)
 class Consumption:
@@ -392,17 +392,34 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
 - Any other R is **held** (flag glitch): no energy, no event, and the last accepted reading stands until a **different** reading N decides
   (METER-FALSE-READING-2790). The same number once more decides nothing, however long it stays; the one exception is a jump of up to 10% of P,
   accepted when the time since P explains it.
-  - N is back at the level of P (0 <= N - P <= cap over [t0, tN]): R was false, `spike_dropped`.
+  - N is back at the level of P (0 <= N - P <= cap over [t0, tN]): R was false, `spike_dropped`. When R can have been a counter that began again (near
+    zero both look alike) nothing is added, and the bill says how much is missing then (`maybe_reset`, METER-LEVEL-MEMORY-2800).
   - N continues from R: 0 < N - R <= cap over [tR, tN], or N - R is between half and twice the pace of the jump itself (a load above `max_kw`, however
-    far above it). A jump to more than a hundred times P that is also more than ten times the cap waits with that until t0 is six hours old.
-    A jump is then real (`jump_accepted`, spread over [t0, tR]). From P = 0 exactly, a jump at more than ten times the pace after it is a **rebase**.
+    far above it; a P that stood still may have jumped at any time since it last moved). A jump to more than a hundred times P that is also more than
+    ten times the cap is **not believable**, and is confirmed by a pace only when R came six hours after t0.
+    A jump is then real (`jump_accepted`, spread over [t0, tR]), up to fifty times the cap since the number last moved, or further when its own pace
+    explains it. Above that, and from P = 0 exactly at more than ten times the pace after it, it is a **rebase**: not counted, and told.
     A drop to 10% of P or to 1000 Wh is a **reset**: R counts, when it is at most ten times the cap or at most twice the pace after it. Any other
-    drop is a **rebase**: zero energy for that step, never invented.
+    drop is a **rebase**: zero energy for that step, never invented, and told with its size (`level_down`).
+  - N is the third reading in a row above P that rises, at paces of one size (within ten times), and the jump before them is at most ten times that pace:
+    `jump_accepted`, whatever the load did meanwhile. The first of the three and the last one before N have to be believable: on a register that has only
+    just begun a thousand times too much rises like a load.
   - Otherwise N becomes the held reading.
+- **What a meter proved** (METER-LEVEL-MEMORY-2800): a jump that counts because of the pace after it says that the limit is too low. For seven days that pace
+  is the limit of the rules, so the meter does not wait again. It is kept beside the meter (`energy_meters.measured_kw`, `water_meters.measured_lph`) until a
+  person sets the limit, and the alert `limit` stands as long.
+- **The level before**: the level that a reset or a rebase left is remembered for seven days, four of them at most. A reading that is no step from P since
+  that number last moved, and is a step from such a level, brings the counter back to it (`spike_dropped`, flag `returned`): it adds what is missing up to there
+  and was not counted since. What was counted beyond that stays and is told (`overcounted`); the steps in between are not told any more. When the counter can have
+  begun again and come that far since, what is missing then is told too (`maybe_reset`).
+- The store finds the levels, the readings that wait, the proven pace and a clock that went back in its own readings (`EnergyStore._remembered`), so a
+  restart of the server changes nothing. The state on the disk is the one of 2.78.
 - `state_class: total` with a `last_reset` change: a reset at once when R is within the cap over [t0, t1]. Otherwise the field says nothing, and R is judged as above.
 - While a reading is held the meter is known only up to P: `data_until` is t0, a bill whose period ends there says that the meter does not report, and the
   alert of a silent meter comes after the usual time. `EnergyStore.steps` finds every jump that was counted and every one that was not in the stored
-  readings, at the time of the reading that jumped; the bill tells each of them (`jump_counted`, `jump_not_counted`).
+  readings, at the time of the reading that jumped; the bill tells each of them (`jump_counted`, `jump_not_counted`, `reset_in_doubt`, `overcounted`). A reset has the time of
+  the reading that showed it too, and not of the one that confirmed it. `EnergyStore.odd_steps` gives the same steps to the dialog before a bill is issued, as `jump`, `uncounted`,
+  `reset`, `held`, `level_down` (by how much it fell; it always waits, as a reset), `maybe_reset` and `overcounted`. The last two have no pace to be compared with, so their whole amount counts towards what makes a bill wait for a person.
 - Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0) over [t0, at]; the new
   epoch starts at the typed start reading (or the first reading seen, contributing nothing).
 - A meter that has a reading sensor (`diagnostics`) and was not read for 20 minutes gives no sample: what the mirror still shows is an old

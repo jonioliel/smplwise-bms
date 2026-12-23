@@ -358,7 +358,7 @@ class EveryDay:
 
     def cursor_info(self, meter_ids: list[str]) -> dict:
         ends = {m: dt.datetime.combine(last, dt.time(21), tzinfo=dt.timezone.utc).timestamp() for m, _first, last, _wh in self.spans}
-        return {m: SimpleNamespace(seen_ts=ends[m], seen_value_wh=None) for m in meter_ids if m in ends}
+        return {m: SimpleNamespace(seen_ts=ends[m], seen_value_wh=None, held_ts=None) for m in meter_ids if m in ends}
 
     def daily(self, meter_id: str, a: dt.date, b: dt.date) -> dict:
         return {d: (wh, 86400, 86400) for m, first, last, wh in self.spans if m == meter_id for n in range((b - a).days) if first <= (d := a + dt.timedelta(days=n)) <= last}

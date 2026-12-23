@@ -199,6 +199,9 @@ def _meter_out(row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s
         "value_l": wm.litres(value), "value": wm.display(value),
         "today_l": wm.litres(today), "today": wm.display(today), "month_l": wm.litres(month), "month": wm.display(month),
         "place": places.out(row["place_floor_id"], row["place_unit_id"]),  # METERS-EASY-CONNECT-2780
+        # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
+        "measured_lph": row["measured_lph"], "measured_at": row["measured_at"],
+        "held": None if cursor is None or cursor.held_ts is None else {"at": _iso(cursor.held_ts), "value_l": wm.litres(cursor.held_value_wh)},
     }
     if manage:
         out["source_ref"] = row["source_ref"]

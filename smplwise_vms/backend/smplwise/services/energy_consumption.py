@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from .bill_removed import Removal
 
 LONG_GAP = dt.timedelta(hours=24)  # a boundary allocated across a reporting gap this long gets a data note
-RESET_KINDS = ("reset", "replaced")
+RESET_KINDS = ("reset", "replaced", "level_down")
 
 
 def iso(at: dt.datetime) -> str:
@@ -47,6 +47,9 @@ class MeterWindow:
     partial: bool = False
     jumps: list[tuple[dt.datetime, int]] = field(default_factory=list)  # METER-FALSE-READING-2790: jumps of the counter, in the energy
     uncounted: list[tuple[dt.datetime, int]] = field(default_factory=list)  # and those that are not
+    in_doubt: list[tuple[dt.datetime, int]] = field(default_factory=list)  # a low number that was dropped, and what is missing if the counter began again there
+    over: list[tuple[dt.datetime, int]] = field(default_factory=list)  # what false numbers added beyond what the meter measured, until it was back at its level
+    reset_wh: dict[dt.datetime, tuple[str, int]] = field(default_factory=dict)  # of `resets`: (reset, what was counted since it) or (level_down, by how much)
     carried_pieces_wh: list[Decimal] | None = None  # EL5: the carried energy split by `carried_bounds` (kept OUT of pieces_wh)
     removed: list[tuple[Removal, Decimal]] = field(default_factory=list)  # BILL-JUMP-REMOVE-2800: false jumps, and how much of each was taken off here
 
@@ -262,8 +265,9 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         end = Anchor(until, _value(br), "last_report", _read_at(br, until))
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
-    jumps, uncounted = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase"))
+    jumps, uncounted, in_doubt, over = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase", "maybe_reset", "overcounted"))
+    reset_wh = {e.at: (e.kind, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") in ("reset", "level_down") and getattr(e, "detail_wh", None)}
     removed = [(r, wh) for r in off if (wh := r.inside(eff_start, until)) > 0]
     gone = {step for r, _wh_off in removed for step in r.steps}
     jumps = [(at, wh) for at, wh in jumps if iso(at) not in gone]  # the bill says of these how much was taken off
-    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, carried_pieces, removed)
+    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, in_doubt, over, reset_wh, carried_pieces, removed)

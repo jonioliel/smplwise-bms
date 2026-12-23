@@ -10,7 +10,7 @@ import { spotOf } from './unit-name';
 import { elec } from '../api/electricity-billing';
 import type { ControlAdapter, HistoryAsk, LimitKey, LimitSettings, MeterControl, MeterTree } from '../api/electricity-control';
 import type * as Wire from '../api/generated/wire-consumption';
-import { ALERT_KINDS, num, readingsOf, type AlertKind, type Role } from '../meter-control/model';
+import { ALERT_KINDS, TIMED_KINDS, num, readingsOf, type AlertKind, type Role, type TimedKind } from '../meter-control/model';
 import { DEFAULT_LIMITS, alertsOf, gapOf, type Judged } from '../meter-control/rules';
 import { energyAccess } from './access';
 import { totalsOf } from './totals-mock';
@@ -53,7 +53,7 @@ let building: ControlBuilding | null = null;
 let tree: Map<string, string | null> | null = null;
 let revision = 0;
 let limits: LimitSettings['values'] | null = null;
-let messages: Record<AlertKind, { enabled: boolean; revision: number }> | null = null;
+let messages: Record<TimedKind, { enabled: boolean; revision: number }> | null = null;
 
 export function demoControlBuilding(b: ControlBuilding): void {
   building = b;
@@ -96,7 +96,7 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
   const limit = rules();
   const at = (id: string, kind: AlertKind): string => iso(b.since(id, kind) ?? b.now());
   const own = new Map(list.map((m) => [m.id, m.silent_after]));
-  const limitOf = (id: string): Record<AlertKind, number | null> => ({ silent: own.get(id) ?? limit.silent_after_minutes, voltage: null, spread: limit.spread_pct, pf: limit.pf_min, gap: limit.gap_pct, never: null });
+  const limitOf = (id: string): Record<AlertKind, number | null> => ({ silent: own.get(id) ?? limit.silent_after_minutes, voltage: null, spread: limit.spread_pct, pf: limit.pf_min, gap: limit.gap_pct, limit: null, never: null });
   const alerts = judged.flatMap((j): Wire.MeterAlert[] => alertsOf(j, judged, limit).map((a) => ({
     id: `${j.id}-${a.kind}`, meter_id: j.id, meter_name: list.find((m) => m.id === j.id)?.name ?? '', kind: a.kind, slot: a.slot || null, value: a.value, limit: a.kind === 'voltage' ? ((a.value ?? 0) < limit.voltage_nominal ? limit.voltage_low : limit.voltage_high) : limitOf(j.id)[a.kind],
     missing: a.missing, started_at: at(j.id, a.kind), ended_at: null, end_reason: null,
@@ -201,7 +201,7 @@ const adapter: ControlAdapter = {
     limits = { ...values(), ...v };
     return adapter.limits();
   },
-  messages: () => wait((messages ??= Object.fromEntries(ALERT_KINDS.map((k) => [k, { enabled: false, revision: 1 }])) as NonNullable<typeof messages>)),
+  messages: () => wait((messages ??= Object.fromEntries(TIMED_KINDS.map((k) => [k, { enabled: false, revision: 1 }])) as NonNullable<typeof messages>)),
   saveMessage: async (kind, enabled, revision) => {
     const all = (await adapter.messages()) as NonNullable<typeof messages>;
     if (all[kind].revision !== revision) return refuse(409, 'settings_conflict');
