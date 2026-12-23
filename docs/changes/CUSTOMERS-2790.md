@@ -48,6 +48,18 @@ was not issued is named. The dialog shows each, with a link to the account or th
 | A cancelled bill held the undo of a turnover | `CUSTOMER-TURNOVER-2780` b3ced543d |
 | The hint about replacing a customer took the room of a unit on a wide screen | `CUSTOMER-CARD-2780` 8eac6fd2a. This was one of the three failures of `customer-card-on-2780`; the other two were steps of the test (four rows on a tablet, and the chart's tab was never opened), and not load |
 
+Found by the first run on the runner, and by walking through the whole flow as one person on a real server:
+
+| Defect | Mended in |
+|---|---|
+| Back from a customer showed another page of the list on a tablet and a phone | `customer-card/base.ts`, `list-view.ts`: a page holds the same customers when he comes back |
+| Two people of one name in two units of a floor had boxes that sound the same | `card-changes.ts`: the box says the unit |
+| The preview of a turnover scrolled on a tablet when something was missing and somebody moved on (53 px) | `turnover-dialog.ts`: what is not undone and what is said about the contacts share one box with a pager there |
+| The customers of the water had an empty "address / unit", and whoever has no bills yet was not in the list | `screens/water/page-customers.ts`: the same customers and places as in the list of the electricity |
+| In a turnover of a place without accounts the final bill was called a draft, and accounts were said to be opened | `turnover-dialog.ts` |
+| A unit that a customer holds and nobody lives in was called empty at the residents, while a turnover calls a place empty when nobody holds it | `tenants/tenants-residents.ts`: "No residents" |
+| One customer, employee, office, invitation or bill was counted in the plural | `i18n/count-words.ts` |
+
 ## 4. What changes with the switch off
 
 Two mended details of the residents' screens stay also when the customer card is off. They are named as fixes in the guide (chapter 54) and
