@@ -308,6 +308,12 @@ def _energy_account(conn: sqlite3.Connection, provider: Any, row: sqlite3.Row, m
     }
 
 
+def _is_stale(conn: sqlite3.Connection, provider: Any, meter_id: str) -> bool:
+    c = provider.store.cursor_info([meter_id]).get(meter_id)
+    last = wb._dt(c.seen_ts) if c else None
+    return last is None or last < wb.now_utc() - wb.stale_after(conn)
+
+
 def _water_account(conn: sqlite3.Connection, provider: Any, row: sqlite3.Row, money: bool, today: dt.date | None = None) -> dict[str, Any]:
     cust = conn.execute("SELECT id, customer_number, name, address FROM energy_customers WHERE id = ?", (row["customer_id"],)).fetchone()
     tar = conn.execute("SELECT id, name FROM water_tariffs WHERE id = ?", (row["tariff_id"],)).fetchone()
@@ -323,7 +329,7 @@ def _water_account(conn: sqlite3.Connection, provider: Any, row: sqlite3.Row, mo
     nxt = per.period_containing(c, max(today, c.first_start))
     last = conn.execute("SELECT * FROM water_bills WHERE account_id = ? ORDER BY period_end DESC, revision DESC, created_at DESC LIMIT 1", (row["id"],)).fetchone()
     names = eb.meter_names(provider)
-    stale_ids = [m for m in fx.meter_ids(json.loads(row["formula_json"])) if wb._is_stale(conn, provider, m)]
+    stale_ids = [m for m in fx.meter_ids(json.loads(row["formula_json"])) if _is_stale(conn, provider, m)]
     return {
         "id": row["id"], "name": row["name"],
         "customer": {"id": cust["id"], "customer_number": cust["customer_number"], "name": cust["name"], "address": cust["address"]} if cust else None,
