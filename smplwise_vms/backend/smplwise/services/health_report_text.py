@@ -200,6 +200,12 @@ TEXTS: dict[str, tuple[str, str]] = {
     "step_up_methods.more": (" ועוד {n}", " and {n} more"),
     # review N5: a person with neither a display name nor a username (never the internal id)
     "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
+    # MAIL-BY-PERSON-2800: critical notifications that no address of the outgoing mail may get (services/notify_mail_unsent.py)
+    "critical_mail.label": ("התראות קריטיות במייל", "Critical notifications by e-mail"),
+    "critical_mail.one": ("התראה קריטית אחת מהשבוע האחרון לא נשלחה במייל, כי היא לא פתוחה לאף אחת מהכתובות שהוגדרו. כדאי להוסיף כתובת של מנהל מערכת.",
+                          "One critical notification of the last week was not sent by e-mail, because it is not open to any of the configured addresses. Add the address of a system administrator."),
+    "critical_mail.many": ("{n} התראות קריטיות מהשבוע האחרון לא נשלחו במייל, כי הן לא פתוחות לאף אחת מהכתובות שהוגדרו. כדאי להוסיף כתובת של מנהל מערכת.",
+                           "{n} critical notifications of the last week were not sent by e-mail, because they are not open to any of the configured addresses. Add the address of a system administrator."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

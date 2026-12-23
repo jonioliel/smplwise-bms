@@ -19,19 +19,41 @@ belongs to a person gets only the notifications that are open to that person, an
   sign-in, somebody's own job) is never mailed.
 - **The setting** "By the permissions of the user" is on, in an existing installation too. Off, every address gets what it got before.
 
+## 2. Nothing disappears silently
+
+- **After the upgrade** the administrators get one notification in the notification centre: which addresses get less from now on, and where it is changed. It opens the
+  outgoing mail settings. An installation where nothing changes gets none: no addresses, addresses that are nobody's, or an administrator who is among the
+  recipients of everything that is mailed. It is told once.
+- **A critical notification that no address may get** is not mailed to a person who may not see it. The delivery log has one more row for it, "not sent, no suitable
+  address", also when it was closed while the mail waited. System health shows an orange line with how many there were in the last week, and a key to the
+  addresses. It is not in the top banner. The line goes when one of the addresses would get such a notification, and after a week. A personal notification is not
+  counted: it is never mailed.
+- The delivery log says "not open to this address" for a mail that was not sent to a person; it used to say "no registered device".
+
 The test mail goes to every address: it has no data. Reports, tickets and other mails that name their own recipients are not part of this.
 
-## 2. API
+## 3. API
 
 - `GET / PUT /notify/email`, and `email` of `GET / PUT /notify/settings`: `by_person`, and `people` (read only): `address`, `names`, `active` for each address that is a
   person's own. A `PUT` without `by_person` leaves it. The audit row names the field when it changed.
-- The delivery log says `skipped / no_reach` for an address whose person may not see the notification.
+- The delivery log: `skipped / no_reach` for an address whose person may not see the notification, and `skipped / no_mail_address` without an address for a critical one
+  that none of them may get.
+- The health report: the check `critical_mail` (`warn`, `meta.unsent`), only when there is something to say.
+- A new notification source, `notify.mail_people` (information, notification centre only).
 
-## 3. Tests
+## 4. Release notes
+
+- **עברית:** כתובת מייל של משתמש ב־Arx מקבלת מעכשיו רק התראות שפתוחות לו. כתובת שאינה של אף משתמש מקבלת הכול, כמו קודם. אפשר לכבות: הגדרות › התראות › דואר יוצא. אם יש כתובות שיקבלו פחות, מנהלי
+  המערכת מקבלים על כך הודעה אחת אחרי השדרוג. התראה קריטית שאף כתובת לא מורשית לקבל נרשמת ביומן השליחה ומופיעה כאזהרה בבריאות המערכת.
+- **English:** The mail address of an Arx user now gets only the notifications that are open to that user. An address that belongs to no user gets all of them, as
+  before. To turn this off: Settings › Notifications › Outgoing mail. If some addresses will get less, the administrators get one notification about it after the
+  upgrade. A critical notification that no address may get is written in the delivery log and shown as a warning in system health.
+
+## 5. Tests
 
 @@RESULTS@@
 
-## 4. For the register
+## 6. For the register
 
 `management/tasks.json`:
 
@@ -39,7 +61,7 @@ The test mail goes to every address: it has no data. Reports, tickets and other 
 {"id": "MAIL-BY-PERSON-2800", "title": "A mail address of an Arx user gets only the notifications that are open to that user", "epic": "OPS",
  "phase": "V2", "dependencies": ["CAMERA-DENY-REST-2790"], "chapters": [], "screens": ["#/system/notifications"],
  "owner_role": "backend", "requires_hardware": false,
- "acceptance": ["An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again", "An address that belongs to nobody is mailed as before", "The settings say what each address gets, and a switch turns the rule off"],
+ "acceptance": ["An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again", "An address that belongs to nobody is mailed as before", "The settings say what each address gets, and a switch turns the rule off", "After the upgrade the administrators are told once which addresses get less, and only where something changes", "A critical notification that no address may get is in the delivery log and an orange line in system health"],
  "requirement_ids": ["R-MAIL-BY-PERSON-2800-1"], "test_ids": ["AT-MAIL-BY-PERSON-2800-1"], "status": "REVIEW", "blocker": null,
  "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/notify_mail_people.py", "smplwise_vms/backend/smplwise/services/notify_email.py", "frontend/src/screens/system-notifications.ts", "docs/changes/MAIL-BY-PERSON-2800.md"],
  "evidence": ["docs/design/evidence/CR-018/s3"], "owner": null, "commit": null, "actual_cost_usd": null}
@@ -49,7 +71,7 @@ The test mail goes to every address: it has no data. Reports, tickets and other 
 
 ```json
 {"id": "AT-MAIL-BY-PERSON-2800-1", "requirement_ids": ["R-MAIL-BY-PERSON-2800-1"], "task_ids": ["MAIL-BY-PERSON-2800"],
- "title": "What the mail address of a user gets: open and closed notifications, a blocked user, a shared address, a mail that waited, and the setting", "kind": "acceptance",
+ "title": "What the mail address of a user gets: open and closed notifications, a blocked user, a shared address, a mail that waited, the setting, the notification after the upgrade, and a critical notification that nobody may get", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
  "procedure": ["python -m pytest smplwise_vms/backend/tests/test_notify_mail_people_2800.py smplwise_vms/backend/tests/test_notify_email.py smplwise_vms/backend/tests/test_notify_recipient_lang_2520.py", "npx playwright test tests/evidence-notifications.spec.ts tests/unit-notify-center.spec.ts"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",

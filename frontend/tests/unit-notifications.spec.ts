@@ -446,6 +446,8 @@ test.describe('notifications client: lock screen, push actions, quiet hours', ()
     expect(deliveryReasonText('connect')).toBe('החיבור נדחה (connect)');
     expect(deliveryReasonText(null)).toBe('');
     expect(deliveryReasonText('weird')).toBe('weird');
+    expect([deliveryReasonText('no_reach'), deliveryReasonText('no_reach', 'webpush'), deliveryReasonText('no_reach', 'email')]).toEqual(['אין מכשיר רשום', 'אין מכשיר רשום', 'לא פתוחה לכתובת הזאת']);
+    expect(deliveryReasonText('no_mail_address', 'email')).toBe('אין כתובת מתאימה');
   });
 });
 

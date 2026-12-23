@@ -12,6 +12,7 @@ from conftest import as_user, bind
 from fake_smtp import FakeSMTP
 from notify_world import API, World, fake_push  # noqa: F401 - fixture
 from test_camera_deny_rest_2790 import CAM_NAME, MORE, all_of, paper, told, w  # noqa: F401 - fixtures
+from test_page_access_sweep_2770 import own  # noqa: F401 - a fixture of theirs
 
 from smplwise import startup_steps
 from smplwise.db import Database
@@ -156,6 +157,7 @@ def test_a_blocked_person_gets_nothing_and_a_shared_address_what_is_open_to_all_
     _send(mail)
     assert _got(mail) == sorted([ADMIN, OPS2, NOBODY]), "nobody's address any more"
     _own(mail, ops3=ADMIN)  # the administrator and ops3 share the address: the camera is closed to ops3
+    notify_email.reset_state()  # five mails so far, and no more than six go out in a minute
     _camera(mail, "c3")
     _send(mail)
     assert _got(mail) == sorted([OPS2, NOBODY])

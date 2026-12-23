@@ -1312,7 +1312,7 @@ export class SystemNotifications extends LitElement {
   /** CR-CMP2-TABLES-REST-2470 (owner N10): the delivery log on the shared table - when (relative), the notification, the person, the
    * channel (its name: the module's pictograms are styled by the screen and do not reach the table), the outcome chip in the shared tones, the reason. */
   private logColumns(): TableColumn<Delivery>[] {
-    const reason = (d: Delivery) => deliveryReasonText(d.reason) || '—';
+    const reason = (d: Delivery) => deliveryReasonText(d.reason, d.channel) || '—';
     const title = (d: Delivery) => this.titles[d.notification_id] ?? '—';
     return [
       { key: 'at', label: tr('שעה'), kind: 'muted', render: (d) => relativeTime(d.at, this.now, this.tz) },

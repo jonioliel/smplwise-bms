@@ -63,6 +63,7 @@ from ..count_form import fmt
 from . import brand_assets, notify
 from .delayed_worker import DelayedWorker
 from . import notify_mail_people as mail_people
+from . import notify_mail_unsent as mail_unsent
 from . import notify_settings as nsettings
 from . import secret_files
 from . import white_label
@@ -415,6 +416,12 @@ def _raw(conn: Any) -> dict[str, Any]:
     except ValueError:
         return {}
     return v if isinstance(v, dict) else {}
+
+
+def addresses_by_person(conn: Any) -> list[str]:
+    """The addresses of the outgoing mail, while the rule by the person of an address is on."""
+    e = nsettings.email_internal(conn)
+    return list(e["recipients"]) if e["by_person"] else []
 
 
 def load_config(conn: Any, data_dir: Path | None = None) -> MailConfig | None:
@@ -1102,6 +1109,7 @@ class DigestJob:
                         _hold(notifier, address, it, DIGEST_RETRY_S)
                 self.ids = []
                 return
+            shut = {it.nid for items in fresh.values() for it in items if verdict.get(it.delivery_id) == "no_reach"}
             for address in list(fresh):
                 keep = []
                 for it in fresh[address]:
@@ -1114,6 +1122,8 @@ class DigestJob:
                     fresh[address] = keep
                 else:
                     del fresh[address]
+            if shut:
+                mail_unsent.tell(db, shut)
         if not fresh:
             return
         # FIX-CORE3-2571 (CD3-16): one slot per address, taken address by address - a digest to several addresses no longer waits for an
@@ -1170,7 +1180,7 @@ class MailJob:
     def recheck(self, db: Any) -> bool:
         """Before a retry: is it still allowed to go out - configured, the address still a recipient, the notification still wanted, an
         administrator still entitled to see it. The reason of a refusal lands in the delivery log (the row would otherwise stay `retry`)."""
-        reason, shut = None, []
+        reason, shut, items = None, [], list(self.items)
         try:
             with db.connection(mode="read", label="notify.email.recheck") as conn:
                 cfg = load_config(conn, Path(db.path).parent)
@@ -1191,12 +1201,13 @@ class MailJob:
             log.exception("e-mail retry re-check failed")
             return True
         if reason:
-            for did, nid in self.items:
+            for did, _nid in self.items:
                 _record(db, [did], "skipped", reason, self.attempt + 1)
-            return False
-        if shut:
+        elif shut:
             _record(db, shut, "skipped", "no_reach", self.attempt + 1)
-        return True
+        if refused := [nid for did, nid in items if did in shut or reason == "no_reach"]:
+            mail_unsent.tell(db, refused)
+        return not reason
 
     def run_retry(self, notifier: Any) -> None:
         run_job(notifier, self)
@@ -1346,13 +1357,14 @@ class EmailChannel(Channel):
         n = d.n
         recipients = _users_of(conn, d.nid)
         if not audience_ok(conn, n, list(d.users) if d.mode == "escalate" else recipients, d.reach):
-            return [Target(self.name, None, "", "skipped", "no_reach")]
+            unsent = d.mode != "escalate" and mail_unsent.matters(n, d.mode)
+            return [Target(self.name, None, "", "skipped", mail_unsent.REASON if unsent else "no_reach")]
         people = mail_people.of(conn, cfg.recipients) if cfg.by_person else {}
         read = {a: mail_people.as_read(conn, n, people.get(a), recipients, d.reach) for a in cfg.recipients}
         shut = [Target(self.name, None, mask_address(a), "skipped", "no_reach") for a, mine in read.items() if mine is None]
         opened = {a: mine for a, mine in read.items() if mine is not None}
-        if not opened:
-            return shut
+        if not opened:  # a critical one does not disappear: the log and the health report say that no address may get it
+            return shut + ([Target(self.name, None, "", "skipped", mail_unsent.REASON)] if mail_unsent.matters(n, d.mode) else [])
         resolve_text = d.item.get("text") or (BY_KEY[n["source"]].resolve_text if n.get("source") in BY_KEY else None)
         # NOTIFY-RECIPIENT-LANG-2520: one mail per language of the configured addresses (an address speaks its matching user's `ui.lang`);
         # MAIL-BY-PERSON-2800: and one more for a person who reads the notification without what is closed to them

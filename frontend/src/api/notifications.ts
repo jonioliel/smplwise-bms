@@ -54,7 +54,7 @@ export type { Weekday } from './types'; // CR-API-PATHS-2439 (07:F21): one defin
 export interface Delivery extends Omit<Wire.NotifyDelivery, 'channel' | 'title' | 'source' | 'mode'> {
   channel: Channel;
   /** always sent (the notification's title and source, the delivery mode); optional for the demo store. `target`: a push host, a phone
-   * label or a masked address - never an endpoint or an address. `reason`: quiet_hours | category_off | rate_limited | no_reach | muted |
+   * label or a masked address - never an endpoint or an address. `reason`: quiet_hours | category_off | rate_limited | no_reach | no_mail_address | muted |
    * http_<n> | an SMTP class ... */
   title?: string;
   source?: string;
@@ -723,12 +723,13 @@ const DELIVERY_REASON_LABEL: Record<string, string> = {
   quiet_hours: tr('שעות שקט'), category_off: tr('ערוץ כבוי למקור'), rate_limited: tr('הוגבל בקצב'), no_reach: tr('אין מכשיר רשום'), muted: tr('מושתק'), channel_unavailable: tr('הערוץ לא מוגדר'),
   timeout: tr('שירות הדחיפה לא ענה (timeout)'), dns: tr('שם השרת לא נמצא (dns)'), connect: tr('החיבור נדחה (connect)'), tls: tr('כשל בהצפנה (tls)'), auth: tr('פרטי ההתחברות שגויים (auth)'), refused: tr('השרת דחה את ההודעה (refused)'),
   // NOTIFWA (WhatsApp)
-  no_consent: tr('בלי הסכמה לוואטסאפ'), no_address: tr('המספר השתנה או הוסר'), deduped: tr('כבר נשלח'), snoozed: tr('מושתק'), channel_down: tr('חשבון הוואטסאפ מנותק'), provider_refused: tr('וואטסאפ דחה את ההודעה'),
+  no_consent: tr('בלי הסכמה לוואטסאפ'), no_address: tr('המספר השתנה או הוסר'), no_mail_address: tr('אין כתובת מתאימה'), deduped: tr('כבר נשלח'), snoozed: tr('מושתק'), channel_down: tr('חשבון הוואטסאפ מנותק'), provider_refused: tr('וואטסאפ דחה את ההודעה'),
   unknown_outcome: tr('לא ידוע אם נשלח'), interrupted: tr('נקטע בהפעלה מחדש'), ha_unavailable: tr('תשתית המערכת לא זמינה'), service_not_found: tr('רכיב הוואטסאפ לא נמצא'), account_not_found: tr('חשבון הוואטסאפ לא נמצא'),
 };
 /** "שעות שקט", "ההרשמה פגה (410)", "שירות הדחיפה סירב (500)". */
-export function deliveryReasonText(reason: string | null): string {
+export function deliveryReasonText(reason: string | null, channel?: Channel): string {
   if (!reason) return '';
+  if (channel === 'email' && reason === 'no_reach') return tr('לא פתוחה לכתובת הזאת');
   if (DELIVERY_REASON_LABEL[reason]) return DELIVERY_REASON_LABEL[reason];
   const http = /^http_(\d{3})$/.exec(reason);
   if (http) return http[1] === '410' || http[1] === '404' ? tr('ההרשמה פגה ({v})', { v: http[1] }) : tr('שירות הדחיפה סירב ({v})', { v: http[1] });
@@ -751,7 +752,7 @@ export function deliveryLine(n: Pick<Notification, 'my_deliveries'>, tz?: string
   const pending = list.filter((d) => d.status === 'queued' || d.status === 'retry');
   if (pending.length) { const d = newest(pending); return { tone: 'pending', text: d.status === 'retry' ? tr('ינסה שוב') : tr('ממתין לשליחה'), at: d.at }; }
   const d = newest(list);
-  return { tone: 'held', text: d.reason === 'quiet_hours' ? tr('לא נשלח · שעות שקט') : tr('לא נשלח{v}', { v: d.reason ? ` · ${deliveryReasonText(d.reason)}` : '' }), at: d.at };
+  return { tone: 'held', text: d.reason === 'quiet_hours' ? tr('לא נשלח · שעות שקט') : tr('לא נשלח{v}', { v: d.reason ? ` · ${deliveryReasonText(d.reason, d.channel)}` : '' }), at: d.at };
 }
 /** The small chip on a row: a failed delivery or a held one (quiet hours); null otherwise. */
 export function deliveryChip(n: Pick<Notification, 'my_deliveries'>): { tone: 'bad' | 'held'; text: string } | null {
