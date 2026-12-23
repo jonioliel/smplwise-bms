@@ -574,9 +574,10 @@ def test_a_bill_that_cannot_be_computed_stands_in_the_way(w):
     assert codes(p["blockers"]) == ["bill_failed"] and "01.09.2026" in p["blockers"][0]["text"] and p["accounts"][0]["final"] is None
 
 
-@pytest.mark.parametrize("to, total", [("2026-09-16", "226.56"), ("2026-09-14", "198.24")])
-def test_a_draft_over_the_last_day_is_replaced_and_comes_back_with_the_undo(w, to, total):
-    """Also a draft a person made of exactly these days: such a draft is cleaned away after a month, and nobody would bill them again."""
+def test_a_draft_of_exactly_these_days_is_replaced_and_comes_back_with_the_undo(w):
+    """A draft a person made is cleaned away after a month, and nobody would bill these days again. One that goes on after the last day
+    stands in the way (test_turnover_seal_2790.py)."""
+    to, total = "2026-09-14", "198.24"
     draft = w.draft(w.acc["id"], {"from": "2026-09-01", "to": to})
     before = w.state()
     a = w.preview(leaving=[])["accounts"][0]
