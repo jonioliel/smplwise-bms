@@ -82,6 +82,7 @@ import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboarding
 import { hintVisible, SETUP_HINT_TEXT, summarizeSetup, type SetupDismissal, type SetupSummary } from './setup-hint';
 import { AREA_TABS, NAV_A, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown, homeTarget, onePageOnly } from './nav';
 import { addressOpen, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
+import { applyCustomers } from '../customer-card/switch'; // CUSTOMER-CARD-2780
 import { applyTenants, onTenants } from '../tenants/shell'; // TENANTS-CORE-2690: the Tenant Relations switch and site kind
 import { blockKind, routeMissing, sensorEventsOnly, type BlockKind } from './nav-capabilities';
 import { ddPlaceDeclined } from './dd-place-fit';
@@ -2148,6 +2149,7 @@ export class SwApp extends LitElement {
       if (!applyTicketsHidden({ 'tickets.enabled': s.mode === 'demo' ? 'false' : String(!!s.me?.modules?.tickets) })) startRfqQuestions(); // RFQQUESTIONS: the nav badge
       applyNoticesHidden(s.mode === 'api' && !!s.me?.modules?.notices); // CR-NOTICE106: the notice board tab (OFF by default, the static demo too)
       applyTenants(s.mode === 'api' && !!s.me?.modules?.tenants, s.me?.modules?.tenants_kind); // TENANTS-CORE-2690: OFF by default, the static demo too
+      applyCustomers(s.mode === 'api' && !!s.me?.modules?.customers); // CUSTOMER-CARD-2780: OFF by default, the static demo too
       applyAnnounceHidden(s.mode === 'api' && !!s.me?.modules?.announce); // FIX2200: the הכרזות tab follows announce.enabled (OFF by default, the static demo too)
       wireCalendars(); // CALENDARS-UI-2310: the module asks GET /calendar/module on every session (OFF in the navigation until it answers)
       setTicketNames(s.me?.modules?.tickets_name);
@@ -3038,6 +3040,7 @@ export class SwApp extends LitElement {
     // offered on a phone while its option is on. A UX guard, NOT a security boundary: the server still enforces every permission.
     const guarded = routeGuardKind(s);
     if (guarded && phoneRestricted(guarded)) return this.desktopOnly(guarded, s);
+    if (s[0] === 'mockup' && s[1] === 'customer-card') return html`<customer-card-mockup></customer-card-mockup>`; // CUSTOMER-CARD-2780: mockup for the owner (no menu entry)
     if (s[0] === 'styleguide' && s[1] === 'bubble' && BUBBLE_SCREENS_ENABLED) return html`<bubble-demo></bubble-demo>`; // Bubble foundation: the components' demo page (fixture)
     if (s[0] === 'styleguide') return html`<styleguide-screen></styleguide-screen>`;
     if (s[0] === 'screens') return html`<screens-index></screens-index>`;

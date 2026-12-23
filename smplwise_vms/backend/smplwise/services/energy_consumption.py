@@ -113,6 +113,16 @@ def _consumptions(provider: BillingReadings, meter_id: str, windows: list[tuple[
     return [provider.consumption(meter_id, a, b) for a, b in windows]
 
 
+def reading_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Anchor:
+    """What a meter showed at `at`, as an opening reading of a bill says it: reading / interpolated / none."""
+    return _anchor(at, provider.reading_at(meter_id, at))
+
+
+def _anchor(at: dt.datetime, br: Any) -> Anchor:
+    v = _value(br)
+    return Anchor(at, v, "none" if v is None else ("reading" if getattr(br, "exact", False) else "interpolated"))
+
+
 def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datetime], carried_from: dt.datetime | None = None,
                  stop_at: dt.datetime | None = None, carried_bounds: list[dt.datetime] | None = None) -> MeterWindow:
     """Energy of one meter in [bounds[0], bounds[-1]) split into pieces bounds[i]..bounds[i+1].
@@ -168,10 +178,9 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         start = Anchor(eff_start, _value(br), "carried")
     else:
         br = provider.reading_at(meter_id, w_start)
-        v = _value(br)
-        start = Anchor(w_start, v, "none" if v is None else ("reading" if getattr(br, "exact", False) else "interpolated"))
+        start = _anchor(w_start, br)
         first_at, first_wh = getattr(br, "after_at", None), getattr(br, "after_wh", None)
-        if v is None and getattr(br, "before_at", None) is None and first_at is not None and first_wh is not None and first_at < w_end:
+        if start.reading_wh is None and getattr(br, "before_at", None) is None and first_at is not None and first_wh is not None and first_at < w_end:
             # BILL-start-reading: the meter's first stored reading lies inside the window (a meter added during the period). Nothing
             # was measured before it, so the energy billed starts there: the opening reading IS that first reading, at its own
             # instant - end - start then equals the consumption, instead of an empty start column.

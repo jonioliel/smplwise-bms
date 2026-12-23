@@ -33,6 +33,7 @@ from ...i18n import Msg, register, t
 from . import activity
 from . import gate_inquiry_store as st
 from .access import Viewer
+from .gate_unit_names import add_names, unit_names
 from .model import LANGS, FieldInvalid, clean_text
 from .registry import FilePart, register_file_part
 
@@ -124,7 +125,7 @@ def _ticket(r: dict[str, Any]) -> dict[str, Any] | None:
 
 def view(r: dict[str, Any]) -> dict[str, Any]:
     return {"id": r["id"], "building_id": r["building_id"], "building": r.get("building_name") or "", "unit_id": r["unit_id"],
-            "unit": r.get("unit_label") or "", "card_id": r["card_id"], "card_name": r.get("card_name") or "",
+            "unit": r.get("unit_label") or "", "unit_name": r.get("unit_name"), "card_id": r["card_id"], "card_name": r.get("card_name") or "",
             "card_removed": r.get("card_removed_at") is not None, "addressed_to": r["addressed_to"], "subject": r["subject"],
             "state": r["state"], "new": r["state"] == "new", "photos": int(r.get("photos") or 0), "ticket": _ticket(r),
             "created_at": r["created_at"], "updated_at": r["updated_at"], "last_resident_at": r["last_resident_at"],
@@ -135,7 +136,7 @@ def _joined(conn: sqlite3.Connection, inquiry_id: str) -> dict[str, Any]:
     r = conn.execute(f"{_SELECT} WHERE i.id = ?", (inquiry_id,)).fetchone()
     if r is None:
         raise _nf()
-    return dict(r)
+    return add_names(conn, [dict(r)])[0]
 
 
 def page(v: Viewer, *, to: str | None = None, state: str | None = None, building_id: str | None = None, cursor: str | None = None,
@@ -174,7 +175,16 @@ def page(v: Viewer, *, to: str | None = None, state: str | None = None, building
     rows = [dict(r) for r in v.conn.execute(f"{_SELECT} WHERE {' AND '.join(where)} ORDER BY i.updated_at DESC, i.id DESC LIMIT ?",
                                             (*params, size + 1)).fetchall()]
     nxt = f"{rows[size - 1]['updated_at']}|{rows[size - 1]['id']}" if len(rows) > size else None
-    return {"inquiries": [view(r) for r in rows[:size]], "next": nxt, "counts": counts}
+    return {"inquiries": [view(r) for r in add_names(v.conn, rows[:size])], "next": nxt, "counts": counts}
+
+
+def matching(v: Viewer, where: str, args: list[Any], limit: int = PAGE_MAX) -> list[dict[str, Any]]:
+    """The inquiries this viewer may see that also match `where` (over `i` and its unit `u`), the newest first - for the card of a customer."""
+    cond, own = _scope(v)
+    if not cond or not where:
+        return []
+    return [view(dict(r)) for r in v.conn.execute(f"{_SELECT} WHERE ({cond}) AND ({where}) ORDER BY i.created_at DESC, i.id DESC LIMIT ?",
+                                                  (*own, *args, limit)).fetchall()]
 
 
 # ---------------------------------------------------------------- one inquiry
@@ -314,14 +324,15 @@ def ticket_resident(conn: sqlite3.Connection, principal: Any, ticket_id: str) ->
 
     if not sd.module_on(conn):
         return None
-    r = conn.execute("SELECT i.id, i.building_id, c.name, c.phone, c.removed_at, c.purged_at, u.label AS unit, b.name AS building "
+    r = conn.execute("SELECT i.id, i.building_id, c.name, c.phone, c.removed_at, c.purged_at, i.unit_id, u.label AS unit, b.name AS building "
                      "FROM tenant_inquiries i LEFT JOIN tenant_cards c ON c.id = i.card_id LEFT JOIN tenant_units u ON u.id = i.unit_id "
                      "LEFT JOIN buildings b ON b.id = i.building_id WHERE i.ticket_id = ?", (ticket_id,)).fetchone()
     if r is None:
         return None
     gone = r["removed_at"] is not None or r["purged_at"] is not None
     sees = bool(r["phone"]) and not gone and Viewer(conn, principal).sees_phones(r["building_id"])
-    return {"inquiry_id": r["id"], "name": "" if gone else (r["name"] or ""), "unit": r["unit"] or "", "building": r["building"] or "",
+    return {"inquiry_id": r["id"], "name": "" if gone else (r["name"] or ""), "unit": r["unit"] or "",
+            "unit_name": unit_names(conn, [r["unit_id"]]).get(r["unit_id"] or ""), "building": r["building"] or "",
             "removed": gone, "phone_masked": mask_phone(r["phone"]) if sees else None}
 
 

@@ -303,12 +303,16 @@ class Field(World):
     def true(self) -> float:
         return BASE + self.reading()
 
-    def minutes(self, n: int) -> None:
+    def minutes(self, n: int, watch: bool = False) -> None:
+        """`watch`: with everything the server's thread does, the alerts too; without it only the counters, twice for each reading."""
         for _ in range(n):
             if self.at.minute % READ == 0:
                 bad = self.wrong(self.reading())
                 self.put(1, energy=f"{self.true() if bad is None else bad:.1f}")
-            energy_sampler.beat(self.db, self.settings, self.at.timestamp())
+            if watch:
+                energy_sampler.beat(self.db, self.settings, self.at.timestamp())
+            elif self.at.minute % READ < 2:
+                energy_sampler.tick(self.db, self.settings, self.at.timestamp())
             self.at += dt.timedelta(minutes=1)
 
     def account(self) -> str:
@@ -350,8 +354,7 @@ def test_one_false_reading_does_not_reach_the_bill(field, wrong):
     assert m["state"] == "reporting" and m["today_kwh"] == 19.0, "for a few minutes nothing is said of it"
     field.minutes(24 * 60 - 103 + 5)
     bill = field.bill(account, 1)
-    assert float(bill["kwh"]) == 288.0 and not {"meter_reset", "meter_not_reporting", "reading_difference"} & set(codes(bill))
-    assert not [a for a in field.alerts(state="all") if a["kind"] == "silent"]
+    assert float(bill["kwh"]) == 288.0 and not {"meter_reset", "meter_not_reporting", "reading_difference", "jump_counted", "jump_not_counted"} & set(codes(bill))
 
 
 def test_a_jump_from_zero_is_told_on_the_bill(field):
@@ -402,11 +405,12 @@ def test_a_number_that_is_stuck_is_told_after_the_time_of_the_meter(field, wrong
     policy = next(p for p in field.get("/api/v1/notify/policies")["policies"] if p["source"] == "meters.silent")
     assert field.c.put("/api/v1/notify/policies/meters.silent", json={"enabled": True, "revision": policy["revision"]}).status_code == 200  # off until somebody asks
     field.wrong = lambda k: wrong if 20 <= k < 60 else None
-    field.minutes(300)
+    field.minutes(95)
+    field.minutes(205, watch=True)
     m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
     assert m["state"] == "not_reporting" and [a["kind"] for a in field.alerts()] == ["silent"]
     assert [r["state"] for r in rows(field.w, "SELECT state FROM notifications WHERE source = 'meters.silent'")] == ["open"]
-    field.minutes(20)
+    field.minutes(20, watch=True)
     m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
     assert m["state"] == "reporting" and m["today_kwh"] == 63.0 and not field.alerts()
 

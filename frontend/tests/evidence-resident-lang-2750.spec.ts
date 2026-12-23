@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { named } from './helpers/unit-types';
 import { settle } from './helpers/settle';
 
 // TENANTS-RESIDENT-LANG-AR-RU-2750 evidence: the residents' page in Arabic (right to left) and in Russian (left to right), from its BUILT
@@ -75,15 +76,15 @@ const DATA = {
 /** A few words each screen must show in its language (and the formats of its dates and numbers). */
 const SAYS = {
   ar: {
-    send: 'إرسال رمز', code: 'رمز من 6 أرقام', feed: 'رسائل من المبنى', urgent: 'عاجل', inquiries: 'طلباتي', payments: 'مدفوعات شقتكم',
+    send: 'إرسال رمز', code: 'رمز من 6 أرقام', feed: 'رسائل من المبنى', urgent: 'عاجل', inquiries: 'طلباتي', payments: 'مدفوعاتي',
     money: /1,200\.50/, due: /كانون الثاني|يناير/, settings: 'الإعدادات', language: 'اللغة',
-    cHome: 'جديدة: 2 · مفتوحة: 7', cReports: 'بانتظار الموافقة: 3', cLeft: 'المتبقي اليوم: 2 من 2', cOwn: 'شقتكم', reach: 'المستلمون: 41 · الشقق: 24',
+    cHome: 'جديدة: 2 · مفتوحة: 7', cReports: 'بانتظار الموافقة: 3', cLeft: 'المتبقي اليوم: 2 من 2', cOwn: 'لكم', reach: 'المستلمون: 41 · الوحدات: 24',
     langFailed: 'لم يتم تحميل اللغة',
   },
   ru: {
-    send: 'Отправить код', code: '6-значный код', feed: 'Объявления дома', urgent: 'Срочно', inquiries: 'Мои обращения', payments: 'Платежи вашей квартиры',
+    send: 'Отправить код', code: '6-значный код', feed: 'Объявления дома', urgent: 'Срочно', inquiries: 'Мои обращения', payments: 'Мои платежи',
     money: /1\s200,50\s₪/, due: /янв/, settings: 'Настройки', language: 'Язык',
-    cHome: 'Новых: 2 · Открытых: 7', cReports: 'Ждут подтверждения: 3', cLeft: 'Осталось сегодня: 2 из 2', cOwn: 'Ваша квартира', reach: 'Получателей: 41 · Квартир: 24',
+    cHome: 'Новых: 2 · Открытых: 7', cReports: 'Ждут подтверждения: 3', cLeft: 'Осталось сегодня: 2 из 2', cOwn: 'Ваше', reach: 'Получателей: 41 · Помещений: 24',
     langFailed: 'Язык не загрузился',
   },
 } as const;
@@ -104,8 +105,9 @@ function newGate(lang: Lang, over: Partial<Gate> = {}): Gate {
   return { lang, paired: false, session: null, n: 0, attempts: new Map(), member: false, packDown: new Set(), assets: [], ...over };
 }
 
+// UNIT-TYPES-2780: every unit of an answer carries its name, as the gate sends it
 const json = (route: Route, status: number, body: unknown) =>
-  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(named(body)) });
 
 async function serve(page: Page, gate: Gate): Promise<void> {
   const d = () => DATA[gate.lang];

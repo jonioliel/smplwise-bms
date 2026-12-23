@@ -3,6 +3,7 @@ import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named, unitTypes } from './helpers/unit-types';
 
 // TENANTS-PAY-2690: the payments tab of Tenant Relations (#/tenants/payments: the category page of TENANTS-CORE-2690 draws
 // `<tenants-payments>` from its screen registry), every project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked
@@ -11,7 +12,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // card-like text stopped before the server), close, the export, the committee in view-only, the module off, and no scrolling in the
 // control screen with long Hebrew titles and a crowded floor. Invented data only.
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const LONG = 'דמי ועד בית חודשיים לתחזוקת הלובי, המעליות והגינה - מגדל הים בניין מגורים';
 const CYCLE = ['paid', 'reported', 'late', 'unpaid', 'exempt', 'paid', 'none'] as const;
 // the new demand's due date: ten days from the day the test runs (inside the form's window of a monthly demand)
@@ -69,7 +71,7 @@ function charge(id: string, title: string, recurrence: 'once' | 'monthly', perio
   const rows = rowsOf(picture(), period, true);
   return {
     id, building_id: 'b-sea', building_name: 'מגדל הים', title, amount_minor: amount, currency: 'ILS', due_date: `${period}-10`, recurrence, audience: { kinds: ['apartment', 'shop', 'office'] },
-    payee: 'גזבר הוועד, דירה 9', pay_link: '', state, created_at: '2027-01-01T08:00:00Z', closed_at: state === 'closed' ? '2027-03-20T08:00:00Z' : null, revision: 3, period,
+    payee: 'גזבר הוועד', pay_link: '', state, created_at: '2027-01-01T08:00:00Z', closed_at: state === 'closed' ? '2027-03-20T08:00:00Z' : null, revision: 3, period,
     counts: countsOf(rows, amount),
   };
 }
@@ -90,6 +92,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     const p = u.pathname.replace(/^.*\/api\/v1\//, '');
     const m = req.method();
     if (o.off) return json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/charges' && m === 'GET') {
       const offset = Number(u.searchParams.get('offset') ?? 0);
       const limit = Number(u.searchParams.get('limit') ?? 50);
@@ -244,7 +247,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await unit.locator('[data-mark="paid"]').click();
     await expect.poll(() => calls.marks.length).toBe(1);
     expect(calls.marks[0]).toEqual({ path: 'tenants/charges/ch-month/units/u6-2/mark', body: { period: '2027-03', action: 'paid', revision: 2, means: 'cash', reference: 'קבלה 77' } });
-    await expect(s.locator('[data-notice]')).toContainText('שולמה');
+    await expect(s.locator('[data-notice]')).toContainText('התשלום של דירה 62 סומן כשולם');
     await noScroll(page);
   });
 
@@ -285,7 +288,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect(dlg.locator('[data-field-error="pay_link"]')).toBeVisible();
     expect(calls.creates).toEqual([]);
     expect(calls.previews).toEqual([]);
-    await dlg.locator('input[data-f="payee"]').fill('גזבר הוועד, דירה 9');
+    await dlg.locator('input[data-f="payee"]').fill('גזבר הוועד');
     await dlg.locator('input[data-f="link"]').fill('https://pay.example.test/b7');
     await s.locator('[data-preview-charge]').click();
     // TENANTS-PAY-BY-SIZE-2730: the preview of every unit's amount first; the demand opens on the second press
@@ -295,7 +298,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect.poll(() => calls.creates.length).toBe(1);
     expect(calls.previews).toEqual(calls.creates);
     expect(calls.creates[0]).toEqual({ building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
-      audience: { kinds: ['apartment', 'shop', 'office'] }, payee: 'גזבר הוועד, דירה 9', pay_link: 'https://pay.example.test/b7' });
+      audience: { kinds: ['apartment', 'shop', 'office'] }, payee: 'גזבר הוועד', pay_link: 'https://pay.example.test/b7' });
     await expect(s.locator('[data-notice]')).toContainText('נפתחה');
   });
 

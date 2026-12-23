@@ -267,6 +267,7 @@ export const en = {
   'אין חשבונות ללקוח': 'The customer has no accounts',
   'חיובים אחרונים': 'Recent bills',
   'מחיקת לקוח': 'Delete customer',
+  'הרישום שלו ביחידות מסתיים, אלא אם רשומים אצלו דיירים: אז הוא נשאר הלקוח שלהם, בלי חשבונות.': 'The stays in the units end, unless residents are registered with this customer: then the customer stays theirs, with no accounts.',
   'הלקוח יימחק. חיובים שהונפקו שומרים עותק של פרטיו.': 'The customer is deleted. Issued bills keep a copy of the details.',
   'אין הרשאה ללקוחות': 'No permission for customers',
   'לא ניתן לטעון את הלקוחות': 'The customers could not be loaded',
@@ -803,6 +804,9 @@ export const en = {
   'השלמה ל-{n} מונים': 'Add to {n} meters',
   'שעון הקריאה הושלם למונה אחד.': 'The reading clock was added to one meter.',
   'שעון הקריאה הושלם ל-{n} מונים.': 'The reading clock was added to {n} meters.',
+  'כל הלקוחות': 'All customers',
+  'הלקוח עוד לא מקושר ליחידה.': 'This customer is not linked to a unit yet.',
+  'למסך ההתאמה': 'Go to matching',
   // METER-SETTINGS-2790
   '{n} דקות': '{n} minutes',
   '{n} ימים': '{n} days',

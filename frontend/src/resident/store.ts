@@ -14,7 +14,7 @@
  */
 import { timeoutsOf, type BuildingFace, type Me } from './api';
 import { LINK_RE, LOGO_NAME_RE, noticeAddress } from './base';
-import { isLang, type Lang } from './text';
+import { isLang, unitNameOf, type Lang } from './text';
 
 /** Every key of the residents' page starts so; nothing else on the origin uses it. */
 export const STORE_PREFIX = 'arx-resident:';
@@ -84,7 +84,7 @@ function unitsOf(v: unknown): NonNullable<Card['units']> | null {
   if (!Array.isArray(v)) return null;
   const out = v.slice(0, 21).flatMap((u) => {
     const id = isObj(u) ? str(u.id, 64) : null;
-    return id && isObj(u) ? [{ id, label: str(u.label, 80) ?? '', extra: u.extra === true }] : [];
+    return id && isObj(u) ? [{ id, label: str(u.label, 80) ?? '', extra: u.extra === true, name: unitNameOf(u.name) ?? null }] : [];
   });
   return out.length ? out : null;
 }
@@ -94,7 +94,7 @@ function cardOf(v: unknown): Card | null {
   const id = str(v.id, 64);
   if (!id) return null;
   const units = unitsOf(v.units);
-  return { id, name: str(v.name) ?? '', role: roleOf(v.role), building: str(v.building) ?? '', unit: str(v.unit, 80) ?? '', lang: langOf(v.lang), ...(units ? { units } : {}) };
+  return { id, name: str(v.name) ?? '', role: roleOf(v.role), building: str(v.building) ?? '', unit: str(v.unit, 80) ?? '', lang: langOf(v.lang), unit_name: unitNameOf(v.unit_name) ?? null, ...(units ? { units } : {}) };
 }
 
 /** The person as saved, rebuilt field by field: a damaged or foreign record reads as nothing (never a page that throws). */

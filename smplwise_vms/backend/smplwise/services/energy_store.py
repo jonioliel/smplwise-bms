@@ -789,13 +789,17 @@ class EnergyStore:
 
     def daily(self, ext_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """{local date: (wh, covered_s, day_s)} for start <= date < end (only dates with a row)."""
+        return self.daily_many([ext_id], start, end)[ext_id]
+
+    def daily_many(self, ext_ids: Iterable[str], start: dt.date, end: dt.date) -> dict[str, dict[dt.date, tuple[int, int, int]]]:
+        """`daily` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
+        out: dict[str, dict[dt.date, tuple[int, int, int]]] = {}
         with self.db.connection(mode="read", label="energy.daily") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return {}
-            rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
-                                (mid, start.isoformat(), end.isoformat())).fetchall()
-        return {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+            for ext in ext_ids:
+                rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
+                                    (self._mid(conn, ext, create=False), start.isoformat(), end.isoformat())).fetchall()
+                out[ext] = {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+        return out
 
     def first_daily(self, ext_id: str) -> dt.date | None:
         with self.db.connection(mode="read", label="energy.first_daily") as conn:
@@ -837,17 +841,19 @@ class EnergyStore:
 
     def events(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Raw rows inside [start, end) that carry an event flag: [(ts, value_wh, flags)]."""
+        return self.events_many([ext_id], start, end)[ext_id]
+
+    def events_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, list[tuple[int, int, int]]]:
+        """`events` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
         with self.db.connection(mode="read", label="energy.events") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return []
-            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
-                                (mid, start, end, EVENT_FLAGS)).fetchall()
-        return [(r[0], r[1], r[2]) for r in rows]
+            return {ext: [(r[0], r[1], r[2]) for r in conn.execute(
+                "SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
+                (self._mid(conn, ext, create=False), start, end, EVENT_FLAGS)).fetchall()] for ext in ext_ids}
 
     def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
         """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
-        value that the reading at `ts` confirmed)]. None: no held reading is kept between the two."""
+        value that a later reading confirmed)]. The energy of a jump ends with the held reading, so `ts` is the second before it, whenever it was
+        confirmed. The value is None, and `ts` the confirming reading, when no held reading is kept."""
         with self.db.connection(mode="read", label="energy.steps") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
@@ -856,9 +862,11 @@ class EnergyStore:
             rows = conn.execute(
                 f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED, "=")} AS t0, {last.format("x.value_wh", NOT_ACCEPTED, "=")} AS p,
                            {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
-                    FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND r.ts < ? AND (r.flags & ?) != 0 ORDER BY r.ts""",
-                (mid, start, end, ec.F_JUMP_ACCEPTED | ec.F_REBASE)).fetchall()
-        return [(r["ts"], r["flags"], r["p"], r["hv"] if r["th"] is not None and r["th"] > r["t0"] else None) for r in rows if r["t0"] is not None]
+                    FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
+                      AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
+                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
+        out = [(r["th"] - 1, r["flags"], r["p"], r["hv"]) if r["th"] is not None and r["th"] > r["t0"] else (r["ts"], r["flags"], r["p"], None) for r in rows if r["t0"] is not None]
+        return [x for x in out if start <= x[0] < end]
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

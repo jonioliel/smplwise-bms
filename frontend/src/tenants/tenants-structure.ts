@@ -1,23 +1,33 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-state-panel';
 import '../components/sw-segmented';
+import '../components/sw-tabs';
 import '../components/sw-field';
 import '../components/sw-button';
 import '../components/sw-icon';
 import { pictureFills, type TenantsStructurePicture } from './structure-picture';
+import './structure-types';
 import './tenants-import';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import {
   addTreeFloor, addUnit, changeUnit, copyFloor, mergeUnit, removeTreeFloor, removeUnit, structureBuildings, structureEditor, structureWizard,
-  type TenantsStructureEditor, type TenantsStructurePlan, type TenantsSummary, type UnitKind,
+  type TenantsStructureEditor, type TenantsStructurePlan, type TenantsSummary, type UnitChange,
 } from '../api/tenants-structure';
+import { unitTypes, type TenantUnitTypes } from '../api/tenants-unit-types';
 import {
   ONE_PAGE, STEPPER_MAX, STEPS_MQ, defaultNumbering, fitRestarts, floorFitStep, looseFit, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows,
   wizardInput, type FitRestart, type FloorFit, type FloorFitRead, type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
-import { kindWord, siteKindOf, sw, tw, type SiteKind, type TsKey } from '../i18n/tenants-structure';
+import { typeWord } from './unit-types-logic';
+import { TENANTS_STRUCTURE_PAGES } from './shell';
+import { customersOn } from '../customer-card/switch';
+import { configureTabs, onTabsConfig, tabStyleOf } from '../shell/nav';
+import { TabsModeController } from '../shell/tabs-mode';
+import { siteKindOf, tw, unitsW, type SiteKind, type TsKey } from '../i18n/tenants-structure';
+import { inLang, unitName } from '../i18n/unit-name';
 import { areaOf, areaText } from './payments-logic';
 import { docLang, docLangRaw } from '../i18n/core';
 import { PHONE_MQ } from '../design/mobile-polish-css';
@@ -37,9 +47,13 @@ const ROWS_PHONE = 2;
 const ROWS_TABLET = 3;
 /** A tablet: wider than a phone and narrower than 1280 px (768-1279 px; the tablet evidence size is 1024x768). */
 const TABLET_MQ = '(min-width: 48em) and (max-width: 79.9375em)';
-const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'parking', 'vacant'];
+/** The pages of this screen (tenants/shell.ts TENANTS_STRUCTURE_PAGES). UNIT-TYPES-2780: `types` - the type of new units and the change of
+ * many units (structure-types.ts). */
+type Mode = 'edit' | 'types' | 'import';
 type Step = 'wizard' | 'building' | 'floor';
-type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
+/** `held`: the server said whose unit it is (`who`); a yes removes it and ends his stay there. `why`: the server did not do what was asked;
+ * it is said where the question was, because a phone does not show the note beside it. */
+type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor' | 'held'; key: string; who?: string; why?: string } | null;
 /** What held the focus before a new layout: the element, the shadow root it is in (this screen's or the picture's), a selector to find it
  * drawn anew, and a field's caret. */
 type FocusMark = { el: HTMLElement; root: ShadowRoot; sel: string | null; range: [number, number] | null };
@@ -49,7 +63,7 @@ type FocusMark = { el: HTMLElement; root: ShadowRoot; sel: string | null; range:
  * the floors and the units of a building are defined. Buildings and floors are the site's own tree (never a second list): a missing
  * floor is added to that tree. Units are per floor, each floor with its own count. Three panels: the quick start (a default per floor,
  * the top floor and the ground floor, the numbering) shown as a dry run on the picture before it is applied; the building picture; the
- * floor editor (add at the end with a letter, rename, kind, merge with the next unit, remove - a unit with cards only with a move of its
+ * floor editor (add at the end with a letter, rename, type, merge with the next unit, remove - a unit with cards only with a move of its
  * cards - and copy the floor's layout to other floors, also as a dry run first). The file import is the second mode
  * (tenants/tenants-import.ts). Wide screens show the three panels side by side; a phone shows one at a time (no scrolling anywhere:
  * the picture pages its floors, the unit list pages). Editing: the management company and the system administrator (the server
@@ -61,7 +75,12 @@ export class TenantsStructure extends LitElement {
   @state() private summary: TenantsSummary | null = null;
   @state() private bid = '';
   @state() private view: TenantsStructureEditor | null = null;
-  @state() private mode: 'edit' | 'import' = 'edit';
+  @state() private picked: Mode = 'edit';
+  /** UNIT-TYPES-2780: the row of the pages follows the tabs settings (order, hidden pages, bar, hybrid or dropdown) */
+  private tabsMode = new TabsModeController(this, 'area');
+  private stopTabs?: () => void;
+  /** UNIT-TYPES-2780: what a unit can be here, read with the building */
+  @state() private types: TenantUnitTypes | null = null;
   @state() private stepShown: Step = 'building';
   /** The panel shown when they stand one at a time. Setting it is an action on that panel (review F-1: `lastPanel`), even to the same. */
   private get step(): Step {
@@ -158,6 +177,8 @@ export class TenantsStructure extends LitElement {
        English phone's old "Edit the structure / Import from a file" left it some 90 px and eight lines; the English keys are short
        now). Where the column is wider - every screen of the evidence, Hebrew and English - nothing moves. */
     .top .t { flex: 1 1 calc(var(--sw-s-10) * 3); min-inline-size: 0; }
+    /* UNIT-TYPES-2780: a phone's row of pages takes its own line (beside it the explanation broke into four); a dropdown still fits beside */
+    @media (max-width: 30em) { .top .t { flex-basis: calc(var(--sw-s-10) * 5); } }
     /* TENANTS-EN-LAYOUT-PHONE-2750: a segmented key is never narrower than its label (the English quick start drew "Running 1, 2, 3"
        over "By floor 51, 52" in the tablet's narrow column): the keys still share the track equally while every label fits, and a key
        that does not fit moves to the track's next line (the control's own wrapped look) instead of drawing over its neighbour. */
@@ -193,7 +214,9 @@ export class TenantsStructure extends LitElement {
     .tag[data-tone='acc'] { background: var(--sw-accent-soft); color: var(--sw-accent-text); }
     .tag[data-tone='warn'] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
     .tag[data-tone='bad'] { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
-    .box { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
+    .box { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
+    /* UNIT-TYPES-2780: the neighbour's full name (type and label) may be longer than the tablet's narrow column: cut, whole in the hint */
+    .cut { max-inline-size: calc(var(--sw-s-10) * 5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .box.stop { background: var(--sw-danger-soft); }
     .box.stop p { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); line-height: var(--sw-lh-tight); }
     .box h4 { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-weight: var(--sw-fw-semibold); }
@@ -210,6 +233,11 @@ export class TenantsStructure extends LitElement {
     .ucell[aria-current='true'] { border-color: var(--sw-accent); box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-accent-soft); }
     .ucell b { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-heading); }
     .ucell small { color: var(--sw-text-2); font-size: var(--sw-fs-xs); white-space: nowrap; }
+    /* UNIT-TYPES-2780: the unit's name is a word and a number now. In a narrow cell (the tablet's column) the name stays whole and the note
+       beside it goes: the building picture marks the units with cards, the vacant ones keep their broken line here too */
+    .ucell { container-type: inline-size; }
+    .ucell[data-empty] { border-style: dashed; }
+    @container (max-width: 9rem) { .ucell small { display: none; } }
     .ucell:focus-visible, .pill:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     .pill { font: inherit; display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--sw-ctl-h-sm); min-inline-size: var(--sw-ctl-h-sm);
       padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text);
@@ -268,6 +296,12 @@ export class TenantsStructure extends LitElement {
     /* a low phone, where the building chooser (a site of several buildings) or a dry run's box takes the height: the title goes without its
        line of explanation */
     @media (max-width: 30em) and (max-height: 44em) { .top[data-brief] .sub { display: none; } }
+    /* UNIT-TYPES-2780: a phone's row of pages stands on its own line; the line of explanation gives it the height, except on a tall phone */
+    @media (max-width: 30em) and (max-height: 54em) { .top[data-paged] .sub { display: none; } }
+    /* and on a low phone the title is heard, not drawn: the tab above and the row of pages say where this is, and the building needs the line */
+    @media (max-width: 30em) and (max-height: 44em) {
+      .top[data-paged] .t { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
     @media (pointer: coarse) { .pill, .ucell, .uslot { min-block-size: var(--sw-touch); } }
   `;
 
@@ -285,11 +319,13 @@ export class TenantsStructure extends LitElement {
     document.fonts?.addEventListener?.('loadingdone', this.onFonts);
     this.addEventListener('pointerdown', this.onWork);
     this.addEventListener('focusin', this.onWork);
+    this.stopTabs = onTabsConfig(() => this.requestUpdate());
     void this.load();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.stopTabs?.();
     this.phoneMq?.removeEventListener('change', this.onPhone);
     this.phoneMq = null;
     this.tabletMq?.removeEventListener('change', this.onTablet);
@@ -301,6 +337,27 @@ export class TenantsStructure extends LitElement {
     document.fonts?.removeEventListener?.('loadingdone', this.onFonts);
     this.removeEventListener('pointerdown', this.onWork);
     this.removeEventListener('focusin', this.onWork);
+  }
+
+  /** The pages this reader has here, in the installation's order and without the ones it hides; none for a reader of the picture alone. */
+  private get pages() {
+    if (!this.view || !(this.view.can_edit || this.view.can_manage)) return [];
+    return configureTabs('tenants.structure', TENANTS_STRUCTURE_PAGES.filter((p) => p.id !== 'types' || this.view!.can_edit));
+  }
+
+  private get mode(): Mode {
+    const pages = this.pages;
+    return !pages.length || pages.some((p) => p.id === this.picked) ? this.picked : (pages[0].id as Mode);
+  }
+
+  private pageRow() {
+    const pages = this.pages;
+    if (pages.length < 2) return nothing;
+    const m = this.tabsMode.props(tabStyleOf('tenants.structure'));
+    return html`<sw-tabs controlled data-structure-mode group-label=${this.t('mode')} .variant=${m.variant} ?adaptive=${m.adaptive}
+      dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel}
+      .items=${pages.map((p) => ({ id: p.id, label: p.label, attrs: { 'data-mode': p.id } }))} .active=${this.mode}
+      @change=${(e: CustomEvent<{ id: string }>) => { this.picked = e.detail.id as Mode; this.clearPlan(); this.note = ''; }}></sw-tabs>`;
   }
 
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
@@ -339,7 +396,7 @@ export class TenantsStructure extends LitElement {
   private fitKey(sc = scrollParentOf(this)): string {
     const r = sc?.getBoundingClientRect();
     return [Math.round(r?.width ?? 0), Math.round(r?.height ?? 0), this.bid, this.floorKey, this.floor?.units.length ?? 0, this.canEdit,
-      !!this.plan, docLangRaw(), this.shape].join('|');
+      !!this.plan, docLangRaw(), this.tabsMode.value, this.shape].join('|');
   }
 
   /** Watch the scroller and the panels' grid: a new size of either (the window, the shell's bars, a late layout) measures again. The
@@ -531,7 +588,11 @@ export class TenantsStructure extends LitElement {
     return siteKindOf(this.summary?.buildings.find((b) => b.id === this.bid)?.kind ?? this.summary?.kind);
   }
   private t(key: TsKey, vars?: Record<string, string | number>) {
-    return tw(key, this.kind, vars);
+    return tw(key, this.kind, { units: unitsW(this.view?.floors.flatMap((f) => f.units) ?? [], this.kind), ...vars });
+  }
+  /** The same for what speaks of the chosen floor alone: a floor of apartments says apartments, whatever the garage below holds. */
+  private tf(key: TsKey) {
+    return this.t(key, { units: unitsW(this.floor?.units ?? [], this.kind) });
   }
   private get rows(): PicFloor[] {
     return this.plan ? planRows(this.plan) : storedRows(this.view?.floors ?? []);
@@ -565,8 +626,9 @@ export class TenantsStructure extends LitElement {
     this.clearPlan();
     this.note = '';
     try {
-      const v = await structureEditor(id);
+      const [v, types] = await Promise.all([structureEditor(id), unitTypes()]);
       if (mine !== this.seq) return;
+      this.types = types;
       this.show(v);
     } catch (err) {
       if (mine === this.seq) this.error = describeError(err) || this.t('loadError');
@@ -592,6 +654,11 @@ export class TenantsStructure extends LitElement {
     }
   }
 
+  /** What keeps a unit in place, in the site's word: its cards, and while customers are on also a customer. */
+  private get stays(): Record<string, string> {
+    return customersOn() ? { cards: this.t('cardsOrCustomer') } : {};
+  }
+
   private clearPlan() {
     this.plan = null;
     this.planOf = null;
@@ -612,6 +679,12 @@ export class TenantsStructure extends LitElement {
       } else if (code === 'tenants_unit_has_cards' && err instanceof ApiError) {
         this.blocked = { key: this.unitKey, n: Number((err.body.details as { cards?: number } | undefined)?.cards ?? 0) };
         this.ask = null;
+      } else if (code === 'tenants_unit_held' && err instanceof ApiError) {
+        // where the cards go (`moveTo`) is kept: the yes sends it again
+        this.ask = { what: 'held', key: this.unitKey, who: ((err.body.details as { customers?: string[] } | undefined)?.customers ?? []).join(', ') };
+        this.blocked = null;
+      } else if (this.ask && this.ask.what !== 'floor') {
+        this.ask = { ...this.ask, why: describeError(err) };
       } else {
         this.note = describeError(err);
       }
@@ -626,7 +699,7 @@ export class TenantsStructure extends LitElement {
   }
 
   private wizardBody() {
-    return wizardInput(this.form, this.view?.floors ?? [], this.kind === 'commercial' ? 'office' : 'apartment');
+    return wizardInput(this.form, this.view?.floors ?? []);
   }
 
   private previewWizard() {
@@ -744,7 +817,7 @@ export class TenantsStructure extends LitElement {
     const f = this.floor;
     if (!f?.id) return;
     return this.write(async () => {
-      const r = await addUnit(f.id as string, undefined, this.kind === 'commercial' ? 'office' : 'apartment');
+      const r = await addUnit(f.id as string);
       this.unitKey = r.unit.id;
       this.show(r.structure);
       this.nameDraft = r.unit.label;
@@ -764,25 +837,28 @@ export class TenantsStructure extends LitElement {
     });
   }
 
-  private setKind(kind: UnitKind) {
+  /** UNIT-TYPES-2780: what the unit is called, or whether it is vacant (it keeps its type): written at once. */
+  private setType(change: Pick<UnitChange, 'type' | 'vacant'>) {
     const u = this.unit();
-    if (!u?.id || u.kind === kind) return;
+    if (!u?.id) return;
     return this.write(async () => {
-      this.show((await changeUnit(u.id as string, u.revision, { kind })).structure);
+      this.show((await changeUnit(u.id as string, u.revision, change)).structure);
+      this.note = '';
     });
   }
 
-  private dropUnit(key: string, moveTo?: string) {
+  private dropUnit(key: string, moveTo?: string, customerLeaves = false) {
     const u = this.unit(key);
     if (!u?.id) return;
+    this.moveTo = moveTo ?? '';
     return this.write(async () => {
-      const r = await removeUnit(u.id as string, u.revision, moveTo);
-      const to = moveTo ? this.stored.flatMap((f) => f.units).find((x) => x.id === moveTo)?.label ?? '' : '';
+      const r = await removeUnit(u.id as string, u.revision, moveTo, customerLeaves);
+      const to = moveTo ? unitName(this.stored.flatMap((f) => f.units).find((x) => x.id === moveTo)) : '';
       this.ask = null;
       this.blocked = null;
       this.moveTo = '';
       this.show(r.structure);
-      this.note = moveTo ? this.t('movedDone', { n: r.moved, to, label: u.label }) : this.t('removeDone', { label: u.label });
+      this.note = moveTo ? this.t('movedDone', { n: r.moved, to, unit: unitName(u) }) : this.t('removeDone', { unit: unitName(u) });
       // the unit is gone: the list-or-card view returns to the list (on the unit chosen in its place)
       this.detail = false;
       this.focusAfter = 'cell';
@@ -801,7 +877,7 @@ export class TenantsStructure extends LitElement {
       this.ask = null;
       this.unitKey = keep.key;
       this.show(r.structure);
-      this.note = this.t('mergeDone', { a: gone.label, b: keep.label, n: r.moved ?? 0 });
+      this.note = this.t('mergeDone', { a: unitName(gone), b: unitName(keep), n: r.moved ?? 0 });
       // the question is gone: the list-or-card view puts the focus back on the card (its back key)
       this.focusAfter = 'back';
     });
@@ -864,7 +940,7 @@ export class TenantsStructure extends LitElement {
           <sw-button size="sm" variant="ghost" @click=${() => (this.floorDraft = null)}>${this.t('cancel')}</sw-button></div></div>` : html`
       <div class="wz">${naming ? nothing : html`<div class="wzp" data-wiz-part="counts">
         ${line}
-        <div class="line"><span class="k">${this.t('perFloor')}<small>${this.t('perFloorHint')}</small></span>${this.stepper(this.form.perFloor, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ perFloor: n }), this.t('perFloor'), 'per')}</div>
+        <div class="line"><span class="k">${this.t('perFloor')}<small>${this.t('perFloorHint', { type: typeWord(this.types?.types ?? [], v.default_type ?? v.fallback_type, 'many') })}</small></span>${this.stepper(this.form.perFloor, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ perFloor: n }), this.t('perFloor'), 'per')}</div>
         <div class="line"><span class="k">${this.t('topFloor')}</span>${this.stepper(top, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ topCount: n }), this.t('topFloor'), 'top')}</div></div>`}
         ${parts && !naming ? nothing : html`<div class="wzp" data-wiz-part="naming">
         <div class="stack"><span class="k">${this.t('numbering')}${ex ? html`<small dir="auto">${this.t('numExample', { ex })}</small>` : nothing}</span>
@@ -873,7 +949,7 @@ export class TenantsStructure extends LitElement {
             @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ numbering: e.detail.value as WizardForm['numbering'] })}></sw-segmented></div>
         ${ground ? html`<div class="stack"><span class="k">${this.t('ground')}</span>
           <sw-segmented size="sm" block label=${this.t('ground')} data-ground .value=${this.form.ground}
-            .options=${(['same', 'shops', 'none'] as const).map((g) => ({ value: g, label: this.t(`ground.${g}`) }))}
+            .options=${(['same', 'shops', 'none'] as const).map((g) => ({ value: g, label: g === 'shops' ? typeWord(this.types?.types ?? [], 'shop', 'many') : this.t(`ground.${g}`) }))}
             @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ ground: e.detail.value as Ground })}></sw-segmented></div>` : nothing}</div>`}</div>
       <div class="grow"></div>
       ${parts && !naming ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="primary" data-wiz-next @click=${() => void this.toPart('naming')}>${this.t('wizNext')}</sw-button></div>`
@@ -881,7 +957,7 @@ export class TenantsStructure extends LitElement {
         <sw-button size="sm" ?disabled=${this.busy || !tree} data-wizard-preview @click=${() => void this.previewWizard()}>${this.t('preview')}</sw-button>
         <sw-button size="sm" variant="primary" ?disabled=${this.busy || this.planOf !== 'wizard' || !this.plan || planEmpty(this.plan.totals)} data-wizard-apply
           @click=${() => void this.applyPlan()}>${this.t('applyAll')}</sw-button></div>`}`}
-      ${parts && !naming ? nothing : html`<p class="who">${this.t('wizWho')}</p>`}
+      ${parts && !naming ? nothing : html`<p class="who">${this.t('wizWho', this.stays)}</p>`}
     </section>`;
   }
 
@@ -899,15 +975,15 @@ export class TenantsStructure extends LitElement {
     const rows = this.rows;
     const n = rows.reduce((s, f) => s + f.units.length, 0);
     return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-structure-building>
-      <h3>${b?.name ?? ''}<small data-structure-counts>${this.t('picTitle', { n, floors: rows.length })}</small></h3>
+      <h3>${b?.name ?? ''}<small data-structure-counts>${this.t('picTitle', { n, floors: rows.length, units: unitsW(rows.flatMap((f) => f.units), this.kind) })}</small></h3>
       ${this.plan ? html`<div class="box" data-plan=${this.planOf ?? ''}>
         <div class="tags" data-plan-tags>${planEmpty(this.plan.totals) ? html`<span class="tag">${this.t('plan.none')}</span>`
-          : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n })}</span>`)}</div>
+          : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n, ...this.stays })}</span>`)}</div>
         <div class="foot"><span class="hint" role="status">${this.t('planNote')}</span>
           <sw-button size="sm" variant="ghost" data-plan-cancel @click=${() => { this.clearPlan(); this.note = ''; }}>${this.t('cancel')}</sw-button>
           ${this.planOf === 'copy' ? html`<sw-button size="sm" variant="primary" ?disabled=${this.busy || planEmpty(this.plan.totals)} data-copy-apply @click=${() => void this.applyPlan()}>${this.t('confirm')}</sw-button>` : nothing}
         </div></div>` : nothing}
-      ${v.floors.length ? html`<tenants-structure-picture .rows=${rows} .pages=${this.fit.pages ?? ONE_PAGE} kind=${this.kind} current=${this.plan ? '' : this.floorKey} active=${this.plan ? '' : this.unitKey}
+      ${v.floors.length ? html`<tenants-structure-picture .rows=${rows} .types=${this.types?.types ?? []} .pages=${this.fit.pages ?? ONE_PAGE} kind=${this.kind} current=${this.plan ? '' : this.floorKey} active=${this.plan ? '' : this.unitKey}
           ?interactive=${!this.plan} label=${b?.name ?? ''} @floor-pick=${(e: CustomEvent<{ key: string }>) => this.pickFloor(e.detail.key)}
           @unit-pick=${(e: CustomEvent<{ key: string; floor: string }>) => this.pickUnit(e.detail.key, e.detail.floor)}></tenants-structure-picture>`
         : html`<sw-state-panel icon="floor" state="empty" compact heading=${this.t('noFloors')} hint=${this.t('noFloorsHint')} data-structure-state="no-floors"></sw-state-panel>`}
@@ -918,7 +994,6 @@ export class TenantsStructure extends LitElement {
   private floorPanel() {
     const f = this.floor;
     if (!f) return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor></section>`;
-    const unitW = sw('unit', this.kind);
     const cards = f.units.reduce((s, u) => s + u.cards, 0);
     const u = this.unit();
     // by key: `this.floor` builds the rows afresh on every read, so the unit from this.unit() is never the same object as f's (an
@@ -938,10 +1013,10 @@ export class TenantsStructure extends LitElement {
     const alone = one && this.detail;
     const cardArea = one && !alone ? nothing : !edit ? html`<p class="hint" data-structure-readonly>${this.canEdit ? this.t('planNote') : this.t('readOnly')}</p>`
         : this.blocked && u ? html`<div class="box stop" role="alert" data-blocked=${u.label}>
-            <p>${this.t('blocked', { label: u.label, n: this.blocked.n })}</p>
+            <p>${this.t('blocked', { unit: unitName(u), n: this.blocked.n })}</p>
             <sw-field label=${this.t('moveTo')}><select data-move-to .value=${this.moveTo} @change=${(e: Event) => (this.moveTo = (e.target as HTMLSelectElement).value)}>
               <option value="" ?selected=${!this.moveTo}>—</option>
-              ${targets.map((x) => html`<option value=${x.id} ?selected=${x.id === this.moveTo}>${x.floor} · ${unitW} ${x.label}</option>`)}</select></sw-field>
+              ${targets.map((x) => html`<option value=${x.id} ?selected=${x.id === this.moveTo}>${x.floor} · ${x.unit}</option>`)}</select></sw-field>
             <div class="foot"><sw-button size="sm" variant="danger" ?disabled=${this.busy || !this.moveTo} data-move-remove @click=${() => void this.dropUnit(u.key, this.moveTo)}>${this.t('moveAndRemove')}</sw-button>
               <sw-button size="sm" variant="ghost" @click=${() => { this.blocked = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button></div></div>`
         : this.ask?.what === 'floor' ? html`<div class="box" role="alertdialog" aria-label=${this.t('floorRemoveAsk', { name: f.name })} data-ask="floor">
@@ -960,9 +1035,14 @@ export class TenantsStructure extends LitElement {
                 @input=${(e: Event) => (this.areaDraft = (e.target as HTMLInputElement).value)}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.saveArea(); }} /></sw-field>
               <sw-button size="sm" ?disabled=${this.busy || this.typedArea() === undefined || this.typedArea() === (u.area ?? null)} data-area-save @click=${() => void this.saveArea()}>${this.t('saveArea')}</sw-button></div>
-            <div class="tags" role="group" aria-label=${this.t('kind')}>${KINDS.map((k) => html`<button type="button" class="pill" aria-pressed=${u.kind === k ? 'true' : 'false'}
-              data-kind=${k} ?disabled=${this.busy} @click=${() => void this.setKind(k)}>${kindWord(k, this.kind)}</button>`)}</div>
-            <div class="foot"><sw-button size="sm" ?disabled=${this.busy || !next} data-merge @click=${() => (this.ask = { what: 'merge', key: u.key })}>${next ? this.t('mergeWith', { label: next.label }) : this.t('merge')}</sw-button>
+            <div class="row2"><sw-field inline label=${this.t('kind')}><select data-unit-type ?disabled=${this.busy} .value=${live(u.type ?? '')}
+                @change=${(e: Event) => void this.setType({ type: (e.target as HTMLSelectElement).value })}>
+                ${u.type ? nothing : html`<option value="" selected disabled>—</option>`}
+                ${(this.types?.types ?? []).map((x) => html`<option value=${x.key} ?selected=${x.key === u.type}>${inLang(x.one)}</option>`)}</select></sw-field>
+              <button type="button" class="pill" aria-pressed=${u.kind === 'vacant' ? 'true' : 'false'} data-vacant ?disabled=${this.busy}
+                @click=${() => void this.setType({ vacant: u.kind !== 'vacant' })}>${this.t('k.vacant')}</button></div>
+            <div class="foot"><sw-button size="sm" ?disabled=${this.busy || !next} data-merge title=${next ? this.t('mergeWith', { unit: unitName(next) }) : ''}
+              @click=${() => (this.ask = { what: 'merge', key: u.key })}><span class="cut">${next ? this.t('mergeWith', { unit: unitName(next) }) : this.t('merge')}</span></sw-button>
               <span class="sp"></span><sw-button size="sm" variant="danger" icon="trash" ?disabled=${this.busy} data-remove
                 @click=${() => (u.cards ? (this.blocked = { key: u.key, n: u.cards }) : (this.ask = { what: 'remove', key: u.key }))}>${this.t('remove')}</sw-button></div></div>`
         : html`<p class="hint">${this.t('pickUnit')}</p>`;
@@ -974,7 +1054,7 @@ export class TenantsStructure extends LitElement {
     return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor=${f.key} data-view=${view}>
       <h3><span>${f.name}</span><small>${this.t('floorCards', { n: cards })}</small><span class="sp"></span>
         ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : this.shrink(f)),
-          this.t('unitsOnFloor'), 'floor') : nothing}</h3>
+          this.tf('unitsOnFloor'), 'floor') : nothing}</h3>
       ${f.units.length ? this.unitList(shown, page, pages, f.units.length)
         : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>
           ${edit && f.removable && this.ask?.what !== 'floor' ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="ghost" icon="trash" ?disabled=${this.busy}
@@ -996,7 +1076,7 @@ export class TenantsStructure extends LitElement {
   private cardHead(f: PicFloor, u: PicUnit | undefined) {
     return html`<div class="dhead"><button type="button" class="pgkey backkey" data-unit-back aria-label=${this.t('unitBack', { floor: f.name })}
         @click=${() => this.backToList()}><sw-icon name="chevronBack" size="18"></sw-icon><span>${f.name}</span></button>
-      ${u ? html`<h3 data-unit-title><span>${this.t('unitTitle', { kind: kindWord('apartment', this.kind), label: u.label })}</span>${
+      ${u ? html`<h3 data-unit-title><span>${unitName(u)}</span>${
         u.cards ? html`<small>${this.t('cardsN', { n: u.cards })}</small>` : nothing}</h3>` : nothing}</div>`;
   }
 
@@ -1009,18 +1089,18 @@ export class TenantsStructure extends LitElement {
    */
   private unitList(shown: PicUnit[], page: number, pages: number, total: number) {
     const per = this.perPage;
-    const list = html`<div class="ulist" role="group" aria-label=${this.t('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
-        aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} @click=${() => this.pickUnit(x.key)}>
-        <b title=${x.label}>${x.label}</b><small>${x.cards ? this.t('cardsN', { n: x.cards }) : kindWord(x.kind, this.kind)}</small></button>`)}${
+    const list = html`<div class="ulist" role="group" aria-label=${this.tf('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
+        aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} ?data-empty=${x.kind === 'vacant'} @click=${() => this.pickUnit(x.key)}>
+        <b title=${unitName(x)}>${unitName(x)}</b>${x.cards ? html`<small>${this.t('cardsN', { n: x.cards })}</small>` : x.kind === 'vacant' ? html`<small>${this.t('k.vacant')}</small>` : nothing}</button>`)}${
       pages > 1 ? Array.from({ length: per - shown.length }, () => html`<span class="uslot" aria-hidden="true"></span>`) : nothing}</div>`;
     if (pages <= 1) return list;
     // the phone's keys read in the page's direction: "previous" at the start, "next" at the end (the chevrons turn with the direction);
     // the wider screens' stand one above the other at the end, up and down (a key at either side took two cells' width of the tablet's
     // narrow column)
     const prev = (icon: 'chevronBack' | 'chevronUp') => html`<button type="button" class="pgkey" data-unit-prev ?disabled=${page === 0}
-      aria-label=${this.t('unitsPrev')} @click=${(e: Event) => void this.turn(page - 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
+      aria-label=${this.tf('unitsPrev')} @click=${(e: Event) => void this.turn(page - 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
     const next = (icon: 'chevron' | 'chevronDown') => html`<button type="button" class="pgkey" data-unit-next ?disabled=${page >= pages - 1}
-      aria-label=${this.t('unitsNext')} @click=${(e: Event) => void this.turn(page + 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
+      aria-label=${this.tf('unitsNext')} @click=${(e: Event) => void this.turn(page + 1, e)}><sw-icon name=${icon} size="18"></sw-icon></button>`;
     const from = page * per + 1;
     const place = html`<span class="sr" role="status" data-unit-page>${this.t('unitsPage', { from, to: Math.min(total, from + per - 1), n: total })}</span>`;
     return this.phone ? html`<div class="paged" data-unit-pager>${prev('chevronBack')}${list}${next('chevron')}${place}</div>`
@@ -1052,28 +1132,35 @@ export class TenantsStructure extends LitElement {
     if (!u) return nothing;
     const i = f.units.indexOf(u);
     const next = f.units[i + 1];
-    const text = ask.what === 'merge' && next ? this.t('mergeAsk', { a: next.label, b: u.label }) : this.t('removeAsk', { label: u.label });
+    const no = html`<sw-button size="sm" variant="ghost" data-ask-no @click=${() => { this.ask = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button>`;
+    if (ask.why) return html`<div class="box stop" role="alert" data-ask-why><p>${ask.why}</p><div class="foot">${no}</div></div>`;
+    const text = ask.what === 'merge' && next ? this.t(customersOn() ? 'mergeAskCustomer' : 'mergeAsk', { a: unitName(next), b: unitName(u) })
+      : ask.what === 'held' ? this.t('heldAsk', { unit: unitName(u), who: ask.who ?? '' }) : this.t('removeAsk', { unit: unitName(u) });
+    const yes = () => (ask.what === 'merge' ? this.merge(u.key) : ask.what === 'held' ? this.dropUnit(u.key, this.moveTo || undefined, true) : this.dropUnit(u.key));
     return html`<div class="box" role="alertdialog" aria-label=${text} data-ask=${ask.what}>
       <p class="note">${text}</p>
       <div class="foot"><sw-button size="sm" variant=${ask.what === 'merge' ? 'primary' : 'danger'} ?disabled=${this.busy} data-ask-yes
-          @click=${() => void (ask.what === 'merge' ? this.merge(u.key) : this.dropUnit(u.key))}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
-        <sw-button size="sm" variant="ghost" @click=${() => (this.ask = null)}>${this.t('cancel')}</sw-button></div></div>`;
+          @click=${() => void yes()}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
+        ${no}</div></div>`;
   }
 
   render() {
     if (this.error && !this.summary) return html`<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.summary) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!this.summary.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${this.t('noBuildings')} hint=${this.t('noBuildingsHint')} data-structure-state="no-buildings"></sw-state-panel>`;
-    const head = html`<div class="top" ?data-brief=${this.summary.buildings.length > 1 || !!this.plan}><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
-      ${this.view && (this.view.can_edit || this.view.can_manage) ? html`<sw-segmented size="sm" label=${this.t('mode')} data-structure-mode .value=${this.mode}
-        .options=${(['edit', 'import'] as const).map((m) => ({ value: m, label: this.t(`mode.${m}`), attrs: { 'data-mode': m } }))}
-        @change=${(e: CustomEvent<SegmentedChange>) => { this.mode = e.detail.value as 'edit' | 'import'; this.clearPlan(); this.note = ''; }}></sw-segmented>` : nothing}</div>`;
+    const head = html`<div class="top" ?data-brief=${this.summary.buildings.length > 1 || !!this.plan} ?data-paged=${this.pages.length > 1}><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
+      ${this.pageRow()}</div>`;
     if (this.error) return html`${head}<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.view) return html`${head}<sw-state-panel state="loading"></sw-state-panel>`;
     if (this.mode === 'import') {
       const b = this.summary.buildings.find((x) => x.id === this.bid);
-      return html`${head}<tenants-import .view=${this.view} building-name=${b?.name ?? ''} kind=${this.kind}
+      return html`${head}<tenants-import .view=${this.view} .types=${this.types} building-name=${b?.name ?? ''} kind=${this.kind}
+        @types=${(e: CustomEvent<{ types: TenantUnitTypes }>) => (this.types = e.detail.types)}
         @imported=${(e: CustomEvent<{ structure: TenantsStructureEditor }>) => this.show(e.detail.structure)}></tenants-import>`;
+    }
+    if (this.mode === 'types' && this.types) {
+      return html`${head}<tenants-structure-types .view=${this.view} .types=${this.types} kind=${this.kind}
+        @structure=${(e: CustomEvent<{ structure: TenantsStructureEditor }>) => this.show(e.detail.structure)}></tenants-structure-types>`;
     }
     const steps = (['wizard', 'building', 'floor'] as const).filter((s) => s !== 'wizard' || this.canEdit);
     return html`${head}

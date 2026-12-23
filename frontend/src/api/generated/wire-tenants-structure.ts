@@ -5,7 +5,8 @@
 
 /**
  * One unit on a floor: its label, kind, entrance, order, live card count and state (`occupied` with a card, `empty` without,
- * `vacant` for a unit marked vacant).
+ * `vacant` for a unit marked vacant). UNIT-TYPES-2780: `kind` is what it behaves like, `type` what it is called (a key of
+ * GET /tenants/unit-types; null for a vacant unit nobody gave a type).
  */
 export interface TenantUnit {
   id: string;
@@ -18,6 +19,8 @@ export interface TenantUnit {
   state: "empty" | "occupied" | "vacant";
   revision: number;
   area_centi?: number | null;
+  type: string | null;
+  unit_name: UnitName;
 }
 
 /** One floor of the site's tree with its units in their place order. */
@@ -27,6 +30,7 @@ export interface TenantsEditorFloor {
   level: number;
   removable: boolean;
   units: TenantUnit[];
+  default_type?: string | null;
 }
 
 /** The editor's bounds (the server refuses beyond them): units per floor, floors added in one run, the floor levels, a label. */
@@ -76,6 +80,7 @@ export interface TenantsImportColumn {
 /** TENANTS-IMPORT-SAME-FILE-UNITS-2730: an extra unit that this file creates - its label and the line of the row that creates it. */
 export interface TenantsImportDependency {
   unit: string;
+  unit_name?: UnitName | null;
   row: number;
 }
 
@@ -112,6 +117,7 @@ export interface TenantsImportPreview {
   can_apply: boolean;
   floors_new: TenantsImportFloor[];
   units_new: TenantsImportUnit[];
+  unknown_kinds?: TenantsImportUnknownKind[];
   rows: TenantsImportRow[];
   rows_shown: number;
 }
@@ -124,6 +130,7 @@ export interface TenantsImportRow {
   row: number;
   floor: string;
   unit: string;
+  unit_name?: UnitName | null;
   name: string;
   phone_masked: string | null;
   role: string | null;
@@ -155,6 +162,19 @@ export interface TenantsImportUnit {
   level: number;
   label: string;
   kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
+  type: string | null;
+  unit_name: UnitName;
+}
+
+/**
+ * UNIT-TYPES-2780: a word of the file's type column that is no unit type, once per word, with the rows that say it. `type`: what the
+ * caller answered (`kind_map`; a type or `vacant`), null while it waits for an answer; `suggestion`: the type the word looks like.
+ */
+export interface TenantsImportUnknownKind {
+  word: string;
+  rows: number;
+  type: string | null;
+  suggestion: string | null;
 }
 
 /** One floor of a plan: a tree floor (`floor_id`) or a floor to add to the tree (`new`, `floor_id` null). */
@@ -188,6 +208,9 @@ export interface TenantsPlanUnit {
   action: "blocked" | "change" | "create" | "keep" | "remove";
   from_label: string | null;
   from_kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant" | null;
+  type: string | null;
+  from_type: string | null;
+  unit_name: UnitName;
 }
 
 /**
@@ -205,6 +228,8 @@ export interface TenantsStructureEditor {
   cards: number;
   floors: TenantsEditorFloor[];
   limits: TenantsEditorLimits;
+  default_type?: string | null;
+  fallback_type?: string;
 }
 
 /**
@@ -235,6 +260,18 @@ export interface TenantsUnitRemoved {
   id: string;
   moved: number;
   structure: TenantsStructureEditor;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

@@ -680,6 +680,9 @@ DEFAULTS: dict[str, str] = {
     # system.configure at the installation, audited); PATCH /settings does not know the key. No migration seeds it: no row = the default here. While off,
     # GET /reports/shift and five handover routes answer 404 and /shift-handovers/pending answers {enabled: false}.
     "reports.shift.enabled": "false",
+    # CUSTOMER-CARD-2780: one customer behind the bills, the units and the residents - OFF by default. While off every /customers route answers
+    # 404 and the electricity, water and residents screens are as they were; the links made while it was on are kept.
+    "customers.enabled": "false",
     # EVIDENCE-LINK-2680: an investigation file by a temporary protected link - OFF until an administrator turns it on, only through PUT
     # /evidence-links/settings (system.configure at the installation, audited); PATCH /settings does not know the key. Turning it off ends every link.
     "evidence_links.enabled": "false",

@@ -128,7 +128,7 @@ def _charge_view(conn: sqlite3.Connection, c: dict[str, Any], on: str) -> dict[s
 
 
 def _row_view(r: dict[str, Any], on: str, who: list[dict[str, Any]] | None, charge_amount: int) -> dict[str, Any]:
-    out = {"id": r["id"], "unit_id": r["unit_id"], "unit_label": r["unit_label"], "unit_kind": r["unit_kind"], "floor_id": r["floor_id"],
+    out = {"id": r["id"], "unit_id": r["unit_id"], "unit_label": r["unit_label"], "unit_kind": r["unit_kind"], "unit_type": r.get("unit_type"), "unit_name": r.get("unit_name"), "floor_id": r["floor_id"],
            "floor_name": r["floor_name"], "period": r["period"], "due_date": r["due_date"], "state": gp.shown_state(r["state"], r["due_date"], on),
            "paid_via": r["paid_via"], "means": r["means"], "reference": r["reference"] or "", "reported_at": r["reported_at"],
            "decided_at": r["decided_at"], "revision": int(r["revision"]),
@@ -261,7 +261,7 @@ def charge_detail(request: Request, charge_id: str, period: str | None = Query(N
         rows = P.unit_rows(cn, charge_id, chosen)
         who = P.reporters(cn, [r["id"] for r in rows]) if manager else None
         return {"charge": _charge_view(cn, c, on), "periods": found, "period": chosen,
-                "rows": [_row_view(r, on, (who or {}).get(r["id"], []) if manager else None, c["amount_minor"]) for r in rows],
+                "rows": [_row_view(r, on, (who or {}).get(r["id"], []) if manager else None, c["amount_minor"]) for r in P.with_names(cn, rows)],
                 "floors": P.picture(cn, c["building_id"], rows, on), "counts": P.counts(rows, c["amount_minor"], on), "mode": gp.paid_mark(cn),
                 "can_manage": manager, "can_delete": manager and P.deletable(cn, charge_id)}
 
@@ -294,7 +294,7 @@ def mark_unit(request: Request, charge_id: str, unit_id: str, body: MarkIn, prin
         raise _refusal(e) from e
     audit(conn, actor=principal, action="tenants.payments.mark", decision="allowed", resource_type="tenant_charge", resource_id=c["id"],
           request_id=_rid(request), details={"unit": unit_id, "period": body.period, "action": body.action, **({"means": body.means} if body.action == "paid" else {})})
-    return {"row": _row_view(row, on, P.reporters(conn, [row["id"]]).get(row["id"], []), c["amount_minor"])}
+    return {"row": _row_view(P.with_names(conn, [row])[0], on, P.reporters(conn, [row["id"]]).get(row["id"], []), c["amount_minor"])}
 
 
 class CloseIn(BaseModel):

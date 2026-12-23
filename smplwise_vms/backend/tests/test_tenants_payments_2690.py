@@ -479,7 +479,7 @@ def test_the_export_matches_the_screen(g):
         lines = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
         header, body = lines[0], lines[1:]
         assert len(body) == len(d["rows"]) == 3
-        assert [b[header.index("unit" if lang == "en" else "יחידה")] for b in body] == [x["unit_label"] for x in d["rows"]], "same order"
+        assert [b[header.index("unit" if lang == "en" else "יחידה")] for b in body] == [x["unit_name"][lang] for x in d["rows"]], "same order, each unit by its name (UNIT-TYPES-2780)"
         words = {"paid": paid, "exempt": exempt, "unpaid": unpaid}
         state_col = header.index("state" if lang == "en" else "מצב")
         assert [b[state_col] for b in body] == [words[x["state"]] for x in d["rows"]]
