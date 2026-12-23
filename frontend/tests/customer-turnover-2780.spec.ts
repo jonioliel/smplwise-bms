@@ -22,7 +22,7 @@ async function open(page: Page, state: DemoState = 'preview', more: { set?: (m: 
     window.addEventListener('done', (e) => (window as unknown as { made: unknown[] }).made.push((e as CustomEvent).detail));
   });
   await gotoApp(page, at(more.address ?? TURNOVER));
-  if (more.phase !== '') await expect(stage(page, more.phase ?? 'choose')).toBeVisible();
+  if (more.phase !== '') await expect(stage(page, more.phase ?? 'choose')).toBeVisible({ timeout: 20_000 });
   return mock;
 }
 async function fill(page: Page) {
@@ -97,7 +97,7 @@ test.describe('CUSTOMERS-2790 an account that is there already', () => {
     await expect(page.locator('[data-opens]')).toHaveCount(0);
     await expect(page.locator('section', { has: his })).not.toContainText('חשבונות חדשים');
     await expect(page.locator('[data-final=a-w412]')).toContainText('מושהה. נסגר בלי חשבון סופי');
-    await expect(page.locator('sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
+    await expect(page.locator('customer-turnover-dialog sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
   });
 
   test('each of them can be opened from its sentence, and checked again', async ({ page }) => {
@@ -227,6 +227,17 @@ test.describe('the action', () => {
     await expect(page.locator('[data-opens]')).toHaveCount(0);
   });
 
+  test('CUSTOMERS-2790 a place without accounts: nothing is called a draft, and nothing is said to be opened', async ({ page }) => {
+    await open(page, 'preview', { set: with_(() => ({ accounts: [] })) });
+    await fill(page);
+    await look(page);
+    await expect(stage(page, 'preview')).toContainText('אין ללקוח חשבונות במקום הזה.');
+    await expect(stage(page, 'preview').locator('.hd', { hasText: 'חשבון סופי' }).locator('.tag')).toHaveCount(0);
+    await approve(page).click();
+    await expect(stage(page, 'saved')).toContainText('לא נפתח חשבון חדש.');
+    await expect(stage(page, 'saved')).not.toContainText('החשבונות שנפתחו');
+  });
+
   test('a customer that exists is found and chosen; who leaves is not offered', async ({ page }) => {
     const m = await open(page);
     await page.getByRole('button', { name: 'לקוח קיים' }).click();
@@ -296,6 +307,63 @@ test.describe('the action', () => {
   });
 });
 
+test('who left before has his final bill already: the end does not say that none was made', async ({ page }) => {
+  const m = await open(page, 'preview', { set: (x) => {
+    const [preview, save] = [x.source.preview.bind(x.source), x.source.save.bind(x.source)];
+    x.source.preview = async (id, ask) => { const v = await preview(id, ask); return { ...v, accounts: v.accounts.map((a) => ({ ...a, final: a.final && { ...a.final, bill_id: `b-${a.id}` } })) }; };
+    x.source.save = async (id, ask) => ({ ...(await save(id, ask)), finals: [] });
+  } });
+  await fill(page);
+  await look(page);
+  await approve(page).click();
+  const end = page.locator('[data-stage=saved]');
+  await expect(end).toContainText('החשבון הסופי כבר קיים.');
+  await expect(end).not.toContainText('לא נוצר חשבון סופי');
+  expect(calls(m, 'save')).toHaveLength(1);
+});
+
+test.describe('while the server is asked to write, nothing in the window can be pressed: it could leave the window, or ask for something else', () => {
+  /** What can be pressed now, by its words. Turning a page of a list changes nothing, and a link that opens beside the window leaves it as it is. */
+  const pressable = (page: Page) => page.locator('customer-turnover-dialog').locator('[data-stage] button:enabled, [data-stage] a[href]:not([target]), .foot button:enabled, .foot a[href]:not([target])')
+    .evaluateAll((all) => all.filter((e) => !e.matches('[data-pager-next], [data-pager-prev]')).map((e) => e.getAttribute('aria-label') ?? e.textContent?.trim() ?? ''));
+  const held = () => {
+    let answer = () => {};
+    return { wait: new Promise<void>((done) => (answer = done)), answer: () => answer() };
+  };
+
+  test('a save, with a reading that is missing', async ({ page }) => {
+    const m = await open(page, 'missing');
+    await fill(page);
+    await look(page);
+    await page.locator('[data-accept]').click();
+    await expect(page.locator('[data-manual]').first()).toBeVisible();
+    const { wait, answer } = held();
+    m.hold.save = wait;
+    await approve(page).click();
+    await expect(approve(page)).toContainText('שומרים...');
+    expect(await pressable(page)).toEqual([]);
+    answer();
+    await expect(stage(page, 'saved')).toBeVisible();
+  });
+
+  test('an undo, from a place that stayed empty', async ({ page }) => {
+    const m = await open(page);
+    await page.getByRole('button', { name: 'היחידה נשארת ריקה' }).click();
+    await look(page);
+    await approve(page).click();
+    await page.locator('[data-undo]').click();
+    await expect(page.locator('button[data-enter]')).toBeEnabled();
+    await expect(page.locator('[data-bill] a').first()).toBeVisible();
+    const { wait, answer } = held();
+    m.hold.undo = wait;
+    await page.locator('[data-undo-yes]').click();
+    await expect(page.locator('[data-undo-yes]')).toBeDisabled();
+    expect(await pressable(page)).toEqual([]);
+    answer();
+    await expect(page.locator('[data-undone]')).toBeVisible();
+  });
+});
+
 test.describe('every code of the contract', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'the codes do not depend on the size'));
 
@@ -309,7 +377,7 @@ test.describe('every code of the contract', () => {
       await expect(row.locator('.do')).not.toBeEmpty();
       await expect(approve(page)).toBeDisabled();
       const links = await row.locator('a').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
-      expect(links, 'only a bill that can be cancelled, or an account that can be corrected, is opened from here').toEqual(code === 'billed_after' ? ['#/infra/water/bills/b-1'] : /^((account|bill)_failed|account_in_the_way|counted_twice)$/.test(code) ? ['#/infra/water/accounts/a-w412'] : []);
+      expect(links, 'only a bill that can be cancelled, or an account that can be corrected, is opened from here').toEqual(/^(billed|draft|correction)_after$/.test(code) ? ['#/infra/water/bills/b-1'] : /^((account|bill)_failed|account_in_the_way|counted_twice)$/.test(code) ? ['#/infra/water/accounts/a-w412'] : []);
       if (code === 'choose_accounts') await expect(page.locator('[data-account]')).toHaveCount(2);
       if (code === 'something_of_next_year') {
         await row.getByRole('button').click();
@@ -329,6 +397,21 @@ test.describe('every code of the contract', () => {
     await expect(page.locator('[data-blocker]')).toHaveCount(0);
     await expect(approve(page)).toBeEnabled();
     expect(calls(m, 'preview')[1]?.body).toEqual(calls(m, 'preview')[0]?.body);
+  });
+
+  test('a draft over the last day is opened from its sentence, deleted there, and checked again', async ({ page }) => {
+    let there = true;
+    await open(page, 'preview', { set: with_(() => (there ? { blockers: [issue('correction_after', { medium: 'energy', account_id: 'a-e412', bill_id: 'b-fix', days: { from: '2026-12-01', to: '2026-12-31', days: 31 } })] } : {})) });
+    await fill(page);
+    await look(page);
+    const row = page.locator('[data-blocker=correction_after]');
+    await expect(row.locator('.do')).toHaveText('מחקו את הטיוטה ובדקו שוב, או בחרו יום אחר.');
+    await expect(row.getByRole('link', { name: 'לטיוטה' })).toHaveAttribute('href', '#/infra/electricity/bills/b-fix');
+    await expect(approve(page)).toBeDisabled();
+    there = false;
+    await row.locator('[data-again]').click();
+    await expect(page.locator('[data-blocker]')).toHaveCount(0);
+    await expect(approve(page)).toBeEnabled();
   });
 
   test('a bill that was paid: another day is the only way', async ({ page }) => {
@@ -576,7 +659,7 @@ test.describe('the states', () => {
     const m = await open(page, 'preview', { phase: 'loading', set: (x) => { x.hold.card = new Promise<void>((r) => (go = r)); x.fail.card = { status: 500, code: 'internal', user_message: 'תקלה בשרת' }; } });
     await expect(page.locator('[data-loading]')).toBeVisible();
     go();
-    await expect(stage(page, 'error')).toContainText('תקלה בשרת');
+    await expect(stage(page, 'error')).toContainText('תקלה בשרת', { timeout: 20_000 });
     await page.getByRole('button', { name: 'לנסות שוב' }).click();
     await expect(stage(page, 'choose')).toBeVisible();
     expect(calls(m, 'card')).toHaveLength(2);

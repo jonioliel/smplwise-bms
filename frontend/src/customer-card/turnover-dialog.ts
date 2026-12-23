@@ -36,13 +36,13 @@ import { own, placeText } from './words';
 
 type Phase = 'loading' | 'error' | 'forbidden' | 'nowhere' | 'choose' | 'preview' | 'saved' | 'undone';
 /** What was done, for whoever opened the dialog. It stays open and shows the result; `close` follows when the person is finished. */
-export type TurnoverDone = { kind: 'saved'; turnover: Turnover } | { kind: 'undone'; id: string };
+type TurnoverDone = { kind: 'saved'; turnover: Turnover } | { kind: 'undone'; id: string };
 /** The answers of a save after which only a new preview can say what is true now. */
 const LOOK_AGAIN: readonly string[] = ['turnover_changed', 'turnover_blocked', 'turnover_missing', 'customer_same', 'request_reused'];
-const MID_QUERY = '(max-width: 1099px)';
+const MID_QUERY = '(max-width: 68.6875rem)';
 /** A low screen: with something missing there is room for one person in a list. */
-const LOW = '(max-height: 859px)';
-const PHONE = '(max-width: 767px)';
+const LOW = '(max-height: 53.6875rem)';
+const PHONE = '(max-width: 47.9375rem)'; // 767: shell/phone.ts
 
 /**
  * CUSTOMER-TURNOVER-UI-2780 `<customer-turnover-dialog>`: one customer leaves a unit and the next one enters, in one action. Choose (the last
@@ -87,12 +87,16 @@ export class CustomerTurnoverDialog extends LitElement {
   @state() private askUndo = false;
   @state() private hits: readonly CustomerSame[] = [];
   @state() private low = false;
+  /** The confirmation of what is missing is not on the screen: with many meters and people it lies below the edge. */
+  @state() private below = false;
   @state() private reading: Missing | null = null;
   private asked: TurnoverAsk | null = null;
   private requestId = '';
   private turn = 0;
   private widths: MediaQueryList[] = [];
   private readonly tabs = new TabsModeController(this, 'area');
+  private watched: Element | null = null;
+  private readonly sight = new IntersectionObserver((seen) => (this.below = (seen.at(-1)?.intersectionRatio ?? 1) < 0.9), { threshold: [0, 0.9] });
   private readonly onWidth = () => {
     this.layout = this.widths[1]?.matches ? 'phone' : this.widths[0]?.matches ? 'mid' : 'wide';
     this.low = !!this.widths[2]?.matches;
@@ -109,6 +113,7 @@ export class CustomerTurnoverDialog extends LitElement {
 
   disconnectedCallback() {
     for (const w of this.widths) w.removeEventListener('change', this.onWidth);
+    this.watch(null);
     this.turn += 1;
     super.disconnectedCallback();
   }
@@ -118,7 +123,15 @@ export class CustomerTurnoverDialog extends LitElement {
     else if (changed.has('open')) this.turn += 1;
   }
 
+  private watch(tick: Element | null) {
+    if (tick === this.watched) return;
+    this.sight.disconnect();
+    this.watched = tick;
+    if (tick) this.sight.observe(tick);
+  }
+
   protected updated(changed: Map<PropertyKey, unknown>) {
+    this.watch(this.renderRoot.querySelector('[data-accept]'));
     if (!this.open) return;
     const stage = this.renderRoot.querySelector<HTMLElement>('.stage');
     // the pressed key is gone with its step: the reader (and the keyboard) goes on from the top of the new one
@@ -325,6 +338,16 @@ export class CustomerTurnoverDialog extends LitElement {
     if (this.untold) this.say({ kind: 'saved', turnover: { ...this.untold, next } });
     this.untold = null;
   }
+  /** The server is asked to write (a save, an undo): the window stays until it answered, and nothing in it can be pressed. Left before that, the
+   * card and the lists around it would keep what they had. */
+  private get locked(): boolean {
+    return this.busy === 'save' || this.busy === 'undo';
+  }
+  /** The way to a bill leaves the window. */
+  private toBill(medium: TurnoverAccount['medium'], id: string, text: string, byHand = false) {
+    if (this.locked) return html`<button type="button" class="pill mini" disabled>${text}</button>`;
+    return html`<a class="pill mini" ?data-hand-bill=${byHand} href=${billHref(medium, id)} @click=${() => this.shut()}>${text}</a>`;
+  }
   private shut() {
     this.tell();
     this.dispatchEvent(new CustomEvent('close'));
@@ -508,7 +531,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const m = b.medium ?? 'energy';
     const again = this.again();
     const act = fix === 'dates' ? back(tr('שינוי תאריכים')) : fix === 'same' ? html`<button type="button" class="pill mini" data-fix="same" @click=${() => this.view && void this.askSame(this.view)}>${tr('השוואה')}</button>`
-      : fix === 'bill' ? html`${b.bill_id ? out(billHref(m, b.bill_id), tr('פתיחת החשבון')) : nothing}${again}${back(tr('שינוי תאריכים'))}` : fix === 'account' ? html`${b.account_id ? out(accountHref(m, b.account_id), tr('פתיחת החשבון')) : nothing}${again}`
+      : fix === 'bill' || fix === 'draft' ? html`${b.bill_id ? out(billHref(m, b.bill_id), fix === 'draft' ? tr('לטיוטה') : tr('פתיחת החשבון')) : nothing}${again}${back(tr('שינוי תאריכים'))}` : fix === 'account' ? html`${b.account_id ? out(accountHref(m, b.account_id), tr('פתיחת החשבון')) : nothing}${again}`
       : fix === 'enter' ? html`<button type="button" class="pill mini" data-fix="enter" @click=${() => void this.load()}>${tr('טעינה מחדש')}</button>` : fix === 'accounts' ? nothing : back(tr('חזרה לבחירה'));
     return html`<div class="issue bad" data-blocker=${b.code}><sw-icon name="lock" size="18"></sw-icon><div class="say"><p>${b.text}</p><p class="do">${adviceText(fix)}</p></div><div class="keys">${act}</div></div>`;
   }
@@ -523,7 +546,7 @@ export class CustomerTurnoverDialog extends LitElement {
       ? html`<button type="button" class="pill mini" data-link="leaving" ?disabled=${!!this.busy} @click=${() => void this.link(m.cardId)}>${tr('שיוך ללקוח היוצא')}</button>
           ${this.choice.who === 'none' ? nothing : html`<button type="button" class="pill mini" data-link="entering" ?disabled=${!!this.busy} @click=${() => { this.set({ contacts: [...this.choice.contacts, m.cardId] }); void this.look(); }}>${tr('שיוך ללקוח הבא')}</button>`}`
       : m.opens ? html`<a class="pill mini" href=${'bill' in m.opens ? billHref(m.medium, m.opens.bill) : accountHref(m.medium, m.opens.account)} target="_blank" rel="noopener">${'bill' in m.opens ? tr('לטיוטה') : tr('פתיחת החשבון')}</a>${this.again()}`
-      : m.manual ? html`<button type="button" class="pill mini" data-manual=${m.meterId} @click=${() => void this.openReading(m)}><sw-icon name="edit" size="14"></sw-icon>${tr('קריאה ידנית')}</button>` : nothing;
+      : m.manual ? html`<button type="button" class="pill mini" data-manual=${m.meterId} ?disabled=${this.locked} @click=${() => void this.openReading(m)}><sw-icon name="edit" size="14"></sw-icon>${tr('קריאה ידנית')}</button>` : nothing;
     return html`<div class="issue" data-missing=${m.key}><sw-icon name=${m.cardId ? 'phone' : 'warning'} size="18"></sw-icon><div class="say">${m.texts.map((t) => html`<p>${t}</p>`)}</div><div class="keys">${keys}</div></div>`;
   }
 
@@ -566,28 +589,31 @@ export class CustomerTurnoverDialog extends LitElement {
     if (!v) return nothing;
     const tight = this.layout !== 'phone' && v.blockers.length + v.missing.length > 0 && (this.low || v.blockers.length > 0);
     const missing = missingOf(v);
+    const told = textsOf(v.notes);
+    const full = tight || (this.layout === 'mid' && missing.length > 0); // what is said and what is missing share one screen that does not scroll
     const out = this.page('out', v.accounts, 2);
     const next = accountsOfNext(v);
     const into = this.page('in', next, 2);
     const opens = next.some((a) => a.opens);
-    const folk = (side: TurnoverPerson['side']) => this.page(side, v.people.filter((p) => p.side === side), tight ? 1 : 2);
+    const folk = (side: TurnoverPerson['side']) => this.page(side, v.people.filter((p) => p.side === side), tight || (full && told.length) ? 1 : 2);
     const [gone, come] = [folk('leaving'), folk('entering')];
     const stops = this.page('stops', v.blockers, 1);
     const lacks = this.page('lacks', missing, this.layout === 'mid' && missing.length > 2 ? 1 : 2);
     const counted = v.accounts.flatMap((a) => (a.empty?.quantity && Number(a.empty.quantity) > 0 ? [amount(a.empty.quantity, a.empty.unit)] : [])).join(', ');
     const permanent = textsOf(v.permanent);
-    const notes = this.page('notes', textsOf(v.notes), tight || (this.layout === 'mid' && missing.length) ? 1 : 2);
+    const first = full && permanent.length > 0;
+    const notes = full ? this.page('notes', [permanent.join(' '), ...told].filter(Boolean), 1) : this.page('notes', told, 2); // what is not undone comes first
     return html`${this.told()}${this.line({ ends_on: v.ends_on, starts_on: v.starts_on, out: v.customer.name, into: v.next?.name ?? '', days: v.empty?.days ?? 0, counted: counted ? tr('{amount}, בלי חיוב', { amount: counted }) : '' })}
       ${v.blockers.length ? html`<div class="before" role="group" aria-label=${tr('מה עוצר את ההחלפה')}>${stops.rows.map((b) => this.blocker(b))}${this.pager('stops', stops)}</div>` : nothing}
-      <div class="two"><section class="col" aria-label=${tr('הלקוח היוצא')}><div class="hd"><h3>${tr('חשבון סופי')}</h3><span class="tag warn">${tr('טיוטה')}</span><span class="sp"></span>${this.pager('out', out)}</div>
+      <div class="two"><section class="col" aria-label=${tr('הלקוח היוצא')}><div class="hd"><h3>${tr('חשבון סופי')}</h3>${v.accounts.length ? html`<span class="tag warn">${tr('טיוטה')}</span>` : nothing}<span class="sp"></span>${this.pager('out', out)}</div>
           ${v.accounts.length ? html`<p class="dim">${tr('נשמר כטיוטה, ולא נשלח עד שאדם בודק ומפיק אותו.')}</p><div class="list">${out.rows.map((a) => this.outAccount(a, choosesAccounts(v), v.blockers.length > 0))}</div>` : html`<p class="dim">${tr('אין ללקוח חשבונות במקום הזה.')}</p>`}
           ${gone.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('leaving', gone)}</div><div class="list">${gone.rows.map((p) => this.person(p))}</div>` : nothing}</section>
         <section class="col" aria-label=${tr('הלקוח הבא')}><div class="hd"><h3>${next.length && !opens ? tr('חשבונות') : tr('חשבונות חדשים')}</h3><span class="sp"></span>${this.pager('in', into)}</div>
           ${into.rows.length ? html`<p class="dim">${opens ? tr('אותם מונים ואותו מחיר, מקריאת יום הכניסה.') : tr('אותם מונים. לא נפתח חשבון שני.')}</p><div class="list">${into.rows.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v.next ? tr('לא נפתח חשבון חדש.') : tr('אין לקוח בא, ולכן לא נפתח חשבון חדש.')}</p>`}
           ${come.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('entering', come)}</div><div class="list">${come.rows.map((p) => this.person(p))}</div>` : nothing}</section></div>
       ${permanent.length || missing.length || notes.rows.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')} tabindex="-1" data-before>
-        ${permanent.length ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
-        ${notes.rows.length ? html`<div class="note-box calm" data-notes><sw-icon name="users" size="16"></sw-icon><span>${notes.rows.join(' ')}</span>${this.pager('notes', notes)}</div>` : nothing}
+        ${permanent.length && !full ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
+        ${notes.rows.length ? html`<div class="note-box calm" data-notes ?data-permanent=${first && notes.page === 1}><sw-icon name=${first && notes.page === 1 ? 'info' : 'users'} size="16"></sw-icon><span>${notes.rows.join(' ')}</span>${this.pager('notes', notes)}</div>` : nothing}
         ${lacks.rows.map((m) => this.lack(m))}
         ${missing.length ? html`<div class="row"><sw-checkbox data-accept label=${tr('ראיתי מה חסר, ואפשר להמשיך כך')} .checked=${this.accepted} ?disabled=${!!this.busy || v.blockers.length > 0} @change=${(e: CustomEvent<{ checked: boolean }>) => (this.accepted = e.detail.checked)}></sw-checkbox><span class="sp"></span>${this.pager('lacks', lacks)}</div>` : nothing}</div>` : nothing}`;
   }
@@ -604,11 +630,11 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`${this.told()}<div class="note-box good" role="status" data-saved><sw-icon name="check" size="16"></sw-icon><span>${t.starts_on ? tr('ההחלפה נשמרה.') : tr('העזיבה נשמרה, והמקום פנוי.')}</span></div>
       ${this.line({ ends_on: t.ends_on, starts_on: t.starts_on, out: t.customer?.name ?? this.card?.name ?? '', into: v?.next?.name ?? '', days: gap?.days ?? 0 })}
       <div class="two"><section class="col"><div class="hd"><h3>${tr('חשבון סופי')}</h3></div>
-          ${t.finals.length ? html`<p class="dim">${tr('הטיוטה מחכה לבדיקה ולהפקה במסך החיובים.')}</p><div class="list">${t.finals.map((b) => html`<div class="well" data-bill=${b.bill_id}><sw-icon name=${mediumIcon(b.medium)} size="18"></sw-icon><div class="tx"><b>${mediumText(b.medium)}</b><small>${span(b.period)}${b.total ? html` · <span class="num">${money(b.total)}</span>` : nothing}</small></div>
-              <span class="tag ${b.state === 'draft' ? 'warn' : ''}">${billState(b.state)}</span>${b.state ? html`<a class="pill mini" href=${billHref(b.medium, b.bill_id)} @click=${() => this.shut()}>${b.state === 'draft' ? tr('לטיוטה') : tr('לחשבון')}</a>` : nothing}</div>`)}</div>` : html`<p class="dim">${tr('לא נוצר חשבון סופי.')}</p>`}</section>
+          ${t.finals.length ? html`<p class="dim">${tr('הטיוטה מחכה לבדיקה ולהפקה במסך החיובים.')}</p><div class="list">${t.finals.map((b) => html`<div class="well" data-bill=${b.bill_id}><sw-icon name=${mediumIcon(b.medium)} size="18"></sw-icon><div class="tx"><b>${mediumText(b.medium)}</b><small class="owes">${span(b.period)}${b.total ? html` · <span class="num nb">${money(b.total)}</span>` : nothing}</small></div>
+              <span class="tag ${b.state === 'draft' ? 'warn' : ''}">${billState(b.state)}</span>${b.state ? this.toBill(b.medium, b.bill_id, b.state === 'draft' ? tr('לטיוטה') : tr('לחשבון')) : nothing}</div>`)}</div>` : html`<p class="dim">${v?.accounts.some((a) => a.final?.bill_id) ? tr('החשבון הסופי כבר קיים.') : tr('לא נוצר חשבון סופי.')}</p>`}</section>
         <section class="col"><div class="hd"><h3>${tr('הלקוח הבא')}</h3></div>
-          ${!t.starts_on ? html`<p class="dim">${tr('עוד לא נבחר מי נכנס.')}</p>${this.left ? html`<div><button type="button" class="pill" data-enter @click=${() => this.enterNext()}>${tr('בחירת הלקוח הבא')}</button></div>` : nothing}`
-            : html`${opened.length ? html`<div class="list">${opened.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${tr('החשבונות שנפתחו נמצאים בכרטיס של הלקוח שנכנס.')}</p>`}${this.late()}`}</section></div>
+          ${!t.starts_on ? html`<p class="dim">${tr('עוד לא נבחר מי נכנס.')}</p>${this.left ? html`<div><button type="button" class="pill" data-enter ?disabled=${this.locked} @click=${() => this.enterNext()}>${tr('בחירת הלקוח הבא')}</button></div>` : nothing}`
+            : html`${opened.length ? html`<div class="list">${opened.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v ? tr('לא נפתח חשבון חדש.') : tr('החשבונות שנפתחו נמצאים בכרטיס של הלקוח שנכנס.')}</p>`}${this.late()}`}</section></div>
       <div class="before" data-undo-box>${kept ? html`<div class="note-box calm" data-kept><sw-icon name="lock" size="16"></sw-icon><span>${tr('אי אפשר לבטל את ההחלפה.')} ${textsOf(t.undo.why).join(' ')}</span></div>`
         : this.askUndo ? html`<div class="issue" role="group" aria-label=${tr('ביטול ההחלפה')} data-undo-ask><sw-icon name="history" size="18"></sw-icon><div class="say"><p class="do">${tr('לבטל את ההחלפה? הטיוטות והחשבונות החדשים יימחקו, והמקום יחזור ללקוח היוצא.')}</p>${textsOf(t.undo.permanent).map((x) => html`<p>${x}</p>`)}</div>
             <div class="keys"><button type="button" class="pill mini" ?disabled=${this.busy === 'undo'} data-undo-no @click=${() => (this.askUndo = false)}>${tr('לא לבטל')}</button><button type="button" class="pill mini danger" data-undo-yes ?disabled=${this.busy === 'undo'} @click=${() => void this.undo()}>${tr('ביטול ההחלפה')}</button></div></div>`
@@ -621,7 +647,7 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`${this.byHand.map((o) => {
       const bill = this.made[o.account_id];
       return html`<div class="issue" data-by-hand=${o.account_id}><sw-icon name=${mediumIcon(o.medium)} size="18"></sw-icon><div class="say"><p>${tr('אין עדיין חשבון לימים {span}: {name}.', { span: o.by_hand ? span(o.by_hand) : '', name: own(o.name) })}</p></div>
-        <div class="keys">${bill ? html`<a class="pill mini" data-hand-bill href=${billHref(o.medium, bill)} @click=${() => this.shut()}>${tr('לטיוטה')}</a>` : html`<button type="button" class="pill mini" data-make-bill ?disabled=${!!this.busy} @click=${() => void this.makeBill(o)}>${tr('יצירת טיוטה')}</button>`}</div></div>`;
+        <div class="keys">${bill ? this.toBill(o.medium, bill, tr('לטיוטה'), true) : html`<button type="button" class="pill mini" data-make-bill ?disabled=${!!this.busy} @click=${() => void this.makeBill(o)}>${tr('יצירת טיוטה')}</button>`}</div></div>`;
     })}${said.map((m) => html`<div class="issue" data-by-hand-said><sw-icon name="warning" size="18"></sw-icon><div class="say"><p>${m.text}</p></div></div>`)}`;
   }
 
@@ -638,7 +664,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const now = (this.card?.holdings ?? []).filter((h) => h.running);
     const label = (h: CustomerHolding) => (h.unit_id ? placeLine(h) : tr('כל הקומה: {place}', { place: placeLine(h) }));
     const hint = now.some((h) => !h.unit_id) ? tr('הלקוח מחזיק בכל הקומה. ההחלפה אפשרית רק לכל הקומה, ולא ליחידה אחת ממנה.') : now.length ? tr('בחרו באיזה מקום מתחלף הלקוח.') : tr('אין ללקוח עכשיו יחידה או קומה.');
-    return html`<div class="center"><sw-state-panel state="empty" bare heading=${tr('הלקוח לא מחזיק במקום הזה')} hint=${hint}></sw-state-panel>
+    return html`<div class="center"><sw-state-panel state="empty" bare icon="floor" heading=${tr('הלקוח לא מחזיק במקום הזה')} hint=${hint}></sw-state-panel>
       ${now.length ? html`<sw-dropdown block dd-style=${this.tabs.ddStyle} dd-size=${this.tabs.ddSize} dd-ring=${this.tabs.ddRing} dd-panel=${this.tabs.ddPanel} label=${tr('המקום')} placeholder=${tr('בחירת מקום')} .items=${now.map((h) => ({ id: h.id, label: label(h) }))} @change=${(e: CustomEvent<{ id: string }>) => { const h = now.find((x) => x.id === e.detail.id); if (h) this.take(h, null); }}></sw-dropdown>` : nothing}</div>`;
   }
 
@@ -664,16 +690,16 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`<div class="sum">${tags.length ? html`<span>${tr('ייווצר:')}</span>${tags.map((t) => html`<span class="tag acc">${t}</span>`)}` : nothing}</div>`;
   }
 
-  /** On a phone what is missing lies below the first screen: while it holds the approval, the way to it stands beside the locked key. */
+  /** On a phone what is missing lies below the first screen, and elsewhere when there is much to show: while it holds the approval, the way to it stands beside the locked key. */
   private waits() {
     const v = this.view;
-    if (this.layout !== 'phone' || !v || v.blockers.length || !v.missing.length || this.accepted) return null;
+    if ((this.layout !== 'phone' && !this.below) || !v || v.blockers.length || !v.missing.length || this.accepted) return null;
     const n = missingOf(v).length;
     return html`<button type="button" class="issue waits" data-waits @click=${() => this.bring('[data-before]')}><sw-icon name="warning" size="18"></sw-icon><span class="say">${n === 1 ? tr('חסר דבר אחד. לצפייה ולאישור') : tr('חסרים {n} דברים. לצפייה ולאישור', { n })}</span></button>`;
   }
 
   private footer() {
-    const close = html`<button type="button" class="pill" data-shut @click=${() => this.shut()}>${tr('סגירה')}</button>`;
+    const close = html`<button type="button" class="pill" data-shut ?disabled=${this.locked} @click=${() => this.shut()}>${tr('סגירה')}</button>`;
     if (this.phase === 'choose') {
       return html`<div class="foot" slot="footer"><div class="sum"></div><div class="keys"><button type="button" class="pill" data-shut @click=${() => this.shut()}>${tr('ביטול')}</button>
         <button type="button" class="pill primary" data-look ?disabled=${!!this.busy} @click=${() => void this.look()}>${this.busy ? tr('מחשבים...') : tr('לתצוגה המקדימה')}</button></div></div>`;
@@ -689,7 +715,7 @@ export class CustomerTurnoverDialog extends LitElement {
   render() {
     if (!this.open) return nothing;
     // while the existing reading form is up this dialog steps aside: one dialog at a time, and the choices stay
-    return html`${this.reading ? this.readingForm() : html`<sw-dialog open xl heading=${tr('החלפת לקוח')} subheading=${this.stay ? placeLine(this.stay) : ''} .locked=${this.busy === 'save' || this.busy === 'undo'} data-phase=${this.phase} @close=${(e: Event) => { e.stopPropagation(); this.shut(); }}>
+    return html`${this.reading ? this.readingForm() : html`<sw-dialog open xl heading=${tr('החלפת לקוח')} subheading=${this.stay ? placeLine(this.stay) : ''} .locked=${this.locked} data-phase=${this.phase} @close=${(e: Event) => { e.stopPropagation(); this.shut(); }}>
         <div class="stage" tabindex="-1" aria-busy=${this.busy ? 'true' : 'false'} data-stage=${this.phase}>${this.body()}</div>${this.footer()}</sw-dialog>`}${this.hits.length ? this.sameDialog() : nothing}`;
   }
 }

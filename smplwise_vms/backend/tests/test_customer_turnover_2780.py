@@ -10,6 +10,7 @@ import os
 import re
 import threading
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -480,6 +481,42 @@ def test_the_empty_days_are_on_nobodys_bill(w):
     assert sorted(kwh) == ["240.00", "48.00", "744.00"], "August, 1-10 and 15-16 September; the 96 kWh between them are on no bill"
 
 
+def test_a_turnover_that_is_written_days_later_has_the_readings_of_its_own_days(w, water):
+    """Today is the 17th. Dana left on the 11th, Noam came on the 13th, and nobody wrote it until now. Electricity, 1 kWh an hour from
+    1,000: 2,008 when she left, 2,032 when he came, 2,140 now. Her bill: 264 kWh x 0.5 = 132.00, VAT 23.76, 155.76. Water, 20 l an hour:
+    5.280 m3, 52.80 + 9.50 + 26.40 + 4.75 = 93.45. The 12th is on no bill."""
+    days = {"ends_on": "2026-09-11", "starts_on": "2026-09-13"}
+    p = w.preview(**days)
+    assert p["ready"] is True and p["blockers"] == p["missing"] == []
+    empty = {"from": "2026-09-12", "to": "2026-09-12", "days": 1}
+    assert p["empty"] == empty
+    by = {a["medium"]: a for a in p["accounts"]}
+    power, tap = by["energy"], by["water"]
+    assert (power["empty"], tap["empty"]) == ({"period": empty, "quantity": "24.00", "unit": "kWh"}, {"period": empty, "quantity": "0.480", "unit": "m3"})
+    [m], [t] = power["meters"], tap["meters"]
+    assert (m["closing"]["value"], m["opening"]["value"]) == ("2008.000", "2032.000"), "of those days, and not 2140 of today"
+    assert (m["closing"]["at"], m["opening"]["at"]) == ("2026-09-11T21:00:00Z", "2026-09-12T21:00:00Z"), "midnight here"
+    assert (t["closing"]["at"], t["opening"]["at"]) == (m["closing"]["at"], m["opening"]["at"])
+    assert Decimal(t["opening"]["value"]) - Decimal(t["closing"]["value"]) == Decimal("0.480")
+    assert {a["medium"]: (a["final"]["period"]["to"], a["final"]["quantity"], a["final"]["total"]) for a in p["accounts"]} == {
+        "energy": ("2026-09-11", "264.00", "155.76"), "water": ("2026-09-11", "5.280", "93.45")}
+
+    w.save(**days)
+    new = w.next_card()
+    assert w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] == "2026-09-11" and new["holdings"][0]["starts_on"] == "2026-09-13"
+    for base, kept, left, before, after in ((f"{API}/energy", "kwh", w.acc["id"], ["264.00", "744.00"], "96.00"), (WATER, "m3", water["id"], ["5.280"], "1.920")):
+        [last] = [b for b in w.bills(w.old, base) if b["state"] == "draft"]
+        assert w.issue(last, base=base)["state"] == "issued"
+        assert sorted(b[kept] for b in w.bills(w.old, base)) == before
+        [account] = w.accounts(new, base)
+        assert account["first_period_start"] == "2026-09-13"
+        first = w.issue(w.draft(account["id"], {"from": "2026-09-13", "to": "2026-09-16"}, base=base), base=base)
+        assert first[kept] == after, "from the day he came"
+        for whose, status, code in ((left, 409, "account_passed_on"), (account["id"], 422, "period_invalid")):
+            r = w.ask("POST", f"{base}/accounts/{whose}/bills", {"period": {"from": "2026-09-12", "to": "2026-09-12"}, "client_request_id": uuid.uuid4().hex}, expect=status)
+            assert r["code"] == code, "the empty day belongs to neither"
+
+
 def test_leaving_first_and_entering_later(w):
     first = w.save(next=None, starts_on=None, ends_on="2026-09-05", accept=True)  # Noam's card is there already, and is nobody's yet
     assert first["starts_on"] is None and w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] == "2026-09-05"
@@ -574,9 +611,10 @@ def test_a_bill_that_cannot_be_computed_stands_in_the_way(w):
     assert codes(p["blockers"]) == ["bill_failed"] and "01.09.2026" in p["blockers"][0]["text"] and p["accounts"][0]["final"] is None
 
 
-@pytest.mark.parametrize("to, total", [("2026-09-16", "226.56"), ("2026-09-14", "198.24")])
-def test_a_draft_over_the_last_day_is_replaced_and_comes_back_with_the_undo(w, to, total):
-    """Also a draft a person made of exactly these days: such a draft is cleaned away after a month, and nobody would bill them again."""
+def test_a_draft_of_exactly_these_days_is_replaced_and_comes_back_with_the_undo(w):
+    """A draft a person made is cleaned away after a month, and nobody would bill these days again. One that goes on after the last day
+    stands in the way (test_turnover_seal_2790.py)."""
+    to, total = "2026-09-14", "198.24"
     draft = w.draft(w.acc["id"], {"from": "2026-09-01", "to": to})
     before = w.state()
     a = w.preview(leaving=[])["accounts"][0]
@@ -926,7 +964,8 @@ def test_a_new_account_that_was_given_to_somebody_else_since_is_not_deleted(w):
     done = w.save()
     new = w.accounts(w.next_card())[0]
     other = w.customer("אלי מזרחי")
-    w.ask("PATCH", f"{API}/energy/accounts/{new['id']}", {"base_revision": new["revision"], "customer_id": other["billing"]["id"]})
+    with w.db.connection() as conn:  # by hand it is refused (test_account_customer_change_2790.py)
+        conn.execute("UPDATE energy_accounts SET customer_id = ?, revision = revision + 1 WHERE id = ?", (other["billing"]["id"], new["id"]))
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["changed_since"]
 
 

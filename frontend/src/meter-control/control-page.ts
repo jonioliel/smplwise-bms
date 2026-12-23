@@ -110,6 +110,8 @@ export class ElecControlPage extends LitElement {
 
   private readonly onGo = (e: CustomEvent<GoDetail>): void => {
     const next = new URLSearchParams(this.params);
+    // another filter or board begins at its first page; into a meter and back, the page stays
+    if (!next.has('meter') && !['meter', 'page', 'bus'].some((k) => k in e.detail.patch)) for (const k of ['page', 'bus']) next.delete(k);
     for (const [k, v] of Object.entries(e.detail.patch)) {
       if (v === null || v === '') next.delete(k);
       else next.set(k, v);

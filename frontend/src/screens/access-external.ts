@@ -352,7 +352,8 @@ export class AccessExternalScreen extends LitElement {
     if (p?.get('drift') === '1') this.openDrift();
   }
 
-  private async load(): Promise<void> {
+  /** '' when the list was read, else why not. */
+  private async load(): Promise<string> {
     void this.loadPending();
     try {
       this.data = await listGrants(true);
@@ -364,10 +365,11 @@ export class AccessExternalScreen extends LitElement {
         const g = this.data.grants.find((x) => x.id === this.sel);
         if (g) this.detail = { ...g, closure: g.closure ? { ...g.closure, reference: this.detail?.closure?.reference } : null };
       }
+      return '';
     } catch (e) {
       // with a list on the screen, a failed poll keeps it and says how old it is (stale); without one, the error panel
-      this.error = describeError(e);
       this.stale = !!this.data;
+      return (this.error = describeError(e));
     }
   }
 
@@ -434,14 +436,16 @@ export class AccessExternalScreen extends LitElement {
 
   // ---------------------------------------------------------------- the drawer
 
-  private async openDrawer(id: string): Promise<void> {
+  /** The grant as the server answers it now, or null when it was not read (the list's row stays). */
+  private async openDrawer(id: string): Promise<Grant | null> {
     this.sel = id;
     this.detail = this.data?.grants.find((g) => g.id === id) ?? null;
     try {
       const g = (await getGrant(id)).grant;
       if (this.sel === id) this.detail = g; // a drawer closed (or another opened) meanwhile stays as it is
+      return g;
     } catch {
-      /* the list row stays */
+      return null;
     }
   }
 
@@ -477,7 +481,8 @@ export class AccessExternalScreen extends LitElement {
   /**
    * SHAREDUI-295: "read back now" with a terminal answer. The worker keeps its own holds (a read while an earlier write may still land
    * decides nothing), so the screen never counts down: it asks, then says what came back - the new state (a toast), or "checked at HH:MM:
-   * still ..." (kept in the drawer), or why the read failed - and the button is ready again.
+   * still ..." (kept in the drawer), or why the read failed - and the button is ready again. SMALL-FINDINGS-2790: a list that was not
+   * read again says nothing about the grant - its own answer decides, and without one the read failed.
    */
   private async readBack(id: string): Promise<void> {
     const before = this.data?.grants.find((g) => g.id === id) ?? (this.detail?.id === id ? this.detail : null);
@@ -486,11 +491,16 @@ export class AccessExternalScreen extends LitElement {
     try {
       const r = await readNow(id);
       const at = new Date().toISOString();
-      await this.load();
-      const after = this.data?.grants.find((g) => g.id === id) ?? r?.grant ?? null;
-      if (this.sel === id) await this.openDrawer(id);
+      const failed = await this.load();
+      const own = this.sel === id ? await this.openDrawer(id) : null;
       void this.loadDigest();
       if (!before) return;
+      const after = failed ? own : (this.data?.grants.find((g) => g.id === id) ?? r?.grant ?? null);
+      if (failed && !after) {
+        this.rb = { id, at, kind: 'error', key: 'rb_failed', why: failed };
+        if (this.sel !== id) this.toast('failed');
+        return;
+      }
       const o = readOutcome(before, after);
       if (o.kind === 'changed') this.toast('rb_changed', { state: xt(o.key as XtKey) });
       else {

@@ -229,7 +229,7 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
     if s == "energy" and d.get("available"):
         ch = "—" if d["change_pct"] is None else f'{d["change_pct"]:+.1f}%'
         total = "—" if d["total_kwh"] is None else f'{extra._num(d["total_kwh"])} {L["kwh"]}'
-        out = _kpis([(L["total"], total), (L["prev"], extra._num(d["prev_total_kwh"])), (L["change"], ch)]) + br.no_total(d, lang)
+        out = _kpis([(L["total"], total), (L["prev"], extra._num(d["prev_total_kwh"])), (L["change"], ch)]) + br.energy_notes(d, lang)
         out += _chart(d.get("daily"), "kwh", f'{L["daily_kwh"]} · {avg}')
         return out + _table([L["meter"], L["kwh"], L["prev"], L["last_year"], L["coverage"]],
                             [[E(m["name"]), _n(m["kwh"]), _n(m["prev_kwh"]), _n(m["last_year_kwh"]), f'<span class="n">{m["coverage"]}%</span>'] for m in d["meters"]])

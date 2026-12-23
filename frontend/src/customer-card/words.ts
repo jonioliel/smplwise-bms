@@ -32,7 +32,7 @@ export function whereText(list: readonly Holding[]): string {
   return list.length > 3 ? tr('{a} ועוד {n}', { a: names, n: list.length - 3 }) : names;
 }
 export const roleText = (r: ContactRole): string => (r === 'main' ? tr('איש קשר ראשי') : r === 'owner' ? tr('בעלים') : r === 'renter' ? tr('שוכר') : r === 'accounts' ? tr('הנהלת חשבונות') : tr('עובד'));
-export const utilityText = (u: Utility): string => (u === 'power' ? tr('חשמל') : u === 'water' ? tr('מים') : tr('ועד הבית'));
+const utilityText = (u: Utility): string => (u === 'power' ? tr('חשמל') : u === 'water' ? tr('מים') : tr('ועד הבית'));
 export const utilityIcon = (u: Utility): IconName => (u === 'power' ? 'bolt' : u === 'water' ? 'drop' : 'building');
 /** The number of a business is on its bills; a private person's identity number is only in the form of whoever may edit him. */
 export const taxText = (c: Pick<Customer, 'kind' | 'taxId'>): string => (c.kind === 'company' && c.taxId ? tr('מספר עוסק {n}', { n: c.taxId }) : '');

@@ -23,6 +23,7 @@ import {
 } from './structure-logic';
 import { typeWord } from './unit-types-logic';
 import { TENANTS_STRUCTURE_PAGES } from './shell';
+import { customersOn } from '../customer-card/switch';
 import { configureTabs, onTabsConfig, tabStyleOf } from '../shell/nav';
 import { TabsModeController } from '../shell/tabs-mode';
 import { siteKindOf, tw, unitsW, type SiteKind, type TsKey } from '../i18n/tenants-structure';
@@ -50,7 +51,9 @@ const TABLET_MQ = '(min-width: 48em) and (max-width: 79.9375em)';
  * many units (structure-types.ts). */
 type Mode = 'edit' | 'types' | 'import';
 type Step = 'wizard' | 'building' | 'floor';
-type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
+/** `held`: the server said whose unit it is (`who`); a yes removes it and ends his stay there. `why`: the server did not do what was asked;
+ * it is said where the question was, because a phone does not show the note beside it. */
+type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor' | 'held'; key: string; who?: string; why?: string } | null;
 /** What held the focus before a new layout: the element, the shadow root it is in (this screen's or the picture's), a selector to find it
  * drawn anew, and a field's caret. */
 type FocusMark = { el: HTMLElement; root: ShadowRoot; sel: string | null; range: [number, number] | null };
@@ -133,6 +136,14 @@ export class TenantsStructure extends LitElement {
   private drawnPer = 0;
   /** A font that finished loading (its text may now be taller or shorter) measures again: tighter if it no longer fits. */
   private onFonts = () => this.fitSoon();
+  /** FLAKY-TENANTS-2790: a new size of the scroller (the window, the shell's bars) is fitted at once - the browser tells of it after the
+   * layout and before the frame is painted. Measured a frame later, the layout of the old size was painted once in the new one and
+   * scrolled (5 to 16 px for some 50 ms; over half a second on a slow computer). A new size of the panels alone is measured in the next
+   * frame: it is this screen's own drawing. */
+  private onSize = (entries: ResizeObserverEntry[]) => {
+    if (entries.some((e) => !this.renderRoot.contains(e.target))) void this.fitNow();
+    else this.fitSoon();
+  };
   /** The fit's recent restarts (review F-3: a key that keeps coming back holds the tight layout, `fitRestarts`). */
   private fitLog: FitRestart[] = [];
   /**
@@ -289,7 +300,7 @@ export class TenantsStructure extends LitElement {
     @media (max-width: 30em) and (max-height: 54em) { .top[data-paged] .sub { display: none; } }
     /* and on a low phone the title is heard, not drawn: the tab above and the row of pages say where this is, and the building needs the line */
     @media (max-width: 30em) and (max-height: 44em) {
-      .top[data-paged] .t { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .top[data-paged] .t { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     }
     @media (pointer: coarse) { .pill, .ucell, .uslot { min-block-size: var(--sw-touch); } }
   `;
@@ -304,7 +315,7 @@ export class TenantsStructure extends LitElement {
       this.tablet = this.tabletMq.matches;
       this.tabletMq.addEventListener('change', this.onTablet);
     }
-    if (typeof ResizeObserver === 'function') this.fitRo = new ResizeObserver(() => this.fitSoon());
+    if (typeof ResizeObserver === 'function') this.fitRo = new ResizeObserver(this.onSize);
     document.fonts?.addEventListener?.('loadingdone', this.onFonts);
     this.addEventListener('pointerdown', this.onWork);
     this.addEventListener('focusin', this.onWork);
@@ -388,13 +399,14 @@ export class TenantsStructure extends LitElement {
       !!this.plan, docLangRaw(), this.tabsMode.value, this.shape].join('|');
   }
 
-  /** Watch the scroller and the panels' grid: a new size of either (the window, the shell's bars, a late layout) measures again. */
+  /** Watch the scroller and the panels' grid: a new size of either (the window, the shell's bars, a late layout) measures again. The
+   * scroller by its border box, as in `fitKey`: the fit it starts may take a scroll bar away, which is not a new size. */
   private watchFit() {
     const els = [scrollParentOf(this), this.renderRoot.querySelector('.cols')].filter((e): e is HTMLElement => !!e);
     if (!this.fitRo || (els.length === this.fitWatched.length && els.every((e, i) => e === this.fitWatched[i]))) return;
     this.fitRo.disconnect();
     this.fitWatched = els;
-    for (const e of els) this.fitRo.observe(e);
+    for (const e of els) this.fitRo.observe(e, { box: this.renderRoot.contains(e) ? 'content-box' : 'border-box' });
   }
 
   /** Measure in the next frame, after every element of this render (and of its children) is drawn and laid out. */
@@ -642,6 +654,11 @@ export class TenantsStructure extends LitElement {
     }
   }
 
+  /** What keeps a unit in place, in the site's word: its cards, and while customers are on also a customer. */
+  private get stays(): Record<string, string> {
+    return customersOn() ? { cards: this.t('cardsOrCustomer') } : {};
+  }
+
   private clearPlan() {
     this.plan = null;
     this.planOf = null;
@@ -662,6 +679,12 @@ export class TenantsStructure extends LitElement {
       } else if (code === 'tenants_unit_has_cards' && err instanceof ApiError) {
         this.blocked = { key: this.unitKey, n: Number((err.body.details as { cards?: number } | undefined)?.cards ?? 0) };
         this.ask = null;
+      } else if (code === 'tenants_unit_held' && err instanceof ApiError) {
+        // where the cards go (`moveTo`) is kept: the yes sends it again
+        this.ask = { what: 'held', key: this.unitKey, who: ((err.body.details as { customers?: string[] } | undefined)?.customers ?? []).join(', ') };
+        this.blocked = null;
+      } else if (this.ask && this.ask.what !== 'floor') {
+        this.ask = { ...this.ask, why: describeError(err) };
       } else {
         this.note = describeError(err);
       }
@@ -824,11 +847,12 @@ export class TenantsStructure extends LitElement {
     });
   }
 
-  private dropUnit(key: string, moveTo?: string) {
+  private dropUnit(key: string, moveTo?: string, customerLeaves = false) {
     const u = this.unit(key);
     if (!u?.id) return;
+    this.moveTo = moveTo ?? '';
     return this.write(async () => {
-      const r = await removeUnit(u.id as string, u.revision, moveTo);
+      const r = await removeUnit(u.id as string, u.revision, moveTo, customerLeaves);
       const to = moveTo ? unitName(this.stored.flatMap((f) => f.units).find((x) => x.id === moveTo)) : '';
       this.ask = null;
       this.blocked = null;
@@ -933,7 +957,7 @@ export class TenantsStructure extends LitElement {
         <sw-button size="sm" ?disabled=${this.busy || !tree} data-wizard-preview @click=${() => void this.previewWizard()}>${this.t('preview')}</sw-button>
         <sw-button size="sm" variant="primary" ?disabled=${this.busy || this.planOf !== 'wizard' || !this.plan || planEmpty(this.plan.totals)} data-wizard-apply
           @click=${() => void this.applyPlan()}>${this.t('applyAll')}</sw-button></div>`}`}
-      ${parts && !naming ? nothing : html`<p class="who">${this.t('wizWho')}</p>`}
+      ${parts && !naming ? nothing : html`<p class="who">${this.t('wizWho', this.stays)}</p>`}
     </section>`;
   }
 
@@ -954,7 +978,7 @@ export class TenantsStructure extends LitElement {
       <h3>${b?.name ?? ''}<small data-structure-counts>${this.t('picTitle', { n, floors: rows.length, units: unitsW(rows.flatMap((f) => f.units), this.kind) })}</small></h3>
       ${this.plan ? html`<div class="box" data-plan=${this.planOf ?? ''}>
         <div class="tags" data-plan-tags>${planEmpty(this.plan.totals) ? html`<span class="tag">${this.t('plan.none')}</span>`
-          : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n })}</span>`)}</div>
+          : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n, ...this.stays })}</span>`)}</div>
         <div class="foot"><span class="hint" role="status">${this.t('planNote')}</span>
           <sw-button size="sm" variant="ghost" data-plan-cancel @click=${() => { this.clearPlan(); this.note = ''; }}>${this.t('cancel')}</sw-button>
           ${this.planOf === 'copy' ? html`<sw-button size="sm" variant="primary" ?disabled=${this.busy || planEmpty(this.plan.totals)} data-copy-apply @click=${() => void this.applyPlan()}>${this.t('confirm')}</sw-button>` : nothing}
@@ -1108,12 +1132,16 @@ export class TenantsStructure extends LitElement {
     if (!u) return nothing;
     const i = f.units.indexOf(u);
     const next = f.units[i + 1];
-    const text = ask.what === 'merge' && next ? this.t('mergeAsk', { a: unitName(next), b: unitName(u) }) : this.t('removeAsk', { unit: unitName(u) });
+    const no = html`<sw-button size="sm" variant="ghost" data-ask-no @click=${() => { this.ask = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button>`;
+    if (ask.why) return html`<div class="box stop" role="alert" data-ask-why><p>${ask.why}</p><div class="foot">${no}</div></div>`;
+    const text = ask.what === 'merge' && next ? this.t(customersOn() ? 'mergeAskCustomer' : 'mergeAsk', { a: unitName(next), b: unitName(u) })
+      : ask.what === 'held' ? this.t('heldAsk', { unit: unitName(u), who: ask.who ?? '' }) : this.t('removeAsk', { unit: unitName(u) });
+    const yes = () => (ask.what === 'merge' ? this.merge(u.key) : ask.what === 'held' ? this.dropUnit(u.key, this.moveTo || undefined, true) : this.dropUnit(u.key));
     return html`<div class="box" role="alertdialog" aria-label=${text} data-ask=${ask.what}>
       <p class="note">${text}</p>
       <div class="foot"><sw-button size="sm" variant=${ask.what === 'merge' ? 'primary' : 'danger'} ?disabled=${this.busy} data-ask-yes
-          @click=${() => void (ask.what === 'merge' ? this.merge(u.key) : this.dropUnit(u.key))}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
-        <sw-button size="sm" variant="ghost" @click=${() => (this.ask = null)}>${this.t('cancel')}</sw-button></div></div>`;
+          @click=${() => void yes()}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
+        ${no}</div></div>`;
   }
 
   render() {

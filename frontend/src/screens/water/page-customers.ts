@@ -21,6 +21,7 @@ import { serverDoors, type Made } from '../../customer-card/door-source';
 import { customersOn } from '../../customer-card/switch';
 import { customersOverview } from '../../api/customers';
 import type { CustomerRow } from '../../api/generated/wire-customer-parts';
+import { placesText } from '../../customer-card/place-words';
 import { tr } from '../../i18n/msg/customer-card';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../../components/customer-form';
 
@@ -105,6 +106,15 @@ export class WaterCustomersPage extends LitElement {
       const my = ++this.numSeq; // FE5-05: a late answer must not overwrite a typed number or land in another customer's form
       void waterBilling.nextCustomerNumber().then((r) => (this.form = withNextNumber(this.form, r.customer_number, this.shown === 'new' && my === this.numSeq))).catch(() => undefined);
     } else void this.loadCard(key);
+  }
+
+  /** CUSTOMERS-2790: while the customer card is on, where each customer is (before the address of his bills), and whoever has no bills yet, as in
+   * the list of the electricity. The key of such a one is the rest of his address. */
+  private everybody(): Customer[] {
+    const by = new Map((this.overview ?? []).map((r) => [r.energy_customer_id ?? '', r]));
+    const here = this.list.map((c) => ({ ...c, address: [placesText(by.get(c.id)?.places ?? []), c.address].filter(Boolean).join(' · ') }));
+    const rest = (this.overview ?? []).filter((r) => r.id && !r.energy_customer_id).map((r) => ({ id: `card/${r.id ?? ''}`, revision: 0, created_at: '', updated_at: '', customer_number: '', name: r.name, address: placesText(r.places), account_count: 0, energy_account_count: 0 }));
+    return [...here, ...rest];
   }
 
   private async loadList(quiet = false) {
@@ -221,6 +231,7 @@ export class WaterCustomersPage extends LitElement {
             ${c ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${wt('cDelete')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${wt('cDeleteBody')}</div>
+          ${customersOn() ? html`<div data-delete-places>${wt('cDeletePlaces')}</div>` : nothing}
           <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.removeRecord()}>${wt('cDelete')}</sw-button>
           <sw-button slot="actions" @click=${() => (this.confirmDel = false)}>${wt('cancel')}</sw-button>
         </elec-dialog>
@@ -232,7 +243,13 @@ export class WaterCustomersPage extends LitElement {
   private renderNew() {
     void import('../../customer-card/create-dialog');
     return html`<customer-create-dialog open door="water" .source=${serverDoors} .layout=${matchMedia('(max-width: 40em)').matches ? 'phone' : 'wide'} @close=${() => navigate(BASE)}
-      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }} @turned=${() => { void this.loadList().then(() => navigate(BASE)); }}></customer-create-dialog>`;
+      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }} @turned=${(e: CustomEvent<{ id: string }>) => { void this.loadList().then(() => this.goToNext(e.detail.id)); }}></customer-create-dialog>`;
+  }
+
+  /** After a turnover from the form of a new customer: the card of whoever came in, as in the electricity. */
+  private goToNext(id: string) {
+    const billing = this.overview?.find((r) => r.id === id)?.energy_customer_id;
+    navigate(billing ? `${BASE}/${billing}` : id ? `${BASE}/card/${id}` : BASE);
   }
 
   /** CUSTOMER-FIXUPS-2790: the one customer card of the electricity and of the residents, here too. The fields that are the bills' own are
@@ -240,7 +257,7 @@ export class WaterCustomersPage extends LitElement {
   private renderLinked(customer: string, key: string) {
     void import('../../customer-card/card-page');
     return html`<div class="page linked" data-water="customers" data-state=${this.st}><customer-card-page customerId=${customer} .version=${this.saves} form=${`#${BASE}/${key}?edit=1`} back=${`#${BASE}`} backLabel=${tr('כל הלקוחות')}
-        @customer-apart=${() => { navigate(`${BASE}/card/${customer}`); void this.loadList(true); }}></customer-card-page>
+        @customer-apart=${() => { navigate(`${BASE}/card/${customer}`); void this.loadList(true); }} @customers-changed=${() => void this.loadList(true)}></customer-card-page>
       ${this.editing ? this.renderCard() : nothing}</div>`;
   }
 
@@ -249,7 +266,8 @@ export class WaterCustomersPage extends LitElement {
     const key = this.segments[0] ?? '';
     if (this.linked) return this.renderLinked(this.linked, key);
     const q = this.q.trim();
-    const list = this.list.filter((c) => customerMatches(c, q, [c.address]));
+    const all = this.everybody();
+    const list = all.filter((c) => customerMatches(c, q, [c.address]));
     const head = html`<div class="row head">
       <label class="inp"><sw-icon name="search" size="16"></sw-icon><input type="search" data-cust-search placeholder=${wt('custSearch')} aria-label=${wt('custSearch')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
       <span class="sp"></span>
@@ -258,13 +276,13 @@ export class WaterCustomersPage extends LitElement {
     let body;
     if (this.st === 'loading') body = skeletonCard(5);
     else if (this.st === 'error') body = html`<sw-state-panel state="error" heading=${wt('loadCustomersError')} actionLabel=${wt('retry')} @action=${() => void this.loadList()}></sw-state-panel>`;
-    else if (!this.list.length) body = html`<sw-state-panel icon="users" state="empty" heading=${wt('emptyCustomers')}></sw-state-panel>`;
+    else if (!all.length) body = html`<sw-state-panel icon="users" state="empty" heading=${wt('emptyCustomers')}></sw-state-panel>`;
     else if (!list.length) body = html`<sw-state-panel icon="search" state="empty" compact heading=${wt('noCustomers')}></sw-state-panel>`;
     else
       body = html`<sw-table class="t card flush desk-only" data-cust-table no-focus-rows .columns=${customerColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
           .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-customer-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}`)}></sw-table>
         <div class="list phone-only" style="flex-direction:column" data-cust-rows>${list.map((c) => html`<a class="li" href=${`#${BASE}/${c.id}`} data-customer-row=${c.id}>
-          <div class="grow"><div class="t1">${c.name} · <span class="num">${c.customer_number}</span></div><div class="t2">${c.address ?? ''}${c.phone ? html` · <span class="num">${c.phone}</span>` : nothing}</div></div>
+          <div class="grow"><div class="t1">${c.name}${c.customer_number ? html` · <span class="num">${c.customer_number}</span>` : nothing}</div><div class="t2">${c.address ?? ''}${c.phone ? html`${c.address ? ' · ' : nothing}<span class="num">${c.phone}</span>` : nothing}</div></div>
           <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div></div></a>`)}</div>`;
     return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.manage && customersOn() ? this.renderNew() : key && !(customersOn() && this.st === 'loading') ? this.renderCard() : nothing}</div>`;
   }

@@ -42,7 +42,7 @@ import secrets
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from ...audit import audit
 from ...db import new_id, now_iso
@@ -76,6 +76,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     # never applied and one card read "ביחידה 1 כרטיסים"; the count stands after the verb now ("ליחידה יש כרטיס אחד")
     "unit_has_cards": ("ליחידה יש {n} כרטיסים. יש להעביר כל כרטיס ליחידה אחרת לפני ההסרה.",
                        "The unit holds {n} cards. Move them to another unit before removing it."),
+    # CUSTOMER-REVIEW-2790: `{who}` is one name or several with commas, so the sentence never bends to it
+    "unit_held": ("{unit}: רשום כאן לקוח ({who}). כדי להסיר צריך לאשר שהרישום שלו מסתיים.",
+                  "{unit} has a customer ({who}). To remove it, confirm that the customer's stay ends."),
+    "merge_customers": ("לא בוצע: שתי היחידות רשומות על לקוחות שונים ({unit_a}: {who_a}, {unit_b}: {who_b}). יש לסיים קודם את הרישום של אחד מהם, או לעשות החלפת לקוח.",
+                        "Not done: the two units belong to different customers ({unit_a}: {who_a}, {unit_b}: {who_b}). End the stay of one of them first, or do a customer turnover."),
     "merge_same": ("אי אפשר לאחד יחידה עם עצמה.", "A unit cannot be merged with itself."),
     "import_stale": ("מבנה הבניין או הכרטיסים השתנו מאז התצוגה המקדימה. יש להעלות את הקובץ שוב.",
                      "The building or its cards changed since the preview. Upload the file again."),
@@ -132,8 +137,12 @@ def live_floors(conn: sqlite3.Connection, building_id: str) -> list[dict[str, An
 
 def _units(conn: sqlite3.Connection, building_id: str) -> list[dict[str, Any]]:
     """Every live unit of the building (also on a floor the tree removed), with its live card count (the cards that hold it as an extra
-    unit included - TENANTS-MULTI-UNIT: such a unit is never removed by the wizard and needs a target to be removed)."""
-    return [dict(r) for r in conn.execute(
+    unit included - TENANTS-MULTI-UNIT: such a unit is never removed by the wizard and needs a target to be removed). `held`: it has a
+    customer (CUSTOMER-REVIEW-2790)."""
+    from .. import customer_places
+
+    held = customer_places.held_units(conn)
+    return [{**dict(r), "held": r["id"] in held} for r in conn.execute(
         "SELECT u.*, f.building_id AS building_id, f.deleted_at AS floor_deleted_at, "
         "(SELECT COUNT(*) FROM tenant_cards c WHERE c.unit_id = u.id AND c.removed_at IS NULL) "
         "+ (SELECT COUNT(*) FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id WHERE l.unit_id = u.id AND c.removed_at IS NULL) AS cards "
@@ -345,12 +354,12 @@ def _kinded(types: dict[str, unit_types.UnitType], choice_: str, was: str | None
 
 
 def _resize(types: dict[str, unit_types.UnitType], existing: list[dict[str, Any]], want: int, *, kind_all: str | None, new_kinds: list[Kinded]) -> list[Slot]:
-    """Keep the first `want` units, remove the rest - except a unit with cards, which stays (`blocked`); add new units for the gap.
+    """Keep the first `want` units, remove the rest - except a unit with cards or a customer, which stays (`blocked`); add new units for the gap.
     `kind_all` (an explicit type for the floor) applies to every kept unit, but a unit with cards never becomes `vacant`."""
     slots: list[Slot] = []
     for i, u in enumerate(existing):
         was = unit_types.type_key_of(types, u)
-        action = "keep" if i < want else ("blocked" if u["cards"] else "remove")
+        action = "keep" if i < want else ("blocked" if u["cards"] or u["held"] else "remove")
         kind, key = (u["kind"], was) if action == "remove" or not kind_all or (kind_all == "vacant" and u["cards"]) else _kinded(types, kind_all, was)
         slots.append(Slot(u["id"], u["label"], kind, u["cards"], action, u["label"], u["kind"], u["sort_order"], u["sort_order"], key, was))
     for k in range(max(0, want - len(existing))):
@@ -485,6 +494,8 @@ def _outside_labels(conn: sqlite3.Connection, building_id: str) -> set[Placed]:
 
 
 def _execute(conn: sqlite3.Connection, building_id: str, floors: list[PlanFloor], actor: Actor, via: str) -> None:
+    from .. import customer_places
+
     now, types = now_iso(), unit_types.load(conn)
     for f in floors:
         if f.new:
@@ -499,6 +510,7 @@ def _execute(conn: sqlite3.Connection, building_id: str, floors: list[PlanFloor]
                                    (now, now, s.id))
                 if cur.rowcount != 1:
                     raise TenantsError("tenants_unit_has_cards", 409)
+                customer_places.unit_removed(conn, {"id": s.id, "floor_id": f.floor_id}, actor)
                 activity.record(conn, action="unit.removed", actor=actor, unit_id=s.id, building_id=building_id, detail={"via": via})
             elif s.id is None:
                 uid = new_id()
@@ -739,8 +751,17 @@ def _relink(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], acto
     return card_units.relink_unit(conn, unit_id, target, actor=actor, via=via)
 
 
-def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_to: str | None, actor: Actor) -> int:
-    """Remove a unit; one that holds cards only with `move_to` (every card moves, or nothing happens). Returns the cards moved."""
+def held_refusal(conn: sqlite3.Connection, unit: dict[str, Any], who: list[str]) -> TenantsError:
+    """CUSTOMER-REVIEW-2790: a unit with a customer is removed only after somebody said yes to his name."""
+    return TenantsError("tenants_unit_held", 409, {"unit": unit["label"], "unit_name": unit_types.names(conn).of(unit), "customers": who})
+
+
+def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_to: str | None, actor: Actor,
+                leaves: Callable[[dict[str, Any]], None] | None = None) -> int:
+    """Remove a unit; one that holds cards only with `move_to` (every card moves, or nothing happens). Returns the cards moved. `leaves` is
+    asked about its customer before anything is written; whoever holds it then holds it no more (services/customer_places)."""
+    from .. import customer_places
+
     unit = store.get_unit(conn, unit_id)
     if unit is None:
         raise TenantsError("tenants_unit_gone", 404)
@@ -749,6 +770,8 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_t
     cards = len(store.cards_of_unit(conn, unit_id)) + card_units.live_link_count(conn, unit_id)  # TENANTS-MULTI-UNIT: linked people too
     if cards and not move_to:
         raise TenantsError("tenants_unit_has_cards", 409, {"cards": cards})
+    if leaves:
+        leaves(unit)
     with atomic(conn):
         moved = 0
         if cards:
@@ -760,13 +783,17 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_t
             moved, _merged = _move_all(conn, unit_id, target, actor)
             _relink(conn, unit_id, target, actor, "unit_removed")
         store.remove_unit(conn, unit_id, revision, actor=actor)
+        customer_places.unit_removed(conn, unit, actor)
     return moved
 
 
 def merge(conn: sqlite3.Connection, unit_id: str, revision: int, *, into: str, into_revision: int, label: Any = None,
           actor: Actor, merge_duplicates: bool = False) -> tuple[dict[str, Any], int, int]:
     """Merge `unit_id` into `into`: its cards move (a duplicate number merges into the target's card with `merge_duplicates`), it is
-    closed with `merged_into`, and `into` may take a new label - one transaction. Returns (the surviving unit, cards moved, cards merged)."""
+    closed with `merged_into`, its customer goes on in `into` (services/customer_places; two different customers are refused), and `into` may
+    take a new label - one transaction. Returns (the surviving unit, cards moved, cards merged)."""
+    from .. import customer_places, customers
+
     unit = store.get_unit(conn, unit_id)
     target = store.get_unit(conn, into)
     if unit is None or target is None or target["building_id"] != unit["building_id"]:
@@ -775,12 +802,17 @@ def merge(conn: sqlite3.Connection, unit_id: str, revision: int, *, into: str, i
         raise TenantsError("tenants_merge_same", 422, {"field": "into"})
     if unit["revision"] != revision or target["revision"] != into_revision:
         raise TenantsError("tenants_unit_moved", 409)
+    two = customer_places.two_customers(conn, unit, target) if customers.enabled(conn) else None
+    if two:
+        name = unit_types.names(conn).of
+        raise TenantsError("tenants_merge_customers", 409, {"units": [name(unit), name(target)], "customers": list(two)})
     with atomic(conn):
         moved, merged = _move_all(conn, unit_id, target, actor, merge_duplicates=merge_duplicates)
         _relink(conn, unit_id, target, actor, "unit_merged")
         now = now_iso()
         conn.execute("UPDATE tenant_units SET deleted_at = ?, merged_into = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
                      (now, into, now, unit_id))
+        customer_places.unit_merged(conn, unit, target, actor)
         activity.record(conn, action="unit.merged", actor=actor, unit_id=unit_id, building_id=unit["building_id"],
                         detail={"into": into, "cards": moved, **({"merged": merged} if merged else {})})
         if label is not None and label != target["label"]:

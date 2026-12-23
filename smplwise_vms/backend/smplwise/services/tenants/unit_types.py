@@ -56,6 +56,25 @@ def msg(name: str, **params: Any) -> Msg:
     return t(f"tenants_unit_types.{name}", **params)
 
 
+# migration 0264, word for word (tests/test_customer_review_2790.py): which units of a version without types were called "unit"
+WAS_A_UNIT = """type_key IS NULL AND kind = 'apartment' AND floor_id IN (
+  SELECT f.id FROM floors f JOIN (SELECT value AS doc FROM settings WHERE key = 'tenants.settings' AND json_valid(value)) s
+  WHERE COALESCE(json_extract(s.doc, '$.buildings."' || f.building_id || '"."site.kind"'), json_extract(s.doc, '$.values."site.kind"')) = 'commercial')"""
+
+
+def without_types(conn: sqlite3.Connection, rows: Iterable[Mapping[str, Any]]) -> list[str]:
+    """Of the units a backup is about to bring: those from a version without types that are not here already."""
+    here = {r[0] for r in conn.execute("SELECT id FROM tenant_units").fetchall()}
+    return [r["id"] for r in rows if "type_key" not in r and r.get("id") not in here]
+
+
+def after_restore(conn: sqlite3.Connection, unit_ids: list[str]) -> None:
+    """Once the buildings and the settings are in: these units are called what the upgrade would have called them (`WAS_A_UNIT`)."""
+    for i in range(0, len(unit_ids), 400):
+        part = unit_ids[i:i + 400]
+        conn.execute(f"UPDATE tenant_units SET type_key = 'unit' WHERE id IN ({', '.join('?' * len(part))}) AND {WAS_A_UNIT}", part)
+
+
 # {error code: (status, text)} - the routers' refusal tables read it
 ERRORS: dict[str, tuple[int, Any]] = {
     "tenants_unit_type_taken": (409, lambda d: msg("taken")),

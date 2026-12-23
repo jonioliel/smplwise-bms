@@ -300,14 +300,15 @@ def test_billing_adapter_answers_with_the_readings_provider(env):
     db, store, settings = env
     ad.configure(settings)
     mid = add_meter(db)
-    feed(store, mid, [(local(2026, 9, 1, 10), 500_000), (local(2026, 9, 1, 11), 501_000), (local(2026, 9, 1, 12), 300)])  # reset
+    # a reset; METER-FALSE-READING-2790: the reading after it (+200) confirms it
+    feed(store, mid, [(local(2026, 9, 1, 10), 500_000), (local(2026, 9, 1, 11), 501_000), (local(2026, 9, 1, 12), 300), (local(2026, 9, 1, 13), 500)])
     set_provider(None)
     with db.connection(mode="read") as conn:
         p = ad.provider(conn)
         assert isinstance(p, ep.EnergyProvider) and isinstance(get_provider(conn, settings), ep.EnergyProvider)
         c = p.consumption(mid, local(2026, 9, 1), local(2026, 9, 2))
-        assert c.wh == 1300 and any(e.kind == "reset" for e in c.events)  # 1000 Wh, then the 300 Wh since the restart
-        assert p.get_meter(mid).display_name == "לוח ראשי" and p.last_report_at(mid) == local(2026, 9, 1, 12).astimezone(UTC)
+        assert c.wh == 1500 and any(e.kind == "reset" for e in c.events)  # 1000 Wh, then the 300 + 200 Wh since the restart
+        assert p.get_meter(mid).display_name == "לוח ראשי" and p.last_report_at(mid) == local(2026, 9, 1, 13).astimezone(UTC)
     assert ad.provider(None) is None and isinstance(get_provider(None, settings), NullReadings)
 
 

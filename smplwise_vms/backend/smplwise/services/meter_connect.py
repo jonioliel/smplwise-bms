@@ -376,7 +376,7 @@ def connect(conn: sqlite3.Connection, principal: Principal, items: list[Item], r
 
 def _clockless(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, md.Found, str]]:
     """The connected meters whose device says when it was read, and which do not know it yet: (registry row, its meter, last read)."""
-    rows = conn.execute("""SELECT id, source_ref, display_name, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
+    rows = conn.execute("""SELECT id, source_ref, display_name, stale_after_minutes, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
                            FROM energy_meters m WHERE status <> 'retired'
                            AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')
                            ORDER BY display_name, id""").fetchall()
@@ -389,14 +389,15 @@ def _clockless(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, md.Found, st
     return out
 
 
-def clocks(conn: sqlite3.Connection, states: Callable[[list[str]], dict[str, str]], stale_s: int, now: float) -> list[dict[str, Any]]:
-    """The meters `add_clocks` can complete, with the state each has now and the one it will have. Nothing is written."""
+def clocks(conn: sqlite3.Connection, states: Callable[[list[str]], dict[str, str]], general: int, now: float) -> list[dict[str, Any]]:
+    """The meters `add_clocks` can complete, with the state each has now and the one it will have. `general`: the minutes until a meter
+    without a time of its own is not reporting. Nothing is written."""
     open_ = _clockless(conn)
     have = states([r["id"] for r, _f, _at in open_]) if open_ else {}
     out = []
     for r, _f, at in open_:
         state = have[r["id"]]
-        late = state == "reporting" and (md.age_s(at, now) or 0) > stale_s
+        late = state == "reporting" and (md.age_s(at, now) or 0) > 60 * em.silent_minutes(r, general)
         out.append({"meter_id": r["id"], "name": r["display_name"], "read_at": at, "state": state, "state_after": "not_reporting" if late else state})
     return out
 

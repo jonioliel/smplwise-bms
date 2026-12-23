@@ -13,7 +13,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from ..rbac import INSTALLATION, Decision, Evaluator, Principal, _active_bindings, authorize, require, role_permissions
+from ..rbac import INSTALLATION, Decision, Evaluator, Principal, _active_bindings, authorize, camera_denies, require, role_permissions
 from . import page_access
 
 
@@ -68,11 +68,10 @@ def _chains(conn: sqlite3.Connection) -> dict[str, set[tuple[str, str]]]:
     return chains
 
 
-def _limited_scope(conn: sqlite3.Connection, lim: page_access.Limits, permission: str, bindings: list[sqlite3.Row]) -> CameraScope:
+def _limited_scope(conn: sqlite3.Connection, lim: page_access.Limits, permission: str, bindings: list[sqlite3.Row], deny: set[tuple[str, str]]) -> CameraScope:
     """PAGE-ACCESS-2770: `camera_scope` of a person whose allow bindings a page / recorder choice narrows. The decision for each camera is
     rbac.Evaluator's own (a test compares them). A camera the choice closes is reported in `denied`, exactly like an explicit deny: every
     reader that leaves out or refuses denied cameras (denied_cameras, the reports about every camera) then treats it the same way."""
-    deny = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] == "deny"}
     allow: dict[page_access.Choice | None, set[tuple[str, str]]] = {}
     for b in bindings:
         if b["effect"] != "deny":
@@ -105,11 +104,11 @@ def camera_scope(conn: sqlite3.Connection, principal: Principal, permission: str
         return CameraScope(permission, False)
     active = _active_bindings(conn, principal)
     bindings = [b for b in active if permission in role_permissions(conn, b["role_id"])]
+    deny = {(b["scope_type"], b["scope_id"]) for b in camera_denies(conn, principal, active, permission)}
     lim = page_access.limits(conn, principal, active) if limited else None
     if lim is not None:
-        return _limited_scope(conn, lim, permission, bindings)
+        return _limited_scope(conn, lim, permission, bindings, deny)
     allow = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] != "deny"}
-    deny = {(b["scope_type"], b["scope_id"]) for b in bindings if b["effect"] == "deny"}
     if not deny and not allow:
         return CameraScope(permission, False)
     if INSTALLATION in allow and not deny:

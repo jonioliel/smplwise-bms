@@ -34,7 +34,7 @@
 | יומן שליחות וואטסאפ | יומיים | `B/services/messaging_runtime.py` | לא |
 | מסמכי קישור של דוח טמפרטורות (`outbound_documents`) | תוכן ה-PDF נמחק בתום התוקף (`report_link_hours`, ברירת מחדל 24, לכל היותר 168), בביטול או כשנוצלו ההורדות; השורה (מזהים, גיבוב, ספירות) 90 יום אחרי התפוגה | `B/services/tickets/out_documents.py` `purge` | כן (התוקף ומספר ההורדות הם הגדרות) |
 | יומן אירועי נוכחות באפליקציה | `presence.retention_days`, ברירת מחדל 30, טווח 1-365 | `janitor` ב-`B/services/presence.py` | כן (הגדרה) |
-| היסטוריית מצבי ישויות Home Assistant (`ha_state_history`: מצב, זמן שינוי, זמן קבלה; משמשת את המפה ההיסטורית) | 30 יום אחרי הקבלה | ג'אניטור ב-`B/main.py` -> `prune` ב-`B/services/ha_history.py`, `RETENTION_DAYS = 30` | לא (קבוע) |
+| היסטוריית מצבי ישויות Home Assistant (`ha_state_history`: מצב, זמן שינוי, זמן קבלה; משמשת את המפה ההיסטורית) | 30 יום אחרי הקבלה; נתוני מונה חשמל מחובר - ערך אחד לשעה (כל חמש דקות לחיישן שממוקם במפה) | ג'אניטור ב-`B/main.py` -> `prune` ב-`B/services/ha_history.py`, `RETENTION_DAYS = 30` | לא (קבוע) |
 | מצבי חיישני נוכחות בהיסטוריה זו (חיישנים בינאריים מסוג motion / occupancy / presence) | `history.presence_retention_days`, ברירת מחדל 7 (1-30), חל רק כש"גלילת הזמן" (`history.timescrub`) פעילה; אחרת 30 הימים שלמעלה. קריאתם במפה דורשת `history.presence` וכותבת שורת ביקורת אחת לכל משתמש, קומה ויום | אותו קובץ, `prune_presence` (CR-TIMESCRUB101) | כן (הגדרה); האם צריך לחול גם כשגלילת הזמן כבויה - שאלה פתוחה לבעלים |
 | פערי היסטוריה (`ha_state_history_gaps`: מ-, עד, סיבה - בלי מידע אישי) | עם היסטוריית המצבים (30 יום) | אותו קובץ | לא |
 | יומן פעילות מכשירים (מי שינה מכשיר חשמלי) | `device_activity.retention_days`, ברירת מחדל 90 (7-365), ובנוסף תקרות גודל | `prune` ב-`B/services/device_activity.py` | כן (הגדרה) |

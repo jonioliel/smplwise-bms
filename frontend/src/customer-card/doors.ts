@@ -7,7 +7,7 @@ import { ApiError, post } from '../api/client';
 import type { AccountOffer, CustomerPreview, CustomerSame } from '../api/generated/wire-customer-doors';
 
 export type Medium = AccountOffer['medium'];
-export interface AccountSaid {
+interface AccountSaid {
   medium: Medium;
   meter_ids: string[];
   tariff_id?: string;
@@ -55,7 +55,7 @@ export async function residentThere(unitId: string, name: string): Promise<boole
 export const sameId = (s: CustomerSame): string => s.id ?? s.energy_customer_id ?? s.card_id ?? '';
 
 /** Everybody the refusal of a save asks about; [] when it refused for another reason. */
-export function askedAbout(e: unknown): CustomerSame[] {
+function askedAbout(e: unknown): CustomerSame[] {
   if (!(e instanceof ApiError) || e.code !== 'customer_same') return [];
   const same = (e.body.details as { same?: CustomerSame[] } | undefined)?.same;
   return Array.isArray(same) ? same : [];
@@ -96,10 +96,14 @@ const askSame: Ask = async (typed, hits) => {
   return new Promise((done) => {
     const el = document.createElement('customer-same-dialog');
     Object.assign(el, { typed, hits, open: true });
+    /** The form that asked is gone with its address, so nobody answers this any more. */
+    const left = () => end(null);
     const end = (answer: string | null) => {
+      window.removeEventListener('hashchange', left);
       el.remove();
       done(answer);
     };
+    window.addEventListener('hashchange', left);
     el.addEventListener('answer', (e) => end((e as CustomEvent<{ id: string }>).detail.id));
     el.addEventListener('close', () => end(null));
     document.body.append(el);

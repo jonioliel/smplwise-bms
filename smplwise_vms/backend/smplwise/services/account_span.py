@@ -5,7 +5,11 @@ over that day: not in a bill, not in the history of the account and not in the c
 turnover has no row here and nothing about it changes.
 
 An account that was opened without a turnover may still be on a meter that counted for somebody else before. `own` finds that day for
-whatever only shows the past (the history, the chart). It writes nothing and refuses nothing, and it is not used while the customers are off.
+whatever only shows the past (the history, the chart). It writes nothing and refuses nothing. The accounts of a meter are known with the
+customers on or off (BILL-PAPER-2790); the stay in a place is known only while they are on.
+
+An account with days of its customer does not pass to another one by editing it (`refuse_move`), so a day never changes hands without a
+turnover or a new account.
 
 Two active accounts of one customer that count the same meter charge every day of it twice, so `refuse_second` keeps the second one out
 while the customers are on.
@@ -38,6 +42,15 @@ MEANING = ("customer_id", "formula_json")  # whose the account is, and what it c
 register("account_span", {
     "passed_on": ("המקום עבר ללקוח אחר, והחשבון הזה שייך רק לימים של הלקוח שלו.",
                   "The place passed to another customer, and this account covers only the days of its own customer."),
+    "other_turnover": ("בחשבון הזה יש ימים של הלקוח הנוכחי, ולכן לא מחליפים בו את הלקוח. כשלקוח אחר נכנס למקום, עושים \"החלפת לקוח\" בכרטיס של הלקוח הנוכחי. "
+                       "אם הלקוח נבחר בטעות ועוד לא הופק לו חשבון, מוחקים את החשבון ופותחים חדש ללקוח הנכון.",
+                       "This account has days of its current customer, so the customer is not changed here. When somebody else enters the place, use \"Customer turnover\" on the card "
+                       "of the current customer. If the customer was chosen by mistake and no bill was issued yet, delete the account and open a new one for the right customer."),
+    "other_new_account": ("בחשבון הזה יש ימים של הלקוח הנוכחי, ולכן לא מחליפים בו את הלקוח. כשלקוח אחר נכנס, מפיקים לנוכחי חשבון אחרון עד יום המעבר, משהים את החשבון, "
+                          "ופותחים חשבון חדש ללקוח הבא מהיום שאחריו. אם הלקוח נבחר בטעות ועוד לא הופק לו חשבון, מוחקים את החשבון ופותחים חדש ללקוח הנכון.",
+                          "This account has days of its current customer, so the customer is not changed here. When somebody else enters, issue the last bill of the current one up to the "
+                          "day of the change, pause the account, and open a new account for the next customer from the day after. If the customer was chosen by mistake and no bill was "
+                          "issued yet, delete the account and open a new one for the right customer."),
     "exists": ("ללקוח כבר יש חשבון פעיל שסופר את אותו מונה, \"{name}\", ושני חשבונות היו מחייבים כל יום פעמיים. יש להשהות את החשבון הקיים, או לבחור מונה אחר.",
                "The customer already has an active account that counts the same meter, \"{name}\", and two accounts would charge every day twice. Pause the existing account, or choose another meter."),
 })
@@ -78,8 +91,8 @@ _ENTERED = """SELECT
   EXISTS (SELECT 1 FROM {0}_account_meters l JOIN {0}_account_meters k ON k.meter_id = l.meter_id JOIN {0}_accounts o ON o.id = k.account_id
           WHERE l.account_id = :id AND o.customer_id != :customer_id AND o.deleted_at IS NULL AND o.first_period_start < :first_period_start) AS taken_over,
   (SELECT MAX(h.starts_on) FROM customers c JOIN customer_holdings h ON h.customer_id = c.id WHERE c.energy_customer_id = :customer_id
-          AND h.starts_on <= :first_period_start AND (h.ends_on IS NULL OR h.ends_on >= :first_period_start)) AS stay
-  WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'customers.enabled' AND value = 'true')"""
+          AND h.starts_on <= :first_period_start AND (h.ends_on IS NULL OR h.ends_on >= :first_period_start)
+          AND EXISTS (SELECT 1 FROM settings WHERE key = 'customers.enabled' AND value = 'true')) AS stay"""
 
 
 def entered(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> str | None:
@@ -87,8 +100,6 @@ def entered(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -
     somebody else, or the start of the stay the account was opened in. None: nothing says that somebody else was there before."""
     said = {k: account[k] for k in ("id", "customer_id", "first_period_start")}
     row = conn.execute(_ENTERED.format(medium), said).fetchone()
-    if row is None:
-        return None
     return account["first_period_start"] if row["taken_over"] else row["stay"]
 
 
@@ -123,6 +134,25 @@ def refuse_change(conn: sqlite3.Connection, medium: str, account: Mapping[str, A
     moves = fields.get("customer_id") not in (None, account["customer_id"])
     if (span.last and (opens or moves)) or (span.first and start and str(start) < span.first.isoformat()):
         raise conflict("account_passed_on", t("account_span.passed_on"), **_days(span))
+    if moves:
+        refuse_move(conn, medium, account, str(fields["customer_id"]))
+
+
+def refuse_move(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], to: str) -> None:
+    """The account under another customer (`to`), while it has a bill of somebody else or days in a stay of its own customer: those days
+    would be billed and shown to `to`. An account without either was opened for the wrong customer and is corrected. `by` is the way that
+    works: the turnover when there is a place to turn over, else a last bill, a rest and a new account."""
+    if get_setting(conn, "customers.enabled") != "true":
+        return
+    stays = conn.execute("SELECT h.id FROM customers c JOIN customer_holdings h ON h.customer_id = c.id WHERE c.energy_customer_id = ? AND (h.ends_on IS NULL OR h.ends_on >= ?)",
+                         (account["customer_id"], account["first_period_start"])).fetchall()
+    if not stays and conn.execute(f"SELECT 1 FROM {medium}_bills WHERE account_id = ? AND customer_id != ? AND state != 'void' LIMIT 1", (account["id"], to)).fetchone() is None:
+        return
+    from .customer_turnover import turned_over
+
+    passed = turned_over(conn)
+    by = "turnover" if any(h["id"] not in passed for h in stays) else "new_account"
+    raise conflict("account_other_customer", t(f"account_span.other_{by}"), by=by)
 
 
 def edited(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], fields: Mapping[str, Any], now: dt.datetime) -> list[str]:

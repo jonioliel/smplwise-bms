@@ -69,8 +69,9 @@ export const changeUnit = (unitId: string, revision: number, change: UnitChange)
   patch<TenantsUnitAnswer>(path`tenants/units/${unitId}`, { revision, ...change });
 
 /** Remove a unit; one that holds cards is refused unless `moveTo` names another unit of the building (its cards move there first). */
-export const removeUnit = (unitId: string, revision: number, moveTo?: string) =>
-  api<TenantsUnitRemoved>(path`tenants/units/${unitId}` + query({ revision, move_to: moveTo ?? null }), { method: 'DELETE' });
+/** `customerLeaves`: somebody saw whose unit it is, and said that his stay there ends (CUSTOMER-REVIEW-2790). */
+export const removeUnit = (unitId: string, revision: number, moveTo?: string, customerLeaves = false) =>
+  api<TenantsUnitRemoved>(path`tenants/units/${unitId}` + query({ revision, move_to: moveTo ?? null, customer_leaves: customerLeaves || null }), { method: 'DELETE' });
 
 export const mergeUnit = (unitId: string, revision: number, into: string, intoRevision: number, label?: string) =>
   post<TenantsUnitAnswer>(path`tenants/units/${unitId}/merge`, { revision, into, into_revision: intoRevision, ...(label ? { label } : {}) });

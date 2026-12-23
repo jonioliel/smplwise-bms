@@ -91,9 +91,9 @@ export function askOf(c: Choice, holdingId: string, left: boolean): TurnoverAsk 
 // ------------------------------------------------------------------------------------------------ what a sentence asks for
 
 /** What the person can do about it here. */
-export type Fix = 'dates' | 'bill' | 'same' | 'accounts' | 'account' | 'next' | 'enter' | 'choice';
+export type Fix = 'dates' | 'bill' | 'draft' | 'same' | 'accounts' | 'account' | 'next' | 'enter' | 'choice';
 const BLOCKER_FIX: Readonly<Record<string, Fix>> = {
-  day_not_over: 'dates', billed_after: 'bill', paid_after: 'dates', place_held: 'dates', customer_same: 'same', choose_accounts: 'accounts', bill_failed: 'account',
+  day_not_over: 'dates', billed_after: 'bill', draft_after: 'draft', correction_after: 'draft', paid_after: 'dates', place_held: 'dates', customer_same: 'same', choose_accounts: 'accounts', bill_failed: 'account',
   account_failed: 'account', account_in_the_way: 'account', counted_twice: 'account', account_taken: 'accounts', customer_closed: 'next', already_left: 'enter',
 };
 /** An unknown blocker leads back to the choices: whatever it is, something there has to change. */

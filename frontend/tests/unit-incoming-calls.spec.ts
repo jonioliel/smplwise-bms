@@ -110,9 +110,9 @@ test.describe('clocks, polling and labels', () => {
   });
 
   test('door buttons are named only when the station has more than one', () => {
-    expect(doorLabel({ physical_index: 1, name: 'שער' }, 1, he)).toBe('פתיחת דלת');
-    expect(doorLabel({ physical_index: 2, name: 'מחסום' }, 2, he)).toBe('פתיחת מחסום');
-    expect(doorLabel({ physical_index: 2, name: null }, 2, he)).toBe('פתיחת 2');
+    expect(doorLabel({ physical_index: 1, name: 'שער' }, [{ physical_index: 1, name: 'שער' }], he)).toBe('פתיחת דלת');
+    expect(doorLabel({ physical_index: 2, name: 'מחסום' }, [{ physical_index: 1, name: 'כניסה' }, { physical_index: 2, name: 'מחסום' }], he)).toBe('פתיחת מחסום');
+    expect(doorLabel({ physical_index: 2, name: null }, [{ physical_index: 1, name: null }, { physical_index: 2, name: null }], he)).toBe('פתיחת מנעול 2'); // ANNOUNCE-TARGET-2790
   });
 });
 
