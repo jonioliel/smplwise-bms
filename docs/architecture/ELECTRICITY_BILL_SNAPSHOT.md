@@ -126,6 +126,7 @@ the same in seven years.
     {"code": "meter_reset", "meter_id": "...", "at": "...", "text_he": "כולל איפוס מונה ב-12.10.2026 03:12."},
     {"code": "jump_counted", "meter_id": "...", "at": "...", "text_he": "הצריכה כוללת קפיצה של 41.00 קוט״ש במונה לוח ראשי ב-12.10.2026 08:19."},
     {"code": "jump_not_counted", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי קפץ ב-12.10.2026 08:19 ב-150002.00 קוט״ש. ההפרש לא נספר ולא חויב."},
+    {"code": "reset_in_doubt", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי הראה ב-12.10.2026 08:19 מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, 3.90 קוט״ש לא נספרו ולא חויבו."},
                                              // one of each kind when there are more than five: how many, between which times, and their sum
     {"code": "period_split", "text_he": "התקופה פוצלה ב-15.10.2026 בגלל שינוי מחיר או שיעור מע״מ."}
   ],

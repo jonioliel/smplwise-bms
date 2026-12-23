@@ -102,7 +102,7 @@ def get_history(request: Request, meter_ids: str = Query(min_length=1, max_lengt
 
 
 @router.get("/energy/control/alerts", **wire(W.MeterAlertList))
-def get_alerts(request: Request, state: Literal["open", "ended", "all"] = Query("open"), kind: Literal["silent", "voltage", "spread", "pf", "gap", "never"] | None = Query(None),
+def get_alerts(request: Request, state: Literal["open", "ended", "all"] = Query("open"), kind: Literal["silent", "voltage", "spread", "pf", "gap", "never", "limit"] | None = Query(None),
                meter_id: str | None = Query(None, max_length=80), building: str | None = Query(None, max_length=120), limit: int = Query(100, ge=1, le=500),
                before: str | None = Query(None, max_length=80), principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The alerts with their beginning and their end, the newest first (energy.view)."""

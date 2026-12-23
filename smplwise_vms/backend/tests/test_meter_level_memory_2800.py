@@ -5,10 +5,16 @@ Invented meters only, with the helpers of METER-FALSE-READING-2790."""
 from __future__ import annotations
 
 import pytest
-from test_meter_false_reading_2790 import LOADS, LOOKS, MEDIA, READ, T0, TZ, between, counted, loaded, run, true_at
+import test_water_billing_s3 as s3
+from meter_control_world import ENERGY
+from test_meter_false_reading_2790 import BASE, LOADS, LOOKS, MEDIA, READ, T0, TZ, between, counted, field, loaded, run, true_at, water  # noqa: F401 - two are fixtures
+from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
+from test_water_billing_s3 import app  # noqa: F401 - the fixture
 
+from smplwise import db as dbmod
+from smplwise.db import Database
 from smplwise.services import energy_counter as ec
-from smplwise.services import energy_store, water_meters
+from smplwise.services import energy_store, meter_limits, water_meters
 
 GOES_ON = {  # a false number that goes on for an hour, at its own pace
     "a phase is missing": lambda v, base: v - v // 3, "a phase twice": lambda v, base: v + v // 3, "a thousandth": lambda v, base: v // 1000, "a tenth": lambda v, base: v // 10,
@@ -142,3 +148,133 @@ def test_the_time_the_clock_of_the_server_took_back_is_counted(tmp_path, back):
     use = lambda m: 150_000_000 + 7_000 * (m // READ)  # noqa: E731 - 84 kW of 100
     store.apply([energy_store.Sample("m", T0 + 60 * m + (back if 60 <= m < 90 else 0), use(m), 100.0) for m in range(400)], TZ)
     assert counted(store) == use(399) - use(0)
+
+
+def test_a_restart_belongs_to_the_day_it_was_in(tmp_path):
+    """The counter begins again at 23:50, stands, and is confirmed after midnight: the event is of the reading that showed it, as the energy is."""
+    shown = lambda m: true_at("electricity", m) if m < 1430 else 1_000 + 1_000 * max(0, (m - 1450) // READ)  # noqa: E731
+    store = seen(tmp_path / "m.db", "electricity", shown, 1500)
+    [(ts, value, flags)] = store.events("m", T0, T0 + 86_400)
+    assert (ts, value) == (T0 + 1430 * 60 - 1, 1_000) and flags & ec.F_RESET
+    assert store.events("m", T0 + 86_400, T0 + 2 * 86_400) == [] and store.events_many(["m", "nobody"], T0, T0 + 86_400)["nobody"] == []
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_what_waited_is_counted_when_a_person_raises_the_limit(tmp_path, medium):
+    """A load forty times the limit that began after the last accepted reading, and a new limit before the second one came."""
+    limit, base = MEDIA[medium][1:3]
+    one = between(medium, 40)
+    store = energy_store.EnergyStore(tmp_path / "m.db", PROFILE[medium])
+    for i, cap in enumerate([limit, limit, 50 * limit, 50 * limit]):
+        store.apply([energy_store.Sample("m", T0 + 300 * i, base + one * i, cap)], TZ)
+        assert counted(store) == (0 if i < 2 else one * i)
+    assert told(store) in ([], [("jump_accepted", one)])
+
+
+# ---------------------------------------------------------------- the server
+
+def test_a_meter_that_measures_above_its_limit_is_one_alert_until_a_person_sets_the_limit(field):
+    """240 kW on a meter of 100 kW, for four hours: one alert and not one for each reading. It says how much was measured, and since when."""
+    field.wrong = lambda k: BASE + 20 * k
+    field.minutes(240, watch=True)
+    mid = field.meter[1]
+    page = field.get(f"{ENERGY}/control/alerts")
+    [alert] = [a for a in page["items"] if a["kind"] == "limit"]
+    assert page["counts"]["limit"] == 1 and alert["meter_id"] == mid and alert["limit"] == 100.0 and alert["value"] == pytest.approx(240, rel=0.45) and alert["ended_at"] is None
+    assert field.get(f"{ENERGY}/control/alerts?kind=limit")["items"] == [alert] and field.get(f"{ENERGY}/control/alerts?kind=limit&state=ended")["items"] == []
+    control = field.get(f"{ENERGY}/control")
+    assert control["summary"]["alerts"]["limit"] == 1 and [m["alerts"] for m in control["meters"] if m["meter_id"] == mid] == [["limit"]]
+    m = field.get(f"{ENERGY}/meters/{mid}")
+    assert (m["max_kw"], m["measured_kw"], m["measured_at"], m["held"]) == (100.0, alert["value"], alert["started_at"], None)
+    r = field.c.patch(f"{ENERGY}/meters/{mid}", json={"revision": m["revision"], "max_kw": 300})
+    assert r.status_code == 200 and (r.json()["max_kw"], r.json()["measured_kw"], r.json()["measured_at"]) == (300.0, None, None), r.text
+    field.minutes(120, watch=True)
+    assert field.get(f"{ENERGY}/control/alerts")["counts"]["limit"] == 0, "the new limit is enough"
+
+
+def test_a_page_of_alerts_goes_on_from_the_one_before(field):
+    """The alert of the limit stands among the others by its time, and is on one page only."""
+    field.wrong = lambda k: BASE + 20 * k
+    field.minutes(60, watch=True)
+    with field.db.connection() as conn:
+        conn.executemany("INSERT INTO energy_meter_alerts(id, meter_id, kind, started_at, ended_at, end_reason) VALUES (?, ?, 'gap', ?, ?, 'back_to_normal')",
+                         [(f"a{i}", field.meter[1], f"2026-1{1 if i < 2 else 2}-0{i + 1}T12:00:00Z", "2026-12-09T00:00:00Z") for i in range(4)])
+    seen_ids, before = [], ""
+    for _ in range(6):
+        page = field.get(f"{ENERGY}/control/alerts?state=all&limit=1{before}")
+        seen_ids += [a["id"] for a in page["items"]]
+        if page["next_before"] is None:
+            break
+        before = "&before=" + page["next_before"].replace("|", "%7C")
+    assert seen_ids == ["a3", "a2", f"limit:{field.meter[1]}", "a1", "a0"]
+
+
+def test_a_reading_that_waits_is_told_apart_from_the_last_one(field):
+    field.wrong = lambda k: 150_020_000.0 if k >= 20 else None
+    field.minutes(120)
+    m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
+    assert m["value_kwh"] == BASE + 19 and m["held"] == {"at": "2026-11-30T23:40:00Z", "value_kwh": 150_020_000.0}
+
+
+def test_a_jump_that_no_meter_measures_is_told_on_the_bill_and_not_billed(field):
+    """490 kWh between two looks, and the counter goes on from there. Until 2.79 it was billed."""
+    field.wrong = lambda k: field.true() + 40_000 if k >= 100 else None
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    bill = field.bill(account, 1)
+    [note] = [n for n in bill["snapshot"]["notes"] if n["code"] in ("jump_counted", "jump_not_counted")]
+    assert note["code"] == "jump_not_counted" and "40001.00" in note["text_he"] and float(bill["kwh"]) == 287.0, (bill["kwh"], note)
+
+
+def test_a_low_number_that_may_have_been_a_restart_is_told_on_the_bill(field):
+    """A new meter with 3 kWh on it shows a zero, and then 4: nobody can tell whether it began again."""
+    field.wrong = lambda k: 0.0 if k == 40 else float(k) / 10
+    field.put(1, energy="0.0")
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    bill = field.bill(account, 1)
+    [note] = [n for n in bill["snapshot"]["notes"] if n["code"] == "reset_in_doubt"]
+    assert float(bill["kwh"]) == 28.8 and "3.90" in note["text_he"] and "03:19" in note["text_he"] and note["text_i18n"], (bill["kwh"], note)
+
+
+def test_a_water_meter_that_measures_above_its_flow_says_so(water):
+    """60,000 litres an hour on a meter of 20,000."""
+    c, settings, mid, _account = water
+    store = water_meters.store_for(settings)
+    for m in range(120):
+        result = store.apply([energy_store.Sample(mid, T0 + 60 * m, 1_000_000_000 + 5_000_000 * (m // READ), 20_000.0)], TZ)
+        meter_limits.record(Database(settings.db_path), "water", meter_limits.proven(result))
+    got = c.get(f"{s3.API}/meters/{mid}").json()
+    assert got["measured_lph"] == pytest.approx(60_000, rel=0.45) and got["measured_at"] and got["held"] is None
+    got = c.patch(f"{s3.API}/meters/{mid}", json={"revision": got["revision"], "max_flow_lph": 80_000}).json()
+    assert (got["max_flow_lph"], got["measured_lph"], got["measured_at"]) == (80_000.0, None, None)
+
+
+def test_the_upgrade_from_2_79_and_a_second_start(tmp_path):
+    """The columns are added to a database of 2.79 once, whatever number it recorded, and its meters have none of it."""
+    db = Database(tmp_path / "arx.db")
+    db.migrate()
+    columns = lambda: {t: {r[1] for r in rows_of(db, f"PRAGMA table_info({t})")} for t in ("energy_meters", "water_meters")}  # noqa: E731
+    new = {"energy_meters": {"measured_kw", "measured_at"}, "water_meters": {"measured_lph", "measured_at"}}
+    assert all(new[t] <= columns()[t] for t in new) and db.migrate() == [] and db.ensure_migration_objects() == []
+    number = next(int(f.name[:4]) for f in dbmod.MIGRATIONS_DIR.glob("*_meter_measured_pace.sql"))
+    assert f"{number:04d}" in dbmod.GUARDED_MIGRATIONS
+    for recorded in (False, True):  # a database of 2.79; and one that recorded the number for another script
+        with db.connection() as conn:
+            for t, names in new.items():
+                for name in names:
+                    conn.execute(f"ALTER TABLE {t} DROP COLUMN {name}")
+            if not recorded:
+                conn.execute("DELETE FROM schema_migrations WHERE version = ?", (number,))
+        db.invalidate_pool()
+        assert db.migrate() == ([] if recorded else [number])
+        assert sorted(db.ensure_migration_objects()) == (sorted(f"{t}.{n}" for t in new for n in new[t]) if recorded else [])
+        assert all(new[t] <= columns()[t] for t in new)
+    with db.connection() as conn:  # the script again, over columns that are there
+        conn.execute("DELETE FROM schema_migrations WHERE version = ?", (number,))
+    assert db.migrate() == [number] and db.ensure_migration_objects() == []
+
+
+def rows_of(db: Database, sql: str) -> list:
+    with db.connection(mode="read") as conn:
+        return conn.execute(sql).fetchall()

@@ -22,6 +22,7 @@ from ..audit import audit
 from ..config import Settings
 from ..db import Database
 from . import energy_store as st
+from . import meter_limits
 from . import water_meters as wm
 from . import water_settings as ws
 from .timeutil import iso_from_epoch
@@ -77,6 +78,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
                 last_reset = str(attrs.get("last_reset"))[:40]
         samples.append(st.Sample(r["id"], ts, value, float(r["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH), last_reset, r["epoch_id"]))
     result = wm.store_for(settings).apply(samples, tz)
+    meter_limits.record(db, "water", meter_limits.proven(result))
     if unit_changed:
         with db.connection(label="water.sampler.unit_changed") as conn:
             for mid in unit_changed:

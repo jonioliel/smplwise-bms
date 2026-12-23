@@ -58,13 +58,14 @@ class MeterStatus:
     last_report_at: dt.datetime | None
     last_value_wh: int | None
     stale_after_minutes: int
+    held: tuple[dt.datetime, int | None] | None = None  # METER-LEVEL-MEMORY-2800: a reading that waits for the next one: when it came, and what it showed
 
 
 @dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
-    kind: str          # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
-    detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop)
+    kind: str          # reset | maybe_reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop); maybe_reset: what is missing if it was one
 
 
 @dataclass(frozen=True)
@@ -335,7 +336,8 @@ class EnergyProvider:
                 state = "reporting"
             else:
                 state = "not_reporting"
-            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale)
+            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale,
+                                   (dt.datetime.fromtimestamp(c.held_ts, UTC), self.physical_at(mid, c.held_ts, c.held_value_wh)) if c and c.held_ts is not None else None)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:

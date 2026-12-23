@@ -86,6 +86,12 @@ class WaterEpoch(WireModel):
     note: str | None
 
 
+class WaterHeld(WireModel):
+    """METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real."""
+    at: str
+    value_l: float
+
+
 class WaterMeter(WireModel):
     """A meter as the list and the detail answer it: `source_ref` and `rules` only for water.manage, `epochs` only on the detail,
     `warning` only on create."""
@@ -116,6 +122,10 @@ class WaterMeter(WireModel):
     month: WaterDisplay | None
     # METERS-EASY-CONNECT-2780: the place in the building
     place: MeterPlace | None
+    # METER-LEVEL-MEMORY-2800: the highest flow that was measured above `max_flow_lph`, since when; null = none since the limit was set
+    measured_lph: float | None
+    measured_at: str | None
+    held: WaterHeld | None
     source_ref: str = None
     rules: WaterMeterRules = None
     epochs: list[WaterEpoch] = None

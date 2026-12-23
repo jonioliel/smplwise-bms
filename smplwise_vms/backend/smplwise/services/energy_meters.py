@@ -196,7 +196,7 @@ def _live_devices(conn: sqlite3.Connection) -> set[str]:
 
 # ---------------------------------------------------------------- registry
 
-COLUMNS = ("m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, "
+COLUMNS = ("m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.measured_kw, m.measured_at, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, "
            "m.ratio, m.is_main, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id, "  # METERS-EASY-CONNECT-2780 (0261)
            "m.stale_after_minutes")  # METER-SETTINGS-2790
 AREA_SQL = f"""SELECT {COLUMNS}, e.device_id AS device_id, {DEVICE_NAME_SQL} AS device_name, COALESCE(e.name, e.original_name) AS entity_name,
@@ -310,6 +310,7 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         sets.append("area_id = ?"); args.append(fields["area_id"] or None); changed.append("area_id")
     if "max_kw" in fields and fields["max_kw"] is not None:
         sets.append("max_kw = ?"); args.append(float(fields["max_kw"])); changed.append("max_kw")
+        sets += ["measured_kw = NULL", "measured_at = NULL"]  # METER-LEVEL-MEMORY-2800: a person decided, and what is measured from now on is asked again
     if "stale_after_minutes" in fields and fields["stale_after_minutes"] != row["stale_after_minutes"]:  # null = as all the meters
         sets.append("stale_after_minutes = ?"); args.append(fields["stale_after_minutes"]); changed.append("stale_after_minutes")
     if "is_main" in fields and fields["is_main"] is not None and bool(fields["is_main"]) != bool(row["is_main"]):

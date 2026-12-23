@@ -90,6 +90,7 @@ class CounterProfile:
     reset_abs: int = RESET_ABS_WH
     noise_abs: int = NOISE_ABS_WH
     cap_slack: int = CAP_SLACK_WH
+    most: float = 10_000.0  # the highest limit a meter can be given (kW): a pace above it is no measurement, and proves nothing
 
 
 ENERGY = CounterProfile()
@@ -265,7 +266,9 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
     if not out.accepted or state.last_ts is None or state.last_value_wh is None:
         return out
     if out.flags & F_PROVEN:
-        out.state = new = replace(new, proven=(ts, max(proven_pace(state.last_ts, state.last_value_wh, ts, value_wh), state.proven[1] if state.proven is not None else 0.0)))
+        pace = proven_pace(state.last_ts, state.last_value_wh, ts, value_wh)
+        if pace <= profile.most:
+            out.state = new = replace(new, proven=(ts, max(pace, state.proven[1] if state.proven is not None else 0.0)))
     wh = sum(x.wh for x in out.spans)
     levels = () if out.flags & F_LAST_RESET else tuple((then, level, counted + wh) for then, level, counted in state.levels if ts - then <= REMEMBER_S)
     if out.flags & (F_RESET | F_REBASE) and not out.flags & F_LAST_RESET:

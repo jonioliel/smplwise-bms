@@ -10,6 +10,7 @@ export interface AlertCounts {
   pf: number;
   gap: number;
   never: number;
+  limit: number;
 }
 
 /** The limits in force (settings `energy.alert_*`), with the two voltages they give. */
@@ -140,7 +141,7 @@ export interface ControlMeter {
   accounts: ControlAccount[];
   yesterday_kwh: number | null;
   gap: MeterGap | null;
-  alerts: ("gap" | "never" | "pf" | "silent" | "spread" | "voltage")[];
+  alerts: ("gap" | "limit" | "never" | "pf" | "silent" | "spread" | "voltage")[];
   buildings?: string[] | null;
 }
 
@@ -718,6 +719,12 @@ export interface EnergyFormulaPreview {
   negative: boolean;
 }
 
+/** METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real. */
+export interface EnergyHeld {
+  at: string;
+  value_kwh: number;
+}
+
 export interface EnergyHistoryPeriod {
   from: string;
   to: string;
@@ -818,6 +825,9 @@ export interface EnergyMeter {
   main: boolean;
   place: MeterPlace | null;
   stale_after_minutes: number | null;
+  measured_kw: number | null;
+  measured_at: string | null;
+  held: EnergyHeld | null;
   buildings?: string[] | null;
 }
 
@@ -1386,14 +1396,14 @@ export interface MeasurementList {
 }
 
 /**
- * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf); null for silent. `limit` = what it was held against when it
+ * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf), kW (limit); null for silent. `limit` = what it was held against when it
  * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands.
  */
 export interface MeterAlert {
   id: string;
   meter_id: string;
   meter_name: string;
-  kind: "gap" | "never" | "pf" | "silent" | "spread" | "voltage";
+  kind: "gap" | "limit" | "never" | "pf" | "silent" | "spread" | "voltage";
   slot: string | null;
   value: number | null;
   limit: number | null;
@@ -1888,6 +1898,12 @@ export interface WaterEventsSummary {
   home_tile: WaterHomeTile;
 }
 
+/** METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real. */
+export interface WaterHeld {
+  at: string;
+  value_l: number;
+}
+
 /** m3 of one period (null = no data), from an issued bill or the readings; the open period is `open`. */
 export interface WaterHistoryPeriod {
   from: string;
@@ -1962,6 +1978,9 @@ export interface WaterMeter {
   month_l: number | null;
   month: WaterDisplay | null;
   place: MeterPlace | null;
+  measured_lph: number | null;
+  measured_at: string | null;
+  held: WaterHeld | null;
   source_ref?: string;
   rules?: WaterMeterRules;
   epochs?: WaterEpoch[];

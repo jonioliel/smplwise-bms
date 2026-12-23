@@ -136,6 +136,8 @@ class CursorInfo:
     unavailable: bool
     epoch_id: str | None
     held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
+    held_ts: int | None = None  # METER-LEVEL-MEMORY-2800: when it came, and what it showed
+    held_value_wh: int | None = None
 
 
 def schema_version_of(conn: sqlite3.Connection) -> int:
@@ -294,6 +296,8 @@ class EnergyStore:
             (st.last_ts, st.last_value_wh, st.held_ts, st.held_value_wh, st.held_kind, st.last_reset, s.ts, s.value_wh, s.epoch_id, mid),
         )
         result.update(flags=flags, events=outcome.events, stored=True)
+        if flags & ec.F_PROVEN and st.proven is not None and st.proven[0] == s.ts:
+            result["proven"] = st.proven
         return result
 
     def _remembered(self, conn: sqlite3.Connection, mid: int, state: ec.CounterState, clock_back: bool) -> ec.CounterState:
@@ -333,7 +337,8 @@ class EnergyStore:
         p = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1",
                          (mid, state.last_ts - ec.REMEMBER_S, ec.F_PROVEN)).fetchone()
         if p is not None and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
-            proven = (p["ts"], (p["value_wh"] - b["value_wh"]) / (p["ts"] - b["ts"]) * 3.6)
+            pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"])
+            proven = (p["ts"], pace) if pace <= self.profile.most else None
         return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), proven=proven)
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
@@ -713,7 +718,7 @@ class EnergyStore:
                 # METER-FALSE-READING-2790: a held reading may be false; what is shown then, and since when, is ec.reported's answer
                 held = row["held_ts"] is not None
                 seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
-                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held)
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, row["held_ts"], row["held_value_wh"])
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:
@@ -888,15 +893,34 @@ class EnergyStore:
         return [(r[0], r[1], r[2]) for r in rows]
 
     def events(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
-        """Raw rows inside [start, end) that carry an event flag: [(ts, value_wh, flags)]."""
+        """Raw rows inside [start, end) that carry an event flag: [(ts, value_wh, flags)]. A counter that began again did so before the reading that was
+        held, so its row is told at the second before that one, with what it showed, whenever it was confirmed (METER-LEVEL-MEMORY-2800)."""
         return self.events_many([ext_id], start, end)[ext_id]
 
     def events_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, list[tuple[int, int, int]]]:
         """`events` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
         with self.db.connection(mode="read", label="energy.events") as conn:
-            return {ext: [(r[0], r[1], r[2]) for r in conn.execute(
-                "SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
-                (self._mid(conn, ext, create=False), start, end, EVENT_FLAGS)).fetchall()] for ext in ext_ids}
+            out: dict[str, list[tuple[int, int, int]]] = {}
+            for ext in ext_ids:
+                mid = self._mid(conn, ext, create=False)
+                rows = [(r[0], r[1], r[2]) for r in conn.execute(
+                    """SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) != 0
+                         AND (ts < ? OR ts = (SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0)) ORDER BY ts""",
+                    (mid, start, EVENT_FLAGS, end, mid, end, NOT_ACCEPTED)).fetchall()]
+                for i, (ts, _value, flags) in enumerate(rows):
+                    if flags & ec.F_RESET and not flags & (ec.F_LAST_RESET | ec.F_MANUAL) and (h := self._was_held(conn, mid, ts)) is not None:
+                        rows[i] = (h[0] - 1, h[1], flags)
+                out[ext] = sorted(r for r in rows if start <= r[0] < end)
+            return out
+
+    def _was_held(self, conn: sqlite3.Connection, mid: int | None, ts: int) -> tuple[int, int] | None:
+        """(when it came first, what it showed) of the reading that was held when the one at `ts` decided; None when nothing was."""
+        found: tuple[int, int] | None = None
+        for r in conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts < ? ORDER BY ts DESC", (mid, ts)):
+            if not r["flags"] & ec.F_GLITCH or (found is not None and r["value_wh"] != found[1]):
+                break
+            found = (r["ts"], r["value_wh"])
+        return found
 
     def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
         """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
@@ -908,17 +932,16 @@ class EnergyStore:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
                 return []
-            last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) {} 0 ORDER BY x.ts DESC LIMIT 1)"
-            rows = conn.execute(
-                f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED, "=")} AS t0, {last.format("x.value_wh", NOT_ACCEPTED, "=")} AS p,
-                           {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
+            last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) = 0 ORDER BY x.ts DESC LIMIT 1)"
+            found = conn.execute(
+                f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED)} AS t0, {last.format("x.value_wh", NOT_ACCEPTED)} AS p
                     FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
                       AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
                 (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET | ec.F_MAYBE_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
-            out = [(r["th"] - 1, r["flags"], r["p"], r["hv"]) if r["th"] is not None and r["th"] > r["t0"] else (r["ts"], r["flags"], r["p"], None)
-                   for r in rows if r["t0"] is not None and not r["flags"] & ec.F_RESET]
-            for r in rows:
-                if r["t0"] is not None and r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (r["hv"] or 0) > r["p"] and (up := conn.execute(
+            rows = [(r, self._was_held(conn, mid, r["ts"])) for r in found if r["t0"] is not None]
+            out = [(h[0] - 1, r["flags"], r["p"], h[1]) if h is not None else (r["ts"], r["flags"], r["p"], None) for r, h in rows if not r["flags"] & ec.F_RESET]
+            for r, h in rows:
+                if r["flags"] & (ec.F_RESET | ec.F_REBASE) and not r["flags"] & ec.F_MANUAL and not (h is not None and h[1] > r["p"]) and (up := conn.execute(
                         """SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ?
                              AND ((flags & ?) != 0 OR value_wh <= ?) ORDER BY value_wh DESC LIMIT 1""",
                         (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], ec.F_POSSIBLE, int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:

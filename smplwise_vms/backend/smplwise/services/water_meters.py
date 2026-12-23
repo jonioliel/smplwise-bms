@@ -28,7 +28,7 @@ from .timeutil import site_zone
 
 FILE_NAME = "water.db"
 # CR-WATER78 4.5: noise = a drop under 10 % AND under 20 L; a drop to <= 10 % or <= 20 L is a reset; cap = max_flow x hours x 1.5 + 20 L
-WATER_PROFILE = ec.CounterProfile(reset_abs=20_000, noise_abs=20_000, cap_slack=20_000)
+WATER_PROFILE = ec.CounterProfile(reset_abs=20_000, noise_abs=20_000, cap_slack=20_000, most=1_000_000.0)
 DEFAULT_MAX_FLOW_LPH = 20000.0
 KINDS = ("main", "sub", "irrigation", "cooling", "pool", "other")
 
@@ -254,7 +254,7 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
 # ---------------------------------------------------------------- registry
 
 COLUMNS = ("m.id, m.medium, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.kind, m.status, m.status_reason, "
-           "m.max_flow_lph, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, m.rules_json, m.muted_until, "  # slice 2: overrides + mute (0152)
+           "m.max_flow_lph, m.measured_lph, m.measured_at, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, m.rules_json, m.muted_until, "  # slice 2: overrides + mute (0152)
            "m.floor_id AS place_floor_id, m.unit_id AS place_unit_id")  # METERS-EASY-CONNECT-2780 (0261)
 AREA_SQL = f"""SELECT {COLUMNS}, {DEVICE_NAME_SQL} AS device_name, COALESCE(a.name, e.area_name) AS area_name, COALESCE(m.area_id, e.area_id) AS eff_area_id,
                       CASE WHEN a.area_id IS NOT NULL THEN a.floor_id ELSE e.ha_floor_id END AS floor_id,
@@ -368,6 +368,7 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         sets.append("kind = ?"); args.append(fields["kind"]); changed.append("kind")
     if fields.get("max_flow_lph") is not None:
         sets.append("max_flow_lph = ?"); args.append(float(fields["max_flow_lph"])); changed.append("max_flow_lph")
+        sets += ["measured_lph = NULL", "measured_at = NULL"]  # METER-LEVEL-MEMORY-2800: a person decided, and what is measured from now on is asked again
     if "rules" in fields:  # slice 2: the meter's own leak-rule overrides (validated by water_alerts.validate_overrides; None clears)
         sets.append("rules_json = ?"); args.append(json.dumps(fields["rules"], ensure_ascii=False, sort_keys=True) if fields["rules"] else None); changed.append("rules")
     if fields.get("status") is not None and fields["status"] != row["status"]:

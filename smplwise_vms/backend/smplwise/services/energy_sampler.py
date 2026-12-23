@@ -26,6 +26,7 @@ from ..db import Database
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
+from . import meter_limits
 from . import meter_measurements as measurements
 from .timeutil import site_zone
 from ..test_reset import register_reset
@@ -89,6 +90,7 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
         samples.append(st.Sample(r["id"], ts, value, float(r["max_kw"] or 100), last_reset, r["epoch_id"]))
     store = st.store_for(settings)
     result = store.apply(samples, tz)
+    meter_limits.record(db, "electricity", meter_limits.proven(result))
     if unit_changed:
         with db.connection(label="energy.sampler.unit_changed") as conn:
             for mid in unit_changed:
