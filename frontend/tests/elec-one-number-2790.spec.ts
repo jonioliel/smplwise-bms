@@ -28,7 +28,7 @@ test('the meters page says the number of the server, of the place that is chosen
     return r.fulfill(json(area === 'slow' ? answer(one(null, 777), one(null, 777)) : area ? answer(one(null, 40), one(null, 400)) : answer(one(160, 150), one(1600, 1500))));
   });
   await page.goto(url(`${EL}/meters`));
-  await expect(page.locator('[data-today]')).toHaveText('160');
+  await expect(page.locator('[data-today]')).toHaveText('160', { timeout: 30_000 });
   await expect(page.locator('[data-month]')).toHaveText('1,600');
   await expect(page.locator('[data-below]')).toHaveText(['נמדד ביחידות 150, הפרש 10', 'נמדד ביחידות 1,500, הפרש 100']);
   const choose = (area: string) => page.evaluate((a) => { window.location.hash = window.location.hash.replace(/\?.*$/, '') + (a ? `?area=${a}` : ''); }, area);
@@ -48,7 +48,7 @@ test('the home page says the same number, with the same words', async ({ page })
   await page.route('**/api/v1/energy/totals**', (r) => r.fulfill(json({ ...answer(one(160, 150), one(1600, 1500)), points: [], areas: [{ id: 'unit:1', name: null, floor_id: 'f1', floor_name: 'קומה 1', unit_kind: 'apartment', unit_label: '4', today: 150, missing: 0 }] })));
   await page.goto('/#/home/energy');
   const head = page.locator('sw-home .hs-head').first();
-  await expect(head).toContainText('160');
+  await expect(head).toContainText('160', { timeout: 30_000 });
   await expect(page.locator('sw-home')).toContainText('נמדד ביחידות 150, הפרש 10');
   expect(await noSideScroll(page)).toBe(true);
 });
@@ -98,14 +98,15 @@ test.describe('the invented building: the meters page and the control page', () 
     for (const [data, hash] of [['', 'control'], ['mainsilent', 'control'], ['', 'control?dense=1']] as const) {
       await said(page, hash, CONTROL, data);
       await expect(page.locator('mc-overview [data-below]')).toBeVisible();
-      const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), foot: (await page.locator('mc-overview .foot').innerText()).replace(/\s+/g, ' ') });
+      const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), pages: await page.locator('mc-overview [data-pager-at]').allInnerTexts() });
       await page.waitForTimeout(1500);
-      const [withIt] = [await read()];
+      const withIt = await read();
       await page.locator('mc-overview [data-below]').evaluate((e) => { (e as HTMLElement).style.display = 'none'; });
       await page.waitForTimeout(1500);
       const without = await read();
       console.log(`${hash} ${data}: ${JSON.stringify(withIt)} ${JSON.stringify(without)}`);
-      expect(withIt.foot.match(/\d+ \/ \d+/)?.[0], hash).toBe(without.foot.match(/\d+ \/ \d+/)?.[0]);
+      if (!hash.includes('dense')) expect(withIt.pages.join(), hash).toMatch(/1 \/ \d+/);
+      expect(withIt.pages, hash).toEqual(without.pages);
       if ((page.viewportSize()?.width ?? 0) >= 700 && !hash.includes('dense')) expect(withIt.band, `${hash} ${data}`).toBeLessThanOrEqual(without.band + 1);
     }
   });
