@@ -41,9 +41,9 @@ def test_a_unit_has_its_own_name_in_every_answer_about_a_customer(w):
 
 def test_a_suggestion_names_the_unit_as_it_is_called(w):
     retype(w, w.ids["a9"], "room")
-    w.ask("POST", f"{API}/energy/customers", {"name": "אלי מזרחי", "customer": {"not_same": []}}, expect=None)
-    with w.db.connection() as conn:  # a customer of the bills from before the customers were turned on
-        conn.execute("DELETE FROM customers WHERE id != ?", (w.old["id"],))
+    set_switch(w.db, "customers.enabled", False)  # a customer of the bills from before the customers were turned on
+    w.ask("POST", f"{API}/energy/customers", {"name": "אלי מזרחי"}, expect=201)
+    set_switch(w.db, "customers.enabled", True)
     found = [s for s in w.ask("GET", f"{URL}/suggestions")["items"] if s["unit_id"] == w.ids["a9"]]
     assert found and all(called(s) == {"he": "חדר 9", "en": "Room 9"} for s in found)
 
@@ -127,7 +127,7 @@ def test_from_a_new_customer_to_the_card_of_who_left(w, studio):
     entered = w.save(next=nxt, starts_on="2026-09-10")
     new = w.next_card("רות אלמוג")
     assert (entered["starts_on"], called(new["holdings"][0])["he"]) == ("2026-09-10", "סטודיו 304")
-    assert [(a["first_period_start"], a["tariff_id"]) for a in w.accounts(new)] == [("2026-09-10", w.tariff)]
+    assert [(a["first_period_start"], a["tariff"]["id"]) for a in w.accounts(new)] == [("2026-09-10", w.tariff)]
     assert w.ask("GET", f"{URL}/units/{studio}")["customer"]["id"] == new["id"]
     # the last bill is issued: no way back until it is cancelled
     bill = w.ask("GET", f"{API}/energy/bills/{final['bill_id']}")
@@ -152,4 +152,4 @@ def test_with_the_switch_off_the_bills_keep_the_days_of_each(w, studio):
     done = w.save()
     set_switch(w.db, "customers.enabled", False)
     account = w.ask("GET", f"{API}/energy/accounts/{w.acc['id']}")
-    assert account["status"] == "paused" and w.ask("GET", f"{API}/energy/bills/{done['finals'][0]['bill_id']}")["period_end"] == "2026-09-14"
+    assert account["status"] == "paused" and w.ask("GET", f"{API}/energy/bills/{done['finals'][0]['bill_id']}")["period"]["to"] == "2026-09-14"
