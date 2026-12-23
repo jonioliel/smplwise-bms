@@ -97,7 +97,8 @@ The day matters: "Bills, inquiries and house committee charges from before this 
    number, the bills, the readings and the meters).
 3. Enter the "Name of the customer who stays in the unit" and press "Separate into two customers".
 
-No bill, reading or inquiry is deleted, and each side gets back the details it had before the match. Whoever was marked "Receives bills"
+No bill, reading or inquiry is deleted, and each side gets back the details it had before the match. A phone, email or address that you
+changed after the match stays with the customer of the bills, so check them on both cards afterwards. Whoever was marked "Receives bills"
 stops receiving them, and the system does not suggest joining the two again. A customer who was part of a turnover with accounts is not separated before that turnover is undone.
 
 ## Creating a customer: three places, one customer
