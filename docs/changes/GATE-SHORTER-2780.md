@@ -197,8 +197,8 @@ A gate compares the installed engine with `scripts/gate/` of the branch under te
 goes into the train first. 2.78 changed one line of `gate2_select.py` after this branch's base: never install from this branch itself, only from
 the merged tree (an install from here would take that line back).
 
-**The engine only, without the shortened specs** (the early stage in the 2.79 gate). In the train's checkout; tried on the train at `eb3c6aa06`:
-it applies without a conflict and the self-test passes there (PC, 72 checks):
+**The engine only, without the shortened specs** (the early stage in the 2.79 gate). In the train's checkout; tried on the train at `d9ac3cea7`:
+it applies without a conflict and the self-test passes there (runner, 72 checks):
 
 ```
 git diff v2.76.0 f85685f64 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
@@ -208,14 +208,23 @@ python3 scripts/gate/selftest_gate_shorter_2780.py && git commit
 (The whole row: merge the branch instead.) Then, with the train pushed and no gate, entry check or acceptance run on the runner:
 
 ```
-git -C ~/smplwisebms fetch origin && git -C ~/smplwisebms worktree add --detach ~/work/install-early79 origin/<train>
+git -C ~/smplwisebms fetch origin && git -C ~/smplwisebms worktree add --detach --no-checkout ~/work/install-early79 origin/<train> \
+  && git -C ~/work/install-early79 checkout HEAD -- scripts/gate                       # only the engine's files, not the whole tree of 2 GB
 I="python3 $HOME/work/install-early79/scripts/gate/engine_sync.py install --src $HOME/work/install-early79 --suffix .bak_early79"
 X=selftest_gate_shorter_2780.py,selftest_gate_mem_2630.py,gate_early_layout.json      # not in the default set
 $I && $I --files $X                                                                    # a dry run: 8 files, then 3
-$I --apply && $I --apply --files $X
+$I --apply && $I --apply --files $X && cp -p ~/gate_early_layout.json ~/gate2/
+cp -p ~/nightly-gate/release_gate.py.bak_early79 ~/nightly-gate/release_gate.py       # the nightly stays on the engine of 2.78, see below
 python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref origin/<train>         # "installed gate tooling matches", exit 0
-python3 ~/gate2/selftest_gate_shorter_2780.py                                          # SELFTEST PASSED
+python3 ~/gate2/selftest_gate_shorter_2780.py                                          # SELFTEST PASSED (66 checks here, 72 in a tree)
+git -C ~/smplwisebms worktree remove --force ~/work/install-early79
 ```
+
+* `gate_early_layout.json` is installed in `~`; the gate's wrapper copies it next to its engine at every start. The `cp` does the same at once:
+  without it the self-test in `~/gate2` reads the old file and reports 7 broken, though the gate would run right.
+* **The nightly** takes `~/nightly-gate/release_gate.py`, and the two switches below do not reach it (cron). With the new engine there it would run
+  step 1 and the pictures first, without the early stage. The second `cp` leaves it as it is today; drop that line when the whole row goes in.
+* **Entry checks** stage `~/release_gate.py`, so they get the new engine as well, also without the two switches.
 
 **The early stage alone** needs two switches in the environment of the gate, or the other two changes come with it:
 `GATE_MEM_JOINT=0 GATE_PIXEL_FIRST=0 <the usual gate command>`. With three slots while the shards live, round 3 takes about 17 minutes
@@ -234,12 +243,14 @@ step 1 on says `memory plan: ... measured together at most 6007 MB (x 1.25 margi
 * **The files, one command** (no gate running); every replaced file lies next to its new one:
 
 ```
-for b in ~/*.bak_early79 ~/gate2/*.bak_early79 ~/nightly-gate/*.bak_early79; do [ -e "$b" ] && cp -p "$b" "${b%.bak_early79}"; done; python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref v2.78.0
+for b in ~/*.bak_early79 ~/gate2/*.bak_early79 ~/nightly-gate/*.bak_early79; do [ -e "$b" ] && cp -p "$b" "${b%.bak_early79}"; done; cp -p ~/gate_early_layout.json ~/gate2/; python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref v2.78.0
 ```
 
   A gate of the train then needs `--engine-drift-ok "<reason>"`, or the engine commit reverted in the train.
-* Install, check and way back were run on the runner in a **copy** of the home (`--home`): the check says "matches" after the install and exit 4
-  against v2.78.0; after the way back every file has its old sha256 (one new self-test file stays, nothing calls it).
+* Install, check and way back were run on the runner, word for word, in a **copy** of the home (`HOME` changed) with the engine `f85685f64` on
+  the train at `d9ac3cea7`: 11 installed files change, the check says "matches" (exit 0) and exit 4 against v2.78.0, the self-test passes in its
+  place; after the way back the check matches v2.78.0 and every file has its old sha256 (one new self-test file stays, nothing calls it). The
+  real home was not touched.
 * **A spec that turns out flaky:** revert that file only; `tests/helpers/quiet.ts` can stay.
 
 ## 6. Not done, and why
