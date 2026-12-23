@@ -1,4 +1,4 @@
-# VIRTUAL-METER-2800 — A sum of meters is shown as a virtual meter
+# CUSTOMER-ROLE-MIXED-RIGHTS-2810 — The button of a turnover for whoever holds a mix of permissions
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
@@ -6,7 +6,7 @@
 
 **Owner role:** fullstack | **Hardware:** False
 
-**Dependencies:** ELEC-ONE-PLACE-2790, METER-TOTALS-2790
+**Dependencies:** CUSTOMER-ROLE-2800
 
 **Chapters:** 
 
@@ -23,11 +23,10 @@
 ```
 
 ## Acceptance
-- **R-VIRTUAL-METER-2800-1 / AT-VIRTUAL-METER-2800-1:** The mockup was approved before the development; Any group of meters can be shown as one virtual meter, with its consumption and the meters it is made of; A virtual meter says that it is a sum, and which of its meters did not report; A virtual meter is not counted again in the sum of a building; The calculation of an existing bill does not change
+- **R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1 / AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1:** The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role
 
 ## Deliverables
-- The mockup, then the change record
-- docs/changes/VIRTUAL-METER-2800.md
+- docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md
 
 ## Guardrails
 Read AGENTS.md and the linked master chapters. Inspect legacy code before replacement. No production configuration writes, physical commands, spending, or claims of passing unrun tests. Record commit, environment, commands and evidence.

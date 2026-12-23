@@ -1065,12 +1065,15 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         _tenants_backup.rekey_cards(settings.data_dir, data)  # TENANTS-CORE-2690: the residents' number hashes under THIS box's key
         kept_current = [t for t in tables if t in KEEP_WHEN_ABSENT and t not in data]
         aside = _set_aside(conn, kept_current, tables) if mode == "replace" else {}
-        _energy_backup.keep_what_is_not_said(conn, data, aside)
+        _energy_backup.keep_what_is_not_said(conn, data, aside, merge=mode == "merge")
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
         from . import customer_restore
+        from .tenants import gate_bills_store
 
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
+        marked_now = gate_bills_store.marked_numbers(conn) if "customer_contacts" in kept_current else {}  # RESIDENT-BILLS-2790
+        numbers_now = gate_bills_store.new_numbers(conn) if "tenant_cards" in tables else {}  # RESIDENT-BILLS-PHONE-OK-2800
         customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
         if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
             customers_left_out["residents"] = erased
@@ -1207,7 +1210,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         bridge_rotation.on_restore()
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
-    tenants = _tenants_backup.after_restore(conn, settings.data_dir)
+    tenants = _tenants_backup.after_restore(conn, settings.data_dir, marked_now, numbers_now)
     for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):
         customers_left_out = {k: customers_left_out.get(k, 0) + more.get(k, 0) for k in {**customers_left_out, **more}}
     unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"

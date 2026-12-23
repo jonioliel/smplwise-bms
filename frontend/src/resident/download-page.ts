@@ -14,7 +14,6 @@
  * No resident name, apartment or number is ever on this page; a link alone opens nothing (CR 10.3).
  */
 import { publicFetch, type PublicFetch } from './api';
-import { registerEntryPage } from './registry';
 import { fill, isPackLang, loadPack, localeOf, pick, RTL, spoken, type Lang } from './text';
 
 // TENANTS-RESIDENT-LANG-AR-RU-2750: the page's four languages; Arabic or Russian only when the resident picked it on this device (the
@@ -254,7 +253,7 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, attrs:
   return e;
 }
 
-/** Draw the download page into `host` (the page's entry page of `/d`, registered below). Resolves when the page is drawn. */
+/** Draw the download page into `host` (the page's entry page of `/d`). Resolves when the page is drawn. */
 export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Promise<void> {
   const doc = host.ownerDocument;
   adoptStyles(doc);
@@ -367,16 +366,10 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   );
 }
 
-// RELEASE-2690-TRAIN: the page's entry page of `/<prefix>/d` (row PAGE's registry; each row had left the mount to the other). The page
-// keeps its own language choice and its own "continue" addresses; every request goes through api.ts's public door.
-registerEntryPage({
-  route: 'd',
-  render: (ctx) => {
-    const host = document.createElement('div');
-    void mountDownloadPage(host, {
-      location: window.location, navigator: window.navigator, request: publicFetch(window.fetch.bind(window)), root: document.documentElement,
-      picked: ctx.lang,
-    });
-    return host;
-  },
-});
+// RELEASE-2690-TRAIN: the page's entry page of `/<prefix>/d` (section-download.ts registers it and loads this file only there,
+// RESIDENT-BILLS-UI-2800). It keeps its own language choice and its own "continue" addresses; every request goes through api.ts's public door.
+export function mountHere(host: HTMLElement, picked: Lang): void {
+  void mountDownloadPage(host, {
+    location: window.location, navigator: window.navigator, request: publicFetch(window.fetch.bind(window)), root: document.documentElement, picked,
+  });
+}

@@ -259,11 +259,22 @@ class _Merge:
         gone = {(x["from"], m["card"]) for x in self.turnovers.values() for m in x["moved"]}
         self.drop("customer_contacts", lambda r: (r.get("customer_id"), r.get("card_id")) in gone)
 
+    def unmarked(self) -> None:
+        """RESIDENT-BILLS-2790: whoever is not a contact today is added again without the mark "receives bills". It was given to the person of
+        the number that stood on the card then, and the card is the one of today. A card that comes in with the merge brings its own."""
+        here = {tuple(r) for r in self.conn.execute("SELECT customer_id, card_id FROM customer_contacts").fetchall()}
+        erased = {r[0]: r[1] is not None for r in self.conn.execute("SELECT id, purged_at FROM tenant_cards").fetchall()}
+        for r in _rows(self.data, "customer_contacts"):
+            if r.get("sees_bills") and r.get("card_id") in erased and (r.get("customer_id"), r["card_id"]) not in here:
+                r["sees_bills"] = 0
+                self.left["marks"] += not erased[r["card_id"]]  # an erased one stays out with his card, and is told with it
+
 
 def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     """A merge only adds rows, so a row that says something else than today about a place, about the days of an account or about whose a bill
     is stays out: today wins, and no two customers are in one place or pay for one day after it. In place; returns how many there were of
-    each (`accounts`: they came in, and rest; `numbers`: customers who came in without their number)."""
+    each (`accounts`: they came in, and rest; `numbers`: customers who came in without their number; `marks`: contacts who came in without
+    the mark "receives bills")."""
     m = _Merge(conn, data)
     m.other_billing()
     m.undone()
@@ -272,6 +283,7 @@ def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     m.held()
     m.own_days()
     m.moved()
+    m.unmarked()
     return {k: n for k, n in m.left.items() if n}
 
 

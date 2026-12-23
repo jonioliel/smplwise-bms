@@ -390,6 +390,7 @@ def _consumption_rows(request: Any, conn: sqlite3.Connection, principal: Any, me
     tz = wm.tz_of(conn)
     floor = wm.interval_floor(conn, int(time.time()))
     pa, pb = previous_range(a, b, tz)
+    places = water.mp.Reader(conn, principal)  # METERS-RATIO-2790 added the place of a meter to the answer
     out = []
     for r in rows:
         c = _consumption(conn, store, tz, r["id"], a, b, floor)
@@ -398,7 +399,7 @@ def _consumption_rows(request: Any, conn: sqlite3.Connection, principal: Any, me
         except ValueError:
             prev = None
         out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
-                    "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
+                    **water._placed(places, r), "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
                     "source": c["source"], "previous_litres": wm.litres(prev)})
     return out
 

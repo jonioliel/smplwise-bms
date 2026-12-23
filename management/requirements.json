@@ -21835,7 +21835,7 @@
   {
     "id": "R-RESIDENT-BILLS-2790-1",
     "title": "A resident's electricity and water bills in the residents' app: bills, file, consumption by month, \"I paid\" (server, off)",
-    "statement": "Off by default; a person marked to receive bills gets only the issued bills whose whole period is inside the stay, and everything else is one uniform answer; A report marks nothing paid; the receipt follows the management's own mark; opening a bill is logged; files are limited; Consumption by month from the entry to the exit, never a number of other days; An independent reading of who sees what is closed before the row boards",
+    "statement": "Off by default; a person marked to receive bills gets only the issued bills whose whole period is inside the stay, and everything else is one uniform answer; A report marks nothing paid; the receipt follows the management's own mark; opening a bill is logged; files are limited; Consumption by month from the entry to the exit, never a number of other days",
     "task_ids": [
       "RESIDENT-BILLS-2790"
     ],
@@ -21851,7 +21851,7 @@
   {
     "id": "R-RESIDENT-BILLS-UI-2800-1",
     "title": "A resident's electricity and water bills on the residents' page: the card, one bill, all bills, consumption by month",
-    "statement": "A resident who has bills sees what is to pay and by when on the home screen, opens a bill with its readings, lines and file, and sees the consumption month by month; whoever has none sees the page as it was; A bill corrected after it was paid says what was paid, the right amount, and asks for nothing; The bills are loaded only for whoever has some; the page's first load stays under 45,056 B gzip; Nothing of a bill is saved on the phone or drawn for the next person on it",
+    "statement": "A resident who has bills sees what is to pay and by when on the home screen, opens a bill with its readings, lines and file, and sees the consumption month by month; whoever has none sees the page as it was; A bill corrected after it was paid says what was paid, the right amount, and asks for nothing; A bill that is not paid says how to pay as the management wrote it, and the settings say who changed it last; The office confirms or refuses a payment a resident reported, and sees which bills no resident is shown and why; The bills are loaded only for whoever has some; the page's first load stays under 45,056 B gzip; Nothing of a bill is saved on the phone or drawn for the next person on it",
     "task_ids": [
       "RESIDENT-BILLS-UI-2800"
     ],
@@ -22089,11 +22089,11 @@
     ]
   },
   {
-    "id": "R-VIRTUAL-METER-2800-1",
+    "id": "R-VIRTUAL-METER-2810-1",
     "title": "A sum of meters is shown as a virtual meter",
     "statement": "The mockup was approved before the development; Any group of meters can be shown as one virtual meter, with its consumption and the meters it is made of; A virtual meter says that it is a sum, and which of its meters did not report; A virtual meter is not counted again in the sum of a building; The calculation of an existing bill does not change",
     "task_ids": [
-      "VIRTUAL-METER-2800"
+      "VIRTUAL-METER-2810"
     ],
     "chapters": [],
     "screens": [],
@@ -22101,7 +22101,7 @@
     "priority": "P2",
     "status": "PLANNED",
     "test_ids": [
-      "AT-VIRTUAL-METER-2800-1"
+      "AT-VIRTUAL-METER-2810-1"
     ]
   },
   {
@@ -22362,8 +22362,8 @@
   },
   {
     "id": "R-RESIDENT-BILLS-PHONE-OK-2800-1",
-    "title": "The bills of a resident in the residents' app after a new phone number on the card: the rule that the owner chooses",
-    "statement": "The owner decides whether another administrator may approve the older bills also after the first week from the change of the number; The rule is written here when the owner has chosen it",
+    "title": "The bills of the days before a new number on a resident's card: the office confirms, or they open after a week (server)",
+    "statement": "The bills of the days before a new number are closed to it until the office confirms the same resident, or after a week when the system administrator set it so; Whoever wrote the number never confirms it; it may be taken back, and neither a restore nor the next number brings it back",
     "task_ids": [
       "RESIDENT-BILLS-PHONE-OK-2800"
     ],
@@ -22390,6 +22390,118 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-RELEASE-2800-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-METER-UNIT-FLIP-2810-1",
+    "title": "One reading of a meter in another unit does not stop the meter without a word",
+    "statement": "One reading in another unit (MWh and not kWh) does not stop the counting of the meter, or the stop is said in an alert; No consumption is lost; An issued bill does not change",
+    "task_ids": [
+      "METER-UNIT-FLIP-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-UNIT-FLIP-2810-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-CARD-RESIDENT-VIEW-2810-1",
+    "title": "The card of a customer shows what the resident sees",
+    "statement": "The card of a customer shows what each of its residents sees of the bills in the app, by the rules of the residents' app itself; Whoever does not keep the bills does not see it",
+    "task_ids": [
+      "CUSTOMER-CARD-RESIDENT-VIEW-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-CARD-RESIDENT-VIEW-2810-1"
+    ]
+  },
+  {
+    "id": "R-METERS-RATIO-REST-2810-1",
+    "title": "What is left of the correction of a transformer ratio",
+    "statement": "Power and current between the date of a correction and the moment it was saved are shown with the corrected ratio; The place of a water meter can be set on its card; A calibration that begins at the midnight that ends a period is counted once; A restore that merges leaves no meter with two open counter lives; A meter with a calibration that was replaced before 2.80 is not computed again: no old number changes",
+    "task_ids": [
+      "METERS-RATIO-REST-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-RATIO-REST-2810-1"
+    ]
+  },
+  {
+    "id": "R-EMPTY-DAYS-SUM-2800-1",
+    "title": "The empty days of a turnover: one sum of electricity and one of water, and the accounts by name on a press",
+    "statement": "The empty days of a turnover are said as one sum of electricity and one of water; A press shows the accounts by name",
+    "task_ids": [
+      "EMPTY-DAYS-SUM-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-EMPTY-DAYS-SUM-2800-1"
+    ]
+  },
+  {
+    "id": "R-ANNOUNCE-CARD-SAVE-2800-1",
+    "title": "Two choices one after the other on the announcements page are both kept; a build never replaces the source maps of a published version",
+    "statement": "Two choices one after the other are both stored and shown, in whatever order the answers come; A save that failed, or got no answer in its time, does not hold or undo the others, and the screen says so; A build of a commit that is not the release never writes in the maps folder of a published version",
+    "task_ids": [
+      "ANNOUNCE-CARD-SAVE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ANNOUNCE-CARD-SAVE-2800-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1",
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "statement": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
+    "task_ids": [
+      "RESIDENT-BILLS-TURNOVER-HOUR-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1",
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "statement": "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role",
+    "task_ids": [
+      "CUSTOMER-ROLE-MIXED-RIGHTS-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
     ]
   }
 ]
