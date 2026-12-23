@@ -21,6 +21,8 @@ export interface Said {
 
 /** A number stays on the line of its word; after a comma the line may end. */
 const tied = (s: string): string => s.replace(/([^,]) (?=\d)/g, '$1\u00a0');
+/** A number stays on the line of its unit. */
+const measured = (s: string): string => s.replace(/(\d) /g, '$1\u00a0');
 
 function below(t: EnergyTotal, top: boolean, several: boolean): string {
   if (t.total === null) return '';
@@ -47,9 +49,9 @@ export function saidOf(page: EnergyTotals, t: EnergyTotal): Said {
   const [top, several] = [page.main_ids.length > 0, page.reason === 'several_mains'];
   // only the main meter that does not report: several that nobody placed, or one connected in the middle, are said beside the sum
   if (t.total !== null && t.of === 'units' && top && !several && !t.late) {
-    const kwh = tied(tr('{n} קוט״ש', { n: fmtInt(t.total) }));
+    const kwh = measured(tr('{n} קוט״ש', { n: fmtInt(t.total) }));
     const since = page.main_silent_since;
-    return { value: null, below: since ? tied(tr('הראשי לא מדווח מאז {t}', { t: fmtSince(since) })) : tr('הראשי לא מדווח'), lack: [], virtual: { name: tr('מונה וירטואלי'), text: tied(tr('סכום היחידות {n} קוט״ש', { n: fmtInt(t.total) })), kwh } };
+    return { value: null, below: since ? tied(tr('הראשי לא מדווח מאז {t}', { t: fmtSince(since) })) : tr('הראשי לא מדווח'), lack: [], virtual: { name: tr('מונה וירטואלי'), text: measured(tr('סכום היחידות {n} קוט״ש', { n: fmtInt(t.total) })), kwh } };
   }
   return { value: t.total, below: tied(below(t, top, several)), lack: lack(t), virtual: null };
 }

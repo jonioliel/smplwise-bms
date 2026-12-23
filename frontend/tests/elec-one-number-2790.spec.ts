@@ -146,7 +146,7 @@ test('the home page: the main meter does not report, so its number is a dash and
   const head = page.locator('sw-home .hs-head').first();
   await expect(head.locator('.pg-t')).toHaveText(/^\s*היום:\s*–\s*קוט״ש\s*$/, { timeout: 30_000 });
   await expect(head.locator('[data-below]')).toHaveText(/^הראשי לא מדווח מאז\s03\.11\s22:14$/);
-  await expect(head.locator('[data-virtual]')).toHaveText(/^מונה וירטואלי\s· סכום היחידות\s2,384 קוט״ש/);
+  await expect(head.locator('[data-virtual]')).toHaveText(/^מונה וירטואלי\s· סכום היחידות\s2,384\sקוט״ש/);
   const [why, sum] = [await head.locator('[data-below]').boundingBox(), await head.locator('[data-virtual]').boundingBox()];
   expect(sum!.y, 'the virtual meter stands under the reason').toBeGreaterThanOrEqual(why!.y + why!.height - 1);
   const list = await dots(page);
@@ -199,7 +199,7 @@ test.describe('the invented building: the meters page and the control page', () 
       await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
       test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
       const virtual = page.locator('[data-virtual]').filter({ visible: true }).first();
-      await expect(virtual).toHaveText(/מונה וירטואלי\s*· סכום היחידות\s[\d,]+ קוט״ש/, { timeout: 30_000 });
+      await expect(virtual).toHaveText(/מונה וירטואלי\s*· סכום היחידות\s[\d,]+\sקוט״ש/, { timeout: 30_000 });
       await expect(page.locator(number).first()).toHaveText('–');
       const list = await dots(page);
       expect([...list.begins, ...list.cut], hash).toEqual([]);

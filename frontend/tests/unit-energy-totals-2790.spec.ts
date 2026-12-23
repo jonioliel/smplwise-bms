@@ -38,7 +38,7 @@ test('a board nobody marked as main, three levels, two buildings, no main meter'
 test('the main meter does not report: a dash, since when, and the sum of the units as a virtual meter', () => {
   const at = (t: string) => plain(saidText(saidOf(of([m('top', null, true, 'b1', 'stale', t), m('a', 60), m('b', 38)]), of([m('top', null, true), m('a', 60), m('b', 38)]).today)));
   const said = saidOf(of([m('top', null, true), m('a', 60), m('b', 38)]), of([m('top', null, true), m('a', 60), m('b', 38)]).today);
-  expect({ ...said, virtual: said.virtual && { ...said.virtual, text: plain(said.virtual.text) } }).toEqual({ value: null, below: 'הראשי לא מדווח', lack: [], virtual: { name: 'מונה וירטואלי', text: 'סכום היחידות 98 קוט״ש', kwh: '98 קוט״ש' } });
+  expect({ ...said, virtual: said.virtual && { ...said.virtual, text: plain(said.virtual.text), kwh: plain(said.virtual.kwh) } }).toEqual({ value: null, below: 'הראשי לא מדווח', lack: [], virtual: { name: 'מונה וירטואלי', text: 'סכום היחידות 98 קוט״ש', kwh: '98 קוט״ש' } });
   // the hour of today, the day and the hour of another day
   expect(at(new Date(new Date().setHours(0, 5, 0, 0)).toISOString())).toBe('הראשי לא מדווח מאז 00:05 · מונה וירטואלי · סכום היחידות 98 קוט״ש');
   expect(at(new Date(2026, 10, 3, 22, 14).toISOString())).toBe('הראשי לא מדווח מאז 03.11 22:14 · מונה וירטואלי · סכום היחידות 98 קוט״ש');
