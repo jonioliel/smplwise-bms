@@ -14,9 +14,8 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from functools import partial
 from typing import Any, NoReturn
 
 from ..audit import audit
@@ -180,10 +179,12 @@ def _chosen(reach: Door, place: Mapping[str, Any] | None) -> list[dict[str, Any]
 
 
 def _holder_views(reach: Door, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    out = []
+    out, ids = [], list(dict.fromkeys(h["customer_id"] for h in rows))
+    with reach.every_customer():
+        seen = {c["id"]: c for c in reach.conn.execute(f"{cs._SQL} WHERE c.id IN ({_marks(ids)})", ids).fetchall() if reach.sees(c)}
     for h in rows:
-        c = dict(reach.conn.execute(f"{cs._SQL} WHERE c.id = ?", (h["customer_id"],)).fetchone())
-        if reach.sees(c):
+        c = seen.get(h["customer_id"])
+        if c is not None:
             out.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "customer_number": c["customer_number"] if reach.bills_view else None,
                         "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"])})
     return out
@@ -198,25 +199,30 @@ def _people(reach: Door, units: list[dict[str, Any]]) -> list[dict[str, Any]]:
         f"SELECT t.id, t.name, t.role, CASE WHEN t.unit_id IN ({_marks(ids)}) THEN t.unit_id ELSE (SELECT l.unit_id FROM tenant_card_units l "
         f"WHERE l.card_id = t.id AND l.unit_id IN ({_marks(ids)}) LIMIT 1) END AS in_unit FROM tenant_cards t WHERE t.removed_at IS NULL ORDER BY t.rowid",
         (*ids, *ids)).fetchall()
-    return [{"card_id": r["id"], "name": r["name"], "role": r["role"], "unit_id": r["in_unit"], "customer_ids": _customers_of(reach, [r["id"]])}
-            for r in rows if r["in_unit"]]
+    of = _customers_of(reach, [r["id"] for r in rows if r["in_unit"]])
+    return [{"card_id": r["id"], "name": r["name"], "role": r["role"], "unit_id": r["in_unit"], "customer_ids": of.get(r["id"], [])} for r in rows if r["in_unit"]]
 
 
-def _customers_of(reach: Door, card_ids: list[str]) -> list[str]:
-    """The customers these residents belong to, those this caller may see."""
-    rows = reach.conn.execute(f"SELECT DISTINCT c.* FROM ({cs._SQL}) c JOIN customer_contacts k ON k.customer_id = c.id WHERE k.card_id IN ({_marks(card_ids)})",
-                              card_ids).fetchall()
-    return [r["id"] for r in rows if reach.sees(r)]
+def _customers_of(reach: Door, card_ids: list[str]) -> dict[str, list[str]]:
+    """The customers each of these residents belongs to, those this caller may see."""
+    out: dict[str, list[str]] = {}
+    with reach.every_customer():
+        for r in reach.conn.execute(f"SELECT k.card_id, k.customer_id AS id FROM customer_contacts k WHERE k.card_id IN ({_marks(card_ids)}) ORDER BY k.rowid", card_ids).fetchall():
+            if reach.sees(r):
+                out.setdefault(r["card_id"], []).append(r["id"])
+    return out
 
 
 # ---------------------------------------------------------------- is it the same customer?
 
-def _held_now(reach: Door, customer_id: str) -> list[dict[str, Any]]:
-    """The places he holds now or later, those this caller may see."""
-    today = cs._today(reach.conn)
-    held = [h for h in cs.holdings(reach.conn, customer_id)
-            if (h["ends_on"] is None or h["ends_on"] >= today) and (reach.bills_edit or reach.building(h["building_id"]))]
-    return [{k: h[k] for k in PLACE} for h in add_names(reach.conn, held)]
+def _held_now(reach: Door, customer_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """The places each of them holds now or later, those this caller may see, as `cs.holdings` orders them. The units have no name yet."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for h in reach.conn.execute(f"{cs._HOLDING_SQL} WHERE h.customer_id IN ({_marks(customer_ids)}) AND (h.ends_on IS NULL OR h.ends_on >= ?) "
+                                "ORDER BY h.ends_on IS NOT NULL, h.ends_on DESC, h.rowid", (*customer_ids, cs._today(reach.conn))).fetchall():
+        if reach.bills_edit or reach.building(h["building_id"]):
+            out.setdefault(h["customer_id"], []).append({k: h[k] for k in PLACE if k != "unit_name"})
+    return out
 
 
 def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[str, Any]]:
@@ -224,7 +230,8 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
     no part in the bills that is the name, the telephone of a contact and the number of a business, whether or not he has bills: the
     question does not tell the two apart."""
     conn, no, found = reach.conn, set(skip), []
-    tied = set(_customers_of(reach, plan.cards)) if plan.cards else set()
+    tied = {c for of in _customers_of(reach, plan.cards).values() for c in of} if plan.cards else set()
+    typed = cs.facts(plan.typed)
     holders = {h["customer_id"] for h in plan.holders if not any(p["together"] for p in plan.places)}
     phone = cs.phone_digits(plan.typed.get("phone") or "")
     by_contact = {r["customer_id"] for r in conn.execute(
@@ -233,21 +240,22 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
         if reach.building(r["building_id"]) and reach.viewer.sees_phones(r["building_id"])} if phone else set()
 
     def add(ids: dict[str, str | None], row: Mapping[str, Any], shown: Mapping[str, Any], more: list[str], can_link: bool,
-            places: Callable[[], list[dict[str, Any]]] = list) -> None:
-        reasons = sorted({*cs._reasons(plan.typed, {"name": row["name"], **shown}), *more}, key=lambda r: -STRENGTH[r])
+            places: Iterable[dict[str, Any]] = ()) -> None:
+        reasons = sorted({*cs.shared(typed, {"name": row["name"], **shown}), *more}, key=lambda r: -STRENGTH[r])
         if reasons and not no & set(ids.values()):
             billing = reach.bills_view and "customer_number" in row.keys()
             found.append({"id": None, "energy_customer_id": None, "card_id": None, **ids, "name": row["name"],
                           "customer_number": row["customer_number"] if billing else None, "reasons": reasons, "sure": cs.is_sure(reasons), "can_link": can_link,
-                          "places": places(), **({k: shown[k] for k in ("phone", "email", "tax_id") if k in shown} if reach.bills_contact else {})})
+                          "places": list(places), **({k: shown[k] for k in ("phone", "email", "tax_id") if k in shown} if reach.bills_contact else {})})
 
-    for c in conn.execute(f"{cs._SQL} ORDER BY c.rowid").fetchall():
-        if not reach.sees(c):
-            continue
-        shown = cs.details(reach, c) if reach.bills_contact else {"tax_id": c["tax_id"]} if c["kind"] == "company" else {}
-        more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
-        add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
-            door == RESIDENTS or not c["billing_closed"], partial(_held_now, reach, c["id"]))
+    with reach.every_customer():
+        for c in conn.execute(f"{cs._SQL} ORDER BY c.rowid").fetchall():
+            if not reach.sees(c):
+                continue
+            shown = cs.details(reach, c) if reach.bills_contact else {"tax_id": c["tax_id"]} if c["kind"] == "company" else {}
+            more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
+            add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
+                door == RESIDENTS or not c["billing_closed"])
     if reach.bills_view:
         for e in conn.execute("SELECT * FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers c "
                               "WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
@@ -262,7 +270,12 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
                 continue
             fits = ["phone"] if phone and r["phone"] == phone and reach.viewer.sees_phones(r["building_id"]) else []
             home = {"floor_id": None, **{k: r[k] for k in PLACE if k not in ("floor_id", "unit_name")}}
-            add({"card_id": r["id"]}, r, {}, fits, reach.manages(r["building_id"]), partial(add_names, conn, [home]))
+            add({"card_id": r["id"]}, r, {}, fits, reach.manages(r["building_id"]), [home])
+    ids = [s["id"] for s in found if s["id"]]
+    held = _held_now(reach, ids) if ids else {}
+    for s in found:
+        s["places"] += held.get(s["id"], [])
+    add_names(conn, [h for s in found for h in s["places"]])
     return sorted(found, key=lambda s: -sum(STRENGTH[r] for r in s["reasons"]))
 
 
@@ -332,7 +345,8 @@ def _tariffs(conn: sqlite3.Connection, medium: str) -> tuple[list[dict[str, Any]
 
 def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """For each medium this caller may open accounts of: the one account over the meters of the place."""
-    found = {m.id: m for h in places for m in placed_meters(reach.conn, unit_id=h["unit_id"], floor_id=h["floor_id"])}
+    stand = placed_meters(reach.conn) if places else []
+    found = {m.id: m for h in places for m in stand if (m.unit_id == h["unit_id"] if h["unit_id"] else m.floor_id == h["floor_id"])}
     out = []
     for medium in (ELECTRICITY, WATER):
         meters = [m for m in found.values() if m.medium == medium]

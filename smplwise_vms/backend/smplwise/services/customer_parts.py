@@ -209,7 +209,8 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
         v = svc._holding_view(h, today)
         if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
-    rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c)]
+    with reach.every_customer():
+        rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c)]
     if reach.bills_view:
         rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()]

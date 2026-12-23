@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -77,11 +77,19 @@ def phone_digits(raw: str) -> str:
         return ""
 
 
-def _reasons(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
-    """Which facts two customers share: `tax`, `phone`, `name` - the strongest first. An empty field equals nothing."""
-    keys = {"tax": lambda r: re.sub(r"\D", "", r.get("tax_id") or ""), "phone": lambda r: phone_digits(r.get("phone") or ""),
-            "name": lambda r: plain_name(r.get("name") or "")}
-    return [name for name, key in keys.items() if key(a) and key(a) == key(b)]
+# What two customers are compared by, the strongest first. An empty one equals nothing.
+_FACTS: dict[str, Callable[[Mapping[str, Any]], str]] = {
+    "tax": lambda r: re.sub(r"\D", "", r.get("tax_id") or ""), "phone": lambda r: phone_digits(r.get("phone") or ""), "name": lambda r: plain_name(r.get("name") or "")}
+
+
+def facts(r: Mapping[str, Any]) -> dict[str, str]:
+    """`_FACTS` of one customer, read once for a comparison with all the others."""
+    return {k: of(r) for k, of in _FACTS.items()}
+
+
+def shared(mine: Mapping[str, str], other: Mapping[str, Any]) -> list[str]:
+    """Which of these facts another customer has as well."""
+    return [k for k, v in mine.items() if v and v == _FACTS[k](other)]
 
 
 def is_sure(reasons: list[str]) -> bool:
@@ -99,6 +107,28 @@ class Reach:
         self.bills_view = self.viewer.holds_installation("energy.view") or self.viewer.holds_installation("energy.bills")
         self.bills_edit = self.viewer.holds_installation("energy.manage")
         self.bills_contact = self.bills_edit or self.viewer.holds_installation("energy.bills")
+        self._once = False
+        self._all: dict[str, set[Any]] | None = None
+
+    @contextmanager
+    def every_customer(self) -> Iterator[None]:
+        """For a read that passes over all the customers: where they hold places is asked once, and not again for each of them
+        (CUSTOMERS-SPEED-2790). Only around a read: a place that is written inside it would not be seen."""
+        self._once = True
+        try:
+            yield
+        finally:
+            self._once, self._all = False, None
+
+    def _buildings(self, c: Mapping[str, Any]) -> set[Any]:
+        """Where he holds a place, or held one."""
+        if not self._once:
+            return {h["building_id"] for h in holdings(self.conn, c["id"])}
+        if self._all is None:
+            self._all = {}
+            for customer_id, building_id in self.conn.execute(f"SELECT customer_id, building_id FROM ({_HOLDING_SQL})").fetchall():
+                self._all.setdefault(customer_id, set()).add(building_id)
+        return self._all.get(c["id"], set())
 
     def building(self, building_id: str | None) -> bool:
         return self.tenants and building_id is not None and self.viewer.holds(TENANTS_VIEW, building_id)
@@ -126,17 +156,16 @@ class Reach:
         return c
 
     def sees(self, c: Mapping[str, Any]) -> bool:
-        return self.bills_view or any(self.building(h["building_id"]) for h in holdings(self.conn, c["id"]))
+        return self.bills_view or any(self.building(b) for b in self._buildings(c))
 
     def sees_details(self, c: Mapping[str, Any]) -> bool:
         if self.bills_contact:
             return True
-        return not c["energy_customer_id"] and any(self.building(h["building_id"]) and self.viewer.sees_phones(h["building_id"])
-                                                   for h in holdings(self.conn, c["id"]))
+        return not c["energy_customer_id"] and any(self.building(b) and self.viewer.sees_phones(b) for b in self._buildings(c))
 
     def _detail_places(self, c: Mapping[str, Any]) -> set[str]:
         """The buildings whose tenants manager keeps his details: none for a customer of the bills."""
-        return {h["building_id"] for h in holdings(self.conn, c["id"])} if not c["energy_customer_id"] else set()
+        return self._buildings(c) if not c["energy_customer_id"] else set()
 
     def may_edit_details(self, c: Mapping[str, Any]) -> bool:
         """As `edits_details`, only asked: the identity number of a person is shown to whoever may change it."""
@@ -215,7 +244,8 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
     rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
     want = plain_name(q or "")
-    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c)]
+    with reach.every_customer():
+        return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c)]
 
 
 # ---------------------------------------------------------------- the same customer, before he is saved twice
@@ -232,12 +262,13 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
         for r in conn.execute("SELECT e.* FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
             out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
-    for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
-        if reach.sees(r):
-            out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
-    found = []
+    with reach.every_customer():
+        for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
+            if reach.sees(r):
+                out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
+    found, mine = [], facts(typed)
     for cid, eid, row in out:
-        reasons = _reasons(typed, row)
+        reasons = shared(mine, row)
         if reasons and not {cid, eid} & skip:
             found.append({"id": cid, "energy_customer_id": eid if reach.bills_view else None, "name": row["name"], "reasons": reasons})
     order = {"tax": 4, "phone": 2, "name": 1}
@@ -452,6 +483,7 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
     cards = add_names(conn, [c for c in cards if reach.viewer.holds(TENANTS_MANAGE, c["building_id"])])
     by_phone: dict[str, list[dict[str, Any]]] = {}
     by_name: dict[str, list[dict[str, Any]]] = {}
+    names = {c["id"]: (n, c["name"]) for n, c in enumerate(cards)}
     for c in cards:
         by_phone.setdefault(c["phone"], []).append(c)
         by_name.setdefault(plain_name(c["name"]), []).append(c)
@@ -473,7 +505,7 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
             reasons = s["reasons"] + (["unit"] if c["label"].lower() in re.findall(r"[^\W_]+", e["address"].lower()) else [])
             out.append({"energy_customer_id": e["id"], "customer_number": e["customer_number"], "name": e["name"], "unit_id": unit_id, "label": c["label"],
                         "kind": c["kind"], "unit_name": c["unit_name"], "floor_name": c["floor_name"], "building_id": c["building_id"], "building_name": c["building_name"],
-                        "card_ids": s["card_ids"], "people": [p["name"] for p in cards if p["id"] in s["card_ids"]], "reasons": reasons,
+                        "card_ids": s["card_ids"], "people": [name for _, name in sorted(names[i] for i in s["card_ids"])], "reasons": reasons,
                         "sure": is_sure(reasons)})
     return sorted(out, key=lambda s: not s["sure"])
 
@@ -527,6 +559,6 @@ def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
             if not stays:
                 conn.execute("DELETE FROM customers WHERE id = ?", (cid,))
                 continue
-            if _reasons(dict(c), {"name": card["name"], "phone": card["phone"]}):
+            if shared(facts(dict(c)), {"name": card["name"], "phone": card["phone"]}):
                 conn.execute(f"UPDATE customers SET {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?", (stays[0]["name"], "", "", "", "", cid))
         _touch(conn, cid)

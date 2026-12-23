@@ -311,14 +311,26 @@ def test_more_customers_do_not_mean_more_questions(g, monkeypatch):  # noqa: F81
         assert sum(b.values()) <= sum(a.values()) + 1, f"{case[:3]}: {(b - a).most_common(4)}"
 
 
-def test_more_residents_in_a_place_do_not_mean_more_questions(g, monkeypatch):  # noqa: F811
+def test_more_people_in_a_place_do_not_mean_more_questions(g, monkeypatch):  # noqa: F811
+    """The residents of a unit, everybody who holds a floor, and everybody who has the typed name."""
     callers(g)
-    form = {"door": "electricity", "name": "חדש לגמרי", "customer": {"place": {"unit_ids": [g.ids["a6"]], "starts_on": "2026-12-22"}}}
-    crowd(g, 1, 4, plain=True)
-    few = asked_by(g, monkeypatch, "joni", "POST", "/customers/preview", form)
-    crowd(g, 2, 20, plain=True)
-    many = asked_by(g, monkeypatch, "joni", "POST", "/customers/preview", form)
-    assert sum(many.values()) <= sum(few.values()) + 1, (many - few).most_common(4)
+    said = {"starts_on": "2026-12-22", "together": True}
+    cases = [("joni", {"door": "electricity", "name": "חדש לגמרי", "customer": {"place": {"unit_ids": [g.ids["a6"]], **said}}}),
+             ("joni", {"door": "water", "name": "חדש לגמרי", "customer": {"place": {"floor_id": g.ids["floor2"], **said}}}),
+             ("joni", {"door": "electricity", "name": "כהן", "customer": {}}), ("alona", {"door": "residents", "name": "כהן", "unit_id": g.ids["a10"], "customer": {}}),
+             ("alona", {"door": "residents", "name": "חדש לגמרי", "unit_id": g.ids["a5"], "lives_from": "2026-12-22", "customer": {}})]
+    counted, sizes = [], []
+    for seed, many in ((1, 4), (2, 20)):
+        crowd(g, seed, many, plain=True)
+        with g.db.connection(durable=False) as conn:
+            conn.execute("UPDATE customers SET name = 'כהן' WHERE energy_customer_id IS NULL")
+            conn.execute("UPDATE energy_customers SET name = 'כהן' WHERE id LIKE 'e%'")
+        counted.append([asked_by(g, monkeypatch, user, "POST", "/customers/preview", body) for user, body in cases])
+        got = [g.c.post(f"{API}/customers/preview", json=body, headers=as_user(user) if user != "joni" else {}).json() for user, body in cases]
+        sizes.append([len(a["people"]) + len(a["customers"]) + len(a["same"]) for a in got])
+    assert all(b >= a + 5 for a, b in zip(*sizes, strict=True)), sizes
+    for (user, body), a, b in zip(cases, *counted, strict=True):
+        assert sum(b.values()) <= sum(a.values()) + 1, f"{user} {body['door']} {body['name']}: {(b - a).most_common(4)}"
 
 
 def test_the_places_of_the_meters_are_read_once_for_a_form(g, monkeypatch):  # noqa: F811

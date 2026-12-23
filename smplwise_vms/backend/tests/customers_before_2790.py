@@ -21,8 +21,7 @@ from smplwise.services import customer_doors as doors
 from smplwise.services import customer_parts as parts
 from smplwise.services import customers as cs
 from smplwise.services import water_meters as wm
-from smplwise.services.customer_doors import (ELECTRICITY, PLACE, RESIDENTS, STRENGTH, WATER, Door, Plan, _accounts_counting, _held_now, _last_readings, _marks,
-                                              _tariffs)
+from smplwise.services.customer_doors import (ELECTRICITY, PLACE, RESIDENTS, STRENGTH, WATER, Door, Plan, _accounts_counting, _last_readings, _marks, _tariffs)
 from smplwise.services.customer_parts import _owed, owed
 from smplwise.services.customers import (_SQL, Reach, _head, billing_details, details, holdings, is_sure, phone_digits, plain_name)
 from smplwise.services.energy_provider import UTC, Consumption, EnergyProvider, _ts, coverage_of
@@ -148,6 +147,24 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- services/customer_doors.py
+
+def _holder_views(reach: Door, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for h in rows:
+        c = dict(reach.conn.execute(f"{cs._SQL} WHERE c.id = ?", (h["customer_id"],)).fetchone())
+        if reach.sees(c):
+            out.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "customer_number": c["customer_number"] if reach.bills_view else None,
+                        "holding_id": h["id"], **{k: h[k] for k in ("unit_id", "floor_id", "starts_on", "ends_on")}, "together": bool(h["together"])})
+    return out
+
+
+def _held_now(reach: Door, customer_id: str) -> list[dict[str, Any]]:
+    """The places he holds now or later, those this caller may see."""
+    today = cs._today(reach.conn)
+    held = [h for h in cs.holdings(reach.conn, customer_id)
+            if (h["ends_on"] is None or h["ends_on"] >= today) and (reach.bills_edit or reach.building(h["building_id"]))]
+    return [{k: h[k] for k in PLACE} for h in add_names(reach.conn, held)]
+
 
 def _people(reach: Door, units: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The residents of the place this caller may see, and whose contacts they are."""
@@ -341,7 +358,7 @@ def as_it_was() -> Any:
     with pytest.MonkeyPatch.context() as m:
         for name in ("sees", "sees_details", "_detail_places", "may_edit_details"):
             m.setattr(Reach, name, globals()[name])
-        for module, names in ((cs, ("listing", "same_as", "suggestions")), (parts, ("overview",)), (doors, ("_people", "_customers_of", "_same", "offers")),
+        for module, names in ((cs, ("listing", "same_as", "suggestions")), (parts, ("overview",)), (doors, ("_holder_views", "_held_now", "_people", "_customers_of", "_same", "offers")),
                               (water, ("_consumption_rows", "_used"))):
             for name in names:
                 m.setattr(module, name, globals()[name], raising=False)  # a name the code of before does not have

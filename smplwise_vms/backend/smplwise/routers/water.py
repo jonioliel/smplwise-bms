@@ -21,6 +21,7 @@ import re
 import sqlite3
 import threading
 import time
+from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -158,20 +159,24 @@ MANUAL_LIMIT = _Limiter(60, 3600)
 
 # ---------------------------------------------------------------- output
 
-def _consumption(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:
+def _consumption(read: Callable[[str, int, int], dict[str, Any]], meter_id: str, a: int, b: int) -> dict[str, Any]:
     try:
-        return store.consumption(meter_id, a, b, tz=tz, interval_floor=floor)
+        return read(meter_id, a, b)
     except ValueError:
         raise _err(422, "period_invalid", "מחוץ לתקופת נתוני הרבע שעה אפשר לשאול רק מחצות לחצות.",
                    "Outside the quarter-hour retention only midnight-to-midnight ranges can be asked.", fields=["from", "to"]) from None
 
 
-def _meter_out(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s: int,
-               manage: bool, places: mp.Reader) -> dict[str, Any]:
-    today = month = None
-    if row["status"] != "retired":
-        today = store.consumption(row["id"], wm.day_start(now, tz), now, tz=tz, interval_floor=None)["wh"]
-        month = store.consumption(row["id"], wm.month_start(now, tz), now, tz=tz, interval_floor=None)["wh"]
+def _used(store: st.EnergyStore, tz: Any, rows: list[sqlite3.Row], now: int) -> dict[str, tuple[int | None, int | None]]:
+    """Today and this month of each meter in use, in one reading of the counters (CUSTOMERS-SPEED-2790)."""
+    today, month = wm.day_start(now, tz), wm.month_start(now, tz)
+    with store.reading(tz=tz, interval_floor=None) as read:
+        return {r["id"]: (read(r["id"], today, now)["wh"], read(r["id"], month, now)["wh"]) for r in rows if r["status"] != "retired"}
+
+
+def _meter_out(row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s: int, manage: bool, places: mp.Reader,
+               used: Mapping[str, tuple[int | None, int | None]]) -> dict[str, Any]:
+    today, month = used.get(row["id"], (None, None))
     value = cursor.seen_value_wh if cursor else None
     out = {
         "id": row["id"], "display_name": row["display_name"], "medium": row["medium"], "kind": row["kind"], "unit": row["unit"],
@@ -202,7 +207,8 @@ def _one(request: Request, conn: sqlite3.Connection, principal: Principal, row: 
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     cur = store.cursor_info([row["id"]]).get(row["id"])
-    out = _meter_out(conn, store, tz, row, cur, int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal))
+    now = int(time.time())
+    out = _meter_out(row, cur, now, _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal), _used(store, tz, [row], now))
     if detail:
         out["epochs"] = [_epoch_out(e) for e in wm.epochs(conn, row["id"])]
     return out
@@ -268,7 +274,8 @@ def list_meters(request: Request, include_retired: bool = Query(False), principa
     tz = wm.tz_of(conn)
     cursors = store.cursor_info([r["id"] for r in rows])
     now, stale, manage, places = int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal)
-    return {"items": [_meter_out(conn, store, tz, r, cursors.get(r["id"]), now, stale, manage, places) for r in rows], "stale_after_minutes": stale // 60}
+    used = _used(store, tz, rows, now)
+    return {"items": [_meter_out(r, cursors.get(r["id"]), now, stale, manage, places, used) for r in rows], "stale_after_minutes": stale // 60}
 
 
 @router.get(f"{API}/meters/{{meter_id}}", **wire(W.WaterMeter))
@@ -570,15 +577,16 @@ def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Pri
     floor = wm.interval_floor(conn, int(time.time()))
     pa, pb = previous_range(a, b, tz)
     out = []
-    for r in rows:
-        c = _consumption(conn, store, tz, r["id"], a, b, floor)
-        try:
-            prev = store.consumption(r["id"], pa, pb, tz=tz, interval_floor=floor)["wh"]
-        except ValueError:
-            prev = None
-        out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
-                    "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
-                    "source": c["source"], "previous_litres": wm.litres(prev)})
+    with store.reading(tz=tz, interval_floor=floor) as read:  # CUSTOMERS-SPEED-2790: every meter in one reading of the counters
+        for r in rows:
+            c = _consumption(read, r["id"], a, b)
+            try:
+                prev = read(r["id"], pa, pb)["wh"]
+            except ValueError:
+                prev = None
+            out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
+                        "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
+                        "source": c["source"], "previous_litres": wm.litres(prev)})
     return out
 
 
@@ -608,7 +616,7 @@ def consumption(request: Request, meter_ids: str | None = Query(None, max_length
             d, d1 = st.local_date(a, tz), st.local_date(b - 1, tz) + dt.timedelta(days=1)
             if (d1 - d).days > MAX_POINTS:
                 raise _err(422, "range_too_large", "טווח הזמן ארוך מדי.", "The time range is too long.")
-            per = {m: store.daily(m, d, d1) for m in ids}
+            per = store.daily_many(ids, d, d1)
             while d < d1:
                 x, y = st.day_bounds(d, tz)
                 vals = [per[m][d][0] for m in ids if d in per[m] and per[m][d][1] > 0]
@@ -618,12 +626,7 @@ def consumption(request: Request, meter_ids: str | None = Query(None, max_length
             t = a // 3600 * 3600
             if (b - t) / 3600 > MAX_POINTS:
                 raise _err(422, "range_too_large", "טווח הזמן ארוך מדי לרזולוציה הזו.", "The time range is too long for this resolution.")
-            sums: dict[int, int] = {}
-            for m in ids:
-                for bk, ml, cov, _q in store.intervals(m, t, b):
-                    if cov > 0:
-                        h = bk // 3600 * 3600
-                        sums[h] = sums.get(h, 0) + ml
+            sums = store.hours(ids, t, b)
             while t < b:
                 series.append({"start": _iso(t), "end": _iso(t + 3600), "litres": wm.litres(sums[t]) if t in sums else None})
                 t += 3600

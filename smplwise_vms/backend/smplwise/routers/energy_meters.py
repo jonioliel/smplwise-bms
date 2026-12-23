@@ -570,11 +570,11 @@ def consumption(request: Request, meter_ids: str = Query(min_length=1, max_lengt
         meters.require(conn, m)
     statuses = p.statuses(ids)
     items = []
-    for m in ids:
-        try:
-            c = p.consumption(m, start, end)
-        except ValueError:
-            raise ApiError(422, "validation", "מחוץ לתקופת נתוני הרבע שעה אפשר לשאול רק מחצות לחצות.", details={"fields": ["from", "to"]}) from None
+    try:
+        used = p.consumption_many(ids, start, end)
+    except ValueError:
+        raise ApiError(422, "validation", "מחוץ לתקופת נתוני הרבע שעה אפשר לשאול רק מחצות לחצות.", details={"fields": ["from", "to"]}) from None
+    for m, c in used.items():
         items.append({"meter_id": m, "wh": c.wh, "kwh": _kwh(c.wh), "coverage": c.coverage, "covered_seconds": c.covered_seconds, "total_seconds": c.total_seconds,
                       "source": c.source, "last_report_at": _iso(statuses[m].last_report_at), "state": statuses[m].state,
                       "events": [{"at": _iso(e.at), "kind": e.kind} for e in c.events]})
