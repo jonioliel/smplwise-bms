@@ -347,16 +347,16 @@ export const elecCss = css`
     resize: vertical;
     min-block-size: 70px;
   }
-  /* a line with a key of its own, and the next one: on a phone the key wraps under its text */
-  .row:has(> [data-take-off], > [data-put-back]) + .row {
-    margin-block-start: 8px;
+  /* a line with a key of its own, and the next one: the key is beside its text, on a phone under it */
+  .row:has(> [data-take-off], > [data-put-back]) {
+    flex-wrap: nowrap;
   }
-  /* the reason of issuing anyway: one line on a phone, where the dialog needs its height for what it says */
-  @media (max-width: 767px) {
-    textarea[data-issue-reason] {
-      block-size: 44px;
-      min-block-size: 44px;
-    }
+  .row:has(> [data-take-off], > [data-put-back]) > .grow {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .row:has(> [data-take-off], > [data-put-back]) + .row {
+    margin-block-start: 0.5em;
   }
   input:focus,
   select:focus,

@@ -28,7 +28,8 @@ export function reasonField(found: BeforeIssue | null, reason: string, write: (t
 export function beforeIssueNotice(found: BeforeIssue | null, medium: Medium, jump: JumpWindow): TemplateResult | typeof nothing {
   if (!found) return nothing;
   const most = found.billed.length && found.readings.length ? BOTH : undefined;
-  const t = billedText(found.billed, medium, most);
+  // a key under a reading needs the height of a bill's line
+  const t = billedText(found.billed, medium, most && found.readings.slice(0, most).some((x) => x.take_off) ? 1 : most);
   const r = readingsText(found.readings, medium, most);
   const s = smallSteps(found.small, medium);
   const gone = removedText(found.removed, medium);
