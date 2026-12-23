@@ -159,7 +159,7 @@ test('in English, on a dark screen: the row and the question', async ({ page }) 
   await expect(page.locator(dlg)).not.toContainText(/[א-ת]/);
   await picture(page, 'resident-question-en');
   await page.locator('[data-confirm-ok]').click();
-  await expect(r).toContainText('Confirmed: same resident, 2 bills are open');
+  await expect(r).toContainText('Confirmed, 2 earlier bills are open');
   await whole(page, r);
 });
 
