@@ -203,7 +203,9 @@ export class TenantsStructure extends LitElement {
     .tag[data-tone='acc'] { background: var(--sw-accent-soft); color: var(--sw-accent-text); }
     .tag[data-tone='warn'] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
     .tag[data-tone='bad'] { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
-    .box { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
+    .box { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
+    /* UNIT-TYPES-2780: the neighbour's full name (type and label) may be longer than the tablet's narrow column: cut, whole in the hint */
+    .cut { max-inline-size: calc(var(--sw-s-10) * 5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .box.stop { background: var(--sw-danger-soft); }
     .box.stop p { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); line-height: var(--sw-lh-tight); }
     .box h4 { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-weight: var(--sw-fw-semibold); }
@@ -1015,7 +1017,8 @@ export class TenantsStructure extends LitElement {
                 ${(this.types?.types ?? []).map((x) => html`<option value=${x.key} ?selected=${x.key === u.type}>${inLang(x.one)}</option>`)}</select></sw-field>
               <button type="button" class="pill" aria-pressed=${u.kind === 'vacant' ? 'true' : 'false'} data-vacant ?disabled=${this.busy}
                 @click=${() => void this.setType({ vacant: u.kind !== 'vacant' })}>${this.t('k.vacant')}</button></div>
-            <div class="foot"><sw-button size="sm" ?disabled=${this.busy || !next} data-merge @click=${() => (this.ask = { what: 'merge', key: u.key })}>${next ? this.t('mergeWith', { unit: unitName(next) }) : this.t('merge')}</sw-button>
+            <div class="foot"><sw-button size="sm" ?disabled=${this.busy || !next} data-merge title=${next ? this.t('mergeWith', { unit: unitName(next) }) : ''}
+              @click=${() => (this.ask = { what: 'merge', key: u.key })}><span class="cut">${next ? this.t('mergeWith', { unit: unitName(next) }) : this.t('merge')}</span></sw-button>
               <span class="sp"></span><sw-button size="sm" variant="danger" icon="trash" ?disabled=${this.busy} data-remove
                 @click=${() => (u.cards ? (this.blocked = { key: u.key, n: u.cards }) : (this.ask = { what: 'remove', key: u.key }))}>${this.t('remove')}</sw-button></div></div>`
         : html`<p class="hint">${this.t('pickUnit')}</p>`;

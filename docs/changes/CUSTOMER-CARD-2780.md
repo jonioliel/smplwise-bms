@@ -147,6 +147,7 @@ built: the file import through the same path, following a unit that is merged in
 - `smplwise_vms/backend/tests/test_customer_parts_2780.py`: the bills, consumption, charges and inquiries of the card by permission and by days.
 - `smplwise_vms/backend/tests/test_customer_restore_2790.py`: a backup of 2.76, 2.77 and 2.78 restored over customers that exist; every screen
   opens, what is gone is unlinked and counted, his details stay, and a form that was open before the restore is refused.
+  PC, 2026-12-23: 12 passed at `83a8b36d7`; the nine of them that run for every version all failed on the code before the correction.
 - `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
 - `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer,
   a taken unit and the way to the turnover and back, the days of each customer on one meter, a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests

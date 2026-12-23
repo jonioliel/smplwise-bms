@@ -46,6 +46,29 @@ const issue = (code: string, more: Partial<TurnoverIssue> = {}): TurnoverIssue =
 const calls = (m: TurnoverMock, call: string) => m.sent.filter((s) => s.call === call);
 const lastBody = <T>(m: TurnoverMock, call: string) => calls(m, call).at(-1)?.body as T;
 
+test.describe('CUSTOMERS-2790 who moves on, and who sees the bills', () => {
+  test('a card that is with who leaves today: said beside its name and in a sentence, and nothing is asked', async ({ page }) => {
+    await open(page, 'preview', { set: with_((v) => ({
+      people: v.people.map((p) => (p.side === 'entering' ? { ...p, passes: 'moves' as const } : p)), notes: [issue('contact_moves', { card_id: 'p9' }), issue('bills_until', { card_id: 'p3' })],
+    })) });
+    await fill(page);
+    await look(page);
+    await expect(page.locator('[data-person=p9]')).toContainText('עובר מהלקוח היוצא');
+    await expect(page.locator('[data-notes]')).toContainText('משפט השרת על contact_moves');
+    await expect(page.locator('[data-notes]')).toContainText('משפט השרת על bills_until');
+    await expect(page.locator('[data-accept]'), 'nothing has to be confirmed').toHaveCount(0);
+    await expect(approve(page)).toBeEnabled();
+  });
+
+  test('a card that stays with both of them says so', async ({ page }) => {
+    await open(page, 'preview', { set: with_((v) => ({ people: v.people.map((p) => (p.side === 'entering' ? { ...p, passes: 'both' as const } : p)) })) });
+    await fill(page);
+    await look(page);
+    await expect(page.locator('[data-person=p9]')).toContainText('נשאר אצל שניהם');
+    await expect(page.locator('[data-notes]')).toHaveCount(0);
+  });
+});
+
 test.describe('CUSTOMERS-2790 an account that is there already', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'what is shown does not depend on the size'));
   /** The next customer has an account on the electricity meter already, and the water account was paused by a person. */

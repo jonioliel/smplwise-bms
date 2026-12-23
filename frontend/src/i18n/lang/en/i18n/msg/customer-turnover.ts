@@ -162,6 +162,8 @@ export const en = {
   'כניסה ב־{date}': 'Enters on {date}',
   'כניסה': 'Enters',
   'בלי שינוי': 'No change',
+  'עובר מהלקוח היוצא': 'Moves from the leaving customer',
+  'נשאר אצל שניהם': 'Stays with both',
   'בחרו תאריכים אחרים.': 'Choose other dates.',
   'בטלו את החשבון ובדקו שוב, או בחרו יום אחר.': 'Cancel the bill and check again, or choose another day.',
   'בדקו אם זה אותו לקוח.': 'Check whether it is the same customer.',

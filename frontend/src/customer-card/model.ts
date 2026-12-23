@@ -37,6 +37,8 @@ export interface Contact {
   app: boolean;
   /** Receives the customer's bills in the residents' app. */
   bills: boolean;
+  /** The last day he receives them for, when a turnover set one. */
+  billsUntil?: string;
   /** His role in the words of his resident card ('' : the role above says it). */
   words?: string;
   /** How he is reached, when the server says it. */

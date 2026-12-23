@@ -124,7 +124,7 @@ test('the accounts are chosen only when there is a choice', () => {
 test('one person can stay while the rest leave', () => {
   const p = preview();
   expect(withLeaving(p, 'card-1', false)).toEqual([]);
-  expect(withLeaving(preview({ people: [{ card_id: 'o', name: 'x', unit_id: 'u-1', unit_label: '12', unit_name: null, side: 'leaving', action: 'stay' }, ...p.people] }), 'o', true).sort()).toEqual(['card-1', 'o']);
+  expect(withLeaving(preview({ people: [{ card_id: 'o', name: 'x', unit_id: 'u-1', unit_label: '12', unit_name: null, side: 'leaving', action: 'stay', passes: null }, ...p.people] }), 'o', true).sort()).toEqual(['card-1', 'o']);
 });
 
 test('the same customer is answered by every id the question named', () => {
