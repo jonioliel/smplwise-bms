@@ -115,7 +115,7 @@ export class CustomerListView extends CustomerScreen {
         <div class="who"><a class="rowlink h3" dir="auto" title=${c.name} href=${c.href}>${c.name}</a>
           <div class="mut">${phone ? c.where || tr('לא משויך ליחידה') : c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</div></div>
         ${c.owes ? html`<bdi class="owes ${c.late ? 'late' : ''}" title=${c.late ? tr('לתשלום, חלק באיחור') : tr('לתשלום')}>${money(c.owes)}</bdi>` : nothing}</div>
-      ${phone ? html`<div class="more"><span>${c.number ? html`${tr('מספר לקוח')} <bdi>${c.number}</bdi>` : tr('בלי מספר')}</span><span>${tr('חשבונות')} <bdi>${c.accounts ?? 0}</bdi></span>${c.phone ? html`<span><bdi>${c.phone}</bdi></span>` : nothing}${c.email ? html`<span><bdi>${c.email}</bdi></span>` : nothing}</div>` : html`<dl class="kv"><dt>${tr('יחידה')}</dt><dd title=${c.where}>${c.where || free}</dd>
+      ${phone ? html`<div class="more"><span>${c.number ? tr('לקוח {n}', { n: c.number }) : tr('בלי מספר')}</span><span>${tr('חשבונות')} <bdi>${c.accounts ?? 0}</bdi></span>${c.phone ? html`<span><bdi>${c.phone}</bdi></span>` : nothing}${c.email ? html`<span><bdi>${c.email}</bdi></span>` : nothing}</div>` : html`<dl class="kv"><dt>${tr('יחידה')}</dt><dd title=${c.where}>${c.where || free}</dd>
         <dt>${tr('חשבונות')}</dt><dd>${c.accounts ?? 0}</dd>
         ${c.phone || c.email ? html`<dt>${c.phone ? tr('טלפון') : tr('דוא״ל')}</dt><dd class="ways">${c.phone ? html`<bdi class="tel">${c.phone}</bdi>` : nothing}${c.email ? html`<span class="mail"><bdi>${c.email}</bdi></span>` : nothing}</dd>` : nothing}</dl>`}</div>`;
   }
