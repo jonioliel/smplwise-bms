@@ -102,7 +102,7 @@ test.describe('the invented building', () => {
     await expect(page.locator('mc-overview').getByText(reporting, { exact: true }).first()).toBeVisible();
   });
 
-  test('several main meters that nobody placed: no load, the sum of the units, the reason and the way to place them, on both pages and in three sizes', async ({ page }) => {
+  test('several main meters that nobody placed: the sums of the units, the reason and the way to place them, on both pages and in three sizes', async ({ page }) => {
     for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
       await page.setViewportSize({ width, height });
       for (const [hash, line, total] of [['control', 'mc-overview [data-mc-mains]', 'mc-overview .band [data-mc-today]'], ['meters', '[data-several-mains]', '[data-today]']] as const) {
@@ -110,9 +110,10 @@ test.describe('the invented building', () => {
         await page.goto(`/?mockup=meters&data=notree#/infra/electricity/${hash}`);
         await expect(page.locator(line), `${hash} ${width}`).toBeVisible({ timeout: 60_000 });
         await expect(page.locator(line).locator('a[href*="meter-tree"]')).toBeVisible();
-        // ELEC-ONE-PLACE-2790: the load is of a main meter, so it is a dash; how much was used is the sum of the units, and it says so
+        // ELEC-ONE-PLACE-2790: how much was used, and the load, are the sums of the units, and they say so (the server's rule)
         await expect(page.locator(total)).toHaveText(/^\d/);
-        if (hash === 'control') await expect(page.locator('mc-overview .band .load .num')).toHaveText(/^[-–]/);
+        if (hash === 'control') await expect(page.locator('mc-overview .band .load .num')).toHaveText(/^\d/);
+        if (hash === 'control') await expect(page.locator('mc-overview .band .load .calc')).toBeVisible();
         await expect(page.locator(line)).toContainText('הסכום הוא של היחידות');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${hash} ${width}`).toBe(true);
       }

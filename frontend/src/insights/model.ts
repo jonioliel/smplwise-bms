@@ -104,7 +104,8 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
   const out: Figure[] = [];
   if (d.energy?.available && d.energy.total_kwh !== undefined) {
     const ch = d.energy.change_pct;
-    out.push({ id: 'energy', label: 'fEnergy', value: fmtNum(d.energy.total_kwh), unit: 'kwh', note: ch === null || ch === undefined ? undefined : fmtChange(ch, lang), tone: ch === null || ch === undefined ? undefined : ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted' });
+    const virtual = d.energy.virtual_kwh ?? null;
+    out.push({ id: 'energy', label: 'fEnergy', value: virtual === null ? fmtNum(d.energy.total_kwh) : '–', unit: 'kwh', note: virtual !== null ? ix('virtualSum', { n: fmtNum(virtual) }, lang) : ch === null || ch === undefined ? undefined : fmtChange(ch, lang), tone: ch === null || ch === undefined ? undefined : ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted' });
   }
   if (d.tickets) out.push({ id: 'tickets', label: 'fTickets', value: fmtNum(d.tickets.opened), note: ix('closedOfTickets', { n: d.tickets.closed }, lang), tone: 'muted' });
   if (d.doors?.configured) out.push({ id: 'doors', label: 'fDoors', value: fmtNum(d.doors.total.unexplained), note: ix('openings', undefined, lang) + ' ' + fmtNum(d.doors.total.openings), tone: 'muted' });
@@ -164,7 +165,7 @@ export function reportEmpty(model: ReportModel): boolean {
   const d = model.data;
   const any =
     (d.tickets && d.tickets.opened + d.tickets.closed + d.tickets.open_end > 0) ||
-    (d.energy?.available && (d.energy.total_kwh ?? 0) > 0) ||
+    (d.energy?.available && (d.energy.total_kwh ?? d.energy.virtual_kwh ?? 0) > 0) ||
     (d.elevators && d.elevators.items.some((i) => i.has_data)) ||
     (d.generator && (d.generator.devices.length > 0 || (d.generator.runs?.devices.length ?? 0) > 0)) ||
     (d.temperature && d.temperature.units.length > 0) ||

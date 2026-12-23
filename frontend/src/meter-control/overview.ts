@@ -12,7 +12,7 @@ import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { buildAreaTree, countMeters, totalParts, type Meter } from '../api/electricity-meters';
-import { saidOf, saidText } from '../electricity/totals';
+import { saidOf, saidText, virtualLoad } from '../electricity/totals';
 import { TotalsRead } from '../electricity/totals-read';
 import { clock } from './chart';
 import { href } from '../electricity/elec-routes';
@@ -721,7 +721,7 @@ export class McOverview extends LitElement {
     const one = top.length === 1 ? top[0] : undefined;
     const last = one && stands(read(one, 'power')) ? read(one, 'power') : null;
     return {
-      mains, computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts, load: mains ? null : whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, said, use, today: use?.value ?? null, before: use?.virtual ? null : (said?.yesterday.total ?? null), several: said?.reason === 'several_mains',
+      mains, byMain: top.some((m) => said?.main_ids.includes(m.id) && num(m, 'power') !== null), computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts, load: mains ? null : whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, said, use, today: use?.value ?? null, before: use?.virtual ? null : (said?.yesterday.total ?? null), several: said?.reason === 'several_mains',
       silent: mains ? 0 : whole ? s.missing : top.filter((m) => m.status !== 'paused' && num(m, 'power') === null).length, measured: top.some(isLive), line, prev: dayLine(this.lines, top.map((m) => m.id), true),
       peak: mains ? null : whole && s.peak_kw !== null && s.peak_at ? { v: s.peak_kw, t: Date.parse(s.peak_at) } : peakOf(line),
     };
@@ -739,7 +739,9 @@ export class McOverview extends LitElement {
     const max = Math.max(s.today ?? 0, s.before ?? 0, 0.001);
     const reporting = html`<span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.reporting}</span><span class="u">${phone ? `/ ${s.counts.total}` : mt('outOf', { n: s.counts.total })}</span></span>`;
     const slim = this.q.dense && !phone;
-    const load = s.load ?? s.last?.last ?? null;
+    // METER-SUM-SETTINGS-2800: no main meter is in the load, and there is one: a dash, and the sum of the units by its name
+    const summed = s.load !== null && s.said && !s.byMain ? virtualLoad(s.said, showLoad(s.load)) : null;
+    const load = summed ? null : (s.load ?? s.last?.last ?? null);
     const say = s.mains ? '' : !s.measured ? mt('noPower') : s.load === null && s.last ? whyNot({ ...s.last, last: null }, 'power') : s.silent ? partSilent(s.silent) : s.peak ? mt('peakAt', { v: showLoad(s.peak.v), time: clock(s.peak.t) }) : '';
     const to = now();
     // one cell for every meter, in the order of the building; a site of hundreds says the number alone
@@ -747,7 +749,7 @@ export class McOverview extends LitElement {
     return html`<section class="band" ?data-tight=${this.layout === 'mid' && this.narrow} ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
       <div class="cell load"><div><span class="lbl">${mt('loadNow')}${s.computed && load !== null ? calc(phone) : nothing}</span>
           <span class="num big ${s.load === null && load !== null ? 'mut' : ''}">${load === null ? '–' : showLoad(load)}<span class="u">kW</span></span>
-          ${phone ? nothing : html`<span class="sub">${say}</span>`}</div>
+          ${phone ? nothing : summed ? html`<span class="sub virtual" data-virtual-load title=${say}>${summed.text}</span>` : html`<span class="sub">${say}</span>`}</div>
         ${phone ? nothing : s.line.some((p) => p.v !== null) ? html`<mc-chart small zero label=${mt('load24')} unit="kW" digits="1" .from=${to - 86_400_000} .to=${to}
           .lines=${[{ id: 'now', name: mt('today'), tone: 1 as const, points: s.line }, { id: 'prev', name: mt('yesterday'), tone: 'soft' as const, points: s.prev }]}></mc-chart>` : html`<span class="sub none">${s.measured && this.lines ? mt('noHistory') : ''}</span>`}</div>
       <div class="cell"><span class="lbl">${mt('useToday')}</span>
@@ -759,8 +761,8 @@ export class McOverview extends LitElement {
           ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} tabindex="-1"></a>`)}</div>`}</div>
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
           ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
-      ${phone && below && !(s.several && s.said?.today.of === 'units') ? html`<p class="mains beside" data-below title=${hint}><span>${mt('useToday')}: ${below}${virtual ? html`<br /><span data-virtual>${virtual}</span>` : nothing}</span></p>` : nothing}
-      ${s.mains || s.several ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt('severalMains')}${this.canManage ? html` <a class="linkbtn" href=${href.settings('meter-tree')}>${mt('arrange')}</a>` : nothing}</span></p>` : nothing}
+      ${phone && below && !(s.several && s.said?.today.of === 'units' && !virtual) ? html`<p class="mains beside" data-below title=${hint}><span>${mt('useToday')}: ${below}${virtual ? html`<br /><span data-virtual>${virtual}</span>` : nothing}${summed ? (virtual ? html`<span data-virtual-load>, ${mt('nowIs', { v: summed.kw })}</span>` : html`<br /><span data-virtual-load>${mt('loadNow')}: ${summed.text}</span>`) : nothing}</span></p>` : nothing}
+      ${s.mains || s.several ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt(s.said?.unplaced_dash ? 'severalMainsDash' : 'severalMains')}${this.canManage ? html` <a class="linkbtn" href=${href.settings('meter-tree')}>${mt('arrange')}</a>` : nothing}</span></p>` : nothing}
     </section>`;
   }
   /** When the server last answered: the page says it instead of promising a pace. */

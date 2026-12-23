@@ -930,6 +930,10 @@ export const en = {
   'הראשי לא מדווח מאז {t}': 'Main meter not reporting since {t}',
   'מונה וירטואלי': 'Virtual meter',
   'סכום היחידות {n} קוט״ש': 'sum of the units {n} kWh',
+  // METER-SUM-SETTINGS-2800
+  'סכום היחידות {n}': 'sum of the units {n}',
+  'כמה מונים ראשיים שלא סודרו': 'Several main meters not arranged',
+  'לא סודר': 'Not arranged',
   '{n} קוט״ש': '{n} kWh',
   'סכום היחידות. הראשי חובר באמצע התקופה': 'Sum of the units. The main meter was connected during this period',
   'מונה ראשי חובר באמצע התקופה': 'A main meter was connected during this period',

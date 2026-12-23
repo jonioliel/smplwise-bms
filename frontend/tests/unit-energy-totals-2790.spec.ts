@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Meter } from '../src/api/electricity-meters';
 import type { EnergyTotals } from '../src/api/electricity-totals';
-import { saidOf, saidText } from '../src/electricity/totals';
+import { saidOf, saidText, virtualLoad } from '../src/electricity/totals';
 import { totalsOf } from '../src/electricity/totals-mock';
 
 // ELEC-ONE-PLACE-2790: one number for a building on every screen, and what stands beside it.
@@ -38,7 +38,7 @@ test('a board nobody marked as main, three levels, two buildings, no main meter'
 test('the main meter does not report: a dash, since when, and the sum of the units as a virtual meter', () => {
   const at = (t: string) => plain(saidText(saidOf(of([m('top', null, true, 'b1', 'stale', t), m('a', 60), m('b', 38)]), of([m('top', null, true), m('a', 60), m('b', 38)]).today)));
   const said = saidOf(of([m('top', null, true), m('a', 60), m('b', 38)]), of([m('top', null, true), m('a', 60), m('b', 38)]).today);
-  expect({ ...said, virtual: said.virtual && { ...said.virtual, text: plain(said.virtual.text), kwh: plain(said.virtual.kwh) } }).toEqual({ value: null, below: 'הראשי לא מדווח', lack: [], virtual: { name: 'מונה וירטואלי', text: 'סכום היחידות 98 קוט״ש', kwh: '98 קוט״ש' } });
+  expect({ ...said, virtual: said.virtual && { ...said.virtual, text: plain(said.virtual.text), kwh: plain(said.virtual.kwh) } }).toEqual({ value: null, below: 'הראשי לא מדווח', lack: [], virtual: { name: 'מונה וירטואלי', text: 'סכום היחידות 98 קוט״ש', kwh: '98 קוט״ש', short: 'לא מדווח' } });
   // the hour of today, the day and the hour of another day
   expect(at(new Date(new Date().setHours(0, 5, 0, 0)).toISOString())).toBe('הראשי לא מדווח מאז 00:05 · מונה וירטואלי · סכום היחידות 98 קוט״ש');
   expect(at(new Date(2026, 10, 3, 22, 14).toISOString())).toBe('הראשי לא מדווח מאז 03.11 22:14 · מונה וירטואלי · סכום היחידות 98 קוט״ש');
@@ -88,4 +88,26 @@ test('a unit without a number is said beside the difference; a paused one is not
   expect(t.today).toMatchObject({ gap: 10, units_missing: 1 });
   expect(lack(t)).toBe('אין נתון ממונה אחד');
   expect(lack(of([m('top', 300, true), m('a', 290), m('b', null), m('c', null)]))).toBe('אין נתון מ־2 מונים');
+});
+
+// METER-SUM-SETTINGS-2800
+test('several main meters nobody placed, when a dash was chosen for them: the reason, and the units as a virtual meter', () => {
+  const t = { ...of([m('one', 300, true), m('two', 180, true), m('a', 60)]), unplaced_dash: true };
+  expect(saidOf(t, t.today)).toMatchObject({ value: null, below: 'כמה מונים ראשיים שלא סודרו', lack: [], virtual: { name: 'מונה וירטואלי', short: 'לא סודר' } });
+  expect(plain(saidText(saidOf(t, t.today)))).toBe('כמה מונים ראשיים שלא סודרו · מונה וירטואלי · סכום היחידות 60 קוט״ש');
+  // the choice is about them alone: a building with one main meter, and one without, are as they were
+  const placed = { ...of([m('top', 300, true), m('a', 290)]), unplaced_dash: true };
+  expect(saidOf(placed, placed.today)).toMatchObject({ value: 300, virtual: null });
+  const none = { ...of([m('a', 60), m('b', 38)]), unplaced_dash: true };
+  expect(saidOf(none, none.today)).toMatchObject({ value: 98, virtual: null });
+});
+
+test('the load now is a virtual meter only when a main meter should have given it', () => {
+  const load = (t: EnergyTotals) => plain(virtualLoad(t, '216.7')?.text ?? '').replace(/[\u2066\u2069]/g, '');
+  expect(load(of([m('top', null, true), m('a', 60)]))).toBe('מונה וירטואלי · סכום היחידות 216.7 kW');
+  expect(load(of([m('top', 40, true, 'b1', 'stale', '2026-11-03T20:14:00Z'), m('a', 30)])), 'it measured today until it stopped').toBe('מונה וירטואלי · סכום היחידות 216.7 kW');
+  expect(load(of([m('top', 300, true), m('a', 290)])), 'it reports, and has no sensor of its load').toBe('');
+  expect(load(of([m('a', 60), m('b', 38)])), 'no main meter').toBe('');
+  const several = of([m('one', 300, true), m('two', 180, true), m('a', 60)]);
+  expect([load(several), load({ ...several, unplaced_dash: true })]).toEqual(['', 'מונה וירטואלי · סכום היחידות 216.7 kW']);
 });

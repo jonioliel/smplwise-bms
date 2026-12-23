@@ -76,7 +76,10 @@ function inArea(m: Meter, area: string, board: boolean): boolean {
 export const demoTotals: TotalsAdapter = {
   async totals(ask) {
     const [all, told] = await Promise.all([listMeters(), controlApi().control(ask.building ?? '').then((c) => new Map(c.meters.map((m) => [m.meter_id, m])), () => null)]);
-    const { area, building } = ask;
+    const { values } = (await controlApi().sums()) ?? { values: null };
+    const whole = !!ask.as_set && !!ask.area && values?.place_sums === 'building';
+    const { building } = ask;
+    const area = whole ? null : ask.area;
     const known = building ? all.filter((m) => shows(m.buildings, building)) : all;
     const list = area ? known.filter((m) => inArea(m, area, ['main', 'board'].includes(told?.get(m.id)?.role ?? ''))) : known;
     const feeder = (id: string) => (told?.get(id)?.placed ? told.get(id)?.parent_id : undefined);
@@ -97,6 +100,6 @@ export const demoTotals: TotalsAdapter = {
       for (const p of lines.flat()) by.set(p.t, (by.get(p.t) ?? 0) + p.kwh);
       points = [...by].sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, total]) => ({ t, total }));
     }
-    return { ...said, points, areas: [...areas.values()] };
+    return { ...said, unplaced_dash: values?.unplaced_mains === 'dash', whole_building: whole, points, areas: [...areas.values()] };
   },
 };
