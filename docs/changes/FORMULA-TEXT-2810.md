@@ -20,3 +20,4 @@ Brackets around whatever stands on the right of an operation of the same rank, e
 
 ## Tests
 `tests/test_formula_text_2810.py`: the three shapes that were wrong, the shapes that were right, and all 91,356 formulas of depth 3 or less - written, read again, and computed to the same result.
+With the old condition the three shapes and the run over all the formulas were red; with the new one every test of the file passed on the test server on 2026-12-23.

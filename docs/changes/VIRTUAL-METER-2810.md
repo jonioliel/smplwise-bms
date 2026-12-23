@@ -4,7 +4,8 @@ Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.7
 
 ## State and next step
 - **State:** the server is built: the table, the routes, the backup and the tests. The contract below is what the routes answer.
-- **Next step:** the merge into 2.81 after 2.80 (section "After `pilot/METERS-RATIO-2790` is merged"), with the final number of the migration.
+- **Next step:** read the wide run (section "Tests"), then the merge into 2.81 after 2.80 (section "After `pilot/METERS-RATIO-2790` is merged"), with the final number of the
+  migration. New target of the code: 2026-12-28 12:00.
 
 ## What it is
 A name, a place (a building or a floor), the meters that are added and the meters that are subtracted. The owner approved the pictures of `VIRTUAL-METER-2800` on 2026-12-23,
@@ -301,3 +302,22 @@ The history of the load (`measure.db`) is what was measured at the time in both,
 4. A name is refused when another virtual meter or a meter in use has it: the two stand in the same lists.
 5. The day everything was connected is not held against anybody: without this a new installation would open with a warning on every sum.
 6. A sum of one meter is refused, unless it is multiplied ("30% of the stairs").
+
+## Tests
+All on the test server on 2026-12-23, with `SW_WIRE_STRICT=1`.
+
+| Run | Result |
+| --- | --- |
+| `test_virtual_meters_2810`, `test_formula_text_2810`, `test_gate_always_run` on `10e3a23ac4` | 64 passed |
+| The same file with the routes of the contract commit (every route answers 501) | 30 failed, 4 passed (the four that call no route or read only the code) |
+| One rule broken at a time, eight times: a missing meter counts as 0; a sum is shown to who may not see its meters; an offer names, or a request takes, a meter of a closed floor; no word of a double count; a stale revision is taken; the last quarter hour is told at once; the table is not in the backup | red every time |
+| `ruff` on the server code and on the test file | clean |
+| Time of an answer with 12 virtual meters over 121 meters (median of five) | the list 149 ms, one 113 ms, the lines 62 ms, the offers 26 ms, a month by the day 115 ms; `GET /energy/control` beside them 115 ms |
+| The electricity, the water, the backups and every test of `gate_always_run.json` (180 files) | NOT_RUN: in the queue of the server |
+| This branch merged in memory with `METERS-RATIO-2790` (`2b901cd75d`), with the tests of both | NOT_RUN: in the queue of the server |
+| TypeScript, a browser | NOT_RUN: there is no screen here |
+
+The code was written before its tests, except the examples of the contract; the second and the third row show that the tests see what they are for.
+
+## Register
+`VIRTUAL-METER-2810` (the server of the virtual meters, 2.81) and `FORMULA-TEXT-2810` (the brackets in the text of an account formula, 2.81). Both on `pilot/VIRTUAL-METER-2810`.
