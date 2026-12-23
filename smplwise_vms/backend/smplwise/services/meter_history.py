@@ -165,6 +165,9 @@ class MeasureStore:
         self.damaged = False  # found while it was read or written: store_for puts the file aside
         self.db = MeasureDatabase(self.path)
         self.db.migrate()
+        self._first: dict[int, int] = {}  # METER-SETTINGS-OLDEST-2800: {meter: its first hour}, see _first_hours
+        self._first_lock = threading.Lock()
+        self._changed = 0
 
     @contextlib.contextmanager
     def _watched(self) -> Iterator[None]:
@@ -224,6 +227,7 @@ class MeasureStore:
                 conn.execute(f"INSERT OR REPLACE INTO hours(m, h, n, {', '.join(HOUR_COLS)}) SELECT m, ts / {HOUR_S} AS h, COUNT(*), {_SUM_UP} FROM detail "
                              "WHERE ts >= ? AND ts < ? GROUP BY m, h", (first * HOUR_S, last * HOUR_S))
                 conn.execute("INSERT INTO meta(key, value) VALUES ('hours_done', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (last,))
+            self._hours_changed(first)
             total += last - first
 
     def prune(self, *, detail_before: int, hours_before: int) -> dict[str, int]:
@@ -239,9 +243,17 @@ class MeasureStore:
                 with self._write(f"prune.{table}") as conn:
                     n = conn.execute(sql, (limit, PRUNE_BATCH)).rowcount
                 removed[table] += max(n, 0)
+                if table == "hours" and n > 0:
+                    self._hours_changed(None)
                 if n < PRUNE_BATCH:
                     break
         return removed
+
+    def _hours_changed(self, since: int | None) -> None:
+        """Hours were deleted or imported (None), or were written from the hour `since` on: a first hour that this can have changed is read again."""
+        with self._first_lock:
+            self._changed += 1
+            self._first = {} if since is None else {m: h for m, h in self._first.items() if h < since}
 
     # ---------------------------------------------------------------- reading (whole numbers, as stored)
 
@@ -299,13 +311,26 @@ class MeasureStore:
                 out.setdefault(names[m], {})[b] = v
         return out
 
+    def _first_hours(self, conn: sqlite3.Connection, meters: Iterable[int]) -> dict[int, int]:
+        """{meter: the first hour that is kept of it}, without the meters that have none. The old end of the table is read once for each meter, and again
+        after hours were deleted: on a computer that just started every meter costs reads of the disk (METER-SETTINGS-OLDEST-2800)."""
+        with self._first_lock:
+            known, seen = self._first, self._changed
+        wanted = list(meters)
+        found = {m: int(h) for m in wanted if m not in known and (h := conn.execute("SELECT MIN(h) FROM hours WHERE m = ?", (m,)).fetchone()[0]) is not None}
+        if found:
+            with self._first_lock:
+                if seen == self._changed:  # what was read before a deletion is not kept after it
+                    self._first = {**self._first, **found}
+        return {m: h for m in wanted if (h := found.get(m, known.get(m))) is not None}
+
     def first_at(self, exts: Sequence[str]) -> int | None:
         """The oldest thing kept of these meters."""
         with self._read("first") as conn:
             ids = _ids(conn)
-            hours = [conn.execute("SELECT MIN(h) FROM hours WHERE m = ?", (ids[e],)).fetchone()[0] for e in exts if e in ids]
+            hours = self._first_hours(conn, [ids[e] for e in exts if e in ids]).values()
             detail = conn.execute("SELECT MIN(ts) FROM detail").fetchone()[0] if any(e in ids for e in exts) else None
-        found = [h * HOUR_S for h in hours if h is not None] or ([int(detail)] if detail is not None else [])
+        found = [h * HOUR_S for h in hours] or ([int(detail)] if detail is not None else [])
         return min(found) if found else None
 
     # ---------------------------------------------------------------- size
@@ -317,7 +342,7 @@ class MeasureStore:
     def oldest(self) -> dict[str, int | None]:
         """When the first reading and the first hour that are still kept are from, in seconds; None = there is none (METER-SETTINGS-2790)."""
         with self._read("oldest") as conn:
-            hour = conn.execute("SELECT MIN((SELECT MIN(h) FROM hours WHERE m = meter_id)) FROM meter_map").fetchone()[0]
+            hour = min(self._first_hours(conn, _ids(conn).values()).values(), default=None)
             return {"detail": conn.execute("SELECT MIN(ts) FROM detail").fetchone()[0], "hours": None if hour is None else hour * HOUR_S}
 
     def held(self) -> dict[str, int]:
@@ -326,8 +351,8 @@ class MeasureStore:
         if self.file_bytes() < COUNT_UP_TO:
             return self.counts()
         with self._read("held") as conn:
-            hours = int(conn.execute("""SELECT COALESCE(SUM(last - first + 1), 0) FROM (SELECT (SELECT MIN(h) FROM hours WHERE m = meter_id) AS first,
-                                        (SELECT MAX(h) FROM hours WHERE m = meter_id) AS last FROM meter_map)""").fetchone()[0])
+            hours = sum(int(conn.execute("SELECT MAX(h) FROM hours WHERE m = ?", (m,)).fetchone()[0] or first) - first + 1
+                        for m, first in self._first_hours(conn, _ids(conn).values()).items())
             pages, free, size = (int(conn.execute(f"PRAGMA {p}").fetchone()[0]) for p in ("page_count", "freelist_count", "page_size"))
         return {"detail": max(0, ((pages - free) * size - hours * HOUR_ROW_BYTES) // DETAIL_ROW_BYTES), "hours": hours}
 
@@ -371,6 +396,7 @@ class MeasureStore:
                     counts[table] = conn.total_changes - before
                 if done is not None:  # what the archive did not sum up yet is summed up here
                     conn.execute("INSERT INTO meta(key, value) VALUES ('hours_done', ?) ON CONFLICT(key) DO UPDATE SET value = MIN(value, excluded.value)", (int(done[0]),))
+            self._hours_changed(None)
         return counts
 
 
