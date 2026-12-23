@@ -261,7 +261,8 @@ closes when the branch is merged there. 31 of the neighbouring files ran before 
 tests were red before the code; the last six on a copy of fe3a5fa54.
 
 Third part (one account on a meter, paused accounts, the mark of two together, an older draft, a card that moves on, the last day of who
-receives the bills): not run yet on the test server.
+receives the bills), on the test server on 23 December 2026: this file 131 passed, on d50d6441b. That is this branch with BILL-PAPER-2790 over
+it, which changes two files of the server, `account_span.py` and `bill_pdf_html.py`. The neighbouring files and the browser tests: NOT_RUN.
 
 `tests/fixtures/regular_bill_2780_golden.json` holds four regular bills, electricity and water, with meters that reported and with silent
 ones, recorded from the code before the change. `SW_REGULAR_BILL_GOLDEN_WRITE=1` writes it again, on purpose only.
