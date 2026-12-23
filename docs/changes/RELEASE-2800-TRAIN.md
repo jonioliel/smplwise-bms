@@ -71,12 +71,13 @@ After them, each on a head that holds what it stands on:
 | BILL-JUMP-HOLD-2800, then BILL-JUMP-REMOVE-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
-| VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
+| METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
 | TURNOVER-HOUR-AND-CARD-2800 (`add7faf56`; its review is not finished) | 5 to 10, and the rows of its table in section 2 | it holds 7, 8 and 8b and adapts to the others. It has a migration (section 5) and brings its own part of page 55 of the guide |
 | CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
 | PRE-UPGRADE-COPY-2800 (`d8c82bf63`) | any | `services/backup.py` is changed by 5 too; `d8c82bf63` and 5 (`66b62d2e3`) merge without a conflict in either order, so it boards before 5 |
-| MAIL-BY-PERSON-2800, A11Y-EXTREME-2800 | any | no branch to read yet |
+| EMPTY-DAYS-SUM-2800 (`83fd3ae6d`; its tests are running and its review is open) | 7, 8, 8b, 10 | the customer's card. It holds the corrections of A11Y-EXTREME-2800 for the card of a large customer. No migration. One file conflicts, already with 2.79 (section 2) |
+| MAIL-BY-PERSON-2800 | any | no branch to read yet |
 
 ## 2. The conflicts and how each is solved
 
@@ -93,6 +94,7 @@ After them, each on a head that holds what it stands on:
 | | `frontend/tests/electricity-mocks.ts` | both additions |
 | BILL-SAME-DAYS-WARN-2800 | `i18n/lang/en/i18n/msg/electricity.ts` | both additions |
 | RESIDENT-BILLS-2790 (`4021a7980`) | `services/backup.py`, `services/tenants/backup_lists.py` | both: `forget_again` and `leave_out_erased` of RESTORE-ERASED-2790, with `marked_now` / `marked` of `after_restore`. A resident who was erased stays out also with the marks |
+| EMPTY-DAYS-SUM-2800 | `customer-card/turnover-dialog.ts`, the line of the dialog in `render` | `.locked=${this.locked}` of 2.79, and on the stage `@pointerdown=${this.onPress} @keydown=${this.onUseKey}` of this row |
 | RESIDENT-BILLS-2790 | `services/bill_pdf_html.py` | `class='r'`, `typed`, `num(..)` of BILL-PAPER-2790, with `s.qty(..)` and `s.unit` |
 
 ### Between two rows of 2.80
@@ -144,7 +146,7 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
   still wanted.
 * **RESIDENT-BILLS water draft** (`c8bcd1ef5`): RESIDENT-BILLS-2790 took its place.
 * **METERS-DIRTY-DATA-2800** has no commit. Its worktree stands at `eb3c6aa06`, where the reporting time of a meter is still 0266. It merges the train before its first commit.
-* **VIRTUAL-METER-2800** (`263b04862`) holds only a part of ELEC-VIRTUAL-METER-2790. It starts again from the train.
+* **VIRTUAL-METER-2800** is not in 2.80: it was approved for 2.81 only, as VIRTUAL-METER-2810. Its row in the registry moves with it when the list is closed.
 * **METERS-RATIO-2790** on the server is `6ae799ef7`, with the old numbers 0265 and 0266. The head to merge is `800b30ffe`.
 
 ## 4. What git does not say
