@@ -99,6 +99,7 @@ export const homeExtraStyles = css`
   .clamp1:not(.num), .clamp2:not(.num), .c3-t b, .tb-t h1 { unicode-bidi: plaintext; text-align: match-parent; }
   /* FIX-MH3-2571 (MH3-08): a screen's sub-line and the greeting follow the interface's direction (an English sub-line that starts with a
      Hebrew room name was laid out right to left and cut at its start); the names inside are isolated with <bdi> */
+  .hs-head .sub.clamp1:has(.ln) { display: block; white-space: normal; } .hs-head .sub .ln { display: block; }
   .hs-head .sub.clamp1, .favz > .bar h2.clamp2 { unicode-bidi: isolate; text-align: start; }
   /* the English greeting is longer than the Hebrew one: on a narrow bar the greeting word gives way (one line, cut at its end) and the name
      keeps the second line; Hebrew keeps its two wrapped lines as before */

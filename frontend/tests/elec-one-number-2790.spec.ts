@@ -45,7 +45,7 @@ test('the meters page says the number of the server, of the place that is chosen
 
 /** The dots that part the sentence under a number, as the eye sees them: how many are seen, and the lines that begin with one. `cut` = words out of their box. */
 const dots = (page: Page) =>
-  page.locator('[data-below]').evaluateAll((list) => {
+  page.locator('[data-below], [data-virtual]').evaluateAll((list) => {
     const out = { sentences: 0, inText: 0, seen: 0, begins: [] as string[], cut: [] as string[] };
     for (const e of list as HTMLElement[]) {
       if (!e.getClientRects().length) continue;
@@ -121,7 +121,7 @@ for (const lang of ['he', 'en']) {
       test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
       await expect(page.locator('[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
       const list = await dots(page);
-      expect(list.sentences, data).toBe(2);
+      expect(list.sentences, data).toBe(data === 'mainsilent' ? 3 : 2);
       if (!data) expect(list.inText, 'the building has a unit without a number').toBeGreaterThan(0);
       await sweep(page, `meters ${data}`);
     }
@@ -136,6 +136,25 @@ test('the home page says the same number, with the same words', async ({ page })
   await expect(head).toContainText('160', { timeout: 30_000 });
   await expect(page.locator('sw-home')).toContainText('ביחידות 150, הפרש 10');
   expect(await noSideScroll(page)).toBe(true);
+});
+
+test('the home page: the main meter does not report, so its number is a dash and the units stand under it as a virtual meter', async ({ page }) => {
+  await mockHome(page);
+  const quiet = one(null, 2384);
+  await page.route('**/api/v1/energy/totals**', (r) => r.fulfill(json({ ...answer({ ...quiet, missing: 1 }, one(98_960, 92_332)), main_ids: ['m1'], main_silent_since: new Date(2026, 10, 3, 22, 14).toISOString(), points: [{ t: new Date(new Date().setHours(0, 0, 0, 0)).toISOString(), total: 90 }] })));
+  await page.goto('/#/home/energy');
+  const head = page.locator('sw-home .hs-head').first();
+  await expect(head.locator('.pg-t')).toHaveText(/^\s*היום:\s*–\s*קוט״ש\s*$/, { timeout: 30_000 });
+  await expect(head.locator('[data-below]')).toHaveText(/^הראשי לא מדווח מאז\s03\.11\s22:14$/);
+  await expect(head.locator('[data-virtual]')).toHaveText(/^מונה וירטואלי\s· סכום היחידות\s2,384 קוט״ש/);
+  const [why, sum] = [await head.locator('[data-below]').boundingBox(), await head.locator('[data-virtual]').boundingBox()];
+  expect(sum!.y, 'the virtual meter stands under the reason').toBeGreaterThanOrEqual(why!.y + why!.height - 1);
+  const list = await dots(page);
+  expect([...list.begins, ...list.cut]).toEqual([]);
+  expect(await noSideScroll(page)).toBe(true);
+  // nothing on the home page says the sum as if the main meter had measured it
+  await page.goto('/#/home');
+  await expect(page.locator('sw-home a[data-cat="energy"]')).toContainText('מונה וירטואלי', { timeout: 30_000 });
 });
 
 test.describe('the invented building: the meters page and the control page', () => {
@@ -154,7 +173,7 @@ test.describe('the invented building: the meters page and the control page', () 
 
   for (const [what, meters, control, data] of [
     ['the whole building', 'meters', 'control', ''], ['a floor', 'meters?area=floor:f0', 'control?place=floor:f0', ''],
-    ['the main meter is silent', 'meters', 'control', 'mainsilent'], ['several main meters that nobody placed', 'meters', 'control', 'notree'], ['no main meter', 'meters', 'control', 'nomain'],
+    ['several main meters that nobody placed', 'meters', 'control', 'notree'], ['no main meter', 'meters', 'control', 'nomain'],
     ['long names, eight figures and power given back', 'meters', 'control', 'extreme'],
   ] as const) {
     test(`one number: ${what}`, async ({ page }) => {
@@ -172,6 +191,30 @@ test.describe('the invented building: the meters page and the control page', () 
       }
     });
   }
+
+  test('the main meter does not report: the same dash, the same reason and the same virtual meter on both pages', async ({ page }) => {
+    const open = async (hash: string, number: string) => {
+      await page.goto('about:blank');
+      await page.goto(`/?mockup=meters&data=mainsilent#${EL}/${hash}`);
+      await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
+      test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
+      const virtual = page.locator('[data-virtual]').filter({ visible: true }).first();
+      await expect(virtual).toHaveText(/מונה וירטואלי\s*· סכום היחידות\s[\d,]+ קוט״ש/, { timeout: 30_000 });
+      await expect(page.locator(number).first()).toHaveText('–');
+      const list = await dots(page);
+      expect([...list.begins, ...list.cut], hash).toEqual([]);
+      expect(await noSideScroll(page), hash).toBe(true);
+      const why = page.locator('[data-below]').filter({ visible: true }).first();
+      const reason = (await why.evaluate((e) => [...e.childNodes].map((n) => n.textContent).join(''))).match(/הראשי לא מדווח מאז\s\d\d\.\d\d\s\d\d:\d\d/)?.[0];
+      return [reason, (await virtual.innerText()).replace(/\s+/g, ' ').trim()];
+    };
+    const list = await open('meters', METERS);
+    expect(list[0]).toBeTruthy();
+    await expect(page.locator('[data-month]')).toHaveText(/\d/); // it measured until yesterday
+    await expect(page.locator('[data-below]').last()).toContainText('המונה הראשי הפסיק לדווח');
+    expect(await open('control', CONTROL)).toEqual(list);
+    await expect(page.locator('mc-overview .band .pair')).toHaveCount(0); // yesterday is not compared with a dash
+  });
 
   test('the list keeps its marks of the alerts, and the way to the meters that do not report', async ({ page }) => {
     await said(page, 'meters', METERS);
@@ -191,12 +234,12 @@ test.describe('the invented building: the meters page and the control page', () 
   test('what stands beside the number takes no row from the table of the control page', async ({ page }) => {
     test.slow(); // four buildings, one after another
     for (const [data, hash] of [['', 'control'], ['mainsilent', 'control'], ['extreme', 'control'], ['', 'control?dense=1']] as const) {
-      await said(page, hash, CONTROL, data);
+      await said(page, hash, data === 'mainsilent' ? 'mc-overview [data-virtual]' : CONTROL, data);
       await expect(page.locator('mc-overview [data-below]')).toBeVisible();
       const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), pages: await page.locator('mc-overview .foot [data-pager-at]').allInnerTexts() });
       await page.waitForTimeout(1500);
       const withIt = await read();
-      await page.locator('mc-overview [data-below]').evaluate((e) => { (e as HTMLElement).style.display = 'none'; });
+      for (const e of await page.locator('mc-overview [data-below], mc-overview [data-virtual]').all()) await e.evaluate((x) => { (x as HTMLElement).style.display = 'none'; });
       await page.waitForTimeout(1500);
       const without = await read();
       console.log(`${hash} ${data}: ${JSON.stringify(withIt)} ${JSON.stringify(without)}`);

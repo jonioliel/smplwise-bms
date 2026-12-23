@@ -32,6 +32,12 @@ test('with a main meter: what it measured, the units and the difference beside i
   expect(e?.byRoom).toHaveLength(15);
 });
 
+test('the main meter does not report: the sum of the units is a virtual meter, and not the number of the home', async () => {
+  building([meter(99, { id: 'top', main: true, status: 'stale', today_kwh: null, last_report_at: new Date(2026, 10, 3, 22, 14).toISOString() }), ...Array.from({ length: 15 }, (_, i) => meter(i))], (id) => (id === 'top' ? 0 : 10));
+  const e = await loadEnergy();
+  expect(e).toMatchObject({ below: 'הראשי לא מדווח מאז\u00a003.11\u00a022:14', virtual: { name: 'מונה וירטואלי', text: 'סכום היחידות\u00a0150 קוט״ש', kwh: '150 קוט״ש' } });
+});
+
 test('the usual hour and day are the mean of what was measured: an hour without a number is not a 0 in it', () => {
   const now = new Date(2026, 11, 22, 14, 30).getTime(); // Tuesday
   const d0 = new Date(2026, 11, 22).getTime();
