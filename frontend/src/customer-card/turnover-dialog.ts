@@ -508,7 +508,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const m = b.medium ?? 'energy';
     const again = this.again();
     const act = fix === 'dates' ? back(tr('שינוי תאריכים')) : fix === 'same' ? html`<button type="button" class="pill mini" data-fix="same" @click=${() => this.view && void this.askSame(this.view)}>${tr('השוואה')}</button>`
-      : fix === 'bill' ? html`${b.bill_id ? out(billHref(m, b.bill_id), tr('פתיחת החשבון')) : nothing}${again}${back(tr('שינוי תאריכים'))}` : fix === 'account' ? html`${b.account_id ? out(accountHref(m, b.account_id), tr('פתיחת החשבון')) : nothing}${again}`
+      : fix === 'bill' || fix === 'draft' ? html`${b.bill_id ? out(billHref(m, b.bill_id), fix === 'draft' ? tr('לטיוטה') : tr('פתיחת החשבון')) : nothing}${again}${back(tr('שינוי תאריכים'))}` : fix === 'account' ? html`${b.account_id ? out(accountHref(m, b.account_id), tr('פתיחת החשבון')) : nothing}${again}`
       : fix === 'enter' ? html`<button type="button" class="pill mini" data-fix="enter" @click=${() => void this.load()}>${tr('טעינה מחדש')}</button>` : fix === 'accounts' ? nothing : back(tr('חזרה לבחירה'));
     return html`<div class="issue bad" data-blocker=${b.code}><sw-icon name="lock" size="18"></sw-icon><div class="say"><p>${b.text}</p><p class="do">${adviceText(fix)}</p></div><div class="keys">${act}</div></div>`;
   }
