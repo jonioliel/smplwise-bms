@@ -151,21 +151,27 @@ def test_the_consumption_follows_the_corrected_ratio_from_its_date_everywhere(fe
     assert hours["kwh"] == "2200.00", "also where the energy is split by the hour"
 
 
+class Plain(totals.World):
+    """The same building behind plain energy sensors: the ones of the gateway carry the ratio already, and have nothing to correct."""
+
+    def _write(self, n: int) -> str:
+        device(self.w, f"p{n}", self.shown[n]["name"], {f"p{n}_energy": ("Energy", self.shown[n]["energy"], KWH)})
+        return f"sensor.p{n}_energy"
+
+
 def test_every_screen_shows_the_same_number_after_a_correction(w, monkeypatch):  # noqa: F811
     """The list of the meters, the control page, the sums the meters page and the home page read, the card, and the monthly report. A main meter and
     the three behind it were connected without the ratio of their transformers, 40, and are corrected from the second day on."""
-    world = totals.World(w, monkeypatch)
+    world = Plain(w, monkeypatch)
     totals.house(world)
     face = {1: 0.5, 2: 0.3, 3: 0.15, 4: 0.025}  # kWh an hour on the faces
-    for n, kwh in face.items():
-        world.put(n, total_power=str(kwh * 1000))
     totals.run(world, 30, face)
     for n in face:
         fix({"c": w["c"], "mid": world.meter[n]}, "2026-12-23", 40)
     totals.run(world, 2, face)  # and they go on counting
     listed, page, asked = world.get(f"{E}/meters"), world.control()["summary"], world.get(f"{E}/totals")
     t = asked | {"main": world.meter[1], "behind": [world.meter[n] for n in (2, 3, 4)]}
-    assert page["totals"] == {k: asked[k] for k in page["totals"]} and (page["power_kw"], page["today_kwh"]) == (20.0, 455.0)
+    assert page["totals"] == {k: asked[k] for k in page["totals"]} and page["today_kwh"] == 455.0
     # 9.25 hours of the first day as they were counted, 22.75 of the second times 40
     want = {"today": (22.75 * 20, 22.75 * 19), "month": (22.75 * 20 + 9.25 * 0.5, 22.75 * 19 + 9.25 * 0.475)}
     for part, (whole, units) in want.items():
