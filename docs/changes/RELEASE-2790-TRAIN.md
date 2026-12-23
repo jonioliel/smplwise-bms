@@ -36,10 +36,9 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 
 **Waiting.** A row leaves this table when it is merged, and stands above with its head and its commit.
 
+<!-- waiting rows -->
 | Row | Branch | Stands on |
 |---|---|---|
-<!-- waiting rows -->
-
 | CUSTOMER-CARD-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790`; migration 0263 |
 | CUSTOMER-TWO-DOORS-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
 | CUSTOMER-TURNOVER-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
