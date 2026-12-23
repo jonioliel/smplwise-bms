@@ -349,7 +349,7 @@ export class ElecBillPage extends ElecBase {
     const nextRev = `${baseNumber(b.number ?? '')}-${b.revision + 1}`;
     const reasonEmpty = !this.reason.trim();
     return html`
-      <elec-dialog heading=${tr('הנפקת חיוב')} ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
+      <elec-dialog heading=${tr('הנפקת חיוב')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
         <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy', this.jump)}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}

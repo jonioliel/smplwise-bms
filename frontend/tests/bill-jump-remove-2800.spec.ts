@@ -22,12 +22,12 @@ const issueDialog = async (page: Page) => {
   await page.locator('[data-act="issue"]').click();
   return page.locator('[data-dialog="issue"]');
 };
-/** The window fits: nothing in it has to be scrolled. */
-const fits = async (page: Page, dialog: 'issue' | 'jump') => {
+/** What scrolls in the window, and by how much. */
+const scrolls = async (page: Page, dialog: 'issue' | 'jump') => {
   await settle(page);
   return page.locator(`[data-dialog="${dialog}"]`).evaluate((d) => {
     const boxes = Array.from(d.shadowRoot?.querySelectorAll('*') ?? []).flatMap((e) => [e, ...Array.from(e.shadowRoot?.querySelectorAll('*') ?? [])]);
-    return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY)).every((e) => e.scrollHeight - e.clientHeight <= 1);
+    return boxes.filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight - e.clientHeight > 1).map((e) => `${e.localName}.${e.className} +${e.scrollHeight - e.clientHeight}`);
   });
 };
 
@@ -38,7 +38,7 @@ test.describe('electricity', () => {
     const d = await issueDialog(page);
     await expect(d.locator('[data-take-off]')).toHaveCount(1); // the reading that is held was not counted: nothing to take off
     await shot(page, info, 'elec-issue');
-    expect(await fits(page, 'issue')).toBe(true);
+    expect(await scrolls(page, 'issue')).toEqual([]);
     await d.locator('[data-take-off]').click();
     const j = page.locator('[data-dialog="jump"]');
     await expect(j.locator('[data-jump-amount]')).toHaveValue('411.60');
@@ -48,14 +48,14 @@ test.describe('electricity', () => {
     await j.locator('[data-jump-reason]').fill('תקלה בתקשורת עם המונה');
     await expect(j.locator('[data-confirm]')).not.toHaveAttribute('disabled', '');
     await shot(page, info, 'elec-take-off');
-    expect(await fits(page, 'jump')).toBe(true);
+    expect(await scrolls(page, 'jump')).toEqual([]);
     await noOverflow(page);
     await j.locator('[data-confirm]').click();
     await expect(d.locator('[data-removed]')).toContainText('הורדו 411.60 קוט״ש: קפיצה של 412.50 במונה');
     await expect(d.locator('[data-take-off]')).toHaveCount(0);
     await expect(d.locator('dl')).toContainText((total ?? '').trim());
     await shot(page, info, 'elec-taken-off');
-    expect(await fits(page, 'issue')).toBe(true);
+    expect(await scrolls(page, 'issue')).toEqual([]);
     await d.locator('[data-cancel]').click();
     await expect(page.locator('[data-bill-log]')).toContainText('קפיצה של 412.50, דנה. הסיבה: תקלה בתקשורת עם המונה');
     errs.expectNone();
@@ -93,7 +93,7 @@ test.describe('electricity', () => {
     await expect(j.locator('[data-after]').first()).not.toHaveText('…');
     await j.locator('[data-jump-reason]').fill('העומס היה אמיתי');
     await shot(page, info, 'elec-put-back');
-    expect(await fits(page, 'jump')).toBe(true);
+    expect(await scrolls(page, 'jump')).toEqual([]);
     await j.locator('[data-confirm]').click();
     await expect(d.locator('[data-take-off]')).toBeVisible();
     expect(await d.locator('dl').textContent()).toBe(was);
@@ -115,7 +115,7 @@ test.describe('electricity', () => {
     await expect(j.locator('[data-confirm]')).toHaveText('Take off the bill');
     await expect(j.locator('[data-after]').first()).not.toHaveText('…');
     await shot(page, info, 'elec-take-off-en');
-    expect(await fits(page, 'jump')).toBe(true);
+    expect(await scrolls(page, 'jump')).toEqual([]);
   });
 });
 
@@ -156,7 +156,7 @@ test.describe('water', () => {
     await j.locator('[data-confirm]').click();
     await expect(j.getByRole('alert')).toContainText('כבר לא מחכה');
     await shot(page, info, 'water-take-off');
-    expect(await fits(page, 'jump')).toBe(true);
+    expect(await scrolls(page, 'jump')).toEqual([]);
     refuse = false;
     await j.locator('[data-confirm]').click();
     await expect(d.locator('[data-removed-row]')).toHaveCount(2);

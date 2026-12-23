@@ -128,7 +128,7 @@ export class JumpWindow implements ReactiveController {
     const back = !!this.gone;
     const most = this.line?.amount ?? '';
     const change = (was: string, will: string | undefined) => html`${n(was)} <span class="mut" aria-hidden="true">←</span> <b data-after>${will === undefined ? html`<span class="mut">…</span>` : n(will)}</b>`;
-    return html`<elec-dialog heading=${back ? tr('החזרת קפיצה לחשבון') : tr('הורדת קפיצה מהחשבון')} ?open=${this.open} data-dialog="jump" @close=${() => this.close()}>
+    return html`<elec-dialog heading=${back ? tr('החזרת קפיצה לחשבון') : tr('הורדת קפיצה מהחשבון')} row ?open=${this.open} data-dialog="jump" @close=${() => this.close()}>
       ${this.open
         ? html`<div>${back ? tr('הורדו {n} {unit} בגלל קפיצה של המונה {meter} ב־{day}. אחרי ההחזרה החשבון שוב יחכה לאישור.', { n: num(this.gone?.amount), unit, meter: this.gone?.meter.name ?? '', day: dayText(this.gone?.day ?? '') }) : jumpText(this.line as Line, this.medium)}</div>
             ${back
