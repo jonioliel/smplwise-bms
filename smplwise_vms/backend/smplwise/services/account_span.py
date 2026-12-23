@@ -251,15 +251,15 @@ class Told:
 def told(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], customer_id: str) -> Told:
     """What a paper of `customer_id` shows of the account's past, whoever has the account today. The office's paper and the residents' file
     both ask here, for electricity and for water."""
-    return Told(since(conn, medium, {**account, "customer_id": customer_id}) or "", _sealed_for(conn, medium, account, customer_id))
+    return Told(since(conn, medium, {**account, "customer_id": customer_id}) or "", _his(_sealed(conn, medium, account["id"]), customer_id))
 
 
 def told_office(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> Told:
     """What the page of the account shows of its past. The office may know all of it, so only what is another customer's is left out; when the
     account began to count something else, or was only saved again, the periods without a bill stay."""
-    sealed = conn.execute(f"SELECT MAX(period_end) FROM {medium}_bills WHERE account_id = ? AND customer_id != ? AND state IN ('issued', 'sent', 'paid')",
-                          (account["id"], account["customer_id"])).fetchone()[0]
-    return Told(max(sealed or "", get_setting(conn, f"{MOVED}{medium}.{account['id']}") or ""), _sealed_for(conn, medium, account, account["customer_id"]))
+    sealed = _sealed(conn, medium, account["id"])
+    return Told(max([get_setting(conn, f"{MOVED}{medium}.{account['id']}") or "", *(r["period_end"] for r in sealed if r["customer_id"] != account["customer_id"])]),
+                _his(sealed, account["customer_id"]))
 
 
 def moved(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], changed: Iterable[str], now: dt.datetime) -> None:
@@ -268,9 +268,12 @@ def moved(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], cha
         set_setting(conn, f"{MOVED}{medium}.{account['id']}", _day_after(now, account["timezone"]))
 
 
-def _sealed_for(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], customer_id: str) -> frozenset[tuple[str, str]]:
-    """The periods whose last bill that was issued is his."""
-    whose = {(r["period_start"], per.Period(dt.date.fromisoformat(r["period_start"]), dt.date.fromisoformat(r["period_end"])).last_day.isoformat()): r["customer_id"]
-             for r in conn.execute(f"SELECT period_start, period_end, customer_id FROM {medium}_bills WHERE account_id = ? AND state IN ('issued', 'sent', 'paid') "
-                                   "ORDER BY revision, rowid DESC", (account["id"],)).fetchall()}
-    return frozenset(days for days, c in whose.items() if c == customer_id)
+def _sealed(conn: sqlite3.Connection, medium: str, account_id: str) -> list[sqlite3.Row]:
+    """The issued bills of an account; of one period, the last one is the one that counts."""
+    return conn.execute(f"SELECT period_start, period_end, customer_id FROM {medium}_bills WHERE account_id = ? AND state IN ('issued', 'sent', 'paid') "
+                        "ORDER BY revision, rowid DESC", (account_id,)).fetchall()
+
+
+def _his(sealed: Iterable[sqlite3.Row], customer_id: str) -> frozenset[tuple[str, str]]:
+    whose = {(r["period_start"], r["period_end"]): r["customer_id"] for r in sealed}
+    return frozenset((a, (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()) for (a, b), c in whose.items() if c == customer_id)
