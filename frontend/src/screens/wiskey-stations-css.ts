@@ -578,6 +578,11 @@ export const stationsCss = css`
   .row[data-status='ringing'] {
     background: var(--sw-warning-soft);
   }
+  /* DOOR-NAMES-AND-STALE-2800: a card and a row show one line of a name; the station's own page shows it whole */
+  sw-drawer[data-wk-drawer]::part(title) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .rowtext .t b {
     min-inline-size: 0;
     overflow: hidden;

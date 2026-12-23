@@ -35,7 +35,7 @@ const he = {
   methodAll: 'כל האמצעים',
   door: 'דלת',
   doorAll: 'כל הדלתות',
-  doorN: 'דלת {n}',
+  doorN: 'מנעול {n}',
   // values
   granted: 'אושר',
   denied: 'נדחה',

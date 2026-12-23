@@ -38,3 +38,12 @@ def test_the_list_never_ends_inside_a_station(doors_of):
     assert len(out) <= 24
     assert [d["station_id"] for d in out].count("two") == 0
     assert out[-1]["station_id"] == "one", "a station that still fits is listed"
+
+
+def test_a_door_without_a_name_has_one_word_in_the_opening_windows(monkeypatch):
+    """The word of the button that opens the door ("מנעול N"), in the texts the server writes too."""
+    from smplwise.services import door_windows
+
+    monkeypatch.setattr(door_windows, "installation_zone", lambda _conn: "Asia/Jerusalem")
+    monkeypatch.setattr(intercom_sync.SYNC, "stations", lambda: [_station("a", "כניסה", [(1, "שער"), (2, None)])])
+    assert [d.label for d in door_windows._sync_doors(None)] == ["כניסה · שער", "כניסה · מנעול 2"]  # type: ignore[arg-type]

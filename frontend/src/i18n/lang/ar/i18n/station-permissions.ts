@@ -24,7 +24,7 @@ export const ar = {
   sync: 'تحقق مجددًا',
   add: 'إضافة محطة',
   addPick: 'اختر محطة',
-  doors: 'الأبواب {doors}',
+  doors: 'الأقفال {doors}',
   requested: 'طلب: {who}',
   requestedMine: 'طلبك بانتظار الموافقة',
   requestSent: 'تم إرسال الطلب للموافقة',

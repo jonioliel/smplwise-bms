@@ -170,6 +170,11 @@ export class WiskeyPersonActions extends LitElement {
     if (changed.has('kind')) this.select(this.kind);
   }
 
+  protected updated(changed: Map<string, unknown>) {
+    // a choice in the menu replaces the menu, with the button that was pressed
+    if (changed.get('current') !== undefined) void this.renderRoot.querySelector('sw-dialog')?.holdFocus();
+  }
+
   private select(kind: ActionKind) {
     this.current = kind;
     this.step = 'ask';

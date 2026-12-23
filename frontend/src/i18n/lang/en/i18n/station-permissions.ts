@@ -24,7 +24,7 @@ export const en = {
   sync: 'Check again',
   add: 'Add station',
   addPick: 'Choose a station',
-  doors: 'Doors {doors}',
+  doors: 'Locks {doors}',
   requested: 'Request: {who}',
   requestedMine: 'Your request is waiting for approval',
   requestSent: 'Request sent for approval',

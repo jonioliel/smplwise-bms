@@ -29,7 +29,7 @@ const he = {
   sync: 'בדיקה חוזרת',
   add: 'הוספת עמדה',
   addPick: 'בחירת עמדה',
-  doors: 'דלתות {doors}',
+  doors: 'מנעולים {doors}',
   requested: 'בקשה: {who}',
   requestedMine: 'הבקשה שלך ממתינה לאישור',
   requestSent: 'הבקשה נשלחה לאישור',

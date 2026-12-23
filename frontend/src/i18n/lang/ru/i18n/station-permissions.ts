@@ -24,7 +24,7 @@ export const ru = {
   sync: 'Проверить снова',
   add: 'Добавить станцию',
   addPick: 'Выберите станцию',
-  doors: 'Двери {doors}',
+  doors: 'Замки {doors}',
   requested: 'Запрос: {who}',
   requestedMine: 'Ваш запрос ожидает утверждения',
   requestSent: 'Запрос отправлен на утверждение',
