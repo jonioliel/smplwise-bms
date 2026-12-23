@@ -6,8 +6,7 @@ import type { EnergyTotal } from '../api/electricity-totals';
 import { tr } from '../i18n/msg/electricity';
 import { fmtInt } from './format';
 
-/** What stands under the number: what the units measured and the difference, or why the number is of the units. '' = nothing to add. */
-export function belowText(t: EnergyTotal, has: { top: boolean; several: boolean }): string {
+function said(t: EnergyTotal, has: { top: boolean; several: boolean }): string {
   if (t.total === null) return '';
   if (t.of === 'units') return has.several ? tr('סכום היחידות') : t.late ? tr('סכום היחידות. המונה הראשי חובר באמצע התקופה') : has.top ? tr('סכום היחידות. המונה הראשי לא מדווח') : '';
   if (t.units === null) return '';
@@ -18,6 +17,9 @@ export function belowText(t: EnergyTotal, has: { top: boolean; several: boolean 
   const n = fmtInt(t.units);
   return gap < 0 ? tr('נמדד ביחידות {n}, {g} יותר מהראשי', { n, g: fmtInt(-gap) }) : tr('נמדד ביחידות {n}, הפרש {g}', { n, g: fmtInt(gap) });
 }
+
+/** What stands under the number: what the units measured and the difference, or why the number is of the units. '' = nothing to add. A number stays on the line of its word. */
+export const belowText = (t: EnergyTotal, has: { top: boolean; several: boolean }): string => said(t, has).replace(/ (?=\d)/g, '\u00a0');
 /** What is not whole in it, beside the difference: a main meter whose units stand for it (another building of the site has one that measures), units without a number. */
 export function lackText(t: EnergyTotal): string {
   if (t.of !== 'main' || t.gap === null) return '';

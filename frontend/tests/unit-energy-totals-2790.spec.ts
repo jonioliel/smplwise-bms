@@ -9,7 +9,8 @@ const m = (id: string, today: number | null, main = false, building = 'b1', stat
   ({ id, main, status, place: { building_id: building }, today_kwh: today, month_kwh: today === null ? null : today * 10 }) as unknown as Meter;
 const by = (tree: Record<string, string | null>) => (id: string) => tree[id];
 const of = (list: Meter[], tree: Record<string, string | null> = {}, all = list) => totalsOf(list, all, by(tree), () => 1);
-const below = (t: EnergyTotals) => belowText(t.today, { top: t.main_ids.length > 0, several: t.reason === 'several_mains' });
+const plain = (s: string) => s.replace(/\u00a0/g, ' ');
+const below = (t: EnergyTotals) => plain(belowText(t.today, { top: t.main_ids.length > 0, several: t.reason === 'several_mains' }));
 
 test('a main meter: what it measured is said, with the units and the difference beside it', () => {
   const t = of([m('top', 300, true), m('a', 150), m('b', 140)]);
@@ -43,9 +44,9 @@ test('no number of the main meter, or nobody said which main feeds which: the su
   expect([below(two), lackText(two.today)]).toEqual(['נמדד ביחידות 470, הפרש 10', 'יש מונה ראשי שלא מדווח']);
   // a main meter that was connected in the middle of the month
   const late = { ...silent.today, total: 6500, units: 6500, missing: 0, late: true };
-  expect(belowText(late, { top: true, several: false })).toBe('סכום היחידות. המונה הראשי חובר באמצע התקופה');
+  expect(plain(belowText(late, { top: true, several: false }))).toBe('סכום היחידות. המונה הראשי חובר באמצע התקופה');
   // main meters nobody placed in another building: no difference can be said
-  expect(belowText({ ...two.today, gap: null }, { top: true, several: true })).toBe('נמדד ביחידות 470');
+  expect(plain(belowText({ ...two.today, gap: null }, { top: true, several: true }))).toBe('נמדד ביחידות 470');
   const several = of([m('one', 300, true), m('two', 180, true), m('a', 60)]);
   expect(several).toMatchObject({ reason: 'several_mains', today: { total: 60, of: 'units', main: null, gap: null } });
   expect(below(several)).toBe('סכום היחידות');
