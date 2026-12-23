@@ -35,13 +35,13 @@ On the server, over 0d3dc8c98:
 | `test_site_delete_customer_2790.py` | 26 of 30 fail | 32 pass (two were added for the older backup) |
 | The customers' review, corrections and card on the train | | 96 pass |
 | The turnover | | 131 pass |
-| The two doors, the parts, both restores, the meters and bill numbers in a restore, the speed | | 187 pass; one of the speed tests failed, see below |
+| The two doors, the parts, both restores, the meters and bill numbers in a restore, the speed | | 187 pass; one of the speed tests fails, see below |
 | The tree, its pictures and plans, the structure screen, the types of units, shared spaces, backups, texts | | 300 pass |
 
-`test_customers_speed_2790.py::test_more_meters_do_not_mean_more_openings_of_the_counters` failed once, beside three other test processes; it
-counts how often the electricity's counters are opened, which nothing here touches. NOT_RUN yet at this commit: that test alone on both trees,
-and the checks that read `scripts/` (`test_i18n_errors_en_2520.py`, `test_wire_ratchet_2480.py`, `test_wire_route_coverage_2460.py`). They wait
-in the line of the server.
+`test_customers_speed_2790.py::test_more_meters_do_not_mean_more_openings_of_the_counters` fails, and fails in the same way on the train head
+without this change (5 openings for two meters, 11 for eight): the answer of `/energy/consumption` asks for the jumps of each meter apart. It is
+reported, not changed here. The checks that read `scripts/` pass: `test_i18n_errors_en_2520.py`, `test_wire_ratchet_2480.py`,
+`test_wire_route_coverage_2460.py`. The static check of the backend (pyflakes) is clean.
 
 Not run: the full gate, the screens (nothing in them changed), an installation with real customers.
 
