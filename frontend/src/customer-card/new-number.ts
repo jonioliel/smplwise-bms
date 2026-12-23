@@ -31,6 +31,10 @@ export class NewNumberBills extends LitElement {
   @state() private error = '';
   /** Every reading and every answer of a write has its number: what was asked before a newer one is not taken. */
   private turn = 0;
+  /** A reading was asked and did not answer yet. */
+  private reading = false;
+  /** The question is on the screen: a second press asks no second one. */
+  private asking = false;
 
   static styles = [residentsCss, css`
     :host { display: contents; }
@@ -55,6 +59,7 @@ export class NewNumberBills extends LitElement {
     if (changed.has('cardId')) {
       this.n = null;
       this.error = '';
+      this.failed = this.reading = false;
       this.turn++;
     }
     // the answer of a write already has the revision that the card around it reads now
@@ -70,46 +75,60 @@ export class NewNumberBills extends LitElement {
     // the server answers whoever manages the residents of the building, has their page, and keeps the bills
     if (!id || !residentBillsOn() || !canAnywhere('tenants.manage') || !canOpen('#/tenants/residents') || !(canAnywhere('energy.bills') || canAnywhere('water.bills'))) return;
     const turn = ++this.turn;
-    this.failed = false;
+    this.reading = true;
     this.say(false, true);
     try {
       const n = await newNumberOf(id);
       if (this.turn !== turn) return;
+      this.reading = this.failed = false;
       this.n = n;
     } catch (e) {
       if (this.turn !== turn) return;
+      this.reading = false;
       this.n = null;
       this.failed = !(e instanceof ApiError && (e.status === 403 || e.status === 404)); // he may not see it, or residents get no bills here
     }
     this.say(false);
   }
 
-  private again() {
+  /** The row stays as it is until the answer, and the keyboard with it. */
+  private async again() {
     this.error = '';
-    void this.read();
+    await this.read();
+    if (!this.reading) await this.stay();
+  }
+
+  /** The pressed button went: the keyboard goes on from the one that came instead of it, or from the row. */
+  private async stay() {
+    await this.updateComplete;
+    (this.renderRoot.querySelector<HTMLElement>('button') ?? this.renderRoot.querySelector<HTMLElement>('.row'))?.focus();
   }
 
   private async answer(n: BillsNewNumber, yes: boolean) {
-    const sure = await confirmDialog({ ...(yes ? askedToConfirm(n, Date.now()) : askedToWithdraw(n)), focusCancel: true });
-    if (!sure || this.busy || this.cardId !== n.card_id) return;
+    if (this.asking || this.busy) return;
+    this.asking = true;
+    const sure = await confirmDialog({ ...(yes ? askedToConfirm(n, Date.now()) : askedToWithdraw(n, Date.now())), focusCancel: true }).finally(() => (this.asking = false));
+    if (!sure || this.cardId !== n.card_id) return;
     this.busy = true;
     this.error = '';
     try {
       const now = await (yes ? confirmNewNumber(n) : withdrawNewNumber(n));
       if (this.cardId !== n.card_id) return;
       this.turn++;
-      this.n = now;
+      const asked = this.reading;
+      this.reading = false;
+      if (!(this.n && this.n.revision > now.revision)) this.n = now; // somebody wrote after it, and that was read already
       this.say(true);
+      if (asked) await this.read(); // it may have been asked after a later writing
     } catch (e) {
       if (this.cardId !== n.card_id) return;
       this.error = describeError(e);
       await this.read(); // somebody else wrote on the card, or it was written and the answer was lost: what is shown is what there is now
+      if (this.n?.state === (yes ? 'confirmed' : 'withdrawn')) this.error = ''; // what was asked for is there, with the name of who said it
     } finally {
       this.busy = false;
     }
-    await this.updateComplete;
-    // the pressed button went: the keyboard goes on from the one that came instead of it, or from the row
-    (this.renderRoot.querySelector<HTMLElement>('button') ?? this.renderRoot.querySelector<HTMLElement>('.row'))?.focus();
+    await this.stay();
   }
 
   render() {
@@ -118,7 +137,7 @@ export class NewNumberBills extends LitElement {
     const error = this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing;
     if (!words || !n) {
       return this.failed ? html`<div class="row" data-new-number="failed"><span class="k">${this.name || tr('חשבונות ישנים')}</span><span class="v">${tr('המצב לא נטען')}</span>
-        <button type="button" class="pill mini" @click=${() => this.again()}>${tr('לנסות שוב')}</button></div>${error}` : error;
+        <button type="button" class="pill mini" @click=${() => void this.again()}>${tr('לנסות שוב')}</button></div>${error}` : error;
     }
     const act = n.may_confirm ? html`<button type="button" class="pill mini" data-number-confirm ?disabled=${this.busy} @click=${() => void this.answer(n, true)}>${tr('זה אותו דייר')}</button>`
       : n.may_withdraw ? html`<button type="button" class="pill mini" data-number-withdraw ?disabled=${this.busy} @click=${() => void this.answer(n, false)}>${tr('הסרת האישור')}</button>`
