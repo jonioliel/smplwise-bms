@@ -467,6 +467,22 @@ def test_a_correction_from_the_day_of_a_replacement_says_the_ratio_of_the_new_me
     assert [(x["ratio_before"], x["ratio"], x["voided_at"] is None) for x in log] == [(80, 1, True), (40, 80, False)]
 
 
+@pytest.mark.parametrize("right", [80, 400])
+def test_a_ratio_that_was_forgotten_twice_does_not_make_the_steps_of_the_counter_larger(app, right):
+    """Both meters were added without their ratio, and both were corrected. What is stored is whole Wh of the face of the meter, so a period is right to
+    the ratio in Wh at each of its ends."""
+    m = Meter(app, "feeder", 1, OCT, 100)
+    m.walk(OCT, 2 * 48 + 18, 90 / right)
+    m.fix("2026-10-01", right)
+    at = local(2026, 10, 3, 9, 7)
+    m.replace(at, round(m.face[1] + 0.01, 3), 0, 1)
+    m.fix("2026-10-03", right)
+    m.walk(at, 29 * 48, 90 / right)
+    for a, b in ((OCT, NOV), (local(2026, 10, 3), local(2026, 10, 4)), (local(2026, 10, 5), local(2026, 10, 15))):
+        used = ok(m.c.get(f"{E}/consumption", params={"meter_ids": m.id, "from": _z(a), "to": _z(b)}))["items"][0]["kwh"]
+        assert used == pytest.approx(m.by_hand(a, b), abs=3 * right / 1000), (a, b)
+
+
 @pytest.mark.parametrize("seed", range(4))
 def test_random_stories_add_up(app, seed):
     """Corrections from any day of the meter, the one it was put in too; resets; a replacement with any ratio."""
