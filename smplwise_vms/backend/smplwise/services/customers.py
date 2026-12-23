@@ -239,7 +239,8 @@ def _holding_view(h: Mapping[str, Any], today: str) -> dict[str, Any]:
 
 def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     """The customer card, each part by its own permission; `elsewhere`: he also has a part this caller may not see. `partial` is there for
-    everybody without the bills side, about every customer: it says nothing of this one. `may`: which buttons to show."""
+    everybody without the bills side, about every customer: it says nothing of this one, and neither does a contact (`sees_bills` null: who
+    does not see that he has bills is not told who receives them). `may`: which buttons to show."""
     c = reach.customer(customer_id)
     held, people, today = holdings(reach.conn, customer_id), contacts(reach.conn, customer_id), _today(reach.conn)
     mine = add_names(reach.conn, [h for h in held if reach.bills_edit or reach.building(h["building_id"])])
@@ -251,7 +252,8 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
            and all(reach.viewer.holds(TENANTS_MANAGE, x["building_id"]) for x in (*held, *people))}
     return {**_head(reach, c), "holdings": [_holding_view(h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
-                          "sees_bills": bool(p["sees_bills"]), "bills_until": p["bills_until"] if p["sees_bills"] else None} for p in seen],
+                          "sees_bills": bool(p["sees_bills"]) if reach.bills_view else None,
+                          "bills_until": p["bills_until"] if p["sees_bills"] and reach.bills_view else None} for p in seen],
             "elsewhere": elsewhere, "may": may, **({"partial": True} if elsewhere or not reach.bills_edit else {})}
 
 
@@ -617,3 +619,6 @@ def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
         if c["before_bills"] and ((c["kind"] == "person" and not stays) or _reasons(json.loads(c["before_bills"])["was"], {"name": card["name"], "phone": card["phone"]})):
             conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
         _touch(conn, cid)
+    for cid, was in conn.execute("SELECT id, before_bills FROM customers WHERE before_bills IS NOT NULL").fetchall():  # he was taken off the customer before
+        if "phone" in _reasons(json.loads(was)["was"], {"phone": card["phone"]}):
+            conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))

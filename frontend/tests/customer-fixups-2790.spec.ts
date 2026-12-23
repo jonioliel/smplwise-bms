@@ -60,7 +60,7 @@ for (const lang of ['he', 'en'] as const) {
       const box = page.locator('customer-card-corrections [data-correct="entry"]');
       const day = box.locator('[data-entry]');
       await expect(day).toHaveValue('2026-03-01');
-      await expect(box.locator('[data-save]'), 'nothing was changed yet').toBeDisabled();
+      await expect(box.locator('[data-save] button'), 'nothing was changed yet').toBeDisabled();
       await day.fill('2026-03-15');
       await box.locator('[data-save]').click();
       await expect(box.getByRole('alert')).toContainText(say('כבר הופק חשבון', 'already issued'));
@@ -139,8 +139,9 @@ for (const lang of ['he', 'en'] as const) {
       await bills(page, lang, true, { id: 'alona', name: 'אלונה', permissions: RESIDENTS });
       const closed = { billing: null, partial: true, tax_id: undefined, address: undefined, may: { details: ['email', 'phone'], gives_bills: false, entry_day: false, separate: false } };
       const without = customerOf('c1', 'demo'); // one of the two has bills; nothing here may tell which
-      await answers(page, 'c2', { ...cardWire(C2), ...closed });
-      await answers(page, 'c1', { ...cardWire(without), ...closed });
+      const seen = (c: typeof C2) => ({ ...cardWire(c), ...closed, contacts: cardWire(c).contacts.map((k) => ({ ...k, sees_bills: null, bills_until: null })) });
+      await answers(page, 'c2', seen(C2));
+      await answers(page, 'c1', seen(without));
       const none = { bills: null, use: { power: null, water: null }, meters: [], dues: [], inquiries: [], people: [], bills_lost: false, can: { details: true, places: true } };
       for (const id of ['c1', 'c2']) await page.route(`**/api/v1/customers/${id}/parts`, (route) => json(route, none));
       const heads: string[] = [];
@@ -149,6 +150,7 @@ for (const lang of ['he', 'en'] as const) {
         const card = page.locator('customer-card-view');
         await expect(card.locator('[data-partial]')).toHaveText(say('חלק מהפרטים אינם פתוחים לך', 'Some details are not open to you'));
         await expect(card).not.toContainText(say('מספר לקוח', 'customer number'));
+        await expect(card).not.toContainText(say('מקבל חשבונות', 'Receives bills'));
         await expect(card.locator('[data-apart]')).toHaveCount(0);
         await expect(card.locator('[data-entry-key]')).toHaveCount(0);
         heads.push(await card.locator('[data-partial]').innerText());
