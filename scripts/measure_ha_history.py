@@ -3,7 +3,8 @@ rows, size, time to write and time to copy (HISTORY-SIZE-2790). Invented data on
 device, no network. The numbers of docs/changes/HISTORY-SIZE-2790.md come from here.
 
   python scripts/measure_ha_history.py --meters 20 107 --period 10 60 300 [--rows 400000] [--dir <scratch folder>]
-  python scripts/measure_ha_history.py --old 1500000          what an older version stored: the cleaning and the space, with every wait
+  python scripts/measure_ha_history.py --states 6000           one state of the feed, before this row and with it, in turns
+  python scripts/measure_ha_history.py --aged 1284 100000      the deletion after 30 days (every version): the lock, and who waits for it
 
 The rows go through the real `ha_history.record`, in the order of time (every sensor of every meter at each reading), so the pages of
 the indexes are as full as they really get. A size at 30 days is the measured bytes per row times the rows of 30 days; the script says
@@ -13,13 +14,15 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import gzip
+import os
 import random
 import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
-from contextlib import closing, contextmanager
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -113,69 +116,123 @@ def copy_times(db: Database, folder: Path) -> dict[str, float]:
     return out
 
 
-def clean(folder: Path, meters: int, rows: int, clock: list[float]) -> None:
-    """A database an older version filled: how long the cleaning takes, how long anybody waits for it, and the rebuild of the file."""
-    db, sensors = build(folder / "old.db", meters)
+def fill_old(db: Database, sensors: list[tuple[str, float, int]], when: list[float]) -> int:
+    """What a version before 2.79 stored: a row for every sensor at each of these times. One transaction, no wait for the disk: it is not measured."""
     rnd, n = random.Random(3), 0
-    while n < rows:
-        clock[0] += 60
-        at = iso(clock[0])
-        with db.connection(durable=False) as conn:
+    with closing(sqlite3.connect(db.path)) as conn, conn:
+        conn.execute("PRAGMA synchronous=OFF")
+        for t in when:
+            at = iso(t)
             conn.executemany("INSERT INTO ha_state_history(entity_id, state, changed_at, recorded_at) VALUES (?, ?, ?, ?)", [(e, value(rnd, u, d), at, at) for e, u, d in sensors])
-        n += len(sensors)
-    was = size(db)
-    holds: list[float] = []
-    real = Database.connection
+            n += len(sensors)
+    return n
 
-    @contextmanager
-    def timed(self: Database, *args: Any, **kw: Any) -> Any:
-        with real(self, *args, **kw) as conn:
+
+def ms(times: list[float]) -> str:
+    s = sorted(times) or [0.0]
+    return f"{len(s)} times, half under {s[len(s) // 2] * 1000:.1f} ms, 99% under {s[len(s) * 99 // 100] * 1000:.0f} ms, the longest {s[-1] * 1000:.0f} ms"
+
+
+def record_before(conn: sqlite3.Connection, st: dict[str, Any]) -> bool:
+    """`ha_history.record` as it was before 2.79."""
+    eid, changed = st["entity_id"], ha_history._norm(st["last_changed"])
+    last = conn.execute("SELECT state, changed_at FROM ha_state_history WHERE entity_id = ? ORDER BY changed_at DESC, id DESC LIMIT 1", (eid,)).fetchone()
+    if last and last["changed_at"] == changed and last["state"] == st["state"]:
+        return False
+    conn.execute("INSERT INTO ha_state_history(entity_id, state, changed_at, recorded_at) VALUES (?, ?, ?, ?)", (eid, st["state"], changed, ha_history.now_iso()))
+    return True
+
+
+def writes(folder: Path, meters: int, n: int, clock: list[float]) -> None:
+    """One state of a meter as the feed writes it, from asking for the lock to the end of the commit: before this row and with it, in turns in
+    one process on two databases of the same content, so both meet the same load."""
+    after, now = ha_history.record, time.time()
+    dbs = {}
+    for name in ("before", "after"):
+        (folder / name).mkdir()
+        dbs[name], sensors = build(folder / name / "main.db", meters)
+        old = fill_old(dbs[name], sensors, [now - 3 * 86400 + 60 * i for i in range(200_000 // len(sensors))])
+    took: dict[str, list[float]] = {"before": [], "after": []}
+    rnd, was, t0 = random.Random(5), load(), clock[0]
+    for i in range(n):
+        e, u, d = sensors[i % len(sensors)]
+        clock[0] = now + 60 * (i // len(sensors))
+        st = {"entity_id": e, "state": value(rnd, u, d), "last_changed": iso(clock[0]), "last_updated": iso(clock[0]), "attributes": {}}
+        for name in ("before", "after") if i % 2 else ("after", "before"):
+            ha_history.record = record_before if name == "before" else after
             t = time.perf_counter()
-            yield conn
-            if kw.get("label") == "history.thin":
-                holds.append(time.perf_counter() - t)
-
-    Database.connection = timed  # type: ignore[method-assign]
-    passes, t, removed, disk = 0, time.perf_counter(), 0, written()
-    while True:
-        out = ha_history.thin_meters(db)
-        passes, removed = passes + 1, removed + out["removed"]
-        if not out["pending"]:
-            break
-    took = time.perf_counter() - t
-    Database.connection = real  # type: ignore[method-assign]
-    disk = written() - disk
-    thin = size(db)
-    holds.sort()
-    print(f"\n{meters} meters, {n} old rows, {was['bytes'] / MB:.0f} MB: {removed} deleted in {took:.1f} s of work = {passes} passes of 30 s; {len(holds)} write transactions, "
-          f"half of them under {holds[len(holds) // 2] * 1000:.0f} ms, the longest {holds[-1] * 1000:.0f} ms; {disk / MB:.0f} MB written; {thin['free'] / MB:.0f} MB of {thin['bytes'] / MB:.0f} MB unused")
-    last = [0.0]
-
-    class Watched(sqlite3.Connection):
-        """Notes when SQLite last asked whether to go on: the end of the part that can be given up."""
-
-        def set_progress_handler(self, handler: Any, n: int) -> None:  # type: ignore[override]
-            def noted() -> int:
-                last[0] = time.perf_counter()
-                return handler()
-            super().set_progress_handler(noted, n)
-
-    real_connect = sqlite3.connect
-    sqlite3.connect = lambda *args, **kw: real_connect(*args, **{"factory": Watched, **kw})  # type: ignore[assignment]
-    t = time.perf_counter()
-    out = db.compact(min_free_bytes=1, min_free_share=0.01, max_s=60)
-    end = time.perf_counter()
-    sqlite3.connect = real_connect  # type: ignore[assignment]
-    now = size(db)
-    print(f"  the rebuild: {out}; the part that can be given up took {last[0] - t:.2f} s, the whole call with its checkpoint {end - t:.2f} s; the file is {now['bytes'] / MB:.0f} MB")
+            with dbs[name].connection(durable=False) as conn:
+                ha_sync.upsert_state(conn, st)
+            took[name].append(time.perf_counter() - t)
+    ha_history.record, clock[0] = after, t0
+    print(f"\n{meters} meters, {old} old rows, {n} states in each; at the start {was}, at the end {load()}")
+    for name, times in took.items():
+        print(f"  a state, {name}: {ms(times)}, mean {sum(times) / len(times) * 1000:.2f} ms; rows added {size(dbs[name])['rows'] - old}")
 
 
-def written() -> int:
-    """Bytes this process handed to the disk (Linux); unlike times it does not depend on what else the machine does."""
+def aging(folder: Path, meters: int, per_pass: int, passes: int) -> None:
+    """The deletion after RETENTION_DAYS (`prune_db`, in every version): how long it holds the write lock (its commit included) when a pass finds
+    `per_pass` rows that are too old, and how long another writer - one state of the feed at a time - waits, without it and next to it."""
+    db, sensors = build(folder / "old.db", meters)
+    now, top, rounds = time.time(), 30 + passes, max(1, round(per_pass / len(sensors)))
+    for k in range(passes):  # the k-th batch is older than top - k - 1 days, and younger than top - k
+        fill_old(db, sensors, [now - (top - k - 0.5) * 86400 + i for i in range(rounds)])
+    fill_old(db, sensors, [now - 20 * 86400 + 60 * i for i in range(200_000 // len(sensors))])
+    was = size(db)
+    held: dict[str, list[float]] = {"the deletion": []}
+    waited: dict[str, list[float]] = {"alone": [], "next to it": []}
+    refused = {"alone": 0, "next to it": 0, "the deletion": 0}
+    phase, stop = ["alone"], threading.Event()
+
+    def feed() -> None:
+        r = random.Random(4)
+        while not stop.is_set():
+            name, (e, u, d), at = phase[0], r.choice(sensors), iso(time.time())
+            t = time.perf_counter()
+            try:
+                with db.connection(durable=False) as conn:
+                    ha_sync.upsert_state(conn, {"entity_id": e, "state": value(r, u, d), "last_changed": at, "last_updated": at, "attributes": {}})
+            except sqlite3.OperationalError:  # no turn within 10 s: a person would get an error
+                refused[name] += 1
+            waited[name].append(time.perf_counter() - t)
+            time.sleep(0.02)
+
+    other = threading.Thread(target=feed, daemon=True)
+    other.start()
+    time.sleep(10)
+    phase[0], loaded, k = "next to it", load(), 0
+    while k < passes:
+        real_prune, inside = ha_history.prune, [0.0]
+
+        def prune(conn: sqlite3.Connection, days: int) -> int:
+            inside[0] = time.perf_counter()  # the lock is ours from here
+            return real_prune(conn, days)
+
+        ha_history.prune = prune
+        try:
+            ha_history.prune_db(db, top - k - 1)
+            held["the deletion"].append(time.perf_counter() - inside[0])
+            k += 1
+        except sqlite3.OperationalError:
+            refused["the deletion"] += 1
+        finally:
+            ha_history.prune = real_prune
+        time.sleep(0.5)
+    stop.set()
+    other.join()
+    now_size = size(db)
+    print(f"\n{was['rows']} rows, {was['bytes'] / MB:.0f} MB, {rounds * len(sensors)} too old rows a pass; {loaded}")
+    print(f"  the deletion holds the write lock: {ms(held['the deletion'])}; {now_size['free'] / MB:.0f} MB are free for new rows; no turn within 10 s: {refused['the deletion']}")
+    for name, times in waited.items():
+        print(f"  one state of the feed, {name}: {ms(times)}; no turn within 10 s: {refused[name]}")
+
+
+def load() -> str:
+    """What else the machine does (Linux): jobs, and the share of the last ten seconds in which somebody waited for the disk."""
     try:
-        return int(dict(line.split(": ") for line in Path("/proc/self/io").read_text().splitlines())["write_bytes"])
-    except OSError:
-        return 0
+        return f"load {os.getloadavg()[0]:.0f}, waiting for the disk {Path('/proc/pressure/io').read_text().split('avg10=')[1].split()[0]}% of the time"
+    except (AttributeError, OSError, IndexError):
+        return "load unknown"
 
 
 def main() -> None:
@@ -183,7 +240,8 @@ def main() -> None:
     ap.add_argument("--meters", type=int, nargs="+", default=[20, 107])
     ap.add_argument("--period", type=int, nargs="+", default=[10, 60, 300], help="seconds between two changes of a sensor")
     ap.add_argument("--rows", type=int, default=400_000, help="readings written for each number of meters")
-    ap.add_argument("--old", type=int, default=0, help="only the cleaning, of this many rows")
+    ap.add_argument("--states", type=int, default=0, help="only the time of a state, for this many")
+    ap.add_argument("--aged", type=int, nargs="+", default=[], help="only the deletion after 30 days, with this many rows a pass")
     ap.add_argument("--dir", type=Path, default=None)
     a = ap.parse_args()
     clock = [time.time() - DAYS * 86400]
@@ -192,8 +250,13 @@ def main() -> None:
     for meters in a.meters:
         with tempfile.TemporaryDirectory(dir=a.dir, ignore_cleanup_errors=True) as tmp:
             folder = Path(tmp)
-            if a.old:
-                clean(folder, meters, a.old, clock)
+            if a.states or a.aged:
+                clock[0] = time.time()
+                if a.states:
+                    writes(folder, meters, a.states, clock)
+                for n in a.aged:
+                    (folder / str(n)).mkdir()
+                    aging(folder / str(n), meters, n, 10 if n <= 10_000 else 2)
                 continue
             db, sensors = build(folder / "main.db", meters)
             empty = size(db)
