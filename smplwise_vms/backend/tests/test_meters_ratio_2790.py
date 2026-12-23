@@ -324,7 +324,7 @@ def test_a_corrected_meter_that_is_replaced_inside_a_quarter_hour_loses_nothing(
     rev = ok(c.get(f"{E}/meters/{mid}"))["revision"]
     m = ok(c.post(f"{E}/meters/{mid}/replace", json={"revision": rev, "at": _z(local(2026, 11, 2, 0, 7)), "old_final_reading_kwh": 1060.5, "new_start_reading_kwh": 5,
                                                      "ratio": 30, "confirm": True}))
-    assert (m["value_kwh"], [(e["start_reading_kwh"], e["end_reading_kwh"]) for e in m["epochs"]]) == (150.0, [(None, 84_840.0), (150.0, None)])
+    assert (m["value_kwh"], [(e["start_reading_kwh"], e["end_reading_kwh"]) for e in m["epochs"]]) == (84_800.0, [(None, 84_840.0), (150.0, None)]), "what was last read, until the new one reports"
     with db.connection(mode="read") as conn:
         assert tuple(conn.execute("SELECT ratio, counted FROM energy_meter_epochs WHERE ended_at IS NULL").fetchone()) == (30.0, 22.5)
     feed(st.store_for(f["settings"]), mid, [(local(2026, 11, 2, 0, 12), 5_200 * 22.5), (local(2026, 11, 3), 7_000 * 22.5)])

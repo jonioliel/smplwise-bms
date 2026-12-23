@@ -552,9 +552,13 @@ function seedRatio(s: BillSnapshot): void {
   const [m0, m1] = s.meters;
   if (m0) {
     m0.start = { ...m0.start, reading_kwh: '40000.000', face_kwh: '1000.000', ratio: '40' };
-    m0.end = { ...m0.end, reading_kwh: '50020.000', face_kwh: '1250.500', ratio: '40' };
+    m0.end = { ...m0.end, reading_kwh: '58240.500', face_kwh: '1456.013', ratio: '40' };
   }
-  if (m1) m1.end = { ...m1.end, reading_kwh: '20010.000', face_kwh: '500.250', ratio: '40' };
+  if (m1) {
+    // corrected inside the period: 85.48 kWh before it, and 15 on the meter after it, times 40
+    m1.end = { ...m1.end, reading_kwh: '503244.000', face_kwh: '12581.100', ratio: '40' };
+    s.notes.push({ code: 'ratio_changed', text_he: `יחס השנאי של המונה ${m1.name} הוא 40 מ-16.09.2026, במקום 1. באותו יום היה כתוב על המונה 12,566.10 קוט״ש.` });
+  }
 }
 
 /** Demo control `opening: true` (BILL-start-reading): in the draft, the first meter began reporting inside the period (its opening reading is

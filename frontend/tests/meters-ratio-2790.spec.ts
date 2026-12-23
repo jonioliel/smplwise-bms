@@ -142,8 +142,9 @@ test.describe('the bill of a meter with a transformer ratio', () => {
     await screen(page, 'bill');
     const rows = page.locator('[data-elec-paper] tr[data-meter]');
     await expect(rows.nth(0).locator('[data-ratio]')).toHaveText('יחס שנאי 40');
-    await expect(rows.nth(0).locator('[data-face]')).toHaveText(['על המונה: 1,000.00', 'על המונה: 1,250.50']);
+    await expect(rows.nth(0).locator('[data-face]')).toHaveText(['על המונה: 1,000.00', 'על המונה: 1,456.01']);
     await expect(rows.nth(0)).toContainText('40,000.00');
+    await expect(rows.nth(0)).toContainText('58,240.50'); // 456.01 on the meter, times 40: what is billed
     await expect(rows.nth(1).locator('[data-face]')).toHaveCount(1); // the ratio was corrected inside the period
     await openBilling(page, `${EL}/bills/b101`);
     await screen(page, 'bill');
