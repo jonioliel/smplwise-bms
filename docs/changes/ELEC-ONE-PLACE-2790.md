@@ -78,7 +78,7 @@ its list was of the floor and its tiles were of the whole building.
 
 - `frontend/tests/unit-energy-totals-2790.spec.ts` - the rule and the words: a main meter, a board nobody marked, three levels, two buildings, a silent main meter, a place.
 - `frontend/tests/unit-home-energy-2790.spec.ts` - fifteen meters are 150 and not 120; the means without the missing hours.
-- `frontend/tests/elec-one-number-2790.spec.ts` - the meters page and the control page say the same number and the same words in five states; the marks of the alerts and the way to the silent meters stay on the list; the line in the band takes no row from the table; a late answer; the home page.
+- `frontend/tests/elec-one-number-2790.spec.ts` - the meters page and the control page say the same number and the same words in six states; the marks of the alerts and the way to the silent meters stay on the list; the line in the band takes no row from the table; a late answer; the home page.
 - `unit-meter-control-pages-2780.spec.ts` expects the sum of the units, and not a dash, for several unplaced main meters.
 - The mocks of the home page and of the electricity screens answer `GET /energy/totals`.
 

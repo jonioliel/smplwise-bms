@@ -70,6 +70,7 @@ test.describe('the invented building: the meters page and the control page', () 
   for (const [what, meters, control, data] of [
     ['the whole building', 'meters', 'control', ''], ['a floor', 'meters?area=floor:f0', 'control?place=floor:f0', ''],
     ['the main meter is silent', 'meters', 'control', 'mainsilent'], ['several main meters that nobody placed', 'meters', 'control', 'notree'], ['no main meter', 'meters', 'control', 'nomain'],
+    ['long names, eight figures and power given back', 'meters', 'control', 'extreme'],
   ] as const) {
     test(`one number: ${what}`, async ({ page }) => {
       const list = await said(page, meters, METERS, data);
@@ -95,10 +96,10 @@ test.describe('the invented building: the meters page and the control page', () 
   });
 
   test('what stands beside the number takes no row from the table of the control page', async ({ page }) => {
-    for (const [data, hash] of [['', 'control'], ['mainsilent', 'control'], ['', 'control?dense=1']] as const) {
+    for (const [data, hash] of [['', 'control'], ['mainsilent', 'control'], ['extreme', 'control'], ['', 'control?dense=1']] as const) {
       await said(page, hash, CONTROL, data);
       await expect(page.locator('mc-overview [data-below]')).toBeVisible();
-      const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), pages: await page.locator('mc-overview [data-pager-at]').allInnerTexts() });
+      const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), pages: await page.locator('mc-overview .foot [data-pager-at]').allInnerTexts() });
       await page.waitForTimeout(1500);
       const withIt = await read();
       await page.locator('mc-overview [data-below]').evaluate((e) => { (e as HTMLElement).style.display = 'none'; });
