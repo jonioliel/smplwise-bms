@@ -119,7 +119,7 @@ for (const lang of ['he', 'en']) {
       await page.goto(`/?mockup=meters${data ? `&data=${data}` : ''}#${EL}/meters`);
       await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
       test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
-      await expect(page.locator('[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
+      await expect(page.locator(data === 'mainsilent' ? '[data-virtual]' : '[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
       const list = await dots(page);
       expect(list.sentences, data).toBe(data === 'mainsilent' ? 3 : 2);
       if (!data) expect(list.inText, 'the building has a unit without a number').toBeGreaterThan(0);
@@ -244,7 +244,9 @@ test.describe('the invented building: the meters page and the control page', () 
       const without = await read();
       console.log(`${hash} ${data}: ${JSON.stringify(withIt)} ${JSON.stringify(without)}`);
       if (!hash.includes('dense')) expect(withIt.pages.join(), hash).toMatch(/1 \/ \d+/);
-      expect(withIt.pages, hash).toEqual(without.pages);
+      // on a phone the virtual meter has a line of its own: the list may lose one row, only while the main meter is silent
+      if (data === 'mainsilent' && (page.viewportSize()?.width ?? 0) < 700) expect(withIt.band - without.band).toBeLessThanOrEqual(46);
+      else expect(withIt.pages, hash).toEqual(without.pages);
       if ((page.viewportSize()?.width ?? 0) >= 700 && !hash.includes('dense')) expect(withIt.band, `${hash} ${data}`).toBeLessThanOrEqual(without.band + 1);
     }
   });
