@@ -27,13 +27,18 @@ def _digits(tail: str | None) -> str | None:
     return tail.lstrip("·") if tail else tail
 
 
+def keeps_bills(conn: sqlite3.Connection, principal: Principal) -> bool:
+    """Keeps every kind of bills that is on, for the whole installation."""
+    return all(authorize(conn, principal, p, INSTALLATION).allowed for p in customers.bill_permissions(conn))
+
+
 def view(conn: sqlite3.Connection, card: dict[str, Any], principal: Principal, kinds: Sequence[rb.Kind]) -> dict[str, Any]:
     """wire/resident_bills.BillsNewNumber, for a caller who manages the residents of the building and keeps bills of these kinds."""
     state = gate_bills.number_state(conn, card) if card["phone"] else "none"  # nobody signs in to a card without a number
     changed, rule = state != "none", sd.effective(conn, gate_bills.NEW_NUMBER)
     names = user_names(conn, {card["phone_changed_by"] or "", card["same_person_by"] or ""} - {""}) if changed else {}
-    keeps = all(authorize(conn, principal, p, INSTALLATION).allowed for p in customers.bill_permissions(conn))
-    why = privacy.why_not_same_person(card, principal.user_id) if state in ("waiting", "withdrawn", "open") else None
+    keeps = keeps_bills(conn, principal)
+    why = privacy.why_not_same_person(conn, card, principal.user_id) if state in ("waiting", "withdrawn", "open") else None
     return {"card_id": card["id"], "revision": int(card["revision"]), "rule": rule, "state": state,
             "opens_on": gate_number_watch.until(card["phone_changed_at"]) if state == "waiting" and rule == "after_week" else None,
             "changed_at": card["phone_changed_at"] if changed else None, "changed_by": names.get(card["phone_changed_by"]) if changed else None,

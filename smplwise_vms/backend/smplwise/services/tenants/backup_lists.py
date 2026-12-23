@@ -129,13 +129,13 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[s
     for t in ("tenant_device_tokens", "tenant_gate_requests", "tenant_committee_devices"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
-    from . import gate_bills_store
+    from . import gate_bills_store, gate_number_watch, privacy
 
-    said = gate_bills_store.new_numbers_after_restore(conn, numbers) if numbers else 0  # before the erased are erased again
+    said, later = gate_bills_store.new_numbers_after_restore(conn, numbers) if numbers else (0, {})  # before the erased are erased again
+    for card_id, (at, us) in later.items():  # as that writing of the number did when it was made
+        privacy.withdraw_requests(conn, card_id, why="number_changed", before=gate_number_watch.card_cut(at, us))
     again: dict[str, int] = {}
     if data_dir is not None and {"tenant_cards", "tenant_activity"} <= tables:
-        from . import privacy
-
         again = privacy.after_restore(conn, data_dir)
     counts = {"phones_ended": n, **{k: int(again.get(k, 0)) for k in ("erased", "purged", "removed", "failed")}}
     committee = {"suspended": 0, "ended": 0}

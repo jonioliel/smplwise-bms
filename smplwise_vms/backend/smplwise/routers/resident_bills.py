@@ -90,7 +90,7 @@ def _card(conn: sqlite3.Connection, principal: Principal, card_id: str) -> dict[
 
 
 def _say(conn: sqlite3.Connection, principal: Principal, request: Request, card_id: str, revision: int, *, same: bool) -> dict[str, Any]:
-    """It asks for what the mark "receives bills" asks for (services/customers.set_contact): the residents of the building, and every kind of bills."""
+    """It asks for the residents of the building, and for every kind of bills that is on."""
     card, action = _card(conn, principal, card_id), "privacy.same_person" if same else "privacy.same_person_undone"
     for permission in bill_permissions(conn):
         require(conn, principal, permission, INSTALLATION)

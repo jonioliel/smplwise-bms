@@ -423,8 +423,8 @@ def test_a_card_that_was_not_here_comes_as_the_archive_has_it(w, noa):
     renew(w, noa)
     say(w, "confirm")
     with w.g.db.connection() as conn:
-        assert store.new_numbers_after_restore(conn, {}) == 0
-        assert store.new_numbers_after_restore(conn, store.new_numbers(conn)) == 0, "a merge leaves the card as it is"
+        assert store.new_numbers_after_restore(conn, {}) == (0, {})
+        assert store.new_numbers_after_restore(conn, store.new_numbers(conn)) == (0, {}), "a merge leaves the card as it is"
     assert state(w)["state"] == "confirmed"
 
 

@@ -57,24 +57,27 @@ def new_numbers(conn: Any) -> dict[str, tuple[Any, ...]]:
                                                      "FROM tenant_cards").fetchall()}
 
 
-def new_numbers_after_restore(conn: Any, before: dict[str, tuple[Any, ...]]) -> int:
+def new_numbers_after_restore(conn: Any, before: dict[str, tuple[Any, ...]]) -> tuple[int, dict[str, tuple[str, Any]]]:
     """After it: what is said of a number is what was said of it just before, not what the archive has. A card with the same number keeps
-    today's word of it, and that it was written again when the archive does not know; a day the archive has is not moved, the privacy requests
-    it brings are counted from it. A card that has another number again has no confirmation of it. Returns how many cards were changed."""
-    changed = 0
+    today's word of it, and its last writing: when, and who. A card that has another number again is closed to it until the office confirms: what
+    became of that number since is not known any more. Returns how many cards were changed, and {card: (when, order stamp)} where today's
+    writing is later than the archive's: it ends the privacy requests from before it again (backup_lists.after_restore)."""
+    changed, later = 0, {}
     for card, now in new_numbers(conn).items():
         was = before.get(card)
         if was is None or now == was or not now[0]:
             continue
-        if was[0] == now[0]:
-            want = (*(now if now[1] else was)[1:4], *was[4:])
+        if was[0] != now[0]:
+            want = (*now[1:4], None, "system" if now[1] else "")
+        elif (was[1] or "", was[2] or 0) > (now[1] or "", now[2] or 0):
+            want, later[card] = was[1:], (was[1], was[2])
         else:
-            want = (*now[1:4], None, "" if now[4] else now[5])
+            want = (*now[1:4], *was[4:])
         if want != now[1:]:
             conn.execute("UPDATE tenant_cards SET phone_changed_at = ?, phone_changed_us = ?, phone_changed_by = ?, same_person_at = ?, same_person_by = ? "
                          "WHERE id = ?", (*want, card))
             changed += 1
-    return changed
+    return changed, later
 
 
 def number_before(conn: Any, card_id: str, tail: str) -> str | None:

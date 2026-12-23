@@ -867,8 +867,8 @@ session see, and on which days. It is answered from the database on every reques
   `bills.new_number` to `after_week`. After the week it is confirmed, and at any time taken back, on
   `/resident-bills/new-number/{card_id}` by whoever manages the residents of the building and keeps every kind of bills; never confirmed by
   who wrote the number, nor when that is not known. Taken back, the days stay closed under both settings. It is said of one number: the next
-  one, an erasure and a restore that brings another number begin again, and a restore does not bring a confirmation that was taken back
-  (docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md).
+  one and an erasure begin again; a number that a restore brings back stays closed until it is confirmed, and a restore does not bring a
+  confirmation that was taken back (docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md).
 * **The unit**: every bill that is sent says its unit, and the unit is the one of the bill's days. On days with one unit of the customer it is that
   one. On days with several, each meter has to have a place in a unit that was this person's on all of them; otherwise the bill is closed
   here and told to whoever keeps the bills (`GET /resident-bills/hidden`), who may correct the meter.

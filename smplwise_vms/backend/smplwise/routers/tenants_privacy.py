@@ -39,7 +39,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
-from ..services.tenants import activity, retention, store
+from ..services.tenants import activity, new_number, retention, store
 from ..services.tenants import gate_privacy_data as pd
 from ..services.tenants import privacy as P
 from ..services.tenants import settings_doc as sd
@@ -64,7 +64,7 @@ _CODES = {"tenants_privacy_moved": "moved", "tenants_privacy_not_open": "not_ope
           "tenants_privacy_no_actor": "no_actor", "tenants_privacy_on_hold": "on_hold",
           "tenants_privacy_behalf_limit": "behalf_limit", "tenants_privacy_resident_cancelled": "resident_cancelled",
           "tenants_same_person_changer": "same_person_changer", "tenants_same_person_none": "same_person_none",
-          "tenants_same_person_not_confirmed": "same_person_not_confirmed"}
+          "tenants_same_person_not_confirmed": "same_person_not_confirmed", "tenants_same_person_bills_office": "same_person_bills_office"}
 # TENANTS-PRIVACY-PHONE-SWAP-2730: a refusal because of the watch week after a number change (`why: number_changed`) says so
 _NUMBER_TEXTS = {"second_manager": "number_changer", "on_hold": "number_hold"}
 _FIELD_TEXTS = {"confirm": "confirm", "revision": "moved", "attested": "attested", "channel": "channel"}
@@ -271,12 +271,12 @@ def same_person(request: Request, card_id: str, body: SamePersonIn, principal: P
                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Inside the watch week after the management wrote a new number on the card, another manager than the one who wrote it (or the
     system administrator) confirms the new number is the same person: the new number's phone sees the card's earlier inquiries again.
-    The privacy requests keep their wait. Logged and audited."""
+    The privacy requests keep their wait. Logged and audited. RESIDENT-BILLS-PHONE-OK-2800: after it was taken back, only who keeps the bills."""
     v = Viewer(conn, principal)
     c = _readable_card(v, card_id)
     require(conn, principal, MANAGE, ("building", c["building_id"]))
     try:
-        return P.confirm_same_person(conn, c, body.revision, _actor(request, principal))
+        return P.confirm_same_person(conn, c, body.revision, _actor(request, principal), keeps_bills=new_number.keeps_bills(conn, principal))
     except P.PrivacyError as e:
         raise _refusal(e) from None
     except store.TenantsError as e:

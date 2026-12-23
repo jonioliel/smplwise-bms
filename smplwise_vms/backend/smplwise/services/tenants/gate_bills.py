@@ -145,7 +145,7 @@ def number_state(conn: Any, card: dict[str, Any]) -> str:
         return "none"
     if card["same_person_at"]:
         return "confirmed"
-    if card["same_person_by"]:  # who took it back; a new number on the card empties it
+    if card["same_person_by"]:  # who took it back, or a restore that brought the number back; a new number on the card empties it
         return "withdrawn"
     return "open" if sd.effective(conn, NEW_NUMBER) == "after_week" and not gate_number_watch.open_now(card) else "waiting"
 

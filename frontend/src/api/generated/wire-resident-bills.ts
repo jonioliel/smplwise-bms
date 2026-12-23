@@ -71,9 +71,9 @@ export interface BillsHiddenList {
  * RESIDENT-BILLS-PHONE-OK-2800: whether the bills of the days before a new number on a resident's card are shown to that number.
  *
  * `state`: `none` - no number was replaced, nothing is closed; `waiting` - closed until the office confirms it is the same resident;
- * `confirmed`; `withdrawn` - the confirmation was taken back, closed until it is given again; `open` - nobody confirmed, and the installation
- * lets them open by themselves (`rule`). `rule` is the setting `bills.new_number`: `office` or `after_week`. `opens_on`: when they open by
- * themselves (UTC), only while `waiting` under `after_week`.
+ * `confirmed`; `withdrawn` - closed until it is confirmed again: the confirmation was taken back, or a restore brought the number back
+ * (`said_by` null); `open` - nobody confirmed, and the installation lets them open by themselves (`rule`). `rule` is the setting
+ * `bills.new_number`: `office` or `after_week`. `opens_on`: when they open by themselves (UTC), only while `waiting` under `after_week`.
  * `number` and `number_before`: two last digits; '' - none; `number_before` null - the log does not have it any more. `changed_by` and `said_by`:
  * names of users, null when not known. `said_at`: when it was confirmed. `receives_bills`: the card has the mark; without it nothing opens.
  * `may_confirm` / `may_withdraw`: this caller, now; `why_not`: he wrote the number himself, or it is not known who did.
