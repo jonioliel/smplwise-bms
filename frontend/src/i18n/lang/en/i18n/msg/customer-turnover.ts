@@ -29,7 +29,7 @@ export const en = {
   'דוא״ל לחשבונות (רשות)': 'Email for bills (optional)',
   'הלקוחות לא נטענו': 'The customers were not loaded',
   'לנסות שוב': 'Try again',
-  'חיפוש לקוחות': 'Search customers',
+  'חיפוש לקוח': 'Search customer',
   'שם, מספר לקוח או טלפון': 'Name, number or phone',
   'בחרו לקוח מהרשימה.': 'Choose a customer from the list.',
   'עוד בלי מספר לקוח': 'No customer number yet',
