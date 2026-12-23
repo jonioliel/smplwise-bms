@@ -1,5 +1,6 @@
 import { LitElement, html, css, svg, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { VISUALLY_HIDDEN_STYLE } from '../design/visually-hidden';
 import { mt } from '../i18n/meter-control';
 import { seriesCss } from './styles';
 import { fixed, near, statsOf, ticksOf, timesOf, type Pt } from './model';
@@ -181,14 +182,6 @@ export class McChart extends LitElement {
         font-size: var(--sw-fs-xs);
         opacity: 0.85;
       }
-      .sr {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
     `,
   ];
 
@@ -312,7 +305,7 @@ export class McChart extends LitElement {
           return p?.v == null ? nothing : svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}><circle class="dot" r="4.5" cx=${X(p.t)} cy=${Y(p.v)}></circle></g>`;
         })}` : nothing}
       </svg>
-      ${hotPt ? this.tip(hotPt, X(hotPt.t), W, F) : nothing}<span class="sr" role="status">${this.said}</span>
+      ${hotPt ? this.tip(hotPt, X(hotPt.t), W, F) : nothing}<span style=${VISUALLY_HIDDEN_STYLE} role="status">${this.said}</span>
     </div>`;
   }
 

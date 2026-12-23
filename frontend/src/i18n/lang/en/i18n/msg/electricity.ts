@@ -713,7 +713,6 @@ export const en = {
   'משותף': 'Shared',
   // METERS-RATIO-2790: the transformer ratio of a meter that goes on counting is corrected from a date on
   'עד {month}': 'Until {month}',
-  'עכשיו': 'Now',
   'אחרי התיקון': 'After the correction',
   'צריכה מ-': 'Consumption from ',
   'הקריאה האחרונה, על המונה': 'The last reading, on the meter',

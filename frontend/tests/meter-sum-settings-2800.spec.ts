@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { settle } from './helpers/settle';
 
 /**
  * METER-SUM-SETTINGS-2800: how a sum of meters is shown is chosen in the settings of the meters, and a load that no main meter measured carries the name
@@ -45,6 +46,7 @@ test('the two choices: made in the settings, saved at once, and seen on the page
   expect(await cut(page, '[data-elec="meter-sums"] .who > *')).toEqual([]);
   // on a desktop both choices are seen without scrolling, under a full page of the list
   if ((page.viewportSize()?.height ?? 0) >= 900 && (page.viewportSize()?.width ?? 0) >= 1400) {
+    await settle(page);
     const box = await card.boundingBox();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
   }
