@@ -63,7 +63,7 @@ def test_with_the_pages_of_the_bills_closed_she_writes_none(w, water, rona, clos
         assert r.status_code == 403 and r.json()["code"] in (("page_closed",) if closed == POWER else ("page_closed", "forbidden")), (method, path, r.status_code, r.text[:200])
     assert w.dump() == before
     assert now["may"]["separate"] is False and now["may"]["gives_bills"] is False
-    w.ask("POST", URL, {"name": "נועם ברק", "holdings": [{"unit_id": w.ids["a6"]}]}, user=rona, expect=201 if closed == POWER else 403)
+    w.ask("POST", URL, {"name": "נועם ברק", "holdings": [{"unit_id": w.ids["a9"], "together": True}]}, user=rona, expect=201 if closed == POWER else 403)
 
 
 @pytest.mark.parametrize("page", [POWER[2], WATERS[2]], ids=["the electricity", "the water"])
