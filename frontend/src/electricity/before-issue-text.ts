@@ -31,7 +31,7 @@ function days(i: Item): { text: string; at: string } {
   return { text, at: tr('ב־{days}', { days: text }) };
 }
 
-export interface BilledText {
+interface BilledText {
   lead: string;
   rows: { id: string; who: string; number: string; days: string; meters: string }[];
   more: string;

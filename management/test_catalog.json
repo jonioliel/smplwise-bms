@@ -33907,5 +33907,53 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SCHEDULES-OFF-HINT-2790-1",
+    "requirement_ids": [
+      "R-SCHEDULES-OFF-HINT-2790-1"
+    ],
+    "task_ids": [
+      "SCHEDULES-OFF-HINT-2790"
+    ],
+    "title": "The settings of the schedules with the switch off and on, in three sizes, Hebrew and English",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/unit-schedules-off-hint-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SCHED-BAR-FIT-2790-1",
+    "requirement_ids": [
+      "R-SCHED-BAR-FIT-2790-1"
+    ],
+    "task_ids": [
+      "SCHED-BAR-FIT-2790"
+    ],
+    "title": "The list of the schedules does not scroll when the bar over it grows after it was fitted",
+    "kind": "integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-noscroll-295.spec.ts --project=desktop"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
