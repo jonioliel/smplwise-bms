@@ -20,10 +20,11 @@ function said(t: EnergyTotal, has: { top: boolean; several: boolean }): string {
 
 /** What stands under the number: what the units measured and the difference, or why the number is of the units. '' = nothing to add. A number stays on the line of its word. */
 export const belowText = (t: EnergyTotal, has: { top: boolean; several: boolean }): string => said(t, has).replace(/ (?=\d)/g, '\u00a0');
-/** What is not whole in it, beside the difference: a main meter whose units stand for it (another building of the site has one that measures), units without a number. */
+/** What is not whole in it, beside the difference: a main meter whose units stand for it (another building of the site has one that measures), or that
+ * stopped in the middle, and units without a number. */
 export function lackText(t: EnergyTotal): string {
   if (t.of !== 'main' || t.gap === null) return '';
-  const top = t.late ? tr('מונה ראשי חובר באמצע התקופה') : t.main === null ? tr('יש מונה ראשי שלא מדווח') : '';
+  const top = t.late ? tr('מונה ראשי חובר באמצע התקופה') : t.main === null ? tr('יש מונה ראשי שלא מדווח') : t.behind && t.main === t.total ? tr('המונה הראשי הפסיק לדווח') : '';
   const units = !t.units_missing ? '' : t.units_missing === 1 ? tr('אין נתון ממונה אחד') : tr('אין נתון מ־{n} מונים', { n: t.units_missing });
   return [top, units].filter(Boolean).join(' · ');
 }

@@ -809,6 +809,7 @@ export const en = {
   'סכום היחידות. המונה הראשי לא מדווח': 'The sum of the units. The main meter is not reporting',
   'סכום היחידות. המונה הראשי חובר באמצע התקופה': 'The sum of the units. The main meter was connected during this period',
   'מונה ראשי חובר באמצע התקופה': 'A main meter was connected during this period',
+  'המונה הראשי הפסיק לדווח': 'The main meter stopped reporting',
   'יש מונה ראשי שלא מדווח': 'A main meter is not reporting',
   'נמדד ביחידות {n}': 'Measured in the units {n}',
   'נמדד ביחידות {n}, הפרש {g}': 'Measured in the units {n}, difference {g}',

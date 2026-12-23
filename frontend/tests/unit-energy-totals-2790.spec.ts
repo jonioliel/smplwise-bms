@@ -45,6 +45,9 @@ test('no number of the main meter, or nobody said which main feeds which: the su
   // a main meter that was connected in the middle of the month
   const late = { ...silent.today, total: 6500, units: 6500, missing: 0, late: true };
   expect(plain(belowText(late, { top: true, several: false }))).toBe('סכום היחידות. המונה הראשי חובר באמצע התקופה');
+  // it stopped yesterday: its month is of the days until then, and the units go on
+  const stopped = of([m('top', 300, true, 'b1', 'stale'), m('a', 290)]);
+  expect(lackText(stopped.today)).toBe('המונה הראשי הפסיק לדווח');
   // main meters nobody placed in another building: no difference can be said
   expect(plain(belowText({ ...two.today, gap: null }, { top: true, several: true }))).toBe('נמדד ביחידות 470');
   const several = of([m('one', 300, true), m('two', 180, true), m('a', 60)]);
