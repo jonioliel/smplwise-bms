@@ -121,7 +121,7 @@ def test_without_a_ratio_every_answer_is_the_one_of_2_77(w):  # noqa: F811
         for m in [step[3], *step[3].get("items", [])] if len(step) == 4 else []:
             if "new_meter_kwh" in m:
                 offered.append(m.pop("new_meter_kwh"))
-    assert starts == [{"ratio": 1.0, "reading_kwh": 125.25, "shown_kwh": None, "added_kwh": None, "old_meter_shown": True}] * 2
+    assert starts == [{"reading_kwh": 125.25, "shown_kwh": None, "added_kwh": None, "old_meter_shown": True}] * 2
     assert offered and set(offered) == {None}
     assert told == json.loads(GOLDEN.read_text(encoding="utf-8"))
 
