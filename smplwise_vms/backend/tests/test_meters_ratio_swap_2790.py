@@ -13,6 +13,7 @@ import pytest
 from bill_ratio_story_2790 import E, _z, account, draft, issue, ok, tariffs
 from fastapi.testclient import TestClient
 from meter_face_2790 import Meter, bills, drafts_now, surfaces, wrong
+from test_customers_speed_2790 import questions
 from test_energy_store import TZ, local
 from test_meter_restore_keep_2790 import restore
 
@@ -43,9 +44,9 @@ def app(settings, monkeypatch):
     pdfseam.set_renderer(None)
 
 
-def swapped(app, new_per_day: float = 3) -> Meter:
+def swapped(app, new_per_day: float = 3, name: str = "feeder") -> Meter:
     """The old meter had no transformer and used 50 kW until 09:07 of 12.10. The new one is behind a transformer of 80, and nobody typed it."""
-    m = Meter(app, "feeder", 1, OCT, 1000)
+    m = Meter(app, name, 1, OCT, 1000)
     m.walk(OCT, 11 * 48 + 18, 1200)
     m.replace(SWAP, round(m.face[1] + 5.83, 3), 0, 1)
     m.walk(SWAP, 30, new_per_day)
@@ -128,6 +129,20 @@ def test_a_month_whose_quarter_hours_are_gone_is_still_right(app, monkeypatch):
     assert ok(m.c.get(f"{E}/meters/{m.id}/ratio"))["first_date"] == "2026-10-12", "the replacement wrote down what the old one counted that day"
     m.fix("2026-10-12", 80)
     assert wrong(m.by_hand(OCT, NOV), surfaces(m, OCT, NOV, hours=False)) == {}
+
+
+def test_more_corrected_meters_do_not_mean_more_openings_of_the_counters(app, monkeypatch):
+    """CUSTOMERS-SPEED-2790 reads all the meters in one opening of the store: also when each of them has a ratio of its own from the day it was put in."""
+    many = [swapped(app, name=f"feeder{n}") for n in range(4)]
+    for m, ratio in zip(many, (80, 40, 60, 80)):
+        m.fix("2026-10-12", ratio)
+    opened = []
+    for some in (many[:2], many):
+        with questions(monkeypatch) as asked:
+            got = ok(app[0].get(f"{E}/consumption", params={"meter_ids": ",".join(m.id for m in some), "from": _z(OCT), "to": _z(NOV)}))["items"]
+        assert [i["kwh"] for i in got] == [pytest.approx(m.by_hand(OCT, NOV), abs=0.05) for m in some]
+        opened.append(asked["opened EnergyDatabase"])
+    assert opened[0] == opened[1] <= 3, opened
 
 
 # ---------------------------------------------------------------- the two parts are what is stored
