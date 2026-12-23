@@ -74,7 +74,11 @@ test.describe('the invented building: the meters page and the control page', () 
     test(`one number: ${what}`, async ({ page }) => {
       const list = await said(page, meters, METERS, data);
       expect(list[0]).toMatch(/\d/);
-      expect(await said(page, control, CONTROL, data)).toEqual(list);
+      const there = await said(page, control, CONTROL, data);
+      // on a phone the line about the tree says it already
+      if (data === 'notree' && (page.viewportSize()?.width ?? 0) < 700) await expect(page.locator('[data-mc-mains]')).toContainText('הסכום הוא של היחידות');
+      else expect(there[1]).toBe(list[1]);
+      expect(there[0]).toBe(list[0]);
     });
   }
 

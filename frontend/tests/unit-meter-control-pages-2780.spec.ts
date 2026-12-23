@@ -112,7 +112,7 @@ test.describe('the invented building', () => {
         await expect(page.locator(line).locator('a[href*="meter-tree"]')).toBeVisible();
         // ELEC-ONE-PLACE-2790: the load is of a main meter, so it is a dash; how much was used is the sum of the units, and it says so
         await expect(page.locator(total).first()).toHaveText(hash === 'control' ? /^[-–]/ : /^\d/);
-        await expect(page.locator('[data-below]').first()).toContainText('סכום היחידות');
+        await expect(page.locator(line)).toContainText('הסכום הוא של היחידות');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${hash} ${width}`).toBe(true);
       }
     }
