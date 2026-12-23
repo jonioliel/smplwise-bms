@@ -261,3 +261,16 @@ When a unit passes to the next customer, the last bill of who leaves is told apa
 
 A regular bill is the same to the letter as before (`tests/fixtures/regular_bill_2780_golden.json`), and a bill that was issued keeps the
 words it was issued with.
+
+## 8. How to pay (BILL-PAPER-HOW-TO-PAY-2800, electricity and water; additive, `schema` stays `/1`)
+
+```jsonc
+"how_to_pay": {"text": "...", "payee": "...", "bank": "...", "branch": "...", "account": "...", "link": "https://...", "phone": "..."}
+```
+
+- What the billing settings said on the day the bill was issued (a draft is computed again when it is issued). It is covered by the seal, so it
+  never changes afterwards, whatever is written in the settings.
+- The key is absent when nobody wrote how to pay, when the setting `pay_on_paper` is off, when nothing is to pay, and on a correction of a bill
+  that was paid. Every bill issued before this version is without it. A renderer prints nothing then.
+- Printed right after the sum: one line with where to transfer, one with the payment site and the telephone, then the free words. An empty field is
+  not named; numbers and the address are laid out from left to right; the address is text, not a link.

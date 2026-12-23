@@ -18,6 +18,7 @@ import { waterCss } from '../../water/styles';
 import { BILL_STATE, fmtIls, fmtM3, isLate, linesByComponent } from '../../water/billing-format';
 import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
+import { type HowField, paperPay } from '../../electricity/how-to-pay';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
@@ -255,6 +256,14 @@ export class WaterBillsPage extends LitElement {
     </div>`;
   }
 
+  /** BILL-PAPER-HOW-TO-PAY-2800: how to pay, as it was on the day the bill was issued; on paper an address is text. */
+  private payOn(pay: ReturnType<typeof paperPay>) {
+    const name: Partial<Record<HowField, WtKey>> = { payee: 'payPayee', bank: 'payBank', branch: 'payBranch', account: 'payAccount', link: 'payLink', phone: 'payPhone' };
+    return pay ? html`<div class="pay" data-paper-pay><b>${wt('payHow')}</b><div>
+      ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${wt(name[k]!)}: <bdi dir=${k === 'payee' || k === 'bank' ? 'auto' : 'ltr'}>${v}</bdi></span> `)}</div>`)}
+      ${pay.text ? html`<div class="pt" dir="auto">${pay.text}</div>` : nothing}</div></div>` : nothing;
+  }
+
   private paper(b: Bill) {
     const s = b.snapshot as Bill['snapshot'] & { doc?: { title_he?: string; subtitle_he?: string }; period?: { from: string; to: string } };
     const parts = linesByComponent(s.lines ?? []);
@@ -274,6 +283,7 @@ export class WaterBillsPage extends LitElement {
         ${b.issue_date ? html`<dt>${wt('pIssued')}</dt><dd class="num">${fmtDate(b.issue_date)}</dd>` : nothing}
         <dt>${wt('pDue')}</dt><dd class="num">${fmtDate(b.due_date ?? s.bill?.expected_due_date ?? null)}</dd>
       </dl>
+      ${this.payOn(paperPay(s.how_to_pay))}
       <table><thead><tr><th>${wt('pItem')}</th><th class="n">${wt('pQty')}</th><th class="n">${wt('pPrice')}</th><th class="n">${wt('pAmount')}</th></tr></thead>
         <tbody>${parts.water.map((l) => row(l, wt('pWater')))}${parts.sewage.map((l) => row(l, wt('pSewage')))}</tbody>
         <tfoot>
