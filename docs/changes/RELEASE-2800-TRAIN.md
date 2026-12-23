@@ -137,7 +137,7 @@ After them, each on a head that holds what it stands on:
 | 8b, CUSTOMER-ROLE-2800 (`9c6764a91`) | the second | one place in `routers/energy_billing.py` and one in `routers/water_billing.py`; the import lines of `services/customer_turnover.py` | both lines, in this order: `rights.on_draft(..)`, then `acc = bl.owned(..)`. **The check of the right must not be lost here:** the tests of the role run after this merge |
 | BILL-PAPER-WATER-2800 (`4324adde3`), CUSTOMER-ROLE-2800 | the second | `bill_pdf` in `routers/water_billing.py` | the body of the water row, with `Depends(_issuing)` of the role and not `_bills`: the file of a bill is for whoever may issue it. Conflicts also in `page_routes.json`, `routers/energy_billing.py`, `services/customer_restore.py`, `services/customer_turnover.py` and `frontend/src/api/backup.ts` |
 | BILL-DRAFT-CLEANUP-2800, CUSTOMER-ROLE-2800 (`bc190bedf`) | the second | the import lines of `services/customer_turnover.py` | `bill_gaps`, and `customer_rights` in place of `require` if nothing uses `require` any more |
-| CUSTOMER-ROLE-2800, CUSTOMER-RESTORE-ACCESS-2800 (`68ad3ca40`; its review is open and it is not decided for 2.80) | the second | `services/customers.py` (`view` and the imports), the import lines of `services/backup.py` and `routers/tenants_privacy.py`, `msg/customer-card.ts` | in `view`: `all(reach.keeps(x["building_id"]) ...)` of the role, with `head = _head(reach, c)` and `left_over` of the other row; taking its side whole takes the separation away from the role. Everywhere else both sides. The wire types are made again. As tried by its reviewer on `d39bbc598` |
+| CUSTOMER-ROLE-2800, CUSTOMER-RESTORE-ACCESS-2800 (`68ad3ca40`; its review is open; it boards in 2.80 or its last part leaves, see section 4) | the second | `services/customers.py` (`view` and the imports), the import lines of `services/backup.py` and `routers/tenants_privacy.py`, `msg/customer-card.ts` | in `view`: `all(reach.keeps(x["building_id"]) ...)` of the role, with `head = _head(reach, c)` and `left_over` of the other row; taking its side whole takes the separation away from the role. Everywhere else both sides. The wire types are made again. As tried by its reviewer on `d39bbc598` |
 
 Every other pair of the rows of the first table merges without a conflict, as read at 10:24.
 
@@ -180,6 +180,11 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 ## 4. What git does not say
 
+* **What the branches brought from other rows.** Before a merge the commits of the branch are listed by the row their subject names (`brings.py`, beside `board_2800.py`), and what has no approval of its own is marked. The four
+  groups were read this way on 24 December. One thing was found: the branch of CUSTOMER-ROLE-2800 holds the first four commits of CUSTOMER-RESTORE-ACCESS-2800. `a843bc1e7` (CUSTOMER-RESTORE-CONTACT-2800) and `569038654`
+  (BILLS-PAGE-ACCESS-2800) have no open finding. `6eee110fc` and `b2fb482b6` (CUSTOMER-ERASE-FORMER-2800) are in the train **without an approval**: their review is open, and what it found is corrected in the rest of the row.
+  Decision of the release lead: the whole row boards in 2.80 with its corrections. Without the approval of its reviewer by 25 December, 10:00, the two commits are reverted (tried: no conflict, one server file) and the subject
+  goes to 2.81.
 * **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
   the two adapts the test, and no amount changes.
 * **CUSTOMER-ROLE-2800 on the merged tree.** Its test asks for a decision on every route, also on those of the rows before it. The six new ones are closed to the role: `days-without-bill` (electricity and water, POST and
