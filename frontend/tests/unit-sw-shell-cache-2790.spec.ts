@@ -65,3 +65,22 @@ test('networkFirst: no network - the stored file, else the network\'s own error'
   const none = world(async () => undefined, down);
   await expect(networkFirst(none.store, new Request(URL_A), none.fetcher, none.later)).rejects.toThrow(/Failed to fetch/);
 });
+
+test('networkFirst: a connection that breaks in the middle of the file ends in the stored file, never in half of the new one', async () => {
+  const cut = async () => {
+    let sent = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent) return c.error(new TypeError('network error'));
+        sent = true;
+        c.enqueue(new TextEncoder().encode('half of the n'));
+      },
+    });
+    return Object.defineProperty(new Response(body), 'type', { value: 'basic' });
+  };
+  const w = world(async () => undefined, cut, basic('stored'));
+  expect(await (await networkFirst(w.store, new Request(URL_A), w.fetcher, w.later)).text()).toBe('stored');
+  expect(w.seen.puts, 'half a file is never handed to the store').toEqual([]);
+  const none = world(async () => undefined, cut);
+  await expect(networkFirst(none.store, new Request(URL_A), none.fetcher, none.later)).rejects.toThrow(/network error/);
+});

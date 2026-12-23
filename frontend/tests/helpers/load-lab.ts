@@ -6,6 +6,8 @@
  *
  *   SW_LOAD_FETCH="<pattern>=<ms>[;<pattern>=<ms>]"  a request of the page whose address matches the pattern (a regular expression) leaves
  *                                                    that much later, mocked or real. Images, modules and sockets are not touched.
+ *   SW_LOAD_FRAME=<ms>                               what the page asked for "on the next frame" (requestAnimationFrame) comes that much later:
+ *                                                    the focus a dialog takes when it opens, a measurement after a render.
  *   SW_LOAD_CPU=<n>                                  every page runs n times slower (CDP Emulation.setCPUThrottlingRate).
  *
  *   SW_LOAD_FETCH="people/p3/edit=2500" npx playwright test tests/pixel-wiskey-people-writes.spec.ts --project=mobile -g "photo ready"
@@ -40,13 +42,39 @@ export function delayFetches(rules: Array<{ source: string; ms: number }>): void
   };
 }
 
+/** Runs in the page before its own code: requestAnimationFrame() late. Wrapped once the document is read, so that it is over a test's clock. */
+export function delayFrames(ms: number): void {
+  const later = window.setTimeout.bind(window);
+  const drop = window.clearTimeout.bind(window);
+  document.addEventListener('DOMContentLoaded', () => {
+    const ask = window.requestAnimationFrame.bind(window);
+    const cancel = window.cancelAnimationFrame.bind(window);
+    const waiting = new Map<number, { timer: number; frame?: number }>();
+    let id = 0;
+    window.requestAnimationFrame = (fn) => {
+      const n = ++id;
+      const one: { timer: number; frame?: number } = { timer: later(() => { one.frame = ask((t) => { waiting.delete(n); fn(t); }); }, ms) };
+      waiting.set(n, one);
+      return n;
+    };
+    window.cancelAnimationFrame = (n) => {
+      const one = waiting.get(n);
+      if (!one) return;
+      drop(one.timer);
+      if (one.frame !== undefined) cancel(one.frame);
+      waiting.delete(n);
+    };
+  });
+}
+
 let installed = false;
 
 /** Called from playwright.config.ts (the workers load it too). A no-op without the variables above. */
 export function installLoadLab(env: NodeJS.ProcessEnv = process.env): void {
   const rules = loadRules(env.SW_LOAD_FETCH);
   const cpu = Number(env.SW_LOAD_CPU || 1);
-  if (installed || (!rules.length && !(cpu > 1))) return;
+  const frame = Number(env.SW_LOAD_FRAME || 0);
+  if (installed || (!rules.length && !(cpu > 1) && !(frame > 0))) return;
   installed = true;
   const launch = chromium.launch.bind(chromium);
   (chromium as unknown as { launch: typeof launch }).launch = async (...args: Parameters<typeof launch>) => {
@@ -55,6 +83,7 @@ export function installLoadLab(env: NodeJS.ProcessEnv = process.env): void {
     browser.newContext = async (...a: Parameters<typeof newContext>): Promise<BrowserContext> => {
       const context = await newContext(...a);
       if (rules.length) await context.addInitScript(delayFetches, rules.map((r) => ({ source: r.re.source, ms: r.ms })));
+      if (frame > 0) await context.addInitScript(delayFrames, frame);
       if (cpu > 1) {
         const newPage = context.newPage.bind(context);
         context.newPage = async (): Promise<Page> => {
