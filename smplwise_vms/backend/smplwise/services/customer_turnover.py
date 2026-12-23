@@ -502,9 +502,9 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], last: dt
 
 
 def _holes(bills: Iterable[Mapping[str, Any]], first: dt.date, until: dt.date) -> list[per.Period]:
-    """The days from `first` until `until` that none of the bills covers. They come in the order of their first day."""
+    """The days from `first` until `until` that none of the bills covers. The bills may come in any order."""
     out, covered = [], first
-    for start, stop in [*((_day(b["period_start"]), _day(b["period_end"])) for b in bills), (until, until)]:
+    for start, stop in [*sorted((_day(b["period_start"]), _day(b["period_end"])) for b in bills), (until, until)]:
         if start > covered:
             out.append(per.Period(covered, start))
         covered = max(covered, stop)
