@@ -17,6 +17,8 @@ replacement that is often still the number of the old meter. In the dialog the f
 - **The dialog opens with an empty field.** When the source already shows a number that the old meter cannot have reached, one press takes it. The old meter's number is never
   offered. Right after a replacement the source may still send it, so nothing is offered until the new meter has reported once.
 - Nothing changes in meters that were replaced before.
+- **Beside METERS-RATIO-2790:** the dialog asks for the start reading and for the ratio of the new meter, and the energy under the start reading follows the typed ratio. After a
+  correction of the ratio the counter stays on the scale it began with, so the number of the old meter is looked for on that scale and not by the ratio the meter has now.
 
 ## 2. API
 
