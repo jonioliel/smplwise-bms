@@ -103,6 +103,9 @@ export class ElecSettingsRetention extends LitElement {
         font-size: var(--sw-fs-xs);
         color: var(--sw-text-3);
       }
+      .rowx .t2 .num {
+        white-space: nowrap;
+      }
       .cut {
         flex: 1 1 100%;
         display: flex;
@@ -153,6 +156,9 @@ export class ElecSettingsRetention extends LitElement {
         }
         .rowx .fld {
           flex: 1 1 100%;
+        }
+        .tile:first-child {
+          grid-column: 1 / -1;
         }
       }
     `,
