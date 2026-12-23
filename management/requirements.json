@@ -22007,5 +22007,101 @@
     "test_ids": [
       "AT-CUSTOMER-SEPARATE-DETAILS-2800-1"
     ]
+  },
+  {
+    "id": "R-METER-LEVEL-MEMORY-2800-1",
+    "title": "A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low",
+    "statement": "After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before",
+    "task_ids": [
+      "METER-LEVEL-MEMORY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-LEVEL-MEMORY-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-CORRECT-CUSTOMER-2800-1",
+    "title": "The correction of a bill keeps the customer of the original bill",
+    "statement": "A correction is made for the customer of the bill that it corrects, also when the account or the place has another customer today; Its period stays inside the days of that customer; The same in electricity and in water",
+    "task_ids": [
+      "BILL-CORRECT-CUSTOMER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-CORRECT-CUSTOMER-2800-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-RESTORE-CONTACT-2800-1",
+    "title": "A contact who was removed does not come back when a backup is merged",
+    "statement": "A restore that merges leaves a removed contact removed, with what was open to that contact; The message after the restore says how many contacts were left out; A restore that replaces brings back what the backup holds, as before",
+    "task_ids": [
+      "CUSTOMER-RESTORE-CONTACT-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-RESTORE-CONTACT-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILLS-PAGE-ACCESS-2800-1",
+    "title": "A bills page that is closed to a person closes the bills everywhere",
+    "statement": "Whoever has no access to the bills page sees no bill, no amount and no file of a bill on any screen, in a report or through the interface; The same for the water; Whoever has the access sees what was seen before; An independent reading of the permissions is closed before the row boards",
+    "task_ids": [
+      "BILLS-PAGE-ACCESS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILLS-PAGE-ACCESS-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-BELL-DEFAULT-2800-1",
+    "title": "The bell message about a meter that does not report is on from the start for a system administrator",
+    "statement": "A system administrator receives the bell message about a meter that does not report without setting anything; It can be switched off in the settings, and stays off after an update; A choice that was made before the update does not change; Nobody else receives it by default",
+    "task_ids": [
+      "METER-BELL-DEFAULT-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-BELL-DEFAULT-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-ADDRESS-APPROVAL-2800-1",
+    "title": "A new telephone or mail for the bills waits for approval when whoever wrote it has no permission for bills",
+    "statement": "A change of the telephone or the mail that receives bills, by a person without a permission for bills, is kept as a request; Until a person with the permission approves it the bills go to the address before it, and the screen says so to both; An approval and a refusal are written in the audit log; Whoever has the permission changes it at once, as before",
+    "task_ids": [
+      "BILL-ADDRESS-APPROVAL-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-ADDRESS-APPROVAL-2800-1"
+    ]
   }
 ]

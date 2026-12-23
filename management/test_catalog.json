@@ -34299,5 +34299,149 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-METER-LEVEL-MEMORY-2800-1",
+    "requirement_ids": [
+      "R-METER-LEVEL-MEMORY-2800-1"
+    ],
+    "task_ids": [
+      "METER-LEVEL-MEMORY-2800"
+    ],
+    "title": "Invented meters whose truth is known: a drop, a jump, a pace that stays wrong and a limit that is too low",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-LEVEL-MEMORY-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-CORRECT-CUSTOMER-2800-1",
+    "requirement_ids": [
+      "R-BILL-CORRECT-CUSTOMER-2800-1"
+    ],
+    "task_ids": [
+      "BILL-CORRECT-CUSTOMER-2800"
+    ],
+    "title": "A bill is corrected after a turnover, in electricity and in water: the customer and the days of the correction",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-CORRECT-CUSTOMER-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-RESTORE-CONTACT-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-RESTORE-CONTACT-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-RESTORE-CONTACT-2800"
+    ],
+    "title": "A contact is removed after the backup: a merge leaves it removed, a replacement brings it back",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-RESTORE-CONTACT-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILLS-PAGE-ACCESS-2800-1",
+    "requirement_ids": [
+      "R-BILLS-PAGE-ACCESS-2800-1"
+    ],
+    "task_ids": [
+      "BILLS-PAGE-ACCESS-2800"
+    ],
+    "title": "Every place that shows a bill, for a person with the bills page and for one without it",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILLS-PAGE-ACCESS-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-BELL-DEFAULT-2800-1",
+    "requirement_ids": [
+      "R-METER-BELL-DEFAULT-2800-1"
+    ],
+    "task_ids": [
+      "METER-BELL-DEFAULT-2800"
+    ],
+    "title": "The message on a new installation and after an update, switched off, and for whoever is not an administrator",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-BELL-DEFAULT-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-BILL-ADDRESS-APPROVAL-2800-1",
+    "requirement_ids": [
+      "R-BILL-ADDRESS-APPROVAL-2800-1"
+    ],
+    "task_ids": [
+      "BILL-ADDRESS-APPROVAL-2800"
+    ],
+    "title": "A change by a person with the permission and by one without it: where a bill goes before and after the approval",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/BILL-ADDRESS-APPROVAL-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
