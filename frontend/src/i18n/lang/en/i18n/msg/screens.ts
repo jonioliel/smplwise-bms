@@ -445,7 +445,7 @@ export const en = {
   'פנוי בדיסק': 'Free on the disk',
   'לא יספיק לתקופות האלה': 'Not enough for these times',
   '{n} מונים': '{n} meters',
-  'המסד הראשי': 'The main database',
+  'היסטוריה כללית': 'General history',
   'היסטוריית המצבים של המונים': 'State history of the meters',
   '{n} חיישנים': '{n} sensors',
   'עד': 'up to',

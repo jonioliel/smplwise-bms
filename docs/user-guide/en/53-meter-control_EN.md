@@ -84,7 +84,7 @@ Settings > System and infrastructure > Infrastructure > **Data retention**.
 | Quarter-hour data | 26 months | 3 to 120 |
 | Bills and PDF files, electricity and water | 7 years | 1 to 15 |
 | Drafts that were not issued | 30 days | 7 to 365 |
-| State history of the meters, in the main database | 30 days | fixed |
+| State history of the meters, under "General history" | 30 days | fixed |
 
 At the top: the space in use now, the most it can be when the times are full (by the number of your meters), and the free space on the disk. If the space will not be enough, it
 says so.

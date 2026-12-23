@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import zipfile
+from pathlib import Path
 
 import pytest
 import test_meter_restore_keep_2790 as keep
@@ -131,7 +133,7 @@ def test_a_time_out_of_the_range_is_refused(world, minutes):
 
 def test_the_time_of_a_meter_needs_the_permission_to_manage(world):
     world.put(1, "א")
-    bind(world.c, "dana", "viewer")
+    bind(world.c, world.settings, "dana", "viewer", "installation", "*")
     own(world, 1, DAY, expect=403, user="dana")
 
 
@@ -222,19 +224,31 @@ def test_the_state_history_is_beside_the_files(world):
 
 # ---------------------------------------------------------------- the database
 
-def test_a_backup_of_2_78_does_not_take_the_time_of_a_meter_away(world, monkeypatch):
+def as_2_78_wrote_it(made: Path) -> Path:
+    """The same archive without the time of a meter."""
+    path, member = made.with_name("of-2-78.zip"), "data/energy_meters.json"
+    with zipfile.ZipFile(made) as src, zipfile.ZipFile(path, "w") as dst:
+        for n in src.namelist():
+            text = src.read(n)
+            if n == member:
+                old = [{k: v for k, v in r.items() if k != "stale_after_minutes"} for r in json.loads(text)]
+                assert old and "is_main" in old[0]
+                text = json.dumps(old).encode()
+            dst.writestr(n, text)
+    return path
+
+
+def test_a_backup_of_2_78_does_not_take_the_time_of_a_meter_away(world):
     """The archive does not know the column. As the place and the main mark, the time stays; an archive that knows it brings its own."""
     quiet(world, 1, "אחת ליום")
     quiet(world, 2, "כמו כולם")
     own(world, 1, 26 * 60)
-    monkeypatch.setattr(keep, "NEW_COLUMNS", {"energy_meters": ("stale_after_minutes",)})
-    times = lambda: dict(keep.table(world, "energy_meters", "id, stale_after_minutes"))  # noqa: E731
-    keep.restore(world, keep.archive(world, no_tables=()))
-    assert times() == {world.meter[1]: 26 * 60, world.meter[2]: None}
-    known = keep.archive(world, old=False)
+    made = keep.archive(world, old=False)
+    keep.restore(world, as_2_78_wrote_it(made))
+    assert dict(keep.table(world, "energy_meters", "id, stale_after_minutes")) == {world.meter[1]: 26 * 60, world.meter[2]: None}
     own(world, 1, None)
-    keep.restore(world, known)
-    assert times()[world.meter[1]] == 26 * 60
+    keep.restore(world, made)
+    assert dict(keep.table(world, "energy_meters", "id, stale_after_minutes"))[world.meter[1]] == 26 * 60
 
 
 def test_the_migration_is_guarded_and_leaves_every_meter_as_it_was(world):
