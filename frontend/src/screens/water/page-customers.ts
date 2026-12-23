@@ -1,4 +1,4 @@
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import '../../components/sw-button';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/sw-icon';
@@ -19,6 +19,10 @@ import { bubbleChrome } from '../../styles/bubble-chrome';
 import { billsTable } from './page-accounts';
 import { serverDoors, type Made } from '../../customer-card/door-source';
 import { customersOn } from '../../customer-card/switch';
+import { customersOverview } from '../../api/customers';
+import type { CustomerRow } from '../../api/generated/wire-customer-parts';
+import { placesText } from '../../customer-card/place-words';
+import { tr } from '../../i18n/msg/customer-card';
 import { blankCustomerForm as blank, customerField, customerFormOf, customerFormProblems, customerMatches, customerSaveBody, withNextNumber, type CustomerForm as Form } from '../../components/customer-form';
 
 const BASE = '/infra/water/customers';
@@ -59,11 +63,18 @@ export class WaterCustomersPage extends LitElement {
   @state() private busy = false;
   @state() private error = '';
   @state() private confirmDel = false;
+  /** CUSTOMER-FIXUPS-2790: whose customer card opens here: the customers this viewer may see from the bills' side; null when he may not. */
+  @state() private overview: readonly CustomerRow[] | null = null;
+  /** How many times the form over a customer's card saved: the card under it reads again. */
+  @state() private saves = 0;
   private shown: string | null = null;
   private numSeq = 0;
   private stop?: () => void;
 
-  static styles = [waterCss, bubbleChrome];
+  static styles = [waterCss, bubbleChrome, css`
+    /* the customer card takes the room down to the edge of the shell (screens/infra-water.ts data-fill) */
+    .linked, .linked > customer-card-page { flex: 1 1 auto; min-block-size: 0; }
+  `];
 
   connectedCallback() {
     super.connectedCallback();
@@ -87,7 +98,7 @@ export class WaterCustomersPage extends LitElement {
     this.error = '';
     this.errs = {};
     this.confirmDel = false;
-    if (!key) this.card = null;
+    if (!key || key === 'card') this.card = null;
     else if (key === 'new') {
       this.card = null;
       this.cardSt = 'ready';
@@ -97,10 +108,21 @@ export class WaterCustomersPage extends LitElement {
     } else void this.loadCard(key);
   }
 
-  private async loadList() {
-    this.st = 'loading';
+  /** CUSTOMERS-2790: while the customer card is on, where each customer is (before the address of his bills), and whoever has no bills yet, as in
+   * the list of the electricity. The key of such a one is the rest of his address. */
+  private everybody(): Customer[] {
+    const by = new Map((this.overview ?? []).map((r) => [r.energy_customer_id ?? '', r]));
+    const here = this.list.map((c) => ({ ...c, address: [placesText(by.get(c.id)?.places ?? []), c.address].filter(Boolean).join(' · ') }));
+    const rest = (this.overview ?? []).filter((r) => r.id && !r.energy_customer_id).map((r) => ({ id: `card/${r.id ?? ''}`, revision: 0, created_at: '', updated_at: '', customer_number: '', name: r.name, address: placesText(r.places), account_count: 0, energy_account_count: 0 }));
+    return [...here, ...rest];
+  }
+
+  private async loadList(quiet = false) {
+    if (!quiet) this.st = 'loading';
     try {
-      this.list = (await waterBilling.listCustomers()).items;
+      const [list, overview] = await Promise.all([waterBilling.listCustomers(), customersOn() ? customersOverview().then((x) => x.items).catch(() => null) : null]);
+      this.list = list.items;
+      this.overview = overview;
       this.st = 'ready';
     } catch {
       this.st = 'error';
@@ -117,6 +139,20 @@ export class WaterCustomersPage extends LitElement {
     } catch {
       this.cardSt = 'error';
     }
+  }
+
+  /** The form over the customer's card, and not in the place of it. */
+  private get editing(): boolean {
+    return !!this.linked && this.params.get('edit') === '1';
+  }
+  /** Whose customer card this address opens, by the customer's own id. */
+  private get linked(): string {
+    const [key, id] = this.segments;
+    if (key === 'card') return customersOn() ? (id ?? '') : '';
+    return (key && key !== 'new' && this.overview?.find((r) => r.energy_customer_id === key)?.id) || '';
+  }
+  private close() {
+    navigate(this.editing && this.card ? `${BASE}/${this.card.id}` : BASE);
   }
 
   private validate(): boolean {
@@ -136,7 +172,8 @@ export class WaterCustomersPage extends LitElement {
       const f = customerSaveBody(this.form);
       if (this.card) {
         this.card = await waterBilling.updateCustomer(this.card.id, { ...customerSaveBody(this.form, this.card), base_revision: this.card.revision });
-        await this.loadList();
+        this.saves++;
+        await this.loadList(this.editing);
       } else {
         const c = await waterBilling.createCustomer({ ...f, customer_number: f.customer_number || undefined });
         await this.loadList();
@@ -180,7 +217,7 @@ export class WaterCustomersPage extends LitElement {
   private renderCard() {
     const c = this.card;
     const blocked = !!c && (c.account_count > 0 || c.energy_account_count > 0);
-    return html`<sw-sheet open wide solid .heading=${c ? wt('customerCard') : wt('newCustomer')} data-customer-card @close=${() => navigate(BASE)}>
+    return html`<sw-sheet open wide solid .heading=${c ? wt('customerCard') : wt('newCustomer')} data-customer-card @close=${() => this.close()}>
       <div class="col">
         ${this.cardSt === 'loading' ? skeletonCard(4) : this.cardSt === 'error' ? html`<sw-state-panel state="error" compact heading=${wt('loadCustomerError')} actionLabel=${wt('retry')} @action=${() => void this.loadCard(this.segments[0])}></sw-state-panel>` : html`
           <div class="form">${this.field('name', 'cName', { wide: true })}${this.field('customer_number', 'cNumber', { ltr: true })}${this.field('tax_id', 'cTaxId', { ltr: true })}
@@ -205,13 +242,31 @@ export class WaterCustomersPage extends LitElement {
   private renderNew() {
     void import('../../customer-card/create-dialog');
     return html`<customer-create-dialog open door="water" .source=${serverDoors} .layout=${matchMedia('(max-width: 40em)').matches ? 'phone' : 'wide'} @close=${() => navigate(BASE)}
-      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }} @turned=${() => { void this.loadList().then(() => navigate(BASE)); }}></customer-create-dialog>`;
+      @saved=${(e: CustomEvent<{ made: Made }>) => { void this.loadList().then(() => navigate(`${BASE}/${e.detail.made.id}`)); }} @turned=${(e: CustomEvent<{ id: string }>) => { void this.loadList().then(() => this.goToNext(e.detail.id)); }}></customer-create-dialog>`;
+  }
+
+  /** After a turnover from the form of a new customer: the card of whoever came in, as in the electricity. */
+  private goToNext(id: string) {
+    const billing = this.overview?.find((r) => r.id === id)?.energy_customer_id;
+    navigate(billing ? `${BASE}/${billing}` : id ? `${BASE}/card/${id}` : BASE);
+  }
+
+  /** CUSTOMER-FIXUPS-2790: the one customer card of the electricity and of the residents, here too. The fields that are the bills' own are
+   * kept in the form of the water, over it. */
+  private renderLinked(customer: string, key: string) {
+    void import('../../customer-card/card-page');
+    return html`<div class="page linked" data-water="customers" data-state=${this.st}><customer-card-page customerId=${customer} .version=${this.saves} form=${`#${BASE}/${key}?edit=1`} back=${`#${BASE}`} backLabel=${tr('כל הלקוחות')}
+        @customer-apart=${() => { navigate(`${BASE}/card/${customer}`); void this.loadList(true); }}></customer-card-page>
+      ${this.editing ? this.renderCard() : nothing}</div>`;
   }
 
   render() {
     if (!this.opens) return html`<sw-state-panel state="forbidden" data-water="customers" data-state="forbidden"></sw-state-panel>`;
+    const key = this.segments[0] ?? '';
+    if (this.linked) return this.renderLinked(this.linked, key);
     const q = this.q.trim();
-    const list = this.list.filter((c) => customerMatches(c, q, [c.address]));
+    const all = this.everybody();
+    const list = all.filter((c) => customerMatches(c, q, [c.address]));
     const head = html`<div class="row head">
       <label class="inp"><sw-icon name="search" size="16"></sw-icon><input type="search" data-cust-search placeholder=${wt('custSearch')} aria-label=${wt('custSearch')} .value=${this.q} @input=${(e: Event) => (this.q = (e.target as HTMLInputElement).value)} /></label>
       <span class="sp"></span>
@@ -220,15 +275,15 @@ export class WaterCustomersPage extends LitElement {
     let body;
     if (this.st === 'loading') body = skeletonCard(5);
     else if (this.st === 'error') body = html`<sw-state-panel state="error" heading=${wt('loadCustomersError')} actionLabel=${wt('retry')} @action=${() => void this.loadList()}></sw-state-panel>`;
-    else if (!this.list.length) body = html`<sw-state-panel icon="users" state="empty" heading=${wt('emptyCustomers')}></sw-state-panel>`;
+    else if (!all.length) body = html`<sw-state-panel icon="users" state="empty" heading=${wt('emptyCustomers')}></sw-state-panel>`;
     else if (!list.length) body = html`<sw-state-panel icon="search" state="empty" compact heading=${wt('noCustomers')}></sw-state-panel>`;
     else
       body = html`<sw-table class="t card flush desk-only" data-cust-table no-focus-rows .columns=${customerColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
           .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-customer-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}`)}></sw-table>
         <div class="list phone-only" style="flex-direction:column" data-cust-rows>${list.map((c) => html`<a class="li" href=${`#${BASE}/${c.id}`} data-customer-row=${c.id}>
-          <div class="grow"><div class="t1">${c.name} · <span class="num">${c.customer_number}</span></div><div class="t2">${c.address ?? ''}${c.phone ? html` · <span class="num">${c.phone}</span>` : nothing}</div></div>
+          <div class="grow"><div class="t1">${c.name}${c.customer_number ? html` · <span class="num">${c.customer_number}</span>` : nothing}</div><div class="t2">${c.address ?? ''}${c.phone ? html` · <span class="num">${c.phone}</span>` : nothing}</div></div>
           <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div></div></a>`)}</div>`;
-    return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.manage && customersOn() ? this.renderNew() : this.segments[0] ? this.renderCard() : nothing}</div>`;
+    return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.manage && customersOn() ? this.renderNew() : key && !(customersOn() && this.st === 'loading') ? this.renderCard() : nothing}</div>`;
   }
 }
 

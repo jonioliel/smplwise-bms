@@ -165,3 +165,16 @@ export function pageOf<T>(all: readonly T[], page: number, per: number): Page<T>
 
 /** The accounts the next customer is billed on: the ones that are opened, and the ones he has already. */
 export const accountsOfNext = (p: Pick<TurnoverPreview, 'accounts'>): TurnoverPreview['accounts'] => p.accounts.filter((a) => a.opens || a.continues);
+
+const waits = (t: Turnover): boolean => t.opened.some((o) => o.by_hand);
+/** The last step of every place (the server lists the newest first); an older one stays while days of it wait for a bill. */
+export function lastTurns(all: readonly Turnover[]): Turnover[] {
+  const seen = new Set<string>();
+  return all.filter((t) => {
+    const at = t.place?.holding_id;
+    if (!at) return true;
+    const first = !seen.has(at);
+    seen.add(at);
+    return first || waits(t);
+  });
+}

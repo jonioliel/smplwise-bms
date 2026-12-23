@@ -54,9 +54,9 @@ much is to pay, the electricity and water usage, and how many inquiries are open
 | Part | What it shows | What you can do |
 |---|---|---|
 | "Units" | Every place and since when. A place they left is marked "Ended". Under a unit that passed on: "Turnover of" and its date | "Unit": add another place. In the turnover row: "Undo the turnover" and "Choose the next customer" (`55-customer-turnover_EN.md`) |
-| "Contacts" | Who is registered in their units and how to reach them: "In the app", "WhatsApp only" or "No contact channel" | "Contact": choose who is a contact and who "Receives bills" |
-| "Bills and payments" | Electricity and water bills, and charges of the building committee. "To pay", "Late" or "Paid" | Open a bill. With no bill at all: "Open an electricity account" |
-| "Usage" | A chart for each meter: "24 hours", "30 days" or "12 months" | "Full consumption" |
+| "Contacts" | Who is registered in their units and how to reach them: "In the app", "WhatsApp only" or "No contact channel" | "Contact": choose who is a contact and who "Receives bills". After a customer turnover it can say "Receives bills up to" a day. "Remove the limit" opens the next bills to them again |
+| "Bills and payments" | Electricity and water bills, and charges of the house committee. "To pay", "Late" or "Paid" | Open a bill. With no bill at all: "Open an electricity account" |
+| "Usage" | A chart for each meter: "24 hours", "30 days" or "12 months" | "Full usage" |
 | "Inquiries" | Their inquiries, "Open" or "Handled" | Open the inquiry |
 
 - A computer shows everything on one screen. A tablet has three tabs: "Units and people", "Bills and usage" and "Inquiries". On a phone
@@ -77,7 +77,29 @@ change:** it keeps the details it was issued with.
 2. Choose a floor and a unit, or "The whole floor", and the day in "From".
 3. "Add".
 
-The day matters: "Bills, inquiries and house charges from before this day belong to whoever was there before."
+The day matters: "Bills, inquiries and house committee charges from before this day belong to whoever was there before."
+
+### Correct the start date
+
+1. On the card, in "Units", press the calendar icon. On a tablet and a phone it also says "Start date". "Correct the start date" opens.
+2. When the customer has several places, choose one in "Which place". Enter the right day in "The customer's first day".
+3. "Save". The customer's accounts and usage start on this day.
+
+- **A bill was already made for these days?** The date does not change, and the screen says which bill is in the way, with a link to it.
+  A draft stops it too.
+- **The customer has more places?** The screen may ask which accounts belong to this one. Mark them and press "Save" again.
+- **The day was set by a turnover?** Undo the turnover and make it again, see `55-customer-turnover_EN.md`.
+
+### Separate a customer who was matched by mistake
+
+1. At the top of the card, beside the customer number, press "Not the same customer?".
+2. The screen shows what "Stays on this card" (the units, the contacts and the inquiries) and what "Goes to a separate customer" (the
+   number, the bills, the readings and the meters).
+3. Enter the "Name of the customer who stays in the unit" and press "Separate into two customers".
+
+No bill, reading or inquiry is deleted, and each side gets back the details it had before the match. A phone, email or address that you
+changed after the match stays with the customer of the bills, so check them on both cards afterwards. Whoever was marked "Receives bills"
+stops receiving them, and the system does not suggest joining the two again. A customer who was part of a turnover with accounts is not separated before that turnover is undone.
 
 ## Creating a customer: three places, one customer
 
@@ -100,8 +122,8 @@ The day matters: "Bills, inquiries and house charges from before this day belong
 5. At the bottom, after "Creates:", you see exactly what will be created. Press "Create customer". Everything is saved together, or
    nothing is.
 
-On a phone the same form is split into steps, with "Next" and "Back". After saving from electricity the customer card opens. After
-saving from water, the water form of the customer opens. The full card is opened from electricity or from the residents screen.
+On a phone the same form is split into steps, with "Next" and "Back". After saving, the customer card opens, from electricity and from
+water alike.
 
 Chose "No unit"? The customer is marked "Not tied to a unit", and can be tied to one at any time from their card.
 
@@ -122,7 +144,8 @@ Finish with "Create the card".
 When the details look like an existing customer, the system stops before saving and shows "What you typed" beside "Existing customer".
 A detail that is equal is marked "Same".
 
-- **"Yes, the same customer":** they also get the new place, and no second card is created.
+- **"Yes, the same customer":** they also get the new place, and no second card is created. A detail they did not have is added, and one
+  that is different stays as it was.
 - **"No, another customer":** a separate customer is created.
 - **Closing the window:** nothing is saved.
 
@@ -136,16 +159,20 @@ suggests, and you approve.
 1. Infrastructure › Electricity meters › Customers › **"Match to residents"** (on a phone "Match"), or the link beside the switch.
 2. Start with the first group, **"Sure"**: two details or more are the same. Mark them and press "Approve" with the number of marked
    ones. They are saved together.
-3. Go on to **"To check"**: only one detail is the same. Go one by one and press "Same customer" or "Not the same". Whoever got "Not the
+3. Go on to **"To check"**: only one detail is the same, or one is different. Go one by one and press "Same customer" or "Not the same". Whoever got "Not the
    same" is not suggested again.
 4. **"No match"**: no detail is the same. Press "Choose a unit", or "No unit" (an antenna on the roof, for example).
 
 Each suggestion says why it was made: "Same phone", "Same tax number", "Same name" or "Same unit". "What approving does" lists what will
 change.
 
+**No detail is lost:** a phone, email, tax number or address that only the resident has is added to the customer of the bills. When the two
+sides have the same detail written differently, the screen shows both, and the one of the bills stays. Whoever needs the other one corrects
+it on the card after approving.
+
 **What approving does not do:** it changes no bill, and it shows no bills to the resident.
 
-**Check well before you approve.** In this version no screen has a button that undoes a match after it was approved.
+**A match was approved by mistake?** See "Separate a customer who was matched by mistake" above.
 
 ## A unit with several customers
 
@@ -178,10 +205,14 @@ side only sees that side only.
 | The card of a customer | `energy.view` or `energy.bills`, or `tenants.view` in a building where they have a unit |
 | Electricity bills, water bills | `energy.bills`, `water.bills` |
 | Electricity usage, water usage | `energy.view`, `water.view` |
-| Phone, email and address | `energy.manage` or `energy.bills`. For a customer without a number: also whoever may see phone numbers in the building |
-| ID number of a private person | Only whoever may edit the customer |
+| Phone and email | `energy.manage` or `energy.bills`, or whoever may see phone numbers in the building |
+| Billing address and tax number | `energy.manage` or `energy.bills` |
+| ID number of a private person | `energy.manage` |
 | Contacts | `tenants.view` in the building |
 | Committee charges, inquiries | The building's payments and inquiries permissions |
+
+Whoever has only the residents permission sees the line "Some details are not open to you" on every card. It is the same for every customer,
+and does not say whether this one has bills.
 
 The "Customers" tab opens to whoever sees bills (`energy.bills` in electricity, `water.bills` in water), and also to whoever manages them
 (`energy.manage`, `water.manage`). Someone who manages without seeing amounts creates and matches customers, and no amount is shown to them.
@@ -193,9 +224,12 @@ While the "Customer card" switch is off, the tab opens only to whoever sees bill
 | Creating a customer from electricity | `energy.manage` |
 | Creating a customer from water | `water.manage`, while the water module is on |
 | Creating a resident card with a customer | `tenants.manage` in the building |
-| Editing a customer | `energy.manage`. Without a number: `tenants.manage` in every building they are in |
+| Editing a customer | `energy.manage`. Phone and email: also `tenants.manage` in every building they are in |
+| Correcting the start date | `energy.manage`, or `tenants.manage` in the building while the installation has no customer of the bills |
+| Separating a customer who was matched by mistake | `energy.manage`, and also `tenants.manage` in the building |
 | Adding a unit | `energy.manage`, or `tenants.manage` in the building |
 | Choosing contacts | `tenants.manage` in the building |
+| The mark "Receives bills" | Also `energy.bills`, and while the water module is on also `water.bills` |
 | Matching | `energy.manage`, and also `tenants.manage` in the building |
 | Customer turnover, and undoing it | `tenants.manage` in the building, `energy.manage` and `energy.bills`. With a water account: also `water.manage` and `water.bills` |
 
@@ -217,7 +251,8 @@ They work also while the "Customer card" switch is off:
 
 - **The resident does not see bills in the app in this version.** The mark "Receives bills" is kept, and starts to matter when bills
   enter the residents' app in a later version.
-- **The water screen** has the creation form, but no new list, card or matching. Those are opened from electricity.
+- **The water screen** has the creation form and the same customer card. Its list is the table that was always there, and matching is opened
+  from electricity. Whoever has only the water permissions goes on with the customer form of the water.
 - **The card has no** entries or door permissions, and no messages that were sent to the customer.
-- **The first day in a unit:** no screen can correct it after it was saved. Check it before saving.
+- **The first day in a unit:** it can be corrected from the card as long as no bill was made for the days that change. Check it before saving.
 - **Arabic and Russian:** the new screens are not translated yet.

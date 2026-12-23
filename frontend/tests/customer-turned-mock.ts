@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Turnover } from '../src/api/generated/wire-customer-turnover';
+import { CUSTOMERS } from '../src/customer-card/fixtures';
+import type { Customer } from '../src/customer-card/model';
+import { bills } from './customer-card-bills-mock';
+import { cardWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
 import { nameOf } from './helpers/unit-types';
 import { at } from './page-access-mock';
@@ -60,4 +64,28 @@ export async function rowOf(page: Page, id: string) {
   await expect(units.locator('[data-fit="units"] > *').first()).toBeVisible();
   for (let i = 0; i < 6 && !(await row.count()) && (await next.count()) && (await next.isEnabled()); i++) await next.click();
   return row;
+}
+
+/** The first contact of the customer sees the bills up to the last day of who left. */
+export async function limited(page: Page, lang: 'he' | 'en' = 'he', scheme: 'light' | 'dark' = 'light'): Promise<unknown[]> {
+  await bills(page, lang);
+  await turned(page, 'c1', []);
+  const sent: unknown[] = [];
+  let until: string | null = '2026-09-14';
+  const wire = cardWire(CUSTOMERS.find((x) => x.id === 'c1') as Customer);
+  await page.route('**/api/v1/tenants/units/*/cards', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ unit: null, cards: wire.contacts.filter((p) => route.request().url().includes(`/units/${p.unit_id}/`)).map((p) => ({ id: p.card_id, unit_id: p.unit_id, name: p.name, role: p.role })) }) }));
+  await page.route(/\/api\/v1\/customers\/c1(\/contacts)?$/, async (route) => {
+    if (route.request().method() !== 'GET') {
+      sent.push(route.request().postDataJSON());
+      until = null;
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...wire, contacts: wire.contacts.map((p, i) => (i ? p : { ...p, sees_bills: true, bills_until: until })) }) });
+  });
+  await gotoApp(page, at('/infra/electricity/customers/e-c1', scheme));
+  const view = page.locator('customer-card-view');
+  await expect(view).toBeVisible();
+  if (test.info().project.name === 'mobile') await view.locator('[data-open="people"]').click();
+  else if (!(await view.locator('[data-part="people"]').isVisible())) await view.getByRole('tab').nth(1).click();
+  return sent;
 }

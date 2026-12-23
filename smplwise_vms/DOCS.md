@@ -474,6 +474,8 @@ consistent copy.
   light on) with the time it changed, or "לא ידוע" with the reason: before the local history began, no state
   recorded, or the last confirmation is older than 24 hours with nothing later to bound it. The history starts
   when the add-on first connected to Home Assistant and keeps 30 days; nothing is forward-filled without a bound.
+  The numbers of a connected electricity meter are kept here once an hour, or every five minutes when the sensor is
+  placed on a map; their charts and the bills have their own files and do not read this history.
 
 ## Event page
 

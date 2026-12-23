@@ -49,6 +49,7 @@ export async function installCustomersOn(page: Page, perms: string[], own: Recor
     const billing = Object.keys(own).find((k) => own[k] === id);
     const c = billing ? await mockBackend.getCustomer(billing).catch(() => null) : null;
     if (!c) return refuse(route, 404, 'not_found', 'הלקוח לא נמצא');
+    if (part === 'turnovers') return json(route, { items: [] });
     if (part === 'parts') {
       const { items, last, owed } = await billsOf(c.id);
       return json(route, { can: { details: true, places: true }, people: [], bills: { ...owed, items }, use: { power: last ? { ends_on: last.ends_on, amount: String(last.kwh) } : null, water: null },

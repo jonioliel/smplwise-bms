@@ -32,7 +32,8 @@ export const billState = (s: TurnoverBill['state']): string =>
   s === 'draft' ? tr('טיוטה') : s === 'issued' ? tr('הופק') : s === 'sent' ? tr('נשלח') : s === 'paid' ? tr('שולם') : s === 'void' ? tr('בוטל') : tr('נמחקה');
 
 /** What happens to one person in the residents' app. */
-export function personText(p: Pick<TurnoverPerson, 'action'>, startsOn: string | null): string {
+export function personText(p: Pick<TurnoverPerson, 'action' | 'passes'>, startsOn: string | null): string {
+  if (p.passes) return p.passes === 'both' ? tr('נשאר אצל שניהם') : tr('עובר מהלקוח היוצא');
   switch (p.action) {
     case 'disconnect': return tr('ניתוק מהאפליקציה');
     case 'leave_unit': return tr('ניתוק מהיחידה הזו בלבד');

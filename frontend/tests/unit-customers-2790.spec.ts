@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Turnover } from '../src/api/generated/wire-customer-turnover';
 import { applyCustomers } from '../src/customer-card/switch';
-import { lastTurns } from '../src/customer-card/turned-row';
+import { lastTurns } from '../src/customer-card/turnover-logic';
 import { en as CARD } from '../src/i18n/lang/en/i18n/msg/customer-card';
 import { en as TURNOVER } from '../src/i18n/lang/en/i18n/msg/customer-turnover';
 import { infraEntryHref, infraPageNeeds } from '../src/shell/nav';

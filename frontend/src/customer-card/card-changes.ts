@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-button';
+import type { SwCheckbox } from '../components/sw-checkbox';
 import '../components/sw-checkbox';
 import '../components/sw-dialog';
 import '../components/sw-dropdown';
@@ -16,7 +17,7 @@ import { dateInputLang } from '../api/day-format';
 import { TabsModeController } from '../shell/tabs-mode';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
-import { cardRoleText, placeText } from './words';
+import { billsText, cardRoleText, placeText } from './words';
 
 export type CardChange = '' | 'unit' | 'people' | 'details';
 const DETAILS = ['name', 'tax_id', 'phone', 'email', 'address'] as const;
@@ -40,6 +41,8 @@ export class CustomerCardChanges extends LitElement {
   @state() private from = '';
   @state() private people: (TenantCard & { place: string })[] | null = null;
   @state() private form: Details = { name: '', tax_id: '', phone: '', email: '', address: '' };
+  /** The details that were not good enough to save, said beside them. */
+  @state() private missing: Partial<Record<keyof Details, string>> = {};
   @state() private busy = false;
   @state() private error = '';
   private readonly tabsMode = new TabsModeController(this, 'area');
@@ -48,6 +51,7 @@ export class CustomerCardChanges extends LitElement {
   static styles = [residentsCss, css`
     :host { display: contents; }
     .body { display: flex; flex-direction: column; gap: var(--sw-s-3); }
+    .acts { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 4), 1fr)); gap: var(--sw-s-3); }
     .err { color: var(--sw-danger-text); margin: 0; }
     .well { flex-wrap: wrap; }
@@ -57,6 +61,7 @@ export class CustomerCardChanges extends LitElement {
   protected willUpdate(changed: Map<string, unknown>) {
     if (!changed.has('open') || !this.open) return;
     this.error = '';
+    this.missing = {};
     this.busy = false;
     const c = this.card;
     if (this.open === 'unit') void this.loadBuildings();
@@ -129,6 +134,35 @@ export class CustomerCardChanges extends LitElement {
     }
   }
 
+  /** One box of the people. What the server refused is seen in the box again, and the focus stays on it (it is off while it is sent). */
+  private async tick(e: Event, what: () => Promise<CustomerCard>) {
+    const box = e.currentTarget as SwCheckbox;
+    const on = checkedOf(e);
+    await this.send(what, false);
+    if (this.error) box.checked = !on;
+    await this.updateComplete;
+    await box.updateComplete;
+    if (!this.shadowRoot?.activeElement) box.focus();
+  }
+
+  /** The button leaves with the limit it took away, so the focus goes on to the mark beside it. */
+  private async lift(e: Event, what: () => Promise<CustomerCard>) {
+    const row = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-person]');
+    await this.send(what, false);
+    await this.updateComplete;
+    if (!this.shadowRoot?.activeElement) row?.querySelector<HTMLElement>('sw-checkbox:last-of-type')?.focus();
+  }
+
+  private async saveDetails(c: CustomerCard, changed: readonly (keyof Details)[]) {
+    const f = this.form;
+    const email = f.email.trim();
+    this.missing = { ...(f.name.trim() ? {} : { name: tr('חובה למלא שם.') }), ...(email && !CUSTOMER_EMAIL.test(email) ? { email: tr('כתובת דוא״ל לא תקינה.') } : {}) };
+    const [first] = Object.keys(this.missing);
+    if (!first) return this.send(() => patchCustomer(c.id, { revision: c.revision, ...Object.fromEntries(changed.map((k) => [k, f[k].trim()])) }));
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>(`input[name="${first}"]`)?.focus();
+  }
+
   private pick(label: string, items: { id: string; label: string }[], value: string, choose: (id: string) => void) {
     return html`<sw-field label=${label}><sw-dropdown block ?tall=${this.tall} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${label} .items=${items} .value=${value}
       @change=${(e: CustomEvent<{ id: string }>) => choose(e.detail.id)}></sw-dropdown></sw-field>`;
@@ -149,16 +183,20 @@ export class CustomerCardChanges extends LitElement {
   private peopleForm(c: CustomerCard) {
     const his = new Map(c.contacts.map((p) => [p.card_id, p]));
     const all = this.people;
+    const givesBills = c.may?.gives_bills ?? true;
     return html`<div class="body">
         ${!all ? (this.error ? nothing : html`<sw-state-panel state="loading" compact></sw-state-panel>`)
           : !all.length ? html`<sw-state-panel state="empty" compact icon="users" heading=${tr('אין דיירים ביחידות של הלקוח')} hint=${tr('הוסיפו כרטיס דייר במסך הדיירים, והוא יופיע כאן.')}></sw-state-panel>`
           : html`<p class="hint">${tr('כל מי שרשום ביחידות של הלקוח. סמנו מי מהם איש קשר שלו, ומי מקבל את החשבונות באפליקציה.')}</p>
             <div class="list" role="list">${all.map((p) => {
               const mine = his.get(p.id);
-              return html`<div class="well" role="listitem" data-person=${p.id}><div class="tx"><b title=${p.name}>${p.name}</b><small>${[cardRoleText(p.role), p.place].filter(Boolean).join(' · ')}</small></div>
-                <sw-checkbox label=${tr('איש קשר')} ?checked=${!!mine} ?disabled=${this.busy} @change=${(e: Event) => void this.send(() => (checkedOf(e) ? setContact(c.id, p.id) : removeContact(c.id, p.id)), false)}></sw-checkbox>
-                <sw-checkbox label=${tr('מקבל חשבונות')} ?checked=${!!mine?.sees_bills} ?disabled=${this.busy || !mine} @change=${(e: Event) => void this.send(() => setContact(c.id, p.id, checkedOf(e)), false)}></sw-checkbox></div>`;
-            })}</div>`}${this.problem()}</div>
+              const name = p.place ? `${p.name}, ${p.place}` : p.name; // two people of one name, in two units of the floor he holds
+              return html`<div class="well" role="listitem" data-person=${p.id}><div class="tx"><b title=${p.name}>${p.name}</b><small>${[cardRoleText(p.role), p.place].filter(Boolean).join(' · ')}</small>
+                  ${mine?.sees_bills && mine.bills_until ? html`<small data-until>${billsText(mine.bills_until)}</small>` : nothing}</div>
+                ${mine?.sees_bills && mine.bills_until && givesBills ? html`<button type="button" class="pill mini" ?disabled=${this.busy} aria-label=${tr('להסיר את ההגבלה: {name}', { name })} @click=${(e: Event) => void this.lift(e, () => setContact(c.id, p.id, true))}>${tr('להסיר את ההגבלה')}</button>` : nothing}
+                <sw-checkbox label=${tr('איש קשר: {name}', { name })} labelHidden ?checked=${!!mine} ?disabled=${this.busy} @change=${(e: Event) => void this.tick(e, () => (checkedOf(e) ? setContact(c.id, p.id) : removeContact(c.id, p.id)))}>${tr('איש קשר')}</sw-checkbox>
+                ${givesBills || typeof mine?.sees_bills === 'boolean' ? html`<sw-checkbox label=${tr('מקבל חשבונות: {name}', { name })} labelHidden ?checked=${!!mine?.sees_bills} ?disabled=${this.busy || !mine || !(givesBills || mine.sees_bills)} @change=${(e: Event) => void this.tick(e, () => setContact(c.id, p.id, checkedOf(e)))}>${tr('מקבל חשבונות')}</sw-checkbox>` : nothing}</div>`;
+            })}</div>${givesBills ? nothing : html`<p class="hint" data-no-bills>${tr('מי מקבל חשבונות נקבע על ידי מי שיש לו הרשאה לחשבונות.')}</p>`}`}${this.problem()}</div>
       <div class="acts" slot="footer"><sw-button variant="primary" @click=${() => this.close()}>${tr('סיום')}</sw-button></div>`;
   }
 
@@ -166,12 +204,13 @@ export class CustomerCardChanges extends LitElement {
     const labels: Details = { name: tr('שם'), tax_id: c.kind === 'company' ? tr('מספר עוסק') : tr('מספר זהות'), phone: tr('טלפון'), email: tr('דוא״ל'), address: tr('כתובת') };
     const f = this.form;
     const was: Details = { name: c.name, tax_id: c.tax_id ?? '', phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '' };
-    const changed = DETAILS.filter((k) => f[k].trim() !== was[k]);
-    const bad = !f.name.trim() || (!!f.email.trim() && !CUSTOMER_EMAIL.test(f.email.trim()));
-    const save = () => void this.send(() => patchCustomer(c.id, { revision: c.revision, ...Object.fromEntries(changed.map((k) => [k, f[k].trim()])) }));
-    return html`<div class="body"><div class="two">${DETAILS.map((k) => html`<sw-field label=${labels[k]}><input name=${k} .value=${f[k]} dir=${k === 'name' || k === 'address' ? 'auto' : 'ltr'}
-        @input=${(e: Event) => (this.form = { ...f, [k]: (e.target as HTMLInputElement).value })} /></sw-field>`)}</div>${this.problem()}</div>
-      ${this.foot(tr('שמירה'), save, bad || !changed.length)}`;
+    const may = c.may?.details;
+    const shown = may ? DETAILS.filter((k) => may.includes(k)) : DETAILS;
+    const changed = shown.filter((k) => f[k].trim() !== was[k]);
+    return html`<div class="body"><div class="two">${shown.map((k) => html`<sw-field label=${labels[k]}><input name=${k} .value=${f[k]} dir=${k === 'name' || k === 'address' ? 'auto' : 'ltr'}
+        @input=${(e: Event) => { this.form = { ...f, [k]: (e.target as HTMLInputElement).value }; this.missing = { ...this.missing, [k]: '' }; }} />
+        ${this.missing[k] ? html`<span slot="message" class="err" role="alert" data-field-error=${k}>${this.missing[k]}</span>` : nothing}</sw-field>`)}</div>${this.problem()}</div>
+      ${this.foot(tr('שמירה'), () => void this.saveDetails(c, changed), !changed.length)}`;
   }
 
   private problem() {

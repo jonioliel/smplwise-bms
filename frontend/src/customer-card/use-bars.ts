@@ -1,5 +1,5 @@
 import { LitElement, html, css } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { tr } from '../i18n/msg/customer-card';
 import type { MonthUse } from './model';
 import { monthLetter, monthText, whole } from './words';
@@ -7,13 +7,15 @@ import { monthLetter, monthText, whole } from './words';
 /**
  * CUSTOMER-CARD-2780 `<customer-use-bars>`: consumption by month, one bar a month (one measure, one colour): the last month in full
  * colour, the earlier ones quiet. A month without a reading draws no bar and says so. Only the last month and the highest one carry their
- * number; every other value is in the tooltip, which the keyboard reaches too, and in the bar's name for a screen reader. The bars follow
- * the reading direction (the oldest at the start), like the consumption chart of the electricity bill.
+ * number; every other value is in the tooltip, which the keyboard reaches too (one stop, the arrows go from month to month), and in the
+ * bar's name for a screen reader. The bars follow the reading direction (the oldest at the start), like the consumption chart of the electricity bill.
  */
 @customElement('customer-use-bars')
 export class CustomerUseBars extends LitElement {
   @property({ attribute: false }) months: readonly MonthUse[] = [];
   @property() unit = '';
+  /** The bar the keyboard is on, counted from the last month. */
+  @state() private at = 0;
 
   static styles = css`
     :host { display: flex; min-block-size: 0; min-inline-size: 0; }
@@ -40,13 +42,24 @@ export class CustomerUseBars extends LitElement {
     @media (hover: hover) and (pointer: fine) { .m:hover .tip { visibility: visible; } }
   `;
 
+  private async onKey(e: KeyboardEvent) {
+    const last = this.months.length - 1;
+    const later = getComputedStyle(this).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+    const to = e.key === 'Home' ? last : e.key === 'End' ? 0 : e.key === later ? this.at - 1 : e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? this.at + 1 : -1;
+    if (to < 0 || to > last) return;
+    e.preventDefault();
+    this.at = to;
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>('.m[tabindex="0"]')?.focus();
+  }
+
   render() {
     const top = Math.max(1, ...this.months.map((m) => m.value ?? 0));
     const last = this.months.length - 1;
     const high = this.months.findIndex((m) => m.value === top);
-    return html`<div class="bars" role="list" aria-label=${tr('צריכה לפי חודש')}>${this.months.map((m, i) => {
+    return html`<div class="bars" role="list" aria-label=${tr('צריכה לפי חודש')} @keydown=${(e: KeyboardEvent) => void this.onKey(e)}>${this.months.map((m, i) => {
       const said = m.value === null ? tr('{month}: אין קריאה', { month: monthText(m.month) }) : tr('{month}: {n} {unit}', { month: monthText(m.month), n: whole(m.value), unit: this.unit });
-      return html`<div class="m ${i === last ? 'now' : ''}" role="listitem" tabindex="0" aria-label=${said}>
+      return html`<div class="m ${i === last ? 'now' : ''}" role="listitem" tabindex=${last - i === Math.min(this.at, last) ? 0 : -1} aria-label=${said}>
         <div class="col" aria-hidden="true">
           ${m.value === null ? html`<span class="gap">·</span>` : html`${i === last || (i === high && last - i > 1) ? html`<span class="val">${whole(m.value)}</span>` : ''}<span class="bar" style="--h:${Math.round((m.value / top) * 82)}%"></span>`}
         </div>

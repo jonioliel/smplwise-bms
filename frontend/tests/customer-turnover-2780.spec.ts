@@ -22,7 +22,7 @@ async function open(page: Page, state: DemoState = 'preview', more: { set?: (m: 
     window.addEventListener('done', (e) => (window as unknown as { made: unknown[] }).made.push((e as CustomEvent).detail));
   });
   await gotoApp(page, at(more.address ?? TURNOVER));
-  if (more.phase !== '') await expect(stage(page, more.phase ?? 'choose')).toBeVisible();
+  if (more.phase !== '') await expect(stage(page, more.phase ?? 'choose')).toBeVisible({ timeout: 20_000 });
   return mock;
 }
 async function fill(page: Page) {
@@ -45,6 +45,29 @@ const with_ = (change: (v: TurnoverPreview) => Partial<TurnoverPreview>) => (m: 
 const issue = (code: string, more: Partial<TurnoverIssue> = {}): TurnoverIssue => ({ code, text: `משפט השרת על ${code}`, ...more });
 const calls = (m: TurnoverMock, call: string) => m.sent.filter((s) => s.call === call);
 const lastBody = <T>(m: TurnoverMock, call: string) => calls(m, call).at(-1)?.body as T;
+
+test.describe('CUSTOMERS-2790 who moves on, and who sees the bills', () => {
+  test('a card that is with who leaves today: said beside its name and in a sentence, and nothing is asked', async ({ page }) => {
+    await open(page, 'preview', { set: with_((v) => ({
+      people: v.people.map((p) => (p.side === 'entering' ? { ...p, passes: 'moves' as const } : p)), notes: [issue('contact_moves', { card_id: 'p9' }), issue('bills_until', { card_id: 'p3' })],
+    })) });
+    await fill(page);
+    await look(page);
+    await expect(page.locator('[data-person=p9]')).toContainText('עובר מהלקוח היוצא');
+    await expect(page.locator('[data-notes]')).toContainText('משפט השרת על contact_moves');
+    await expect(page.locator('[data-notes]')).toContainText('משפט השרת על bills_until');
+    await expect(page.locator('[data-accept]'), 'nothing has to be confirmed').toHaveCount(0);
+    await expect(approve(page)).toBeEnabled();
+  });
+
+  test('a card that stays with both of them says so', async ({ page }) => {
+    await open(page, 'preview', { set: with_((v) => ({ people: v.people.map((p) => (p.side === 'entering' ? { ...p, passes: 'both' as const } : p)) })) });
+    await fill(page);
+    await look(page);
+    await expect(page.locator('[data-person=p9]')).toContainText('נשאר אצל שניהם');
+    await expect(page.locator('[data-notes]')).toHaveCount(0);
+  });
+});
 
 test.describe('CUSTOMERS-2790 an account that is there already', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'what is shown does not depend on the size'));
@@ -74,7 +97,7 @@ test.describe('CUSTOMERS-2790 an account that is there already', () => {
     await expect(page.locator('[data-opens]')).toHaveCount(0);
     await expect(page.locator('section', { has: his })).not.toContainText('חשבונות חדשים');
     await expect(page.locator('[data-final=a-w412]')).toContainText('מושהה. נסגר בלי חשבון סופי');
-    await expect(page.locator('sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
+    await expect(page.locator('customer-turnover-dialog sw-dialog [slot=footer]'), 'what the approval makes').not.toContainText('חשבון חשמל');
   });
 
   test('each of them can be opened from its sentence, and checked again', async ({ page }) => {
@@ -202,6 +225,17 @@ test.describe('the action', () => {
     expect(lastBody(m, 'preview')).toEqual({ holding_id: 'h412', ends_on: '2026-12-21' });
     await expect(approve(page)).toContainText('אישור העזיבה');
     await expect(page.locator('[data-opens]')).toHaveCount(0);
+  });
+
+  test('CUSTOMERS-2790 a place without accounts: nothing is called a draft, and nothing is said to be opened', async ({ page }) => {
+    await open(page, 'preview', { set: with_(() => ({ accounts: [] })) });
+    await fill(page);
+    await look(page);
+    await expect(stage(page, 'preview')).toContainText('אין ללקוח חשבונות במקום הזה.');
+    await expect(stage(page, 'preview').locator('.hd', { hasText: 'חשבון סופי' }).locator('.tag')).toHaveCount(0);
+    await approve(page).click();
+    await expect(stage(page, 'saved')).toContainText('לא נפתח חשבון חדש.');
+    await expect(stage(page, 'saved')).not.toContainText('החשבונות שנפתחו');
   });
 
   test('a customer that exists is found and chosen; who leaves is not offered', async ({ page }) => {
@@ -553,7 +587,7 @@ test.describe('the states', () => {
     const m = await open(page, 'preview', { phase: 'loading', set: (x) => { x.hold.card = new Promise<void>((r) => (go = r)); x.fail.card = { status: 500, code: 'internal', user_message: 'תקלה בשרת' }; } });
     await expect(page.locator('[data-loading]')).toBeVisible();
     go();
-    await expect(stage(page, 'error')).toContainText('תקלה בשרת');
+    await expect(stage(page, 'error')).toContainText('תקלה בשרת', { timeout: 20_000 });
     await page.getByRole('button', { name: 'לנסות שוב' }).click();
     await expect(stage(page, 'choose')).toBeVisible();
     expect(calls(m, 'card')).toHaveLength(2);

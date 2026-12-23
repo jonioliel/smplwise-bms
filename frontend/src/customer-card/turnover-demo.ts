@@ -29,16 +29,16 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
   const card: CustomerCard = {
     id: 'c2', kind: 'person', name: leaver, revision: 3, billing: { id: 'e-c2', customer_number: '1067', closed: false }, phone: '050-555-0171',
     holdings: [{ id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', unit_name: NAMED, floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה', starts_on: '2026-03-01', ends_on: null, running: true, together: false }],
-    contacts: ['נועה ברקת', 'איתן ברקת', 'חיה דרורי'].map((name, i) => ({ card_id: `p${i + 1}`, name, role: i === 2 ? 'owner' : 'renter', unit_id: 'u412', left: false, sees_bills: i === 0 })), elsewhere: false,
+    contacts: ['נועה ברקת', 'איתן ברקת', 'חיה דרורי'].map((name, i) => ({ card_id: `p${i + 1}`, name, role: i === 2 ? 'owner' : 'renter', unit_id: 'u412', left: false, sees_bills: i === 0, bills_until: null })), elsewhere: false,
   };
   let last: TurnoverPreview | null = null;
   let kept: Turnover[] = [];
   let linked = false;
 
   const people = (ask: TurnoverAsk): TurnoverPerson[] => {
-    const row = (id: string, name: string, side: TurnoverPerson['side'], action: TurnoverPerson['action']): TurnoverPerson => ({ card_id: id, name, unit_id: 'u412', unit_label: '412', unit_name: NAMED, side, action });
+    const row = (id: string, name: string, side: TurnoverPerson['side'], action: TurnoverPerson['action']): TurnoverPerson => ({ card_id: id, name, unit_id: 'u412', unit_label: '412', unit_name: NAMED, side, action, passes: null });
     const leaves = (id: string, name: string, usual: boolean) => row(id, name, 'leaving', (ask.leaving ? ask.leaving.includes(id) : usual) ? 'disconnect' : 'stay');
-    const enters = (id: string, name: string) => (ask.next?.contacts?.includes(id) ? [row(id, name, 'entering', 'start')] : []);
+    const enters = (id: string, name: string) => (ask.next?.contacts?.includes(id) ? [{ ...row(id, name, 'entering', 'start'), passes: id === 'p9' && (worst || state === 'missing') ? ('moves' as const) : null }] : []);
     return [leaves('p1', leaver, true), leaves('p2', 'איתן ברקת', true), ...(linked ? [leaves('p8', 'ליאור שחף', true)] : []), leaves('p3', 'חיה דרורי', false), ...enters('p9', 'עומר דגן'), ...enters('p8', 'ליאור שחף')];
   };
 
@@ -90,6 +90,10 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
       plan: JSON.stringify(ask).length.toString(16).padStart(64, '0'), ready: !missing.length && !blockers.length, customer: { id: 'c2', name: leaver },
       next: ask.next ? { id: ask.next.customer_id ?? null, name: known?.name ?? ask.next.name ?? '', opens_billing: !known?.billing } : null, place, ends_on: endsOn, starts_on: start, empty: gap,
       accounts: [account('energy', ask, endsOn, gap), account('water', ask, endsOn, gap)], people: folk, same: [], blockers, missing,
+      notes: folk.flatMap((p) => (p.passes ? [
+        { code: 'contact_moves', card_id: p.card_id, text: `הכרטיס של ${p.name} רשום היום אצל ${leaver}, ויעבור אל ${known?.name ?? ask.next?.name ?? ''}.` },
+        { code: 'bills_until', card_id: p.card_id, text: `הכרטיס של ${p.name} לא עובר עם ${leaver}, ולכן החשבונות של ${leaver} יישארו פתוחים לו רק עד ${fmtDate(endsOn)}.` },
+      ] : [])),
       permanent: folk.filter((p) => p.action === 'disconnect').map((p) => ({ code: 'phones_disconnected', text: `הטלפונים של ${p.name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.`, card_id: p.card_id })),
     };
   };

@@ -4,11 +4,13 @@ the two answers byte for byte. Only names of the product that did not change are
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sqlite3
 import time
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import contextmanager
+from decimal import Decimal
 from functools import partial
 from typing import Any
 
@@ -20,10 +22,16 @@ from smplwise.routers.water import _err, previous_range, ws
 from smplwise.services import customer_doors as doors
 from smplwise.services import customer_parts as parts
 from smplwise.services import customers as cs
+from smplwise.services import energy_billing as eb
+from smplwise.services import energy_formula as fx
+from smplwise.services import energy_periods as per
+from smplwise.services import energy_pricing as px
+from smplwise.services import water_billing as wb
 from smplwise.services import water_meters as wm
 from smplwise.services.customer_doors import (ELECTRICITY, PLACE, RESIDENTS, STRENGTH, WATER, Door, Plan, _accounts_counting, _last_readings, _marks, _tariffs)
 from smplwise.services.customer_parts import _owed, owed
-from smplwise.services.customers import (_SQL, Reach, _head, billing_details, details, holdings, is_sure, phone_digits, plain_name)
+from smplwise.services.customers import (_SQL, DETAILS, Reach, _head, billing_details, bills_in_use, details, holdings, is_sure, joined_details, phone_digits,
+                                         plain_name)
 from smplwise.services.energy_provider import UTC, Consumption, EnergyProvider, _ts, coverage_of
 from smplwise.services.energy_store import EVENT_FLAGS
 from smplwise.services.tenants.gate_unit_names import add_names
@@ -37,21 +45,18 @@ def sees(self, c: Mapping[str, Any]) -> bool:
 
 
 def sees_details(self, c: Mapping[str, Any]) -> bool:
-    if self.bills_contact:
-        return True
-    return not c["energy_customer_id"] and any(self.building(h["building_id"]) and self.viewer.sees_phones(h["building_id"])
-                                               for h in holdings(self.conn, c["id"]))
+    return self.bills_contact or any(self.building(h["building_id"]) and self.viewer.sees_phones(h["building_id"]) for h in holdings(self.conn, c["id"]))
 
 
-def _detail_places(self, c: Mapping[str, Any]) -> set[str]:
-    """The buildings whose tenants manager keeps his details: none for a customer of the bills."""
-    return {h["building_id"] for h in holdings(self.conn, c["id"])} if not c["energy_customer_id"] else set()
-
-
-def may_edit_details(self, c: Mapping[str, Any]) -> bool:
-    """As `edits_details`, only asked: the identity number of a person is shown to whoever may change it."""
-    places = self._detail_places(c)
-    return self.bills_edit or bool(places) and self.tenants and all(self.viewer.holds(TENANTS_MANAGE, b) for b in places)
+def changes(self, c: Mapping[str, Any]) -> list[str]:
+    """The fields of his details this caller may change. The residents' managers of all his buildings keep the telephone and the mail,
+    whether or not he has bills; what is written on the bills is theirs only while the installation has no billing customer at all."""
+    if self.bills_edit:
+        return sorted((*DETAILS, "kind"))
+    places = {h["building_id"] for h in holdings(self.conn, c["id"])}
+    if not (places and self.tenants and all(self.viewer.holds(TENANTS_MANAGE, b) for b in places)):
+        return []
+    return ["email", "phone"] if bills_in_use(self.conn) else ["email", "kind", "name", "phone"]
 
 
 def _reasons(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
@@ -86,6 +91,12 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
     return sorted(found, key=lambda s: -sum(order[r] for r in s["reasons"]))
 
 
+def _waiting(conn: sqlite3.Connection, unit_id: str) -> sqlite3.Row | None:
+    """The customer of a unit who has no billing customer: the one a match with the unit joins."""
+    return conn.execute("SELECT c.* FROM customer_holdings h JOIN customers c ON c.id = h.customer_id WHERE h.unit_id = ? AND h.ends_on IS NULL "
+                        "AND c.energy_customer_id IS NULL ORDER BY h.rowid LIMIT 1", (unit_id,)).fetchone()
+
+
 def suggestions(reach: Reach) -> list[dict[str, Any]]:
     """Billing customers without a customer that look like the people of a unit: by phone and by name; a unit number in the address only
     makes one of these stronger. Nothing is linked here. The surest first."""
@@ -118,12 +129,14 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
         for unit_id, s in units.items():
             if (e["id"], unit_id) in no:
                 continue
-            c = s["card"]
+            c, holder = s["card"], _waiting(conn, unit_id)
+            only_here, differs = joined_details(holder, e) if holder else ([], [])
             reasons = s["reasons"] + (["unit"] if c["label"].lower() in re.findall(r"[^\W_]+", e["address"].lower()) else [])
             out.append({"energy_customer_id": e["id"], "customer_number": e["customer_number"], "name": e["name"], "unit_id": unit_id, "label": c["label"],
                         "kind": c["kind"], "unit_name": c["unit_name"], "floor_name": c["floor_name"], "building_id": c["building_id"], "building_name": c["building_name"],
                         "card_ids": s["card_ids"], "people": [p["name"] for p in cards if p["id"] in s["card_ids"]], "reasons": reasons,
-                        "sure": is_sure(reasons)})
+                        "adds": sorted(only_here), "differs": [{"field": k, "bills": e[k], "residents": holder[k]} for k in differs],
+                        "sure": is_sure(reasons) and not set(differs) - {"name"}})
     return sorted(out, key=lambda s: not s["sure"])
 
 
@@ -188,8 +201,8 @@ def _customers_of(reach: Door, card_ids: list[str]) -> list[str]:
 
 def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[str, Any]]:
     """Everybody who may be the customer that was typed, the surest first. Compared is only what this caller may read of him. For whoever has
-    no part in the bills that is the name, the telephone of a contact and the number of a business, whether or not he has bills: the
-    question does not tell the two apart."""
+    no part in the bills that is the name, the telephone, the mail and the number of a business, whether or not he has bills: the question
+    does not tell the two apart."""
     conn, no, found = reach.conn, set(skip), []
     tied = set(_customers_of(reach, plan.cards)) if plan.cards else set()
     holders = {h["customer_id"] for h in plan.holders if not any(p["together"] for p in plan.places)}
@@ -211,7 +224,7 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
     for c in conn.execute(f"{cs._SQL} ORDER BY c.rowid").fetchall():
         if not reach.sees(c):
             continue
-        shown = cs.details(reach, c) if reach.bills_contact else {"tax_id": c["tax_id"]} if c["kind"] == "company" else {}
+        shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
         more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
         add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
             door == RESIDENTS or not c["billing_closed"], partial(_held_now, reach, c["id"]))
@@ -235,7 +248,10 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
 
 def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """For each medium this caller may open accounts of: the one account over the meters of the place."""
-    found = {m.id: m for h in places for m in doors.placed_meters(reach.conn, unit_id=h["unit_id"], floor_id=h["floor_id"])}
+    found, since = {}, {}
+    for h in places:
+        for m in doors.placed_meters(reach.conn, unit_id=h["unit_id"], floor_id=h["floor_id"]):
+            found[m.id], since[m.id] = m, h["starts_on"]
     out = []
     for medium in (ELECTRICITY, WATER):
         meters = [m for m in found.values() if m.medium == medium]
@@ -248,7 +264,7 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
         for m in meters:
             value, at = read.get(m.id, (None, None))
             row = {"id": m.id, "name": m.name, "unit_id": m.unit_id, "value": value, "read_at": at}
-            counted = _accounts_counting(reach.conn, medium, m.id)
+            counted = _accounts_counting(reach.conn, medium, m.id, since[m.id])
             why = "charged" if counted else "paused" if m.status == "paused" else "shared" if m.unit_id is None and not alone else None
             if why:
                 left_out.append({**row, "why": why, "account": counted[0] if counted else None})
@@ -257,6 +273,77 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
         tariffs, tariff_id = _tariffs(reach.conn, medium)
         out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id})
     return out
+
+
+# ---------------------------------------------------------------- services/energy_billing.py, services/water_billing.py
+
+def _formula_api(provider: Any, ast: dict[str, Any]) -> dict[str, Any]:
+    ids = fx.meter_ids(ast)
+    names = eb.meter_names(provider, ids)
+    return {"ast": ast, "text": fx.to_text(ast, names), "sentence_he": fx.sentence_he(ast, names), "meter_ids": ids}
+
+
+def _energy_account(conn: sqlite3.Connection, provider: Any, row: sqlite3.Row, money: bool, today: dt.date | None = None) -> dict[str, Any]:
+    cust = conn.execute("SELECT id, customer_number, name FROM energy_customers WHERE id = ?", (row["customer_id"],)).fetchone()
+    tar = conn.execute("SELECT id, name, kind FROM energy_tariffs WHERE id = ?", (row["tariff_id"],)).fetchone()
+    tariff: dict[str, Any] = {"id": row["tariff_id"], "name": tar["name"] if tar else "", "kind": tar["kind"] if tar else "fixed"}
+    today = today or per.local_date(eb.now_utc(), row["timezone"])
+    if money:
+        cur = px.in_force([px.PriceVersion(r["id"], eb._date(r["effective_from"]), Decimal(r["price"]), r["price_mode"], bool(r["definition_json"]))
+                           for r in conn.execute("SELECT * FROM energy_tariff_versions WHERE tariff_id = ?", (row["tariff_id"],)).fetchall()], today)
+        tariff.update({"price": str(cur.price) if cur and not cur.definition else None, "price_mode": cur.mode if cur else None})
+    c = eb.cycle_of(row)
+    nxt = per.period_containing(c, max(today, c.first_start))
+    last = conn.execute("SELECT * FROM energy_bills WHERE account_id = ? ORDER BY period_end DESC, revision DESC, created_at DESC LIMIT 1", (row["id"],)).fetchone()
+    return {
+        "id": row["id"], "name": row["name"],
+        "customer": {"id": cust["id"], "customer_number": cust["customer_number"], "name": cust["name"]} if cust else None,
+        "formula": _formula_api(provider, json.loads(row["formula_json"])),
+        "tariff": tariff,
+        "period_months": row["period_months"], "period_anchor_day": row["period_anchor_day"], "period_anchor_month": row["period_anchor_month"],
+        "first_period_start": row["first_period_start"], "timezone": row["timezone"], "auto_mode": row["auto_mode"], "status": row["status"],
+        "revision": row["revision"], "created_at": row["created_at"], "updated_at": row["updated_at"],
+        "next_period": nxt.as_api() if nxt else None,
+        "last_bill": eb.bill_summary(conn, last, money) if last else None,
+    }
+
+
+def _water_account(conn: sqlite3.Connection, provider: Any, row: sqlite3.Row, money: bool, today: dt.date | None = None) -> dict[str, Any]:
+    cust = conn.execute("SELECT id, customer_number, name, address FROM energy_customers WHERE id = ?", (row["customer_id"],)).fetchone()
+    tar = conn.execute("SELECT id, name FROM water_tariffs WHERE id = ?", (row["tariff_id"],)).fetchone()
+    tariff: dict[str, Any] = {"id": row["tariff_id"], "name": tar["name"] if tar else ""}
+    today = today or per.local_date(wb.now_utc(), row["timezone"])
+    if money:
+        cur = wb._in_force(wb.price_versions(conn, row["tariff_id"]), today)
+        vat = px.in_force(wb.vat_rates(conn), today)
+        tariff.update({"water_price": str(cur.water) if cur else None, "sewage_price": str(cur.sewage) if cur else None, "price_mode": cur.mode if cur else None,
+                       "vat_rate_percent": px.pct_str(vat.rate) if vat else None,
+                       "price_inc_vat": wb._inc_vat(cur.water, cur.sewage, cur.mode, vat.rate if vat else None) if cur else None})
+    c = eb.cycle_of(row)
+    nxt = per.period_containing(c, max(today, c.first_start))
+    last = conn.execute("SELECT * FROM water_bills WHERE account_id = ? ORDER BY period_end DESC, revision DESC, created_at DESC LIMIT 1", (row["id"],)).fetchone()
+    names = eb.meter_names(provider)
+    stale_ids = [m for m in fx.meter_ids(json.loads(row["formula_json"])) if wb._is_stale(conn, provider, m)]
+    return {
+        "id": row["id"], "name": row["name"],
+        "customer": {"id": cust["id"], "customer_number": cust["customer_number"], "name": cust["name"], "address": cust["address"]} if cust else None,
+        "formula": _formula_api(provider, json.loads(row["formula_json"])),
+        "tariff": tariff,
+        "period_months": row["period_months"], "period_anchor_day": row["period_anchor_day"], "period_anchor_month": row["period_anchor_month"],
+        "first_period_start": row["first_period_start"], "timezone": row["timezone"], "auto_mode": row["auto_mode"], "status": row["status"],
+        "revision": row["revision"], "created_at": row["created_at"], "updated_at": row["updated_at"],
+        "next_period": nxt.as_api() if nxt else None,
+        "last_bill": wb.bill_summary(conn, last, money) if last else None,
+        "stale_meters": [{"meter_id": m, "name": names.get(m, m)} for m in stale_ids],
+    }
+
+
+def _energy_accounts(conn: sqlite3.Connection, provider: Any, rows: Iterable[sqlite3.Row], money: bool) -> list[dict[str, Any]]:
+    return [_energy_account(conn, provider, r, money) for r in rows]
+
+
+def _water_accounts(conn: sqlite3.Connection, provider: Any, rows: Iterable[sqlite3.Row], money: bool) -> list[dict[str, Any]]:
+    return [_water_account(conn, provider, r, money) for r in rows]
 
 
 # ---------------------------------------------------------------- routers/water.py, services/energy_provider.py
@@ -356,12 +443,14 @@ def as_it_was() -> Any:
     from smplwise.services.energy_store import EnergyStore
 
     with pytest.MonkeyPatch.context() as m:
-        for name in ("sees", "sees_details", "_detail_places", "may_edit_details"):
+        for name in ("sees", "sees_details", "changes"):
             m.setattr(Reach, name, globals()[name])
         for module, names in ((cs, ("listing", "same_as", "suggestions")), (parts, ("overview",)), (doors, ("_holder_views", "_held_now", "_people", "_customers_of", "_same", "offers")),
                               (water, ("_consumption_rows", "_used"))):
             for name in names:
                 m.setattr(module, name, globals()[name], raising=False)  # a name the code of before does not have
+        m.setattr(eb, "account_dicts", _energy_accounts, raising=False)
+        m.setattr(wb, "account_dicts", _water_accounts, raising=False)
         m.setattr(EnergyStore, "daily_many", _daily_many, raising=False)
         m.setattr(EnergyStore, "hours", _hours, raising=False)
         m.setattr(EnergyStore, "daily", _daily)

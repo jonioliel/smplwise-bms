@@ -37,10 +37,13 @@ test('every empty (or state-bound) sw-state-panel names a topical icon', () => {
       const tag = s.slice(m.index! + m[0].length, m.index! + m[0].length + 600).split('></sw-state-panel')[0];
       const st = /\sstate="(\w+)"/.exec(tag);
       if (st && st[1] !== 'empty') continue; // a fixed loading / error / forbidden / stale / partial panel keeps its preset icon
+      // RELEASE-2780-TRAIN: a bound state that only chooses between other fixed states ("error" or "loading") never shows the empty one either
+      const either = /\sstate=\$\{[^}'?]*\? '(\w+)' : '(\w+)'\}/.exec(tag);
+      if (either && either[1] !== 'empty' && either[2] !== 'empty') continue;
       empties++;
       const base = path.basename(f);
       const line = s.slice(0, m.index).split('\n').length;
-      const icon = /^\s*icon=(?:"(\w+)"|\$\{)/.exec(tag);
+      const icon = /(?:^|\s)icon=(?:"(\w+)"|\$\{)/.exec(tag); // anywhere in the tag: the panels of meter control name their state first
       if (icon) {
         icons.set(icon[1] ?? '(bound)', (icons.get(icon[1] ?? '(bound)') ?? 0) + 1);
         continue;

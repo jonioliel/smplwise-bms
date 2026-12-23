@@ -20,19 +20,6 @@ export interface TurnCan {
 }
 export type TurnStep = { do: 'undo' | 'next'; turnover: Turnover } | { do: 'bill'; account: TurnoverOpened };
 
-const waits = (t: Turnover): boolean => t.opened.some((o) => o.by_hand);
-/** The last step of every place (the server lists the newest first); an older one stays while days of it wait for a bill. */
-export function lastTurns(all: readonly Turnover[]): Turnover[] {
-  const seen = new Set<string>();
-  return all.filter((t) => {
-    const at = t.place?.holding_id;
-    if (!at) return true;
-    const first = !seen.has(at);
-    seen.add(at);
-    return first || waits(t);
-  });
-}
-
 export function turnedRow(t: Turnover, can: TurnCan, step: (s: TurnStep) => void) {
   const late = t.opened.filter((o) => o.by_hand);
   const empty = t.side === 'leaving' && !t.starts_on;

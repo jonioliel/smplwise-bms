@@ -59,6 +59,12 @@ class World:
     def issue(self, bill: dict, base: str = f"{API}/energy") -> dict:
         return self.ask("POST", f"{base}/bills/{bill['id']}/issue", {"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex})
 
+    def stay_ends(self, holding: str, day: str | None) -> None:
+        """A last day without a turnover, as older data has it: by hand it is refused in a place with a meter (CUSTOMER-FIXUPS-2790)."""
+        with self.db.connection() as conn:
+            conn.execute("UPDATE customer_holdings SET ends_on = ? WHERE id = ?", (day, holding))
+            conn.execute("UPDATE customers SET revision = revision + 1 WHERE id = (SELECT customer_id FROM customer_holdings WHERE id = ?)", (holding,))
+
     # ---------------------------------------------------------------- the action
 
     def url(self, tail: str = "", customer: dict | None = None) -> str:
@@ -532,14 +538,14 @@ def test_what_stands_in_the_way(w):
     blocked = w.save(starts_on="2026-08-20", expect=409)
     assert blocked["code"] == "turnover_blocked" and blocked["details"]["blockers"][0]["bill_id"] == w.august["id"]
     other = w.customer("רות אלמוג", billing=False, holdings=[{"unit_id": w.ids["a5"], "starts_on": "2026-12-01", "together": True}])
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{w.old['holdings'][0]['id']}", {"revision": w.ask("GET", f"{URL}/{w.old['id']}")["revision"], "ends_on": "2026-11-30"})
+    w.stay_ends(w.old["holdings"][0]["id"], "2026-11-30")
     with w.db.connection() as conn:
         conn.execute("UPDATE customer_holdings SET together = 0 WHERE customer_id = ?", (other["id"],))
     assert codes(w.preview()["blockers"]) == ["place_held"]
 
 
 def test_a_stay_that_was_to_end_later_ends_on_the_day(w):
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{w.old['holdings'][0]['id']}", {"revision": w.old["revision"], "ends_on": "2026-12-31"})
+    w.stay_ends(w.old["holdings"][0]["id"], "2026-12-31")
     done = w.save()
     assert w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] == "2026-09-14"
     w.undo(done)
@@ -662,7 +668,8 @@ def test_an_account_without_bills_begins_on_the_day_its_customer_enters(w, first
     done = w.save(next=nxt, accept=True, leaving=[])
     assert live(w)[0]["first_period_start"] == "2026-09-15"
     r = w.c.post(f"{API}/energy/accounts/{acc['id']}/bills", json={"period": {"from": "2026-09-01", "to": "2026-09-16"}, "client_request_id": uuid.uuid4().hex})
-    assert (r.status_code, r.json()["code"]) == (409, "account_passed_on"), "the days before are of who left"
+    assert (r.status_code, r.json()["code"]) == (422, "period_invalid") and "לפני תחילת החיוב" in r.json()["user_message"], "the days before are of who left"
+    assert w.bills(w.next_card("רות אלמוג")) == []
     w.undo(done)
     assert live(w)[0]["first_period_start"] == first and w.state() == before
 
@@ -714,7 +721,7 @@ def test_a_customer_has_one_active_account_on_a_meter(w, water, base):
     body = {"name": "עוד אחד", "customer_id": w.old["billing"]["id"], "formula": {"ast": old["formula"]["ast"]}, "tariff_id": old["tariff"]["id"], "period_months": 1,
             "period_anchor_day": 1, "first_period_start": "2026-09-01"}
     refused = w.ask("POST", f"{base}/accounts", body, expect=409)
-    assert refused["code"] == "account_exists" and refused["details"]["account_id"] == mine["id"] and mine["name"] in refused["message"]
+    assert refused["code"] == "account_exists" and refused["details"]["account_id"] == mine["id"] and mine["name"] in refused["user_message"]
     set_account(w, mine["id"], base=base, status="paused")
     second = w.ask("POST", f"{base}/accounts", body, expect=201)
     assert set_account(w, mine["id"], base=base, status="active", expect=409)["code"] == "account_exists", "nor by waking the one that rested"
@@ -783,7 +790,7 @@ def test_an_account_that_rests_passes_on_with_the_meter_when_only_the_other_was_
 def test_an_account_that_rested_opens_none_for_who_enters_later(w):
     set_account(w, w.acc["id"], status="paused")
     now = w.account(w.old, "[מונה 5]", name="חשמל 5 חדש", first="2026-09-01")
-    w.save(next=None, starts_on=None, ends_on="2026-09-10")
+    w.save(next=None, starts_on=None, ends_on="2026-09-10", accept=True)  # Noam's card is there already, and is nobody's yet
     p = w.preview()
     assert p["ready"] is True and {a["id"]: bool(a["opens"]) for a in p["accounts"] if a["chosen"]} == {now["id"]: True}
     w.save()
@@ -911,7 +918,7 @@ def test_a_bill_that_was_cancelled_does_not_hold_the_turnover(w, whose):
 def test_what_was_changed_by_hand_since_is_not_overwritten(w):
     done = w.save()
     new = w.next_card()
-    w.ask("PATCH", f"{URL}/{new['id']}/holdings/{new['holdings'][0]['id']}", {"revision": new["revision"], "ends_on": "2026-12-31"})
+    w.stay_ends(new["holdings"][0]["id"], "2026-12-31")
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["changed_since"]
 
 
@@ -1074,7 +1081,7 @@ def test_a_customer_who_left_without_a_turnover(w):
     def card() -> dict:
         return w.ask("GET", f"{URL}/{w.old['id']}")
 
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{hold}", {"revision": card()["revision"], "ends_on": "2026-09-10"})
+    w.stay_ends(hold, "2026-09-10")
     assert on_card(w, w.old) == [("power", "מונה 5", "2026-01-01", None)], "nobody took the meter: it is still billed to her"
     other = w.customer("רות אלמוג", holdings=[{"unit_id": w.ids["a5"], "starts_on": "2026-09-11"}])
     w.account(other, "[מונה 5]", "חשמל רות", first="2026-09-11")
@@ -1086,7 +1093,7 @@ def test_a_customer_who_left_without_a_turnover(w):
 def test_an_account_that_rests_ends_with_the_stay(w):
     known_meter(w)
     card = w.ask("GET", f"{URL}/{w.old['id']}")
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{card['holdings'][0]['id']}", {"revision": card["revision"], "ends_on": "2026-09-10"})
+    w.stay_ends(card["holdings"][0]["id"], "2026-09-10")
     w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": w.ask("GET", f"{API}/energy/accounts/{w.acc['id']}")["revision"], "status": "paused"})
     assert on_card(w, w.old) == [("power", "מונה 5", "2026-01-01", "2026-09-10")]
 
@@ -1094,7 +1101,7 @@ def test_an_account_that_rests_ends_with_the_stay(w):
 def moved_in(w, base: str, first: str | None = "2026-09-11") -> dict:
     """Ruth is in the unit from `first`, after Dana left on 10 September; nobody used the turnover. Her account counts the same meter."""
     hold = w.old["holdings"][0]["id"]
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{hold}", {"revision": w.ask("GET", f"{URL}/{w.old['id']}")["revision"], "ends_on": "2026-09-10"})
+    w.stay_ends(hold, "2026-09-10")
     other = w.customer("רות אלמוג", holdings=[{"unit_id": w.ids["a5"], "starts_on": first}] if first else [])
     if base == WATER:
         old = w.ask("GET", f"{WATER}/accounts/{w.water['id']}")
@@ -1407,6 +1414,16 @@ def test_a_resident_who_came_before_the_turnover_goes_with_the_next_customer(w):
     now = w.ask("GET", f"{URL}/{w.old['id']}")
     assert ruth in [p["name"] for p in now["contacts"]]
     before, change = w.state(), {"next": {"name": ruth, "phone": "050-000-0105", "contacts": [card["id"]]}, "leaving": [], "accept": True}
+    asked = {k: v for k, v in change.items() if k != "accept"}
+
+    def said() -> list[tuple]:
+        """BILL-PAPER-2790: the plan says it before the save, in the reader's language, and it stands in nobody's way."""
+        p = w.preview(**asked)
+        assert [x["passes"] for x in p["people"] if x["card_id"] != card["id"]] == [None] * (len(p["people"]) - 1)
+        assert all(ruth in i["text"] and OLD in i["text"] and i["card_id"] == card["id"] for i in p["notes"]) and not set(codes(p["notes"])) & set(codes(p["missing"] + p["blockers"]))
+        return [(i["code"], next(x["passes"] for x in p["people"] if x["card_id"] == card["id"])) for i in p["notes"]]
+
+    assert said() == [("contact_moves", "moves")] and w.preview()["notes"] == []
     done = w.save(**change)
     for url in (f"{URL}/{w.old['id']}", f"{URL}/{w.old['id']}/parts"):
         assert ruth not in json.dumps(w.ask("GET", url), ensure_ascii=False), url
@@ -1415,8 +1432,68 @@ def test_a_resident_who_came_before_the_turnover_goes_with_the_next_customer(w):
     assert codes(w.undo(done)["not_restored"]) == ["customer_number"] and w.state() == before
     with w.db.connection() as conn:
         conn.execute("UPDATE customer_contacts SET sees_bills = 1 WHERE card_id = ?", (card["id"],))
+    assert said() == [("bills_until", "both")]
     w.save(**change)
     assert ruth in [p["name"] for p in w.ask("GET", f"{URL}/{w.old['id']}")["contacts"]], "she was given these bills by somebody"
+
+
+def marked(w, card: dict, on: bool | None = True) -> dict:
+    """A person marks on the customer card who receives the bills."""
+    return w.ask("POST", f"{URL}/{w.old['id']}/contacts", {"card_id": card["id"], **({} if on is None else {"sees_bills": on})})
+
+
+def mark_of(w, card: dict) -> tuple:
+    return next((p["sees_bills"], p["bills_until"]) for p in w.ask("GET", f"{URL}/{w.old['id']}")["contacts"] if p["card_id"] == card["id"])
+
+
+@pytest.mark.parametrize("enters", [True, False])
+def test_the_bills_of_who_left_stay_open_only_up_to_the_last_day(w, enters):
+    """Somebody gave Ruth the bills of Dana. Dana leaves and Ruth does not go with her - she is the next customer, or she stays in the unit
+    with another one: she keeps the bills of the stay and gets none of the ones after it. The undo gives back the day and nothing else."""
+    ruth = "רות אלמוג"
+    card = w.g.card("a5", ruth, "050-000-0105")
+    marked(w, card)
+    assert mark_of(w, card) == (True, None)
+    change = {"next": {"name": ruth, "phone": "050-000-0105", "contacts": [card["id"]]}} if enters else {}
+    before, plan = w.state(), w.preview(leaving=[], **change)
+    note = next(i for i in plan["notes"] if i["code"] == "bills_until")
+    assert note["card_id"] == card["id"] and all(x in note["text"] for x in (ruth, OLD, ".".join(reversed(plan["ends_on"].split("-")))))
+    done = w.save(leaving=[], accept=True, **change)
+    assert mark_of(w, card) == (True, plan["ends_on"])
+    marked(w, card, None)
+    assert mark_of(w, card) == (True, plan["ends_on"]), "saved again without a word about the bills"
+    w.undo(done)
+    assert w.state() == before and mark_of(w, card) == (True, None)
+
+
+def test_the_undo_leaves_what_a_person_said_since(w):
+    card = w.g.card("a5", "רות אלמוג", "050-000-0105")
+    for said, left in ((True, (True, None)), (False, (False, None))):
+        marked(w, card)
+        done = w.save(leaving=[], accept=True)
+        marked(w, card, said)
+        w.undo(done)
+        assert mark_of(w, card) == left
+
+
+def test_an_earlier_last_day_stays(w):
+    card = w.g.card("a5", "רות אלמוג", "050-000-0105")
+    marked(w, card)
+    with w.db.connection() as conn:
+        conn.execute("UPDATE customer_contacts SET bills_until = '2026-08-31' WHERE card_id = ?", (card["id"],))
+    assert "bills_until" not in codes(w.preview(leaving=[])["notes"])
+    w.save(leaving=[], accept=True)
+    assert mark_of(w, card) == (True, "2026-08-31")
+
+
+def test_whoever_goes_with_the_customer_keeps_the_bills(w):
+    """Eli lives elsewhere and only this unit is taken from his card: he goes with Dana."""
+    eli = w.g.card_now("אלי מזרחי")
+    w.ask("POST", f"{API}/tenants/cards/{eli['id']}/units", {"revision": eli["revision"], "unit_id": w.ids["a5"]})
+    marked(w, eli)
+    assert w.preview()["notes"] == []
+    w.save()
+    assert mark_of(w, eli) == (True, None)
 
 
 def test_a_resident_who_is_nobodys_is_said_before_the_save(w):

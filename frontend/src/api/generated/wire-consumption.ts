@@ -188,13 +188,18 @@ export interface CustomerBilling {
   closed: boolean;
 }
 
+/**
+ * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
+ * turnover wrote it); null: no end.
+ */
 export interface CustomerContact {
   card_id: string;
   name: string;
   role: string;
   unit_id: string;
   left: boolean;
-  sees_bills: boolean;
+  sees_bills: boolean | null;
+  bills_until: string | null;
 }
 
 /**
@@ -214,6 +219,8 @@ export interface CustomerDone {
   holdings: CustomerHolding[];
   contacts: CustomerContact[];
   elsewhere: boolean;
+  may?: CustomerMay | null;
+  partial?: boolean;
   did: "created" | "joined" | "known";
   made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
 }
@@ -233,6 +240,17 @@ export interface CustomerHolding {
   ends_on: string | null;
   running: boolean;
   together: boolean;
+}
+
+/**
+ * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
+ * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ */
+export interface CustomerMay {
+  details: string[];
+  gives_bills: boolean;
+  entry_day: boolean;
+  separate: boolean;
 }
 
 export interface EnergyAccount {

@@ -61,6 +61,9 @@ Nothing is saved yet. Check:
 - **"New accounts"** for whoever enters: the same meters and the same price, with the opening reading.
 - **"In the app":** who is signed out and who enters. A resident who also has another unit leaves this unit only. Beside everyone who
   leaves there is "Keep" or "Sign out".
+- **A contact who stays in the place:** whoever moves on with the place has "Moves from the leaving customer" beside them, and whoever is
+  a contact of both customers has "Stays with both". If they receive the bills of the one who left, those stay open to them only up to the
+  last day. The screen says so before the approval, and there is nothing to mark. Undoing the turnover brings back what was before.
 
 Does the customer hold more places? Mark which accounts belong to this one. The others stay with them.
 

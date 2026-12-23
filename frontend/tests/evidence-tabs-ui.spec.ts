@@ -273,8 +273,8 @@ test.describe('tabs configuration, the map default floor and the device catalogu
     const ed = page.locator('sw-app system-diagnostics system-tabs-config');
     await expect(ed).toBeVisible();
     // TABSET-293: multimedia, infrastructure (+ its two page rows) joined; the tickets card is listed only while that area is switched on (off here)
-    await expect(ed.locator('[data-tabs-section]')).toHaveCount(16); // CR-WATER78: + the infra.water page row; METER-CONTROL-2780: + the two rows of meter control
-    expect(await ed.locator('[data-tabs-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tabs-section')))).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.electricity.control', 'infra.electricity.meter', 'infra.generator', 'infra.water', 'system', 'system.security']);
+    await expect(ed.locator('[data-tabs-section]')).toHaveCount(20); // CR-WATER78: + the infra.water page row; METER-CONTROL-2780: + the two rows of meter control; ELEC-ONE-PLACE-2780: + the account pages of electricity and water, the water settings, the infrastructure settings
+    expect(await ed.locator('[data-tabs-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tabs-section')))).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.electricity.control', 'infra.electricity.meter', 'infra.electricity.account', 'infra.generator', 'infra.water', 'infra.water.account', 'infra.water.settings', 'system', 'system.security', 'system.infra']);
     const rows = (sec: string) => ed.locator(`li[data-sec="${sec}"] .name`).allTextContents();
     expect(await rows('explore')).toEqual(['אתרים ומבנים', 'מפת קומה', 'מי במבנה']); // WHOIN034-295: the registry lists every tab of the section
     expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תמונת מצב', 'כל המצלמות', 'תצוגות שמורות', 'משמרת']); // SHIFT-HANDOVER-2640: + the shift tab (the registry lists every tab of the section)
