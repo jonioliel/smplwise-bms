@@ -50,6 +50,9 @@ export class McOverview extends LitElement {
   @state() private rowH = 37;
   @state() private headH = 37;
   private readonly box = new BoxController(this, '.list');
+  private readonly side = new BoxController(this, '.main');
+  /** The page of the floors; 0 = the one of the chosen floor. */
+  @state() private treePage = 0;
   private readonly rows = new TabRows(this);
 
   static styles = [
@@ -605,15 +608,26 @@ export class McOverview extends LitElement {
 
   render() {
     const list = this.filtered();
-    return html`${this.layout === 'wide' ? html`<sw-place-tree class="tree" .rows=${this.places()} .selected=${this.q.place} heading=${mt('places')} foldLabel=${mt('fold')} unfoldLabel=${mt('unfold')}
-        @place-select=${(e: CustomEvent<string>) => go(this, { place: e.detail === 'all' ? null : e.detail, page: null })}
-        @place-toggle=${(e: CustomEvent<string>) => go(this, { open: this.openFloor() === e.detail ? '-' : e.detail })}></sw-place-tree>` : nothing}
+    return html`${this.layout === 'wide' ? this.tree() : nothing}
       <div class="main">${this.band()}${this.tools(list)}
         <div class="card" ?data-plain=${this.q.dense && this.layout !== 'phone'}><div class="list">${this.box.h ? (list.length ? this.list(list) : html`<sw-state-panel state="empty" icon="search" heading=${mt('noMatch')} actionLabel=${mt('clearFilters')} @action=${() => go(this, { place: null, only: null, q: null })}></sw-state-panel>`) : nothing}</div>
         ${this.foot(list)}</div></div>`;
   }
 
   // ---- the tree of floors and areas
+  /** More floors than the screen is high go in pages, with "everything" on top of each; the page of the chosen (or open) floor comes first. */
+  private tree(): TemplateResult {
+    const rows = this.places();
+    const room = Math.floor((this.side.h - 5.5 * rem()) / (2.25 * rem() + 2));
+    const per = !this.side.h || rows.length <= room ? rows.length : Math.max(3, room - 2);
+    const pages = Math.max(1, Math.ceil((rows.length - 1) / per));
+    const at = rows.findIndex((r) => r.id === (this.q.place === 'all' ? this.openFloor() : this.q.place));
+    const page = Math.min(pages, this.treePage || Math.floor(Math.max(0, at - 1) / per) + 1);
+    return html`<div class="tree"><sw-place-tree .rows=${[...rows.slice(0, 1), ...rows.slice(1 + (page - 1) * per, 1 + page * per)]} .selected=${this.q.place} heading=${mt('places')} foldLabel=${mt('fold')} unfoldLabel=${mt('unfold')}
+        @place-select=${(e: CustomEvent<string>) => go(this, { place: e.detail === 'all' ? null : e.detail, page: null })}
+        @place-toggle=${(e: CustomEvent<string>) => { this.treePage = page; go(this, { open: this.openFloor() === e.detail ? '-' : e.detail }); }}></sw-place-tree>
+      ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.treePage = e.detail.page)}></sw-pager>` : nothing}</div>`;
+  }
   private openFloor(): string {
     const o = this.params.get('open');
     return o ?? this.q.place.split('|')[0] ?? '';
