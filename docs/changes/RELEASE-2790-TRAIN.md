@@ -50,6 +50,7 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 24 | SCHEDULES-OFF-HINT-2790 | `51d1ed967` | `3b3c391fd` |
 | 25 | RESTORE-ERASED-2790 | `7085c0cea` | `72d496e0f` |
 | 26 | METER-NOW-FIT-2790 | `7758ef843` | `b6295bba8` |
+| 27 | SITE-DELETE-CUSTOMER-2790 | `e0ec62826` | `9cd107a82` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -109,6 +110,8 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 * RESTORE-ERASED-2790: test server, on `7fe7b947f` with it: its 7 tests, 35 of the restore of customers, 294 of the residents, 160 of the meters, the bills and the backup, and 144 of the messages and translations
   passed; types and lint too. NOT_RUN in its document: the backup screen in a browser, a real archive of 2.78.0.
 * METER-NOW-FIT-2790: test server, on `7fe7b947f` with it: its new spec 10 of 10 (3 failed before the change), the pages of a meter 33 of 33; types and lint passed. NOT_RUN in its document: the pixel comparison, a real tablet, Arabic and Russian.
+* SITE-DELETE-CUSTOMER-2790: test server, on `0d3dc8c98` with it: its 32 tests passed (26 of the first 30 failed before the change), 96 of the customers, 131 of the turnover, 187 of the two doors, the restores and the meters, and
+  300 of the tree, the structure and the backups. One speed test of CUSTOMERS-SPEED-2790 failed once beside three other runs. NOT_RUN in its document: that test alone, the three checks that read `scripts/`, the full gate.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
   correction (`db1adf7cd`). The PDF of the regular engine was looked at: ten kinds of a bill, in its document.
   Reported to the release lead on 23 December: 35 stored files stay as they are, and 66 that were drawn again have the same amounts and words in the new design.

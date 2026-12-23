@@ -21815,5 +21815,21 @@
     "test_ids": [
       "AT-METER-NOW-FIT-2790-1"
     ]
+  },
+  {
+    "id": "R-SITE-DELETE-CUSTOMER-2790-1",
+    "title": "A floor that a customer holds is not deleted, and nobody is registered in a place that is gone",
+    "statement": "While the customers are on, a floor is not deleted when a customer holds it or a unit in it, today or later, and the answer says who, to whoever may see that customer; While they are off the floor goes and the stay ends, with a line in the log; No undo, date or restore brings a stay back to a place that was removed; Accounts, bills, drafts and readings are not touched",
+    "task_ids": [
+      "SITE-DELETE-CUSTOMER-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SITE-DELETE-CUSTOMER-2790-1"
+    ]
   }
 ]

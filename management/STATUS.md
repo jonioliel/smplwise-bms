@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T10:15:12.818546+00:00
+Generated: 2026-12-23T10:33:37.162908+00:00
 
-Tasks: 1183 | Requirements: 1299 | Tests: 1316 | Screens: 32
+Tasks: 1184 | Requirements: 1300 | Tests: 1317 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 571
+- REVIEW: 572
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 214
+- V2: 215
 - V3: 3
 
 ## Blockers
@@ -1238,3 +1238,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SCHED-BAR-FIT-2790](tasks/SCHED-BAR-FIT-2790.md) | V2 | REVIEW | The schedules are fitted again when the bar over them takes a second row | FLAKY-LOAD-2790 |
 | [RESTORE-ERASED-2790](tasks/RESTORE-ERASED-2790.md) | V2 | REVIEW | A resident who was erased does not come back with a restore of an earlier backup | CUSTOMERS-2790 |
 | [METER-NOW-FIT-2790](tasks/METER-NOW-FIT-2790.md) | V2 | REVIEW | Every value of a meter can be read on its first screen: a laptop with an alert, a tablet in English | METER-CONTROL-2780 |
+| [SITE-DELETE-CUSTOMER-2790](tasks/SITE-DELETE-CUSTOMER-2790.md) | V2 | REVIEW | A floor that a customer holds is not deleted, and nobody is registered in a place that is gone | CUSTOMERS-2790 |

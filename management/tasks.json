@@ -49727,5 +49727,47 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "SITE-DELETE-CUSTOMER-2790",
+    "title": "A floor that a customer holds is not deleted, and nobody is registered in a place that is gone",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMERS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "While the customers are on, a floor is not deleted when a customer holds it or a unit in it, today or later, and the answer says who, to whoever may see that customer; While they are off the floor goes and the stay ends, with a line in the log; No undo, date or restore brings a stay back to a place that was removed; Accounts, bills, drafts and readings are not touched"
+    ],
+    "requirement_ids": [
+      "R-SITE-DELETE-CUSTOMER-2790-1"
+    ],
+    "test_ids": [
+      "AT-SITE-DELETE-CUSTOMER-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/customer_places.py",
+      "smplwise_vms/backend/smplwise/routers/catalog.py",
+      "docs/changes/SITE-DELETE-CUSTOMER-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/SITE-DELETE-CUSTOMER-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

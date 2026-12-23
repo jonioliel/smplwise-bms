@@ -34004,5 +34004,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SITE-DELETE-CUSTOMER-2790-1",
+    "requirement_ids": [
+      "R-SITE-DELETE-CUSTOMER-2790-1"
+    ],
+    "task_ids": [
+      "SITE-DELETE-CUSTOMER-2790"
+    ],
+    "title": "A floor is deleted while a customer holds it, with the customers on and off; an undo, a date and a restore for a place that was removed",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd smplwise_vms/backend && python -m pytest tests/test_site_delete_customer_2790.py"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
