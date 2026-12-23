@@ -17,7 +17,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | `f3be04413` |
 | 2 | PRE-UPGRADE-COPY-2800 | `d8c82bf63` | `21d7f2dc8` |
 | 3 | NAV-SHIFT-FONT-2800 | `d83177c2e` | `fb2a280a0` |
-| 4 | METERS-RATIO-2790, and after it a replacement that is written down late (`7ee8cead0`; approved) | `2b901cd75`, `7ee8cead0` | `6ae8fb398`, `8fb0ef7ac` |
+| 4 | METERS-RATIO-2790, and after it a replacement that is written down late (`7ee8cead0`) and a ratio forgotten on two meters in a row (`1fbf0f747`); all three approved | `2b901cd75`, `7ee8cead0`, `1fbf0f747` | `6ae8fb398`, `8fb0ef7ac`, `ba940bf85` |
 | 5 | BILL-CORRECT-CUSTOMER-2800 | `f29619916` | `2e6801250` |
 | 6 | BILL-DRAFT-CLEANUP-2800 | `f29619916` | `2e6801250` |
 | 7 | RESIDENT-BILLS-2790 | `2db1da498` | `50acdb325` |
@@ -34,6 +34,7 @@ Checks on the merged tree, on the test server:
 |---|---|---|
 | 1: rows 1 to 3 | `fb2a280a0` (rows 1 and 3), then `b1ce169e5` (with row 2) | build, types, lint, wire types, ratchets, inventory (2,211 routes): clean. Unit specs: all four parts pass; part 2 fell once on a spec of row 3 that answered a page in two steps, corrected in `bd351d19e`. The specs of the tabs, the 62 server files that scan the code, the wire files, the monthly report with `frontend/` in the tree, and backup: pass. **Two browser specs fall now and then, also on 2.79.0**: see below |
 | 2: rows 4 to 10 | `319c31fd2`, then `68513361d` for the texts, the registry and what was corrected | build, types, lint, wire types, ratchets, inventory (2,223 routes): clean. Unit specs: all four parts pass; three specs of the words, the counts and the translations fell and were corrected in `ab5febd6e` and `68513361d`. The specs of the tabs, the 62 server files that scan the code, the bills, water, the paper bill, the turnover, the residents and their security matrix: pass. The screens of the group, 116 files on desktop and phone: 2,059 passed, 6 fell. **What fell once, and what stays:** see below |
+| 3: rows 11 and 12, and the two late corrections of row 4 | `cc123adf0`, `8b80c315e`, `f4cff9fe8`, and `ba940bf85` for the last correction of row 4 | build, types, lint, wire types, ratchets, inventory (2,224 routes): clean. Unit specs: 7,573 passed, 1 fell once. The specs of the tabs, the 62 server files that scan the code, 103 files of the roles and the permissions, the restore, the residents and their bills, the turnover, the ratio of a meter: pass. The screens the two rows touch, desktop and phone: 516 passed. Not run again on `ba940bf85`: the screens, which it does not change |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
@@ -47,6 +48,9 @@ What fell in group 2, and is not in the code of its rows:
 * `evidence-announce-target-2790`, which fell once on the branch of ANNOUNCE-CARD-SAVE-2800 on the page of the stations: 150 of 150 passed in five rounds on two sizes.
 * `evidence-customer-card-today-2780` (phone, three looks) presses a step by the name it had before 2.79.0. It runs only when pictures are taken, so no gate saw it. The test is corrected with group 3.
 * `test_whats_new_2640::test_every_bundled_section_parses_within_the_caps` asks that the first section of the changelog is the version of the code. It falls until the version is raised to 2.80.0 at the cut.
+
+What fell in group 3: the list of the roles on the card of the door grants, and the list of the tests that every gate runs, did not know the new role and its test; both know them now (`f4cff9fe8`). `unit-arx-resilience-2540`
+(a wait of 5 seconds for the sign-in form) fell once and passed 42 of 42 afterwards. One test of `test_wiskey_wa_queue_2400` could not start in its time and passed when the file ran again.
 
 ## 1. The order
 
