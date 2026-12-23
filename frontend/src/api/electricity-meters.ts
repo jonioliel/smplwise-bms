@@ -54,6 +54,8 @@ export interface Meter {
   place?: Wire.MeterPlace | null;
   /** The transformer ratio every reading is multiplied by (1 = none). */
   ratio?: number;
+  /** METER-SETTINGS-2790: the meter's own minutes until it is not reporting; null = as all the meters. */
+  silent_after?: number | null;
 }
 
 export interface MeterEpoch {
@@ -100,16 +102,20 @@ export interface SeriesPoint {
 }
 export type SeriesStep = '15m' | '1h' | '1d';
 
-export type RetentionKey = 'raw_retention_days' | 'interval_retention_months' | 'bill_retention_years' | 'draft_retention_days';
+export type RetentionKey = 'raw_retention_days' | 'interval_retention_months' | 'measure_detail_days' | 'measure_summary_months' | 'bill_retention_years' | 'draft_retention_days';
 export type RetentionPatch = Partial<Record<RetentionKey, number>>;
 
-export interface EnergySettings {
-  raw_retention_days: number;
-  interval_retention_months: number;
-  bill_retention_years: number;
-  draft_retention_days: number;
+export interface EnergySettings extends Record<RetentionKey, number> {
   /** Bytes in use per data class; null = the server does not say (the bills' size belongs to the billing side). */
-  usage: { raw_bytes: number | null; interval_bytes: number | null; bill_bytes: number | null; draft_bytes: number | null };
+  usage: Record<RetentionKey, number | null>;
+  /** METER-SETTINGS-2790: the oldest thing kept of each class; null = there is none; not named = the server does not say. */
+  oldest: Partial<Record<RetentionKey, string | null>>;
+  /** The times the server does not name: an older server, or a person who may not read them. */
+  unnamed: RetentionKey[];
+  /** Free on the disk of the data; null = not known. */
+  disk_free_bytes: number | null;
+  /** What the state history (the main database) keeps of the meters, for a fixed time; null = the server does not say. */
+  state_history: Wire.EnergyStateHistory | null;
   meter_count: number;
   /** Per key: may this caller change it (retention classes need system.configure, drafts energy.manage). */
   editable: Record<RetentionKey, boolean>;
@@ -120,6 +126,8 @@ export interface EnergySettings {
 export const RETENTION_RANGES: Record<RetentionKey, { min: number; max: number; unit: string }> = {
   raw_retention_days: { min: 7, max: 366, unit: tr('ימים') },
   interval_retention_months: { min: 3, max: 120, unit: tr('חודשים') },
+  measure_detail_days: { min: 1, max: 366, unit: tr('ימים') },
+  measure_summary_months: { min: 1, max: 120, unit: tr('חודשים') },
   bill_retention_years: { min: 1, max: 15, unit: tr('שנים') },
   draft_retention_days: { min: 7, max: 365, unit: tr('ימים') },
 };
@@ -189,6 +197,8 @@ interface MeterAdapter {
   rename(id: string, name: string, revision: number): Promise<Meter>;
   /** METERS-EASY-CONNECT-2780: the place (both ids together; both null = none) and whether it is a main meter. */
   setPlace(id: string, body: MeterPlaceBody, revision: number): Promise<Meter>;
+  /** METER-SETTINGS-2790: the meter's own minutes until it is not reporting; null = as all the meters. */
+  setSilentAfter(id: string, minutes: number | null, revision: number): Promise<Meter>;
   remove(id: string, revision: number): Promise<void>;
   replace(id: string, body: ReplaceMeterBody): Promise<MeterDetail>;
   previewReplace(id: string, body: ReplaceMeterBody): Promise<ReplacePreview>;
@@ -245,6 +255,7 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
     main: w.main,
     place: w.place,
     ratio: w.ratio,
+    silent_after: w.stale_after_minutes ?? null,
   };
 }
 
@@ -277,7 +288,11 @@ function wireCandidate(c: WireCandidate): MeterCandidate {
   };
 }
 
-const KEYS: RetentionKey[] = ['raw_retention_days', 'interval_retention_months', 'bill_retention_years', 'draft_retention_days'];
+/** The class of the stored data each time belongs to (`storage.classes` of the settings). */
+const CLASS_OF: Record<RetentionKey, keyof Wire.EnergyStorageClasses> = {
+  raw_retention_days: 'raw', interval_retention_months: 'intervals', measure_detail_days: 'measure_detail', measure_summary_months: 'measure_summary', bill_retention_years: 'daily', draft_retention_days: 'drafts',
+};
+const KEYS = Object.keys(CLASS_OF) as RetentionKey[];
 
 function wireSettings(w: WireSettings, meterCount: number): EnergySettings {
   const val = (k: RetentionKey): number => Number(w.values[`energy.${k}`] ?? w.values[k] ?? RETENTION_RANGES[k].min);
@@ -289,11 +304,12 @@ function wireSettings(w: WireSettings, meterCount: number): EnergySettings {
   };
   const classes: Partial<Wire.EnergyStorageClasses> = w.storage?.classes ?? {};
   return {
-    raw_retention_days: val('raw_retention_days'),
-    interval_retention_months: val('interval_retention_months'),
-    bill_retention_years: val('bill_retention_years'),
-    draft_retention_days: val('draft_retention_days'),
-    usage: { raw_bytes: classes.raw?.bytes_estimate ?? null, interval_bytes: classes.intervals?.bytes_estimate ?? null, bill_bytes: classes.daily?.bytes_estimate ?? null, draft_bytes: null },
+    ...(Object.fromEntries(KEYS.map((k) => [k, val(k)])) as Record<RetentionKey, number>),
+    usage: Object.fromEntries(KEYS.map((k) => [k, k === 'draft_retention_days' ? null : (classes[CLASS_OF[k]]?.bytes_estimate ?? null)])) as EnergySettings['usage'],
+    oldest: Object.fromEntries(KEYS.flatMap((k) => { const at = classes[CLASS_OF[k]]?.oldest_at; return at === undefined ? [] : [[k, at]]; })),
+    unnamed: KEYS.filter((k) => (w.values[`energy.${k}`] ?? w.values[k]) === undefined),
+    disk_free_bytes: w.storage?.disk_free_bytes ?? null,
+    state_history: w.storage?.state_history ?? null,
     meter_count: w.storage?.estimate?.meters ?? meterCount,
     editable: Object.fromEntries(KEYS.map((k) => [k, !!(w.editable?.[`energy.${k}`] ?? w.editable?.[k])])) as EnergySettings['editable'],
     ranges: Object.fromEntries(KEYS.map((k) => [k, range(k)])) as EnergySettings['ranges'],
@@ -361,6 +377,9 @@ const http: MeterAdapter = {
   },
   async setPlace(id, body, revision) {
     return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, ...body }), new Map(), new Map());
+  },
+  async setSilentAfter(id, minutes, revision) {
+    return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, stale_after_minutes: minutes }), new Map(), new Map());
   },
   async remove(id, revision) {
     await del(`energy/meters/${encodeURIComponent(id)}?revision=${revision}`);
@@ -456,6 +475,11 @@ const demoNow: MeterAdapter = {
     Object.assign(m, { main: body.main, place, revision: m.revision + 1 }, place ? { floor_id: place.floor_id, floor_name: place.floor_name } : {});
     return { ...m };
   },
+  setSilentAfter: (id, minutes) => {
+    const m = find(id);
+    Object.assign(m, { silent_after: minutes, revision: m.revision + 1 });
+    return delay({ ...m });
+  },
   remove: (id) => {
     const m = find(id);
     if (m.accounts.length) return demoError(409, 'meter_in_use', tr('המונה משמש בחשבון ולכן אי אפשר להסיר אותו'));
@@ -519,6 +543,7 @@ export const pauseMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().setSta
 export const resumeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().setStatus(m.id, 'active', m.revision);
 export const renameMeter = (m: Pick<Meter, 'id' | 'revision'>, name: string) => meters().rename(m.id, name, m.revision);
 export const placeMeter = (m: Pick<Meter, 'id' | 'revision'>, body: MeterPlaceBody) => meters().setPlace(m.id, body, m.revision);
+export const setSilentAfter = (m: Pick<Meter, 'id' | 'revision'>, minutes: number | null) => meters().setSilentAfter(m.id, minutes, m.revision);
 export const removeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().remove(m.id, m.revision);
 export const replaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision'>) => meters().replace(m.id, { ...body, revision: m.revision });
 export const previewReplaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision' | 'confirm'>) => meters().previewReplace(m.id, { ...body, revision: m.revision });
@@ -629,11 +654,13 @@ export function summarize(list: Meter[], feeder: Feeder = unsaid): MeterSummary 
   return { today_kwh: sum((m) => m.today_kwh), month_kwh: sum((m) => m.month_kwh), several_mains: !parts, ...countMeters(list) };
 }
 
-/** Estimated size of a retention choice for `n` meters: the server's formula (ELECTRICITY_INTERFACES.md section 6; worst case, a change every minute). */
+/** Estimated size of a retention choice for `n` meters: the server's formulas (ELECTRICITY_INTERFACES.md section 6 and services/meter_history.estimate; the most it can be). */
 export function estimateBytes(key: RetentionKey, value: number, meterCount: number): number {
   const n = Math.max(meterCount, 1);
   if (key === 'raw_retention_days') return n * 1440 * value * 32;
   if (key === 'interval_retention_months') return n * 96 * 30.44 * value * 24;
+  if (key === 'measure_detail_days') return n * 288 * value * 60;
+  if (key === 'measure_summary_months') return n * 24 * 30.44 * value * 170;
   if (key === 'bill_retention_years') return n * 365 * value * 40;
   return 0;
 }

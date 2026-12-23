@@ -325,21 +325,19 @@ class EnergyProvider:
         q = (query or "").strip().casefold()
         return [m for m in self.list_meters(include_retired=include_retired) if q and q in m.display_name.casefold()]
 
-    def _stale_s(self) -> int:
-        return int(es.value(self.conn, "energy.stale_after_minutes")) * 60
-
     # test-only: no product caller; the name is read only by tests: tests/energy_fake.py, tests/test_energy_store.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
     def meter_status(self, meter_id: str) -> MeterStatus:
         return self.statuses([meter_id])[meter_id]
 
     def statuses(self, meter_ids: Sequence[str]) -> dict[str, MeterStatus]:
-        stale = self._stale_s()
+        general = es.stale_after_minutes(self.conn)
         info = self.store.cursor_info(meter_ids)
         reads = measurements.last_reads(self.conn)
         now = self.now()
         out: dict[str, MeterStatus] = {}
         for mid in meter_ids:
             row = meters.get(self.conn, mid)
+            stale = meters.silent_minutes(row, general)
             c = info.get(mid)
             seen = c.seen_ts if c else None
             # METERS-EASY-CONNECT-2780: a meter that says when it was read reports as of that reading, not as of the last look at its value
@@ -348,11 +346,11 @@ class EnergyProvider:
                 state: MeterState = "retired"
             elif row["status"] == "paused":
                 state = "paused"
-            elif reported is not None and now - reported <= stale:
+            elif reported is not None and now - reported <= stale * 60:
                 state = "reporting"
             else:
                 state = "not_reporting"
-            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale // 60)
+            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:

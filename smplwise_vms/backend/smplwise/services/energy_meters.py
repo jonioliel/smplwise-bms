@@ -197,7 +197,8 @@ def _live_devices(conn: sqlite3.Connection) -> set[str]:
 # ---------------------------------------------------------------- registry
 
 COLUMNS = ("m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, "
-           "m.ratio, m.is_main, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id")  # METERS-EASY-CONNECT-2780 (0261)
+           "m.ratio, m.is_main, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id, "  # METERS-EASY-CONNECT-2780 (0261)
+           "m.stale_after_minutes")  # METER-SETTINGS-2790
 AREA_SQL = f"""SELECT {COLUMNS}, e.device_id AS device_id, {DEVICE_NAME_SQL} AS device_name, COALESCE(e.name, e.original_name) AS entity_name,
                       COALESCE(a.name, e.area_name) AS area_name, COALESCE(m.area_id, e.area_id) AS eff_area_id,
                       CASE WHEN a.area_id IS NOT NULL THEN a.floor_id ELSE e.ha_floor_id END AS floor_id,
@@ -206,6 +207,12 @@ AREA_SQL = f"""SELECT {COLUMNS}, e.device_id AS device_id, {DEVICE_NAME_SQL} AS 
                LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
                LEFT JOIN ha_areas a ON a.area_id = COALESCE(m.area_id, e.area_id)
                LEFT JOIN ha_floors f ON f.floor_id = a.floor_id"""
+
+
+def silent_minutes(row: sqlite3.Row | None, general: int) -> int:
+    """How long this meter may be quiet until it is not reporting: its own time, or the one of all the meters (METER-SETTINGS-2790)."""
+    own = row["stale_after_minutes"] if row is not None else None
+    return general if own is None else int(own)
 
 
 def get(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row | None:
@@ -303,6 +310,8 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         sets.append("area_id = ?"); args.append(fields["area_id"] or None); changed.append("area_id")
     if "max_kw" in fields and fields["max_kw"] is not None:
         sets.append("max_kw = ?"); args.append(float(fields["max_kw"])); changed.append("max_kw")
+    if "stale_after_minutes" in fields and fields["stale_after_minutes"] != row["stale_after_minutes"]:  # null = as all the meters
+        sets.append("stale_after_minutes = ?"); args.append(fields["stale_after_minutes"]); changed.append("stale_after_minutes")
     if "is_main" in fields and fields["is_main"] is not None and bool(fields["is_main"]) != bool(row["is_main"]):
         sets.append("is_main = ?"); args.append(int(fields["is_main"])); changed.append("is_main")
     if "floor_id" in fields and (fields["floor_id"], fields["unit_id"]) != (row["place_floor_id"], row["place_unit_id"]):  # the two together (meter_places.patch)
