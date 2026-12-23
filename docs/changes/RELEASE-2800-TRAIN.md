@@ -67,7 +67,8 @@ After them, each on a head that holds what it stands on:
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
 | The screen of the office for a new number (RESIDENT-BILLS-PHONE-OK-2800) | 9 | its server part boards with 9; the screen is expected by 25 December, 12:00 |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
-| BILL-HOW-TO-PAY-2800, BILL-PAPER-WATER-2800 | 9 | the PDF files of 5 and 9 |
+| BILL-PAPER-WATER-2800, for the staff (`pilot/BILL-PAPER-WATER-2800-STAFF`, `4324adde3`; not approved for the train yet) | 9 | it starts from the bills of the residents (`2b77b91c8`). No migration. Against them only `API_INVENTORY.md`, which is made again, as its author says |
+| BILL-HOW-TO-PAY-2800 | 9 | the PDF files of 5 and 9 |
 | BILL-JUMP-HOLD-2800, then BILL-JUMP-REMOVE-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
@@ -222,3 +223,7 @@ Collected from the rows, in both languages. They enter the notes only when their
 **RESIDENT-BILLS-PHONE-OK-2800 with RESIDENT-BILLS-UI-2800:** has to say that the bills of the residents are off by default and that only the system administrator turns them on. Not written yet.
 
 **METERS-RATIO-2790:** its lines are in `docs/changes/METERS-RATIO-2790.md`, under "For the merge".
+
+**BILL-PAPER-WATER-2800**
+
+- אפשר להוריד חשבון מים כקובץ PDF, באותו עיצוב של חשבון החשמל. - A water bill can be downloaded as a PDF, in the same design as the electricity bill.
