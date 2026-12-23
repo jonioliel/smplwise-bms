@@ -25,6 +25,9 @@ export class NewNumberBills extends LitElement {
   @property({ type: Number }) revision = 0;
   /** On the customer's card, where he has several people: whose number it is. */
   @property() name = '';
+  /** CUSTOMER-CARD-RESIDENT-VIEW-2810: the server's answer, when whoever draws the row has it already (the customer's card reads all his people at
+   * once): then the row asks nothing by itself. */
+  @property({ attribute: false }) value?: BillsNewNumber | null;
   @state() private n: BillsNewNumber | null = null;
   @state() private failed = false;
   @state() private busy = false;
@@ -53,6 +56,10 @@ export class NewNumberBills extends LitElement {
     if (changed.has('cardId')) {
       this.n = null;
       this.error = '';
+    }
+    if (this.value !== undefined) {
+      if (changed.has('value') || changed.has('cardId')) this.n = this.value;
+      return;
     }
     // the answer of a write already has the revision that the card around it reads now
     if ((changed.has('cardId') || changed.has('revision')) && !(this.n && this.n.revision === this.revision)) void this.read();

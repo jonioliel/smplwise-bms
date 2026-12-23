@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { gotoApp } from './helpers/app-ready';
-import { serveNumber } from './helpers/new-number-data';
+import { serveNumber, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
 
 // RESIDENT-BILLS-PHONE-OK-2800, the office's side: after a phone number was replaced on a resident's card, the card and his customer's card say whether
@@ -130,9 +130,21 @@ test('customer: who has the card without the residents\' page does not ask', asy
   expect(s.calls).toEqual([]);
 });
 
-test('customer: the same row stands over his people, with the name of whose number it is', async ({ page }) => {
+/** CUSTOMER-CARD-RESIDENT-VIEW-2810: the customer's card asks about all his people at once; the answer about each number is the server's own of now. */
+async function serveCard(page: Page, s: NumberServer, asked: string[]) {
+  const none = { count: 0, first: null, last: null };
+  await page.route('**/api/v1/customers/*/resident-view', (route) => {
+    asked.push(new URL(route.request().url()).pathname);
+    const people = ['c1-p1', 'c1-p2'].map((card_id) => ({ card_id, app: true, since: null, until: null, bills: none, with_mark: null, waiting: none, opens_on: null, why: [], new_number: card_id === 'c1-p1' ? { ...s.now, card_id } : null }));
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ customer_id: 'c1', kinds: ['electricity', 'water'], app_on: true, issued: 2, people, elsewhere: false, hidden: [] }) });
+  });
+}
+
+test('customer: the same row stands over his people, with the name of whose number it is; one request for all of them', async ({ page }) => {
   await bills(page);
   const s = await serveNumber(page);
+  const asked: string[] = [];
+  await serveCard(page, s, asked);
   await gotoApp(page, at('/infra/electricity/customers/e-c1'));
   const card = page.locator('customer-card-view');
   await expect(card.locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
@@ -145,7 +157,8 @@ test('customer: the same row stands over his people, with the name of whose numb
   await page.locator('[data-confirm-ok]').click();
   await expect(r).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
   await picture(page, 'customer-confirmed');
-  expect(s.calls.filter((c) => c.startsWith('confirm'))).toHaveLength(1);
+  expect(s.calls.map((c) => c.split(' ')[0]), 'the word, and no reading of one person').toEqual(['confirm']);
+  await expect.poll(() => asked.length, 'the card, and once more after the word').toBe(2);
 });
 
 test('in English, on a dark screen: the row and the question', async ({ page }) => {
