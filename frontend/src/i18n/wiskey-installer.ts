@@ -100,7 +100,7 @@ const heTechnical = {
   reread: 'קריאה מחדש',
   readAt: 'נקרא מהעמדה: {at}',
   offline: 'העמדה אינה מחוברת - אפשר לקרוא את מה שנשמר, אבל לא לשנות.',
-  door: 'מנעול {n}',
+  door: 'דלת {n}',
   notMapped: 'הדלת אינה במיפוי הממסרים המאושר של העמדה, ולכן אי אפשר לשנות אותה מכאן.',
   doorError: 'לא ניתן לקרוא את הדלת ({code}).',
   fields: { doorName: 'שם הדלת', openDuration: 'זמן פתיחה (שניות)', relayReverseEnabled: 'היפוך ממסר' } as Record<string, string>,

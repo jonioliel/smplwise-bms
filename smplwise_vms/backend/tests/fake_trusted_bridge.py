@@ -119,9 +119,6 @@ class FakeWisKeyFeed:
         monkeypatch.setattr(intercom_sync.STATE, "state", "ready")
         monkeypatch.setattr(sync, "served", lambda settings: ("ready", sync._cache))
         monkeypatch.setattr(sync, "action", self.action)
-        # DOOR-NAMES-AND-STALE-2800: the fake session is live for as long as the feed's state says so
-        monkeypatch.setattr(sync, "not_live", lambda settings: None if intercom_sync.STATE.state == "ready" else intercom_sync.action_error(
-            {"state": intercom_sync.STATE.state, "last_error": intercom_sync.STATE.last_error}, "not_sent"))
         return self
 
     def action(self, settings: Any, key: str, send: Callable[..., Any], project: Callable[[Any], Any], who: str, not_after: Any = None,

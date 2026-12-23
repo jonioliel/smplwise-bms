@@ -60,7 +60,7 @@ export const ru = {
   edit_until: 'По',
   edit_doors_add: 'Добавить станцию',
   edit_doors_remove: 'Убрать станцию',
-  edit_relays: 'Замки',
+  edit_relays: 'Двери',
   edit_groups_add: 'Добавить в группу',
   edit_groups_remove: 'Убрать из группы',
   edit_active: 'Состояние',

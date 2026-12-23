@@ -33,7 +33,7 @@ export const en = {
   methodAll: 'All methods',
   door: 'Door',
   doorAll: 'All doors',
-  doorN: 'Lock {n}',
+  doorN: 'Door {n}',
   granted: 'Granted',
   denied: 'Denied',
   unknown: 'Unknown',

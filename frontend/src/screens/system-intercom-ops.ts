@@ -765,7 +765,7 @@ export class SystemIntercomOps extends LitElement {
                 <div class="main"><b>${he(ACTION_HE, r.action)}</b>${this.pill('neutral', he(SOURCE_HE, r.source), 'source')}${this.pill(stateTone(r.status), he(STATE_HE, r.status), 'status')}</div>
                 <div class="end"><span class="muted">${this.time(r.time)}</span></div>
                 <div class="meta">
-                  <span>${r.station_ids.map((id) => this.name(id)).join(', ')}${r.door ? ` · ${tr('מנעול {door}', { door: r.door })}` : ''}</span>
+                  <span>${r.station_ids.map((id) => this.name(id)).join(', ')}${r.door ? ` · ${tr('דלת {door}', { door: r.door })}` : ''}</span>
                   ${r.person_name ? html`<span data-person>${r.person_name}${r.employee_no ? ` (${r.employee_no})` : ''}</span>` : nothing}
                   ${r.actor ? html`<span data-actor>${T.operator}: ${page!.actors[r.actor] ?? r.actor}</span>` : nothing}
                   ${r.fields.length ? html`<span>${r.fields.join(', ')}</span>` : nothing}

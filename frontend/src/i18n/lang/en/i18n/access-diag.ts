@@ -33,7 +33,7 @@ export const en = {
   noMatches: 'No matches found',
   door: 'Door',
   pickDoor: 'Choose a door',
-  doorLabel: '{station} · lock {n}',
+  doorLabel: '{station} · door {n}',
   doorNamed: '{station} · {door}',
   when: 'When',
   now: 'Now',

@@ -47,7 +47,7 @@ export const en = {
   endsWithTicket: 'Access ends when the ticket closes',
   doors: 'Doors',
   searchDoor: 'Search station or door',
-  doorN: 'Lock {n}',
+  doorN: 'Door {n}',
   lockedStations: 'Stations you may not grant ({n})',
   noStations: 'There is no station you may request access for.',
   offline: 'WisKey unavailable · door list as of {t}',

@@ -1457,7 +1457,7 @@ class IntercomAdapter:
     def hold_schedule(self, settings: Settings, auth: ia.Authority, station_id: str, door: int) -> dict[str, Any]:
         station = self._station_gate(settings, station_id, auth.station_level(station_id) == ia.TECHNICAL)
         if station is not None and door not in [lock.get("physical_index") for lock in station.get("locks") or []]:
-            raise ApiError(404, "intercom_lock_unknown", "לעמדה אין מנעול במספר הזה.")
+            raise ApiError(404, "intercom_lock_unknown", "לעמדה אין דלת במספר הזה.")
         return self._feature(settings, "hold", "hold_schedules") or self._cached(
             settings, auth.principal.user_id, ("hold", station_id, door), "hold", lambda call: hold_get(call, station_id, door), project_hold,
             command="stations/technical_hold_get")

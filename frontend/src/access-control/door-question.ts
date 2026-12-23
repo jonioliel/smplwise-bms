@@ -23,27 +23,3 @@ export function askedDoor(locks: readonly Lock[], index: number, numbered: (n: n
   const shared = locks.some((l) => l.physical_index !== index && l.name?.trim() === name);
   return shared || name.length > DOOR_NAME_MAX ? `${numbered(index)} · ${name}` : name;
 }
-
-/** One door of a guest invitation, as the server lists it (`name` = the lock's own name, '' when it has none). */
-interface ListedDoor {
-  station_id: string;
-  relay: number;
-  name: string;
-  station_name: string;
-}
-
-/**
- * DOOR-NAMES-AND-STALE-2800: what a list of doors of several stations calls each of them, so that no two read the same: the words of
- * `askedDoor` at the door's own station, with the station's name where the door has none and where another door of the list reads the same.
- */
-export function guestDoorLabel(doors: readonly ListedDoor[], at: number, numbered: (n: number) => string): string {
-  const own = (d: ListedDoor): string => {
-    const locks = doors.filter((x) => x.station_id === d.station_id).map((x) => ({ physical_index: x.relay, name: x.name }));
-    const asked = askedDoor(locks, d.relay, numbered);
-    return d.name.trim() ? asked : [asked, d.station_name].filter(Boolean).join(' · ');
-  };
-  const door = doors[at];
-  const label = own(door);
-  const shared = door.name.trim() && door.station_name && doors.some((d, i) => i !== at && own(d) === label);
-  return shared ? `${label} · ${door.station_name}` : label || numbered(door.relay);
-}

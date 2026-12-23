@@ -194,7 +194,7 @@ function media(v: ViewCtx, s: AccessStation): TemplateResult {
       ? html`<wk-station-picture .stationId=${s.id} .stationName=${s.name} .poster=${st === 'image' ? stillSrc(v, s) : ''} ?on=${pic.show === 'live'} ?button=${pic.button} .mode=${pic.mode} .mark=${pic.mark}></wk-station-picture>`
       : nothing}
     ${callBadge(v, s)}
-    <button type="button" class="open" data-wk-open=${s.id} aria-label=${s.name} title=${s.name} @click=${() => v.open(s.id)}></button>
+    <button type="button" class="open" data-wk-open=${s.id} aria-label=${s.name} @click=${() => v.open(s.id)}></button>
     <div class="scrim"><span class="name">${s.name}</span>${label ? html`<span class="place">${label}</span>` : nothing}</div>
   </div>`;
 }
@@ -274,7 +274,6 @@ export function doorButtons(v: ViewCtx, s: AccessStation): TemplateResult | type
       class="grow"
       icon="unlock"
       data-wk-door=${key}
-      title=${label}
       data-state=${state}
       ?busy=${sending}
       ?disabled=${!v.live || !s.online || sending || held}
@@ -352,7 +351,7 @@ export function row(v0: ViewCtx, s: AccessStation): TemplateResult {
   const sub = [place, s.technical ? syncWord(s.sync_state, t) : ''].filter(Boolean).join(' · ');
   const answer = v.rights.call && s.online && s.call_state === 'ringing' && showCallHint(v.policy, v.rights);
   return html`<div class="row" data-wk-station=${s.id} data-status=${statusOf(s)}>
-    <button type="button" class="rowmain" data-wk-open=${s.id} title=${s.name} @click=${() => v.open(s.id)}>
+    <button type="button" class="rowmain" data-wk-open=${s.id} @click=${() => v.open(s.id)}>
       ${thumb(v, s)}
       <span class="rowtext"><span class="t"><span class="sdot ${s.online ? '' : 'off'}" aria-hidden="true"></span><b>${s.name}</b></span>${sub ? html`<span class="s">${sub}</span>` : nothing}</span>
     </button>
@@ -388,7 +387,7 @@ export function tableColumns(v: ViewCtx, list: readonly AccessStation[]): TableC
   const none = html`<span style="color:var(--sw-text-3)">—</span>`;
   const compact = v.table === 'compact' || v.table === 'none'; // 'none' is never rendered (the list takes over); the narrowest columns anyway
   const cols: TableColumn[] = [
-    { key: 'name', label: t.table.station, render: (r) => html`<wk-action-button tone="quiet" data-wk-open=${as(r).id} title=${as(r).name} @click=${() => v.open(as(r).id)}>${as(r).name}</wk-action-button>` },
+    { key: 'name', label: t.table.station, render: (r) => html`<wk-action-button tone="quiet" data-wk-open=${as(r).id} @click=${() => v.open(as(r).id)}>${as(r).name}</wk-action-button>` },
     {
       key: 'status',
       label: t.table.status,

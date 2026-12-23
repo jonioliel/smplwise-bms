@@ -104,16 +104,13 @@ def open_door(act: _Action, station_id: str, lock: int, entry_point: str, not_af
     # after every authorisation of the caller, before the relay is reserved or anything is recorded or sent
     step_up.guard_action(act.conn, act.request, act.principal, step_up.ACTION_DOOR_OPEN)
     mode = trusted_door.mode(act.conn)
+    if not intercom_sync.SYNC.has_copy() and (mode == "on" or intercom_sync.STATE.state == "ready"):
+        # SEC-WXD L5: without a WisKey copy the station, the relay and its online state cannot be checked (a relay re-wired
+        # or removed in WisKey would be opened as mapped) - refused, nothing is sent. The signed transport does not use the
+        # feed, so it is refused here always; the interim one needs the feed, which refuses on its own (with the feed's
+        # state) unless the feed is up and the copy is not there yet
+        raise act.refuse(ApiError(503, "intercom_unavailable", "הפקודה לא נשלחה: אין כרגע נתונים עדכניים ממערכת האינטרקום."))
     request_id = _door_details(act, station_id, lock, entry_point, decision, mode)
-    # DOOR-NAMES-AND-STALE-2800: one rule for both transports - a door opens only over a live WisKey session and with its copy of the
-    # stations (the station, the relay and its online state are checked against it: SEC-WXD L5). Refused here, before the relay is
-    # reserved and before anything is signed, with the reason and the words of the session's own refusal, and audited for every caller.
-    # An announcement that delays the copy's refresh keeps the session live: the door still opens.
-    refusal = intercom_sync.SYNC.not_live(settings_of(act.request))
-    if refusal is None and not intercom_sync.SYNC.has_copy():
-        refusal = ApiError(503, "intercom_unavailable", "הפקודה לא נשלחה: אין כרגע נתונים עדכניים ממערכת האינטרקום.")
-    if refusal is not None:
-        raise act.refuse(refusal)
     entry = RELAYS.acquire((station_id, lock))
     if entry is None:
         wait = RELAYS.remaining((station_id, lock))

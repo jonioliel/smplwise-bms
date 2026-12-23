@@ -63,12 +63,12 @@ test.describe('the route and the views', () => {
 test.describe('doors', () => {
   test('every door of every station; a single unnamed door is the station; the key round-trips', () => {
     const c = doorChoices(STATIONS);
-    expect(c.map((x) => `${x.key}=${x.label}`)).toEqual(['entry-a:1=שער ראשי', 'entry-c:1=רציף · שער', 'entry-c:2=רציף · מנעול 2']);
+    expect(c.map((x) => `${x.key}=${x.label}`)).toEqual(['entry-a:1=שער ראשי', 'entry-c:1=רציף · שער', 'entry-c:2=רציף · דלת 2']);
     expect(c[1].online).toBe(false);
     expect(parseDoorKey(doorKey('entry-c', 2))).toEqual({ station_id: 'entry-c', lock_id: 2 });
     expect(parseDoorKey('entry-c:3')).toBeNull();
     expect(parseDoorKey('a:b:1')).toEqual({ station_id: 'a:b', lock_id: 1 });
-    expect(doorLabel(STATIONS, 'entry-c', 2)).toBe('רציף · מנעול 2');
+    expect(doorLabel(STATIONS, 'entry-c', 2)).toBe('רציף · דלת 2');
     expect(doorLabel(STATIONS, 'gone', 1)).toBe('gone');
     expect(doorChoices(null)).toEqual([]);
   });
@@ -170,7 +170,7 @@ test.describe('the words', () => {
       const words = String(v).replace(/\{\w+\}/g, '');
       if (/\p{L}/u.test(words)) expect(words, k).toMatch(/[֐-׿]/); // a text with words says them in Hebrew (slots and punctuation aside)
     }
-    expect(dt('doorLabel', { station: 'א', n: 2 })).toBe('א · מנעול 2');
+    expect(dt('doorLabel', { station: 'א', n: 2 })).toBe('א · דלת 2');
     expect(dtDyn('st_nope', 'st_unknown')).toBe('לא ידוע');
   });
 });

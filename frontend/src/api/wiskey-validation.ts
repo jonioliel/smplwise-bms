@@ -139,9 +139,9 @@ export function detailLine(c: Pick<CheckResult, 'check' | 'detail'>): string {
   if (c.check === 'events' && typeof d.stream === 'string') parts.push(tr('זרם: {stream}', { stream: d.stream }));
   if ((c.check === 'media_arx' || c.check === 'media_wiskey') && typeof d.bytes === 'number') parts.push(tr('תמונה {v} KB', { v: Math.round((d.bytes as number) / 1024) }));
   if (c.check === 'talk' && typeof d.transport === 'string') parts.push(`${d.transport}${d.busy ? tr(' · תפוס כרגע') : ''}`);
-  if (Array.isArray(d.doors)) parts.push((d.doors as Array<{ door: number; result: string }>).map((x) => tr('מנעול {door}: {v}', { door: x.door, v: DOOR_RESULT[x.result] ?? x.result })).join(', '));
+  if (Array.isArray(d.doors)) parts.push((d.doors as Array<{ door: number; result: string }>).map((x) => tr('דלת {door}: {v}', { door: x.door, v: DOOR_RESULT[x.result] ?? x.result })).join(', '));
   if (c.check === 'pulse') {
-    if (typeof d.door === 'number') parts.push(tr('מנעול {door}', { door: d.door }));
+    if (typeof d.door === 'number') parts.push(tr('דלת {door}', { door: d.door }));
     if (typeof d.witness_name === 'string') parts.push(tr('עד: {witness_name}', { witness_name: d.witness_name }));
   }
   if (typeof d.source === 'string' && (c.check === 'events' || c.check === 'clock')) parts.push(d.source === 'feed' ? tr('מהעותק השמור') : tr('קריאה עדכנית'));

@@ -36,7 +36,7 @@ export const DIAG_HE = {
   noMatches: 'לא נמצאו התאמות',
   door: 'דלת',
   pickDoor: 'בחירת דלת',
-  doorLabel: '{station} · מנעול {n}',
+  doorLabel: '{station} · דלת {n}',
   doorNamed: '{station} · {door}',
   when: 'מתי',
   now: 'עכשיו',

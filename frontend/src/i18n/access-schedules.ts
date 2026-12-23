@@ -18,7 +18,7 @@ const he = {
   doorsHeading: 'דלתות',
   pickDoor: 'בחירת דלת',
   close: 'סגירה',
-  doorDefault: 'מנעול {n}',
+  doorDefault: 'דלת {n}',
   doorAt: '{door} · {station}',
   offline: 'לא מחוברת',
   codePill: 'קוד ציבורי: {state}',

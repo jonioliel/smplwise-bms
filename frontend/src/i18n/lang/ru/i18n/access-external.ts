@@ -144,7 +144,7 @@ export const ru = {
   dr_removing: 'Ждём чистого чтения',
   dr_closed: 'Закрыто',
   dr_amend: 'В запрошенном расширении',
-  doorN: 'Замок {n}',
+  doorN: 'Дверь {n}',
   peopleUnavailable: 'Список людей из WisKey сейчас недоступен.',
   windowTitle: 'Срок и часы',
   dates: 'Даты',

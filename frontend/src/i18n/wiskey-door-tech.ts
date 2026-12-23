@@ -21,7 +21,7 @@ const he = {
   unsupported: 'הגרסה המותקנת של מערכת האינטרקום אינה מציעה את הפעולה הזו.',
   noDoors: 'לעמדה אין דלתות מנוהלות.',
   tabs: { hold: 'לוחות החזקה', codes: 'קודים ציבוריים', programs: 'תוכניות', history: 'יומן' },
-  door: 'מנעול {n}',
+  door: 'דלת {n}',
   days: { Sunday: 'א׳', Monday: 'ב׳', Tuesday: 'ג׳', Wednesday: 'ד׳', Thursday: 'ה׳', Friday: 'ו׳', Saturday: 'ש׳' },
   dayNames: { Sunday: 'ראשון', Monday: 'שני', Tuesday: 'שלישי', Wednesday: 'רביעי', Thursday: 'חמישי', Friday: 'שישי', Saturday: 'שבת' },
   hold: {

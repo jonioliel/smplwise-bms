@@ -91,7 +91,7 @@ export const enTechnical = {
   reread: 'Read again',
   readAt: 'Read from the station: {at}',
   offline: 'The station is offline - you can read what was saved, but not change it.',
-  door: 'Lock {n}',
+  door: 'Door {n}',
   notMapped: "The door is not in the station's confirmed relay mapping, so it cannot be changed from here.",
   doorError: 'The door cannot be read ({code}).',
   fields: { doorName: 'Door name', openDuration: 'Open time (seconds)', relayReverseEnabled: 'Reverse relay' },

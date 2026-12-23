@@ -56,8 +56,8 @@ test('a failed-sync code is a word where it is a known one, and comes back as it
     expect(syncErrorText(code), code).toBe(code);
   }
   // one door and several doors
-  expect(pt('drawer.door', { doors: '1' })).toBe('מנעול 1');
-  expect(pt('drawer.doors', { doors: '1, 2' })).toBe('מנעולים 1, 2');
+  expect(pt('drawer.door', { doors: '1' })).toBe('דלת 1');
+  expect(pt('drawer.doors', { doors: '1, 2' })).toBe('דלתות 1, 2');
 });
 
 test('the screens use no raw platform word either (a string typed in a template)', () => {

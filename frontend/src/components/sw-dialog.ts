@@ -4,7 +4,7 @@ import './sw-button';
 import { t } from '../i18n/he';
 import { deepFocusables } from './sw-drawer';
 import { raiseLifted, setTopLayer } from './top-layer';
-import { deepActive, focusLost, focusWithin, holdsTab, pushLayer, removeLayer, restoreFocus, takesEscape, trapTab } from './modal-stack';
+import { deepActive, focusWithin, holdsTab, pushLayer, removeLayer, restoreFocus, takesEscape, trapTab } from './modal-stack';
 import { openerNow } from './focus-return';
 
 /** Small centred modal for short forms and confirmations. Closes on Escape, backdrop click or the ✕.
@@ -111,10 +111,6 @@ export class SwDialog extends LitElement {
       .box {
         transform: scale(0.96) translateY(6px);
       }
-    }
-    /* the box takes the focus only from code (nothing in it to focus, or its focused control was replaced): no ring around the whole dialog */
-    .box:focus {
-      outline: none;
     }
     :host([wide]) .box {
       inline-size: min(720px, 100%);
@@ -272,8 +268,7 @@ export class SwDialog extends LitElement {
       return;
     }
     const active: Element | null = deepActive();
-    // the box itself (focused from code) is no stop of the ring: Tab goes to the first control, Shift+Tab to the last
-    const inside = !!active && active !== box && (box.contains(active) || this.contains(active) || this.shadowRoot?.contains(active) === true || (active.getRootNode() as ShadowRoot).host?.closest?.('sw-dialog') === this);
+    const inside = !!active && (box.contains(active) || this.contains(active) || this.shadowRoot?.contains(active) === true || (active.getRootNode() as ShadowRoot).host?.closest?.('sw-dialog') === this);
     // a second dialog opened above this one holds the focus: its own trap decides
     for (let n: Node | null = active; n; n = n.parentNode ?? (n as ShadowRoot).host ?? null) {
       if (n instanceof SwDialog && n !== this && n.open) return;
@@ -315,16 +310,6 @@ export class SwDialog extends LitElement {
         target.focus({ preventScroll: true });
       }
     });
-  }
-
-  /** DOOR-NAMES-AND-STALE-2800: for a host that replaced the content of the open dialog. When the focused control left with it, the dialog's
-   * box takes the focus: the keyboard goes on from this dialog, and no field is focused (a phone would raise its keyboard). */
-  async holdFocus(): Promise<void> {
-    await this.updateComplete; // the new heading is the name a screen reader says
-    const box = this.renderRoot.querySelector<HTMLElement>('.box');
-    if (!this.open || !box || !focusLost()) return;
-    box.setAttribute('tabindex', '-1');
-    box.focus({ preventScroll: true });
   }
 
   /** DIALOG-TOPLAYER-2381: the backdrop in / out of the top layer. Opening raises the toasts that must stay above a dialog. */

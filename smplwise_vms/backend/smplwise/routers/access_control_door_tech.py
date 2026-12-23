@@ -210,7 +210,7 @@ def _begin(act: _Action, kind: dt.Kind, raw: bytes, model: type, extra: dict[str
 
 def _door(act: _Action, station: dict[str, Any] | None, door: int) -> None:
     if station is not None and door not in [lock["physical_index"] for lock in station.get("locks") or []]:
-        raise act.refuse(ApiError(422, "intercom_lock_unknown", "לעמדה אין מנעול במספר הזה.", details={"locks": [lock["physical_index"] for lock in station.get("locks") or []]}))
+        raise act.refuse(ApiError(422, "intercom_lock_unknown", "לעמדה אין דלת במספר הזה.", details={"locks": [lock["physical_index"] for lock in station.get("locks") or []]}))
 
 
 def _limit(act: _Action, kind: dt.Kind, station_id: str, target: int) -> None:

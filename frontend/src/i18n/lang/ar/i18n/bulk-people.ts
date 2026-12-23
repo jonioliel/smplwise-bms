@@ -60,7 +60,7 @@ export const ar = {
   edit_until: 'حتى',
   edit_doors_add: 'إضافة محطة',
   edit_doors_remove: 'إزالة محطة',
-  edit_relays: 'الأقفال',
+  edit_relays: 'الأبواب',
   edit_groups_add: 'إضافة إلى مجموعة',
   edit_groups_remove: 'إزالة من مجموعة',
   edit_active: 'الحالة',

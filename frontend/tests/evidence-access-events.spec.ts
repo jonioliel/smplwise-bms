@@ -81,7 +81,7 @@ test.describe('the entry log: behaviour', () => {
     // the newest row: the person, station, door and method; the time in the station's zone (09:52 UTC = 12:52 in Jerusalem)
     const first = row(page, 'ev-0001');
     await expect(first.locator('[data-wiskey-event-person]')).toHaveText('דנה כהן');
-    await expect(first.locator('[data-wiskey-event-station]')).toHaveText('שער ראשי · מנעול 1 · כרטיס');
+    await expect(first.locator('[data-wiskey-event-station]')).toHaveText('שער ראשי · דלת 1 · כרטיס');
     await expect(first.locator('[data-wiskey-event-time]')).toContainText('12:52');
     // a distinct pill per result: granted / denied / a ring / a door record
     await expect(first.locator('sw-badge')).toHaveAttribute('kind', 'live');

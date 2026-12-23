@@ -16,7 +16,7 @@ export const en = {
   doorsHeading: 'Doors',
   pickDoor: 'Choose a door',
   close: 'Close',
-  doorDefault: 'Lock {n}',
+  doorDefault: 'Door {n}',
   doorAt: '{door} · {station}',
   offline: 'Not connected',
   codePill: 'Public code: {state}',
