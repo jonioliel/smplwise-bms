@@ -292,6 +292,11 @@ def _live(conn: Any) -> bool:
     return bool(sw["enabled"] and sw["gate_enabled"])
 
 
+def is_open(conn: Any) -> bool:
+    """Whether the residents' app answers anybody here, as every route of it asks: for the office (services/customer_resident_view.py)."""
+    return _live(conn)
+
+
 # ---------------------------------------------------------------- answers
 
 def _json(status: int, obj: Any, headers: dict[str, str] | None = None) -> Response:

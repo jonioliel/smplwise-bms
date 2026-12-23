@@ -63,8 +63,10 @@ class CustomerResidentView(ExactModel):
 
 class ResidentViewOne(ExactModel):
     """What the app answers one person about this customer: GET /<prefix>/api/bills (`bills`, null where the app answers that there is nothing)
-    and GET /<prefix>/api/bills/usage (`usage`), of the kinds this caller may see."""
+    and GET /<prefix>/api/bills/usage (`usage`). `kinds` and `usage_kinds`: the kinds of bills, and of consumption, that this caller may see;
+    nothing is said of another kind."""
     card_id: str
     kinds: list[Literal["electricity", "water"]]
+    usage_kinds: list[Literal["electricity", "water"]]
     bills: ResidentBills | None
     usage: list[ResidentUsageKind]

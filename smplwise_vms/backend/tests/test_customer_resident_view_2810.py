@@ -167,7 +167,7 @@ def test_a_phone_that_was_signed_out_is_no_app(w):
     w.bill(DANA, OCT)
     p = w.sign_in(DANA, PHONE_A)
     assert person(w)["app"]
-    w.sql("UPDATE tenant_devices SET state = 'ended' WHERE id = ?", p["device_id"])
+    w.sql("UPDATE tenant_devices SET state = 'signed_out' WHERE id = ?", p["device_id"])
     assert person(w)["why"] == ["no_app"]
 
 
@@ -306,7 +306,7 @@ def test_whoever_left_and_was_never_marked_only_left(w):
 def test_a_card_that_was_removed_says_he_left(w):
     w.bill(DANA, OCT)
     card = w.g.card_now(DANA)
-    w.api("DELETE", f"/tenants/cards/{card['id']}?revision={card['revision']}", None, None)
+    w.api("DELETE", f"/tenants/cards/{card['id']}?revision={card['revision']}")
     got = person(w)
     assert (got["why"], got["bills"], got["with_mark"], got["app"], got["new_number"]) == (["left"], NONE, None, False, None)
     assert one(w)["bills"] is None
@@ -315,7 +315,7 @@ def test_a_card_that_was_removed_says_he_left(w):
 def test_while_the_residents_app_is_closed_nobody_sees_anything(w):
     w.bill(DANA, OCT)
     w.sign_in(DANA, PHONE_A)
-    set_switch(w.g.db, "tenants.gate_enabled", False)
+    set_switch(w.g.db, "tenants.gate.enabled", False)
     got = view(w)
     assert got["app_on"] is False and got["people"][0]["bills"] == OCTOBER
 
@@ -428,13 +428,23 @@ def test_a_kind_of_bills_that_is_not_his_is_not_there(told):
     w = told
     w.sign_in(DANA, PHONE_NEW)
     for permission, kinds, issued, mine in (("energy.bills", ["electricity"], 2, NOVEMBER), ("water.bills", ["water"], 1, NOVEMBER)):
-        who = signed(w, permission.replace(".", "-"), ["tenants.view"], [permission])
+        who = signed(w, permission.replace(".", "-"), ["tenants.view", "energy.view", "water.view"], [permission])
         got = view(w, headers=who)
         assert (got["kinds"], got["issued"], got["people"][0]["bills"]) == (kinds, issued, mine)
         opened = one(w, headers=who)
         assert {b["kind"] for b in opened["bills"]["items"]} == {u["kind"] for u in opened["usage"]} == set(kinds)
         assert opened["bills"]["latest"]["water" if kinds == ["electricity"] else "electricity"] is None
         assert person(w, headers=who)["why"] == (["new_number"] if kinds == ["electricity"] else []), "nor what a new number closes of the other kind"
+
+
+def test_consumption_is_for_whoever_sees_it_on_the_card(told):
+    """The bills do not bring it: on the card of today, too, it is of those who see the meters."""
+    w = told
+    got = one(w, headers=signed(w, "vered", ["tenants.view"], KEEPS))
+    assert (got["kinds"], got["usage_kinds"], got["usage"]) == (["electricity", "water"], [], []) and got["bills"]["items"]
+    got = one(w, headers=signed(w, "hila", ["tenants.view", "energy.view"], KEEPS))
+    assert got["usage_kinds"] == ["electricity"] and {u["kind"] for u in got["usage"]} == {"electricity"}
+    assert one(w)["usage_kinds"] == ["electricity", "water"]
 
 
 def test_closed_pages_of_the_bills_close_it(told):
@@ -489,7 +499,7 @@ def test_looking_writes_nothing(told):
 
 
 def crowd(w: World, many: int) -> None:
-    """`many` more people of דנה, each with a phone that is connected: half are marked, and every fourth has a new number."""
+    """`many` more people of the customer, each with a phone that is connected: half are marked, and every fourth has a new number."""
     with w.g.db.connection() as conn:
         key = conn.execute("SELECT key_id FROM tenant_devices LIMIT 1").fetchone()[0]
         cols = [r[1] for r in conn.execute("PRAGMA table_info(tenant_devices)").fetchall()]
