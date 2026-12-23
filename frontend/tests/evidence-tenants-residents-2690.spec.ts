@@ -30,6 +30,8 @@ interface Opts {
   emptyBuilding?: boolean;
   noBuildings?: boolean;
   refuse?: string;
+  /** RESIDENT-BILLS-2790: the first card of a unit is marked "receives bills" */
+  seesBills?: boolean;
 }
 
 interface Calls {
@@ -88,7 +90,7 @@ function detailOf(c: ReturnType<typeof cardOf>, o: Opts) {
   return {
     ...c, building_id: 'b-sea', floor_id: c.unit_id.startsWith('u2-') ? 'f2' : `f${c.unit_id[1]}`,
     ...(o.canManage ?? true
-      ? { phone_confirmed: false, wa_consent_via: c.wa_consent === 'yes' ? 'management' : null, marketing_consent: 'unknown', link_sent_count: c.app.state === 'link_sent' ? 1 : 0,
+      ? { phone_confirmed: false, wa_consent_via: c.wa_consent === 'yes' ? 'management' : null, marketing_consent: 'unknown', link_sent_count: c.app.state === 'link_sent' ? 1 : 0, sees_bills: !!o.seesBills && c.id.endsWith('-0'),
         created_at: '2026-12-01T08:00:00Z', updated_at: '2026-12-01T08:00:00Z', note: 'הערה פנימית לבדיקה' }
       : { phone_confirmed: null, wa_consent_via: null, marketing_consent: null, link_sent_count: null, created_at: null, updated_at: null }),
   };
@@ -350,6 +352,31 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(ed.locator('[data-field-error="phone"]')).toContainText('כבר רשום');
     expect(calls.patches).toEqual([{ id: 'cu6-1-0', body: { revision: 3, phone: '052-111-2233', wa_consent: 'yes' } }]);
   });
+
+  for (const seesBills of [true, false])
+    test(`RESIDENT-BILLS-2790: the editor says before it is saved that a new number ends "receives bills"${seesBills ? '' : ', only to whom it concerns'}`, async ({ page }) => {
+      await open(page, { seesBills });
+      await toUnit(page);
+      const s = scr(page);
+      await s.locator('tenants-resident-card [data-edit]').click();
+      const ed = s.locator('tenants-resident-editor');
+      await expect(ed.locator('[data-tenants-editor]')).toBeVisible();
+      await expect(ed.locator('[data-bills-note]'), 'nothing is said while the number stays').toHaveCount(0);
+      await ed.locator('input[data-f="phone"]').fill('052-111-2244');
+      await expect(ed.locator('[data-phone-change]')).toBeVisible();
+      await expect(ed.locator('[data-bills-note]')).toHaveCount(seesBills ? 1 : 0);
+      await settle(page);
+      const over = await ed.locator('sw-dialog').evaluate((d) => {
+        const body = d.shadowRoot!.querySelector('.body') as HTMLElement;
+        return body.scrollHeight - body.clientHeight;
+      });
+      test.info().annotations.push({ type: 'overflow', description: `${test.info().project.name} ${seesBills}: ${over}` });
+      console.log(`overflow ${test.info().project.name} marked=${seesBills}: ${over}`);
+      if (!seesBills) return;
+      await expect(ed.locator('[data-bills-note]')).toContainText('יסמן שוב');
+      await ed.locator('[data-clear-phone]').click();
+      await expect(ed.locator('[data-bills-note]'), 'taking the number away ends it too').toHaveCount(1);
+    });
 
   test('TENANTS-MOVE-PAY-DATES-2730: the date says where the payments start; the move says the date becomes the day of the move; no dialog scrolls', async ({ page }) => {
     await open(page);

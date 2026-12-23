@@ -7,6 +7,8 @@ tests/resident_bills_world.py; every name and number is invented."""
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,7 @@ from smplwise.wire import tenants_resident as TW
 
 ROOT = Path(__file__).resolve().parents[3]
 NO_SUCH = "0123456789abcdef"
+CHILD, PHONE_CHILD = "נועה לוי", "050-000-0107"
 
 
 @pytest.fixture()
@@ -145,6 +148,74 @@ def test_only_a_bill_whose_whole_period_is_inside_the_stay(w, card_from, starts_
             assert ask_all(w, DANA, bill_id) == nothing_there(w, DANA), name
 
 
+def test_the_mark_opens_only_the_days_and_the_place_the_person_shared_with_the_customer(w):
+    """דנה leaves A-5 for another home. Of the two who stay marked at her, one is the next customer of A-5 and one lives elsewhere now."""
+    set_switch(w.g.db, "customers.enabled", False)
+    w.g.card("a5", CHILD, PHONE_CHILD)
+    set_switch(w.g.db, "customers.enabled", True)
+    w.since(CHILD, "2026-10-01")
+    old = w.bill(DANA, OCT)
+    w.mark(DANA, PARTNER)
+    w.mark(DANA, CHILD)
+    w.holding(DANA, ends_on="2026-10-31")
+    b1 = w.g.ids["b1"]
+    w.api("POST", f"/customers/{w.customers[DANA]['id']}/holdings", {"unit_id": b1, "starts_on": "2026-11-01"})
+    w.customer(PARTNER, "מונה 5", "2026-11-01", [{"unit_id": w.g.ids["a5"], "starts_on": "2026-11-01"}], PARTNER)
+    w.sql("UPDATE tenant_cards SET unit_id = ? WHERE id = ?", w.g.ids["a9"], w.g.cards[CHILD]["id"])
+    new = w.bill(DANA, NOV)
+    w.sign_in(PARTNER, PHONE_PARTNER)
+    assert w.ids(PARTNER) == [old["id"]] and w.get(PARTNER)["until"] == "2026-10-31"
+    assert ask_all(w, PARTNER, new["id"]) == nothing_there(w, PARTNER)
+    assert {m["period"]["start"][:7] for u in w.get(PARTNER, "/usage")["items"] for m in u["months"]} == {"2026-10"}
+    w.sign_in(CHILD, PHONE_CHILD)
+    closed(w, CHILD)
+    for bill in (old, new):
+        assert ask_all(w, CHILD, bill["id"]) == nothing_there(w, CHILD)
+    w.mark(PARTNER, PARTNER)
+    own = w.bill(PARTNER, NOV)
+    assert w.ids(PARTNER) == [own["id"], old["id"]], "his own bills, as the customer he is now"
+
+
+def test_a_day_on_which_the_customer_held_a_place_of_somebody_else_too_is_closed(w):
+    """A bill does not say which place it is of."""
+    first, second = w.bill(DANA, OCT), w.bill(DANA, NOV)
+    b1 = w.g.ids["b1"]
+    w.api("POST", f"/customers/{w.customers[DANA]['id']}/holdings", {"unit_id": b1, "starts_on": "2026-11-15"})
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [first["id"]]
+    assert ask_all(w, DANA, second["id"]) == nothing_there(w, DANA)
+    w.sql("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES ('x1', ?, ?, '2026-11-15', '2026-11-15T08:00:00Z')",
+          w.g.cards[DANA]["id"], b1)
+    assert w.ids(DANA) == [second["id"], first["id"]], "the place is of her card too"
+    w.sql("DELETE FROM tenant_card_units WHERE card_id = ?", w.g.cards[DANA]["id"])
+    w.sql("UPDATE customer_holdings SET starts_on = NULL WHERE customer_id = ? AND unit_id = ?", w.customers[DANA]["id"], b1)
+    closed(w, DANA)
+
+
+def test_a_unit_that_was_merged_is_the_unit_it_became(w):
+    bills = [w.bill(DANA, OCT)["id"], w.bill(DANA, NOV)["id"]]
+    b1 = w.g.ids["b1"]
+    w.holding(DANA, starts_on="2026-11-01")
+    w.api("POST", f"/customers/{w.customers[DANA]['id']}/holdings", {"unit_id": b1, "starts_on": "2026-10-01", "ends_on": "2026-10-31"})
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == bills[1:], "October was another unit's"
+    w.sql("UPDATE tenant_units SET merged_into = ?, deleted_at = '2026-11-01T08:00:00Z' WHERE id = ?", w.g.ids["a5"], b1)
+    assert w.ids(DANA) == bills[::-1]
+    w.sql("UPDATE customer_holdings SET ends_on = '2026-11-15' WHERE unit_id = ?", b1)
+    assert w.ids(DANA) == bills[:1], "in November both were held, and nobody knows of which one she was"
+
+
+def test_days_without_other_days():
+    from smplwise.services import resident_bills as rb
+
+    year = ("2026-01-01", "2026-12-31")
+    assert rb.without([year], []) == (year,)
+    assert rb.without([year], [("2026-03-01", "2026-03-31"), ("2026-12-01", rb.FOREVER)]) == (("2026-01-01", "2026-02-28"), ("2026-04-01", "2026-11-30"))
+    assert rb.without([(rb.EVER, rb.FOREVER)], [year]) == ((rb.EVER, "2025-12-31"), ("2027-01-01", rb.FOREVER))
+    assert rb.without([year], [(rb.EVER, rb.FOREVER)]) == rb.without([], [year]) == ()
+    assert rb.without([year], [("2026-12-31", "2027-01-05"), ("2025-01-01", "2026-01-01")]) == (("2026-01-02", "2026-12-30"),)
+
+
 def test_without_a_move_in_date_the_stay_begins_when_the_card_was_made(w):
     w.bill(DANA, OCT)
     w.since(DANA, None)
@@ -199,9 +270,32 @@ def test_a_new_number_on_the_card_is_not_marked_until_the_bills_keeper_marks_it(
     assert w.ids(DANA) == [bill["id"]]
 
 
+def test_a_new_number_ends_the_mark_also_while_the_residents_gate_is_not_built():
+    code = ("from smplwise.routers import resident_bills; from smplwise.services.tenants import registry; "
+            "print([f.__module__ for f in registry._CARD_HOOKS])")
+    out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=120)
+    assert "smplwise.services.tenants.gate_bills" in out.stdout, out.stderr
+
+
+def test_the_card_says_whether_a_new_number_would_end_the_mark(w):
+    """The editor says so before the change is saved. The management's only, and only while there are customer cards."""
+    path = f"/tenants/cards/{w.g.cards[DANA]['id']}"
+    assert w.api("GET", path)["card"]["sees_bills"] is True
+    assert w.api("GET", f"/tenants/cards/{w.g.cards[PARTNER]['id']}")["card"]["sees_bills"] is False
+    assert w.api("GET", path, headers=w.g.bind("dor", "tenants_committee"))["card"].get("sees_bills") is None
+    set_switch(w.g.db, "customers.enabled", False)
+    assert w.api("GET", path)["card"].get("sees_bills") is None
+    set_switch(w.g.db, "customers.enabled", True)
+    after = w.api("PATCH", path, {"revision": w.g.card_now(DANA)["revision"], "phone": PHONE_NEW})
+    assert after["card"]["sees_bills"] is False
+
+
 def test_other_changes_of_the_card_and_the_same_number_keep_the_mark(w):
     bill, card = w.bill(DANA, OCT), w.g.card_now(DANA)
-    w.api("PATCH", f"/tenants/cards/{card['id']}", {"revision": card["revision"], "phone": PHONE_A.replace("-", ""), "note": "קומה שנייה"})
+    digits = PHONE_A.replace("-", "")
+    for written in (digits, f" {digits[:3]} {digits[3:6]} {digits[6:]} ", f"+972-{digits[1:3]}-{digits[3:]}", f"972{digits[1:]}", PHONE_A):
+        w.api("PATCH", f"/tenants/cards/{card['id']}", {"revision": w.g.card_now(DANA)["revision"], "phone": written})
+    w.api("PATCH", f"/tenants/cards/{card['id']}", {"revision": w.g.card_now(DANA)["revision"], "note": "קומה שנייה"})
     w.sign_in(DANA, PHONE_A)
     assert w.ids(DANA) == [bill["id"]]
 
