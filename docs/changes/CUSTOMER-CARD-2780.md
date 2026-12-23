@@ -145,13 +145,17 @@ built: the file import through the same path, following a unit that is merged in
 
 - `smplwise_vms/backend/tests/test_customers_2780.py` (committed before the code: 31 of 32 failed).
 - `smplwise_vms/backend/tests/test_customer_parts_2780.py`: the bills, consumption, charges and inquiries of the card by permission and by days.
+- `smplwise_vms/backend/tests/test_customer_restore_2790.py`: a backup of 2.76, 2.77 and 2.78 restored over customers that exist; every screen
+  opens, what is gone is unlinked and counted, his details stay, and a form that was open before the restore is refused.
+  PC, 2026-12-23: 12 passed at `83a8b36d7`; the nine of them that run for every version all failed on the code before the correction.
 - `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
 - `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer,
   a taken unit and the way to the turnover and back, the days of each customer on one meter, a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
   were written red (server, `ff7436e81`: 7 failed, 2 passed) for what the standing check of the merged branch found missing against 2.77: the
   card after its form saved, the way back after a customer was removed, and the details in a row of the list on a phone.
 - `frontend/tests/customer-card-care-2780.spec.ts`: Back and the focus, the list as it was left, why a form does not save, the names of the
-  boxes, a refusal that is seen, an eight-figure amount at 360 and 768 pixels, and a customer with a one-letter name and nothing else.
+  boxes, a refusal that is seen, an eight-figure amount at 360 and 768 pixels, a customer with a one-letter name and nothing else, and the card after a
+  restore that lost his bills.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
 - `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
   and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
@@ -171,12 +175,12 @@ built: the file import through the same path, following a unit that is merged in
 `management/tasks.json`:
 
 ```json
-{"id": "CUSTOMER-CARD-2780", "title": "One customer behind the bills, the units and the residents: mockup for the owner's approval and the server base (off)", "epic": "TENANTS",
- "phase": "V2", "dependencies": ["PAGE-ACCESS-2770"], "chapters": [], "screens": ["#/mockup/customer-card"], "owner_role": "fullstack",
+{"id": "CUSTOMER-CARD-2780", "title": "One customer behind the bills, the units and the residents: the customer card, the first matching, one creation form (off by default)", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["PAGE-ACCESS-2770"], "chapters": [], "screens": ["#/infra/electricity/customers", "#/infra/electricity/customers/match", "#/infra/electricity/customers/new", "#/infra/water/customers/new", "#/tenants/residents", "#/system/tenants", "#/mockup/customer-card"], "owner_role": "fullstack",
  "requires_hardware": false,
- "acceptance": ["A mockup outside the menu, lazy, from the product's components, with invented data: the customer card, the ways in, one creation form with two doors, the same-customer question, the first matching, the residents' app; desktop, tablet and phone; Hebrew and English; nothing cut", "The server base behind customers.enabled (off): one customer at a time in a place, one copy of the details, nothing linked without an answer, permissions of both sides, audit, erasure, backup"],
- "requirement_ids": ["R-CUSTOMER-CARD-2780-1", "R-CUSTOMER-CARD-2780-2"], "test_ids": ["AT-CUSTOMER-CARD-2780-1", "AT-CUSTOMER-CARD-2780-2"], "status": "REVIEW", "blocker": null,
- "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0263_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/routers/customers.py", "docs/changes/CUSTOMER-CARD-2780.md"],
+ "acceptance": ["A mockup outside the menu, lazy, from the product's components, with invented data: the customer card, the ways in, one creation form with two doors, the same-customer question, the first matching, the residents' app; desktop, tablet and phone; Hebrew and English; nothing cut", "The server base behind customers.enabled (off): one customer at a time in a place, one copy of the details, nothing linked without an answer, permissions of both sides, audit, erasure, backup", "The real screens behind the same switch: the card with his units, people, bills, consumption and inquiries, the list, the form of before, the matching, the new customer from both sides; with the switch off the screens are as they were", "A backup from before the customers, restored over customers that exist, leaves no customer without a name or pointing at what is gone"],
+ "requirement_ids": ["R-CUSTOMER-CARD-2780-1", "R-CUSTOMER-CARD-2780-2", "R-CUSTOMER-CARD-2780-3"], "test_ids": ["AT-CUSTOMER-CARD-2780-1", "AT-CUSTOMER-CARD-2780-2", "AT-CUSTOMER-CARD-2780-3"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0263_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/services/customer_parts.py", "smplwise_vms/backend/smplwise/services/customer_restore.py", "smplwise_vms/backend/smplwise/routers/customers.py", "smplwise_vms/backend/smplwise/routers/customer_parts.py", "docs/changes/CUSTOMER-CARD-2780.md"],
  "evidence": ["docs/design/evidence/CUSTOMER-CARD-2780/"],
  "owner": null, "commit": null, "actual_cost_usd": null}
 ```
@@ -196,7 +200,16 @@ built: the file import through the same path, following a unit that is merged in
 {"id": "AT-CUSTOMER-CARD-2780-2", "requirement_ids": ["R-CUSTOMER-CARD-2780-2"], "task_ids": ["CUSTOMER-CARD-2780"],
  "title": "Customers on the server: permissions of both sides, periods, one copy of the details, the first matching, erasure, backup", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2780.py"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2780.py smplwise_vms/backend/tests/test_customer_parts_2780.py smplwise_vms/backend/tests/test_customer_restore_2790.py"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
+
+```json
+{"id": "AT-CUSTOMER-CARD-2780-3", "requirement_ids": ["R-CUSTOMER-CARD-2780-3"], "task_ids": ["CUSTOMER-CARD-2780"],
+ "title": "Customer card on the real screens: with the switch on, with it off, and the way through it with Back, a keyboard and long values", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit", "SW_BASE_URL of its preview"],
+ "procedure": ["npx playwright test tests/customer-card-on-2780.spec.ts tests/customer-card-off-2780.spec.ts tests/customer-card-care-2780.spec.ts --workers=2"],
+ "expected": "All tests pass on desktop, tablet and phone, in Hebrew and English, light and dark", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```

@@ -83,6 +83,7 @@ test('every blocker of the contract has something to do about it, and an unknown
   const codes = codesOf('blockers');
   expect(codes).toEqual(expect.arrayContaining(['day_not_over', 'already_left', 'account_failed', 'customer_closed']));
   for (const code of codes) expect(fixOfBlocker(code), code).not.toBe('choice');
+  for (const code of ['account_in_the_way', 'counted_twice']) expect(fixOfBlocker(code), code).toBe('account');
   expect(fixOfBlocker('something_new_of_next_year')).toBe('choice');
 });
 
@@ -123,7 +124,7 @@ test('the accounts are chosen only when there is a choice', () => {
 test('one person can stay while the rest leave', () => {
   const p = preview();
   expect(withLeaving(p, 'card-1', false)).toEqual([]);
-  expect(withLeaving(preview({ people: [{ card_id: 'o', name: 'x', unit_id: 'u-1', unit_label: '12', unit_name: null, side: 'leaving', action: 'stay' }, ...p.people] }), 'o', true).sort()).toEqual(['card-1', 'o']);
+  expect(withLeaving(preview({ people: [{ card_id: 'o', name: 'x', unit_id: 'u-1', unit_label: '12', unit_name: null, side: 'leaving', action: 'stay', passes: null }, ...p.people] }), 'o', true).sort()).toEqual(['card-1', 'o']);
 });
 
 test('the same customer is answered by every id the question named', () => {

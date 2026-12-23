@@ -42,13 +42,25 @@ export interface CustomerCard {
   partial?: boolean;
 }
 
+/**
+ * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
+ * turnover wrote it); null: no end.
+ */
 export interface CustomerContact {
   card_id: string;
   name: string;
   role: string;
   unit_id: string;
   left: boolean;
-  sees_bills: boolean;
+  sees_bills: boolean | null;
+  bills_until: string | null;
+}
+
+/** One detail that the two sides write differently. After the match the one of the bills stays. */
+export interface CustomerDetailDiffers {
+  field: string;
+  bills: string;
+  residents: string;
 }
 
 /** One detail that the two sides write differently. After the match the one of the bills stays. */

@@ -14,9 +14,10 @@ import { CustomerScreen } from './base';
 import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
 import { matchHref } from './routes';
 import { customerCss } from './styles';
-import { lastTurns, turnedRow, type TurnCan } from './turned-row';
+import { turnedRow, type TurnCan } from './turned-row';
+import { lastTurns } from './turnover-logic';
 import { turnoverKey } from './turnover';
-import { billTitle, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
+import { billTitle, billsText, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
 
 type Part = CardPart;
 type Pair = 'who' | 'money' | 'service';
@@ -159,7 +160,7 @@ export class CustomerCardView extends CustomerScreen {
   private people(c: Customer) {
     return html`${this.head('users', tr('אנשי קשר'), c.contacts.length ? String(c.contacts.length) : '', this.add(tr('איש קשר'), 'card-add-person'))}
       ${c.contacts.length ? this.list('people', c.contacts, (p: Contact) => this.row(p.href, html`<sw-avatar decorative name=${p.name} size="28"></sw-avatar>
-        <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${tr('מקבל חשבונות')}` : ''}</small></div>
+        <div class="tx"><b title=${p.name}>${p.name}</b><small>${p.words ?? roleText(p.role)}${p.bills ? ` · ${billsText(p.billsUntil)}` : ''}</small></div>
         <span class="tag ${p.left ? '' : p.app ? 'acc' : p.phone || p.channel === 'wa' ? 'ok' : ''}">${p.left ? tr('עזב') : reachText(p)}</span>`, p.left ? 'past' : ''))
         : this.nothingHere('users', tr('אין עדיין אנשי קשר.'))}`;
   }

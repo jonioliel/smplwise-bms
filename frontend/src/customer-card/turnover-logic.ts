@@ -94,7 +94,7 @@ export function askOf(c: Choice, holdingId: string, left: boolean): TurnoverAsk 
 export type Fix = 'dates' | 'bill' | 'same' | 'accounts' | 'account' | 'next' | 'enter' | 'choice';
 const BLOCKER_FIX: Readonly<Record<string, Fix>> = {
   day_not_over: 'dates', billed_after: 'bill', paid_after: 'dates', place_held: 'dates', customer_same: 'same', choose_accounts: 'accounts', bill_failed: 'account',
-  account_failed: 'account', account_taken: 'accounts', customer_closed: 'next', already_left: 'enter',
+  account_failed: 'account', account_in_the_way: 'account', counted_twice: 'account', account_taken: 'accounts', customer_closed: 'next', already_left: 'enter',
 };
 /** An unknown blocker leads back to the choices: whatever it is, something there has to change. */
 export const fixOfBlocker = (code: string): Fix => BLOCKER_FIX[code] ?? 'choice';
@@ -109,14 +109,19 @@ export interface Missing {
   accountId: string;
   cardId: string;
   manual: TurnoverManual | null;
+  /** What is opened to put it right before the approval: a draft that waits, or an account to pause or to activate. */
+  opens: { bill: string } | { account: string } | null;
 }
+/** The sentences that name an account to change, and not only the account they are about. */
+const ACCOUNT_TO_CHANGE: readonly string[] = ['account_continues', 'account_paused'];
 export function missingOf(p: Pick<TurnoverPreview, 'missing' | 'accounts'>): Missing[] {
   const out: Missing[] = [];
   p.missing.forEach((m, i) => {
     const known = m.meter_id ? out.find((x) => x.meterId === m.meter_id) : undefined;
     if (known) return void known.texts.push(m.text);
     const meter = m.meter_id ? p.accounts.flatMap((a) => a.meters).find((x) => x.meter_id === m.meter_id) : undefined;
-    out.push({ key: m.meter_id ?? m.card_id ?? `${m.code}-${i}`, texts: [m.text], medium: m.medium ?? 'energy', meterId: m.meter_id ?? '', accountId: m.account_id ?? '', cardId: m.card_id ?? '', manual: meter?.manual ?? null });
+    out.push({ key: m.meter_id ?? m.card_id ?? `${m.code}-${i}`, texts: [m.text], medium: m.medium ?? 'energy', meterId: m.meter_id ?? '', accountId: m.account_id ?? '', cardId: m.card_id ?? '', manual: meter?.manual ?? null,
+      opens: m.code === 'draft_waits' && m.bill_id ? { bill: m.bill_id } : m.account_id && ACCOUNT_TO_CHANGE.includes(m.code) ? { account: m.account_id } : null });
   });
   return out.sort((a, b) => Number(!!a.cardId) - Number(!!b.cardId));
 }
@@ -156,4 +161,20 @@ export function pageOf<T>(all: readonly T[], page: number, per: number): Page<T>
   const pages = Math.max(1, Math.ceil(all.length / per));
   const at = Math.min(Math.max(1, page), pages);
   return { rows: all.slice((at - 1) * per, at * per), page: at, pages };
+}
+
+/** The accounts the next customer is billed on: the ones that are opened, and the ones he has already. */
+export const accountsOfNext = (p: Pick<TurnoverPreview, 'accounts'>): TurnoverPreview['accounts'] => p.accounts.filter((a) => a.opens || a.continues);
+
+const waits = (t: Turnover): boolean => t.opened.some((o) => o.by_hand);
+/** The last step of every place (the server lists the newest first); an older one stays while days of it wait for a bill. */
+export function lastTurns(all: readonly Turnover[]): Turnover[] {
+  const seen = new Set<string>();
+  return all.filter((t) => {
+    const at = t.place?.holding_id;
+    if (!at) return true;
+    const first = !seen.has(at);
+    seen.add(at);
+    return first || waits(t);
+  });
 }

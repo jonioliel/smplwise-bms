@@ -73,7 +73,8 @@ const channelOf = (p: Customer['contacts'][number]) => p.channel ?? (p.app ? 'ap
 /** `GET /customers/{id}`. */
 export const cardWire = (c: Customer) => ({
   ...headOf(c), holdings: c.holdings.map(holdingOf), elsewhere: false,
-  contacts: c.contacts.map((p) => ({ card_id: `${c.id}-${p.id}`, name: p.name, role: p.role === 'owner' ? 'owner' : c.kind === 'company' ? 'business' : 'tenant', unit_id: c.holdings[0]?.whole ? '' : (c.holdings[0]?.place ?? ''), left: false, sees_bills: p.bills })),
+  may: { details: ['address', 'email', 'kind', 'name', 'phone', 'tax_id'], gives_bills: true, entry_day: true, separate: !!c.number && c.holdings.length > 0 },
+  contacts: c.contacts.map((p) => ({ card_id: `${c.id}-${p.id}`, name: p.name, role: p.role === 'owner' ? 'owner' : c.kind === 'company' ? 'business' : 'tenant', unit_id: c.holdings[0]?.whole ? '' : (c.holdings[0]?.place ?? ''), left: false, sees_bills: p.bills, bills_until: p.billsUntil || null })),
 });
 /** `GET /customers/{id}/parts`. */
 export const partsWire = (c: Customer) => ({
