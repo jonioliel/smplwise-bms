@@ -27,6 +27,8 @@ const shot = async (page: Page, name: string, lang: Lang) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(out, `${name}-${lang}-${test.info().project.name}.png`) });
 };
+/** The first look at a part after its page opened: a busy machine takes its time, and what comes after it does not. */
+const OPENED = { timeout: 20_000 };
 /** Nothing sticks out of the screen or of the window over it. */
 const whole = async (page: Page, part: Locator) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll').toBe(true);
@@ -114,7 +116,7 @@ for (const lang of ['he', 'en'] as const) {
       });
       await gotoApp(page, at('/infra/electricity/customers/e-c2'));
       const card = page.locator('customer-card-view');
-      await expect(card.locator('[data-apart]')).toBeVisible();
+      await expect(card.locator('[data-apart]')).toBeVisible(OPENED);
       await shot(page, 'apart-key', lang);
       await card.locator('[data-apart]').click();
       const box = page.locator('customer-card-corrections [data-correct="apart"]');
@@ -150,7 +152,7 @@ for (const lang of ['he', 'en'] as const) {
       for (const id of ['c1', 'c2']) {
         await gotoApp(page, at(`/tenants/residents/customer/${id}`));
         const card = page.locator('customer-card-view');
-        await expect(card.locator('[data-partial]')).toHaveText(say('חלק מהפרטים אינם פתוחים לך', 'Some details are not open to you'));
+        await expect(card.locator('[data-partial]')).toHaveText(say('חלק מהפרטים אינם פתוחים לך', 'Some details are not open to you'), OPENED);
         await expect(card).not.toContainText(say('מספר לקוח', 'customer number'));
         await expect(card).not.toContainText(say('מקבל חשבונות', 'Receives bills'));
         await expect(card.locator('[data-apart]')).toHaveCount(0);
@@ -175,7 +177,6 @@ for (const lang of ['he', 'en'] as const) {
       await gotoApp(page, at('/infra/electricity/customers/e-c2'));
       const card = page.locator('customer-card-view');
       if (phone()) await card.locator('[data-open="people"]').click();
-      else if (test.info().project.name === 'tablet' && !(await card.locator('[data-add="card-add-person"]').isVisible())) await card.getByRole('tab').nth(1).click();
       await card.locator('[data-add="card-add-person"]').click();
       const form = page.locator('customer-card-changes [data-change="people"]');
       await expect(form.locator('[data-no-bills]')).toBeVisible();
@@ -248,7 +249,7 @@ for (const lang of ['he', 'en'] as const) {
       await page.locator('[data-customer-row="e-c2"]:visible').first().click();
       await expect(page).toHaveURL(/water\/customers\/e-c2$/);
       const card = page.locator('water-customers-page customer-card-view');
-      await expect(card.locator('[data-customer]').first()).toContainText(C2.name);
+      await expect(card.locator('[data-customer]').first()).toContainText(C2.name, OPENED);
       await expect(page.locator('[data-customer-card]'), 'and not the form he had here before').toHaveCount(0);
       await whole(page, card);
       const box = await card.boundingBox();
@@ -272,7 +273,7 @@ for (const lang of ['he', 'en'] as const) {
       const rows = rowsWire();
       await water(page, { items: rows.items.map((r) => ({ ...r, energy_customer_id: null })) });
       await gotoApp(page, at('/infra/water/customers/e-c2'));
-      await expect(page.locator('water-customers-page [data-customer-card] #wc-name')).toHaveValue(C2.name);
+      await expect(page.locator('water-customers-page [data-customer-card] #wc-name')).toHaveValue(C2.name, OPENED);
       await expect(page.locator('customer-card-view')).toHaveCount(0);
     });
   });

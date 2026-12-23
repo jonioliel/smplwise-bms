@@ -187,7 +187,8 @@
        "role": "business",
        "unit_id": "u-14",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
@@ -399,7 +400,8 @@
        "role": "business",
        "unit_id": "u-101",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
@@ -523,7 +525,8 @@
        "role": "business",
        "unit_id": "u-3",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
@@ -687,7 +690,8 @@
        "role": "tenant",
        "unit_id": "u-407",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
