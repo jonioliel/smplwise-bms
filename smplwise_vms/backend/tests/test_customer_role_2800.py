@@ -462,6 +462,20 @@ def test_a_bill_that_went_out_is_not_changed_by_the_role(w, water, rona, medium,
     assert w.g.rows(f"SELECT * FROM {table} ORDER BY id") == was
 
 
+@pytest.mark.parametrize("medium", ["energy", "water"])
+def test_she_reads_why_days_stay_without_a_bill_and_does_not_decide_it(w, water, rona, medium):  # noqa: F811
+    """RELEASE-2800-TRAIN: the reason belongs to the bills, which she sees. Whoever only looks at the usage reads neither."""
+    base, aid, days = f"{API}/energy" if medium == "energy" else WATER, w.acc["id"] if medium == "energy" else water["id"], {"from": "2026-09-01", "to": "2026-09-10"}
+    status, url = f"{base}/accounts/{aid}/status", f"{base}/accounts/{aid}/days-without-bill"
+    bill = w.issue(w.draft(aid, days, base), base)
+    w.ask("POST", f"{base}/bills/{bill['id']}/void", {"row_version": bill["row_version"], "reason": "-"})
+    w.ask("POST", url, {**days, "reason": "empty"}, user=rona, expect=403)
+    w.ask("POST", url, {**days, "reason": "empty"})
+    assert [g["reason"] for g in w.ask("GET", status, user=rona)["days_given_up"]] == ["empty"]
+    assert "days_given_up" not in w.ask("GET", status, user=holder_of(w, "noa", permissions=(f"{medium}.view",)))
+    assert w.c.delete(url, params=days, headers=as_user(rona)).status_code == 403
+
+
 @pytest.mark.parametrize("door", ["electricity", "water"])
 def test_a_new_resident_is_registered_by_the_residents_manager(w, water, rona, door):  # noqa: F811
     """At both doors. A resident who is registered already is linked to the customer by her, as before."""

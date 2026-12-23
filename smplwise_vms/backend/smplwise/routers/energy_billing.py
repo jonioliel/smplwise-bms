@@ -488,7 +488,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_a
     if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
-                           **bill_gaps.status(eb.KIND, conn, acc, _has(conn, principal, BILLS))}
+                           **bill_gaps.status(eb.KIND, conn, acc, _money(conn, principal))}
     if p is None:
         return out
     try:

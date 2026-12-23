@@ -13,11 +13,11 @@
  *   keeps     customers and accounts are created and edited (deleting one stays with `manage`)
  *   bills     amounts, and the bills until they were sent
  *   prices    the tariffs and the VAT themselves: whoever has none sees their names only
- *   settles   `energy.bills` itself: days that stay without a bill
+ *   settles   `energy.bills` itself, for the whole installation as its route asks: days that stay without a bill
  * Without a backend (static preview, design review, the Playwright harness) everything is shown, except for a demo persona: `?perm=view` in the
  * hash route, or `persona` in localStorage `sw.demo.electricity` (`view` | `bills_only` | `full`, the billing mock's control).
  */
-import { canAnywhere, isApi, onSession } from '../api/session';
+import { can, canAnywhere, isApi, onSession } from '../api/session';
 import { customersOn } from '../customer-card/switch';
 import { tr } from '../i18n/msg/electricity';
 import { anyPageOpen } from '../shell/page-gate';
@@ -74,7 +74,7 @@ export function energyAccess(): EnergyAccess {
   }
   const [view, manage, bills] = [canAnywhere('energy.view'), canAnywhere('energy.manage'), canAnywhere('energy.bills')];
   const [keeps, amounts] = [holdsCustomers(CUSTOMERS_MANAGE), holdsCustomers(CUSTOMERS_BILLS)];
-  return { view, bills: bills || amounts, manage, system: canAnywhere('system.configure'), accounts: view || keeps || amounts, keeps: manage || keeps, prices: bills || manage, settles: bills };
+  return { view, bills: bills || amounts, manage, system: canAnywhere('system.configure'), accounts: view || keeps || amounts, keeps: manage || keeps, prices: bills || manage, settles: can('energy.bills') };
 }
 
 /** BILLS-PAGE-ACCESS-2800: is one of the pages open that show the bills of this medium? The rule of the bills' own routes on the server
