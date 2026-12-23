@@ -59,6 +59,7 @@ test('what residents reported: this page\'s kind only, the bill one press away, 
   await rows.first().locator('[data-received]').click();
   await page.locator('sw-confirm-dialog').getByRole('button', { name: 'סימון כשולם' }).click();
   await expect(rows).toHaveCount(1);
+  await expect(page.locator(`${desk} h3`), 'the pressed button went with its row: the keyboard stays at the reports').toBeFocused();
   expect(d.calls.find((c) => c.startsWith('POST'))).toBe('POST /energy/bills/e1/paid {"at":"2027-01-11","reference":"","row_version":4}');
 
   await rows.first().locator('[data-not-received]').click();
