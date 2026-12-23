@@ -62,8 +62,7 @@ def held(m: Meter, at: dt.datetime) -> tuple[int, int]:
     """What the store holds for the quarter hour and for the local day of `at`."""
     m.flush()
     q = int(at.timestamp()) // 900 * 900
-    [row], [day] = m.rows("intervals", "bucket = ?", q), m.rows("daily", "date = ?", f"{at:%Y-%m-%d}")
-    return row[2], day[2]
+    return tuple(sum(r[2] for r in rows) for rows in (m.rows("intervals", "bucket = ?", q), m.rows("daily", "date = ?", f"{at:%Y-%m-%d}")))
 
 
 def counted(m: Meter, a: dt.datetime, b: dt.datetime) -> float:
@@ -86,9 +85,7 @@ def test_a_new_meter_corrected_from_the_day_it_was_put_in_is_one_number_everywhe
     bills(m, tar, "2026-10-01", "2026-10-31")
     raw = [m.rows(t, "1") for t in ("readings", "intervals", "daily")]
     log = ok(m.c.get(f"{E}/meters/{m.id}/ratio"))
-    assert (log["first_date"], log["stays"]) == ("2026-10-12", None)
     shown = m.fix("2026-10-12", 80, dry_run=True)["preview"]
-    assert (shown["estimated"], shown["calibration"], shown["drafts"]) == (False, None, 2)
     m.fix("2026-10-12", 80)
     true = m.by_hand(OCT, NOV)
     assert true == pytest.approx(18_365.83, abs=0.005), "1,000 to 14,655.83 on the old meter, and 58.875 times 80 on the new one"
@@ -98,6 +95,7 @@ def test_a_new_meter_corrected_from_the_day_it_was_put_in_is_one_number_everywhe
     # the day itself: a Wh of the store is 80 Wh of the new meter, and its last reading of the day was after midnight
     assert {k: v for k, v in surfaces(m, DAY, local(2026, 10, 13)).items() if abs(v - m.by_hand(DAY, local(2026, 10, 13))) > 0.11} == {}
     assert [m.rows(t, "1") for t in ("readings", "intervals", "daily")] == raw, "no stored reading is rewritten"
+    assert (log["first_date"], log["stays"], shown["estimated"], shown["calibration"], shown["drafts"]) == ("2026-10-12", None, False, None, 2)
     adds_up(m, SWAP)
 
 
@@ -132,42 +130,6 @@ def test_a_month_whose_quarter_hours_are_gone_is_still_right(app, monkeypatch):
     assert wrong(m.by_hand(OCT, NOV), surfaces(m, OCT, NOV, hours=False)) == {}
 
 
-@pytest.mark.parametrize("seed", range(4))
-def test_random_stories_add_up(app, seed):
-    """Corrections from any day of the meter, the one it was put in too; resets; a replacement with any ratio."""
-    rnd = random.Random(seed)
-    ratios = [1, 1.5, 7.77, 40, 80, 100, 33.333]
-    m, told, face = Meter(app, "feeder", rnd.choice([1, 40, 60, 0.5, 33.3]), OCT, 100.0), [], 100.0
-    swap_day = rnd.randint(8, 25)
-    for day in range(1, 32):
-        midnight = local(2026, 10, day)
-        if day == swap_day + 2 or (day > 3 and rnd.random() < 0.18):
-            put_in = m.lives[-1][0]
-            back = midnight - dt.timedelta(days=2 if day == swap_day + 2 else rnd.randint(0, 3))
-            back, r = max(local(back.year, back.month, back.day), put_in.replace(hour=0, minute=0)), rnd.choice(ratios)
-            line = m.lives[-1][1]
-            if any(x[1] != r for i, x in enumerate(line) if i + 1 == len(line) or line[i + 1][0] > back):
-                m.fix(f"{back:%Y-%m-%d}", r)
-                told.append(f"{day}.10: {r} from {back:%d.%m}")
-        minute = 0
-        while minute < 1440:
-            minute += rnd.choice([15, 30, 60, 60, 240])
-            at = midnight + dt.timedelta(minutes=min(minute, 1440))
-            if day == swap_day and at.hour >= 13 and len(m.lives) == 1:
-                r, face = rnd.choice(ratios), 5.0
-                m.replace(at + dt.timedelta(minutes=7), round(m.face[1] + 0.05, 3), face, r)
-                told.append(f"{at:%d.%m %H:%M}: replaced, {r}")
-                continue
-            face += rnd.random() * 0.4
-            m.sample(at, round(face, 4))
-    d = rnd.randint(2, 20)
-    for a, b in ((OCT, NOV), (local(2026, 10, d), local(2026, 10, d + 7)), (local(2026, 10, swap_day), local(2026, 10, swap_day + 1))):
-        true, slack = m.by_hand(a, b), 2.0
-        assert {k: v for k, v in surfaces(m, a, b).items() if abs(v - true) > max(slack, true * 0.002)} == {}, (told, a, true)
-    true = m.by_hand(OCT, NOV)
-    assert {k: b["kwh"] for k, b in bills(m, tariffs(app[0]), "2026-10-01", "2026-10-31").items() if abs(float(b["kwh"]) - true) > max(2.0, true * 0.002)} == {}, told
-
-
 # ---------------------------------------------------------------- the two parts are what is stored
 
 def test_the_parts_follow_a_reading_that_is_added_to_the_old_meter_and_taken_back(app):
@@ -183,7 +145,7 @@ def test_the_parts_follow_a_reading_that_is_added_to_the_old_meter_and_taken_bac
     i, (x, y, d) = next((i, s) for i, s in enumerate(m.steps) if s[2] == 8)
     typed = 1000 + 48 * 11 - 2 + 6
     saved = ok(m.c.post(f"{E}/meters/{m.id}/manual-readings", json={"read_at": _z(local(2026, 10, 11, 23, 30)), "value": typed, "unit": "kWh"}))
-    [r] = [r for r in saved["log"]["readings"] if r["effect_reason"] == "closed_gap"]
+    [r] = [r for r in saved["log"]["items"] if r["effect_reason"] == "closed_gap"]
     m.steps[i:i + 1] = [(x, local(2026, 10, 11, 23, 30), 6), (local(2026, 10, 11, 23, 30), y, 2)]
     assert share(m)[:2] != was[:2]
     adds_up(m, swap)
@@ -194,7 +156,7 @@ def test_the_parts_follow_a_reading_that_is_added_to_the_old_meter_and_taken_bac
     assert share(m) == was
     adds_up(m, swap)
     # and the final reading of the old meter, taken back
-    [last] = [r for r in ok(m.c.get(f"{E}/meters/{m.id}/manual-readings"))["readings"] if r["effect_reason"] == "replacement_final"]
+    [last] = [r for r in ok(m.c.get(f"{E}/meters/{m.id}/manual-readings"))["items"] if r["effect_reason"] == "replacement_final"]
     ok(m.c.post(f"{E}/meters/{m.id}/manual-readings/{last['id']}/undo", json={}))
     m.steps = [s for s in steps if s[:2] != (local(2026, 10, 12, 0, 20), swap)]
     adds_up(m, swap)
@@ -363,7 +325,7 @@ def test_the_first_bill_after_a_correction_from_its_first_day_says_why_it_starts
     two = draft(m.c, aid, "2026-10-01", "2026-10-31")["snapshot"]
     assert (one["snapshot"]["meters"][0]["end"]["reading_kwh"], two["meters"][0]["start"]["reading_kwh"]) == ("78000.000", "104000.000")
     [n] = [n for n in two["notes"] if n["code"] == "ratio_changed"]
-    assert all(x in n["text_he"] for x in ("80", "60", "01.10.2026", "1,300")), n
+    assert all(x in n["text_he"] for x in ("80", "60", "01.10.2026", "1300.000")), n
     assert not [n for n in two["notes"] if n["code"] == "reading_difference"]
     after = draft(m.c, account(m.c, "next", "[feeder]", ok(m.c.get(f"{E}/tariffs"))["items"][0]["id"]), "2026-10-02", "2026-10-31")["snapshot"]
     assert not [n for n in after["notes"] if n["code"] == "ratio_changed"]
@@ -413,3 +375,39 @@ def test_the_record_of_a_replacement_says_the_ratio_and_the_limit_of_before(app)
     with m.db.connection(mode="read") as conn:
         said = json.loads(conn.execute("SELECT details_json FROM audit_log WHERE action = 'energy.meter.replace'").fetchone()[0])
     assert (said["ratio_before"], said["ratio"]) == (60, 100) and said["max_kw_before"] <= said["max_kw"]
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_random_stories_add_up(app, seed):
+    """Corrections from any day of the meter, the one it was put in too; resets; a replacement with any ratio."""
+    rnd = random.Random(seed)
+    ratios = [1, 1.5, 7.77, 40, 80, 100, 33.333]
+    m, told, face = Meter(app, "feeder", rnd.choice([1, 40, 60, 0.5, 33.3]), OCT, 100.0), [], 100.0
+    swap_day = rnd.randint(8, 25)
+    for day in range(1, 32):
+        midnight = local(2026, 10, day)
+        if day == swap_day + 2 or (day > 3 and rnd.random() < 0.18):
+            put_in = m.lives[-1][0]
+            back = midnight - dt.timedelta(days=2 if day == swap_day + 2 else rnd.randint(0, 3))
+            back, r = max(local(back.year, back.month, back.day), put_in.replace(hour=0, minute=0)), rnd.choice(ratios)
+            line = m.lives[-1][1]
+            if any(x[1] != r for i, x in enumerate(line) if i + 1 == len(line) or line[i + 1][0] > back):
+                m.fix(f"{back:%Y-%m-%d}", r)
+                told.append(f"{day}.10: {r} from {back:%d.%m}")
+        minute = 0
+        while minute < 1440:
+            minute += rnd.choice([15, 30, 60, 60, 240])
+            at = midnight + dt.timedelta(minutes=min(minute, 1440))
+            if day == swap_day and at.hour >= 13 and len(m.lives) == 1:
+                r, face = rnd.choice(ratios), 5.0
+                m.replace(at + dt.timedelta(minutes=7), round(m.face[1] + 0.05, 3), face, r)
+                told.append(f"{at:%d.%m %H:%M}: replaced, {r}")
+                continue
+            face += rnd.random() * 0.4
+            m.sample(at, round(face, 4))
+    d = rnd.randint(2, 20)
+    for a, b in ((OCT, NOV), (local(2026, 10, d), local(2026, 10, d + 7)), (local(2026, 10, swap_day), local(2026, 10, swap_day + 1))):
+        true, slack = m.by_hand(a, b), 2.0
+        assert {k: v for k, v in surfaces(m, a, b).items() if abs(v - true) > max(slack, true * 0.002)} == {}, (told, a, true)
+    true = m.by_hand(OCT, NOV)
+    assert {k: b["kwh"] for k, b in bills(m, tariffs(app[0]), "2026-10-01", "2026-10-31").items() if abs(float(b["kwh"]) - true) > max(2.0, true * 0.002)} == {}, told

@@ -318,7 +318,9 @@ def swaps(segs: Sequence[Segment], a: int, b: int, tz: ZoneInfo, floor: int | No
 
 
 def all_identity(segs: Sequence[Segment], a: int, b: int) -> bool:
-    return all(s.identity for _x, _y, s in pieces(segs, a, b))
+    """The store answers [a, b) as it is. The quarter hours at its two ends are looked at whole: the store divides them by time, and two meters that share
+    one are not divided so (`shared`)."""
+    return all(s.identity for _x, _y, s in pieces(segs, a - a % st.BUCKET_S, b + -b % st.BUCKET_S))
 
 
 # ---------------------------------------------------------------- billed guard
