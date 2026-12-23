@@ -30,7 +30,7 @@ const he = {
   'to.committee': 'ל{committee}',
   'to.management': 'לניהול',
   // a row
-  row: '{building} · {unit} {label}',
+  row: '{building} · {unit}',
   formerResident: 'דייר לשעבר',
   photo: 'תמונה',
   // the conversation

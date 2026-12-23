@@ -612,7 +612,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
         from ..db import rollback_and_restart
 
         rollback_and_restart(conn)
-        raise ApiError(409, "restore_refused", tpl("השחזור נדחה: {exc}", exc=exc))
+        raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
     meta, result = out["meta"], out["result"]
     audit(conn, actor=principal, action="backup.offbox.restore", decision="allowed", resource_type="backup_offbox_target", resource_id=meta.get("target_id") or "",
           request_id=_rid(request),
@@ -620,7 +620,8 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
                    "tables": result["tables"], "files": result["files"],
                    "sensitive": {k: result["sensitive"][k] for k in ("state", "restored", "skipped", "plaintext_ignored")},
                    **({"settings_invalid": result["settings_invalid"]} if result.get("settings_invalid") else {}),  # CORE-04
-                   **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {})})  # CORE-01
+                   **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
+                   **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {})})  # CUSTOMERS-2790
     switch = result.get("update_apply_enabled") or {}
     audit(conn, actor=principal, action="system.update.apply_enabled", decision="allowed", resource_type="installation", resource_id="update",
           request_id=_rid(request), reason="kept_on_restore",

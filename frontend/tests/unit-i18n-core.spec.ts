@@ -135,6 +135,7 @@ test('every catalogue module registers its tables (the missing-keys report reads
     'nav-labels.ts', 'nav-label-bridges.ts', // CR-NAV-LABELS-2436 (from main): the shell's labels - each is a key of its own dictionary, which registers it
     'locale.ts', // CR-I18N-DATES-2442: the formatting locale of the interface language - no texts
     'count-form.ts', 'count-words.ts', 'count-html.ts', // TEXTS-FLAKES-2660: the form of a counted word, its word lists (compared with the server's) and its markup
+    'unit-name.ts', // UNIT-TYPES-2780: joins a unit's name from the words the server sent - no texts of its own
     'lang-packs.ts']); // CR-I18N-LAZY-LANG-2443: the language-pack loader - the tables it fills are registered by their modules
   const missing = readdirSync(dir).filter((f) => f.endsWith('.ts') && !notCatalogues.has(f) && !/registerCatalogue\(/.test(readFileSync(new URL(f, dir), 'utf8')));
   expect(missing).toEqual([]);

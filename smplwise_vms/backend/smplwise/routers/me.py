@@ -136,7 +136,8 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
                     "shift": get_setting(conn, "reports.shift.enabled") == "true",
                     # TENANTS-CORE-2690: Tenant Relations (OFF by default) and the installation's site kind - the rail category's words
                     # (residential / mixed: "קשרי דיירים", commercial: "פרסום"); permissions decide the tabs
-                    **_tenants_modules(conn)},
+                    **_tenants_modules(conn),
+                    "customers": get_setting(conn, "customers.enabled") == "true"},  # CUSTOMER-CARD-2780: the customer card (OFF by default)
         # HOME-SIMPLE-2420: which interface opens (home / full), whether the personal menu offers the switch, the home-only and
         # wall-panel locks (the server enforces home-only itself: services/home_interface.enforce)
         "interface": _interface_block(conn, principal),

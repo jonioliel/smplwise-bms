@@ -16,7 +16,7 @@ import {
   type Conversation, type Draft, type InquiryList, type OutboxItem, type WordKey,
 } from './inquiries-logic';
 import { registerSection, type SectionCtx } from './registry';
-import { dateText } from './text';
+import { dateText, unitOf } from './text';
 
 const LIST_KEY = 'inquiries.list';
 const OUTBOX_KEY = 'inquiries.outbox';
@@ -253,7 +253,7 @@ function newView(ctx: SectionCtx): HTMLElement {
     const sel = h('select', { class: 'field', attrs: { 'data-field': 'card' }, on: { change: (e) => {
       const o = list?.options.find((x) => optionKey(x) === (e.target as HTMLSelectElement).value);
       d.card_id = o?.card_id ?? ''; d.unit_id = o?.unit_id; d.to = addresseesOf(list, d.card_id)[0] ?? ''; ctx.rerender(); } } },
-      ...(list?.options ?? []).map((o) => h('option', { attrs: { value: optionKey(o), selected: optionKey(o) === optionKey(d) } }, `${o.building} · ${o.unit}`)));
+      ...(list?.options ?? []).map((o) => h('option', { attrs: { value: optionKey(o), selected: optionKey(o) === optionKey(d) } }, `${o.building} · ${unitOf(ctx.lang, o.unit_name, o.unit)}`)));
     form.append(field(say(ctx.lang, 'card'), sel, shown.card_id, ctx));
   }
   const tos = addresseesOf(list, d.card_id);

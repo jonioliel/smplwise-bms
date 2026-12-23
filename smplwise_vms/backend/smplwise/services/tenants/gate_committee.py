@@ -265,7 +265,7 @@ def _own_inquiry(row: dict[str, Any], who: gate_app.Resident, units: set[str]) -
 
 
 def _item(row: dict[str, Any], own: bool) -> dict[str, Any]:
-    return {"id": row["id"], "subject": row["subject"], "unit": row.get("unit_label") or "",
+    return {"id": row["id"], "subject": row["subject"], "unit": row.get("unit_label") or "", "unit_name": row.get("unit_name"),
             "name": "" if row.get("card_purged") else (row.get("card_name") or ""), "state": row["state"], "own": own,
             "created_at": row["created_at"], "updated_at": row["updated_at"], "revision": int(row["revision"])}
 
@@ -407,7 +407,7 @@ def _charge_view(conn: Any, c: dict[str, Any], on: str) -> dict[str, Any]:
 
 def _row_view(r: dict[str, Any], on: str, units: set[str]) -> dict[str, Any]:
     shown = gp.shown_state(r["state"], r["due_date"], on)
-    return {"id": r["id"], "unit": r.get("unit_label") or "", "state": shown, "means": r.get("reported_means") if shown == "reported" else None,
+    return {"id": r["id"], "unit": r.get("unit_label") or "", "unit_name": r.get("unit_name"), "state": shown, "means": r.get("reported_means") if shown == "reported" else None,
             "reported_at": r.get("reported_at") if shown == "reported" else None, "own": r["unit_id"] in units, "revision": int(r["revision"])}
 
 

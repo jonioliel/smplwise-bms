@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantInquiry, TenantInquiryDetail, TenantInquiryMessage, TenantInquiryPage, TenantInquiryPhotoStorage, TenantInquiryReplies } from '../src/api/tenants-inquiries';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-INBOX-2690: the operator's inquiries tab of Tenant Relations on the REAL build against mocked routes (fake buildings and
 // names only) - the tab under the category, the filters with the new count, the list and the conversation (two columns on a wide
@@ -14,7 +15,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // the management's "free space". Nothing scrolls sideways; on desktop and tablet the list does not scroll the page either.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-inbox-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-inbox-2690');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const notFound = (route: Route) => json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
 const NOW = '2026-12-15T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.inbox', 'tickets.create', 'notices.view'];
@@ -235,7 +237,7 @@ test.describe("Tenant Relations: residents' inquiries (operator)", () => {
     expect(made).toHaveLength(1);
     // revision 2: the first opening by an addressee moved it
     expect(made[0].body).toEqual({ revision: 2, department_id: 'd1', title: 'נזילה בחדר המדרגות', description: 'יש נזילה מהתקרה בקומה 2, ליד המעלית.',
-      category_id: null, place_text: 'בניין הדקל · 3' });
+      category_id: null, place_text: 'בניין הדקל · דירה 3' });
 
     const close = root.locator('sw-button[data-close]');
     await close.click();

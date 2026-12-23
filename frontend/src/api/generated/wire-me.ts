@@ -120,6 +120,7 @@ export interface MeModules {
   shift: boolean;
   tenants: boolean;
   tenants_kind: "commercial" | "mixed" | "residential";
+  customers: boolean;
 }
 
 /**

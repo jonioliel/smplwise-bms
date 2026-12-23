@@ -155,7 +155,7 @@ def r_list(request: Request) -> Response:
         rows = st.inquiries_of_cards(conn, ids, LIST_MAX, hidden=who.hidden) if ids else []
         items = [_row(conn, dict(r)) for r in rows]
         # TENANTS-MULTI-UNIT: one option per unit of the person (the home unit first); the page shows a picker only for more than one
-        options = [{"card_id": u["card"]["id"], "unit_id": u["unit_id"], "building": u["card"]["building_name"], "unit": u["label"],
+        options = [{"card_id": u["card"]["id"], "unit_id": u["unit_id"], "building": u["card"]["building_name"], "unit": u["label"], "unit_name": u["name"],
                     "to": st.addressees(conn, u["building_id"])} for u in gate_card_units.units_of_cards(conn, who.cards)]
         return _json(200, {"inquiries": items, "options": options, "photo": st.photo_allowed(conn),
                                     "unread": sum(1 for i in items if i["unread"])})
