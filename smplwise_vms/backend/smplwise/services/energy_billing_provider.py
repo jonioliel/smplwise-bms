@@ -44,6 +44,16 @@ class MeterEvent:
 
 
 @dataclass(frozen=True)
+class MeterStep:
+    """BILL-SAME-DAYS-WARN-2800: a step of the counter that was not an ordinary reading: from the reading before it to its own."""
+
+    since: dt.datetime
+    at: dt.datetime
+    kind: str  # jump (it was counted) | reset (the counter restarted; `wh` since then) | held (not counted yet)
+    wh: int | None
+
+
+@dataclass(frozen=True)
 class Consumption:
     meter_id: str
     start: dt.datetime

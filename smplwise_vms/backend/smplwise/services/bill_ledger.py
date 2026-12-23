@@ -30,6 +30,8 @@ from ..audit import audit as _audit_row
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from . import account_span
+from . import before_issue
+from .bill_readings import odd_readings
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
@@ -451,7 +453,7 @@ class AutoHooks:
     max_per_account: int
     retry: dt.timedelta
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
-    draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date], Any] | None = None  # told once per new draft (electricity)
+    draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
 
 
 AUTO_RETRY_CAP = dt.timedelta(hours=24)  # LOWS-BACKEND-2550 (D-08): the longest wait between two attempts of a failing (account, period)
@@ -553,13 +555,17 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
         work = [(acc, due_periods(kind, rconn, acc, now, delay, hooks.max_per_account)) for acc in accounts]
     for acc, periods in work:
         for p in periods:
+            readings: list[dict[str, Any]] = []
             try:
                 with db.connection(mode="read", label=f"{kind.name}.auto.compute") as rconn:
                     if rconn.execute(f"SELECT 1 FROM {kind.table} WHERE account_id = ? AND period_start < ? AND period_end > ? AND state != 'void' LIMIT 1",
                                      (acc["id"], p.end.isoformat(), p.start.isoformat())).fetchone():
                         comp, error = None, "exists"
                     else:
-                        comp, error = hooks.compute(rconn, hooks.provider(rconn), acc, p, now), None
+                        provider = hooks.provider(rconn)
+                        comp, error = hooks.compute(rconn, provider, acc, p, now), None
+                        if acc["auto_mode"] == "issue":
+                            readings = odd_readings(provider, comp.snapshot)
             except ApiError as e:
                 comp, error = None, e.code
             except Exception:  # noqa: BLE001 - one account never stops the others
@@ -591,9 +597,11 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                                hooks.retry)
                     out.skipped += 1
                     continue
-                status = "created"
-                if cur["auto_mode"] == "issue":
-                    bill = hooks.get_bill(conn, bid)
+                status, waits = "created", None
+                bill = hooks.get_bill(conn, bid) if cur["auto_mode"] == "issue" else None
+                if bill is not None and (found := before_issue.look(kind, conn, bill, comp.snapshot, readings)).why:
+                    waits = before_issue.hold(kind, conn, bid, found)  # BILL-SAME-DAYS-WARN-2800: a person decides
+                elif bill is not None:
                     try:
                         hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None)
                         status = "issued"
@@ -601,7 +609,7 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                     except ApiError as e:
                         hooks.log.warning(f"automatic {kind.log_word}issue refused: %s", e.code)
                 if status == "created" and hooks.draft_ready is not None:  # a draft waits for review: told once, in this transaction
-                    hooks.draft_ready(conn, bid, p.start, p.end)
+                    hooks.draft_ready(conn, bid, p.start, p.end, waits)
                 record_run(kind, conn, acc["id"], p, status, bid, None, now, hooks.retry)
                 out.created += 1
     return out

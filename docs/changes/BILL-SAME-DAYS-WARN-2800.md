@@ -1,0 +1,66 @@
+# BILL-SAME-DAYS-WARN-2800 - what is said before a bill is issued
+
+Electricity and water. Base: TURNOVER-SEAL-2790 on TRAIN-2790. No migration.
+Rules: `services/before_issue.py`, `services/bill_same_days.py`, `services/bill_readings.py`. Screens: `frontend/src/electricity/before-issue*.ts`.
+
+Two things are said before a draft is issued. Neither refuses for good: the person sees them once, in the issue dialog, and decides.
+
+## 1. The rules
+
+### 1.1 Days that another issued bill already charges on the same meter
+
+A meter may be divided between accounts, and nothing marks it as divided but the formulas, so the shares are summed. For every meter the bill
+adds, and for every day of its period: the coefficient of this bill, and the coefficients of the issued bills as each was sealed. Over one
+whole meter, the other bills and those days are named.
+
+| Case | Said |
+|---|---|
+| 30% and 70% of one meter; six shares of 17% (1.02, the rounding of whole percents) | no |
+| A whole meter twice; 50% and 60%; an overlap of one day | yes, with exactly the days that are over |
+| Periods that only touch | no |
+| A void bill, a draft, the bill that a correction replaces | not counted |
+| A meter that a formula takes off (a main meter less a sub-meter) | not counted: it is not charged by that bill |
+| Electricity against water | never compared |
+
+**A meter that every formula multiplies** (each coefficient above 1, for example a transformer ratio written in the formula): a share cannot
+be told from a whole, so it is said, with a sentence of its own. After one confirmation the same accounts with the same coefficients are not
+asked again; a changed coefficient, or another account, is asked. The confirmation is read from the history of the bills.
+
+### 1.2 A step of a meter that was not an ordinary reading
+
+For every meter of the formula, a meter that is taken off too, and for every step that touches the period of the bill (and the time it carries
+over from the bill before it):
+
+| `kind` | What happened | `amount` |
+|---|---|---|
+| `jump` | The counter rose by more than the meter can measure, the next reading confirmed it, and it was counted | the whole step |
+| `reset` | The counter started again, or fell to a lower level and stayed there | what was counted in that step (0 for a lower level) |
+| `held` | A reading that is still held: it was not counted, and the next reading decides | the step, or null when it is lower than the reading before it |
+
+The day is the day of the reading itself, in the time zone of the bill. What counts as such a step is decided where the readings are counted
+(`services/energy_counter.py`), and it is not changed here. Ordinary, and therefore not said: a spike that was dropped, a restart that the
+source of the meter announces (`last_reset`), a meter that was replaced (the bill shows it already).
+
+The steps are read from the raw readings, so they are known for as long as those are kept (`energy.raw_retention_days` and its equal in water).
+
+### 1.3 The automatic generation
+
+It never decides alone. A bill that has something to say stays a draft (event `auto_held`), and the notice that a draft is ready says why, on
+the same channel and in the same words for electricity and water. The row of the draft and its page say it too (`waits_for`).
+
+## 2. API
+
+- `GET /energy/bills/{id}/before-issue`, `GET /infra/water/bills/{id}/before-issue` (holders of `energy.bills` / `water.bills`):
+  `{billed: [...], readings: [...], revision}`. `revision` names exactly this list, and is null when there is nothing to say.
+- `POST .../bills/{id}/issue` takes `seen`, the `revision` the person saw. With something else to say it answers 409
+  `issue_needs_confirmation` with the list. It is checked inside the write, so of two people who issue together the second one is told.
+- `waits_for` of a bill: `billed_days`, `meter_reading` or null. Only for who may see bills; it is not sent to anybody else.
+- An issue that was confirmed is kept in the history of the bill (`issue_confirmed`, who and when) and in the audit log
+  (`energy.bill.issue_confirmed`, `infra.water.bill.issue_confirmed`), with ids and numbers and without names.
+
+## 3. The screen
+
+The issue dialog that exists, one list in it. One bill is one sentence: the meter, the days, the customer and the number. Several bills are one
+list of up to four lines and how many are left, so the dialog does not scroll. The buttons are "Issue anyway" and "Back". The list is read
+before the dialog opens, so nothing moves under the pointer; when something came up in between, the click shows it and issues nothing.
+There is no issue of several bills at once in the product, so there is none here.

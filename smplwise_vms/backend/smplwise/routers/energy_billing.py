@@ -24,6 +24,8 @@ from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, customers
+from ..services import before_issue
+from ..services.bill_readings import odd_readings
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -223,6 +225,7 @@ class IssueIn(_Body):
     row_version: int
     client_request_id: str = RID
     issue_date: dt.date | None = None
+    seen: str | None = Field(default=None, max_length=64)  # BILL-SAME-DAYS-WARN-2800: the `revision` of what the person was told (before-issue)
 
 
 class SentIn(_Body):
@@ -906,6 +909,16 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
     return Response(status_code=204)
 
 
+@router.get("/energy/bills/{bid}/before-issue", **wire(W.EnergyBeforeIssue))
+def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters."""
+    bill = eb.get_bill(conn, bid)
+    if bill["state"] != "draft":
+        return before_issue.Found().api()
+    snapshot = json.loads(bill["snapshot_json"])
+    return before_issue.look(eb.KIND, conn, bill, snapshot, odd_readings(get_provider(conn, settings_of(request)), snapshot)).api()
+
+
 @router.post("/energy/bills/{bid}/issue", **wire(W.EnergyBill))
 def issue(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     body = _parse(request, raw, IssueIn)
@@ -926,6 +939,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     stale = comp.total != bill["total"] or comp.kwh != bill["kwh"]
+    readings = odd_readings(get_provider(rconn, settings_of(request)), comp.snapshot)
     with _db(request).connection(label="energy.bill.issue") as w:
         cur = eb.get_bill(w, bid)
         if cur["state"] != "draft":
@@ -940,7 +954,12 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
             fresh = eb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_kwh": bill["kwh"], "new_kwh": comp.kwh, "row_version": fresh["row_version"]})
+        found = before_issue.look(eb.KIND, w, cur, comp.snapshot, readings)
+        if found.why and found.revision != body.seen:
+            raise found.refusal()
         eb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
+        if found.why:
+            before_issue.confirm(eb.KIND, w, bid, found, principal, _rid(request))
         return eb.bill_dict(w, eb.get_bill(w, bid), lang_of(w, principal))
 
 

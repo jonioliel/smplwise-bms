@@ -337,6 +337,8 @@ const he = {
   aDelete: 'מחיקת טיוטה',
   dIssueTitle: 'הנפקת חיוב',
   dIssueBody: 'החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.',
+  dIssueAnyway: 'הנפקה בכל זאת',
+  dIssueBack: 'חזרה',
   dVoidTitle: 'ביטול חיוב',
   dVoidBody: 'החיוב יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.',
   dVoidReason: 'סיבת הביטול',
@@ -361,6 +363,8 @@ const he = {
   evPaid: 'סומן כשולם',
   evVoided: 'בוטל',
   evCorrected: 'נוצר תיקון',
+  evIssueConfirmed: 'הונפק אחרי אישור על מה שהוצג לפני ההנפקה',
+  evAutoHeld: 'ההפקה האוטומטית השאירה טיוטה, לאישור',
   evDeleted: 'נמחק',
   // customers
   custSearch: 'חיפוש לקוח',

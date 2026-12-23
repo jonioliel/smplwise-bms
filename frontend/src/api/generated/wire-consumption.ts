@@ -352,6 +352,13 @@ export interface EnergyAutoState {
   failed_waiting_retry: number;
 }
 
+/** What is said before a bill is issued (electricity and water); `revision` names exactly this and goes back as `seen` of the issue. */
+export interface EnergyBeforeIssue {
+  billed: EnergyBilledDays[];
+  readings: EnergyOddReading[];
+  revision: string | null;
+}
+
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */
 export interface EnergyBill {
   id: string;
@@ -372,6 +379,7 @@ export interface EnergyBill {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_reading" | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: EnergyBillSent | null;
@@ -449,11 +457,25 @@ export interface EnergyBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_reading" | null;
 }
 
 export interface EnergyBillVoid {
   at: string | null;
   reason: string | null;
+}
+
+/** An issued bill that already charges `meters` for the days `from`..`to` (both included). */
+export interface EnergyBilledDays {
+  bill_id: string;
+  account_id: string;
+  account_name: string;
+  customer: EnergyCustomerRef;
+  number: string;
+  meters: EnergyMeterRef[];
+  from: string;
+  to: string;
+  multiplied: boolean;
 }
 
 /** The billing settings (shared with water); `pdf_engine` on GET only (null while a test renderer is registered). */
@@ -838,6 +860,11 @@ export interface EnergyMeterList {
   building_filter?: BuildingFilter | null;
 }
 
+export interface EnergyMeterRef {
+  id: string;
+  name: string;
+}
+
 export interface EnergyMeterUse {
   account_id: string;
   name: string;
@@ -863,6 +890,15 @@ export interface EnergyNote {
 export interface EnergyNumbering {
   customer_digits: number;
   format: string;
+}
+
+/** A step of a meter that was not an ordinary reading; `amount` in kWh or m3, null when the reading was lower than the one before it. */
+export interface EnergyOddReading {
+  meter: EnergyMeterRef;
+  kind: "held" | "jump" | "reset";
+  at: string;
+  day: string;
+  amount: string | null;
 }
 
 export interface EnergyPaymentTerms {
@@ -1637,6 +1673,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_reading" | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
   sent: WaterBillSent | null;
@@ -1699,6 +1736,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
+  waits_for?: "billed_days" | "meter_reading" | null;
 }
 
 export interface WaterBillSums {
@@ -2290,6 +2328,7 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/bills/{bid}": EnergyBill;
   "GET /api/v1/energy/bills/{bid}/events": EnergyBillEvents;
   "POST /api/v1/energy/bills/{bid}/recalculate": EnergyBill;
+  "GET /api/v1/energy/bills/{bid}/before-issue": EnergyBeforeIssue;
   "POST /api/v1/energy/bills/{bid}/issue": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/sent": EnergyBill;
   "POST /api/v1/energy/bills/{bid}/paid": EnergyBill;
@@ -2346,6 +2385,7 @@ export interface ConsumptionRoutes {
   "GET /api/v1/infra/water/bills/{bid}": WaterBill;
   "GET /api/v1/infra/water/bills/{bid}/events": WaterBillEvents;
   "POST /api/v1/infra/water/bills/{bid}/recalculate": WaterBill;
+  "GET /api/v1/infra/water/bills/{bid}/before-issue": EnergyBeforeIssue;
   "POST /api/v1/infra/water/bills/{bid}/issue": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/sent": WaterBill;
   "POST /api/v1/infra/water/bills/{bid}/paid": WaterBill;

@@ -34,6 +34,7 @@ from ..errors import ApiError, conflict, not_found
 from ..i18n import DEFAULT_LANG
 from ..sysnote import note
 from . import account_span
+from . import before_issue
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_counter as ec
@@ -43,7 +44,7 @@ from . import energy_pricing as px
 from . import energy_store as st
 from . import water_meters as wm
 from . import water_settings as ws
-from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
+from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo, MeterStep
 from .energy_consumption import MeterWindow, data_until, meter_window
 from .energy_provider import coverage_of
 from ..test_reset import register_reset
@@ -131,6 +132,9 @@ class WaterReadings:
                 if a <= at.timestamp() < b:
                     out.append(MeterEvent(at, "replaced", e["start_reading_ml"]))
         return sorted(out, key=lambda e: e.at)
+
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterStep]:
+        return [MeterStep(_dt(t0), _dt(t1), kind, ml) for t0, t1, kind, ml in self.store.steps(meter_id, int(start.timestamp()), int(end.timestamp()))]
 
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         t = int(at.timestamp())
@@ -873,6 +877,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
            "row_version": row["row_version"], "created_at": row["created_at"], "updated_at": row["updated_at"]}
     if money:
         out["total"] = row["total"]
+        out["waits_for"] = before_issue.waits_for(KIND, conn, row)
     return out
 
 
@@ -995,14 +1000,14 @@ def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
         enabled=lambda c: ws.enabled(c),
-        draft_ready=lambda c, bid, start, end: _draft_ready(c, bid, start, end),  # DATA-RULES-2540 (review D-05): a water draft is announced too
+        draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
     ))
 
 
-def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date) -> Any:
+def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> Any:
     from . import energy_notify
 
-    return energy_notify.water_draft_ready(conn, bid, start, end)
+    return energy_notify.water_draft_ready(conn, bid, start, end, waits)
 
 
 def retention(db: Database, now: dt.datetime | None = None) -> dict[str, int]:

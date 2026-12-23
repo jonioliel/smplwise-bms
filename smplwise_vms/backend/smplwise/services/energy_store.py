@@ -842,6 +842,43 @@ class EnergyStore:
                                 (mid, start, end, EVENT_FLAGS)).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
+    def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, str, int | None]]:
+        """BILL-SAME-DAYS-WARN-2800: the steps that were not an ordinary reading and touch [start, end), oldest first: (the reading before, the
+        reading, jump | reset | held, the amount of the step). A restart that the source announces (`last_reset`) is ordinary, and a replaced
+        meter is reported from its epochs. Read from the raw readings, so only while they are kept."""
+        out: list[tuple[int, int, str, int | None]] = []
+        with self.db.connection(mode="read", label="energy.steps") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return []
+
+            def before(ts: int, accepted: bool) -> sqlite3.Row | None:
+                return conn.execute(f"SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) {'=' if accepted else '!='} 0 ORDER BY ts DESC LIMIT 1",
+                                    (mid, ts, NOT_ACCEPTED if accepted else ec.F_GLITCH)).fetchone()
+
+            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 AND (flags & ?) = 0 ORDER BY ts",
+                                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_RESET | ec.F_REBASE, ec.F_MANUAL | ec.F_LAST_RESET)).fetchall()
+            for ts, value, flags in rows:
+                at = ts
+                if not flags & ec.F_RESET:  # the flag is on the reading that confirmed the step; the step itself is the held reading before it
+                    held = before(ts, False)
+                    at, value = (held["ts"], held["value_wh"]) if held is not None else (ts, value)
+                prev = before(at, True)
+                since = prev["ts"] if prev is not None else at
+                if since >= end:
+                    break
+                if at <= start:
+                    continue
+                if flags & ec.F_JUMP_ACCEPTED:
+                    out.append((since, at, "jump", value - prev["value_wh"] if prev is not None else None))
+                else:  # a lower level that stayed was not counted at all
+                    out.append((since, at, "reset", max(0, value) if flags & ec.F_RESET else 0))
+            cur = self._cursor(conn, mid)
+        if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
+            more = cur["held_value_wh"] - cur["last_value_wh"]
+            out.append((cur["last_ts"], cur["held_ts"], "held", more if more > 0 else None))
+        return out
+
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first
         one at or after `end` (so pairs straddling the edges are complete). Ordered by ts."""

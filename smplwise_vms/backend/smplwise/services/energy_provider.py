@@ -25,6 +25,7 @@ from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
 from . import meter_measurements as measurements
+from .energy_billing_provider import MeterStep
 from .timeutil import parse_utc, site_zone_name, zone
 
 Coverage = Literal["full", "partial", "none"]
@@ -441,6 +442,11 @@ class EnergyProvider:
                 out.append(MeterEvent(at, "replaced", e["start_reading_wh"]))
         out.sort(key=lambda e: e.at)
         return out
+
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterStep]:
+        """BILL-SAME-DAYS-WARN-2800: the steps of the counter that were not an ordinary reading and touch [start, end)."""
+        return [MeterStep(_dt(t0), _dt(t1), kind, None if wh is None else cal.round_int(wh * self.factor_at(meter_id, t1)))  # type: ignore[arg-type]
+                for t0, t1, kind, wh in self.store.steps(meter_id, _ts(start), _ts(end))]
 
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         t = _ts(at)
