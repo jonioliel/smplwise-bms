@@ -52,6 +52,12 @@ than the jump, as long as their shares are not above the whole meter. When two b
 - A draft that was deleted and made again, also by undoing a turnover, begins without what was taken off, and waits again.
 - The readings behind a jump are kept for a while. After they were deleted nothing new can be taken off; what was taken off stays, because the bill has it.
 
+## Release notes
+
+- **עברית:** אפשר להוריד קפיצה שגויה של מונה מטיוטת חשבון, בחשמל ובמים, עם כמות וסיבה. הנייר אומר כמה הורד ומתי הייתה הקפיצה. הקריאות של המונה נשארות כמו שהן.
+- **English:** A false jump of a meter can be taken off a draft bill, electricity or water, with an amount and a reason. The paper says how much was taken off and when the
+  jump was. The readings of the meter stay as they are.
+
 ## 5. Tests
 
 @@RESULTS@@

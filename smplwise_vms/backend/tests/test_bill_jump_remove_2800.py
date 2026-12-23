@@ -324,9 +324,9 @@ def test_water_from_the_reading_to_the_bill(app):
 @pytest.mark.parametrize("lost,late", [(0, 0), (1, 0), (2, 0), (3, 0), (0, 5), (2, 5), (0, 30), (1, 30)])
 def test_what_is_taken_off_is_what_the_counter_counted_hour_by_hour(app, lost, late):
     """`lost`: quarters of an hour in which the false value stood still before it went on; `late`: hours without a reading before it.
-    400 kWh: more than a limit of 10 kW allows in all of these hours."""
+    1,000 kWh: more than a limit of 10 kW allows in all of these hours."""
     _c, settings = app
-    store, jump, extra = st.store_for(settings), local(10, 6, 12), 400_000
+    store, jump, extra = st.store_for(settings), local(10, 6, 12), 1_000_000
     for name, more in (("true", 0), ("false", extra)):
         for ts in range(local(10, 1), local(10, 12) + 1, 900):
             if jump - late * 3600 < ts < jump:
