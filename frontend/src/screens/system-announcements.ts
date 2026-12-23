@@ -11,7 +11,7 @@ import type { TableColumn } from '../components/sw-table';
 import './system-announce-templates';
 import {
   ANNOUNCE_CATEGORIES, ANNOUNCE_LANGS, ANNOUNCE_QUIET_MODES, ANNOUNCE_SCREEN_RANGE, ANNOUNCE_TRANSLATE_TARGETS, announceAreas, announceConfig, announcePutConfig, announceSpeak, announceTest,
-  type AnnounceArea, type AnnounceConfigAnswer, type AnnounceConfigPatch, type AnnounceLang, type AnnounceQuietMode, type AnnounceSpeaker,
+  type AnnounceArea, type AnnounceConfigAnswer, type AnnounceConfigPatch, type AnnounceQuietMode, type AnnounceSpeaker,
 } from '../api/announcements';
 import { describeError } from '../api/client';
 import { can, isApi, onRemote } from '../api/session';
