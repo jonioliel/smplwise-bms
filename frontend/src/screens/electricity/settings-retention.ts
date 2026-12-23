@@ -66,7 +66,12 @@ export class ElecSettingsRetention extends LitElement {
     css`
       :host {
         display: block;
-        max-inline-size: 760px;
+        max-inline-size: 870px;
+      }
+      /* the two times of a kind stand side by side: the whole page, with its button, is in view on a desktop */
+      .list {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
       }
       .rowx {
         display: flex;
@@ -80,11 +85,11 @@ export class ElecSettingsRetention extends LitElement {
         border-radius: var(--sw-r-md);
       }
       .rowx .grow {
-        flex: 1 1 200px;
+        flex: 1 1 160px;
         min-inline-size: 0;
       }
       .rowx .fld {
-        flex: 0 0 170px;
+        flex: 0 0 130px;
       }
       .rowx .t1 {
         font-weight: var(--sw-fw-bold);
@@ -96,10 +101,9 @@ export class ElecSettingsRetention extends LitElement {
         color: var(--sw-text-3);
       }
       .cut {
+        flex: 1 1 100%;
         display: flex;
-        align-items: center;
         gap: 6px;
-        margin-block-start: 4px;
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-sm);
       }
@@ -230,11 +234,11 @@ export class ElecSettingsRetention extends LitElement {
     const edited = !err && n !== d[r.key];
     return html`<div class="rowx" data-retention=${r.key}>
           <div class="grow"><div class="t1">${r.label}</div>
-            <div class="t2">${tr('{min} עד {max}', { min: range.min, max: range.max })} · ${tr('בשימוש')} <span class="num" data-usage>${d.usage[r.key] == null ? '-' : fmtMb(d.usage[r.key]!)}</span>${edited && r.key !== 'draft_retention_days' ? html` · ${tr('הערכה לערך החדש')} <span class="num" data-estimate>${fmtMb(estimateBytes(r.key, n, d.meter_count))}</span>` : nothing}</div>
-            ${cut === undefined ? nothing : html`<div class="cut" role="status" data-retention-cut><sw-icon name="warning" size="16"></sw-icon><span>${tr('יימחק מה שלפני {date}', { date: fmtDate(new Date(cut).toISOString()) })}</span></div>`}</div>
+            <div class="t2">${tr('{min} עד {max}', { min: range.min, max: range.max })} · ${tr('בשימוש')} <span class="num" data-usage>${d.usage[r.key] == null ? '-' : fmtMb(d.usage[r.key]!)}</span>${edited && r.key !== 'draft_retention_days' ? html` · ${tr('הערכה לערך החדש')} <span class="num" data-estimate>${fmtMb(estimateBytes(r.key, n, d.meter_count))}</span>` : nothing}</div></div>
           <sw-field class="fld" unit=${UNIT_TEXT[range.unit] ?? range.unit}><input class="ltr ${err ? 'err' : ''}" inputmode="numeric" data-retention-input=${r.key} aria-label=${r.label} aria-invalid=${err ? 'true' : 'false'} ?disabled=${!this.editable(r)} .value=${this.values[r.key] ?? ''}
             @input=${(e: Event) => { this.saved = false; this.values = { ...this.values, [r.key]: (e.target as HTMLInputElement).value }; }} />
             ${err ? html`<div class="msg" role="alert" slot="message" data-retention-error=${r.key}>${err}</div>` : nothing}</sw-field>
+          ${cut === undefined ? nothing : html`<div class="cut" role="status" data-retention-cut><sw-icon name="warning" size="16"></sw-icon><span>${tr('יימחק מה שלפני {date}', { date: fmtDate(new Date(cut).toISOString()) })}</span></div>`}
         </div>`;
   }
 
