@@ -289,10 +289,11 @@ def archive(w, change=None):
     return path
 
 
-def restore(w, path) -> None:
+def restore(w, path, mode: str = "replace") -> dict:
     with w.g.db.connection() as conn:
-        backup.restore(w.g.settings, conn, path, mode="replace")
+        said = backup.restore(w.g.settings, conn, path, mode=mode)
     set_switch(w.g.db, "customers.enabled", True)
+    return said["customers_left_out"]
 
 
 def test_how_to_pay_is_in_the_backup(w):
@@ -338,6 +339,36 @@ def test_a_mark_does_not_pass_to_the_number_a_restore_brings_back(w):
     path = archive(w)
     restore(w, path)
     assert marked() == {ids[ELI], ids[PARTNER]}, "an archive that knows the marks brings its own"
+
+
+def test_a_contact_that_a_merge_adds_again_comes_without_the_mark(w):
+    """He was taken off the customer, and his card has another number by now. Whoever is a contact today keeps what today says."""
+    w.mark(DANA, PARTNER)
+    path = archive(w)
+    card = w.g.card_now(PARTNER)
+    w.api("PATCH", f"/tenants/cards/{card['id']}", {"revision": card["revision"], "phone": PHONE_NEW})
+    w.sql("DELETE FROM customer_contacts WHERE card_id = ?", card["id"])
+    w.mark(ELI, ELI, False)
+
+    def contacts():
+        return {r["card_id"]: r["sees_bills"] for r in w.g.rows("SELECT card_id, sees_bills FROM customer_contacts")}
+
+    ids = {name: w.g.cards[name]["id"] for name in (DANA, ELI, PARTNER)}
+    assert contacts() == {ids[DANA]: 1, ids[ELI]: 0}
+    assert restore(w, path, "merge") == {"marks": 1}
+    assert contacts() == {ids[DANA]: 1, ids[ELI]: 0, ids[PARTNER]: 0}
+    assert restore(w, path, "merge") == {}, "the second time he is here"
+
+
+def test_a_card_that_a_merge_adds_brings_its_own_mark(w):
+    """The number on it and the mark are of one time."""
+    from smplwise.services import customer_restore
+
+    dana, card = w.customers[DANA]["id"], w.g.cards[PARTNER]["id"]
+    data = {"customer_contacts": [{"customer_id": dana, "card_id": "not-here", "sees_bills": 1}, {"customer_id": dana, "card_id": card, "sees_bills": 1}, "not a row"]}
+    with w.g.db.connection() as conn:
+        assert customer_restore.leave_out(conn, data) == {"marks": 1}
+    assert [r["sees_bills"] for r in data["customer_contacts"][:2]] == [1, 0]
 
 
 # ---------------------------------------------------------------- a resident's file
