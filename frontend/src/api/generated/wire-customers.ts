@@ -15,7 +15,16 @@ export interface CustomerBilling {
   closed: boolean;
 }
 
-/** `elsewhere`: he also has places or people this caller may not see. */
+export interface CustomerBillsSide {
+  id: string;
+  customer_number: string;
+  name: string;
+}
+
+/**
+ * `elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
+ * customer alike.
+ */
 export interface CustomerCard {
   id: string;
   kind: string;
@@ -29,8 +38,11 @@ export interface CustomerCard {
   holdings: CustomerHolding[];
   contacts: CustomerContact[];
   elsewhere: boolean;
+  may?: CustomerMay | null;
+  partial?: boolean;
 }
 
+/** `bills_until`: the last day `sees_bills` is good for (a turnover wrote it); null: no end. */
 export interface CustomerContact {
   card_id: string;
   name: string;
@@ -38,6 +50,14 @@ export interface CustomerContact {
   unit_id: string;
   left: boolean;
   sees_bills: boolean;
+  bills_until: string | null;
+}
+
+/** One detail that the two sides write differently. After the match the one of the bills stays. */
+export interface CustomerDetailDiffers {
+  field: string;
+  bills: string;
+  residents: string;
 }
 
 /** One customer. The contact details are absent for a caller who may not see them. */
@@ -74,7 +94,27 @@ export interface CustomerList {
   items: CustomerHead[];
 }
 
-/** A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree. */
+/**
+ * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
+ * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ */
+export interface CustomerMay {
+  details: string[];
+  gives_bills: boolean;
+  entry_day: boolean;
+  separate: boolean;
+}
+
+/** Two customers again: the one of the places and the people, and the one of the bills. */
+export interface CustomerSeparated {
+  customer: CustomerCard;
+  billing: CustomerBillsSide;
+}
+
+/**
+ * A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree and no detail differs.
+ * `adds`: the details only the customer of the unit has, which go over to the bills.
+ */
 export interface CustomerSuggestion {
   energy_customer_id: string;
   customer_number: string;
@@ -89,6 +129,8 @@ export interface CustomerSuggestion {
   card_ids: string[];
   people: string[];
   reasons: string[];
+  adds: string[];
+  differs: CustomerDetailDiffers[];
   sure: boolean;
 }
 
@@ -119,6 +161,7 @@ export interface CustomersRoutes {
   "POST /api/v1/customers/{customer_id}/billing": CustomerCard;
   "POST /api/v1/customers/{customer_id}/holdings": CustomerCard;
   "PATCH /api/v1/customers/{customer_id}/holdings/{holding_id}": CustomerCard;
+  "POST /api/v1/customers/{customer_id}/separate": CustomerSeparated;
   "POST /api/v1/customers/{customer_id}/contacts": CustomerCard;
   "DELETE /api/v1/customers/{customer_id}/contacts/{card_id}": CustomerCard;
 }

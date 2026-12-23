@@ -136,8 +136,12 @@ export interface Customer {
   meters?: readonly MeterLink[];
   /** He also has places or people this caller may not see, so nobody says here that he left. */
   elsewhere?: boolean;
+  /** Some parts are closed to this reader. It is said of every customer alike, so it tells nothing about this one. */
+  partial?: boolean;
   /** What waits for payment in electricity and water, as the server counted it (without it: counted from `bills`). */
   owed?: { toPay: number; open: number; late: boolean };
+  /** A backup from before him was restored, and his bills are not in it. */
+  billsLost?: boolean;
   /** The parts this reader does not get: their module is off, or he may not open their screen. */
   without?: readonly CardPart[];
 }
@@ -242,6 +246,9 @@ export interface Proposal {
   unit: string;
   reasons: readonly Reason[];
   sure: boolean;
+  /** What only the customer of the unit has, and what the two write differently: the bills get the first, and keep their own of the second. */
+  adds?: readonly string[];
+  differs?: readonly { field: string; bills: string; residents: string }[];
   /** Since when, who was there before him, and how many bills he has - when they are known. */
   from?: string;
   before?: string;

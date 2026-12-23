@@ -19,6 +19,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { wt } from '../water/i18n';
 import { openAlertCount, onOpenAlertCount } from '../api/water';
 import { canOpen } from '../shell/can-open';
+import { customersOn } from '../customer-card/switch';
 
 // Every page file of the module registers itself (`screens/water/page-*.ts`), as the electricity shell does.
 import.meta.glob('./water/page-*.ts', { eager: true });
@@ -110,6 +111,19 @@ export class InfraWater extends LitElement {
         flex-direction: column;
       }
     }
+    /* CUSTOMER-FIXUPS-2790: a customer's card fits the room it has, as in the electricity; the list beside it stays a document */
+    .body[data-fill] {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .body[data-fill] > * {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+    }
   `, bubbleChrome];
 
   connectedCallback() {
@@ -158,7 +172,7 @@ export class InfraWater extends LitElement {
     const asChip = items.length > 0 && infraPagesAsChip(this.tabsMode.value, items.length);
     this.pagesChip = asChip ? infraPagesChip(wt('pageRow'), items, page, (id) => navigate(`/infra/water/${id}`)) : null;
     const row = asChip || !items.length ? nothing : html`<sw-tabs .items=${items} .active=${page} .variant=${tabStyleOf('infra.water')} data-infra-pages></sw-tabs>`;
-    return html`<sw-page heading=${wt('tab')} data-infra-page="water">${row === nothing ? nothing : html`<div class="rows" data-water-shell>${row}</div>`}<div class="body" data-page=${page}>${this.body(page, def)}</div></sw-page>`;
+    return html`<sw-page heading=${wt('tab')} data-infra-page="water">${row === nothing ? nothing : html`<div class="rows" data-water-shell>${row}</div>`}<div class="body" data-page=${page} ?data-fill=${page === 'customers' && customersOn() && !!this.route?.segments[3]}>${this.body(page, def)}</div></sw-page>`;
   }
 
   protected updated() {

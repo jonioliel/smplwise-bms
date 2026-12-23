@@ -79,6 +79,9 @@ register("customer_turnover", {
                        "The account \"{name}\" is paused. It is closed on {day}: the days it did not bill yet stay without a bill, and no such account is opened for the next customer. To bill, activate it and check again."),
     "draft_waits": ("הטיוטה של \"{name}\" לימים {first} עד {last} עוד לא הופקה. היא נשמרת גם אחרי ההחלפה, אבל רק אדם יכול להפיק אותה, וכדאי לעשות זאת עכשיו.",
                     "The draft of \"{name}\" for {first} to {last} was not issued yet. It is kept after the turnover too, but only a person can issue it, and now is a good time."),
+    "contact_moves": ("הכרטיס של {name} רשום היום אצל {leaving}, ויעבור אל {next}.", "The card of {name} is with {leaving} today and moves to {next}."),
+    "bills_until": ("הכרטיס של {name} לא עובר עם {leaving}, ולכן החשבונות של {leaving} יישארו פתוחים לו רק עד {day}.",
+                    "The card of {name} does not go with {leaving}, so the bills of {leaving} stay open to it only up to {day}."),
     "resident_unlinked": ("הטלפון של {name} יישאר מחובר למקום הזה, כי הכרטיס לא שייך לאף לקוח. אפשר לשייך את הכרטיס ללקוח שעוזב או ללקוח שנכנס לפני השמירה, או לאשר שהוא נשאר.",
                           "The phone of {name} stays connected to this place, because the card belongs to no customer. Link the card to the customer who leaves or to the one who enters before saving, or confirm that it stays."),
     "phones_disconnected": ("הטלפונים של {name} ינותקו מהאפליקציה, וביטול לא יחבר אותם מחדש.", "The phones of {name} are signed out of the app, and an undo does not sign them in again."),
@@ -259,7 +262,7 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
         views.append(view)
     blockers += _twice([a for a in chosen if a.opens])
     missing += _resting(chosen, last)
-    people = _people(reach, customer_id, h, body, first)
+    people = _people(reach, customer_id, h, body, first, last)
     missing += _unlinked(conn, h, {p["card_id"] for p in people})
     if last < today and first is not None and first > last + dt.timedelta(days=1):
         empty = _days(per.Period(last + dt.timedelta(days=1), first))
@@ -267,7 +270,8 @@ def _plan(reach: Reach, settings: Any, customer_id: str, body: Mapping[str, Any]
         empty = None
     view = {"customer": {"id": c["id"], "name": c["name"]}, "next": nxt, "place": _place(conn, h), "ends_on": last.isoformat(),
             "starts_on": first.isoformat() if first else None, "empty": empty, "accounts": views,
-            "people": [{k: p[k] for k in ("card_id", "name", "unit_id", "unit_label", "unit_name", "side", "action")} for p in add_names(conn, people)], "same": same,
+            "people": [{k: p[k] for k in ("card_id", "name", "unit_id", "unit_label", "unit_name", "side", "action", "passes")} for p in add_names(conn, people)], "same": same,
+            "notes": _passing(people, c["name"], nxt["name"] if nxt else "", last),
             "blockers": blockers, "missing": missing, "permanent": _permanent(people, bool(nxt and nxt["opens_billing"]))}
     state = {"view": view, "customer": c["revision"], "holding": [h["starts_on"], h["ends_on"], h["together"]], "next": about_next,
              "accounts": [[a.row["id"], a.row["revision"], [[d["id"], d["row_version"]] for d in a.drafts], str(a.opens),
@@ -507,13 +511,14 @@ def _account_name(conn: sqlite3.Connection, m: _Medium, name: str, customer: str
 
 # ---------------------------------------------------------------- the residents
 
-def _people(reach: Reach, customer_id: str, h: Mapping[str, Any], body: Mapping[str, Any], first: dt.date | None) -> list[dict[str, Any]]:
+def _people(reach: Reach, customer_id: str, h: Mapping[str, Any], body: Mapping[str, Any], first: dt.date | None, last: dt.date) -> list[dict[str, Any]]:
     """The cards of the two customers in this place, and what happens to each."""
     conn = reach.conn
     units = {r["id"]: r["label"] for r in conn.execute("SELECT id, label FROM tenant_units WHERE (id = ? OR floor_id = ?) AND deleted_at IS NULL",
                                                        (h["unit_id"], h["floor_id"])).fetchall()}
     entering = list(dict.fromkeys(body["next"]["contacts"])) if body["next"] else []
-    his = [p["card_id"] for p in customers.contacts(conn, customer_id) if p["removed_at"] is None]
+    his = {p["card_id"]: p for p in customers.contacts(conn, customer_id) if p["removed_at"] is None}
+    after = {i for i, p in his.items() if p["sees_bills"] and (p["bills_until"] is None or p["bills_until"] > last.isoformat())}  # who would see his next bills
     leaving = body["leaving"]
     if leaving is not None and (set(leaving) - set(his) or set(leaving) & set(entering)):
         raise _bad(t("customer_turnover.not_his"), "leaving")
@@ -526,9 +531,11 @@ def _people(reach: Reach, customer_id: str, h: Mapping[str, Any], body: Mapping[
             continue
         links = {u["unit_id"]: u for u in card_units.extra_units(conn, [card_id]).get(card_id, [])}
         here = [u for u in (card["unit_id"], *links) if u in units]
-        base = {"card_id": card_id, "name": card["name"], "revision": card["revision"], "links": [], "home_to": None}
+        base = {"card_id": card_id, "name": card["name"], "revision": card["revision"], "links": [], "home_to": None, "passes": None, "bills_stop": False}
         if card_id in entering:
             starts = bool(here) and card_id not in his and card["lives_from"] is None and card["unit_id"] in units
+            if card_id in his:
+                base |= {"passes": "both" if his[card_id]["sees_bills"] else "moves", "bills_stop": card_id in after}
             out.append({**base, "unit_id": here[0] if here else card["unit_id"], "unit_label": units[here[0]] if here else _label(conn, card["unit_id"]),
                         "side": "entering", "action": "start" if starts else "stay"})
             continue
@@ -540,7 +547,7 @@ def _people(reach: Reach, customer_id: str, h: Mapping[str, Any], body: Mapping[
             home = card["unit_id"] in units
             action = "disconnect" if home and not away else "leave_unit"
             base |= {"links": [{"unit": u, "since": links[u]["lives_from"]} for u in here if u in links], "home_to": away[0] if home and away else None}
-        out.append({**base, "unit_id": here[0], "unit_label": units[here[0]], "side": "leaving", "action": action})
+        out.append({**base, "unit_id": here[0], "unit_label": units[here[0]], "side": "leaving", "action": action, "bills_stop": action == "stay" and card_id in after})
     return out
 
 
@@ -555,6 +562,12 @@ def _unlinked(conn: sqlite3.Connection, h: Mapping[str, Any], known: set[str]) -
         "WHERE (u.id = ? OR u.floor_id = ?) AND u.deleted_at IS NULL AND t.removed_at IS NULL AND t.purged_at IS NULL "
         "AND t.id NOT IN (SELECT card_id FROM customer_contacts) ORDER BY t.name, t.id", (h["unit_id"], h["floor_id"])).fetchall()
     return [_issue("resident_unlinked", {"card_id": r["id"]}, name=r["name"]) for r in rows if r["id"] not in known]
+
+
+def _passing(people: list[dict[str, Any]], leaving: str, entering: str, last: dt.date) -> list[dict[str, Any]]:
+    """Who is on the card of who leaves and does not go with him: he moves to the next customer's, or sees these bills up to the last day."""
+    out = [_issue("contact_moves", {"card_id": p["card_id"]}, name=p["name"], leaving=leaving, next=entering) for p in people if p["passes"] == "moves"]
+    return out + [_issue("bills_until", {"card_id": p["card_id"]}, name=p["name"], leaving=leaving, day=_he(last)) for p in people if p["bills_stop"]]
 
 
 def _permanent(people: list[dict[str, Any]], number: bool) -> list[dict[str, Any]]:
@@ -623,7 +636,7 @@ def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | No
     record: dict[str, Any] = {"id": new_id(), "n": 1 + max((r["n"] for r in _records(conn)), default=0), "at": now_iso(), "request": body["client_request_id"],
                               "from": p.customer["id"], "to": None, "holding": h["id"], "new_holding": None, "ends_on": p.last.isoformat(),
                               "starts_on": p.first.isoformat() if p.first else None, "ended_before": h["ends_on"], "next_made": False, "number_made": False,
-                              "accounts": [], "contacts": [], "started": [], "gone": [], "links": [], "moved": []}
+                              "accounts": [], "contacts": [], "started": [], "gone": [], "links": [], "moved": [], "stopped": []}
     for a in p.accounts:
         record["accounts"].append(_close(conn, a, p, reach, request_id, tz))
     if not p.ended:
@@ -631,6 +644,8 @@ def _write(reach: Reach, p: _Plan, body: Mapping[str, Any], request_id: str | No
         customers.change_holding(reach, now, h["id"], now["revision"], {"ends_on": p.last.isoformat()})
     for person in p.people:
         _leave(conn, person, record, actor)
+        if person["bills_stop"]:
+            _stop_bills(conn, person["card_id"], record)
     if p.first:
         _enter(reach, p, body["next"], record, tz)
         for person in p.people:
@@ -684,9 +699,16 @@ def _leave(conn: sqlite3.Connection, person: dict[str, Any], record: dict[str, A
             record["gone"].append(card_id)
 
 
+def _stop_bills(conn: sqlite3.Connection, card_id: str, record: dict[str, Any]) -> None:
+    """Somebody gave him the bills of who leaves, and he does not go with him: the mark stays for the days of the stay and ends with it."""
+    row = conn.execute("SELECT bills_until FROM customer_contacts WHERE customer_id = ? AND card_id = ?", (record["from"], card_id)).fetchone()
+    conn.execute("UPDATE customer_contacts SET bills_until = ? WHERE customer_id = ? AND card_id = ?", (record["ends_on"], record["from"], card_id))
+    record["stopped"].append({"card": card_id, "was": row["bills_until"]})
+
+
 def _move_contact(conn: sqlite3.Connection, card_id: str, record: dict[str, Any]) -> None:
     """A card made in a held unit joins the unit's customer (customer_doors), so whoever was registered before the turnover is on the card of
-    who leaves. He goes with the next customer - unless somebody gave him these bills, which are then still his to see."""
+    who leaves. He goes with the next customer - unless somebody gave him these bills: then he stays on both (_stop_bills)."""
     row = conn.execute("SELECT created_at FROM customer_contacts WHERE customer_id = ? AND card_id = ? AND sees_bills = 0", (record["from"], card_id)).fetchone()
     if row is not None:
         conn.execute("DELETE FROM customer_contacts WHERE customer_id = ? AND card_id = ?", (record["from"], card_id))
@@ -922,6 +944,9 @@ def _take_back(reach: Reach, settings: Any, record: Mapping[str, Any], request_i
     for moved in record["moved"]:
         conn.execute("INSERT OR IGNORE INTO customer_contacts(customer_id, card_id, sees_bills, created_at) SELECT ?, id, 0, ? FROM tenant_cards WHERE id = ?",
                      (record["from"], moved["since"], moved["card"]))
+    for s in record["stopped"]:  # only the day, and only when nobody marked him again since; the mark itself is not this action's
+        conn.execute("UPDATE customer_contacts SET bills_until = ? WHERE customer_id = ? AND card_id = ? AND bills_until = ?",
+                     (s["was"], record["from"], s["card"], record["ends_on"]))
     for link in record["links"]:
         card = store.get_card(conn, link["card"])
         if card is None:

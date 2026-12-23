@@ -50,6 +50,8 @@ export class CustomerSameDialog extends LitElement {
     const t = this.typed;
     const has = (...r: CustomerSame['reasons']) => r.some((x) => hit.reasons.includes(x));
     const label = (h: CustomerSame) => (h.customer_number ? tr('לקוח {n}', { n: h.customer_number }) : h.name);
+    /** Something was typed that is written differently at him: said only of what is shown here. */
+    const other = (!!t.phone && !!hit.phone && !has('phone')) || (!!t.taxId && !!hit.tax_id && !has('tax'));
     const where = hit.places.map((p) => (p.unit_id ? placeText(p) : (p.floor_name ?? ''))).join(', ');
     return html`<sw-dialog open wide heading=${tr('זה אותו לקוח?')} subheading=${tr('כבר רשום לקוח עם פרטים זהים.')} @close=${() => this.dispatchEvent(new CustomEvent('close'))}>
       <div class="body" data-same-question=${sameId(hit)}>
@@ -60,6 +62,7 @@ export class CustomerSameDialog extends LitElement {
             ${t.place || where ? this.line(tr('איפה'), has('unit', 'person'), t.place ?? '', where) : nothing}${this.line(tr('מספר לקוח'), false, '', hit.customer_number ?? '')}</div>
         ${!hit.can_link ? html`<div class="note-box" data-cannot><sw-icon name="lock" size="16"></sw-icon><span>${tr('אי אפשר לצרף ללקוח הזה: המספר שלו נסגר, או שאין לכם הרשאה לחשבונות שלו.')}</span></div>`
           : t.place ? html`<div class="note-box calm"><sw-icon name="info" size="16"></sw-icon><span>${tr('אם זה אותו לקוח, הוא יקבל גם את {place} ולא ייווצר כרטיס שני.', { place: t.place })}</span></div>` : nothing}
+        ${hit.can_link && other ? html`<div class="note-box calm" data-other-details><sw-icon name="info" size="16"></sw-icon><span>${tr('פרט שונה יישאר כמו אצל הלקוח הקיים.')}</span></div>` : nothing}
       </div>
       <div class="foot" slot="footer"><button type="button" class="pill ${hit.can_link ? '' : 'primary'}" data-other @click=${() => this.answer('')}>${tr('לא, לקוח אחר')}</button>
         ${hit.can_link ? html`<button type="button" class="pill primary" data-same @click=${() => this.answer(sameId(hit))}><sw-icon name="check" size="16"></sw-icon>${tr('כן, אותו לקוח')}</button>` : nothing}</div>
