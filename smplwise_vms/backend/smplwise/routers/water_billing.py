@@ -23,8 +23,10 @@ from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import before_issue, bill_gaps, bill_readings, customers
+from ..services import bill_gaps, customers
+from ..services import before_issue
 from ..services import bill_ledger as bl
+from ..services import bill_removed
 from ..services import energy_billing as eb
 from ..services import customer_rights as rights
 from ..services import energy_billing_pdf as pdfseam
@@ -39,7 +41,7 @@ from ..services import water_settings as ws
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
 from .customer_doors import save_bills
-from .energy_billing import (CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse,
+from .energy_billing import (CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, JumpIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse,
                              _user_key, pdf_answer, pdf_refusal)
 from .water import module_off
 
@@ -117,6 +119,7 @@ class IssueIn(_Body):
     client_request_id: str = RID
     issue_date: dt.date | None = None
     seen: str | None = Field(default=None, max_length=64)  # BILL-SAME-DAYS-WARN-2800: the `revision` of what the person was told (before-issue)
+    reason: str | None = Field(default=None, max_length=300)  # BILL-JUMP-HOLD-2800: why, when a reading of the meter is unusual (`reason_required`)
 
 
 class CorrectIn(_Body):
@@ -517,6 +520,37 @@ def bill_before_issue(bid: str, request: Request, principal: Principal = Depends
     return before_issue.preview(wb.KIND, conn, wb.get_bill(conn, bid), _provider(conn, request)).api()
 
 
+def _jump(request: Request, conn: sqlite3.Connection, principal: Principal, bid: str, body: JumpIn, preview: bool = False) -> tuple[sqlite3.Row, bill_removed.Change]:
+    bill = wb.get_bill(conn, bid)
+    if bill["state"] != "draft":
+        raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+    rights.on_draft(conn, principal, BILLS, bill)
+    bl.check_version(bill, body.row_version)
+    acc, provider = bl.owned(wb.get_account_any(conn, bill["account_id"]), bill), _provider(conn, request)
+    return bill, bill_removed.change(wb.KIND, conn, bill, provider, body.meter_id, body.at, body.amount, None if preview else body.reason, lambda off: wb.compute(
+        conn, provider, acc, _period(bill), origin=bill["origin"], replaces=_replaces(conn, bill), bill_id=bid, removals=off))
+
+
+@router.post(f"{API}/bills/{{bid}}/jumps", **wire(W.WaterBill))
+def change_jump(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Takes a false jump of a meter off a draft, or puts it back; with a reason, and only for whoever issues bills. The reading itself stays."""
+    body = _parse(request, raw, JumpIn)
+    with limits.recompute(request.app, _user_key(principal), bid):
+        bill, change = _jump(request, rconn, principal, bid, body)
+        with _db(request).connection(label="water.bill.jump") as w:
+            bill_removed.store(wb.KIND, w, bill, change, principal, _rid(request), body.row_version)
+            return _bill(w, principal, wb.get_bill(w, bid))
+
+
+@router.post(f"{API}/bills/{{bid}}/jumps/preview", **wire(EW.EnergyJumpPreview))
+def preview_jump(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the bill would come to after it. Writes nothing."""
+    body = _parse(request, raw, JumpIn)
+    with limits.recompute(request.app, _user_key(principal), bid):
+        comp = _jump(request, rconn, principal, bid, body, preview=True)[1].comp
+        return {"amount": comp.m3, "total": comp.total}
+
+
 @router.post(f"{API}/bills/{{bid}}/issue", **wire(W.WaterBill))
 def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     body = _parse(request, raw, IssueIn)
@@ -538,7 +572,6 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = wb.compute(rconn, _provider(rconn, request), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     stale = comp.total != bill["total"] or comp.m3 != bill["m3"]
-    readings = bill_readings.read(wb.KIND, _provider(rconn, request), comp.snapshot)
     with _db(request).connection(label="water.bill.issue") as w:
         cur = wb.get_bill(w, bid)
         if cur["state"] != "draft":
@@ -552,12 +585,8 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             fresh = wb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_m3": bill["m3"], "new_m3": comp.m3, "row_version": fresh["row_version"]})
-        bl.refuse_days(wb.KIND, w, cur)  # said first: nothing to decide about a bill that cannot be issued
-        found = before_issue.look(wb.KIND, w, cur, comp.snapshot, readings)
-        if found.why and found.revision != body.seen:
-            raise found.refusal()
-        wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
-        before_issue.record(wb.KIND, w, bid, found, principal, _rid(request))
+        wb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
+                found=before_issue.look(wb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
         return _bill(w, principal, wb.get_bill(w, bid))
 
 

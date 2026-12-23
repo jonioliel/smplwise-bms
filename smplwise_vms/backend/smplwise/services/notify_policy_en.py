@@ -71,6 +71,8 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'backup.stale': ('Backup out of date', '{name}.', 'Backup succeeded'),
     'backup.offbox_failed': ('Off-machine copy failed', '{name}: {detail}.', 'The next copy succeeded'),
     'update.available': ('Update available', 'Version {version} is ready to install.', 'Version installed'),
+    'notify.mail_people': ('Some mail addresses get fewer notifications',
+                           'Now only what is open to their user. To change: Settings › Notifications › Outgoing mail. Addresses: {name}.', 'Ended'),
     'notify.channel': ('Notification channel not working', '{name}.', 'Channel is back'),
     'partner.token_expiring': ('Partner token about to expire', '{name}: valid until {detail}.', 'Ended'),
     'partner.owner_gone': ('Partner token creator is not active', '{name}: the token remains valid.', 'Ended'),
@@ -157,7 +159,9 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
 # phrase for each, keyed by the source and the placeholder, then by the Hebrew value. render(lang="en") swaps a value found here; any
 # other value (a name, a number, an older text) stays as written. The Hebrew rendering never reads this table.
 _WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.': ' It is waiting for approval: the meter was already billed for these days in another bill.',
-                  ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.'}}
+                  ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.',
+                  ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.',
+                  ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.'}}
 
 PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {
     # BILL-SAME-DAYS-WARN-2800: services/energy_notify.WAITS_HE

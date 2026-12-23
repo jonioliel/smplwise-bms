@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { BOTH, billedText, readingsText, uncheckedText, type BeforeIssue } from '../src/electricity/before-issue-text';
+import { eventText } from '../src/api/electricity-billing';
+import { BOTH, billedText, readingsText, removedText, smallSteps, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
 
 // BILL-SAME-DAYS-WARN-2800: the sentences of the issue dialog: days another issued bill already charges on the same meter, and a step of a meter
 // that was not an ordinary reading.
@@ -54,7 +55,7 @@ test('a customer without a name falls back to the account', () => {
   expect(billedText(found(item({ customer: { id: 'c1', customer_number: '0007', name: null as unknown as string } })), 'energy').lead).toContain('אצל דירה 12');
 });
 
-const step = (o: Partial<BeforeIssue['readings'][number]> = {}): BeforeIssue['readings'][number] => ({ meter: { id: 'm1', name: 'לוח ראשי' }, kind: 'jump', at: '2026-09-10T09:00:00Z', day: '2026-09-10', amount: '412.50', ...o });
+const step = (o: Partial<BeforeIssue['readings'][number]> = {}): BeforeIssue['readings'][number] => ({ meter: { id: 'm1', name: 'לוח ראשי' }, kind: 'jump', at: '2026-09-10T09:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, ...o });
 
 test('a step of the counter: what happened, the day, the amount, and whether it is in the bill', () => {
   expect(readingsText([step()], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר ב־412.50 קוט״ש. הקפיצה נספרה בחשבון.']);
@@ -63,6 +64,26 @@ test('a step of the counter: what happened, the day, the amount, and whether it 
   expect(readingsText([step({ kind: 'held', amount: null })], 'energy').rows).toEqual(['המונה לוח ראשי שלח ב־10 בספטמבר קריאה נמוכה מהקודמת. היא עוד לא נספרה.']);
   expect(readingsText([step({ kind: 'uncounted', amount: '150066.00' })], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר ב־150066.00 קוט״ש. הקפיצה לא נספרה בחשבון.']);
   expect(readingsText([step()], 'water').rows[0]).toContain('412.50 מ״ק');
+});
+
+test('BILL-JUMP-HOLD-2800: the jumps of one day are one sentence', () => {
+  const day = step({ count: 6, amount: '120.00' });
+  expect(readingsText([day], 'energy').rows).toEqual(['המונה לוח ראשי קפץ ב־10 בספטמבר 6 פעמים, 120.00 קוט״ש בסך הכול. הקפיצות נספרו בחשבון.']);
+  expect(readingsText([{ ...day, kind: 'uncounted' }], 'energy').rows[0]).toContain('הקפיצות לא נספרו בחשבון.');
+});
+
+test('a limit that is too low: what the meter measures, in the unit of the medium', () => {
+  const low = step({ kind: 'low_limit', count: 212, pace: 1_250_400 });
+  expect(readingsText([low], 'energy').rows).toEqual(['המגבלה של המונה לוח ראשי כנראה נמוכה מדי: הוא מודד 1,250 קילוואט, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.']);
+  expect(readingsText([low], 'water').rows[0]).toContain('הוא מודד 1,250 ליטר לשעה');
+  expect(smallSteps([low], 'energy').rows[0]).toContain('זה כבר אושר בחשבון קודם.');
+});
+
+test('a jump that stops nothing says so: one, and many', () => {
+  expect(smallSteps([step()], 'energy').rows).toEqual(['המונה לוח ראשי עלה מהר מהמגבלה שלו ב־10 בספטמבר, 412.50 קוט״ש. זה נספר בחשבון, ואין צורך באישור.']);
+  expect(smallSteps([step({ count: 14 })], 'water').rows).toEqual(['המונה לוח ראשי עלה מהר מהמגבלה שלו 14 פעמים, 412.50 מ״ק בסך הכול. הכול נספר בחשבון, ואין צורך באישור.']);
+  const many = smallSteps(Array.from({ length: 5 }, () => step()), 'energy');
+  expect([many.rows.length, many.more]).toEqual([2, 'ועוד 3']);
 });
 
 test('many steps: three lines and how many are left', () => {
@@ -81,4 +102,33 @@ test('both said together: two lines of each and how many are left', () => {
 
 test('days whose readings were deleted: one sentence', () => {
   expect(uncheckedText('2026-09-24')).toBe('הימים עד 24 בספטמבר לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.');
+});
+
+test('the history of a bill: the reason of an approval, and a draft that waits or stopped waiting', () => {
+  const at = { at: '', actor: { kind: 'user' as const, display_name: 'דנה' } };
+  expect(eventText({ ...at, action: 'issue_confirmed', details: { bills: [], readings: [step()], reason: 'נבדק' } })).toBe('הונפק אחרי אישור על קריאה חריגה של מונה, דנה. הסיבה: נבדק');
+  expect(eventText({ ...at, action: 'issue_confirmed', details: { bills: [item()], readings: [] } })).toBe('הונפק אחרי אישור על ימים שכבר חויבו (2026-09-0007), דנה');
+  expect(eventText({ ...at, action: 'reading_waits', details: { why: ['meter_reading'] } })).toBe('בתקופה יש קריאה חריגה של מונה, לאישור');
+  expect(eventText({ ...at, action: 'reading_waits', details: { why: [] } })).toBe('אין יותר קריאה חריגה שמחכה לאישור');
+});
+
+test('BILL-JUMP-REMOVE-2800: a jump that was taken off, here or by the bill before', () => {
+  const gone = { meter: { id: 'm1', name: 'לוח ראשי' }, at: '2026-09-10T09:00:00Z', day: '2026-09-10', amount: '400.00', jump: '400.90', bill: null };
+  expect(removedText([gone], 'energy').rows).toEqual(['הורדו 400.00 קוט״ש: קפיצה של 400.90 במונה לוח ראשי ב־10 בספטמבר.']);
+  expect(removedText([{ ...gone, amount: '0.200', bill: '2026-08-0007' }], 'water').rows).toEqual(['בחשבון 2026-08-0007 הורדה קפיצה של המונה לוח ראשי ב־10 בספטמבר. מהחשבון הזה יורד החלק שלו, 0.200 מ״ק.']);
+  expect(removedText(Array.from({ length: 5 }, () => gone), 'energy').more).toBe('ועוד 2');
+});
+
+test('what a draft waits for: the bill before it, by its month or by its days', () => {
+  expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-09-01', to: '2026-09-30' } })).toBe('מחכה להנפקת החשבון של ספטמבר');
+  expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-08-10', to: '2026-09-09' } })).toBe('מחכה להנפקת החשבון של 10.08.2026 - 09.09.2026');
+  expect(waitsText({ waits_for: 'meter_reading' })).toContain('קריאה חריגה של מונה');
+});
+
+test('the history: who took a jump off is beside the line, how much and why are in it', () => {
+  const at = { at: '', actor: { kind: 'user' as const, display_name: 'דנה' } };
+  const details = { meter: 'לוח ראשי', kwh: '400.00', jump: '400.90', reason: 'תקלה' };
+  expect(eventText({ ...at, action: 'jump_removed', details })).toBe('הורדו 400.00 קוט״ש מהמונה לוח ראשי, קפיצה של 400.90, דנה. הסיבה: תקלה');
+  expect(eventText({ ...at, action: 'jump_restored', details })).toBe('הקפיצה של המונה לוח ראשי הוחזרה לחשבון, 400.00 קוט״ש, דנה. הסיבה: תקלה');
+  expect(eventText({ ...at, action: 'jump_removed', details: { ...details, reason: undefined, from_bill: '2026-09-0007' } })).toBe('הורדו 400.00 קוט״ש מהמונה לוח ראשי, קפיצה של 400.90, דנה, כמו בחשבון 2026-09-0007');
 });

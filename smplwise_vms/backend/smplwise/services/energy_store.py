@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
 from . import energy_counter as ec
+from . import meter_pace
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy")
@@ -147,6 +148,7 @@ class CursorInfo:
     unavailable: bool
     epoch_id: str | None
     held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
+    typed: bool = False  # METER-REPLACE-START-2800: the last reading is one a person typed at a replacement; the source sent none of this meter yet
 
 
 def schema_version_of(conn: sqlite3.Connection) -> int:
@@ -729,7 +731,9 @@ class EnergyStore:
                 # METER-FALSE-READING-2790: a held reading may be false; what is shown then, and since when, is ec.reported's answer
                 held = row["held_ts"] is not None
                 seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
-                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held)
+                typed = (held or row["seen_ts"] != row["last_ts"]) and conn.execute(
+                    "SELECT 1 FROM readings WHERE meter_id = ? AND ts = ? AND flags & ?", (mid, row["last_ts"], ec.F_MANUAL)).fetchone() is not None
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, typed=typed)
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None, split: SplitAt | None = None) -> dict[str, Any]:
@@ -992,6 +996,17 @@ class EnergyStore:
             up = cur["held_value_wh"] - cur["last_value_wh"]
             out.append((cur["held_ts"], "held", up if up > 0 else None))
         return sorted(out, key=lambda x: x[0])
+
+    def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
+        """BILL-JUMP-HOLD-2800: how each jump rose that `odd_steps` names for the same (start, end)."""
+        with self.db.connection(mode="read", label="energy.rises") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return {}
+            after = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
+            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts",
+                                (mid, start - meter_pace.BEFORE_S, 2**62 if after is None else after)).fetchall()  # nothing accepted since the end: what waits there too
+        return meter_pace.rises((tuple(r) for r in rows), lambda ts: (ts - start) // meter_pace.DAY)
 
     def kept_from(self, ext_id: str, raw_before: int) -> int | None:
         """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no

@@ -54,8 +54,10 @@ def draft(c, aid: str, frm: str, to: str) -> dict:
     return ok(c.post(f"{E}/accounts/{aid}/bills", json={"period": {"from": frm, "to": to}, "client_request_id": uuid.uuid4().hex}), 201)
 
 
-def issue(c, bill: dict, seen: str | None = None) -> dict:
-    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, "seen": seen}))
+def issue(c, bill: dict, said: dict) -> dict:
+    """`said`: what is told before the issue; somebody saw it, and an unusual reading has a reason (BILL-JUMP-HOLD-2800)."""
+    why = {"reason": "checked"} if said["reason_required"] else {}
+    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, "seen": said["revision"], **why}))
 
 
 def page(snapshot: dict) -> str:
@@ -107,7 +109,7 @@ def story(c, db, settings) -> dict[str, dict]:
         september = draft(c, aid, "2026-09-01", "2026-09-30")
         told = ok(c.get(f"{E}/bills/{september['id']}/before-issue"))
         asked[n] = [b["account_name"] for b in told["billed"]]
-        keep(f"{n} 09", issue(c, september, told["revision"]))
+        keep(f"{n} 09", issue(c, september, told))
         keep(f"{n} 10", draft(c, aid, "2026-10-01", "2026-10-31"))
     assert asked == {"plain": [], "hours": ["plain"], "eighty": [], "sixty": [], "eighty-hours": ["eighty"], "mixed": ["plain", "hours", "eighty", "eighty-hours"]}
     return out

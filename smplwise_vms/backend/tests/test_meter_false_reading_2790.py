@@ -434,8 +434,9 @@ class Field(World):
         return r.json()
 
     def issue(self, bill: dict[str, Any]) -> dict[str, Any]:
-        seen = self.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue").json()["revision"]  # BILL-SAME-DAYS-WARN-2800: what is said is seen, and the bill is issued
-        r = self.c.post(f"{ENERGY}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, "seen": seen})
+        said = self.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue").json()  # BILL-SAME-DAYS-WARN-2800: what is said is seen, and the bill is issued
+        why = {"reason": "checked"} if said["reason_required"] else {}
+        r = self.c.post(f"{ENERGY}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, "seen": said["revision"], **why})
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -618,7 +619,7 @@ def test_a_water_period_that_ends_while_a_reading_is_held(water, wrong):
     assert first["m3"] == "35.700" and "meter_not_reporting" in codes(first) and first["snapshot"]["meters"][0]["reported_to_end"] is False  # 714 hours
     seen = c.get(f"{s3.API}/bills/{first['id']}/before-issue").json()  # BILL-SAME-DAYS-WARN-2800: the held reading is said first
     assert [x["kind"] for x in seen["readings"]] == ["held"]
-    r = c.post(f"{s3.API}/bills/{first['id']}/issue", json={"row_version": first["row_version"], "client_request_id": "issue-00001", "seen": seen["revision"]})
+    r = c.post(f"{s3.API}/bills/{first['id']}/issue", json={"row_version": first["row_version"], "client_request_id": "issue-00001", "seen": seen["revision"], "reason": "checked"})
     assert r.status_code == 200, r.text
     pour(settings, mid, s3.local(10, 1, 3), s3.local(10, 11), {723: wrong, 724: wrong})
     r = c.post(f"{s3.API}/accounts/{account}/bills", json={"period": {"from": "2026-10-01", "to": "2026-10-10"}, "client_request_id": "req-000002"})

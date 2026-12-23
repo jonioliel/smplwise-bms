@@ -28,10 +28,12 @@ export interface WaterMockOptions {
   pdfError?: { code: string; user_message: string; retryable: boolean };
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
   history?: number;
-  /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
-  waits?: boolean;
   /** METERS-RATIO-2790: the places given to meters, by meter id */
   places?: Record<string, MeterPlace>;
+  /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
+  waits?: boolean;
+  /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already (litres). */
+  shown?: { id: string; litres: number };
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -224,7 +226,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     if (opts.data === 'slow') await new Promise((r) => setTimeout(r, 20_000));
     if (opts.data === 'error' && !['alerts'].includes(w)) return err(route, 500, 'internal', 'השרת לא ענה');
     if (w === 'meters') return json(route, { items: empty ? [] : METERS.map((m) => ({ ...wireMeter(m), place: opts.places?.[m.id] ?? null })) });
-    const one = /^meters\/([^/]+)(?:\/(series|manual-readings))?$/.exec(w);
+    const one = /^meters\/([^/]+)(?:\/(series|manual-readings|replace\/preview))?$/.exec(w);
     if (one) {
       const m = METERS.find((x) => x.id === one[1]);
       if (!m) return err(route, 404, 'not_found', 'המונה לא נמצא');
@@ -236,7 +238,17 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return json(route, { items });
       }
       if (one[2] === 'manual-readings') return json(route, { items: [] });
-      return json(route, { ...wireMeter(m), place: opts.places?.[m.id] ?? null, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
+      const shown = opts.shown?.id === m.id ? opts.shown.litres : null;
+      if (one[2] === 'replace/preview') {
+        const b = req.postDataJSON() as { old_final_reading_l: number; new_start_reading_l: number };
+        const jump = shown !== null && Math.abs(shown - b.new_start_reading_l) > 100;
+        return json(route, {
+          at: iso(0), warnings: jump ? [{ code: 'start_jump', at: null }] : [], needs_confirm: jump, undo_window_hours: 24,
+          final: { effect: 'allocation', reason: 'replacement_final', from: iso(H), to: iso(0), last_reading_l: m.value, added_l: Math.max(0, b.old_final_reading_l - m.value), typical_daily_l: 7_140, expected_l: 298 },
+          start: { reading_l: b.new_start_reading_l, shown_l: shown, added_l: shown === null ? null : shown - b.new_start_reading_l, old_meter_shown: shown === null },
+        });
+      }
+      return json(route, { ...wireMeter(m), place: opts.places?.[m.id] ?? null, new_meter_l: shown, epochs: [{ id: 'ep1', started_at: iso(200 * D), ended_at: null, start_reading_l: 0, end_reading_l: null, reason: 'first', note: null }] });
     }
     if (w === 'consumption') {
       const from = Date.parse(url.searchParams.get('from') ?? iso(30 * D));
@@ -308,7 +320,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
-      if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], unchecked_until: null, revision: null });
+      if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false });
       if (bi[2] === 'pdf') {
         const no = opts.pdfError;
         if (no) return json(route, { ...no, correlation_id: 'x', details: {} }, no.retryable || no.code === 'pdf_unavailable' ? 503 : 422);

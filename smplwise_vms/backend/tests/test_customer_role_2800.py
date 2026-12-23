@@ -48,9 +48,10 @@ OPENS: dict[str, set[str]] = {
     "POST /energy/formula/check": {MANAGE}, "POST /energy/formula/preset": {MANAGE},
     "GET /energy/accounts/{aid}/bills": {BILLS}, "POST /energy/accounts/{aid}/bills": {BILLS},
     "GET /energy/bills": {BILLS}, "GET /energy/bills/state": {BILLS}, "GET /energy/bills/{bid}": {BILLS}, "GET /energy/bills/{bid}/events": {BILLS},
-    "GET /energy/bills/{bid}/before-issue": {BILLS},
     "GET /energy/bills/{bid}/pdf": {BILLS}, "POST /energy/bills/{bid}/recalculate": {BILLS}, "DELETE /energy/bills/{bid}": {BILLS},
     "POST /energy/bills/{bid}/issue": {BILLS}, "POST /energy/bills/{bid}/sent": {BILLS},
+    # BILL-JUMP-REMOVE-2800: what stands in the way of a bill is asked, and a false jump is taken off, by whoever issues it
+    "GET /energy/bills/{bid}/before-issue": {BILLS}, "POST /energy/bills/{bid}/jumps": {BILLS}, "POST /energy/bills/{bid}/jumps/preview": {BILLS},
     "POST /energy/bills/{bid}/paid": SHUT, "POST /energy/bills/{bid}/void": SHUT, "POST /energy/bills/{bid}/correct": SHUT, "GET /energy/auto-runs": SHUT,
     "GET /energy/billing-settings/logo": {BILLS},  # the picture at the head of a bill
     **{r: SHUT for r in (
@@ -78,9 +79,9 @@ OPENS: dict[str, set[str]] = {
     "DELETE /infra/water/accounts/{aid}": SHUT, "POST /infra/water/formula/preset": {MANAGE},
     "GET /infra/water/accounts/{aid}/bills": {BILLS}, "POST /infra/water/accounts/{aid}/bills": {BILLS}, "GET /infra/water/bills": {BILLS},
     "GET /infra/water/bills/{bid}": {BILLS}, "GET /infra/water/bills/{bid}/events": {BILLS}, "GET /infra/water/bills/{bid}/pdf": {BILLS},
-    "GET /infra/water/bills/{bid}/before-issue": {BILLS},
     "POST /infra/water/bills/{bid}/recalculate": {BILLS}, "DELETE /infra/water/bills/{bid}": {BILLS}, "POST /infra/water/bills/{bid}/issue": {BILLS},
-    "POST /infra/water/bills/{bid}/sent": {BILLS},
+    "POST /infra/water/bills/{bid}/sent": {BILLS}, "GET /infra/water/bills/{bid}/before-issue": {BILLS},
+    "POST /infra/water/bills/{bid}/jumps": {BILLS}, "POST /infra/water/bills/{bid}/jumps/preview": {BILLS},
     "POST /infra/water/bills/{bid}/paid": SHUT, "POST /infra/water/bills/{bid}/void": SHUT, "POST /infra/water/bills/{bid}/correct": SHUT,
     **{r: SHUT for r in (
         "POST /infra/water/accounts/{aid}/days-without-bill", "DELETE /infra/water/accounts/{aid}/days-without-bill",
@@ -438,6 +439,9 @@ def test_a_correction_belongs_to_the_bills_permission(w, water, rona, medium, ac
     fix = w.ask("POST", f"{base}/bills/{issued['id']}/correct", {"client_request_id": uuid.uuid4().hex}, expect=201)
     assert set(w.ask("GET", f"{base}/bills/{fix['id']}", user=rona)["actions"]) <= {"pdf"}
     row = {"row_version": fix["row_version"], "client_request_id": uuid.uuid4().hex}
+    for path in ("jumps", "jumps/preview"):
+        jump = {"row_version": fix["row_version"], "meter_id": "none", "at": "2026-09-10T08:00:00Z", "amount": "1.000", "reason": "-"}
+        assert w.ask("POST", f"{base}/bills/{fix['id']}/{path}", jump, user=rona, expect=403)["details"]["permission"] == f"{medium}.bills"
     method, url, body = {"issue": ("POST", f"/{fix['id']}/issue", row), "recalculate": ("POST", f"/{fix['id']}/recalculate", {"row_version": fix["row_version"]}),
                          "delete": ("DELETE", f"/{fix['id']}?row_version={fix['row_version']}", None)}[act]
     assert w.ask(method, f"{base}/bills{url}", body, user=rona, expect=403)["details"]["permission"] == f"{medium}.bills"

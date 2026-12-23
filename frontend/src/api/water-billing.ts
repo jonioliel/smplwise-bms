@@ -8,6 +8,7 @@
  * VAT, the business details, payment terms, numbering and retention are the electricity billing settings: read here (`sharedSettings`),
  * edited only in the electricity settings.
  */
+import type { JumpChange } from '../electricity/bill-jump';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
 import { isApi } from './session';
 import type * as Wire from './generated/wire-consumption';
@@ -122,7 +123,9 @@ export const waterBilling = {
   deleteDraft: (b: Bill) => del(`${W}bills/${b.id}${qs({ row_version: b.row_version })}`),
   /** BILL-SAME-DAYS-WARN-2800: as electricity (`seen` = the revision of what the person saw) */
   beforeIssue: (id: string) => get<Wire.EnergyBeforeIssue>(`${W}bills/${id}/before-issue`),
-  issue: (b: Bill, seen?: string) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: requestId(), seen }),
+  changeJump: (b: Bill, c: JumpChange) => post<Bill>(`${W}bills/${b.id}/jumps`, { row_version: b.row_version, ...c }),
+  previewJump: (b: Bill, c: JumpChange) => post<Wire.EnergyJumpPreview>(`${W}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
+  issue: (b: Bill, seen?: string, reason?: string) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: requestId(), seen, reason }),
   markSent: (b: Bill, how: 'email' | 'hand' | 'other', note = '') => post<Bill>(`${W}bills/${b.id}/sent`, { how, note, row_version: b.row_version }),
   markPaid: (b: Bill, reference = '') => post<Bill>(`${W}bills/${b.id}/paid`, { reference, row_version: b.row_version }),
   void: (b: Bill, reason: string) => post<Bill>(`${W}bills/${b.id}/void`, { reason, row_version: b.row_version }),

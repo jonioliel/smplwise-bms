@@ -40,7 +40,7 @@ class FakeReadings:
     def __init__(self) -> None:
         self.m: dict[str, FakeMeter] = {}
         self.calls = 0
-        self.odd: list[tuple[str, dt.datetime, dt.datetime, str, int | None]] = []  # (meter, since, at, jump | uncounted | held, Wh)
+        self.odd: list[tuple] = []  # (meter, since, at, jump | uncounted | held, Wh[, the part beyond the ordinary pace[, a pace far above the limit]])
         self.kept: dict[str, dt.datetime | None] = {}  # meter -> its oldest reading that is still kept (a meter that is not here: all of them)
 
     def add_meter(self, mid: str, name: str) -> FakeMeter:
@@ -132,8 +132,8 @@ class FakeReadings:
         from smplwise.services.energy_billing_provider import MeterEvent
 
         found = [(s.t0, s.t1, "reset", s.wh) for s in self._segs(meter_id) if s.reset] if meter_id in self.m else []
-        found += [(t0, t1, kind, wh) for mid, t0, t1, kind, wh in self.odd if mid == meter_id]
-        return [MeterEvent(t1, kind, wh) for t0, t1, kind, wh in sorted(found, key=lambda x: x[1]) if t1 > start and t0 < end]
+        found += [x[1:] for x in self.odd if x[0] == meter_id]
+        return [MeterEvent(t1, kind, *amounts) for t0, t1, kind, *amounts in sorted(found, key=lambda x: x[1]) if t1 > start and t0 < end]
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         """BILL-SAME-DAYS-WARN-2800 (optional in the protocol): the time of the oldest reading of the meter that is still kept."""

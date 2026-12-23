@@ -14,7 +14,7 @@ server refuses to give the role for less than the whole installation.
 | | |
 |---|---|
 | `customers.manage` | customers with their places and contacts, the match with a resident, the turnover and its undo, electricity and water accounts |
-| `customers.bills` | amounts, and a bill until it was sent: draft, recalculate, delete a draft, issue, mark as sent, the PDF |
+| `customers.bills` | amounts, and a bill until it was sent: draft, recalculate, take a false jump of a meter off it (BILL-JUMP-REMOVE-2800), delete a draft, issue, mark as sent, the PDF |
 | role `customers_manager` ("ניהול לקוחות", "Customer management") | the two, and `tenants.view` |
 
 - Both are sensitive: a custom role carries them only when they are named. No other built-in role holds them, the system administrator's

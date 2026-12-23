@@ -67,18 +67,20 @@ class World:
         b = self.api("POST", f"/energy/accounts/{self.accounts[name]['id']}/bills",
                      {"client_request_id": crid(), "period": {"from": period[0], "to": period[1]}}, 201)
         if issue:
-            seen = None
-            if over:
-                told = self.api("GET", f"/energy/bills/{b['id']}/before-issue")
-                assert [x["bill_id"] for x in told["billed"]] == over
-                seen = told["revision"]
-            b = self.api("POST", f"/energy/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid(), "seen": seen})
+            b = self.issue(b, over=over or [])
         return b
+
+    def issue(self, bill: dict[str, Any], base: str = "/energy", over: list[str] | None = None) -> dict[str, Any]:
+        """What is said before the issue is seen. `over`: the bills that have to be said, None when it is not asked here."""
+        said = self.api("GET", f"{base}/bills/{bill['id']}/before-issue")
+        assert not said["reason_required"] and (over is None or [x["bill_id"] for x in said["billed"]] == over), said
+        return self.api("POST", f"{base}/bills/{bill['id']}/issue", {"row_version": bill["row_version"], "client_request_id": crid(),
+                                                                     **({"seen": said["revision"]} if said["revision"] else {})})
 
     def correct(self, bill: dict[str, Any], base: str = "/energy") -> dict[str, Any]:
         """The bill issued again, in place of this one."""
         b = self.api("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": crid()}, 201)
-        return self.api("POST", f"{base}/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
+        return self.issue(b, base)
 
     def paid(self, bill: dict[str, Any], base: str = "/energy") -> None:
         self.api("POST", f"{base}/bills/{bill['id']}/paid", {"at": "2026-12-09"})

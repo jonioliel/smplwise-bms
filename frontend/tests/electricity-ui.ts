@@ -24,10 +24,10 @@ export interface Ctl {
   tou?: boolean;
   /** BILL-start-reading: the draft's meters lack a plain opening reading */
   opening?: boolean;
-  /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
-  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked';
   /** METERS-RATIO-2790: the draft's meters have a transformer ratio */
   ratio?: boolean;
+  /** BILL-SAME-DAYS-WARN-2800: what the server says about the draft b101 (`race`: only when it is issued) */
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous';
 }
 export interface Opts {
   skin?: SkinId;
