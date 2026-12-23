@@ -284,6 +284,23 @@ def test_after_it_was_taken_back_only_who_keeps_the_bills_confirms_it_on_the_car
     assert on_the_card(w) == (200, None) and state(w)["state"] == "confirmed"
 
 
+@pytest.mark.parametrize("taken_back", [False, True])
+def test_where_residents_see_no_bills_any_other_manager_confirms_a_number_that_a_restore_brought_back(w, noa, taken_back):
+    """There is no office of bills there. What a person took back stays so, for when the bills are on again."""
+    renew(w, noa, at=None)
+    if taken_back:
+        say(w, "confirm")
+        say(w, "withdraw")
+    path = archive(w)
+    if not taken_back:
+        renew(w, noa, OTHER, at=None)
+    restore(w, path)
+    w.switch(False)
+    gil = w.g.bind("gil", "tenants_manager")
+    assert on_the_card(w, noa)[0] == 409
+    assert on_the_card(w, gil) == ((409, "tenants_same_person_bills_office") if taken_back else (200, None))
+
+
 def test_the_office_opens_them_unless_the_system_administrator_says_otherwise(w, noa):
     from smplwise.services.tenants import settings_doc as sd
 
