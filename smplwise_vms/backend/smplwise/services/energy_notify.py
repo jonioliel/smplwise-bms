@@ -9,6 +9,9 @@
    Nothing here can fail the billing: an error is logged and the draft stays.
 1b. `water_draft_ready` (DATA-RULES-2540, review D-05) - the same for an automatic WATER draft: `water.bill_draft`, subject kind `water_bills`
    (holders of water.bills while the water module is on).
+1c. `pay_details_changed` (PAY-DETAILS-CONFIRM-2800) - somebody changed where the customers pay (services/how_to_pay.py), while the setting says
+   that the main administrator is told: `billing.pay_details_changed`, to the owner contacts and the system administrators. Who, and which
+   details; never a number or a link.
 2. `listed` - the source is listed in the policy matrix (and so reachable) only while the installation has billing accounts; with none, the
    module is not in use and the source does not exist for the administrator.
 3. `state` / `revision` - what the bills screen polls: counts by state, the automatic runs and a revision (a hash of those numbers and the newest
@@ -20,9 +23,12 @@ import hashlib
 import json
 import logging
 import sqlite3
+import uuid
+from collections.abc import Mapping
 from typing import Any
 
-from . import notify
+from ..sysnote import note, notes_join
+from . import how_to_pay, notify
 
 log = logging.getLogger("smplwise.energy.notify")
 
@@ -74,6 +80,30 @@ def water_draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, en
     except Exception:  # noqa: BLE001 - a notification problem never costs a bill
         log.warning("water draft notification failed", exc_info=True)
         return None
+
+
+PAY_SOURCE = "billing.pay_details_changed"
+
+
+def pay_details_changed(conn: sqlite3.Connection, before: Mapping[str, Any], after: Mapping[str, Any], by: str) -> dict[str, str]:
+    """Tell of a save of the billing settings (`before`, `after`: all of them) by the setting that was there before it: a change of where to pay,
+    and that such changes are not told any more. For the audit rows of the save: what became of the notice; empty when there was nothing to
+    tell. Never raises: the save stays."""
+    if before["pay_confirm"] != "ask_and_tell":
+        return {}
+    fields = [c["field"] for c in how_to_pay.moved(before["how_to_pay"], after["how_to_pay"])]
+    what = [note("pay.changed", what=notes_join(", ", [note(f"pay.{k}") for k in fields]))] if fields else []
+    if after["pay_confirm"] != "ask_and_tell":
+        what.append(note("pay.not_told_any_more"))
+    if not what:
+        return {}
+    try:
+        return {"told": notify.emit_full(conn, notify.Signal(
+            PAY_SOURCE, "system", "billing", dedupe_key=f"{PAY_SOURCE}:{uuid.uuid4().hex}", params={"detail": notes_join(". ", what), "name": by},
+            origin={"kind": "billing_settings"}, link="#/system/infra/business")).action}
+    except Exception:  # noqa: BLE001 - a notification problem never costs a save
+        log.warning("payment details notification failed", exc_info=True)
+        return {"told": "failed"}
 
 
 def state(conn: sqlite3.Connection) -> dict[str, Any]:

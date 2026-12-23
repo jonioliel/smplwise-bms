@@ -66,6 +66,7 @@ const canonicalFields = (details: Record<string, unknown>): Record<string, unkno
   const map = f as Record<string, string>;
   return { ...details, fields: Object.keys(map), problems: Object.entries(map).map(([field, message]) => ({ field, code: 'invalid', message })) };
 };
+const PAY_FIELDS = ['payee', 'bank', 'branch', 'account', 'link'] as const;
 const err = (status: number, code: string, user_message: string, details: Record<string, unknown> = {}): ApiError =>
   new ApiError(status, { code, user_message, retryable: false, correlation_id: '', details: canonicalFields(details) });
 
@@ -399,6 +400,7 @@ let settings: BillingSettings = {
   numbering: { customer_digits: 4, format: 'YYYY-MM-NNNN' },
   auto: { delay_hours: 6 },
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
+  pay_confirm: 'ask',
   logo: null,
   pdf_engine: { configured: 'auto', active: 'weasyprint', checked: true, detail: '', last_render_engine: 'weasyprint', slow_fallbacks: 0, crash_fallbacks: 0, fallback_after_s: 20 },
 };
@@ -1115,8 +1117,11 @@ export const mockBackend: ElecBackend = {
     if (b.auto && !(b.auto.delay_hours >= 0 && b.auto.delay_hours <= 72)) throw err(422, 'validation', 'ההשהיה חייבת להיות בין 0 ל-72 שעות.', { fields: { delay_hours: 'ההשהיה חייבת להיות בין 0 ל-72 שעות' } });
     if (b.business && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
     if (b.how_to_pay && !payLinkOk(b.how_to_pay.link)) throw err(422, 'validation', 'הקישור לתשלום אינו תקין.', { fields: { 'how_to_pay.link': 'הקישור לתשלום אינו תקין' } });
+    const moves = PAY_FIELDS.filter((k) => b.how_to_pay && b.how_to_pay[k] !== settings.how_to_pay![k]).map((field) => ({ field, from: settings.how_to_pay![field], to: b.how_to_pay![field] }));
+    const { pay_confirmed, ...sent } = b;
+    if (moves.length && settings.pay_confirm !== 'log' && pay_confirmed !== JSON.stringify(moves)) throw err(409, 'pay_details_need_confirm', 'שינוי של פרטי התשלום צריך אישור.', { changes: moves, confirm: JSON.stringify(moves) });
     const how_to_pay = b.how_to_pay ? { ...b.how_to_pay, updated_at: new Date().toISOString(), updated_by: 'מנהל לדוגמה' } : settings.how_to_pay;
-    settings = { ...settings, ...b, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
+    settings = { ...settings, ...sent, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
     return JSON.parse(JSON.stringify(settings)) as BillingSettings;
   },
   async uploadLogo(file) {

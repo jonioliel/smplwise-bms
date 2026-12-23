@@ -456,7 +456,12 @@ export interface EnergyBillVoid {
   reason: string | null;
 }
 
-/** The billing settings (shared with water); `pdf_engine` on GET only (null while a test renderer is registered). */
+/**
+ * The billing settings (shared with water). `pay_confirm` (PAY-DETAILS-CONFIRM-2800): a change of the bank account or the payment link in
+ * `how_to_pay` is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
+ * to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
+ * `pdf_engine` on GET only (null while a test renderer is registered).
+ */
 export interface EnergyBillingSettings {
   revision: number;
   default_price_mode: "ex_vat" | "inc_vat";
@@ -466,6 +471,7 @@ export interface EnergyBillingSettings {
   auto: EnergyAutoSettings;
   logo: EnergyLogo | null;
   how_to_pay: EnergyHowToPay;
+  pay_confirm: "ask" | "ask_and_tell" | "log";
   pdf_engine?: EnergyPdfEngine | null;
 }
 

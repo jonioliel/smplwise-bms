@@ -220,6 +220,8 @@ class SettingsPut(_Body):
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
     how_to_pay: HowToPayIn | None = None
+    pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
+    pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 
 class BillCreate(_Body):
@@ -790,11 +792,18 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     body = _parse(request, raw, SettingsPut)
     patch = body.model_dump(exclude_unset=True, exclude_none=True)
     base = patch.pop("base_revision", None)
-    before = eb.read_settings(conn)["how_to_pay"]
-    out, changed = eb.update_settings(conn, patch, base, principal.display_name or principal.username)
+    confirmed = patch.pop("pay_confirmed", None)
+    before = eb.read_settings(conn)
+    by = principal.display_name or principal.username
+    out, changed = eb.update_settings(conn, patch, base, by, confirmed)
+    told = enotify.pay_details_changed(conn, before, out, by)
     audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
-    said = how_to_pay.logged(before, out["how_to_pay"])
+    said = how_to_pay.logged(before["how_to_pay"], out["how_to_pay"])
+    if out["pay_confirm"] != before["pay_confirm"]:  # PAY-DETAILS-CONFIRM-2800: always its own row, whatever the setting is
+        audit(conn, actor=principal, action="energy.billing_settings.pay_confirm", decision="allowed", resource_type="energy_settings", resource_id="pay_confirm", request_id=_rid(request),
+              details={"from": before["pay_confirm"], "to": out["pay_confirm"], **told})
     if said:  # RESIDENT-BILLS-2790: its own row, because it is where residents are told to send money
+        said.update(told)
         audit(conn, actor=principal, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay", request_id=_rid(request), details=said)
     return out
 

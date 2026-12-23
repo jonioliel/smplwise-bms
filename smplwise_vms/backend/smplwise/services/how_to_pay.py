@@ -1,24 +1,32 @@
 """RESIDENT-BILLS-2790 (docs/changes/RESIDENT-BILLS-2790.md): how a resident pays his electricity and water bills, as the office wrote it - one
 section of the billing settings (services/energy_billing.py), for the whole installation. It is today's text and no part of a bill: never
-sealed, never printed, and sent only beside a bill that is to pay (services/resident_bills.detail)."""
+sealed, never printed, and sent only beside a bill that is to pay (services/resident_bills.detail).
+
+PAY-DETAILS-CONFIRM-2800: a change of where to pay (`WHERE`: the bank account, the payment link) is saved only with a confirmation of exactly
+that change, unless the setting `pay_confirm` (`CONFIRMS`) says that it is only logged."""
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..errors import field_error
+from ..errors import conflict, field_error
 from ..i18n import register, t
 from .tenants.model import FieldInvalid, clean_text, https_link
 
 LIMITS = {"text": 500, "payee": 100, "bank": 60, "branch": 20, "account": 40, "link": 200, "phone": 40}
 DEFAULT: dict[str, Any] = {**dict.fromkeys(LIMITS, ""), "updated_at": None, "updated_by": None}
+WHERE = ("payee", "bank", "branch", "account", "link")
+CONFIRMS = ("ask", "ask_and_tell", "log")  # asked (the default); asked, and the main administrator is told; only logged
 TAIL = 3  # digits of an account number that the log tells, of one twice as long at least
 
 register("how_to_pay", {
     "too_long": ("הטקסט ארוך מדי.", "The text is too long."),
     "https_link": ("הקישור צריך להיות כתובת https מלאה, בלי רווחים ובלי שם משתמש וסיסמה.",
                    "The link must be one full https address, without spaces and without a user name and a password."),
+    "needs_confirm": ("שינוי של פרטי התשלום צריך אישור.", "A change of the payment details needs a confirmation."),
 })
 
 
@@ -39,6 +47,25 @@ def _clean(name: str, value: Any) -> str:
             return out
     message = t(f"how_to_pay.{code}")
     raise field_error(message, problems=[{"field": f"how_to_pay.{name}", "code": code, "message": message}])
+
+
+def confirms(value: Any) -> str:
+    """The setting as it is used: a value nobody here wrote (an archive that was changed by hand) is the question."""
+    return value if isinstance(value, str) and value in CONFIRMS else CONFIRMS[0]
+
+
+def moved(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The changes of where to pay, old and new, as they will be saved."""
+    return [{"field": k, "from": before[k], "to": after[k]} for k in WHERE if before[k] != after[k]]
+
+
+def must_confirm(before: Mapping[str, Any], after: Mapping[str, Any], said: str | None) -> None:
+    """409 with the changes, unless `said` is the confirmation of these very changes: of another number, or of the same one after somebody else
+    changed the old one, it is no confirmation."""
+    changes = moved(before, after)
+    confirm = hashlib.sha256(json.dumps(changes, sort_keys=True).encode("ascii")).hexdigest()[:32]
+    if changes and said != confirm:
+        raise conflict("pay_details_need_confirm", t("how_to_pay.needs_confirm"), changes=changes, confirm=confirm)
 
 
 def logged(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, Any] | None:

@@ -94,6 +94,7 @@ export const en = {
   'מונה חשמל: מקדם הספק נמוך': 'Electricity meter: low power factor',
   'מונה חשמל: הפרש בלוח': 'Electricity meter: difference at a board',
   'מונה חשמל שלא סופר': 'Electricity meter that does not count',
+  'חשבונות: שינוי בפרטי התשלום': 'Bills: payment details changed',
   'לוח הודעות: הודעה חדשה': 'Notice board: new notice',
   'אושר · {acked_by_display}': 'Acknowledged · {acked_by_display}',
   'אושר': 'Acknowledged',

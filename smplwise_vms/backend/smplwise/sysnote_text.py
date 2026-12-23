@@ -209,6 +209,15 @@ NOTES: dict[str, tuple[str, str]] = {
     "meters.many": ("{n} מונים", "{n} meters"),
     "meters.names_more": ("{names} ועוד {more}", "{names} and {more} more"),
 
+    # ---------------------------------------------------------------- PAY-DETAILS-CONFIRM-2800: what changed (services/energy_notify.pay_details_changed)
+    "pay.changed": ("השתנה: {what}", "Changed: {what}"),
+    "pay.payee": ("שם המוטב", "beneficiary name"),
+    "pay.bank": ("הבנק", "bank"),
+    "pay.branch": ("הסניף", "branch"),
+    "pay.account": ("מספר החשבון", "account number"),
+    "pay.link": ("הקישור לתשלום", "payment link"),
+    "pay.not_told_any_more": ("לא תישלח יותר הודעה על שינוי של פרטי התשלום", "Changes of the payment details are no longer reported"),
+
     # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params
     # services/notify_sources.py: the values the bell's own templates take (name / place / detail / channel). A name a person gave (a
     # scene, a schedule, an automation, a station, a place) is data; these are the words the server puts there itself.

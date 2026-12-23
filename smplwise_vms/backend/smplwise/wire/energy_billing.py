@@ -492,7 +492,10 @@ class EnergyHowToPay(WireModel):
 
 
 class EnergyBillingSettings(WireModel):
-    """The billing settings (shared with water); `pdf_engine` on GET only (null while a test renderer is registered)."""
+    """The billing settings (shared with water). `pay_confirm` (PAY-DETAILS-CONFIRM-2800): a change of the bank account or the payment link in
+    `how_to_pay` is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
+    to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
+    `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int
     default_price_mode: PriceMode
     payment_terms: EnergyPaymentTerms
@@ -501,6 +504,7 @@ class EnergyBillingSettings(WireModel):
     auto: EnergyAutoSettings
     logo: EnergyLogo | None
     how_to_pay: EnergyHowToPay
+    pay_confirm: Literal["ask", "ask_and_tell", "log"]
     pdf_engine: EnergyPdfEngine | None = None
 
 

@@ -121,6 +121,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6},
     "logo": None,
+    "pay_confirm": how_to_pay.CONFIRMS[0],
     "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: the residents' app shows it beside a bill that is to pay
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -155,11 +156,13 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
             elif k in out:
                 out[k] = v
     out["numbering"]["format"] = "YYYY-MM-NNNN"
+    out["pay_confirm"] = how_to_pay.confirms(out["pay_confirm"])
     return out
 
 
-def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None, by: str = "") -> tuple[dict[str, Any], list[str]]:
-    """`by`: the name of whoever saves, kept beside "how to pay"."""
+def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None, by: str = "",
+                    confirmed: str | None = None) -> tuple[dict[str, Any], list[str]]:
+    """`by`: the name of whoever saves, kept beside "how to pay". `confirmed`: what he confirmed of it (how_to_pay.must_confirm)."""
     cur = read_settings(conn)
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
@@ -194,8 +197,13 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
         cur["auto"]["delay_hours"] = h
         changed.append("auto")
     if "how_to_pay" in patch:
-        cur["how_to_pay"] = how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
+        was, cur["how_to_pay"] = cur["how_to_pay"], how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
+        if cur["pay_confirm"] != "log":  # the setting that is there, whatever this request makes of it
+            how_to_pay.must_confirm(was, cur["how_to_pay"], confirmed)
         changed.append("how_to_pay")
+    if "pay_confirm" in patch:
+        cur["pay_confirm"] = patch["pay_confirm"]
+        changed.append("pay_confirm")
     cur["revision"] += 1
     _store_settings(conn, cur)
     return cur, changed
