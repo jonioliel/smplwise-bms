@@ -77,10 +77,8 @@ const LINK = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
 
 /** A source page under the address the gate gives it (its assets come from the dev server). */
 async function under(page: Page, at: RegExp, file: string): Promise<void> {
-  await page.route(at, async (r) => {
-    const res = await r.fetch({ url: new URL(file, r.request().url()).href });
-    await r.fulfill({ response: res, body: (await res.text()).replaceAll('./src/', '/src/') });
-  });
+  const body = (await (await page.request.get(file)).text()).replaceAll('./src/', '/src/');
+  await page.route(at, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body }));
 }
 
 async function resident(page: Page): Promise<void> {
