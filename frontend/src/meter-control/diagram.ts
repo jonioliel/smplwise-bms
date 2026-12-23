@@ -377,7 +377,7 @@ export class McDiagram extends LitElement {
   }
   /** A line's weight (rem): by the square root of its load against the one above it, so a small one is still a line. */
   private weight(v: number | null, top: number): string {
-    return v === null || v <= 0 ? '0.12rem' : `${(0.14 + 0.5 * Math.sqrt(Math.min(1, v / top))).toFixed(2)}rem`;
+    return !v || !top ? '0.12rem' : `${(0.14 + 0.5 * Math.sqrt(Math.min(1, Math.abs(v / top)))).toFixed(2)}rem`;
   }
   private load(m: ControlMeter): TemplateResult {
     const v = shown(m, 'power');
@@ -401,7 +401,7 @@ export class McDiagram extends LitElement {
     if (!tree) return this.unknown();
     if (this.layout === 'phone') return this.phone(tree);
     const { head, boards, leaves, grouped, open } = tree;
-    const top = num(head, 'power') ?? Math.max(...childrenOf(head, this.meters).map((m) => shown(m, 'power') ?? 0), 0.001);
+    const top = num(head, 'power') ?? Math.max(...childrenOf(head, this.meters).map((m) => Math.abs(shown(m, 'power') ?? 0)), 0.001);
     const g = head.gap;
     // more boards than the bus has room for go in pages; the page of the open one comes first
     const room = Math.max(1, fit - (grouped ? 1 : leaves.length));
@@ -467,7 +467,7 @@ export class McDiagram extends LitElement {
     const cellH = Math.min(256, Math.floor(this.box.h / rows));
     const tall = cellH >= 112;
     const full = cellH >= 216;
-    const most = Math.max(...kids.map((k) => shown(k, 'power') ?? 0), 0.001);
+    const most = Math.max(...kids.map((k) => Math.abs(shown(k, 'power') ?? 0)), 0.001);
     const pages = Math.ceil(n / grid.per);
     const from = (Math.min(this.page, pages) - 1) * grid.per;
     const cells = [...kids.map((k) => ({ k, gap: null as Gap | null })), ...(g ? [{ k: null, gap: g }] : [])].slice(from, from + grid.per);
@@ -499,7 +499,7 @@ export class McDiagram extends LitElement {
     const up = this.meters.find((m) => m.id === head.parent) ?? (head === roots[0] ? undefined : roots[0]);
     const top = num(head, 'power');
     const g = head.gap;
-    const most = Math.max(...kids.map((k) => shown(k, 'power') ?? 0), 0.001);
+    const most = Math.max(...kids.map((k) => Math.abs(shown(k, 'power') ?? 0)), 0.001);
     const all = [...kids.map((k) => ({ k: k as ControlMeter | null })), ...(g ? [{ k: null }] : [])];
     const per = Math.max(3, Math.floor((this.box.h || 420) / (3.6 * rem())));
     const pages = Math.ceil(all.length / per);

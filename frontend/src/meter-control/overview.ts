@@ -867,7 +867,7 @@ export class McOverview extends LitElement {
         if (!m) return html`<div class="tlabel"><span class="cut">${g.label}</span><small>${mt('metersN', { n: g.meters.length })}</small></div>`;
         const s = this.st(m);
         const l = this.lead(m);
-        const k = heat && l ? 4 + 40 * Math.sqrt(Math.min(1, l.v / top)) : 4;
+        const k = heat && l ? 4 + 40 * Math.sqrt(Math.max(0, Math.min(1, l.v / top))) : 4;
         const say = `${m.name}${m.customer ? `, ${m.customer}` : ''}: ${sayState(m, this.alerts.get(m.id) ?? [])}. ${!isLive(m) ? mt('noLive') : isLate(m) || isOld(m) || !l ? whyNot(read(m, 'power'), 'power') : mt('readAgo', { t: this.when(m) })}`;
         return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} title=${say} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num">${s === 'silent' || s === 'paused' ? STATUS_LABEL[m.status] : s === 'never' ? mt('ph_never') : html`${l?.text ?? '–'}${l?.unit ? html`<span class="u">${l.unit}</span>` : nothing}`}</b></a>`;
       })}</div>`;
