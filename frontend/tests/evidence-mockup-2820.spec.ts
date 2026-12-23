@@ -59,6 +59,8 @@ const APP: readonly Shot[] = [
   { name: 'docs-worst', hash: '/mockup/tenants/documents?data=worst&doc=d1', tag: DOCS, set: installTenants },
   { name: 'docs-empty', hash: '/mockup/tenants/documents?data=empty', tag: DOCS, set: installTenants },
   { name: 'docs-today', hash: '/tenants/messages', tag: 'tenants-messages', set: installTenants, ready: async (page) => {
+    await page.locator('sw-app tenants-messages :is(input, textarea, [data-steps])').first().waitFor();
+    if (!(await page.locator('sw-app tenants-messages [data-subject]').isVisible())) return; // a phone starts with who receives it
     await page.locator('sw-app tenants-messages [data-subject]').fill('התקנון החדש אצל אב הבית');
     await page.locator('sw-app tenants-messages [data-body]').fill('אפשר לקבל עותק מודפס בלובי, בימי חול בין 8:00 ל־16:00.');
   } },

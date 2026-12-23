@@ -27,3 +27,13 @@ Pictures: `tests/evidence-mockup-2820.spec.ts` (`SW_EVIDENCE=1`), served by `vit
 - `src/shell/nav.ts` marks the tab "shift" on its own page. The product marks "overview" there today; that is a defect of its own and
   needs its own row, the line here only keeps the "today" picture true.
 - The report page skips the token check of the public listener; Arabic and Russian words are not written.
+
+## Checked
+
+| Check | Result |
+| --- | --- |
+| `tsc --noEmit -p tsconfig.json` | PASS (exit 0) |
+| ESLint on the 36 changed TypeScript files, in two halves | PASS: 0 errors, 1 warning (`vite.mockup.config.ts` is outside the lint rules) |
+| `tsc --noEmit -p tsconfig.tests.json` | NOT_RUN: cut off by its time limit on a busy PC |
+| `tests/evidence-mockup-2820.spec.ts`: desktop, tablet and phone in Hebrew, the main screens in English | PASS, no cut text or card in the screens of the mockup |
+| Unit specs, the other Playwright specs, `vite build` | NOT_RUN: this branch is not merged |
