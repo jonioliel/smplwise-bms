@@ -67,7 +67,12 @@ test('off: the residents of a unit have no customer over them, and the card has 
   await expect(screen.locator('[data-unit-customer]')).toHaveCount(0);
   const count = screen.locator('[data-unit-row] [data-unit-count]').first();
   await expect(count, 'how many live there comes first').toHaveText(/^\d+$/);
-  if (test.info().project.name === 'desktop') expect(await count.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().width > 0), 'and is never cut').toBe(true);
+  if (test.info().project.name === 'desktop') {
+    const [own, line] = await count.evaluate((el) => [el, el.closest('small') as Element].map((x) => x.getBoundingClientRect().toJSON() as DOMRect));
+    expect(own?.width, 'and is never cut: it stands whole inside its line').toBeGreaterThan(0);
+    expect(own?.left).toBeGreaterThanOrEqual((line?.left ?? 0) - 1);
+    expect(own?.right).toBeLessThanOrEqual((line?.right ?? 0) + 1);
+  }
   await expect(screen.locator('[data-tenants-unit="u412"]')).toBeAttached();
   await expect(page.locator(NEW)).toHaveCount(0);
   await gotoApp(page, at('/tenants/residents/customer/k1'));
