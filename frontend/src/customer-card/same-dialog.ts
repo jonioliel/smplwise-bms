@@ -46,7 +46,7 @@ export class CustomerSameDialog extends LitElement {
     .body { display: flex; flex-direction: column; gap: var(--sw-s-3); }
     .count { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .foot { inline-size: 100%; }
-    .foot .pill { flex: 1; justify-content: center; }
+    .foot .pill { flex: 1 1 auto; justify-content: center; padding-inline: var(--sw-s-2); }
   `];
 
   private line(label: string, same: boolean, typed: string, known: string) {

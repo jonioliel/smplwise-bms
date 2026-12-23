@@ -108,6 +108,8 @@ for (const lang of ['he', 'en'] as const) {
         shown.add((await question.getAttribute('data-same-question')) ?? '');
         if (!i) {
           await whole(page, question);
+          const [line, yes, no] = await Promise.all([question, ask.locator('[data-same]').last(), ask.locator('[data-other]')].map((l) => l.boundingBox()));
+          for (const b of [yes, no]) expect((b?.x ?? -1) >= (line?.x ?? 0) - 1 && (b?.x ?? 0) + (b?.width ?? 9999) <= (line?.x ?? 0) + (line?.width ?? 0) + 1, 'the buttons keep the margin of the window').toBe(true);
           await shot(page, '02-same-first-of-four', lang);
         }
         const before = `${sent.length} ${await question.getAttribute('data-same-question')}`;
