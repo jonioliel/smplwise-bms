@@ -27,6 +27,7 @@ interface Probe {
 async function go(page: Page, tab: string) {
   await page.goto(`./?skin=domus&scheme=light#/system/diagnostics?tab=${tab}`);
   await page.waitForFunction(() => !!document.querySelector('sw-app')?.shadowRoot?.querySelector('main'));
+  await expect(page.locator(`${STRIP} [data-tabs-viewport] .on`)).toBeVisible({ timeout: 20_000 }); // on a loaded runner the page can need more than the pause below
   await page.waitForTimeout(1500);
 }
 
