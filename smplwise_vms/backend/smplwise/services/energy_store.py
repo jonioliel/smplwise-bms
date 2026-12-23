@@ -845,14 +845,20 @@ class EnergyStore:
                                 (mid, start, end, EVENT_FLAGS)).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
-    def uncounted(self, ext_id: str, ts: int) -> int | None:
-        """METER-FALSE-READING-2790: what the counter showed above a 0 when it was rebased at `ts`, and was not counted. None: it was rebased after a drop."""
-        with self.db.connection(mode="read", label="energy.uncounted") as conn:
+    def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
+        """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
+        value that the reading at `ts` confirmed)]. None: no held reading is kept between the two."""
+        with self.db.connection(mode="read", label="energy.steps") as conn:
             mid = self._mid(conn, ext_id, create=False)
-            last = "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) {} 0 ORDER BY ts DESC LIMIT 1"
-            held = conn.execute(last.format("!="), (mid, ts, ec.F_GLITCH)).fetchone()
-            before = conn.execute(last.format("="), (mid, held["ts"], NOT_ACCEPTED)).fetchone() if held is not None else None
-        return int(held["value_wh"]) if before is not None and before["value_wh"] == 0 and held["value_wh"] > 0 else None
+            if mid is None:
+                return []
+            last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) {} 0 ORDER BY x.ts DESC LIMIT 1)"
+            rows = conn.execute(
+                f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED, "=")} AS t0, {last.format("x.value_wh", NOT_ACCEPTED, "=")} AS p,
+                           {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
+                    FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND r.ts < ? AND (r.flags & ?) != 0 ORDER BY r.ts""",
+                (mid, start, end, ec.F_JUMP_ACCEPTED | ec.F_REBASE)).fetchall()
+        return [(r["ts"], r["flags"], r["p"], r["hv"] if r["th"] is not None and r["th"] > r["t0"] else None) for r in rows if r["t0"] is not None]
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

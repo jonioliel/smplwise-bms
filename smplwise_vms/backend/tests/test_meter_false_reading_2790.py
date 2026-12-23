@@ -270,7 +270,7 @@ def test_the_file_tells_what_was_accepted_and_what_was_not_counted(tmp_path):
     feed(store, shown, 0, 400)
     rows_ = [(ts, f & (ec.F_REBASE | ec.F_JUMP_ACCEPTED)) for ts, _v, f in store.events("m", T0, T0 + 400 * 60)]
     assert [f for _ts, f in rows_] == [ec.F_REBASE, ec.F_JUMP_ACCEPTED, ec.F_REBASE]
-    assert [store.uncounted("m", ts) for ts, f in rows_ if f == ec.F_REBASE] == [true_at("electricity", 5), None]
+    assert [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, T0 + 400 * 60)] == [("rebase", true_at("electricity", 5)), ("jump_accepted", 90_000), ("rebase", None)]
 
 
 def test_a_number_that_is_stuck_is_not_written_every_minute(tmp_path):
@@ -366,6 +366,35 @@ def test_a_jump_from_zero_is_told_on_the_bill(field):
     assert "150002.00" in told[0]["text_he"] and "00:1" in told[0]["text_he"]
     field.minutes(24 * 60)
     assert "jump_not_counted" not in codes(field.bill(account, 2)), "told once"
+
+
+def test_every_jump_that_is_billed_is_told_on_the_bill(field):
+    """40 kWh between two readings, more than the meter can measure in the time, and the counter goes on from there."""
+    field.wrong = lambda k: field.true() + 40 if k >= 100 else None
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    bill = field.bill(account, 1)
+    told = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_counted"]
+    assert float(bill["kwh"]) == 328.0 and len(told) == 1 and "41.00" in told[0]["text_he"] and "08:2" in told[0]["text_he"], (bill["kwh"], told)
+
+
+def test_the_jumps_of_a_meter_whose_limit_is_too_low_are_one_sentence(field):
+    """240 kW on a meter of 100 kW: every reading is a jump, and the bill is still readable."""
+    field.wrong = lambda k: BASE + 20 * k
+    account = field.account()
+    field.minutes(24 * 60 + 10)
+    bill = field.bill(account, 1)
+    told = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_counted"]
+    assert float(bill["kwh"]) == 20 * 288 and len(told) == 1 and "text_i18n" in told[0], (bill["kwh"], told)
+
+
+def test_a_drop_of_an_hour_is_told_on_the_bill(field):
+    """The low numbers go on by themselves, so they are believed; the way back is a jump, and the bill says both."""
+    field.wrong = lambda k: BASE / 2 + k if 100 <= k < 112 else None
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    notes = codes(field.bill(account, 1))
+    assert notes.count("meter_reset") == 1 and {"jump_counted", "jump_not_counted"} & set(notes), notes
 
 
 @pytest.mark.parametrize("wrong", [0.0, 150_020_000.0], ids=["zero", "x1000"])

@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -910,10 +911,25 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
         out.append(bill_note("opening_unknown", note("bill.opening_unknown", name=name), meter_id=mid))
     elif start_kind == "first_reading":
         out.append(first_reading_note(mid, name, w.start.at, tz))
-    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets:
+    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets and not w.uncounted:
         delta = _kwh(w.end.reading_wh - w.start.reading_wh)
         if abs(px.r2(delta) - px.r2(cons)) > Decimal("0.01"):
             out.append(bill_note("reading_difference", note("bill.reading_difference", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))), meter_id=mid))
+    return out
+
+
+JUMPS_SHOWN = 5  # one by one up to here, more of them in one sentence: a meter whose limit is too low jumps at every reading
+
+
+def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str]) -> list[dict[str, Any]]:
+    """METER-FALSE-READING-2790: every jump of the counter that the bill includes, and every one it does not, with its time and amount (both bills)."""
+    out: list[dict[str, Any]] = []
+    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted)):
+        if len(found) > JUMPS_SHOWN:
+            text = note(f"bill.{code}_many_{unit}", name=name, count=len(found), amount=amount(sum(wh for _at, wh in found)), start=_fmt_local(found[0][0], tz), end=_fmt_local(found[-1][0], tz))
+            out.append(bill_note(code, text, meter_id=mid, at=_iso(found[0][0])))
+        else:
+            out += [bill_note(code, note(f"bill.{code}_{unit}", name=name, at=_fmt_local(at, tz), amount=amount(wh)), meter_id=mid, at=_iso(at)) for at, wh in found]
     return out
 
 
@@ -1012,8 +1028,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
         for r in w.resets:
             notes.append(bill_note("meter_reset", note("bill.meter_reset", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
-        for at, wh in w.uncounted:
-            notes.append(bill_note("jump_not_counted", note("bill.jump_not_counted_kwh", name=name, at=_fmt_local(at, tz), amount=str(px.s2(_kwh(Decimal(wh))))), meter_id=mid, at=_iso(at)))
+        notes.extend(jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))))
         for g0, g1 in w.long_gaps:
             notes.append(bill_note("allocated_by_time", note("bill.allocated_by_time", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))
     if len(pieces) > 1:

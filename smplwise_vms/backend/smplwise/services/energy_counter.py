@@ -142,6 +142,13 @@ def _goes_on(state: CounterState, ts: int, value_wh: int, max_kw: float, profile
     return step <= cap_wh(max_kw, hts, ts, profile) or (0 < before <= 2 * pace <= 4 * before and jump <= CEILING * cap_wh(max_kw, t0, hts, profile))
 
 
+def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
+    """What a confirmed step was, from the stored readings: ("jump_accepted", the energy it added) or ("rebase", what it showed above P and was not
+    counted; None after a drop)."""
+    up = held - p if held is not None and held > p else None
+    return "jump_accepted" if flags & F_JUMP_ACCEPTED else "rebase", up
+
+
 def reported(state: CounterState) -> tuple[int | None, int | None]:
     """The last report of the meter that is believed: (ts, value). A held jump of up to a tenth is most likely the meter itself, at a load above its
     limit: it is shown, from the moment it came. Any other held reading is not, and the last accepted one stands."""

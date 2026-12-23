@@ -64,7 +64,7 @@ class MeterStatus:
 class MeterEvent:
     at: dt.datetime
     kind: str          # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
-    detail_wh: int | None  # reset: what the counter showed; rebase: what it showed above a 0 and was not counted (None: a drop)
+    detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop)
 
 
 @dataclass(frozen=True)
@@ -204,8 +204,7 @@ def _ts(value: dt.datetime) -> int:
     return int(value.timestamp())
 
 
-EVENT_KINDS = ((ec.F_RESET, "reset"), (ec.F_REBASE, "rebase"), (ec.F_SPIKE_DROPPED, "spike_dropped"), (ec.F_JUMP_ACCEPTED, "jump_accepted"),
-               (ec.F_NOISE, "noise_ignored"))
+EVENT_KINDS = ((ec.F_RESET, "reset"), (ec.F_SPIKE_DROPPED, "spike_dropped"), (ec.F_NOISE, "noise_ignored"))  # rebase, jump_accepted: ec.step_event
 
 
 # ---------------------------------------------------------------- the implementation
@@ -437,10 +436,10 @@ class EnergyProvider:
                 continue  # replacement rows: reported from the epochs below
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
-                    detail = value if kind == "reset" else self.store.uncounted(meter_id, ts) if kind == "rebase" else None
-                    if kind == "rebase" and detail is not None:
-                        detail = cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(detail))
-                    out.append(MeterEvent(_dt(ts), kind, detail))
+                    out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
+        for ts, flags, p, held in self.store.steps(meter_id, a, b):
+            kind, wh = ec.step_event(flags, p, held)
+            out.append(MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))))
         for e in meters.epochs(self.conn, meter_id):
             if e["reason"] == "first":
                 continue

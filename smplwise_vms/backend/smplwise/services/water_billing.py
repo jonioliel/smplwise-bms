@@ -129,7 +129,7 @@ class WaterReadings:
 
     def events(self, meter_id: str, a: int, b: int) -> list[MeterEvent]:
         out = [MeterEvent(_dt(ts), "reset", value) for ts, value, flags in self.store.events(meter_id, a, b) if flags & ec.F_RESET and not flags & ec.F_MANUAL]
-        out += [MeterEvent(_dt(ts), "rebase", self.store.uncounted(meter_id, ts)) for ts, _v, flags in self.store.events(meter_id, a, b) if flags & ec.F_REBASE]
+        out += [MeterEvent(_dt(ts), *ec.step_event(flags, p, held)) for ts, flags, p, held in self.store.steps(meter_id, a, b)]
         for e in wm.epochs(self.conn, meter_id):
             if e["reason"] != "first":
                 at = _parse_iso(e["started_at"]) if e["started_at"].endswith("Z") else dt.datetime.fromisoformat(e["started_at"])
@@ -698,8 +698,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
         for r in w.resets:
             notes.append(eb.bill_note("meter_reset", note("bill.meter_reset_or_replaced", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
-        for at, wh in w.uncounted:
-            notes.append(eb.bill_note("jump_not_counted", note("bill.jump_not_counted_m3", name=name, at=_fmt_local(at, tz), amount=s3(m3(Decimal(wh)))), meter_id=mid, at=_iso(at)))
+        notes.extend(eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))))
     if len(pieces) > 1:
         notes.append(eb.period_split_note(pieces))
     terms = settings["payment_terms"]
