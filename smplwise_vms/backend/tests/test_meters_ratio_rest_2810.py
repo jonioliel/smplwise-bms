@@ -5,9 +5,10 @@ from __future__ import annotations
 import datetime as dt
 import json
 import random
+import uuid
 
 import pytest
-from bill_ratio_story_2790 import E, _z, ok
+from bill_ratio_story_2790 import E, _z, account, draft, ok, tariffs
 from meter_face_2790 import Meter
 from test_energy_store import local
 from test_meters_ratio_swap_2790 import OCT, app  # noqa: F401
@@ -110,3 +111,38 @@ def test_the_record_of_a_replacement_that_is_written_down_late_says_the_ratio_of
     with m.db.connection(mode="read") as conn:
         said = json.loads(conn.execute("SELECT details_json FROM audit_log WHERE action = 'energy.meter.replace'").fetchone()[0])
     assert (said["ratio_before"], said["ratio"]) == (old, new)
+
+
+# ---------------------------------------------------------------- a calibration that begins where a period ends
+
+def calibrate(m: Meter, day: str, factor: str, offset: float) -> None:
+    m.flush()
+    ok(m.c.post(f"{E}/meters/{m.id}/calibrations", json={"effective_date": day, "factor": factor, "offset_kwh": offset}))
+
+
+def of_bill(m: Meter, tariff: str, frm: str, to: str) -> dict:
+    """What a bill of these days says about the meter."""
+    m.flush()
+    [entry] = draft(m.c, account(m.c, uuid.uuid4().hex[:8], "[feeder]", tariff), frm, to)["snapshot"]["meters"]
+    return entry
+
+
+@pytest.mark.parametrize("ratio,right", [(1, None), (40, None), (60, 80)])
+def test_a_calibration_that_begins_at_the_midnight_that_ends_a_period_is_counted_once(app, ratio, right):  # noqa: F811
+    """It is in the first reading of the next period, and not in the last one of this period too: what is used is the difference of the two readings."""
+    m, price = Meter(app, "feeder", ratio, local(2026, 9, 1), 1000), tariffs(app[0])[0]
+    m.walk(local(2026, 9, 1), 62 * 48, 10)
+    if right:
+        m.fix("2026-10-15", right)
+    was = of_bill(m, price, "2026-09-01", "2026-09-30")
+    calibrate(m, "2026-10-01", "1.02", 5)
+    assert of_bill(m, price, "2026-09-01", "2026-09-30") == was, "the calibration begins after the last day of the bill"
+    first = of_bill(m, price, "2026-10-01", "2026-10-14")
+    assert float(first["end"]["reading_kwh"]) - float(first["start"]["reading_kwh"]) == pytest.approx(float(first["consumption_kwh"]), abs=0.011)
+    assert float(first["start"]["reading_kwh"]) == pytest.approx(float(was["end"]["reading_kwh"]) * 1.02 + 5, abs=0.002)
+    calibrate(m, "2026-10-15", "1.05", 12.5)
+    assert of_bill(m, price, "2026-10-01", "2026-10-14") == first
+    calibrate(m, "2026-10-20", "0.98", 0)
+    second = of_bill(m, price, "2026-10-15", "2026-10-19")
+    assert float(second["end"]["reading_kwh"]) - float(second["start"]["reading_kwh"]) == pytest.approx(float(second["consumption_kwh"]), abs=0.011)
+    assert [c["factor"] for c in second["calibrations"]] == ["1.05"]

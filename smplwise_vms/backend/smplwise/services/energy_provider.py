@@ -522,8 +522,8 @@ class EnergyProvider:
         return self._reading_at(meter_id, at)
 
     def closing_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
-        """METERS-RATIO-2790: `reading_at` for the end of a period. Where a corrected ratio begins at that instant, the period ends with the
-        reading at the ratio that was in force until then; everywhere else the two are the same."""
+        """METERS-RATIO-2790: `reading_at` for the end of a period. Where a corrected ratio or a calibration begins at that instant, the period ends
+        with the reading as it was read until then; everywhere else the two are the same."""
         return self._reading_at(meter_id, at, closing=True)
 
     def face_of(self, meter_id: str, at: dt.datetime, value_wh: int | Decimal | None, *, closing: bool = False) -> tuple[Decimal, float] | None:
@@ -546,6 +546,8 @@ class EnergyProvider:
         if self.ratios(meter_id).corrected:
             until = self._ratio_of(meter_id, t, before, closing).end
             scale_at = t if until is None else min(t, until - 1)
+        if closing and scale_at == t and any(x.start == t for x in self.segments(meter_id)) and self.ratios(meter_id).at(t - 1).epoch_id == self.ratios(meter_id).at(t).epoch_id:
+            scale_at = t - 1  # METERS-RATIO-REST-2810: a calibration that begins at the end of a period belongs to the next one
         value: int | None = None
         exact = False
         if before is not None and t - before[0] <= EXACT_S:
