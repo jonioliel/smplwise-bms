@@ -927,7 +927,8 @@ def test_a_new_account_that_was_given_to_somebody_else_since_is_not_deleted(w):
     done = w.save()
     new = w.accounts(w.next_card())[0]
     other = w.customer("אלי מזרחי")
-    w.ask("PATCH", f"{API}/energy/accounts/{new['id']}", {"base_revision": new["revision"], "customer_id": other["billing"]["id"]})
+    with w.db.connection() as conn:  # by hand it is refused (test_account_customer_change_2790.py)
+        conn.execute("UPDATE energy_accounts SET customer_id = ?, revision = revision + 1 WHERE id = ?", (other["billing"]["id"], new["id"]))
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["changed_since"]
 
 
