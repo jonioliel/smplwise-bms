@@ -60,6 +60,15 @@ def test_two_who_said_they_share_did_not_say_it_about_a_third(g):  # noqa: F811
     assert call(g, "POST", f"/{third}/holdings", {"unit_id": g.ids["a7"], "starts_on": FIRST}, expect=409)["code"] == "customer_unit_held"
 
 
+def test_a_mark_about_an_empty_place_is_not_kept(g):  # noqa: F811
+    """The form can still send it for a place that was chosen before. Nobody was there, so it was said about nobody."""
+    by_door = bill(g, "Ofek Studio", place=at(g, "a7", together=True))["customer"]["id"]
+    other = bill(g, "Tamar Niv")["customer"]["id"]
+    by_card = call(g, "POST", f"/{other}/holdings", {"unit_id": g.ids["a6"], "starts_on": FIRST, "together": True})
+    assert [h["together"] for h in (*card(g, by_door)["holdings"], *by_card["holdings"])] == [False, False]
+    assert call(g, "POST", f"/{other}/holdings", {"unit_id": g.ids["a7"], "starts_on": FIRST}, expect=409)["code"] == "customer_unit_held"
+
+
 def test_who_left_does_not_come_back_over_the_one_who_came_after(g, shared):  # noqa: F811
     """Inbar was the marked one. She leaves too, Tamar enters, and the old mark does not open Inbar's stay again over Tamar's."""
     change(g, shared.inbar, ends_on="2026-08-31")
