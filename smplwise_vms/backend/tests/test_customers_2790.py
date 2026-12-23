@@ -178,6 +178,48 @@ def _all(conn: sqlite3.Connection, only: dict[str, list[str]] | None = None) -> 
     return {t: sorted((tuple(r) for r in conn.execute(f"SELECT {', '.join(cols)} FROM {t}")), key=repr) for t, cols in tables.items()}
 
 
+def test_a_start_that_makes_a_missing_table_again_keeps_the_types_that_were_chosen(settings):
+    """The rows of 0264 fill the column it adds. A database that has the column keeps what people chose: a room, and also an apartment, which is
+    stored as nothing (`unit_types.columns`)."""
+    db = dbmod.Database(settings.db_path)
+    db.migrate()
+    chosen = {"u-room": "room", "u-apartment": None, "u-unit": "unit"}
+    with db.connection() as conn:
+        _put(conn, "sites", id="s", name="אתר")
+        _put(conn, "buildings", id="offices", site_id="s", name="משרדים")
+        _put(conn, "floors", id="f", building_id="offices", name="קומה 1", level=1)
+        for n, (unit, key) in enumerate(chosen.items()):
+            _put(conn, "tenant_units", id=unit, floor_id="f", label=str(n + 1), kind="apartment", type_key=key)
+        doc = {"revision": 1, "values": {"site.kind": "residential"}, "buildings": {"offices": {"site.kind": "commercial"}}}
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tenants.settings', ?)", (json.dumps(doc),))
+        conn.execute("DROP TABLE tenant_unit_type_defaults")
+    again = dbmod.Database(settings.db_path)
+    assert again.migrate() == [] and again.ensure_migration_objects() == ["tenant_unit_type_defaults"]
+    with again.connection(mode="read") as conn:
+        assert {r[0]: r[1] for r in conn.execute("SELECT id, type_key FROM tenant_units")} == chosen
+        assert conn.execute("SELECT COUNT(*) FROM tenant_unit_type_defaults").fetchone()[0] == 0
+    assert again.ensure_migration_objects() == []
+
+
+def test_a_repair_that_fails_in_its_rows_leaves_no_empty_column_behind(settings, tmp_path, monkeypatch):
+    """The column and the rows that fill it are one step: the start says what failed, and the next one does all of it."""
+    db = dbmod.Database(settings.db_path)
+    db.migrate()
+    with db.connection() as conn:
+        _put(conn, "sites", id="s", name="אתר")
+    file = tmp_path / "0264_half.sql"
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", tmp_path)
+    file.write_text("ALTER TABLE sites ADD COLUMN rr_note TEXT;\nUPDATE sites SET rr_note = rr_nope(name);\n", encoding="utf-8")
+    with pytest.raises(dbmod.SchemaIncomplete, match="0264_half.sql.*sites.rr_note.*rr_nope"):
+        db.ensure_migration_objects()
+    with db.connection(mode="read") as conn:
+        assert "rr_note" not in [c[1] for c in conn.execute("PRAGMA table_info(sites)")]
+    file.write_text("ALTER TABLE sites ADD COLUMN rr_note TEXT;\nUPDATE sites SET rr_note = upper('x');\n", encoding="utf-8")
+    assert db.ensure_migration_objects() == ["sites.rr_note"] and db.ensure_migration_objects() == []
+    with db.connection(mode="read") as conn:
+        assert [r[0] for r in conn.execute("SELECT rr_note FROM sites")] == ["X"]
+
+
 def test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing(settings, tmp_path, monkeypatch):
     real, released = dbmod.MIGRATIONS_DIR, tmp_path / "v278"
     released.mkdir()

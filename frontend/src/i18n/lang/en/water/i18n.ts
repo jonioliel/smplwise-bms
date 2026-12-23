@@ -375,6 +375,7 @@ export const en = {
   cRecentBills: 'Recent bills',
   cDelete: 'Delete customer',
   cDeleteBody: 'The customer is deleted. Issued bills keep a copy of the details.',
+  cDeletePlaces: 'The stays in the units end, unless residents are registered with this customer: then the customer stays theirs, with no accounts.',
   cDeleteRefused: 'A customer with accounts (water or electricity) cannot be deleted.',
   cShared: 'The customer card is shared with electricity',
   errEmail: 'Invalid e-mail address',

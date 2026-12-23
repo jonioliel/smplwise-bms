@@ -99,6 +99,9 @@ const he = {
   lobby: 'כניסה',
   'lg.new': 'חדשה, טרם נשמרה',
   'lg.cards': 'יש כרטיסים',
+  // CUSTOMER-REVIEW-2790: what keeps a unit while the customer card is on
+  'lg.cardsCustomer': 'יש כרטיסים או לקוח',
+  cardsOrCustomer: '{cards} או לקוח',
   'lg.vacant': 'ריקה',
   cardsN: '{n} כרטיסים',
   // the floor editor
@@ -129,9 +132,11 @@ const he = {
   merge: 'איחוד',
   mergeWith: 'איחוד עם {unit}',
   mergeAsk: 'האיחוד מעביר את הכרטיסים של {a} אל {b} וסוגר את {a}. להמשיך?',
+  mergeAskCustomer: 'האיחוד מעביר את הכרטיסים של {a} אל {b} וסוגר את {a}. אם רשום שם לקוח, גם הוא עובר. להמשיך?',
   mergeDone: 'בוצע איחוד: {a} אל {b}; {n} כרטיסים עברו.',
   remove: 'הסרה',
   removeAsk: 'להסיר את {unit}?',
+  heldAsk: '{unit}: רשום כאן לקוח ({who}). אחרי ההסרה הרישום שלו כאן יסתיים. להמשיך?',
   removeDone: 'הוסרה יחידה: {unit}.',
   floorRemove: 'הסרת הקומה',
   floorRemoveAsk: 'להסיר את {name} מעץ המבנה? הקומה ריקה ונוספה במסך הזה.',

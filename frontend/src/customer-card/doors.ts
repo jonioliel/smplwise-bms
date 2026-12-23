@@ -96,10 +96,14 @@ const askSame: Ask = async (typed, hits) => {
   return new Promise((done) => {
     const el = document.createElement('customer-same-dialog');
     Object.assign(el, { typed, hits, open: true });
+    /** The form that asked is gone with its address, so nobody answers this any more. */
+    const left = () => end(null);
     const end = (answer: string | null) => {
+      window.removeEventListener('hashchange', left);
       el.remove();
       done(answer);
     };
+    window.addEventListener('hashchange', left);
     el.addEventListener('answer', (e) => end((e as CustomEvent<{ id: string }>).detail.id));
     el.addEventListener('close', () => end(null));
     document.body.append(el);

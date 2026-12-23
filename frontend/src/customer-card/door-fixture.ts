@@ -20,7 +20,7 @@ function preview(said: BillsSaid, data: DataSet): CustomerPreview {
   const floor = said.place?.floor_id;
   const accounts: CustomerPreview['accounts'] = free.length
     ? [{
-      medium: 'electricity', meters: free.map(meterOf), tariffs: [{ id: 't1', name: tr('תעריף הבניין') }], tariff_id: 't1',
+      medium: 'electricity', meters: free.map(meterOf), tariffs: [{ id: 't1', name: tr('תעריף הבניין') }], tariff_id: 't1', by_hand: null,
       left_out: floor ? [{ id: 'm-main', name: tr('{floor} ראשי', { floor: FLOORS.find((f) => f.id === floor)?.name ?? '' }), unit_id: null, value: 88120, read_at: `${TODAY}T06:00:00Z`, why: 'shared', account: null }] : [],
     }]
     : [];

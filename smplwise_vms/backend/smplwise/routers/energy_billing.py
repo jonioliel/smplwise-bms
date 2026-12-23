@@ -353,8 +353,8 @@ def patch_customer(cid: str, request: Request, principal: Principal = Depends(_m
 
 @router.delete("/energy/customers/{cid}", status_code=204)
 def delete_customer(cid: str, request: Request, base_revision: int = Query(...), principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    eb.delete_customer(conn, cid, base_revision)
-    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
+    also = eb.delete_customer(conn, cid, base_revision)
+    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request), details=also or None)
     return Response(status_code=204)
 
 
@@ -365,7 +365,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_view), conn:
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     money = _has(conn, principal, BILLS)
     provider = get_provider(conn, settings_of(request))
-    return {"items": [eb.account_dict(conn, provider, r, money) for r in store.accounts(conn, customer_id, q, status)]}
+    return {"items": eb.account_dicts(conn, provider, store.accounts(conn, customer_id, q, status), money)}
 
 
 @router.post("/energy/accounts", status_code=201, **wire(W.EnergyAccount))

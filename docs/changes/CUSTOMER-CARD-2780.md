@@ -161,9 +161,36 @@ built: the file import through the same path, following a unit that is merged in
   boxes, a refusal that is seen, an eight-figure amount at 360 and 768 pixels, a customer with a one-letter name and nothing else, and the card after a
   restore that lost his bills.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
-- `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
-  and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
+- `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of the mockup and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
   screens, today and with the switch on, with the same customers and the same figures.
+- `docs/design/evidence/CUSTOMER-CARD-2780/`: 25 pictures of the real screens at `112d0b186` in three sizes, with invented customers (the card, a
+  customer who left, the list, a new customer, a taken unit, the first matching, the residents, a second person in a unit).
+
+### Results (test server, 2026-12-23)
+
+| Part | Commit | Result |
+| --- | --- | --- |
+| Server: customers, parts, doors, turnover, page routes, residents, backup, restore, migrations (22 files) | `8e18f00d5` | 480 passed (16 of them ran twice), 3 failed: the sequence of the migrations, until 0261 and 0262 are merged |
+| `test_customer_restore_2790.py`, the two merge tests (PC) | `8f6d6b727` | 2 passed |
+| `unit-*` of the card, the turnover, the tabs, the names and the English | `8e18f00d5` | 72 passed |
+| `unit-*` of the forms, the residents, the tabs and the page access that were there | `8f6d6b727` | 58 passed |
+| `customer-card-care-2780.spec.ts`, three sizes | `8f6d6b727` | 33 passed, 3 for other sizes |
+| `evidence-tenants-residents-2690.spec.ts`, three sizes | `8f6d6b727` | 51 passed |
+| `page-access-screen-2770.spec.ts`, desktop and phone | `8f6d6b727` | 46 passed |
+| `electricity-accounts`, `-bills`, `-meters`, `layout-electricity` (four widths), three sizes | `8f6d6b727` | 186 passed, 9 skipped |
+| Types of the app and the tests, eslint, build; ruff, wire check, design ratchet, i18n, keys, lazy tags, unused exports, bundle budget | `112d0b186` | pass |
+| `customer-card-on-2780.spec.ts`, three sizes, Hebrew, English and dark | `112d0b186` | 102 passed, 6 for other sizes |
+| `customer-card-off-2780.spec.ts`, three sizes | `112d0b186` | 12 passed |
+| `evidence-customer-card-today-2780.spec.ts`, three sizes, Hebrew and English | `112d0b186` | 21 passed |
+
+Not run on this branch: the server tests again after `8e18f00d5` (`backup.restore` and `customer_restore.py` changed in `8f6d6b727`; they run on
+`pilot/CUSTOMERS-2790` and on the merged branch), `customer-turnover-2780.spec.ts` and the restore tests of the meters beside those of the customers (both run on
+`pilot/CUSTOMERS-2790`), the pictures of the mockup after the last changes, the meter page opened from the card (it is not on this branch).
+
+### Pixel baselines
+
+Not refreshed here. May change also with the switch off: the residents screen of a mixed building (the count of a unit comes first), the form of a
+resident (three titles) and the Tenant Relations settings page (one more switch).
 
 ## CHANGELOG lines (for the release)
 
@@ -196,7 +223,7 @@ built: the file import through the same path, following a unit that is merged in
  "title": "Customer card mockup: a resident sees only his own bills, one customer is recognised, a place has its own type and number", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
  "procedure": ["npx playwright test -c playwright.unit.config.ts tests/unit-customer-card-2780.spec.ts --workers=1"],
- "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22. On the branch, test server, 2026-12-23: passed at 8e18f00d5, in a run of 72 unit tests. To run on the merged branch.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
 
@@ -205,7 +232,7 @@ built: the file import through the same path, following a unit that is merged in
  "title": "Customers on the server: permissions of both sides, periods, one copy of the details, the first matching, erasure, backup", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
  "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2780.py smplwise_vms/backend/tests/test_customer_parts_2780.py smplwise_vms/backend/tests/test_customer_restore_2790.py"],
- "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22. On the branch, test server, 2026-12-23: passed at 8e18f00d5; the two merge tests of the restore passed on the PC at 8f6d6b727. To run on the merged branch.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```
 
@@ -214,6 +241,6 @@ built: the file import through the same path, following a unit that is merged in
  "title": "Customer card on the real screens: with the switch on, with it off, and the way through it with Back, a keyboard and long values", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit", "SW_BASE_URL of its preview"],
  "procedure": ["npx playwright test tests/customer-card-on-2780.spec.ts tests/customer-card-off-2780.spec.ts tests/customer-card-care-2780.spec.ts --workers=2"],
- "expected": "All tests pass on desktop, tablet and phone, in Hebrew and English, light and dark", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "expected": "All tests pass on desktop, tablet and phone, in Hebrew and English, light and dark", "status": "NOT_RUN", "notes": "Registered 2026-12-23. On the branch, test server, 2026-12-23: on 102 passed and off 12 passed at 112d0b186, care 33 passed at 8f6d6b727. To run on the merged branch.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```

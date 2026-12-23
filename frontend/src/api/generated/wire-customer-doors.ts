@@ -5,7 +5,8 @@
 
 /**
  * One account over all the meters of the place, for one medium. Only for a caller who may open it. `tariffs` empty: a tariff has to be
- * made first. `tariff_id`: the only one, else the one most accounts use, else null.
+ * made first. `tariff_id`: the only one, else the one most accounts use, else null. `by_hand`: the customer's first days that are over
+ * already - the automatic run makes no bill of them, so somebody does it by hand.
  */
 export interface AccountOffer {
   medium: "electricity" | "water";
@@ -13,6 +14,7 @@ export interface AccountOffer {
   left_out: LeftOutMeter[];
   tariffs: AccountRef[];
   tariff_id: string | null;
+  by_hand: FirstDays | null;
 }
 
 export interface AccountRef {
@@ -65,6 +67,12 @@ export interface CustomerSamePlace {
   unit_name: UnitName | null;
   floor_name: string | null;
   building_name: string | null;
+}
+
+/** Both ends included. */
+export interface FirstDays {
+  from: string;
+  to: string;
 }
 
 /**

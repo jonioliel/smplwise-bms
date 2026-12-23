@@ -23,6 +23,7 @@ import json
 import logging
 import sqlite3
 import time
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -108,8 +109,11 @@ class WaterReadings:
         return [MeterInfo(r["id"], r["display_name"], r["status"]) for r in wm.list_rows(self.conn, include_retired)]
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:
-        c = self.store.cursor_info([meter_id]).get(meter_id)
-        return _dt(c.seen_ts) if c else None
+        return self.last_reports([meter_id]).get(meter_id)
+
+    def last_reports(self, meter_ids: Iterable[str]) -> dict[str, dt.datetime | None]:
+        """`last_report_at` of several meters in one read of the store; one that never reported is not in it."""
+        return {m: _dt(c.seen_ts) for m, c in self.store.cursor_info(meter_ids).items()}
 
     def data_until(self, meter_id: str) -> dt.datetime | None:
         c = self.store.cursor_info([meter_id]).get(meter_id)
@@ -250,12 +254,12 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     return out
 
 
-def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> None:
+def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> dict[str, int]:
     """The shared delete (energy_billing.delete_customer also refuses while a water account exists)."""
     eb.get_customer(conn, cid)
     if water_accounts_of(conn, cid):
         raise conflict("customer_has_accounts", "ללקוח יש חשבונות פעילים. יש להעביר או למחוק אותם קודם.")
-    eb.delete_customer(conn, cid, base_revision)
+    return eb.delete_customer(conn, cid, base_revision)
 
 
 # ====================================================================== tariffs (water + sewage per m3)
@@ -520,33 +524,55 @@ def meters_in_use(conn: sqlite3.Connection, meter_id: str) -> list[str]:
                                           WHERE m.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name""", (meter_id,)).fetchall()]
 
 
-def account_dict(conn: sqlite3.Connection, provider: WaterReadings, row: sqlite3.Row, money: bool, today: dt.date | None = None) -> dict[str, Any]:
+def account_dict(conn: sqlite3.Connection, provider: WaterReadings, row: sqlite3.Row, money: bool) -> dict[str, Any]:
+    return account_dicts(conn, provider, [row], money)[0]
+
+
+@dataclass
+class _Shared:
+    """What the accounts of a list have in common, read once for all of them."""
+    names: dict[str, str]
+    stale: set[str]
+    tariffs: dict[str, tuple[sqlite3.Row | None, list[WaterPrice]]]
+    vat: list[px.VatRate]
+
+
+def account_dicts(conn: sqlite3.Connection, provider: WaterReadings, rows: Sequence[sqlite3.Row], money: bool) -> list[dict[str, Any]]:
+    """The accounts of a list (CUSTOMERS-SPEED-2790), the counters opened once."""
+    if not rows:
+        return []
+    meters = {m for r in rows for m in fx.meter_ids(json.loads(r["formula_json"]))}
+    tariffs = {t: (conn.execute("SELECT id, name FROM water_tariffs WHERE id = ?", (t,)).fetchone(), price_versions(conn, t) if money else []) for t in {r["tariff_id"] for r in rows}}
+    shared = _Shared(eb.meter_names(provider), _stale(conn, provider, meters), tariffs, vat_rates(conn) if money else [])
+    return [_account_dict(conn, provider, r, money, shared) for r in rows]
+
+
+def _account_dict(conn: sqlite3.Connection, provider: WaterReadings, row: sqlite3.Row, money: bool, shared: _Shared) -> dict[str, Any]:
     cust = conn.execute("SELECT id, customer_number, name, address FROM energy_customers WHERE id = ?", (row["customer_id"],)).fetchone()
-    tar = conn.execute("SELECT id, name FROM water_tariffs WHERE id = ?", (row["tariff_id"],)).fetchone()
+    tar, prices = shared.tariffs[row["tariff_id"]]
     tariff: dict[str, Any] = {"id": row["tariff_id"], "name": tar["name"] if tar else ""}
-    today = today or per.local_date(now_utc(), row["timezone"])
+    today = per.local_date(now_utc(), row["timezone"])
     if money:
-        cur = _in_force(price_versions(conn, row["tariff_id"]), today)
-        vat = px.in_force(vat_rates(conn), today)
+        cur = _in_force(prices, today)
+        vat = px.in_force(shared.vat, today)
         tariff.update({"water_price": str(cur.water) if cur else None, "sewage_price": str(cur.sewage) if cur else None, "price_mode": cur.mode if cur else None,
                        "vat_rate_percent": px.pct_str(vat.rate) if vat else None,
                        "price_inc_vat": _inc_vat(cur.water, cur.sewage, cur.mode, vat.rate if vat else None) if cur else None})
     c = eb.cycle_of(row)
     nxt = per.period_containing(c, max(today, c.first_start))
     last = conn.execute("SELECT * FROM water_bills WHERE account_id = ? ORDER BY period_end DESC, revision DESC, created_at DESC LIMIT 1", (row["id"],)).fetchone()
-    names = eb.meter_names(provider)
-    stale_ids = [m for m in fx.meter_ids(json.loads(row["formula_json"])) if _is_stale(conn, provider, m)]
+    ast = json.loads(row["formula_json"])
     return {
         "id": row["id"], "name": row["name"],
         "customer": {"id": cust["id"], "customer_number": cust["customer_number"], "name": cust["name"], "address": cust["address"]} if cust else None,
-        "formula": eb.formula_api(provider, json.loads(row["formula_json"])),
+        "formula": eb.formula_api(provider, ast, shared.names),
         "tariff": tariff,
         "period_months": row["period_months"], "period_anchor_day": row["period_anchor_day"], "period_anchor_month": row["period_anchor_month"],
         "first_period_start": row["first_period_start"], "timezone": row["timezone"], "auto_mode": row["auto_mode"], "status": row["status"],
         "revision": row["revision"], "created_at": row["created_at"], "updated_at": row["updated_at"],
         "next_period": nxt.as_api() if nxt else None,
         "last_bill": bill_summary(conn, last, money) if last else None,
-        "stale_meters": [{"meter_id": m, "name": names.get(m, m)} for m in stale_ids],
+        "stale_meters": [{"meter_id": m, "name": shared.names.get(m, m)} for m in fx.meter_ids(ast) if m in shared.stale],
     }
 
 
@@ -559,8 +585,13 @@ def _in_force(items: list[WaterPrice], day: dt.date) -> WaterPrice | None:
 
 
 def _is_stale(conn: sqlite3.Connection, provider: WaterReadings, meter_id: str) -> bool:
-    last = provider.last_report_at(meter_id)
-    return last is None or last < now_utc() - stale_after(conn)
+    return bool(_stale(conn, provider, {meter_id}))
+
+
+def _stale(conn: sqlite3.Connection, provider: WaterReadings, meter_ids: set[str]) -> set[str]:
+    """Those that did not report for `stale_after`, or ever."""
+    last, since = provider.last_reports(meter_ids), now_utc() - stale_after(conn)
+    return {m for m in meter_ids if (at := last.get(m)) is None or at < since}
 
 
 # ====================================================================== the computation

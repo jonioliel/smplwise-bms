@@ -85,6 +85,8 @@ export class CustomerCreateDialog extends LitElement {
   /** Who holds each unit of the chosen floor on the chosen day. */
   @state() private held: readonly Holder[] = [];
   @state() private turning: Holder | null = null;
+  /** Something was chosen or typed since the last answer about it: what the form shows is not what would be saved. */
+  private stale = true;
   private seq = 0;
   private heldSeq = 0;
   private timer = 0;
@@ -210,24 +212,37 @@ export class CustomerCreateDialog extends LitElement {
   /** Something was chosen or typed: what one press would make is asked again, once the typing stops. */
   private changed(wait = 0) {
     window.clearTimeout(this.timer);
+    this.stale = true;
     this.timer = window.setTimeout(() => void this.look(), wait);
   }
-  private async look(again = true) {
+  /** false: there is no answer, and `error` says why. */
+  private async look(again = true): Promise<boolean> {
+    window.clearTimeout(this.timer);
+    this.timer = 0;
     const mine = ++this.seq;
     const t = this.text;
     try {
       const p = await this.source.preview({ door: this.door, name: t.name, phone: t.phone, tax_id: t.tax_id, customer: this.said() });
-      if (mine !== this.seq || !this.open) return;
+      if (mine !== this.seq || !this.open) return true;
       const first = JSON.stringify(this.said());
       this.preview = p;
-      if (again && JSON.stringify(this.said()) !== first) await this.look(false); // the first answer says which meters and people there are; the second what they make
+      if (again && JSON.stringify(this.said()) !== first) return await this.look(false); // the first answer says which meters and people there are; the second what they make
+      if (!this.timer) this.stale = false; // else something else was typed meanwhile
+      return true;
     } catch (e) {
-      if (mine === this.seq) this.error = describeError(e);
+      if (mine !== this.seq) return true;
+      this.error = describeError(e);
+      return false;
     }
+  }
+  /** Waits for the answer about what is chosen now: which meters and people are there is known only from it. */
+  private async answered(): Promise<boolean> {
+    while (this.stale && this.open && this.isConnected) if (!(await this.look())) return false;
+    return this.open && this.isConnected;
   }
 
   private async save() {
-    const t = this.text;
+    let t = this.text;
     this.missing = { name: !t.name.trim(), email: !!t.email.trim() && !CUSTOMER_EMAIL.test(t.email.trim()), customer_number: !!t.customer_number.trim() && !/^\d{1,9}$/.test(t.customer_number.trim()) };
     if (this.missing.name || this.missing.email || this.missing.customer_number || this.busy) {
       if (this.missing.customer_number) this.more = true;
@@ -244,8 +259,10 @@ export class CustomerCreateDialog extends LitElement {
     }
     this.busy = true;
     this.error = '';
-    const body = Object.fromEntries((Object.keys(EMPTY) as Text[]).map((k) => [k, t[k].trim()]).filter(([, v]) => v));
     try {
+      if (!(await this.answered())) return;
+      t = this.text;
+      const body = Object.fromEntries((Object.keys(EMPTY) as Text[]).map((k) => [k, t[k].trim()]).filter(([, v]) => v));
       const made: Made | null = await savingCustomer({ name: t.name, phone: t.phone, taxId: t.tax_id, place: this.place },
         (answers) => this.source.save(this.door, { ...body, customer: { ...this.said(), ...answers } }), this.ask);
       if (made) this.dispatchEvent(new CustomEvent('saved', { detail: { made } }));

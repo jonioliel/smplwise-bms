@@ -214,11 +214,11 @@ BEFORE = [(0, 0), (900, 100), (1800, 200)]
 
 
 @pytest.mark.parametrize("rows,step", [
-    ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 3600, 900_100)),
+    ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 2699, 900_100)),
     ([(2700, 300 + UP)], ("held", 2700, 900_100)),
     ([(2700, 300 + DROP)], ("held", 2700, None)),                             # lower than the reading before it
     ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 3600, 10_400)),
-    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("reset", 3600, 0)),           # a lower level that stayed: nothing was counted in that step
+    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("reset", 2699, 0)),           # a lower level that stayed: nothing was counted in that step
 ])
 def test_the_electricity_provider_tells_each_kind_of_step(app, rows, step):
     assert _steps(app, BEFORE + rows) == [step]
@@ -238,7 +238,35 @@ def _raw(app, rows: list[tuple]) -> list[tuple[str, int, int | None]]:
 
 
 def test_a_jump_from_a_zero_was_not_counted_and_is_told_with_its_amount(app):
-    assert _raw(app, [(0, -WH), (2700, 0), (3600, 100)]) == [("uncounted", 3600, 1_000_000)]
+    assert _raw(app, [(0, -WH), (2700, 0), (3600, 100)]) == [("uncounted", 2699, 1_000_000)]
+
+
+def test_a_jump_belongs_to_the_days_its_energy_was_counted_in_whenever_it_was_confirmed(app):
+    """The jump is at 2700 and the reading that confirmed it at 3600: a bill that ends between them has it, and the next bill does not."""
+    from smplwise.services.energy_provider import EnergyProvider
+
+    _raw(app, BEFORE + [(2700, 300 + UP), (3600, 400 + UP)])
+    at = lambda s: dt.datetime.fromtimestamp(T0 + s, dt.timezone.utc)  # noqa: E731
+    with Database(app[1].db_path).connection(mode="read") as conn:
+        p = EnergyProvider(conn, st.store_for(app[1]))
+        assert [[x.kind for x in p.steps("e1", at(a), at(b))] for a, b in ((0, 1800), (0, 2000), (0, 3000), (2699, 7200), (2700, 7200), (3600, 7200))] == [
+            [], ["jump"], ["jump"], ["jump"], [], []]
+
+
+def test_a_jump_that_an_earlier_version_counted_at_once_is_not_told_for_the_days_after_it(app):
+    """No held reading is kept beside it, so it is told at its own reading; a bill that starts at that very second has none of it."""
+    from smplwise.services.energy_provider import EnergyProvider
+
+    store = st.store_for(app[1])
+    store.apply([st.Sample("e1", T0, WH, 10.0)], TZ)
+    with store.db.connection() as conn:
+        mid = conn.execute("SELECT meter_id FROM cursor").fetchone()[0]
+        conn.executemany("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)",
+                         [(mid, T0 + 1800, WH + UP, ec.F_JUMP_ACCEPTED), (mid, T0 + 2700, WH + UP + 100, 0)])
+    at = lambda s: dt.datetime.fromtimestamp(T0 + s, dt.timezone.utc)  # noqa: E731
+    with Database(app[1].db_path).connection(mode="read") as conn:
+        p = EnergyProvider(conn, store)
+        assert [(x.kind, x.detail_wh) for x in p.steps("e1", at(0), at(1000))] == [("jump", None)] and p.steps("e1", at(1800), at(7200)) == []
 
 
 def test_the_same_number_sent_again_stays_held_from_the_day_it_was_first_sent(app):

@@ -38,12 +38,9 @@ over from the bill before it):
 | `reset` | The counter started again, or fell to a lower level and stayed there | what was counted in that step (0 for a lower level) |
 | `held` | A reading that is still held: it was not counted, and the next different reading decides | the step, or null when it is lower than the reading before it |
 
-The day, in the time zone of the bill, is the day of the reading that settled the step, as the note on the bill says it; for a held reading, the day
-it was first sent. What counts as such a step is decided once, where the readings are
-counted (`services/energy_counter.py`, METER-FALSE-READING-2790): the warning reads the flags that are left on the readings and the reading that
-is held, and has no rule of its own. A restart that was counted at once, by an earlier version, is told from its own reading. Ordinary, and
-therefore not said: a spike that was dropped, a restart that the source of the meter announces (`last_reset`), a meter that was replaced (the
-bill shows it already).
+The day, in the time zone of the bill, is the one that the note on the bill says: for a jump, or a lower level that stayed, the day of the reading
+that jumped, also when a later reading confirmed it after the bill ended; for a restart, the day of the reading that settled it; for a held reading,
+the day it was first sent. A step belongs to a bill when some of the time it was counted over is in the bill.
 
 **Days whose readings were deleted.** The steps are read from the raw readings, which are kept for a while (`energy.raw_retention_days`,
 `water.raw_retention_days`). When the bill has days whose readings are gone although the meter was measured then, one sentence says until which
@@ -62,6 +59,8 @@ the same channel and in the same words for electricity and water. The row of the
 - `POST .../bills/{id}/issue` takes `seen`, the `revision` the person saw. With something else to say it answers 409
   `issue_needs_confirmation` with the list. It is checked inside the write, so of two people who issue together the second one is told.
 - `waits_for` of a bill: `billed_days`, `meter_reading` or null. Only for who may see bills; it is not sent to anybody else.
+- A draft that cannot be issued at all (its days are in another bill of the account, or the place passed on) is refused as before, and is not asked
+  about.
 - An issue that was confirmed is kept in the history of the bill (`issue_confirmed`, who and when) and in the audit log
   (`energy.bill.issue_confirmed`, `infra.water.bill.issue_confirmed`), with ids and numbers and without names.
 

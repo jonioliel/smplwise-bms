@@ -228,8 +228,8 @@ def patch_customer(cid: str, request: Request, principal: Principal = Depends(_m
 
 @router.delete(f"{API}/customers/{{cid}}", status_code=204)
 def delete_customer(cid: str, request: Request, base_revision: int = Query(...), principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    wb.delete_customer(conn, cid, base_revision)
-    _a(conn, principal, "customer.delete", "energy_customer", cid, request)
+    also = wb.delete_customer(conn, cid, base_revision)
+    _a(conn, principal, "customer.delete", "energy_customer", cid, request, also or None)
     return Response(status_code=204)
 
 
@@ -312,7 +312,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_view), conn:
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     money = _has(conn, principal, BILLS)
     provider = _provider(conn, request)
-    items = [wb.account_dict(conn, provider, r, money) for r in store.accounts(conn, customer_id, q, status)]
+    items = wb.account_dicts(conn, provider, store.accounts(conn, customer_id, q, status), money)
     drafts = store.draft_count(conn) if money else None
     return {"items": items, "summary": {"active": sum(1 for a in items if a["status"] == "active"), "drafts": drafts}}
 

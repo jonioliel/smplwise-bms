@@ -23,6 +23,7 @@ import {
 } from './structure-logic';
 import { typeWord } from './unit-types-logic';
 import { TENANTS_STRUCTURE_PAGES } from './shell';
+import { customersOn } from '../customer-card/switch';
 import { configureTabs, onTabsConfig, tabStyleOf } from '../shell/nav';
 import { TabsModeController } from '../shell/tabs-mode';
 import { siteKindOf, tw, unitsW, type SiteKind, type TsKey } from '../i18n/tenants-structure';
@@ -50,7 +51,9 @@ const TABLET_MQ = '(min-width: 48em) and (max-width: 79.9375em)';
  * many units (structure-types.ts). */
 type Mode = 'edit' | 'types' | 'import';
 type Step = 'wizard' | 'building' | 'floor';
-type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
+/** `held`: the server said whose unit it is (`who`); a yes removes it and ends his stay there. `why`: the server did not do what was asked;
+ * it is said where the question was, because a phone does not show the note beside it. */
+type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor' | 'held'; key: string; who?: string; why?: string } | null;
 /** What held the focus before a new layout: the element, the shadow root it is in (this screen's or the picture's), a selector to find it
  * drawn anew, and a field's caret. */
 type FocusMark = { el: HTMLElement; root: ShadowRoot; sel: string | null; range: [number, number] | null };
@@ -651,6 +654,11 @@ export class TenantsStructure extends LitElement {
     }
   }
 
+  /** What keeps a unit in place, in the site's word: its cards, and while customers are on also a customer. */
+  private get stays(): Record<string, string> {
+    return customersOn() ? { cards: this.t('cardsOrCustomer') } : {};
+  }
+
   private clearPlan() {
     this.plan = null;
     this.planOf = null;
@@ -671,6 +679,12 @@ export class TenantsStructure extends LitElement {
       } else if (code === 'tenants_unit_has_cards' && err instanceof ApiError) {
         this.blocked = { key: this.unitKey, n: Number((err.body.details as { cards?: number } | undefined)?.cards ?? 0) };
         this.ask = null;
+      } else if (code === 'tenants_unit_held' && err instanceof ApiError) {
+        // where the cards go (`moveTo`) is kept: the yes sends it again
+        this.ask = { what: 'held', key: this.unitKey, who: ((err.body.details as { customers?: string[] } | undefined)?.customers ?? []).join(', ') };
+        this.blocked = null;
+      } else if (this.ask && this.ask.what !== 'floor') {
+        this.ask = { ...this.ask, why: describeError(err) };
       } else {
         this.note = describeError(err);
       }
@@ -833,11 +847,12 @@ export class TenantsStructure extends LitElement {
     });
   }
 
-  private dropUnit(key: string, moveTo?: string) {
+  private dropUnit(key: string, moveTo?: string, customerLeaves = false) {
     const u = this.unit(key);
     if (!u?.id) return;
+    this.moveTo = moveTo ?? '';
     return this.write(async () => {
-      const r = await removeUnit(u.id as string, u.revision, moveTo);
+      const r = await removeUnit(u.id as string, u.revision, moveTo, customerLeaves);
       const to = moveTo ? unitName(this.stored.flatMap((f) => f.units).find((x) => x.id === moveTo)) : '';
       this.ask = null;
       this.blocked = null;
@@ -942,7 +957,7 @@ export class TenantsStructure extends LitElement {
         <sw-button size="sm" ?disabled=${this.busy || !tree} data-wizard-preview @click=${() => void this.previewWizard()}>${this.t('preview')}</sw-button>
         <sw-button size="sm" variant="primary" ?disabled=${this.busy || this.planOf !== 'wizard' || !this.plan || planEmpty(this.plan.totals)} data-wizard-apply
           @click=${() => void this.applyPlan()}>${this.t('applyAll')}</sw-button></div>`}`}
-      ${parts && !naming ? nothing : html`<p class="who">${this.t('wizWho')}</p>`}
+      ${parts && !naming ? nothing : html`<p class="who">${this.t('wizWho', this.stays)}</p>`}
     </section>`;
   }
 
@@ -963,7 +978,7 @@ export class TenantsStructure extends LitElement {
       <h3>${b?.name ?? ''}<small data-structure-counts>${this.t('picTitle', { n, floors: rows.length, units: unitsW(rows.flatMap((f) => f.units), this.kind) })}</small></h3>
       ${this.plan ? html`<div class="box" data-plan=${this.planOf ?? ''}>
         <div class="tags" data-plan-tags>${planEmpty(this.plan.totals) ? html`<span class="tag">${this.t('plan.none')}</span>`
-          : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n })}</span>`)}</div>
+          : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n, ...this.stays })}</span>`)}</div>
         <div class="foot"><span class="hint" role="status">${this.t('planNote')}</span>
           <sw-button size="sm" variant="ghost" data-plan-cancel @click=${() => { this.clearPlan(); this.note = ''; }}>${this.t('cancel')}</sw-button>
           ${this.planOf === 'copy' ? html`<sw-button size="sm" variant="primary" ?disabled=${this.busy || planEmpty(this.plan.totals)} data-copy-apply @click=${() => void this.applyPlan()}>${this.t('confirm')}</sw-button>` : nothing}
@@ -1117,12 +1132,16 @@ export class TenantsStructure extends LitElement {
     if (!u) return nothing;
     const i = f.units.indexOf(u);
     const next = f.units[i + 1];
-    const text = ask.what === 'merge' && next ? this.t('mergeAsk', { a: unitName(next), b: unitName(u) }) : this.t('removeAsk', { unit: unitName(u) });
+    const no = html`<sw-button size="sm" variant="ghost" data-ask-no @click=${() => { this.ask = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button>`;
+    if (ask.why) return html`<div class="box stop" role="alert" data-ask-why><p>${ask.why}</p><div class="foot">${no}</div></div>`;
+    const text = ask.what === 'merge' && next ? this.t(customersOn() ? 'mergeAskCustomer' : 'mergeAsk', { a: unitName(next), b: unitName(u) })
+      : ask.what === 'held' ? this.t('heldAsk', { unit: unitName(u), who: ask.who ?? '' }) : this.t('removeAsk', { unit: unitName(u) });
+    const yes = () => (ask.what === 'merge' ? this.merge(u.key) : ask.what === 'held' ? this.dropUnit(u.key, this.moveTo || undefined, true) : this.dropUnit(u.key));
     return html`<div class="box" role="alertdialog" aria-label=${text} data-ask=${ask.what}>
       <p class="note">${text}</p>
       <div class="foot"><sw-button size="sm" variant=${ask.what === 'merge' ? 'primary' : 'danger'} ?disabled=${this.busy} data-ask-yes
-          @click=${() => void (ask.what === 'merge' ? this.merge(u.key) : this.dropUnit(u.key))}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
-        <sw-button size="sm" variant="ghost" @click=${() => (this.ask = null)}>${this.t('cancel')}</sw-button></div></div>`;
+          @click=${() => void yes()}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
+        ${no}</div></div>`;
   }
 
   render() {

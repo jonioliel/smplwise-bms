@@ -7,7 +7,7 @@ other. Everything about customers stays behind `customers.enabled` (off), except
 
 Migrations: 0263 (customers) and 0264 (unit types), after 0262 of 2.78, with no gap. A database of 2.78 as published (up to 0262), with data, goes up in
 one start: every row stays as it was, a unit of a commercial building keeps the word "unit", the customers stay off, and a second start changes nothing
-(`test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing`). 0265 and 0266 belong to other rows.
+(`test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing`). 0265 belongs to another row.
 
 ## 1. What was added between the parts
 
@@ -65,6 +65,47 @@ Found by the first run on the runner, and by walking through the whole flow as o
 | The mockup of the card carried the sheet and the icons of the residents' page into the product's bundle | the picture "what the resident sees" is gone from the mockup (`customer-card/app-view.ts`, last in 6f9a8f136). It moves to 2.80, together with the resident's own screen of his bills |
 | The hint over a bar of the consumption stood in the wrong place on an English screen in Safari and Firefox | `use-bars.ts`: `:host(:dir(ltr))` |
 
+### 3.1 A backup that is restored over a turnover
+
+Found by the second independent review. A restore writes what the archive says; what it says of a place, of the days of an account or of a
+turnover may not be so any more. Today wins, and the person who restores is told what stayed out (`customers_left_out` in the answer and in
+the log, one sentence on the backup screen).
+
+| Restore | What happens now (`services/customer_restore.py`) |
+|---|---|
+| Merge, after a turnover | A draft over days that passed to the next customer does not come back, and neither does one of the same days as the final bill. A resident who moved on with the next customer is not put back on the card of whoever left. |
+| Merge, after a turnover was undone | The turnover stays out with everything it made: the stay and the account of the next customer, his card when it was made for the turnover, the final draft. |
+| Merge, while somebody else is in the place | The stay does not come back. `together` counts only for the two who were there together. The customer comes back with his bills, and an account of his on a meter that somebody else is charged for today comes back paused. |
+| Merge into an installation that went back to before the turnover | The turnover stays out, because a merge changes no row that is here. A bill of the next customer that was issued is a document: it comes back with him, and his account is paused. The turnover is made again by a person. |
+| Merge, when the number of a customer without accounts was given to another one since | He comes back with his name, details and places, without the number, and the person who restores reads how many came back so (`numbers` in the answer and in the log). Before, his row pointed at a billing customer that was not there, and he had no name. |
+| Replace, with a backup from before the customers (2.78 and older) | The customers stay, and now the days of the accounts and the turnovers stay with them. The account of whoever left is closed again, a draft over the days of the next customer goes, and the undo still works. |
+
+After every restore in the tests: one customer in a place on any day unless they are there together, no day of a meter on the bills of two
+customers, and no two customers with an open account on one meter.
+
+Known, for 2.80:
+
+- A merge is refused as a whole when a billing customer of the archive with accounts has a number that was given to another one since.
+  Nothing is written, and the person reads which number it is.
+- An issued bill of whoever left comes back as it was in the archive, also when it reaches over his last day (it was cancelled after the
+  backup and before the turnover). Nobody is charged by itself: his account comes back paused. The way out is to cancel it and to make a
+  bill of his own days.
+
+### 3.2 What the check of the days costs in the bills
+
+One statement was added to the recorded ones (`bill_ledger_sql_golden.json`, `bill_ledger_b_sql_golden.json`), and none was changed or taken away:
+`SELECT value FROM settings WHERE key = 'customers.account.<medium>.<account>'`, a read by the primary key.
+
+| What is done | Statements before | After |
+|---|---|---|
+| A draft is made | 7 | 8 |
+| A draft is counted again | 5 | 6 |
+| A bill is issued (energy / water) | 12 / 13 | 13 / 14 |
+| A correction is issued | 16 | 17 |
+| The recorded automatic run, five accounts (energy / water) | 482 / 477 | 496 / 491 |
+
+So a run that makes and issues a bill reads it twice for each bill.
+
 ## 4. What changes with the switch off
 
 Two mended details of the residents' screens stay also when the customer card is off. They are named as fixes in the guide (chapter 54) and
@@ -75,12 +116,19 @@ belong in the release notes:
 
 ## 5. Tests
 
-See the table at the end of the run. The new ones of this branch:
+The new ones of this branch:
 
 - `smplwise_vms/backend/tests/test_customers_2790.py`: one name for a unit in every answer; one person from a new customer in the electricity,
   through the water, the residents, a unit of the site's own type, a turnover in the middle of a month, an empty place, the next customer and
   the final bill, to the card of whoever left; and the bills with the switch turned off again.
-- `frontend/tests/customers-2790.spec.ts`, `frontend/tests/unit-customers-2790.spec.ts`: the row of a turnover on the card.
+- `smplwise_vms/backend/tests/test_customer_restore_merge_2790.py`: a backup from before a turnover, merged and replaced: no draft over the last
+  day of whoever left, one customer in a place, an undone turnover stays undone, half a row of an archive, and the refusal in words. On the code
+  before the fix the cases of the three findings fail.
+- `smplwise_vms/backend/tests/test_turnover_seal_2790.py` (row TURNOVER-SEAL-2790): the issue of a bill checks the days of its customer by itself, and
+  a draft over the last day stops the turnover.
+- `frontend/tests/customers-2790.spec.ts`, `frontend/tests/unit-customers-2790.spec.ts`: the row of a turnover on the card, and the key of the
+  turnover on a phone for a customer with one unit (it was missing there; found by the walk through the screens as one person).
+- `frontend/tests/unit-restore-left-out-2790.spec.ts`: the sentence of the backup screen about what a merge left out.
 - `frontend/tests/customer-turnover-2780.spec.ts`, "where the reader is".
 - `smplwise_vms/backend/tests/test_tickets_naming.py`: the customers group of texts is held to the naming rule.
 

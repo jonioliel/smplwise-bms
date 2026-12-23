@@ -47,11 +47,13 @@ export async function turned(page: Page, customer: string, items: Turnover[] | '
   });
   return sent;
 }
+/** What is fetched when it is first opened, like the card and the window of the turnover: a busy machine served such a file after 7 seconds. */
+export const FIRST = { timeout: 20_000 };
 /** The card of a customer of the bills, at his units (a phone opens one part at a time). */
 export async function card(page: Page, id: string, scheme: 'light' | 'dark' = 'light') {
   await gotoApp(page, at(`/infra/electricity/customers/e-${id}`, scheme));
   const view = page.locator('customer-card-view');
-  await expect(view).toBeVisible();
+  await expect(view).toBeVisible(FIRST);
   if (test.info().project.name === 'mobile') await view.locator('[data-open="units"]').click();
   await expect(view.locator('[data-part="units"]')).toBeVisible();
   return view.locator('[data-part="units"]');
@@ -60,10 +62,34 @@ export async function card(page: Page, id: string, scheme: 'light' | 'dark' = 'l
 export async function rowOf(page: Page, id: string) {
   const units = page.locator('customer-card-view [data-part="units"]');
   const row = units.locator(`[data-turned="${id}"]`);
-  const next = units.locator('[data-pager-next]');
+  const press = (way: string) => units.locator(`[data-pager-${way}]:not([disabled])`);
+  let way = 'next';
   await expect(units.locator('[data-fit="units"] > *').first()).toBeVisible();
-  for (let i = 0; i < 6 && !(await row.count()) && (await next.count()) && (await next.isEnabled()); i++) await next.click();
+  // the pager can go away between the look and the press, when the list finds that all its rows have room; at the end it goes back, since a
+  // page can go by before its rows are drawn
+  await expect(async () => {
+    if (!(await row.count())) {
+      if (!(await press(way).count())) way = way === 'next' ? 'prev' : 'next';
+      if (await press(way).count()) await press(way).click({ timeout: 2_000 });
+    }
+    await expect(row).toHaveCount(1, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   return row;
+}
+
+/** The turnover has no row: not on the page of the list that is shown, and not on any other. */
+export async function noRow(page: Page, id: string) {
+  const units = page.locator('customer-card-view [data-part="units"]');
+  const row = units.locator(`[data-turned="${id}"]`);
+  await expect(units.locator('[data-fit="units"] > *').first()).toBeVisible();
+  for (const way of ['prev', 'next']) {
+    const press = units.locator(`[data-pager-${way}]:not([disabled])`);
+    while (await press.count()) {
+      await expect(row).toHaveCount(0);
+      await press.click({ timeout: 2_000 }).catch(() => undefined); // it can go away under the press, as in `rowOf`
+    }
+  }
+  await expect(row).toHaveCount(0);
 }
 
 /** The first contact of the customer sees the bills up to the last day of who left. */
@@ -84,7 +110,7 @@ export async function limited(page: Page, lang: 'he' | 'en' = 'he', scheme: 'lig
   });
   await gotoApp(page, at('/infra/electricity/customers/e-c1', scheme));
   const view = page.locator('customer-card-view');
-  await expect(view).toBeVisible();
+  await expect(view).toBeVisible(FIRST);
   if (test.info().project.name === 'mobile') await view.locator('[data-open="people"]').click();
   else if (!(await view.locator('[data-part="people"]').isVisible())) await view.getByRole('tab').nth(1).click();
   return sent;
