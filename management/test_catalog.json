@@ -33405,7 +33405,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py"
+      "python -m pytest smplwise_vms/backend/tests/test_customer_turnover_2780.py smplwise_vms/backend/tests/test_turnover_seal_2790.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
