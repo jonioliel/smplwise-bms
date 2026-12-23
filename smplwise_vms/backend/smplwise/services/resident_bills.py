@@ -188,11 +188,8 @@ def _accounts(conn: sqlite3.Connection, kind: Kind, stay: Stay) -> list[tuple[di
 
 
 def _his_from(conn: sqlite3.Connection, kind: Kind, account: Mapping[str, Any], customer_id: str) -> str:
-    """The first day the readings of an account speak of this customer: the account may have been somebody else's, or have counted another
-    meter. A bill says by itself whose it is, so what was sealed in his own name is his before that day too."""
-    others = conn.execute(f"SELECT MAX(period_end) FROM {kind.ledger.table} WHERE account_id = ? AND customer_id != ? AND state IN ({_SEALED})",
-                          (account["id"], customer_id, *eb.ISSUED_STATES)).fetchone()[0]
-    return max(others or EVER, account_span.since(conn, kind.ledger.name, account) or EVER)
+    """`account_span.since` for this customer, whoever holds the account today."""
+    return account_span.since(conn, kind.ledger.name, {**account, "customer_id": customer_id}) or EVER
 
 
 def _days(stay: Stay, at: Where) -> tuple[tuple[Days, ...], tuple[Days, ...]]:
@@ -408,7 +405,7 @@ def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mappi
     if not pdfseam.available():
         raise FileRefused("file_unavailable")
     bill = bl.get_bill(kind.ledger, conn, row["id"])
-    account = conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone()
+    account = dict(conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone())
     own = {(r["period_start"], _last(r["period_end"])) for r in conn.execute(
         f"SELECT period_start, period_end FROM {kind.ledger.table} WHERE account_id = ? AND customer_id = ? AND state IN ({_SEALED})",
         (row["account_id"], stay.customer_id, *eb.ISSUED_STATES)).fetchall()}

@@ -90,7 +90,8 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
   windows come before them.
 * **The day an account changed** (`services/account_span.py`): `edited` keeps it when a save of a billing account really changes its customer
   or its formula (one settings row, `billing.account_since.<energy|water>.<account id>`), in both media and with the customer card on or off.
-  An account that changed before this version is read from the audit log. `fields` of `energy.account.update` and
+  `since` is the one place of the rule, for whoever shows the past of an account: the later of that day and the end of the last period sealed
+  on it for another customer. An account that changed before this version is read from the audit log. `fields` of `energy.account.update` and
   `infra.water.account.update` now names only what changed; until now it named every field the form sent.
 * Two new words in the bill's log, `resident_reported` and `resident_report_declined`, shown in the electricity and the water bill screens; four
   in the resident's activity, `bill.opened`, `bill.file`, `bill.reported`, `bill.report_declined` (also in the audit log).

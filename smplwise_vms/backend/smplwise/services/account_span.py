@@ -135,8 +135,16 @@ def edited(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], fi
 
 
 def since(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> str | None:
-    """The first day the readings of an account speak of today's customer and meters; None when it was never edited so. An account that
-    was edited before there was a mark is read from the log, where an edit named also the fields that stayed as they were."""
+    """The first day the readings of an account speak of its customer (`account["customer_id"]`) and of today's meters: after the last
+    period that was sealed on it for somebody else, and after the last edit of whose it is or what it counts. None when neither happened.
+    A bill says by itself whose it is: what was sealed for the customer before that day stays his."""
+    sealed = conn.execute(f"SELECT MAX(period_end) FROM {medium}_bills WHERE account_id = ? AND customer_id != ? AND state IN ('issued', 'sent', 'paid')",
+                          (account["id"], account["customer_id"])).fetchone()[0]
+    return max((day for day in (sealed, _edited_on(conn, medium, account)) if day), default=None)
+
+
+def _edited_on(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> str | None:
+    """An account that was edited before there was a mark is read from the log, where an edit named also the fields that stayed the same."""
     mark = get_setting(conn, f"{SINCE}{medium}.{account['id']}")
     if mark:
         return mark
