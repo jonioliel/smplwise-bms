@@ -469,7 +469,7 @@ def test_a_jump_from_zero_is_told_on_the_bill(field):
     bill = field.bill(account, 1)
     told = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_not_counted"]
     assert float(bill["kwh"]) == 286.0 and len(told) == 1 and told[0]["text_i18n"], told
-    assert "150002.00" in told[0]["text_he"] and "00:1" in told[0]["text_he"]
+    assert "150002.00" in told[0]["text_he"] and "00:09" in told[0]["text_he"], "the minute before the reading that jumped"
     field.minutes(24 * 60)
     assert "jump_not_counted" not in codes(field.bill(account, 2)), "told once"
 
@@ -481,7 +481,7 @@ def test_every_jump_that_is_billed_is_told_on_the_bill(field):
     field.minutes(24 * 60 + 5)
     bill = field.bill(account, 1)
     told = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_counted"]
-    assert float(bill["kwh"]) == 328.0 and len(told) == 1 and "41.00" in told[0]["text_he"] and "08:2" in told[0]["text_he"], (bill["kwh"], told)
+    assert float(bill["kwh"]) == 328.0 and len(told) == 1 and "41.00" in told[0]["text_he"] and "08:19" in told[0]["text_he"], (bill["kwh"], told)
 
 
 def test_a_jump_at_the_end_of_a_period_is_told_on_the_bill_that_charges_it(field):
