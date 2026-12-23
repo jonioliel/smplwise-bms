@@ -13,13 +13,14 @@ from pathlib import Path
 
 import pytest
 from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARKING, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
-from tenants_gate_world import API, crid, set_switch
+from tenants_gate_world import API, PHONE_C, crid, set_switch
 
 from smplwise.wire import resident_bills as RW
 from smplwise.wire import tenants_resident as TW
 
 ROOT = Path(__file__).resolve().parents[3]
 NO_SUCH = "0123456789abcdef"
+BINA = "בינה כץ"
 CHILD, PHONE_CHILD = "נועה לוי", "050-000-0107"
 
 
@@ -334,7 +335,7 @@ def test_the_bills_of_the_stay_the_newest_first(w):
     assert got["until"] is None, "she lives there"
     assert got["latest"] == {"electricity": second["id"], "water": None}
     assert got["items"][0] == {
-        "kind": "electricity", "id": second["id"], "number": second["number"], "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
+        "kind": "electricity", "id": second["id"], "number": second["number"], "place": None, "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
         "due_on": second["due_date"], "quantity": "720.00", "unit": "kwh", "total": "424.80", "state": "to_pay", "corrected": None, "receipt": None, "report": None,
         "can_report": True, "file": True}
 
@@ -577,6 +578,24 @@ def test_a_bill_whose_meter_stands_in_a_unit_of_somebody_else_is_not_his(w):
     w.stand("m1", w.g.ids["a9"])
     assert w.ids(DANA) == [] and ask_all(w, DANA, bill) == nothing_there(w, DANA)
     assert w.get(DANA, "/usage")["items"] == []
+
+
+def test_two_people_of_one_customer_in_two_homes_see_each_only_his_own(w):
+    """An employer who holds both homes, and "receives bills" on both cards."""
+    w.parking()
+    other = w.g.ids["b1"]
+    w.sql("UPDATE customer_holdings SET unit_id = ? WHERE unit_id = (SELECT unit_id FROM tenant_card_units WHERE id = 'p17')", other)
+    w.sql("DELETE FROM tenant_card_units WHERE id = 'p17'")
+    w.stand("m3", other)
+    w.since(BINA, "2026-10-01")
+    w.mark(DANA, BINA)
+    bills = {DANA: w.bill(DANA, OCT)["id"], BINA: w.bill(PARKING, OCT)["id"]}
+    w.sign_in(DANA, PHONE_A)
+    w.sign_in(BINA, PHONE_C)
+    for me, neighbour, unit in ((DANA, BINA, w.g.ids["a5"]), (BINA, DANA, other)):
+        assert {b["id"]: place_of(b) for b in w.get(me)["items"]} == {bills[me]: unit}
+        assert set(used(w, me)) == {unit}
+        assert ask_all(w, me, bills[neighbour]) == nothing_there(w, me)
 
 
 def test_a_meter_of_a_unit_that_was_merged_is_of_the_unit_it_became(w):
