@@ -48,7 +48,8 @@ class BillKind:
     state_he: dict[str, str]   # the Hebrew state names used in the messages
     issued_states: tuple[str, ...]
     correction_columns: str    # what the open-correction lookup selects ("*" for electricity, "id" for water - as written before)
-    number_tables: tuple[str, ...]  # where the next sequence and a taken number are looked up, in this order (the shared ledger first)
+    number_tables: tuple[str, ...]  # where the next sequence and a taken number are looked up, in this order (the shared ledger first, then
+                               # the bills of EVERY kind: one number space, and a restore to a new installation starts with an empty ledger)
     account_table: str | None  # the account row the seal reads first and names in its audit row (electricity); None = the bill's own
                                # account_id (water) - as written before
     accounts_table: str        # the accounts the automatic generation reads: "energy_accounts" / "water_accounts"

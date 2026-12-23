@@ -339,6 +339,16 @@ export class CustomerTurnoverDialog extends LitElement {
     if (this.untold) this.say({ kind: 'saved', turnover: { ...this.untold, next } });
     this.untold = null;
   }
+  /** The server is asked to write (a save, an undo): the window stays until it answered, and nothing in it can be pressed. Left before that, the
+   * card and the lists around it would keep what they had. */
+  private get locked(): boolean {
+    return this.busy === 'save' || this.busy === 'undo';
+  }
+  /** The way to a bill leaves the window. */
+  private toBill(medium: TurnoverAccount['medium'], id: string, text: string, byHand = false) {
+    if (this.locked) return html`<button type="button" class="pill mini" disabled>${text}</button>`;
+    return html`<a class="pill mini" ?data-hand-bill=${byHand} href=${billHref(medium, id)} @click=${() => this.shut()}>${text}</a>`;
+  }
   private shut() {
     this.tell();
     this.dispatchEvent(new CustomEvent('close'));
@@ -559,7 +569,7 @@ export class CustomerTurnoverDialog extends LitElement {
       ? html`<button type="button" class="pill mini" data-link="leaving" ?disabled=${!!this.busy} @click=${() => void this.link(m.cardId)}>${tr('שיוך ללקוח היוצא')}</button>
           ${this.choice.who === 'none' ? nothing : html`<button type="button" class="pill mini" data-link="entering" ?disabled=${!!this.busy} @click=${() => { this.set({ contacts: [...this.choice.contacts, m.cardId] }); void this.look(); }}>${tr('שיוך ללקוח הבא')}</button>`}`
       : m.opens ? html`<a class="pill mini" href=${'bill' in m.opens ? billHref(m.medium, m.opens.bill) : accountHref(m.medium, m.opens.account)} target="_blank" rel="noopener">${'bill' in m.opens ? tr('לטיוטה') : tr('פתיחת החשבון')}</a>${this.again()}`
-      : m.manual ? html`<button type="button" class="pill mini" data-manual=${m.meterId} @click=${() => void this.openReading(m)}><sw-icon name="edit" size="14"></sw-icon>${tr('קריאה ידנית')}</button>` : nothing;
+      : m.manual ? html`<button type="button" class="pill mini" data-manual=${m.meterId} ?disabled=${this.locked} @click=${() => void this.openReading(m)}><sw-icon name="edit" size="14"></sw-icon>${tr('קריאה ידנית')}</button>` : nothing;
     return html`<div class="issue" data-missing=${m.key}><sw-icon name=${m.cardId ? 'phone' : 'warning'} size="18"></sw-icon><div class="say">${m.texts.map((t) => html`<p>${t}</p>`)}</div><div class="keys">${keys}</div></div>`;
   }
 
@@ -643,9 +653,9 @@ export class CustomerTurnoverDialog extends LitElement {
       ${this.line({ ends_on: t.ends_on, starts_on: t.starts_on, out: t.customer?.name ?? this.card?.name ?? '', into: v?.next?.name ?? '', days: gap?.days ?? 0 })}
       <div class="two"><section class="col"><div class="hd"><h3>${tr('חשבון סופי')}</h3></div>
           ${t.finals.length ? html`<p class="dim">${tr('הטיוטה מחכה לבדיקה ולהפקה במסך החיובים.')}</p><div class="list">${t.finals.map((b) => html`<div class="well" data-bill=${b.bill_id}><sw-icon name=${mediumIcon(b.medium)} size="18"></sw-icon><div class="tx"><b>${mediumText(b.medium)}</b><small class="owes">${span(b.period)}${b.total ? html` · <span class="num nb">${money(b.total)}</span>` : nothing}</small></div>
-              <span class="tag ${b.state === 'draft' ? 'warn' : ''}">${billState(b.state)}</span>${b.state ? html`<a class="pill mini" href=${billHref(b.medium, b.bill_id)} @click=${() => this.shut()}>${b.state === 'draft' ? tr('לטיוטה') : tr('לחשבון')}</a>` : nothing}</div>`)}</div>` : html`<p class="dim">${v?.accounts.some((a) => a.final?.bill_id) ? tr('החשבון הסופי כבר קיים.') : tr('לא נוצר חשבון סופי.')}</p>`}</section>
+              <span class="tag ${b.state === 'draft' ? 'warn' : ''}">${billState(b.state)}</span>${b.state ? this.toBill(b.medium, b.bill_id, b.state === 'draft' ? tr('לטיוטה') : tr('לחשבון')) : nothing}</div>`)}</div>` : html`<p class="dim">${v?.accounts.some((a) => a.final?.bill_id) ? tr('החשבון הסופי כבר קיים.') : tr('לא נוצר חשבון סופי.')}</p>`}</section>
         <section class="col"><div class="hd"><h3>${tr('הלקוח הבא')}</h3></div>
-          ${!t.starts_on ? html`<p class="dim">${tr('עוד לא נבחר מי נכנס.')}</p>${this.left ? html`<div><button type="button" class="pill" data-enter @click=${() => this.enterNext()}>${tr('בחירת הלקוח הבא')}</button></div>` : nothing}`
+          ${!t.starts_on ? html`<p class="dim">${tr('עוד לא נבחר מי נכנס.')}</p>${this.left ? html`<div><button type="button" class="pill" data-enter ?disabled=${this.locked} @click=${() => this.enterNext()}>${tr('בחירת הלקוח הבא')}</button></div>` : nothing}`
             : html`${opened.length ? html`<div class="list">${opened.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v ? tr('לא נפתח חשבון חדש.') : tr('החשבונות שנפתחו נמצאים בכרטיס של הלקוח שנכנס.')}</p>`}${this.late()}`}</section></div>
       <div class="before" data-undo-box>${kept ? html`<div class="note-box calm" data-kept><sw-icon name="lock" size="16"></sw-icon><span>${tr('אי אפשר לבטל את ההחלפה.')} ${textsOf(t.undo.why).join(' ')}</span></div>`
         : this.askUndo ? html`<div class="issue" role="group" aria-label=${tr('ביטול ההחלפה')} data-undo-ask><sw-icon name="history" size="18"></sw-icon><div class="say"><p class="do">${tr('לבטל את ההחלפה? הטיוטות והחשבונות החדשים יימחקו, והמקום יחזור ללקוח היוצא.')}</p>${textsOf(t.undo.permanent).map((x) => html`<p>${x}</p>`)}</div>
@@ -659,7 +669,7 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`${this.byHand.map((o) => {
       const bill = this.made[o.account_id];
       return html`<div class="issue" data-by-hand=${o.account_id}><sw-icon name=${mediumIcon(o.medium)} size="18"></sw-icon><div class="say"><p>${tr('אין עדיין חשבון לימים {span}: {name}.', { span: o.by_hand ? span(o.by_hand) : '', name: own(o.name) })}</p></div>
-        <div class="keys">${bill ? html`<a class="pill mini" data-hand-bill href=${billHref(o.medium, bill)} @click=${() => this.shut()}>${tr('לטיוטה')}</a>` : html`<button type="button" class="pill mini" data-make-bill ?disabled=${!!this.busy} @click=${() => void this.makeBill(o)}>${tr('יצירת טיוטה')}</button>`}</div></div>`;
+        <div class="keys">${bill ? this.toBill(o.medium, bill, tr('לטיוטה'), true) : html`<button type="button" class="pill mini" data-make-bill ?disabled=${!!this.busy} @click=${() => void this.makeBill(o)}>${tr('יצירת טיוטה')}</button>`}</div></div>`;
     })}${said.map((m) => html`<div class="issue" data-by-hand-said><sw-icon name="warning" size="18"></sw-icon><div class="say"><p>${m.text}</p></div></div>`)}`;
   }
 
@@ -711,7 +721,7 @@ export class CustomerTurnoverDialog extends LitElement {
   }
 
   private footer() {
-    const close = html`<button type="button" class="pill" data-shut @click=${() => this.shut()}>${tr('סגירה')}</button>`;
+    const close = html`<button type="button" class="pill" data-shut ?disabled=${this.locked} @click=${() => this.shut()}>${tr('סגירה')}</button>`;
     if (this.phase === 'choose') {
       return html`<div class="foot" slot="footer"><div class="sum"></div><div class="keys"><button type="button" class="pill" data-shut @click=${() => this.shut()}>${tr('ביטול')}</button>
         <button type="button" class="pill primary" data-look ?disabled=${!!this.busy} @click=${() => void this.look()}>${this.busy ? tr('מחשבים...') : tr('לתצוגה המקדימה')}</button></div></div>`;
@@ -727,7 +737,7 @@ export class CustomerTurnoverDialog extends LitElement {
   render() {
     if (!this.open) return nothing;
     // while the existing reading form is up this dialog steps aside: one dialog at a time, and the choices stay
-    return html`${this.reading ? this.readingForm() : html`<sw-dialog open xl heading=${tr('החלפת לקוח')} subheading=${this.stay ? placeLine(this.stay) : ''} .locked=${this.busy === 'save' || this.busy === 'undo'} data-phase=${this.phase} @close=${(e: Event) => { e.stopPropagation(); this.shut(); }}>
+    return html`${this.reading ? this.readingForm() : html`<sw-dialog open xl heading=${tr('החלפת לקוח')} subheading=${this.stay ? placeLine(this.stay) : ''} .locked=${this.locked} data-phase=${this.phase} @close=${(e: Event) => { e.stopPropagation(); this.shut(); }}>
         <div class="stage" tabindex="-1" aria-busy=${this.busy ? 'true' : 'false'} data-stage=${this.phase} @pointerdown=${this.onPress} @keydown=${this.onUseKey}>${this.body()}</div>${this.footer()}</sw-dialog>`}${this.hits.length ? this.sameDialog() : nothing}`;
   }
 }

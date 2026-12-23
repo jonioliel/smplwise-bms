@@ -8,6 +8,7 @@ import { ENTERED, FIRST, LEFT, card, limited, noRow, rowOf, turned } from './cus
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
+import { settle } from './helpers/settle';
 
 // CUSTOMERS-2790: the seams between the customer card, the turnover and the unit types - what one part leaves for another (invented customers only).
 //   npx playwright test tests/customers-2790.spec.ts --workers=2
@@ -124,9 +125,18 @@ for (const door of ['electricity', 'water'] as const) {
     await gotoApp(page, at(`/infra/${door}/customers/e-c1`));
     await expect(page.locator('customer-card-view')).toBeVisible(FIRST);
     if (test.info().project.name === 'mobile') await page.locator('customer-card-view [data-open="units"]').click();
+    let answer = () => {};
+    const waits = new Promise<void>((done) => (answer = done));
+    await page.route('**/turnovers/t1/undo', async (route) => {
+      await waits;
+      return route.fallback();
+    });
     await (await rowOf(page, 't1')).getByRole('button', { name: 'ביטול ההחלפה' }).click();
     await page.locator('customer-turnover-dialog [data-undo-yes]').click(FIRST);
-    await page.locator('customer-turnover-dialog [data-shut]').click();
+    const shut = page.locator('customer-turnover-dialog [data-shut]');
+    await expect(shut, 'the window stays until the server answered: closed before it, the card and the list would keep what they had').toBeDisabled();
+    answer();
+    await shut.click();
     await expect(page.locator('customer-turnover-dialog sw-dialog')).toHaveCount(0);
     await page.getByRole('link', { name: 'כל הלקוחות' }).click();
     await expect(page).toHaveURL(new RegExp(`/infra/${door}/customers$`));
@@ -218,6 +228,8 @@ test.describe('who receives the bills after a turnover', () => {
     await page.locator('customer-card-view [data-add="card-add-person"]').click();
     const row = page.locator('customer-card-changes [data-person]').first();
     await expect(row).toContainText(`עד ${fmtDate('2026-09-14')}`);
+    await settle(page);
+    for (const text of await row.locator('.tx > *').all()) expect(await text.evaluate((e) => e.scrollWidth - e.clientWidth), 'who it is, and up to when, is read whole').toBeLessThanOrEqual(0);
     await row.getByRole('button', { name: 'להסיר את ההגבלה' }).click();
     await expect.poll(() => sent).toMatchObject([{ sees_bills: true }]);
     await expect(row.getByRole('button', { name: 'להסיר את ההגבלה' })).toHaveCount(0);

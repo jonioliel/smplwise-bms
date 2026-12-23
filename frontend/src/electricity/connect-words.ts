@@ -44,8 +44,8 @@ const PROBLEM: Record<string, string> = {
   reading_changed: tr('הקריאה ירדה מאז הבדיקה. בדקו שוב'),
   sensor_missing: tr('אחת המדידות של המונה לא נמצאה'),
   sensor_unsuitable: tr('אחת המדידות של המונה לא מתאימה'),
-  ratio_included: tr('הקריאות כבר כוללות את מקדם השנאי'),
-  ratio_not_supported: tr('למונה מים אין מקדם שנאי'),
+  ratio_included: tr('הקריאות כבר כוללות את יחס השנאי'),
+  ratio_not_supported: tr('למונה מים אין יחס שנאי'),
   water_off: tr('מודול המים כבוי'),
   water_denied: tr('אין לכם הרשאה לנהל מוני מים'),
   not_saved: tr('השמירה נכשלה. נסו שוב'),
@@ -55,7 +55,7 @@ const WARNING: Record<string, string> = {
   no_reading: tr('יחובר בלי קריאה'),
   resets: tr('מתאפס מדי פעם'),
   no_device_class: tr('סוג המונה לא מוגדר'),
-  power_mismatch: tr('ההספק לא מתאים לזרם. בדקו את מקדם השנאי'),
+  power_mismatch: tr('ההספק לא מתאים לזרם. בדקו את יחס השנאי'),
 };
 export const problemText = (code: string | null | undefined): string => (code ? (PROBLEM[code] ?? tr('המונה לא מתאים לחיבור')) : '');
 
