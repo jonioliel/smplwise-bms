@@ -11,7 +11,7 @@ import '../../electricity/meter-picker';
 import '../../electricity/meter-card';
 import { addMeters, buildAreaTree, countMeters, listMeters, meterBuildingFilter, spotOf, spotText, type Meter } from '../../api/electricity-meters';
 import type { EnergyTotal } from '../../api/electricity-totals';
-import { belowText, lackText } from '../../electricity/totals';
+import { belowText, lackParts } from '../../electricity/totals';
 import { TotalsRead } from '../../electricity/totals-read';
 import { alsoNote, shows } from '../../components/building-filter-logic';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../../electricity/access';
@@ -250,8 +250,8 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     const all = this.totals.page;
     const several = all?.reason === 'several_mains';
     const under = (t: EnergyTotal | undefined, none: string) => {
-      const [text, lack] = t ? [belowText(t, { top: !!all?.main_ids.length, several }), lackText(t)] : ['', ''];
-      if (text) return html`<div class="mut below" data-below>${text}${lack ? html`<span> · ${lack}</span>` : nothing}</div>`;
+      const text = t ? belowText(t, { top: !!all?.main_ids.length, several }) : '';
+      if (t && text) return html`<div class="mut below" data-below>${[text, ...lackParts(t)].map((part, i) => html`<span>${i ? html`<i> · </i>` : nothing}${part}</span>`)}</div>`;
       return !s.total || (t && t.total !== null) ? nothing : html`<div class="mut">${t ? none : this.totals.failed ? tr('הסכום לא נטען') : tr('טוען…')}</div>`;
     };
     return html`<div class="tiles" data-tiles>

@@ -231,6 +231,7 @@ export class WaterCustomersPage extends LitElement {
             ${c ? html`<sw-button variant="danger" data-delete title=${blocked ? wt('cDeleteRefused') : ''} @click=${() => { if (blocked) this.error = wt('cDeleteRefused'); else this.confirmDel = true; }}>${wt('cDelete')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${wt('cDelete')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${wt('cDeleteBody')}</div>
+          ${customersOn() ? html`<div data-delete-places>${wt('cDeletePlaces')}</div>` : nothing}
           <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.removeRecord()}>${wt('cDelete')}</sw-button>
           <sw-button slot="actions" @click=${() => (this.confirmDel = false)}>${wt('cancel')}</sw-button>
         </elec-dialog>

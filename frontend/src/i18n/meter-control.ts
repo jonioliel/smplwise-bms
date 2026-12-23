@@ -277,7 +277,7 @@ const he = {
   nothingFound: 'לא נמצא מונה',
   minutes: 'דק׳',
   months: 'חודשים',
-  set_silent: 'לפי הגדרת הזמן לאי דיווח',
+  set_silent: 'גם ברשימת המונים, בבקרה ובדוח',
   set_spread: 'הפרש הזרם בין הפאזות',
   set_pf: 'מקדם הספק נמוך',
   set_gap: 'ההפרש בין לוח למונים שהוא מזין',
@@ -290,6 +290,7 @@ const he = {
   f_pf_min_kva: 'החל מעומס של',
   f_gap_pct: 'הפרש מותר',
   f_gap_min_kw: 'החל מעומס של',
+  f_stale_after_minutes: 'לא מדווח אחרי',
   f_start_minutes: 'נפתחת אחרי',
   f_end_minutes: 'נסגרת אחרי',
   f_keep_months: 'נשמרת במשך',
@@ -377,5 +378,7 @@ registerCatalogue('i18n/meter-control', { he, en });
 
 /** The screen's text in the document language (a missing English falls back to the Hebrew), `{vars}` filled. */
 export const mt = (key: MeterControlKey, vars?: Vars | null): string => fill((docLang(['en']) === 'en' ? en[key] : undefined) ?? he[key], vars);
+/** A name of the invented building as its installer typed it: the page may be in English, the name of a meter is not translated. */
+export const typed = (key: 'x_long' | 'x_board'): string => he[key];
 /** A list of invented names, one entry for each comma. */
 export const words = (key: 'names' | 'shops' | 'offices'): (string | null)[] => mt(key).split(',').map((s) => s || null);

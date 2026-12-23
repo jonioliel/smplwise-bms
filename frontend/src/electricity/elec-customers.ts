@@ -187,6 +187,7 @@ export class ElecCustomersPage extends ElecBase {
           ${perms.manage ? html`<div class="row"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button><span class="sp"></span>${c ? html`<sw-button variant="danger" data-delete @click=${() => (this.confirmDel = true)}>${tr('מחיקת לקוח')}</sw-button>` : nothing}</div>` : nothing}`}
         <elec-dialog heading=${tr('מחיקת לקוח')} ?open=${this.confirmDel} data-dialog="delete-customer" @close=${() => (this.confirmDel = false)}>
           <div>${tr('הלקוח יימחק. חיובים שהונפקו שומרים עותק של פרטיו.')}</div>
+          ${customersOn() ? html`<div data-delete-places>${tr('הרישום שלו ביחידות מסתיים, אלא אם רשומים אצלו דיירים: אז הוא נשאר הלקוח שלהם, בלי חשבונות.')}</div>` : nothing}
           <sw-button variant="danger" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => void this.removeCustomer()}>${tr('מחיקה')}</sw-button>
           <sw-button slot="actions" @click=${() => (this.confirmDel = false)}>${tr('ביטול')}</sw-button>
         </elec-dialog>

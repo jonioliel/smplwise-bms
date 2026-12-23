@@ -277,8 +277,9 @@ test.describe('the announcement choices and the speech estimate', () => {
     expect(c.filter((x) => x.kind === 'station')).toHaveLength(5);
     const place = c.filter((x) => x.kind === 'place').map((x) => x.label);
     expect(place).toEqual(['קומת קרקע (3)', 'כניסה (3)']);
-    expect(c[c.length - 1]).toMatchObject({ key: 'all', label: 'כל התחנות (5)' });
-    expect(c[c.length - 1].stationIds).toEqual(online.map((s) => s.id));
+    // before the places, which are read later: nothing that is already offered moves (ANNOUNCE-TARGET-2790)
+    expect(c[5]).toMatchObject({ key: 'all', label: 'כל התחנות (5)', name: 'כל התחנות' });
+    expect(c[5].stationIds).toEqual(online.map((s) => s.id));
   });
 
   test('the administrator may narrow it to one station: no place, no "all"', () => {

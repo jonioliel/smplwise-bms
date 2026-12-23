@@ -4,7 +4,7 @@ import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { rowsWire } from './customer-card-wire';
-import { ENTERED, FIRST, LEFT, card, limited, rowOf, turned } from './customer-turned-mock';
+import { ENTERED, FIRST, LEFT, card, limited, noRow, rowOf, turned } from './customer-turned-mock';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
@@ -89,7 +89,7 @@ test.describe('a turnover after its window was closed', () => {
     await turned(page, 'c1', [{ ...LEFT, id: 't9' }, { ...LEFT, starts_on: null, undo: { possible: false, why: [{ code: 'changed_since', text: 'המקום או אחד החשבונות השתנו מאז ההחלפה.' }], permanent: [] } }]);
     await card(page, 'c1');
     await expect(await rowOf(page, 't9')).toBeVisible();
-    await expect(await rowOf(page, 't1')).toHaveCount(0);
+    await noRow(page, 't1');
   });
 
   test('that could not be read leaves the card as it is', async ({ page }) => {

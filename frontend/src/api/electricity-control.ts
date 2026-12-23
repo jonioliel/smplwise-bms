@@ -32,6 +32,7 @@ interface AlertsAsk {
 }
 /** The limits of the alerts, as the settings hold them (without the `energy.` of the key). */
 export const LIMIT_KEYS = [
+  'stale_after_minutes', // METER-SETTINGS-2790: the one time after which a meter is not reporting, everywhere
   'alert_voltage_nominal', 'alert_voltage_pct', 'alert_spread_pct', 'alert_spread_min_a', 'alert_pf_min_pct', 'alert_pf_min_kva', 'alert_gap_pct', 'alert_gap_min_kw',
   'alert_start_minutes', 'alert_end_minutes', 'alert_keep_months',
 ] as const;

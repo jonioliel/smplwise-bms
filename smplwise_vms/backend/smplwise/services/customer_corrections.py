@@ -213,7 +213,7 @@ def separate(reach: Reach, c: Mapping[str, Any], revision: int, name: str, kind:
     for building_id in sorted({x["building_id"] for x in (*held, *people) if x["building_id"]}):
         require(conn, reach.principal, TENANTS_MANAGE, ("building", building_id))
     customers._fresh(c, revision)
-    if not eid or not (held or people):
+    if not eid or c["billing_closed"] or not (held or people):  # a number that was removed is nobody's to give back
         raise conflict("customer_nothing_to_separate", msg("nothing_to_separate"))
     if any(c["id"] in (r["from"], r["to"]) and r["accounts"] for r in turnover._records(conn)):
         raise conflict("customer_separate_turnover", msg("separate_turnover"))

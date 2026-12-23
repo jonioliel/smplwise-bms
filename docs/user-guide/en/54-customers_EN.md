@@ -71,6 +71,14 @@ much is to pay, the electricity and water usage, and how many inquiries are open
 "Delete customer". For a customer without a number, a short window opens: "Customer details". **A bill that was already issued does not
 change:** it keeps the details it was issued with.
 
+### Delete a customer
+
+"Edit", then "Delete customer". A customer who has an account is not deleted. Bills that were issued stay.
+
+- Their stays in the units end, and they leave the lists. The unit is free from today.
+- Residents are registered with them? They stay the residents' customer, with no accounts. A new account, from the card or from the creation
+  form, gives them the same customer number again.
+
 ### Add another unit
 
 1. On the card, in "Units", press "Unit". "Another unit for the customer" opens.
@@ -118,7 +126,8 @@ stops receiving them, and the system does not suggest joining the two again. A c
 3. **A resident already registered in the unit** appears with the question "Is this the customer?". One press links them, and no second
    resident card is created.
 4. **"Open an account on the meter?"** appears when the unit has a free meter. Tick "Open an account" and choose a tariff. If there is no
-   tariff yet the screen says so, and you open the account later.
+   tariff yet the screen says so, and you open the account later. The day in "From" is in the past? The screen says for which days a bill
+   has to be made by hand after saving.
 5. At the bottom, after "Creates:", you see exactly what will be created. Press "Create customer". Everything is saved together, or
    nothing is.
 
@@ -146,7 +155,8 @@ A detail that is equal is marked "Same".
 
 - **"Yes, the same customer":** they also get the new place, and no second card is created. A detail they did not have is added, and one
   that is different stays as it was.
-- **"No, another customer":** a separate customer is created.
+- **"No, another customer":** a separate customer is created. Several similar customers? The screen goes through them, and the separate
+  customer is created only after all of them were shown.
 - **Closing the window:** nothing is saved.
 
 Tax number, phone and name are compared. "Ltd" at the end of a name makes no difference.
@@ -193,6 +203,16 @@ From now on:
 
 Without the tick "They are both there together" the system does not add a second customer. It offers to replace the one who is there.
 
+## Removing or merging a unit that has a customer
+
+On the "Building structure" screen:
+
+- **Removing:** the screen says the customer's name and asks. After you confirm, the unit is removed and the stay there ends. An active meter
+  or an account there? Replace the customer first, so that there is a last reading.
+- **Merging:** the customer moves to the unit that stays. Units of two different customers are not merged, and the screen says who is
+  registered in each.
+- **"Quick start" and the copy of a floor** leave a unit that has a customer in place.
+
 ## Who sees what
 
 Permissions are checked on the server, for each part on its own. A part you have no permission for is not on the card. Whoever holds one
@@ -205,7 +225,7 @@ side only sees that side only.
 | The card of a customer | `energy.view` or `energy.bills`, or `tenants.view` in a building where they have a unit |
 | Electricity bills, water bills | `energy.bills`, `water.bills` |
 | Electricity usage, water usage | `energy.view`, `water.view` |
-| Phone and email | `energy.manage` or `energy.bills`, or whoever may see phone numbers in the building |
+| Phone and email | `energy.manage` or `energy.bills`, or whoever may see phone numbers in a building the customer is in. After they left all of them: in the last one |
 | Billing address and tax number | `energy.manage` or `energy.bills` |
 | ID number of a private person | `energy.manage` |
 | Contacts | `tenants.view` in the building |

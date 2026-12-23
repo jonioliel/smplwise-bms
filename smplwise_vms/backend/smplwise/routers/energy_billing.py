@@ -351,8 +351,8 @@ def patch_customer(cid: str, request: Request, principal: Principal = Depends(_m
 
 @router.delete("/energy/customers/{cid}", status_code=204)
 def delete_customer(cid: str, request: Request, base_revision: int = Query(...), principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    eb.delete_customer(conn, cid, base_revision)
-    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
+    also = eb.delete_customer(conn, cid, base_revision)
+    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request), details=also or None)
     return Response(status_code=204)
 
 
@@ -363,7 +363,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_view), conn:
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     money = _has(conn, principal, BILLS)
     provider = get_provider(conn, settings_of(request))
-    return {"items": [eb.account_dict(conn, provider, r, money) for r in store.accounts(conn, customer_id, q, status)]}
+    return {"items": eb.account_dicts(conn, provider, store.accounts(conn, customer_id, q, status), money)}
 
 
 @router.post("/energy/accounts", status_code=201, **wire(W.EnergyAccount))
@@ -451,7 +451,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     snap = comp.snapshot
     out["kwh_so_far"] = snap["totals"]["kwh"]
     out["meters"] = [{"meter_id": m["meter_id"], "name": m["name"], "kwh": m["consumption_kwh"], "last_report_at": m["last_report_at"],
-                      "reporting": m["reported_to_end"] or (m["last_report_at"] is not None and m["last_report_at"] >= eb._iso(eb.now_utc() - eb.stale_after(conn)))} for m in snap["meters"]]
+                      "reporting": m["reported_to_end"] or (m["last_report_at"] is not None and m["last_report_at"] >= eb._iso(eb.now_utc() - eb.stale_after(conn, m["meter_id"])))} for m in snap["meters"]]
     shown = [n for n in snap["notes"] if n["code"] not in ("meter_not_reporting", "opening_first_reading", "reading_difference", "readings_pruned")]
     out["notes"] = eb.note_texts(shown, lang_of(conn, principal))  # I18N-SYSNOTES-2631: `text` in the reader's language
     if _has(conn, principal, BILLS):
@@ -501,7 +501,7 @@ def formula_check(request: Request, principal: Principal = Depends(_view_or_mana
         values[mid] = w.wh
         meters.append({"meter_id": mid, "name": names.get(mid, mid), "kwh": px.s2(w.wh / 1000)})
         last = provider.last_report_at(mid)
-        if last is None or last < eb.now_utc() - eb.stale_after(conn):
+        if last is None or last < eb.now_utc() - eb.stale_after(conn, mid):
             out["warnings"].append({"code": "meter_not_reporting", "message": "המונה לא מדווח כרגע.", "meter_id": mid})
     result = px.r2(comp.evaluate(values) / 1000)
     out["preview"] = {"period": p.as_api(), "meters": meters, "result_kwh": str(result), "negative": result < 0}

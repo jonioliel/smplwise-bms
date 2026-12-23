@@ -7,7 +7,7 @@ other. Everything about customers stays behind `customers.enabled` (off), except
 
 Migrations: 0263 (customers) and 0264 (unit types), after 0262 of 2.78, with no gap. A database of 2.78 as published (up to 0262), with data, goes up in
 one start: every row stays as it was, a unit of a commercial building keeps the word "unit", the customers stay off, and a second start changes nothing
-(`test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing`). 0265 and 0266 belong to other rows.
+(`test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing`). 0265 belongs to another row.
 
 ## 1. What was added between the parts
 
@@ -77,6 +77,7 @@ the log, one sentence on the backup screen).
 | Merge, after a turnover was undone | The turnover stays out with everything it made: the stay and the account of the next customer, his card when it was made for the turnover, the final draft. |
 | Merge, while somebody else is in the place | The stay does not come back. `together` counts only for the two who were there together. The customer comes back with his bills, and an account of his on a meter that somebody else is charged for today comes back paused. |
 | Merge into an installation that went back to before the turnover | The turnover stays out, because a merge changes no row that is here. A bill of the next customer that was issued is a document: it comes back with him, and his account is paused. The turnover is made again by a person. |
+| Merge, when the number of a customer without accounts was given to another one since | He comes back with his name, details and places, without the number, and the person who restores reads how many came back so (`numbers` in the answer and in the log). Before, his row pointed at a billing customer that was not there, and he had no name. |
 | Replace, with a backup from before the customers (2.78 and older) | The customers stay, and now the days of the accounts and the turnovers stay with them. The account of whoever left is closed again, a draft over the days of the next customer goes, and the undo still works. |
 
 After every restore in the tests: one customer in a place on any day unless they are there together, no day of a meter on the bills of two
@@ -84,8 +85,8 @@ customers, and no two customers with an open account on one meter.
 
 Known, for 2.80:
 
-- A merge is refused as a whole when a billing customer of the archive has a number that was given to another one since. Nothing is written,
-  and the person reads which number it is.
+- A merge is refused as a whole when a billing customer of the archive with accounts has a number that was given to another one since.
+  Nothing is written, and the person reads which number it is.
 - An issued bill of whoever left comes back as it was in the archive, also when it reaches over his last day (it was cancelled after the
   backup and before the turnover). Nobody is charged by itself: his account comes back paused. The way out is to cancel it and to make a
   bill of his own days.
