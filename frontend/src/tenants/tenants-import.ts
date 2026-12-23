@@ -58,6 +58,12 @@ export class TenantsImport extends LitElement {
   private fitRo: ResizeObserver | null = null;
   private fitWatched: Element[] = [];
   private onFonts = () => this.fitSoon();
+  /** FLAKY-TENANTS-2790: a new size of the scroller is fitted before the frame is painted, a new size of the panels in the next one (as
+   * tenants-structure.ts `onSize`). */
+  private onSize = (entries: ResizeObserverEntry[]) => {
+    if (entries.some((e) => !this.renderRoot.contains(e.target))) void this.fitNow();
+    else this.fitSoon();
+  };
   /** The panel last worked on: the one shown when the measure turns the panels one at a time. */
   private worked: Step | null = null;
   private onWork = (e: Event) => {
@@ -124,7 +130,7 @@ export class TenantsImport extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.fitRo = new ResizeObserver(() => this.fitSoon());
+    this.fitRo = new ResizeObserver(this.onSize);
     document.fonts?.addEventListener?.('loadingdone', this.onFonts);
     this.addEventListener('pointerdown', this.onWork);
     this.addEventListener('focusin', this.onWork);
@@ -150,7 +156,7 @@ export class TenantsImport extends LitElement {
     if (this.fitRo && (els.length !== this.fitWatched.length || els.some((e, i) => e !== this.fitWatched[i]))) {
       this.fitRo.disconnect();
       this.fitWatched = els;
-      for (const e of els) this.fitRo.observe(e);
+      for (const e of els) this.fitRo.observe(e, { box: this.renderRoot.contains(e) ? 'content-box' : 'border-box' });
     }
     this.fitSoon();
   }

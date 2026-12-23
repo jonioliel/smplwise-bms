@@ -609,7 +609,7 @@ export class ElecConnectWizard extends LitElement {
         ${this.groups.map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} ?selected=${o.key === d.place}>${o.label}</option>`)}</optgroup>`)}</select></sw-field>
         ${label ? html`<div class="hint"><button type="button" class="take" data-connect-take title=${tr('הצעה: {what}', { what: label })} @click=${() => this.setDraft(ref, approve(d))}><sw-icon name="check" size="14"></sw-icon><span>${tr('הצעה: {what}', { what: label })}</span></button></div>` : nothing}</div>
       ${ratio
-        ? html`<label class="ratio two"><input data-connect-ratio inputmode="decimal" dir="ltr" placeholder="200/5" class=${this.ratioBad(m) ? 'err' : ''} aria-invalid=${this.ratioBad(m) ? 'true' : 'false'} .value=${d.ratio} @input=${(e: Event) => this.setDraft(ref, { ratio: (e.target as HTMLInputElement).value })} /><span class="t2">${tr('מקדם שנאי')}</span></label>`
+        ? html`<label class="ratio two"><input data-connect-ratio inputmode="decimal" dir="ltr" placeholder="200/5" class=${this.ratioBad(m) ? 'err' : ''} aria-invalid=${this.ratioBad(m) ? 'true' : 'false'} .value=${d.ratio} @input=${(e: Event) => this.setDraft(ref, { ratio: (e.target as HTMLInputElement).value })} /><span class="t2">${tr('יחס שנאי')}</span></label>`
         : nothing}
       <sw-checkbox data-connect-main label=${tr('מונה ראשי')} ?checked=${d.main} @change=${(e: Event) => this.setDraft(ref, { main: checkedOf(e), suggestMain: false })}></sw-checkbox>
     </div>`;

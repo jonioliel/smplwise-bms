@@ -19,7 +19,7 @@ process.env.TZ = process.env.SW_TEST_TZ || 'Asia/Jerusalem';
 
 // FLAKY-CAPTURE-SCREENSHOT-2490: one guarded retry of a picture Chromium refused ("Unable to capture screenshot"); never of an assertion.
 installCaptureGuard();
-// FLAKY-LOAD-2790: SW_LOAD_FETCH / SW_LOAD_CPU make late answers and a slow page on demand; nothing without them.
+// FLAKY-LOAD-2790: SW_LOAD_FETCH / _FRAME / _RESIZE / _CPU make late answers and a slow page on demand; nothing without them.
 installLoadLab();
 // PHONE-SKIP-DESKTOP-SHOTS-2490: spec files the phone project does not run (desktop-size evidence); one reason per file in the list,
 // scripts/check-phone-skip-list.mjs fails when a listed file is gone.
