@@ -128,11 +128,28 @@ replaced; the file import of residents and the demo building, which make residen
 
 ## 5. Results
 
-| What | Where | Result |
-|---|---|---|
-| Red, on 32d387c9e: `test_customer_doors_2780.py`, part 1 (the switch off, bad choices, the contract examples) | PC | 26 passed, 8 failed (the 8 bad choices: the preview answers 404) |
-| First run on the code, at ee08ac38e: `test_customer_doors_2780.py` | test server | 63 passed, 2 failed (a helper of the test took `name` twice) |
-| `test_customers_2780.py`, `test_customer_parts_2780.py`, at ee08ac38e | test server | 49 passed |
+One process for each part, on the test server unless another place is named. "Code" is 78dedda4e; the commit after it changes this document only.
+
+| What | Result |
+|---|---|
+| Red, 32d387c9e (PC): `test_customer_doors_2780.py`, the switch off, bad choices, the contract examples | 26 passed, 8 failed (the preview answers 404). The rest of that red run was stopped in the queue: NOT_RUN |
+| Red, the tests of c063bb943 on the code of ab9987378: `test_customer_doors_2780.py` | 52 passed, 14 failed (a creation ended the customer of a unit, the second customer of a unit was not named) |
+| Code: `test_customer_doors_2780.py` | 66 passed |
+| Code: `test_customers_2780.py`, `test_customer_parts_2780.py` | 49 passed |
+| Code: electricity billing and meters | 128 passed, 1 skipped |
+| Code: water | 84 passed, 1 failed: `test_migration_numbers_contiguous` (below) |
+| Code: residents (core, structure, several units, residents, file, board, demo building) | 169 passed |
+| Code: import and privacy | 234 passed, 1 failed: `test_migration_0249_is_the_next_number_and_the_sequence_is_contiguous` (below) |
+| Code: backup | 63 passed |
+| Code: page routes and page access, the router tables, read connections, asynchronous routes, route characterization | 37 + 94 (1 skipped) + 10 + 30 + 7 + 10 + 853 (in four parts) |
+| Code: `test_wire_*`, `test_i18n_*`, count forms, ratchets | 867 passed, 1 failed: `test_no_ip_literals.py` asks git for the files and the test copy has no repository. Run again with a git index of the same commit: 2 passed |
+| Code: `tsc` of the screens / of the browser tests | clean / 1 error in `tests/customer-card-wire.ts` (CUSTOMER-CARD-2780, told to its row) |
+
+Waiting for the merge: the migration of the customers is 0263, and 0261 and 0262 are on other branches. The tests that ask for a sequence
+without a gap are red here until the branches meet; `test_migration_numbers_2750.py`, which asks the same, was NOT_RUN.
+
+NOT_RUN: browser specs (no screen is built in this row), and the offer of accounts against the real `services/meter_places.py`, which is not in
+this branch (a stand-in answers in the tests).
 
 ## 6. Register rows
 
@@ -144,7 +161,7 @@ replaced; the file import of residents and the demo building, which make residen
  "owner_role": "backend", "requires_hardware": false,
  "acceptance": ["The electricity's, the water's and the residents' creation save the customer, his place, his number, his contact and his accounts together or not at all; one account for the meters of a whole floor", "The same customer is asked about before every save, and nobody is joined without an answer; the form shows what will be created before it is saved", "Each side sees its own part only, also in the question; while customers.enabled is off the three routes answer as before"],
  "requirement_ids": ["R-CUSTOMER-TWO-DOORS-2780-1"], "test_ids": ["AT-CUSTOMER-TWO-DOORS-2780-1"], "status": "REVIEW", "blocker": null,
- "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/customer_doors.py", "smplwise_vms/backend/smplwise/routers/customer_doors.py", "contracts/examples/customer-two-doors.example.json", "docs/changes/CUSTOMER-TWO-DOORS-2780.md"],
+ "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/customer_doors.py", "smplwise_vms/backend/smplwise/routers/customer_doors.py", "smplwise_vms/backend/smplwise/wire/customer_doors.py", "contracts/examples/customer-two-doors.example.json", "docs/changes/CUSTOMER-TWO-DOORS-2780.md"],
  "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 
