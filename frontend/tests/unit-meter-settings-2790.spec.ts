@@ -43,6 +43,7 @@ test('the size when every time is full is the formula of the server, and never l
   expect(fullBytes(d, {})).toBeCloseTo(rest + bills + (d.usage.draft_retention_days ?? 0), 0);
   expect(fullBytes(d, {})).toBeGreaterThan(usedBytes(d));
   expect(fullBytes(d, { raw_retention_days: 30 })).toBeLessThan(fullBytes(d, {}));
+  expect(fullBytes({ ...d, unnamed: ['measure_detail_days', 'measure_summary_months'] }, {}), 'a time the server does not name takes no space here').toBeLessThan(fullBytes(d, {}));
   expect(usedBytes(settings({ usage: { ...d.usage, bill_retention_years: null } }))).toBe(usedBytes(d) - bills);
 });
 

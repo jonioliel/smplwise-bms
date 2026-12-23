@@ -31,7 +31,7 @@ export function cuts(d: EnergySettings, patch: RetentionPatch, now: number): { k
 
 /** What the files take when every time is full, with these times; the drafts are not counted. */
 export const fullBytes = (d: EnergySettings, patch: RetentionPatch): number =>
-  (Object.keys(d.usage) as RetentionKey[]).reduce((s, k) => {
+  (Object.keys(d.usage) as RetentionKey[]).filter((k) => !d.unnamed.includes(k)).reduce((s, k) => {
     const value = patch[k] ?? d[k];
     const most = estimateBytes(k, value, d.meter_count);
     return s + (value < d[k] ? most : Math.max(most, d.usage[k] ?? 0)); // the files of the bills take more than their numbers

@@ -77,3 +77,35 @@ The older version ignores the column: a meter with a time of its own is judged b
 
 ## Register rows
 
+The follow-up row `METER-CONTROL-SETTINGS-2790` of `METER-CONTROL-2780.md` is closed by this one, and is not registered apart.
+
+`management/tasks.json`:
+
+```json
+{"id": "METER-SETTINGS-2790", "title": "One time until a meter is not reporting, a time of its own for a meter, and how long the electricity data is kept with what a shorter time deletes", "epic": "UX",
+ "phase": "V2", "dependencies": ["METER-CONTROL-2780", "METER-CONTROL-SERVER-2780", "HISTORY-SIZE-2790"], "chapters": [],
+ "screens": ["#/system/infra/meter-alerts", "#/system/infra/retention", "#/infra/electricity/control", "#/infra/electricity/meters"], "owner_role": "frontend", "requires_hardware": false,
+ "acceptance": ["Without a change every meter is judged as before", "The list, the control page, the measurements, the alert and the bill use one time, and the meter's own time when it has one",
+  "A shorter time names the date before which it deletes and asks before it is saved", "The size is estimated by the number of the meters, beside the free space and what the main database keeps"],
+ "requirement_ids": ["R-METER-SETTINGS-2790-1"], "test_ids": ["AT-METER-SETTINGS-2790-1", "AT-METER-SETTINGS-2790-2", "AT-METER-SETTINGS-2790-3"], "status": "REVIEW", "blocker": null,
+ "priority": "P2", "deliverables": ["smplwise_vms/backend/smplwise/services/energy_meters.py", "frontend/src/screens/electricity/settings-retention.ts", "frontend/src/screens/electricity/settings-alerts.ts", "frontend/src/electricity/silent-dialog.ts",
+  "docs/user-guide/he/53-meter-control_HE.md", "docs/changes/METER-SETTINGS-2790.md"],
+ "evidence": ["docs/design/evidence/METER-SETTINGS-2790/"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+[{"id": "AT-METER-SETTINGS-2790-1", "requirement_ids": ["R-METER-SETTINGS-2790-1"], "task_ids": ["METER-SETTINGS-2790"],
+  "title": "The time of a meter in every answer, the bill, the oldest of each kind, the migration", "kind": "integration", "preconditions": ["Build tied to a recorded commit"],
+  "procedure": ["cd smplwise_vms/backend && python -m pytest -q tests/test_meter_settings_2790.py"], "expected": "All tests pass", "status": "NOT_RUN",
+  "notes": "The branch run is in docs/changes/METER-SETTINGS-2790.md.", "commit": null, "environment": null, "evidence": [], "executed_at": null},
+ {"id": "AT-METER-SETTINGS-2790-2", "requirement_ids": ["R-METER-SETTINGS-2790-1"], "task_ids": ["METER-SETTINGS-2790"],
+  "title": "What a time deletes, the estimate and the words of the times", "kind": "unit", "preconditions": ["Build tied to a recorded commit"],
+  "procedure": ["npx playwright test -c playwright.unit.config.ts tests/unit-meter-settings-2790.spec.ts --workers=1"], "expected": "All tests pass", "status": "NOT_RUN",
+  "notes": "The branch run is in docs/changes/METER-SETTINGS-2790.md.", "commit": null, "environment": null, "evidence": [], "executed_at": null},
+ {"id": "AT-METER-SETTINGS-2790-3", "requirement_ids": ["R-METER-SETTINGS-2790-1"], "task_ids": ["METER-SETTINGS-2790"],
+  "title": "The settings pages: the field beside the alert, a meter with its own time, a shorter time asks first", "kind": "ui", "preconditions": ["A development server for the pages spec; SW_UNIT_PAGES=1"],
+  "procedure": ["npx playwright test tests/electricity-meters.spec.ts", "SW_UNIT_PAGES=1 SW_BASE_URL=<dev server> npx playwright test -c playwright.unit.config.ts tests/unit-meter-settings-pages-2790.spec.ts"], "expected": "All tests pass", "status": "NOT_RUN",
+  "notes": "The branch run is in docs/changes/METER-SETTINGS-2790.md.", "commit": null, "environment": null, "evidence": [], "executed_at": null}]
+```
