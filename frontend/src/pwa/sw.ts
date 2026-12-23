@@ -1,7 +1,7 @@
 /**
  * SmplWise Arx service worker (CR-008 P3), built to `arx-sw.js` next to index.html and registered with the app's base as
  * its scope (the Ingress prefix today, `/arx/` on the remote channel). It is a classic script: it imports only modules no
- * app code imports (deeplink.ts, offline-page.ts), so the bundler inlines them.
+ * app code imports (deeplink.ts, offline-page.ts, shell-cache.ts), so the bundler inlines them.
  *
  * Caching - the app shell only, in one cache per release (`arx-shell-<add-on version>`; activate deletes the others, so
  * old hashed files never pile up, and the version inside this file makes every release a worker update):
@@ -9,6 +9,7 @@
  * - hashed build assets (`assets/`): cache first - a hashed name never changes content;
  * - fonts, brand images, icons, fonts.css and the manifest (names without a hash): network first, the cache is only the
  *   offline fallback, so a changed icon or font is picked up at once;
+ * - no answer waits for the disk: the copy is written beside it (FLAKY-LOAD-2790, shell-cache.ts);
  * - never `api/…` (data, images, downloads, WebSocket handshakes), never a Range request (video), never another origin.
  *
  * Web Push: shows the notification from the minimal payload (title, body, deep link, ids); a click focuses an open
@@ -21,6 +22,7 @@
 import { offlineHtml } from './offline-page';
 import { baseOf, inScope, isIngressScope, resolveDeepLink } from './deeplink';
 import { dataOf, parsePush, planClick, swLang, type NotificationData, type SwLang } from './push-v2';
+import { arrived, cacheFirst, keepCopy, networkFirst, type Later } from './shell-cache';
 
 interface ExtendableEvt extends Event {
   waitUntil(p: Promise<unknown>): void;
@@ -110,6 +112,7 @@ sw.addEventListener('message', ((e: MessageEvt) => {
 sw.addEventListener('fetch', ((e: FetchEvt) => {
   const req = e.request;
   if (req.method !== 'GET' || req.headers.has('range')) return;
+  const later: Later = (work) => e.waitUntil(work);
   const url = new URL(req.url);
   const rel = relPath(url);
   if (rel === null || rel.startsWith('api/') || rel.startsWith('__arx/')) return; // never data, media or another origin
@@ -118,46 +121,27 @@ sw.addEventListener('fetch', ((e: FetchEvt) => {
   // `destination: 'document'` is the top-level page the app-shell strategy is for. Anything else must reach the real
   // network untouched, never the cached/offline shell.
   if (req.mode === 'navigate' && req.destination === 'document') {
-    e.respondWith(shell(req));
+    e.respondWith(shell(req, later));
     return;
   }
   // REVIEW-2610-LOWS (branch review 2620 M2): a chunk retry asks with a fresh `?retry=` query (components/chunk-loader.ts) - it is the
   // same hashed file, so it is looked up and stored under the clean address, never as one more cache entry per retry
-  if (rel.startsWith('assets/')) e.respondWith(cacheFirst(req, url.searchParams.has('retry') ? url.origin + url.pathname : req));
-  else if (UNHASHED.test(rel) || rel === 'fonts.css' || rel === 'arx-manifest.webmanifest') e.respondWith(networkFirst(req));
+  if (rel.startsWith('assets/')) e.respondWith(caches.open(SHELL_CACHE).then((c) => cacheFirst(c, req, fetch, later, url.searchParams.has('retry') ? url.origin + url.pathname : req)));
+  else if (UNHASHED.test(rel) || rel === 'fonts.css' || rel === 'arx-manifest.webmanifest') e.respondWith(caches.open(SHELL_CACHE).then((c) => networkFirst(c, req, fetch, later)));
 }) as never);
 
-async function shell(req: Request): Promise<Response> {
+async function shell(req: Request, later: Later): Promise<Response> {
   const cache = await caches.open(SHELL_CACHE);
   try {
     const res = await fetch(req);
-    if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) await cache.put(scope(), res.clone());
+    if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
+      await arrived(res);
+      keepCopy(cache, scope(), res, later);
+    }
     return res;
   } catch {
     const cached = await cache.match(scope());
     return cached || new Response(offlineHtml(await workerLang()), { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
-  }
-}
-
-async function cacheFirst(req: Request, key: Request | string = req): Promise<Response> {
-  const cache = await caches.open(SHELL_CACHE);
-  const hit = await cache.match(key);
-  if (hit) return hit;
-  const res = await fetch(req);
-  if (res.ok && res.type === 'basic') await cache.put(key, res.clone());
-  return res;
-}
-
-async function networkFirst(req: Request): Promise<Response> {
-  const cache = await caches.open(SHELL_CACHE);
-  try {
-    const res = await fetch(req);
-    if (res.ok && res.type === 'basic') await cache.put(req, res.clone());
-    return res;
-  } catch (err) {
-    const hit = await cache.match(req);
-    if (hit) return hit;
-    throw err;
   }
 }
 
