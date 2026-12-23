@@ -112,6 +112,8 @@ const typeRemoval = async (page: Page) => {
 // ---- the plan editor
 const planVersion = (status: 'draft' | 'published') => ({ id: VERSION, floor_id: FLOOR, asset_id: 'a1', page: 1, rotation: 0, crop: null, width_px: 1200, height_px: 800, scale_m_per_px: 0.01, status, revision: 1, notes: '',
   image_url: `plan-versions/${VERSION}/image`, published_at: status === 'draft' ? null : NOW, archived_at: null, render_mode: 'source', stylized_url: null, created_at: NOW, updated_at: NOW });
+const ARCHIVED = { ...planVersion('published'), id: 'pv-old', status: 'archived', archived_at: NOW };
+const RESTORED = { ...planVersion('published'), id: 'pv-back' };
 const floorMap = (over: Record<string, unknown> = {}) => ({
   floor: { id: FLOOR, building_id: 'b1', name: 'קומת קרקע', level: 0, sort_order: 0, ha_area_id: null, has_plan: true, published_version_id: VERSION, plan_width_px: 1200, plan_height_px: 800, draft_version_id: null, anchor_count: 0, camera_count: 0 },
   building: { id: 'b1', site_id: 's1', name: 'בניין א', sort_order: 0, updated_at: '' }, site: { id: 's1', name: 'אתר הדגמה', address: '', timezone: 'Asia/Jerusalem', sort_order: 0, updated_at: '' },
@@ -165,6 +167,19 @@ const CASES: Case[] = [
       await page.locator('[data-diff-confirm]').click();
     },
     words: 'הגרסה פורסמה; הצופים רואים אותה עכשיו', proves: true,
+  },
+  {
+    // the server restores an archived version as a new one: the floor shows a version it did not show before
+    ...EDITOR, name: 'the plan editor: a version restored', read: `floors/${FLOOR}/map`, answer: (on) => floorMap(on ? { plan: RESTORED } : {}), write: `POST plan-versions/${ARCHIVED.id}/rollback`, written: RESTORED,
+    others: {
+      [`plan-versions/${ARCHIVED.id}/diff`]: { from: planVersion('published'), to: ARCHIVED, geometry: { same: false, changes: [] }, anchors: { total: 0, carried: 0, needs_alignment: 0, items: [] } },
+      [`plan-versions/${RESTORED.id}/geometry`]: { geometry: { id: 'g2', plan_version_id: RESTORED.id, floor_id: FLOOR, status: 'draft', revision: 1, doc_hash: 'h1', created_at: NOW, updated_at: NOW, published_at: null, published_by: null }, doc: seedDoc(), issues: [], published_hash: 'h1', copy_candidates: [] },
+    },
+    press: async (page) => {
+      await editor(page, (e, v) => void e.openDiff('rollback', v), ARCHIVED);
+      await page.locator('[data-diff-confirm]').click();
+    },
+    words: 'הגרסה שוחזרה ופורסמה מחדש; העוגנים נשמרו', proves: true,
   },
   {
     ...EDITOR, name: 'the plan editor: a library item saved', read: 'catalog/objects', answer: library, write: 'POST catalog/objects', written: LOBBY_SOFA,
