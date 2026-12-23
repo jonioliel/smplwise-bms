@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Proof of an upgrade between two releases on a rich, invented database (UPGRADE-PROOF-2790; docs/changes/UPGRADE-PROOF-2790.md).
 
-    python scripts/upgrade_proof.py --old v2.78.0 --new HEAD --work DIR [--steps seed,first,again,serve,routes,cut,repair,backup,back,used,held]
+    python scripts/upgrade_proof.py --old v2.78.0 --new HEAD --work DIR [--steps seed,first,again,serve,routes,copy,cut,repair,backup,back,used,customers,held]
     python scripts/upgrade_proof.py --old-tree DIR --new-tree DIR --work DIR
 
 The database is built by the OLD release's own code (its routes write the meters, the bills, the residents and the access choices), then the
@@ -16,6 +16,7 @@ NEW release is started on a copy of it. Each step runs in a process of its own, 
           byte for byte (the stored file, and a PDF that is rendered for the first time after the upgrade)
   cut     the process is killed before each migration, inside it (before its COMMIT) and after the last one; the next start ends in the same
           database as an upgrade that was not cut
+  copy    the archive the upgrade writes first: written before the migrations, opens, is restored by the old release, survives the cleaning; a full disk
   repair  a database where a migration is recorded and its column or tables are missing: the start adds them and fills the rows, once
   backup  an archive of the old release restored into the new one (replace and merge), and an archive of the new one into itself
   back    the old release on the upgraded database: does it start, what does it answer, what is left when the new one starts again;
@@ -34,6 +35,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import sqlite3
@@ -42,6 +44,7 @@ import sys
 import tarfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -529,6 +532,13 @@ def child_routes(data: Path, out: Path) -> None:
     os._exit(0)  # a route that never answered keeps its thread
 
 
+def _words(pdf: bytes) -> str:
+    """The characters a PDF says, in any order: a page that is laid out otherwise gives them in another order."""
+    import pymupdf
+
+    return "".join(sorted("".join("".join(page.get_text().split()) for page in pymupdf.open(stream=pdf, filetype="pdf"))))
+
+
 def _look(pdf: bytes) -> str:
     """What a PDF shows: the pixels and the words of its pages. The bytes of a new render always differ (the engine's own ids and font names)."""
     import pymupdf
@@ -560,7 +570,7 @@ def child_bills(data: Path, out: Path) -> None:
                 while p.status_code == 429:
                     time.sleep(4)
                     p = c.get(f"{base}/bills/{bid}/pdf")
-                item |= {"pdf": p.status_code, "pdf_sha": hashlib.sha256(p.content).hexdigest() if p.status_code == 200 else None, "pdf_bytes": len(p.content), "pdf_look": _look(p.content) if p.status_code == 200 else None}
+                item |= {"pdf": p.status_code, "pdf_sha": hashlib.sha256(p.content).hexdigest() if p.status_code == 200 else None, "pdf_bytes": len(p.content), "pdf_look": _look(p.content) if p.status_code == 200 else None, "pdf_words": _words(p.content) if p.status_code == 200 else ""}
             got[bid] = item
     lists = {p: _ok(c.get(p)) for p in (f"{API}/energy/bills", f"{API}/infra/water/bills")}
     out.write_text(json.dumps({"bills": got, "stored": stored, "lists": lists}))
@@ -621,6 +631,89 @@ def child_use(data: Path, out: Path) -> None:
     out.write_text(json.dumps(done))
 
 
+def child_customers(data: Path, out: Path) -> None:
+    """Customer cards in the new release, without a turnover: made for a place, matched with a billing customer (by hand and from the suggestions),
+    one that got its billing customer and first account here, and a name that was changed on the card."""
+    c = _app(data)
+    conn = sqlite3.connect(data / FILES[0])
+    seed = json.loads(os.environ["SW_PROOF_SEED"])
+    ids, months = seed["meters"], seed["months"]
+    done: dict[str, Any] = {}
+    _ok(c.patch(f"{API}/settings", json={"customers.enabled": "true"}))
+    was = conn.execute("SELECT id, customer_number, name, phone FROM energy_customers ORDER BY customer_number").fetchall()
+    places = conn.execute("SELECT u.id, (SELECT id FROM tenant_cards k WHERE k.unit_id = u.id AND k.removed_at IS NULL LIMIT 1) FROM tenant_units u WHERE u.deleted_at IS NULL AND u.kind = 'apartment' "
+                          "ORDER BY u.id LIMIT 8").fetchall()
+    cards = []
+    for i, (unit, card) in enumerate(places[:5]):  # 0-2 matched with a billing customer, with a phone the bills did not have; 3-4 without bills
+        body: dict[str, Any] = {"name": f"Card {i}", "phone": f"050-000000{i}", "holdings": [{"unit_id": unit, "starts_on": "2026-01-01"}], "contacts": [card] if card else []}
+        if i < 3:
+            body["energy_customer_id"] = was[i][0]
+        cards.append(_ok(c.post(f"{API}/customers", json=body)))
+    done["suggestions"] = len(_ok(c.get(f"{API}/customers/suggestions")).get("items", []))
+    r = c.post(f"{API}/customers/suggestions", json={"items": [{"energy_customer_id": was[5][0], "unit_id": places[5][0], "card_ids": [], "same": True},
+                                                               {"energy_customer_id": was[6][0], "unit_id": places[6][0], "card_ids": [], "same": False}]})
+    done["answers"] = [r.status_code, r.text[:200]]
+    one = _ok(c.get(f"{API}/customers/{cards[0]['id']}"))
+    _ok(c.patch(f"{API}/customers/{cards[0]['id']}", json={"revision": one["revision"], "name": "A name changed on the card"}))
+    _ok(c.post(f"{API}/customers/{cards[3]['id']}/billing", json={"revision": cards[3]["revision"]}))
+    eid = conn.execute("SELECT energy_customer_id FROM customers WHERE id = ?", (cards[3]["id"],)).fetchone()[0]
+    tariff = conn.execute("SELECT id FROM energy_tariffs ORDER BY created_at LIMIT 1").fetchone()[0]
+    acc = _ok(c.post(f"{API}/energy/accounts", json={"name": "Account of a new customer", "customer_id": eid, "formula": {"ast": {"m": ids[60]}}, "tariff_id": tariff, "period_months": 1,
+                                                     "period_anchor_day": 1, "first_period_start": months[-2][0], "auto_mode": "off"}))
+    b = _ok(c.post(f"{API}/energy/accounts/{acc['id']}/bills", json={"period": {"from": months[-2][0], "to": months[-2][1]}, "client_request_id": "proof-new-customer-1"}))
+    b = _ok(c.post(f"{API}/energy/bills/{b['id']}/issue", json={"row_version": b["row_version"], "client_request_id": "proof-new-customer-2"}))
+    done["a new customer"] = {"account": acc["id"], "first bill": b["number"]}
+    done["rows"] = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("customers", "customer_holdings", "customer_contacts", "customer_not_same")}
+    old = {r[0]: r[1:] for r in was}
+    done["billing customers that are not as they were"] = [[old.get(r[0]), r[1:]] for r in conn.execute("SELECT id, customer_number, name, phone FROM energy_customers ORDER BY customer_number") if old.get(r[0]) != r[1:]]
+    out.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
+
+
+def child_issue(data: Path, out: Path) -> None:
+    """New bills by this release: every draft is issued, every period of a void bill is billed again, and the next month of an account that is named."""
+    c = _app(data)
+    conn = sqlite3.connect(data / FILES[0])
+    months = json.loads(os.environ["SW_PROOF_SEED"])["months"]
+    got: dict[str, Any] = {}
+    n = 0
+
+    def rid() -> str:
+        nonlocal n
+        n += 1
+        return f"proof-issue-{n:06d}"
+
+    def issue(base: str, b: dict[str, Any], key: str) -> None:
+        r = c.post(f"{base}/bills/{b['id']}/issue", json={"row_version": b["row_version"], "client_request_id": rid()})
+        if r.status_code != 200:
+            got[key] = [r.status_code, r.text[:300]]
+            return
+        doc = r.json()
+        snap = doc["snapshot"]
+        for k in ("id", "issued_at", "calculated_at", "generated_at", "computed_at", "created_at"):
+            snap.pop(k, None)
+            snap.get("bill", {}).pop(k, None)
+        meta = {k: v for k, v in snap.pop("meta", {}).items() if k not in ("computed_at", "software_version")}  # when, and by which release
+        got[key] = {"number": doc["number"], "total": doc["total"], "state": doc["state"], "snapshot": snap, "meta": meta}
+    for kind, base, table, accounts in (("electricity", f"{API}/energy", "energy_bills", "energy_accounts"), ("water", f"{API}/infra/water", "water_bills", "water_accounts")):
+        name = dict(conn.execute(f"SELECT id, name FROM {accounts}").fetchall())
+        drafts = conn.execute(f"SELECT id, account_id, period_start, revision FROM {table} WHERE state = 'draft' ORDER BY period_start, account_id, id").fetchall()
+        void = conn.execute(f"SELECT account_id, period_start, period_end FROM {table} t WHERE state = 'void' AND replaced_by_bill_id IS NULL AND NOT EXISTS (SELECT 1 FROM {table} x WHERE x.replaces_bill_id = t.id) "
+                            "ORDER BY period_start, account_id, id").fetchall()
+        for bid, aid, start, rev in drafts:
+            issue(base, _ok(c.get(f"{base}/bills/{bid}")), f"{kind}, {name[aid]}, {start}, draft {rev}")
+        todo = [(aid, a, str(dt.date.fromisoformat(b) - dt.timedelta(days=1)), "again after void") for aid, a, b in void]
+        todo += [(aid, *months[-1], "next month") for aid in [os.environ.get("SW_PROOF_ACCOUNT", "")] if aid in name]
+        for aid, a, b, what in todo:
+            r = c.post(f"{base}/accounts/{aid}/bills", json={"period": {"from": a, "to": b}, "client_request_id": rid()})
+            key = f"{kind}, {name[aid]}, {a}, {what}"
+            if r.status_code == 201:
+                issue(base, r.json(), key)
+            else:
+                got[key] = [r.status_code, r.text[:300]]
+    used = [r[0] for r in conn.execute("SELECT number FROM energy_bills WHERE number IS NOT NULL UNION ALL SELECT number FROM water_bills WHERE number IS NOT NULL")]
+    out.write_text(json.dumps({"bills": got, "numbers": len(used), "different numbers": len(set(used))}, ensure_ascii=False), encoding="utf-8")
+
+
 def child_read(data: Path, out: Path) -> None:
     """The answers a person would notice: what the meters used, for the ones the new features touched."""
     c = _app(data)
@@ -661,7 +754,40 @@ def child_feed(data: Path, out: Path) -> None:
     out.write_text(json.dumps(got))
 
 
-CHILDREN = {"use": child_use, "read": child_read, "feed": child_feed, "seed": child_seed, "start": child_start, "cut": child_cut, "routes": child_routes, "bills": child_bills, "backup": child_backup, "restore": child_restore}
+HEALTH = ("/health/report", "/health/summary", "/health/modules", "/readiness", "/backups", "/notifications", "/reports/handover")
+
+
+def child_full(data: Path, out: Path) -> None:
+    """A start on a disk with no room for the copy: the archive fails while it is written. Then every place that could tell somebody is asked."""
+    import errno
+    import logging
+
+    from smplwise.services import backup
+
+    seen: list[str] = []
+    keep = logging.Handler()
+    keep.emit = lambda r: seen.append(f"{r.levelname} {r.getMessage()}") if "backup" in r.getMessage() else None  # type: ignore[method-assign]
+    logging.getLogger("smplwise").addHandler(keep)
+    real = backup.zipfile.ZipFile.writestr
+    left = [200_000]
+
+    def writestr(self: Any, info: Any, text: Any, *a: Any, **k: Any) -> Any:
+        left[0] -= len(text)
+        if left[0] < 0 and "pre-upgrade" in str(self.filename):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(self, info, text, *a, **k)
+    backup.zipfile.ZipFile.writestr = writestr
+    c = _app(data)
+    said = {}
+    for u in HEALTH:
+        r = c.get(API + u)
+        said[u] = (r.status_code, sorted({m.group(0) for m in re.finditer(r"[^\"]*(?:לפני שדרוג|לפני עדכון|pre.upgrade)[^\"]*", r.text)})[:6])
+    checks = [x for x in c.get(API + "/health/report").json().get("checks", []) if "backup" in json.dumps(x)]
+    out.write_text(json.dumps({"me": c.get(f"{API}/me").status_code, "log": seen, "said": said, "backup checks": checks,
+                               "files": {q.name: q.stat().st_size for q in (data / "backups").glob("*")}}, ensure_ascii=False), encoding="utf-8")
+
+
+CHILDREN = {"use": child_use, "customers": child_customers, "issue": child_issue, "full": child_full, "read": child_read, "feed": child_feed, "seed": child_seed, "start": child_start, "cut": child_cut, "routes": child_routes, "bills": child_bills, "backup": child_backup, "restore": child_restore}
 
 
 # ---------------------------------------------------------------- the parent
@@ -903,6 +1029,14 @@ def _plain(doc: Any) -> Any:
     return {**doc, "pdf": {k: v for k, v in doc["pdf"].items() if k != "engine"}} if isinstance(doc, dict) and isinstance(doc.get("pdf"), dict) else doc
 
 
+def _more(a: str, b: str) -> str:
+    """The characters that only one of two PDFs says: "+ only the second, - only the first"."""
+    from collections import Counter
+
+    x, y = Counter(a), Counter(b)
+    return f"+{''.join(sorted((y - x).elements()))[:60]} -{''.join(sorted((x - y).elements()))[:60]}"
+
+
 def _same_bills(p: Proof, x: dict[str, Any], y: dict[str, Any], when: str) -> None:
     x, y = ({**d, "bills": {k: {**v, "json": _plain(v["json"])} for k, v in d["bills"].items()}} for d in (x, y))
     sealed = {k: v for k, v in x["bills"].items() if v["state"] != "draft"}
@@ -916,8 +1050,11 @@ def _same_bills(p: Proof, x: dict[str, Any], y: dict[str, Any], when: str) -> No
     wrong = [k for k, v in kept.items() if v["pdf"] != 200 or y["bills"][k]["pdf_sha"] != v["pdf_sha"]]
     p.check(not wrong, f"every PDF that was kept is the same byte for byte {when}", f"{len(kept)} files" if not wrong else {k: (kept[k]["pdf_bytes"], y["bills"][k]["pdf"], y["bills"][k]["pdf_bytes"], k in y["stored"]) for k in wrong[:4]} | {"n": len(wrong)})
     drawn = {k: v for k, v in pdf.items() if k not in kept}
-    wrong = [k for k, v in drawn.items() if v["pdf"] != 200 or y["bills"][k].get("pdf_look") != v["pdf_look"]]
-    p.check(not wrong, f"every PDF that is drawn now looks the same, pixel for pixel and word for word {when}", f"{len(drawn)} files" if not wrong else {k: (drawn[k]["pdf_look"], y["bills"][k].get("pdf"), y["bills"][k].get("pdf_look")) for k in wrong[:4]} | {"n": len(wrong)})
+    # drawn at each request: a void bill, with its mark, and a bill nobody asked the file of before. The layout is the one of the release that draws it
+    said = [k for k, v in drawn.items() if v["pdf"] != 200 or y["bills"][k].get("pdf") != 200 or y["bills"][k].get("pdf_words") != v["pdf_words"]]
+    p.check(not said, f"every PDF that is drawn now says the same {when}", f"{len(drawn)} files" if not said else {"n": len(said), "of": len(drawn), "more, less": sorted({_more(drawn[k]["pdf_words"], y["bills"][k].get("pdf_words") or "") for k in said})[:6]})
+    look = [k for k, v in drawn.items() if y["bills"][k].get("pdf_look") != v["pdf_look"]]
+    p.say(f"     of them pixel for pixel the same: {len(drawn) - len(look)}, laid out otherwise: {len(look)} ({sum(1 for k in look if drawn[k]['state'] == 'void')} void)")
     # `revision` moves with every event, also with a PDF that was drawn for this check
     odd = {k: _delta({**x["lists"][k], "revision": 0}, {**y["lists"][k], "revision": 0})[:5] for k in x["lists"]}
     p.check(not any(odd.values()), f"the lists of the bills are the same {when}", odd if any(odd.values()) else "")
@@ -1055,6 +1192,49 @@ def step_back(p: Proof, on: str = "up", tag: str = "") -> None:
     p.say(f"     an archive of the new release in the old one: {r.get('status', r.get('upload'))} {json.dumps(r.get('answer'), ensure_ascii=False)[:500]}")
 
 
+def step_copy(p: Proof) -> None:
+    """The copy the upgrade writes for the way back: when it is written, what is in it, that 2.78 restores it, and that the cleaning leaves it."""
+    base, folder = p.load("facts-base"), p.work / "up" / "backups"
+    [made] = sorted(folder.glob("auto-pre-upgrade-*.zip"))
+    log = (p.work / "first.log").read_text(encoding="utf-8", errors="replace")
+    a, b = log.find("pre-upgrade backup written"), log.find("applied migrations")
+    with zipfile.ZipFile(made) as z:
+        m = json.loads(z.read("manifest.json"))
+        whole = z.testzip() is None
+        rows = {n[5:-5]: len(json.loads(z.read(n))) for n in z.namelist() if n.startswith("data/") and n.endswith(".json")}
+    versions = [v for v in base[FILES[0]]["versions"]]
+    p.check(0 <= a < b and whole and m["schema_version"] == max(versions), f"the copy is written before the migrations and opens: {m['note']}, schema {m['schema_version']}, {made.stat().st_size} bytes, {m['files']} files")
+    tables = base[FILES[0]]["tables"]
+    off = {t: (tables[t]["rows"], n) for t, n in rows.items() if t in tables and tables[t]["rows"] != n}
+    p.say(f"     {sum(1 for t in rows if t in tables)} of {len(tables)} tables are in it; other row counts than the database: {off}")
+    p.say(f"     tables with rows that are not in it: {dict(sorted((t, v['rows']) for t, v in tables.items() if v['rows'] and t not in rows))}")
+    # the released 2.78.0 restores it to a new installation, and to the database as it was
+    for on, where in ((None, "to a new installation"), ("base", "on the database as it was"), ("up", "on the upgraded database")):
+        e, r = _restore(p, "old", on, str(made), "replace", f"copy-{on or 'new'}", skip_sensitive=True)
+        p.check(r.get("status") == 200, f"the released version restores the copy {where}", r if r.get("status") != 200 else f"{r['seconds']} s")
+        f = facts(e, cols_of(base))[FILES[0]]["tables"]
+        other = {t: changed_values(p.work / "base", e, FILES[0], t) for t in rows if t in tables and f[t]["digest"] != tables[t]["digest"]}
+        p.check(not [t for t, v in other.items() if "(row gone)" in v and t not in off], f"     every row of the copy is back {where}", other)
+        p.say(f"     tables of the copy where a value differs {where}: {other}"[:1800])
+        _same_bills(p, p.load("bills-old"), p.run("old", "bills", e, f"bills-copy-{on or 'new'}", SW_PROOF_PDFS=p.sample()), f"after the copy was restored {where}")
+    # many copies there already; then the same with copies whose time is ahead of the clock
+    for name, shift in (("older than now", -86400), ("ahead of the clock", 86400)):
+        d = p.copy("base", "many")
+        (d / "backups").mkdir(exist_ok=True)
+        for kind in ("auto-pre-upgrade", "auto-daily", "auto-pre-restore", "manual"):
+            for i in range(12):
+                f0 = d / "backups" / f"{kind}-202601{i + 1:02d}-030000.zip"
+                shutil.copy(made, f0)
+                os.utime(f0, (time.time() + shift + i, time.time() + shift + i))
+        s = p.run("new", "start", d, "many", may_die=True)
+        left = sorted(x.name for x in (d / "backups").glob("*.zip"))
+        kinds = {k: sum(1 for x in left if x.startswith(k)) for k in ("auto-pre-upgrade", "auto-daily", "auto-pre-restore", "manual")}
+        fresh = [x for x in left if x.startswith("auto-pre-upgrade") and not x.startswith("auto-pre-upgrade-202601")]
+        (p.check if shift < 0 else lambda ok, what, more="": p.say(f"     {'kept' if ok else 'LOST'}: {what} {more}"))(s["me"] == 200 and len(fresh) == 1, f"48 archives there, {name}: the copy just made stays", f"left {kinds}")
+    s = p.run("new", "full", p.copy("base", "full"), "full")
+    p.check(s["me"] == 200 and not [x for x in s["files"] if x.endswith(".zip")], "no room for the copy: the upgrade goes on without it", json.dumps({k: s[k] for k in ("log", "files", "said", "backup checks")}, ensure_ascii=False)[:3000])
+
+
 def step_used(p: Proof) -> None:
     d = p.copy("up", "used")
     seed = json.dumps(p.load("seed"))
@@ -1073,6 +1253,39 @@ def step_used(p: Proof) -> None:
     step_back(p, "used", "-used")
 
 
+def step_customers(p: Proof) -> None:
+    """Customer cards were made and matched in the new release, nobody was replaced, and the old release is started on the data."""
+    seed = json.dumps(p.load("seed"))
+    made = p.run("new", "customers", p.copy("up", "cards"), "customers", SW_PROOF_SEED=seed)
+    p.say(f"     in the new release: {json.dumps(made, ensure_ascii=False)[:1800]}")
+    truth = p.run("new", "bills", p.copy("cards", "cards-t"), "cards-truth", SW_PROOF_PDFS=p.sample())
+    before = p.load("bills-old")
+    _same_bills(p, before, {**truth, "bills": {k: v for k, v in truth["bills"].items() if k in before["bills"]}, "lists": before["lists"]}, "after customers were made and matched in the new release")
+    b = p.copy("cards", "cards-back")
+    was = facts(b)
+    s = p.run("old", "start", b, "cards-back")
+    diff = [x for x in differences(was, facts(b, cols_of(was))) if x.split(":")[0] not in OWN]
+    p.check(s["me"] == 200 and not diff, "the old release starts on them and leaves every row", diff)
+    _same_bills(p, truth, p.run("old", "bills", p.copy("cards-back", "cards-b"), "cards-bills", SW_PROOF_PDFS=p.sample()), "in the old release after customers were made and matched")
+    env = {"SW_PROOF_SEED": seed, "SW_PROOF_ACCOUNT": made["a new customer"]["account"]}
+    never, old, new = (p.run(r, "issue", p.copy(on, f"cards-i{i}"), f"issue-{i}", **env)["bills"] for i, (r, on) in enumerate((("old", "base"), ("old", "cards-back"), ("new", "cards"))))
+    count = json.loads((p.work / "issue-1.json").read_text(encoding="utf-8"))
+    bad = {k: v for k, v in old.items() if not isinstance(v, dict)}
+    p.check(not bad and count["numbers"] == count["different numbers"], "the old release issues new bills on them, and no number twice", bad or f"{len(old)} new bills, {count['numbers']} numbers in all")
+    # 2.79 keeps the months of whoever had the meter before out of the chart of a new customer's bill; 2.78 shows them
+    chart = {k: x for k in old for x in _delta(old[k], new.get(k)) if x.startswith(".snapshot.history.previous[]") and "new customer" in k}
+    p.say(f"     the chart of a new customer's bill, the months before him: {chart}")
+    odd = {k: [x for x in _delta(old[k], new.get(k)) if x != chart.get(k)][:5] for k in old if [x for x in _delta(old[k], new.get(k)) if x != chart.get(k)]}
+    p.check(old.keys() == new.keys() and not odd, "the same new bills as the new release issues on the same data", odd)
+    money = {k: (never[k], old.get(k)) for k in never if not isinstance(never[k], dict) or [never[k][x] for x in ("number", "total")] != [old[k][x] for x in ("number", "total")]}
+    p.check(not money, "the same numbers and sums as the old release issues where there never was an upgrade", money or f"{len(never)} bills")
+    p.say(f"     what is different in them: {sorted({x for k in never for x in _delta(never[k], old[k])})}"[:1800])
+    p.say(f"     only there: { {k: [v['number'], v['total']] for k, v in old.items() if k not in never} }")
+    s = p.run("new", "start", b, "cards-again")
+    diff = [x for x in differences(was, facts(b, cols_of(was))) if x.split(":")[0] not in OWN]
+    p.check(s["me"] == 200 and not diff, "the new release starts again after it, and the customers are as they were", diff)
+
+
 # a reading that is held when the release changes. The numbers: seconds after the last accepted reading, Wh above its level
 HELD: dict[str, tuple[int, list[list[int]], list[list[int]]]] = {
     "a false high number, then the counter is where it was": (70, [[900, 90_000_000]], [[1800, 700], [2700, 1100]]),
@@ -1085,6 +1298,7 @@ HELD: dict[str, tuple[int, list[list[int]], list[list[int]]]] = {
 def step_held(p: Proof) -> None:
     seed = json.dumps(p.load("seed"))
     before, after = ({str(i): x[n] for i, *x in HELD.values()} for n in (0, 1))
+    results: dict[str, dict[str, Any]] = {}
     for first, second, name in (("old", "old", "2 old"), ("old", "new", "upgrade"), ("new", "old", "going back"), ("new", "new", "2 new")):
         d = p.copy("base" if first == "old" else "up", "held")
         env = {"SW_PROOF_SEED": seed, "SW_PROOF_MARKS": str(d / "marks.json")}
@@ -1092,11 +1306,17 @@ def step_held(p: Proof) -> None:
         b = p.run(second, "feed", d, "held-b", SW_PROOF_FEED=json.dumps(after), **env)
         s = p.run(second, "start", d, "held-start")
         p.check(s["me"] == 200, f"held in the {first} release, decided in the {second} one ({name})", "")
+        results[name] = {what: (a[str(i)], b[str(i)]) for what, (i, *_rest) in HELD.items()}
         for what, (i, *_rest) in HELD.items():
             p.say(f"       {what}: held {a[str(i)]['held']}, then level {b[str(i)]['level']}, held {b[str(i)]['held']}, {b[str(i)]['wh_since']} Wh counted")
+    # what was already decided before the change of release is what it is; what was still held is decided as the release that runs decides it
+    for name, whole in (("upgrade", "2 new"), ("going back", "2 old")):
+        diff = {what: (x[1], results[whole][what][1]) for what, x in results[name].items() if x[0]["held"] == results[whole][what][0]["held"] and x[1] != results[whole][what][1]}
+        p.check(not diff, f"a reading held across the change ({name}) ends as if the same release had held it", diff)
+        p.say(f"     held otherwise by the other release: { {what: (x[0]['held'], results[whole][what][0]['held'], x[1], results[whole][what][1]) for what, x in results[name].items() if x[0]['held'] != results[whole][what][0]['held']} }")
 
 
-STEPS = {"seed": step_seed, "first": step_first, "again": step_again, "serve": step_serve, "routes": step_routes, "cut": step_cut, "repair": step_repair, "backup": step_backup, "back": step_back, "used": step_used,
+STEPS = {"seed": step_seed, "first": step_first, "again": step_again, "serve": step_serve, "routes": step_routes, "cut": step_cut, "repair": step_repair, "copy": step_copy, "backup": step_backup, "back": step_back, "used": step_used, "customers": step_customers,
          "held": step_held}
 
 
