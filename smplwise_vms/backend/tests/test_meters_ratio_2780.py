@@ -58,7 +58,7 @@ def test_the_readings_of_a_replacement_are_what_the_two_meters_show(w, forty):  
     body = {"revision": 1, "at": z(t1), "old_final_reading_kwh": 1000.2, "new_start_reading_kwh": 125}
     pv = send(w, mid, "replace/preview", body)
     assert (pv["final"]["added_kwh"], pv["final"]["last_reading_kwh"], pv["needs_confirm"]) == (8.0, 40000.0, False)
-    assert pv["start"] == {"ratio": 40.0, "reading_kwh": 5000.0, "shown_kwh": 5000.0, "added_kwh": 0.0}
+    assert pv["start"] == {"ratio": 40.0, "reading_kwh": 5000.0, "shown_kwh": 5000.0, "added_kwh": 0.0, "old_meter_shown": False}
     m = send(w, mid, "replace", body)
     assert [(e["start_reading_kwh"], e["end_reading_kwh"]) for e in m["epochs"]] == [(None, 40008.0), (5000.0, None)]
     for i in range(11, 60):

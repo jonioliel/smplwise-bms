@@ -443,9 +443,9 @@ def test_a_replaced_counter_keeps_the_ratio_unless_the_new_meter_has_another(w):
     device(w, "d1", "A", {"a_energy": ("Energy", "1000", KWH)})
     mid = connect(w, [pick("sensor.a_energy", "א", ratio=20)])["items"][0]["meter_id"]
     later = lambda s: (dt.datetime.now(UTC) + dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")  # a counter life is longer than nothing
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1, "at": later(5)})
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1, "at": later(5), "new_start_reading_kwh": 1000})
     assert r.status_code == 200 and r.json()["ratio"] == 20.0, r.text
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": later(10)})
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": later(10), "new_start_reading_kwh": 1000})
     assert r.status_code == 200 and r.json()["ratio"] == 40.0, r.text
 
 

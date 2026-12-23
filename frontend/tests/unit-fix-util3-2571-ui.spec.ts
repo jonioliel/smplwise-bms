@@ -114,6 +114,7 @@ const ELEC = {
 const ELEC_PV = {
   at: NOW, needs_confirm: true, undo_window_hours: 24, warnings: [{ code: 'outlier', at: null }],
   final: { effect: 'allocation', reason: 'replacement_final', from: '2026-11-28T22:00:00Z', to: NOW, last_reading_kwh: 9010, added_kwh: 340, typical_daily_kwh: 105.2, expected_kwh: 52.6 },
+  start: { ratio: 1, reading_kwh: 0, shown_kwh: null, added_kwh: null, old_meter_shown: true },
 };
 const elecAnswer = (s: Sent): Answer | undefined => {
   if (s.method === 'GET' && s.path === 'energy/meters/m1') return { body: ELEC };
@@ -131,6 +132,7 @@ async function openElecReplace(page: Page, final = '9350') {
   await expect(page.locator('elec-meter-card [data-meter-card="m1"]')).toBeVisible();
   await call(page, 'elec-meter-card', 'openReplace');
   await page.locator('elec-meter-card [data-replace-final]').fill(final);
+  await page.locator('elec-meter-card [data-replace-start]').fill('0');
 }
 
 test.describe('CU3-03: the electricity meter replacement previews first and an outlier needs the explicit confirmation', () => {
@@ -164,6 +166,54 @@ test.describe('CU3-03: the electricity meter replacement previews first and an o
   });
 });
 
+test.describe('METER-REPLACE-START-2800: the start reading is typed by a person, or taken from what the new meter shows', () => {
+  test('electricity: an empty field, no replacement without it; one press takes the number shown now; the old number is said', async ({ page }) => {
+    const sent = await setup(page, (s) => (s.method === 'GET' && s.path === 'energy/meters/m1' ? { body: { ...ELEC, new_meter_kwh: 12.5 } } : s.path.endsWith('/replace/preview') ? { body: { ...ELEC_PV, needs_confirm: false, warnings: [] } } : elecAnswer(s)));
+    await mount(page, 'elec-meter-card', { meterId: 'm1', canManage: true });
+    await expect(page.locator('elec-meter-card [data-meter-card="m1"]')).toBeVisible();
+    await call(page, 'elec-meter-card', 'openReplace');
+    const start = page.locator('elec-meter-card [data-replace-start]');
+    await expect(start).toHaveValue('');
+    await page.locator('elec-meter-card [data-replace-final]').fill('9010');
+    await page.locator('elec-meter-card [data-replace-save]').click();
+    await expect(page.locator('elec-meter-card [data-replace-error]')).toContainText('קריאת התחלה');
+    expect(posts(sent, 'energy/meters/m1/replace/preview')).toHaveLength(0);
+    await page.locator('elec-meter-card [data-replace-proposal]').click();
+    await expect(start).toHaveValue('12.5');
+    await expect(page.locator('elec-meter-card [data-replace-proposal]')).toHaveCount(0);
+    await page.locator('elec-meter-card [data-replace-save]').click();
+    await expect(page.locator('elec-meter-card [data-replace-old-shown]')).toBeVisible();
+    expect(posts(sent, 'energy/meters/m1/replace/preview')[0].body).toMatchObject({ new_start_reading_kwh: 12.5 });
+  });
+
+  test('without a number of the new meter nothing is offered', async ({ page }) => {
+    await setup(page, elecAnswer);
+    await mount(page, 'elec-meter-card', { meterId: 'm1', canManage: true });
+    await expect(page.locator('elec-meter-card [data-meter-card="m1"]')).toBeVisible();
+    await call(page, 'elec-meter-card', 'openReplace');
+    await expect(page.locator('elec-meter-card [data-replace-start]')).toHaveValue('');
+    await expect(page.locator('elec-meter-card [data-replace-proposal]')).toHaveCount(0);
+  });
+
+  test('water: the same field and the same press, in cubic metres; a number far from the shown one is a warning', async ({ page }) => {
+    const far = { ...WATER_PV, warnings: [{ code: 'start_jump', at: null }], start: { reading_l: 0, shown_l: 2500, added_l: 2500, old_meter_shown: false } };
+    const sent = await setup(page, (s) => (s.method === 'GET' && s.path === 'infra/water/meters/w1' ? { body: { ...WATER, new_meter_l: 2500 } } : s.path.endsWith('/replace/preview') ? { body: far } : waterAnswer({ alertsDown: false })(s)));
+    await mount(page, 'water-meter-card', { meterId: 'w1', canManage: true, canAck: true });
+    await expect(page.locator('water-meter-card [data-epochs]')).toBeVisible();
+    await call(page, 'water-meter-card', 'openDlg', 'replace');
+    const save = page.locator('water-meter-card [data-meter-replace-dialog] [data-dialog-save]');
+    await expect(page.locator('water-meter-card #wsr')).toHaveValue('');
+    await save.click();
+    expect(posts(sent, 'infra/water/meters/w1/replace/preview')).toHaveLength(0);
+    await page.locator('water-meter-card [data-replace-proposal]').click();
+    await expect(page.locator('water-meter-card #wsr')).toHaveValue('2.5');
+    await page.locator('water-meter-card #wsr').fill('0');
+    await save.click();
+    await expect(page.locator('water-meter-card [data-replace-warning="start_jump"]')).toContainText('2.500');
+    await expect(page.locator('water-meter-card [data-replace-confirm]')).toBeVisible();
+  });
+});
+
 // ------------------------------------------------------------------------------------------------ CU3-03 / CU3-37: water
 
 const WATER = {
@@ -175,6 +225,7 @@ const WATER = {
 const WATER_PV = {
   at: NOW, needs_confirm: true, undo_window_hours: 24, warnings: [{ code: 'outlier', at: null }],
   final: { effect: 'allocation', reason: 'replacement_final', from: '2026-11-28T22:00:00Z', to: NOW, last_reading_l: 48_213.4, added_l: 6_000, typical_daily_l: 1_020, expected_l: 510 },
+  start: { reading_l: 0, shown_l: null, added_l: null, old_meter_shown: true },
 };
 const ALERT = { id: 'ev1', meter_id: 'w1', kind: 'night_flow', severity: 'alarm', opened_at: '2026-11-29T02:10:00Z', closed_at: null, value: { lph: 42 }, ack_at: null, meter_name: WATER.display_name,
   meter_kind: 'main', area_name: 'לובי', floor_name: null, close_reason: null, suppressed: null, ack_by_display: null, can_ack: true, snoozed_until: null, can_snooze: true };
@@ -197,6 +248,7 @@ test.describe('CU3-03 / CU3-37: the water meter card', () => {
     await expect(page.locator('water-meter-card [data-epochs]')).toBeVisible();
     await call(page, 'water-meter-card', 'openDlg', 'replace');
     await page.locator('water-meter-card #wfr').fill('54.3');
+    await page.locator('water-meter-card #wsr').fill('0');
     await page.locator('water-meter-card [data-meter-replace-dialog] [data-dialog-save]').click();
     await expect.poll(() => posts(sent, 'infra/water/meters/w1/replace/preview').length).toBe(1);
     expect(posts(sent, 'infra/water/meters/w1/replace')).toHaveLength(0);
@@ -379,6 +431,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.locator('water-meter-card [data-epochs]')).toBeVisible();
       await call(page, 'water-meter-card', 'openDlg', 'replace');
       await page.locator('water-meter-card #wfr').fill('54.3');
+    await page.locator('water-meter-card #wsr').fill('0');
       await page.waitForTimeout(300);
       await shot('water-dialog');
       await page.locator('water-meter-card [data-meter-replace-dialog] [data-dialog-save]').click();
