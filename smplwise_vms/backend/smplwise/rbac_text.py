@@ -52,6 +52,7 @@ ROLES: dict[str, tuple[str, str]] = {
 SCOPES: dict[str, tuple[str, str]] = {
     "installation": ("כל ההתקנה", "The whole installation"),
     "camera": ("מצלמה · {name}", "Camera · {name}"),
+    "camera_closed": ("מצלמה שאינה פתוחה לך", "A camera that is not open to you"),
     "channel": ("ערוץ {n}", "Channel {n}"),
     "station": ("עמדה · {name}", "Station · {name}"),
     "station_unavailable": ("עמדת אינטרקום (לא זמינה כרגע)", "Intercom station (not available right now)"),

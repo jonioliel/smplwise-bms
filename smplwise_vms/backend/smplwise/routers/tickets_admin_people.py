@@ -14,7 +14,7 @@ from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..db import now_iso
 from ..errors import ApiError
-from ..rbac import Principal, ROLES, all_roles, role_permissions, scope_name
+from ..rbac import Principal, ROLES, all_roles, entry_names, role_permissions, scope_name
 from ..services.tickets import access, model, store
 from ..services.tickets.access import Viewer, text
 from ._common import rid as _rid
@@ -152,8 +152,10 @@ def holders(principal: Principal = Depends(current_principal_ro), conn: sqlite3.
                 "scope_type": b["scope_type"], "scope_id": b["scope_id"], "scope_name": scope_name(conn, b["scope_type"], b["scope_id"]),
                 "effect": b["effect"], "expires_at": b["expires_at"],
             })
+    entries = entry_names(conn, principal)  # CAMERA-DENY-REST-2790: a camera closed to the reader is not named in somebody's grant
     for uid, name in store.display_names(conn, people).items():
         people[uid]["name"] = name
+        people[uid]["grants"] = entries(people[uid]["grants"])
     # slice 2 - the "מי רשאי" matrix: every role (built-in and organisation-defined) with the ticket permissions it carries; the
     # single-permission grant roles are the personal-grant card's, not rows here
     roles = []

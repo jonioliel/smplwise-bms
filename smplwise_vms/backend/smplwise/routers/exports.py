@@ -52,7 +52,7 @@ def _owned(conn: sqlite3.Connection, principal: Principal, job_id: str) -> dict[
     if not job:
         raise ApiError(404, "not_found", "עבודת הייצוא לא נמצאה.")
     if job["owner_user_id"] != principal.user_id and (not authorize(conn, principal, "system.configure", INSTALLATION).allowed
-                                                      or job["camera_id"] in Sources(conn, principal).closed_any("system.configure", "video.export")):
+                                                      or job["camera_id"] in Sources(conn, principal).closed_copies("system.configure", "video.export")):
         raise audited_refusal(conn, principal, ApiError(403, "forbidden", "עבודת הייצוא שייכת למשתמש אחר."), action="video.export",  # SA2-04
                               resource_type="export_job", resource_id=job_id, reason="not_owner")
     return job
@@ -89,7 +89,7 @@ def create(body: RangeBody, request: Request, principal: Principal = Depends(cur
 def list_jobs(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     admin = authorize(conn, principal, "system.configure", INSTALLATION).allowed
     jobs = ex.list_jobs(conn, None if admin else principal.user_id)
-    closed = Sources(conn, principal).closed_any("system.configure", "video.export") if admin else frozenset()
+    closed = Sources(conn, principal).closed_copies("system.configure", "video.export") if admin else frozenset()
     if closed:  # PAGE-ACCESS-2770-SWEEP: other people's exports of a camera closed to him are not listed; his own stay his (the file is refused)
         jobs = [j for j in jobs if j["owner_user_id"] == principal.user_id or j["camera_id"] not in closed]
     return {"jobs": jobs, "ffmpeg": bool(ex.ffmpeg_path())}
