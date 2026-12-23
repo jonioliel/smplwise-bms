@@ -34,6 +34,9 @@ says how much they were.
 ## What is still open
 
 - A false value that goes on for several readings can still be counted, and the bill shows it. Row `METER-LEVEL-MEMORY-2800`.
+- A known difference from 2.78: when a counter begins again under a load above its limit, the readings that waited at that moment (measured: up to 3.6
+  times what is used between two readings) are not counted. The bill says how much they were.
+- The time of a jump on the bill is the second before the reading that jumped, so that a jump at midnight is told in the period that has its energy.
 - Going back to 2.78 while a reading is held: the file is read, and that reading is judged by 2.78 as it judges any other. Not worse than before the upgrade, and not protected.
 - A clock of the server that jumps far ahead and comes back stops the count until the clock has passed that time. As in 2.78; a row of 2.80.
 
@@ -42,3 +45,27 @@ says how much they were.
 Six, each approved before it was changed. All of them expected a decision from the same reading seen twice, and now show the meter going on:
 `test_energy_counter.py` (2), `test_energy_store.py`, `test_water_meters_s1.py`, `test_util3_replace_2571.py`, `test_meters_easy_connect_2780.py`. What is counted in them did not change.
 `test_energy_counter.py::test_jump_that_persists_is_accepted` is as it was.
+
+## Register rows
+
+`management/tasks.json`:
+
+```json
+{"id": "METER-FALSE-READING-2790", "title": "One false reading of a meter does not become energy, and every jump that is billed is told on the bill", "epic": "UX",
+ "phase": "V2", "dependencies": ["METER-CONTROL-SERVER-2780", "METER-SETTINGS-2790"], "chapters": [], "screens": ["#/infra/electricity/bills", "#/infra/water/bills"],
+ "owner_role": "backend", "requires_hardware": false,
+ "acceptance": ["A false reading, seen once or for hours, counts nothing in electricity and in water", "What a healthy meter measured is counted whole, also when its limit is too low, after a week without a reading and after a restart of the server",
+  "A bill whose period ends while a reading is held has no wrong amount and says so", "Every jump that is counted, and every one that is not, is on the bill with its time and amount"],
+ "requirement_ids": ["R-METER-FALSE-READING-2790-1"], "test_ids": ["AT-METER-FALSE-READING-2790-1"], "status": "REVIEW", "blocker": null, "priority": "P0",
+ "deliverables": ["smplwise_vms/backend/smplwise/services/energy_counter.py", "smplwise_vms/backend/smplwise/services/energy_store.py", "docs/architecture/ELECTRICITY_INTERFACES.md", "docs/changes/METER-FALSE-READING-2790.md"],
+ "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-METER-FALSE-READING-2790-1", "requirement_ids": ["R-METER-FALSE-READING-2790-1"], "task_ids": ["METER-FALSE-READING-2790"],
+ "title": "False readings, healthy meters above their limit, restarts of the server, and both bills", "kind": "integration", "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["cd smplwise_vms/backend && python -m pytest -q tests/test_meter_false_reading_2790.py"], "expected": "All tests pass", "status": "NOT_RUN",
+ "notes": "The branch run is in the report of the row.", "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
