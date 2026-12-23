@@ -14,7 +14,7 @@ sub-meter" = the losses account), the price / VAT pieces and rounding (energy_pr
 (energy_consumption.meter_window). Water's own: the readings provider over water.db (`WaterReadings`, millilitres in the integer slots
 the engine calls `wh`), two price components per m3 (water, sewage) and the m3 quantity (3 places).
 
-Not built in this slice (recorded in the CR): the PDF of a water bill (the PDF model is the electricity snapshot's), time-of-use prices,
+The file of a bill is drawn at every request (BILL-PAPER-WATER-2800). Not built (recorded in the CR): time-of-use prices,
 the tariff correction planner (a version a sealed bill used is never changed - a new version is added instead)."""
 from __future__ import annotations
 

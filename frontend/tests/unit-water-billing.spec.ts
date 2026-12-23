@@ -63,10 +63,10 @@ test('the formula editor: signed terms to the AST and back (the losses account),
 // WATER-BILL-WORDS-2800
 test('the head of a bill on the screen follows its state, also when the server sent no title', () => {
   const head = (state: BillState, number: string | null, doc?: { title_he?: string; subtitle_he?: string }) => billHead({ state, number }, doc);
-  expect(head('issued', 'W-1', { title_he: 'חשבון צריכת מים ודרישת תשלום', subtitle_he: 'אינו חשבונית מס' })).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: 'אינו חשבונית מס', number: 'W-1' });
-  expect(head('paid', 'W-1', { title_he: 'חשבון סופי לצריכת מים ודרישת תשלום' })).toEqual({ title: 'חשבון סופי לצריכת מים ודרישת תשלום', note: '', number: 'W-1' });
-  for (const state of ['issued', 'sent', 'paid'] as const) expect(head(state, 'W-1'), state).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1' });
-  expect(head('void', 'W-1')).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1 · בוטל' });
-  expect(head('draft', null)).toEqual({ title: 'טיוטת חיוב', note: '', number: 'טיוטה' });
+  expect(head('issued', 'W-1', { title_he: 'חשבון צריכת מים ודרישת תשלום', subtitle_he: 'אינו חשבונית מס' })).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: 'אינו חשבונית מס', number: 'W-1', state: '' });
+  expect(head('paid', 'W-1', { title_he: 'חשבון סופי לצריכת מים ודרישת תשלום' })).toEqual({ title: 'חשבון סופי לצריכת מים ודרישת תשלום', note: '', number: 'W-1', state: '' });
+  for (const state of ['issued', 'sent', 'paid'] as const) expect(head(state, 'W-1'), state).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1', state: '' });
+  expect(head('void', 'W-1')).toEqual({ title: 'חשבון צריכת מים ודרישת תשלום', note: '', number: 'W-1', state: 'בוטל' });
+  expect(head('draft', null)).toEqual({ title: 'טיוטת חיוב', note: '', number: '', state: 'טיוטה' });
   expect(head('issued', 'W-1', { title_he: 'כותרת של גרסה אחרת' }).title, 'a title this version does not know stays as it was sealed').toBe('כותרת של גרסה אחרת');
 });
