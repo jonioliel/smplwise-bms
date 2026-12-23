@@ -84,7 +84,30 @@ its list was of the floor and its tiles were of the whole building.
 
 ## 5. Runs
 
-<!-- runs -->
+Test server, 2026-12-23, on this branch with 2.78.0, the server side (`03b8d0ae0`) and `pilot/TRAIN-2790` at `cc85430f2`. After the commit that is named only test files and documents changed.
+
+| check | commit | result |
+|---|---|---|
+| types of the product and of the tests | `78afeeec3` | 0 errors, 0 errors |
+| lint of the changed files | `78afeeec3` | 0 errors |
+| build | `54faf28f1` | exit 0 |
+| `elec-one-number-2790.spec.ts`, desktop | `54faf28f1` (1) | 11 passed |
+| `elec-existing-abilities-2780.spec.ts`, desktop | `54faf28f1` | 22 passed |
+| home page, its evidence and the meters page (`home-simple-2420`, `home-v3-p3`, `evidence-mb-home-2500`, `electricity-meters`), desktop | `54faf28f1` | 67 passed |
+| `unit-meter-control-pages-2780.spec.ts` | `78afeeec3` | 12 passed (2) |
+| the catalogue of the words (`unit-i18n-*`) and `scripts/design_ratchet.py` | - | NOT_RUN when this was written; part of the full check |
+
+(1) It started on `436a21e4b`, about a minute before the merge of `cc85430f2`, which changed no page of electricity.
+
+(2) The third run. The first had 11 passed and 1 failed: the changed test read today's use where it meant the load. In the second the browser was closed twice in the middle, and a test
+looked for the lists of a meter before they came; 9 passed, 3 failed. The two tests are corrected; the product did not change.
+
+On a workstation, before the merge with 2.79 (`c155c8150`, the longer words): `elec-one-number-2790.spec.ts` in three sizes, 28 passed and 2 failed. The two were the first tests on a cold
+server (time), and passed on the tablet and the phone; they passed on the test server later. The words, icons, links and hints of 31 pictures, today and after, were compared: only the
+totals, what stands beside them, the comparison with yesterday, the counts of a chosen floor and the scale of the chart of the home page differ.
+
+NOT_RUN on this branch: the number and the permanent spec on the tablet and the phone after the merge with 2.79, the page of the monthly report, pixel baselines, the full check, a real
+site. They are left to the full check of 2.79. The runs of the server side are in `METER-TOTALS-2790.md`.
 
 ## 6. Register rows (for the lead; `management/*.json` is not edited on this branch)
 
