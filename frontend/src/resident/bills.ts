@@ -7,8 +7,8 @@
  * nothing. Nothing is saved on the phone. What is kept in memory is one person's (the page's generation and the device): every answer
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
-import type { Bill, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isRunning, minorOf, monthText, numText, periodText, placesOf, priceText, rangeText, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
+import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
+import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isRunning, minorOf, monthText, numText, periodText, placeName, placesOf, priceText, rangeText, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
 import { h, icon, ICONS, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -320,14 +320,14 @@ function row(ctx: SectionCtx, b: BillRow, from: 'home' | 'tab' | 'list'): HTMLEl
   return h('button', { class: 'bl-row', attrs: { type: 'button', 'data-bill': b.id, 'data-state': b.state, 'data-key': `${b.kind}-${b.id}` },
     on: { click: () => open(ctx, { at: 'bill', kind: b.kind, id: b.id, from }) } },
   h('span', { class: 'bl-ic' }, icon(KIND_ICON[b.kind])),
-  h('span', { class: 'grow' }, h('b', null, `${say(ctx, b.kind)} · ${periodText(ctx.lang, b.period)}`), b.place ? h('small', null, b.place) : null,
+  h('span', { class: 'grow' }, h('b', null, `${say(ctx, b.kind)} · ${periodText(ctx.lang, b.period)}`), b.place ? h('small', null, placeName(ctx.lang, b.place)) : null,
     h('small', { class: state.late ? 'late' : '' }, state.words)),
   h('span', { class: 'bl-sum' }, h('bdi', null, money(ctx, b.total))), icon(NEXT, 'ic flip'));
 }
 
 function unbilled(ctx: SectionCtx, d: Bills): HTMLElement[] {
   return d.unbilled.map((u) => h('p', { class: 'note', attrs: { 'data-note': 'unbilled' } }, icon(ICONS.clock),
-    h('span', null, `${[say(ctx, u.kind), u.place].filter(Boolean).join(' · ')}: ${say(ctx, 'days', { from: day(ctx, u.period.start), to: day(ctx, u.period.end) })}`)));
+    h('span', null, `${[say(ctx, u.kind), placeName(ctx.lang, u.place)].filter(Boolean).join(' · ')}: ${say(ctx, 'days', { from: day(ctx, u.period.start), to: day(ctx, u.period.end) })}`)));
 }
 
 /** Both kinds by one name, a building that bills only one of them by its own. */
@@ -379,18 +379,18 @@ function trouble(ctx: SectionCtx): HTMLElement {
 }
 
 /** One of the person's units, or all of them: only when the gate named more than one. */
-function picker(ctx: SectionCtx, places: string[]): HTMLElement | null {
+function picker(ctx: SectionCtx, places: BillPlace[]): HTMLElement | null {
   if (places.length < 2) return null;
   const pick = (value: string | null, label: string) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': s.place === value ? 'true' : 'false', 'data-place': value ?? '' },
     on: { click: () => { s.place = value; s.shown = PAGE; ctx.rerender(); } } }, label);
   return h('div', { class: 'seg langs bl-pick', attrs: { role: 'group', 'aria-label': text(ctx.lang, 'unitPick'), 'data-key': 'places' } },
-    pick(null, say(ctx, 'allPlaces')), ...places.map((p) => pick(p, p)));
+    pick(null, say(ctx, 'allPlaces')), ...places.map((p) => pick(p.id, placeName(ctx.lang, p))));
 }
 
 function list(ctx: SectionCtx, d: Bills): (Node | null)[] {
   const places = placesOf(d.items);
-  if (s.place && !places.includes(s.place)) s.place = null;
-  const mine = d.items.filter((b) => !s.place || b.place === s.place);
+  if (!places.some((p) => p.id === s.place)) s.place = null;
+  const mine = d.items.filter((b) => !s.place || b.place?.id === s.place);
   const due = dueOf(mine);
   const rest = mine.filter((b) => !isDue(b));
   const shown = rest.slice(0, s.shown);
@@ -423,7 +423,7 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
     card('bill',
       h('div', { class: 'card-head bl-head' }, icon(KIND_ICON[b.kind]), h('h2', { class: 'grow', attrs: { tabindex: -1, 'data-bills-head': '' } }, `${say(ctx, b.kind)} · ${periodText(ctx.lang, b.period)}`),
         b.state === 'paid' ? h('span', { class: 'tag ok' }, ctx.t(PAY_WORDS.paid)) : isDue(b) ? h('span', { class: 'tag warn' }, state.late && b.due_on! < todayOf() ? ctx.t(PAY_WORDS.late) : say(ctx, 'toPay')) : null),
-      b.place ? h('p', null, b.place) : null,
+      b.place ? h('p', null, placeName(ctx.lang, b.place)) : null,
       h('p', { class: 'bl-big' }, h('bdi', null, money(ctx, b.total))),
       isDue(b) && b.due_on ? h('p', { class: `bl-due${state.late ? ' late' : ''}` }, state.words) : null,
       ...becameOf(ctx, b),
@@ -517,15 +517,15 @@ function consumption(ctx: SectionCtx, d: Bills): (Node | null)[] {
   if (s.wrong) return [head, s.wrong === 'gone' ? none() : trouble(ctx)];
   if (!s.use) return [head, h('p', { class: 'hint' }, text(ctx.lang, 'loading'))];
   const places = placesOf(s.use.items);
-  if (s.place && !places.includes(s.place)) s.place = null;
-  const kinds = s.use.items.filter((k) => k.months.length && (!s.place || k.place === s.place));
+  if (!places.some((p) => p.id === s.place)) s.place = null;
+  const kinds = s.use.items.filter((k) => k.months.length && (!s.place || k.place?.id === s.place));
   return [head, picker(ctx, places), ...kinds.map((k) => months(ctx, d, k)),
     kinds.length ? null : none(), ...unbilled(ctx, d)];
 }
 
 /** One kind of one unit: the month that is picked in words, and the months as bars; a press on a bar picks its month. */
 function months(ctx: SectionCtx, d: Bills, k: UsageKind): HTMLElement {
-  const key = `${k.kind}-${k.place ?? ''}`;
+  const key = `${k.kind}-${k.place?.id ?? ''}`;
   const today = todayOf();
   // the last whole month opens: the running one says little by itself
   const last = k.months.length - 1;
@@ -536,7 +536,7 @@ function months(ctx: SectionCtx, d: Bills, k: UsageKind): HTMLElement {
   const max = Math.max(...k.months.map((x) => Number(x.quantity ?? 0)));
   const wait = k.months.map((x) => waitsForBill(d, k.kind, k.place, x, today));
   return card(`use-${key}`,
-    h('div', { class: 'card-head bl-head' }, icon(KIND_ICON[k.kind]), h('h2', { class: 'grow' }, [say(ctx, k.kind), k.place].filter(Boolean).join(' · ')),
+    h('div', { class: 'card-head bl-head' }, icon(KIND_ICON[k.kind]), h('h2', { class: 'grow' }, [say(ctx, k.kind), placeName(ctx.lang, k.place)].filter(Boolean).join(' · ')),
       wait[at] ? h('span', { class: 'tag' }, say(ctx, 'notBilled')) : null),
     h('div', { attrs: { 'aria-live': 'polite' } },
       h('p', null, monthText(ctx.lang, m.month)),

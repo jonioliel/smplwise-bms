@@ -51,7 +51,8 @@ export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_beh
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
 /** RESIDENT-BILLS-UI-2800: the gate's answers about bills (`bills`, `bills/{kind}/{id}`, `bills/usage`). Two keys the gate does not send yet are
  * drawn only when they come: `place`, the unit a bill or a consumption is of, and `how_to_pay`, the management's own words. */
-interface Place { place?: string | null }
+export interface BillPlace { id: string; name: Record<'he' | 'en' | 'ar' | 'ru', string>; kind: 'apartment' | 'shop' | 'office' | 'storage' | 'parking' | null }
+interface Place { place?: BillPlace | null }
 export type BillRow = ResidentBillRow & Place;
 export type Bills = Omit<ResidentBills, 'items' | 'unbilled'> & { items: BillRow[]; unbilled: (ResidentUnbilled & Place)[]; how_to_pay?: string | null };
 export type Bill = Omit<ResidentBill, 'bill'> & { bill: BillRow };

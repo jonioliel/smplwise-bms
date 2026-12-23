@@ -3,7 +3,7 @@
  * to pay now, how a period and a quantity read, what two months may be compared, and which months are on no bill yet. No money is computed
  * here: a total is written as the gate sent it.
  */
-import type { BillRow, Bills, UsageKind } from './api';
+import type { BillPlace, BillRow, Bills, UsageKind } from './api';
 import { dateText, localeOf, type Lang } from './text';
 
 type Period = BillRow['period'];
@@ -73,10 +73,12 @@ export function cardRows(d: Bills, max = 3): BillRow[] {
   return now.length ? now.slice(0, max) : d.items.filter((b) => b.id === d.latest[b.kind]);
 }
 
-/** The units named on the answers, in the order they first appear. */
-export function placesOf(rows: readonly { place?: string | null }[]): string[] {
-  return [...new Set(rows.map((r) => r.place).filter((p): p is string => !!p))];
+/** The units named on the answers, in the order they first appear. A unit is its id: two of one person's units may carry the same name. */
+export function placesOf(rows: readonly { place?: BillPlace | null }[]): BillPlace[] {
+  return [...new Map(rows.flatMap((r) => (r.place ? [[r.place.id, r.place] as const] : []))).values()];
 }
+/** A unit in the page's language, as the gate wrote it: its kind's word and its number. */
+export const placeName = (lang: Lang, p: BillPlace | null | undefined): string => (p ? p.name[lang] || p.name.he : '');
 
 const whole = (m: Month): boolean => m.complete && m.quantity !== null && m.period.start === `${m.month}-01` && m.period.end === lastOf(m.month);
 
@@ -97,8 +99,8 @@ export const isRunning = (m: Month, today: string): boolean => m.month === today
  * The month is on no bill yet: the gate says so (`unbilled`), it still runs, or it begins after the last bill of its kind. A stay that is
  * over says nothing by itself: a bill that crosses the day he left is not his to see, so only the gate's own word counts there.
  */
-export function waitsForBill(d: Bills, kind: Kind, place: string | null | undefined, m: Month, today: string): boolean {
-  const same = (r: { kind: Kind; place?: string | null }) => r.kind === kind && (!place || !r.place || r.place === place);
+export function waitsForBill(d: Bills, kind: Kind, place: BillPlace | null | undefined, m: Month, today: string): boolean {
+  const same = (r: { kind: Kind; place?: BillPlace | null }) => r.kind === kind && (!place || !r.place || r.place.id === place.id);
   if (d.unbilled.some((u) => same(u) && u.period.start <= m.period.end && u.period.end >= m.period.start)) return true;
   if (d.until) return false;
   const last = d.items.filter(same).reduce((end, b) => (b.period.end > end ? b.period.end : end), '');
