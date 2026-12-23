@@ -41,15 +41,16 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
   const several = loose.some((a) => tops.some((b) => a !== b && together(a, b)));
   const rest = units.filter((m) => !tops.some((t) => covers(t, m)));
   const period = (of: (m: M) => number | null, from?: EnergyTotal['of']): EnergyTotal => {
-    const silent = tops.filter((m) => of(m) === null);
+    // a main meter without a number, or one that stopped in the middle and measured less than the units behind it: they stand for it
+    const silent = tops.filter((t) => of(t) === null || (t.status === 'stale' && (sum(units.filter((m) => covers(t, m)).map(of)) ?? 0) > (of(t) ?? 0)));
     const said = from ?? (!several && silent.length < tops.length ? 'main' : 'units');
     const below = sum(units.map(of));
-    // the units behind a main meter without a number stand for it; the other main meters stay
-    const counted = said === 'main' ? [...tops, ...rest, ...units.filter((m) => silent.some((t) => covers(t, m)))] : units;
+    // the other main meters stay
+    const counted = said === 'main' ? [...tops.filter((t) => of(t) === null || !silent.includes(t)), ...rest, ...units.filter((m) => silent.some((t) => covers(t, m)))] : units;
     const total = sum(counted.map(of));
     return {
       total, of: total === null ? null : said, main: several || silent.length ? null : sum(tops.map(of)), units: below, gap: said === 'main' && total !== null && below !== null ? total - below : null,
-      missing: lacks([...new Set([...tops, ...counted])], of), units_missing: lacks(units, of),
+      missing: lacks([...new Set([...tops, ...counted])], of) + silent.filter((t) => of(t) !== null).length, units_missing: lacks(units, of),
       behind: counted.filter((m) => m.status === 'stale' && of(m) !== null).length,
     };
   };

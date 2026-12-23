@@ -48,6 +48,10 @@ test('no number of the main meter, or nobody said which main feeds which: the su
   // it stopped yesterday: its month is of the days until then, and the units go on
   const stopped = of([m('top', 300, true, 'b1', 'stale'), m('a', 290)]);
   expect(lackText(stopped.today)).toBe('המונה הראשי הפסיק לדווח');
+  // the units measured more than a main meter that stopped: they stand for it
+  const passed = of([m('top', 250, true, 'b1', 'stale'), m('a', 290)]);
+  expect(passed.today).toMatchObject({ total: 290, of: 'units', main: null, gap: null, missing: 1 });
+  expect(below(passed)).toBe('סכום היחידות. המונה הראשי לא מדווח');
   // main meters nobody placed in another building: no difference can be said
   expect(plain(belowText({ ...two.today, gap: null }, { top: true, several: true }))).toBe('נמדד ביחידות 470');
   const several = of([m('one', 300, true), m('two', 180, true), m('a', 60)]);
