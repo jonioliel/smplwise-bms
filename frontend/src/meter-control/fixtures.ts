@@ -169,6 +169,15 @@ export const OFFICES = words('offices');
 export function keepOnly(n: number): void {
   SPECS.length = Math.min(n, SPECS.length);
 }
+/** The main meter stopped yesterday evening, so it has no number for today. */
+export function silenceMain(): void {
+  const main = SPECS.find((s) => s.id === 'main');
+  if (main) main.down = { at: MIDNIGHT - 5 * HOUR, reason: 'communication_error' };
+}
+/** The same building with the meters of the units alone: nothing at the top. */
+export function unitsOnly(): void {
+  SPECS.splice(0, SPECS.length, ...SPECS.filter((s) => s.role !== 'main' && s.role !== 'board').map((s) => ({ ...s, parent: null })));
+}
 /** The building in its order: the main meter, its boards, then the units from the car park up. */
 export const specs = (): readonly Readonly<Spec>[] => SPECS;
 /** The meters `data=worst` made larger, so everything they measured grows with them. */

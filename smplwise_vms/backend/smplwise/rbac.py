@@ -9,7 +9,7 @@ import sqlite3
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from .db import database_of, now_iso, permission_revision
 from .errors import forbidden
@@ -29,6 +29,8 @@ ROLE_NAMES_HE = {k: (t(f"role.{k}") if _CATALOGUE.get(f"role.{k}", {}).get("he")
 
 SCOPE_ORDER = ("installation", "site", "building", "floor", "camera", "access_control_station")
 INSTALLATION = ("installation", "*")
+LISTED = "map.read"  # the permission of the camera list itself (routers/cameras.py)
+GIVING = frozenset({"rbac.assign", "rbac.roles.manage"})  # giving permissions on a camera is not using it (camera_denies)
 STATION = "access_control_station"  # CR-033 D2: one WisKey station, scope_id = its opaque config entry id
 # SEC-WXD L4: the only permissions a station-scope ALLOW binding may carry (door_opener and matching custom roles).
 # WXD-INT (2.4.8 line): CR-036 S3 judges its station-level access permissions on this same chain
@@ -350,6 +352,7 @@ class Evaluator:
         self._bindings: list[sqlite3.Row] | None = None
         self._limits: Any = None  # PAGE-ACCESS-2770: what narrows this person's allow bindings (services/page_access.Limits), None = nothing
         self._perms: dict[str, frozenset[str]] = {}
+        self._admin: bool | None = None
 
     def _role(self, role_id: str) -> frozenset[str]:
         perms = self._perms.get(role_id)
@@ -385,7 +388,7 @@ class Evaluator:
         for b in self._bindings:
             if (b["scope_type"], b["scope_id"]) not in chain:
                 continue
-            if permission not in self._role(b["role_id"]):
+            if permission not in self._role(b["role_id"]) and not (b["effect"] == "deny" and target[0] == "camera" and self._closes_camera(b["role_id"], permission)):
                 continue
             if b["effect"] == "deny":
                 return Decision(False, "explicit_deny", b["id"], b["role_id"], (b["scope_type"], b["scope_id"]))
@@ -397,6 +400,14 @@ class Evaluator:
                 continue
             matched = Decision(True, "binding", b["id"], b["role_id"], (b["scope_type"], b["scope_id"]))
         return matched or withheld or Decision(False, "no_binding")
+
+    def _closes_camera(self, role_id: str, permission: str) -> bool:
+        """`camera_denies` for the binding at hand: its role takes the camera list, so it takes the camera."""
+        if permission in GIVING or LISTED not in self._role(role_id):
+            return False
+        if self._admin is None:
+            self._admin = is_system_admin(self.conn, self.principal.user_id)
+        return not self._admin
 
     def _withheld(self, role_id: str, permission: str, target: tuple[str, str]) -> str | None:
         """PAGE-ACCESS-2770: why the page or recorder choice keeps this allow binding from granting (None = it grants): every page of the
@@ -412,6 +423,18 @@ class Evaluator:
             if not page_access.camera_open(self.conn, choice, target[1], permission):
                 return page_access.camera_refusal(choice, self.conn, target[1])
         return None
+
+
+def camera_denies(conn: sqlite3.Connection, principal: Principal, bindings: Iterable[sqlite3.Row], permission: str) -> list[sqlite3.Row]:
+    """CAMERA-DENY-REST-2790: the deny bindings among `bindings` that take `permission` on a camera away, wherever they sit on its chain:
+    one whose role carries the permission, and one whose role carries the camera list's own (LISTED) - a camera that is not in a person's
+    camera list is closed to him for everything he could do with it. For a system administrator the first kind alone, and so for GIVING:
+    whoever manages the permissions of others manages the entries on that camera too. The one rule of every reader that judges cameras:
+    `Evaluator.authorize`, `effective_on_chain`, services/access.camera_scope and what is built on them."""
+    denies = [b for b in bindings if b["effect"] == "deny"]
+    out = [b for b in denies if permission in role_permissions(conn, b["role_id"])]
+    listed = [b for b in denies if b not in out and LISTED in role_permissions(conn, b["role_id"])] if permission not in GIVING else []
+    return out if not listed or is_system_admin(conn, principal.user_id) else out + listed
 
 
 def authorize(conn: sqlite3.Connection, principal: Principal, permission: str, target: tuple[str, str]) -> Decision:
@@ -488,6 +511,7 @@ def effective_on_chain(conn: sqlite3.Connection, principal: Principal, chain: se
 
     allowed: set[str] = set()
     denied: set[str] = set()
+    closes = False  # CAMERA-DENY-REST-2790 (`camera_denies`): the camera is not in his camera list, so nothing but GIVING is his there
     bindings = _active_bindings(conn, principal)
     lim = page_access.limits(conn, principal, bindings) if limited else None
     cameras = [i for kind, i in chain if kind == "camera"] if lim is not None else []
@@ -495,11 +519,12 @@ def effective_on_chain(conn: sqlite3.Connection, principal: Principal, chain: se
         if (b["scope_type"], b["scope_id"]) not in chain:
             continue
         perms: Iterable[str] = role_permissions(conn, b["role_id"])
+        closes = closes or (b["effect"] == "deny" and LISTED in perms and any(kind == "camera" for kind, _id in chain) and not is_system_admin(conn, principal.user_id))
         choice = lim.choice(b["role_id"]) if lim is not None and b["effect"] != "deny" else None
         if choice is not None:  # PAGE-ACCESS-2770: a deny binding is never weakened by a choice
             perms = [p for p in perms if p not in choice.withdrawn and all(page_access.camera_open(conn, choice, c, p) for c in cameras)]
         (denied if b["effect"] == "deny" else allowed).update(perms)
-    return sorted(p for p in allowed - denied if not local_factor_gate(principal, p))
+    return sorted(p for p in allowed - denied if (p in GIVING or not closes) and not local_factor_gate(principal, p))
 
 
 def permissions_anywhere(conn: sqlite3.Connection, principal: Principal, *, limited: bool = True) -> list[str]:
@@ -560,7 +585,22 @@ def bindings_of(conn: sqlite3.Connection, principal: Principal) -> list[dict]:
             "effect": b["effect"],
             "permission_revision": b["permission_revision"],
         })
-    return out
+    # CAMERA-DENY-REST-2790: his own entry says that a camera is closed to him, not which one
+    return entry_names(conn, principal, own=True)(out) if any(b["scope_type"] == "camera" for b in out) else out
+
+
+def entry_names(conn: sqlite3.Connection, reader: Principal, *, own: bool = False) -> Callable[[list[dict]], list[dict]]:
+    """CAMERA-DENY-REST-2790: the entries of permissions ({scope_type, scope_id, scope_name, ...}) as `reader` gets them. Whoever gives
+    permissions (`rbac.assign` anywhere) reads every one as it is; for anybody else - and for a person's own entries (`own`) always - an
+    entry on a camera that is closed to the reader keeps its line and says neither the camera's name nor its id."""
+    from .services.page_sources import Sources
+
+    if not own and "rbac.assign" in permissions_anywhere(conn, reader):
+        return lambda rows: rows
+    sources = Sources(conn, reader)
+    if not sources.narrowed:
+        return lambda rows: rows
+    return lambda rows: [r if r["scope_type"] != "camera" or sources.camera_named(r["scope_id"]) else {**r, "scope_id": "", "scope_name": t("scope.camera_closed")} for r in rows]
 
 
 def scope_name(conn: sqlite3.Connection, scope_type: str, scope_id: str) -> str:

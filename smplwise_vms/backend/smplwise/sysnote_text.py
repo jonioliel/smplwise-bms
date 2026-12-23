@@ -194,6 +194,9 @@ NOTES: dict[str, tuple[str, str]] = {
     "recproof.rec_nothing": ("לא הוקלט דבר ב־{n} מצלמות ב־{day}", "Nothing was recorded on {n} cameras on {day}"),
     "recproof.hm": ("{h} שע׳ ו־{m} דק׳", "{h} h {m} min"),
     "recproof.m": ("{m} דק׳", "{m} min"),
+    # CAMERA-DENY-REST-2790 (services/notify_shared.py): a message about several cameras, some of them closed to its reader
+    "cameras.more_one": ("{text}, ועוד מצלמה שאינה פתוחה לך", "{text}, and one more camera that is not open to you"),
+    "cameras.more": ("{text}, ועוד {n} מצלמות שאינן פתוחות לך", "{text}, and {n} more cameras that are not open to you"),
     # METER-CONTROL-SERVER-2780 (services/meter_alerts.py): the detail of a meter's alert
     "meters.silent": ("אין קריאה כבר {minutes} דק׳", "no reading for {minutes} min"),
     "meters.voltage": ("{value} וולט, מחוץ לגבול של {limit}", "{value} V, outside the limit of {limit}"),

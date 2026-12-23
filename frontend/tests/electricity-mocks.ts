@@ -4,6 +4,7 @@ import { demoCheck, demoFound, demoPlace } from '../src/electricity/connect-mock
 import type { ConnectItem, FoundMeters, MeterPlace } from '../src/api/electricity-connect';
 import { fixtureReadingLog, type ReadingLog } from '../src/api/electricity-readings';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
+import { totalsOf } from '../src/electricity/totals-mock';
 
 // CR-023 electricity UI: the mock layer of the Playwright specs. It speaks the WIRE contract of pilot/elec-server
 // (docs/architecture/ELECTRICITY_INTERFACES.md section 3: `items`, `display_name`, `value_kwh`, `state`, candidates with `ref` / `verdict` / `code`, settings
@@ -195,6 +196,13 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       if (opts.meters === 'error') return err(route, 500, 'internal', 'השרת לא ענה');
       if (opts.meters === 'slow') await new Promise((r) => setTimeout(r, 1500));
       return json(route, { items: st.meters.filter((m) => m.status !== 'retired').map(out), stale_after_minutes: 60 });
+    }
+    // ELEC-ONE-PLACE-2790: the one sum of the meters; nobody placed them in a tree here
+    if (e === 'totals') {
+      if (!perms.includes('energy.view')) return err(route, 403, 'forbidden', 'אין הרשאה');
+      const area = url.searchParams.get('area') ?? '';
+      const all = st.meters.filter((m) => m.status !== 'retired').map((m) => ({ id: m.id, main: !!m.main, place: m.place ?? null, status: m.status === 'paused' ? 'paused' as const : m.state === 'not_reporting' ? 'stale' as const : 'reporting' as const, today_kwh: m.today_kwh, month_kwh: opts.consumptionFails ? null : m.month_kwh, area: m.area_id ?? '_none', floor: `floor:${opts.noFloors ? '_none' : m.floor.id}` }));
+      return json(route, { ...totalsOf(all.filter((m) => !area || m.area === area || m.floor === area), all, () => undefined, () => null), area: null, range: null, points: null, areas: [] });
     }
     // METER-CONTROL-2780: this server does not answer for the meter control page yet, so the other pages show nothing of it
     if (e === 'measurements' || e === 'meter-tree' || e.split(/[/?]/)[0] === 'control') return err(route, 501, 'not_ready', 'עוד לא זמין');

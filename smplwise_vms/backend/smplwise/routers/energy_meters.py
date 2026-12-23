@@ -34,6 +34,7 @@ from ..services import ha_history
 from ..services import meter_connect as mc
 from ..services import meter_history as mh
 from ..services import meter_places as mp
+from ..services import meter_totals
 from ..services.energy_provider import EnergyProvider, coverage_of
 from ..services.exports import free_bytes
 from ..services.timeutil import iso_from_epoch_or_none, parse_utc
@@ -116,8 +117,8 @@ def _month_start(p: EnergyProvider, now: int) -> int:
 def _used(p: EnergyProvider, rows: list[sqlite3.Row], now: int) -> dict[str, tuple[int | None, int | None]]:
     """{meter: (Wh today, Wh this month)}, read for all of them at once; a retired meter is not in it."""
     ids = [r["id"] for r in rows if r["status"] != "retired"]
-    day, month = _today_start(p, now), _month_start(p, now)
-    wh = iter(p.consumption_live_many([(i, start, now) for i in ids for start in (day, month)]))
+    day, month, end = _today_start(p, now), _month_start(p, now), meter_totals.until(now)  # up to its last reading, as every sum is
+    wh = iter(p.consumption_live_many([(i, start, end) for i in ids for start in (day, month)]))
     return {i: (next(wh), next(wh)) for i in ids}
 
 

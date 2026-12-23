@@ -12,6 +12,7 @@ import type * as Wire from '../api/generated/wire-consumption';
 import { ALERT_KINDS, num, readingsOf, type AlertKind, type Role } from '../meter-control/model';
 import { DEFAULT_LIMITS, alertsOf, gapOf, type Judged } from '../meter-control/rules';
 import { energyAccess } from './access';
+import { totalsOf } from './totals-mock';
 
 /** What a building brings to the demo. */
 interface ControlBuilding {
@@ -129,11 +130,12 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
     said: {
       now: iso(b.now()), connected: true, reason: !list.length ? 'no_meters' : live ? null : 'no_measurements', tree: { configured: parents.size > 0, revision, not_placed: list.filter((m) => !parents.has(m.id)).length }, limits: limit, customers_visible: bills || manage,
       summary: {
+        totals: totalsOf(list, list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined), (id) => b.facts(id).yesterday_kwh),
         source: list.length && parts ? (tops.length ? 'main' : 'meters') : null, meter_ids: top.map((m) => m.meter_id), power_kw: power, power_reason: (power !== null ? null : !parts ? 'several_mains' : live ? 'not_reporting' : 'no_power') as Wire.ControlSummary['power_reason'],
         power_read_at: tops.length === 1 ? (got.get(tops[0]?.meter_id ?? '')?.link.power_read_at ?? null) : null, missing, yesterday_kw: sum(lines.map((l) => l.values.at(half - 1) ?? null)), peak_kw: day.length ? (day[peak] ?? null) : null, peak_at: day.length ? iso((start + (peak + half) * step_seconds) * 1000) : null,
         today_kwh: sum((parts ?? []).map((m) => m.today_kwh)), yesterday_kwh: sum((parts ?? []).map((m) => b.facts(m.id).yesterday_kwh)), meters: { total: list.length, reporting: count('reporting'), not_reporting: count('stale'), paused: count('paused') },
         alerts: Object.fromEntries(ALERT_KINDS.map((k) => [k, alerts.filter((a) => a.kind === k).length])) as unknown as Wire.AlertCounts,
-      },
+      } as Wire.ControlSummary,
       meters, alerts,
     },
   };

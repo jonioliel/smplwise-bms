@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import { installCaptureGuard } from './tests/helpers/capture-guard';
 import { runOutputDir } from './tests/helpers/run-output';
+
+// FLAKY-LOAD-2790: a picture Chromium refused is taken again (helpers/capture-guard.ts); an assertion never is.
+installCaptureGuard();
 
 // TENANTS-PAGE-2690: the residents' page evidence WITHOUT any server - evidence-resident-2690.spec.ts serves the BUILT bundle
 // (npm run build:resident -> dist-resident/) by route interception on an invented https origin and answers the gate's routes itself.

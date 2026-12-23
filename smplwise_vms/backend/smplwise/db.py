@@ -1060,14 +1060,18 @@ class Database:
         call_budget = _call_budget
         wait = call_budget.remaining(BUSY_TIMEOUT_S) if call_budget is not None and call_budget.active() else BUSY_TIMEOUT_S
         conn = sqlite3.connect(self.path, timeout=wait, isolation_level=None, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        # FULL: every commit is fsynced (a committed audit row survives a power cut); NORMAL for the mirror writes of
-        # device data opened with durable=False (see the module docstring)
-        conn.execute(f"PRAGMA synchronous={'FULL' if durable else 'NORMAL'}")
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.execute(f"PRAGMA busy_timeout={max(1, int(wait * 1000))}")
-        conn.execute(f"PRAGMA journal_size_limit={WAL_TRUNCATE_BYTES}")  # a reset WAL is cut back to this size
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            # FULL: every commit is fsynced (a committed audit row survives a power cut); NORMAL for the mirror writes of
+            # device data opened with durable=False (see the module docstring)
+            conn.execute(f"PRAGMA synchronous={'FULL' if durable else 'NORMAL'}")
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute(f"PRAGMA busy_timeout={max(1, int(wait * 1000))}")
+            conn.execute(f"PRAGMA journal_size_limit={WAL_TRUNCATE_BYTES}")  # a reset WAL is cut back to this size
+        except BaseException:
+            _close_quietly([conn])  # METER-TOTALS-2790: a damaged file must not stay open, on Windows it cannot be renamed then
+            raise
         return conn
 
     def migrate(self) -> list[int]:

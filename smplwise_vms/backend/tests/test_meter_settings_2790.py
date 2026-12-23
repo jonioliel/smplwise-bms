@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 import test_meter_restore_keep_2790 as keep
+import test_meter_totals_2790 as sums
 from conftest import as_user, bind
 from meter_control_world import ENERGY, World, iso, rows
 from test_energy_integration import _draft, rid, world as billing  # noqa: F401 - the fixture
@@ -92,6 +93,39 @@ def test_a_meter_that_reports_once_a_day_has_a_time_of_its_own(world):
     assert (power[1]["state"], power[2]["state"]) == ("late", "stale") and power[1]["value"] is None, "an old reading is never shown as the value of now"
     world.step(1, minutes=25 * 60)
     assert said(world)[1] == ("not_reporting",) * 3 + (True,)
+
+
+def test_the_sums_judge_a_meter_by_its_own_time(world):
+    """METER-TOTALS-2790 says of a sum how many meters are missing from it, and how many ceased to report before the time was over."""
+    world.put(1, "אחת לשבוע", total_power="4000")
+    world.put(2, "כמו כולם", total_power="2000")
+    own(world, 1, 7 * DAY)
+    sums.run(world, 3, {1: 2.0, 2: 1.0})
+    for n in (1, 2):
+        world.put(n, read=False)
+    world.step(1, minutes=90)
+
+    def said_of_sums() -> set[tuple[float, int, int]]:
+        t, page = world.get(f"{ENERGY}/totals"), world.control()["summary"]["totals"]
+        assert t["now"]["missing"] == 2 == page["now"]["missing"], "an old reading is in no load of now, and the sum of the load says so"
+        return {(x["total"], x["missing"], x["behind"]) for x in (t["today"], t["month"], page["today"], page["month"], sums.report(world)["totals"])}
+
+    assert said_of_sums() == {(9.0, 0, 1)}, "only the meter that is judged by the hour"
+    own(world, 1, None)
+    assert said_of_sums() == {(9.0, 0, 2)}
+
+
+def test_a_main_meter_that_reports_once_a_week_does_not_make_its_sum_a_part(world):
+    world.put(1, "ראשי", main=True, total_power="4000")
+    world.put(2, "דירה", total_power="2000")
+    own(world, 1, 7 * DAY)
+    sums.run(world, 3, {1: 3.0, 2: 1.0})
+    world.put(1, read=False)
+    sums.run(world, 2, {2: 1.0})
+    of = lambda: [(t["of"], t["main"], t["missing"], t["behind"]) for t in (world.get(f"{ENERGY}/totals")["month"], sums.report(world)["totals"])]  # noqa: E731
+    assert of() == [("main", 9.0, 0, 0)] * 2
+    own(world, 1, None)
+    assert of() == [("main", 9.0, 0, 1)] * 2
 
 
 def test_a_meter_may_also_be_watched_more_closely(world):

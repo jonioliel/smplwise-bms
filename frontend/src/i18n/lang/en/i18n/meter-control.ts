@@ -187,7 +187,7 @@ export const en = {
   updated: 'Updated at {t}',
   noPower: 'These meters do not measure power',
   noToday: 'No number for today',
-  severalMains: 'There are several main meters. To show a total, set which meter feeds which',
+  severalMains: 'There are several main meters. Until it is set which meter feeds which, the total is of the units.',
   arrange: 'Arrange the meters',
   noHistory: 'No history was collected yet',
   historyOff: 'History is not available on this system yet',

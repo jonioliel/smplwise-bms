@@ -5,6 +5,7 @@
  */
 import { listMeters, spotOf, type Meter } from '../api/electricity-meters';
 import { controlApi, type MeterControl } from '../api/electricity-control';
+import type { EnergyTotals } from '../api/electricity-totals';
 import { shows, type BuildingFilterMeta } from '../components/building-filter-logic';
 import type * as Wire from '../api/generated/wire-consumption';
 import { kindName } from '../electricity/unit-name';
@@ -20,6 +21,10 @@ export interface Control {
   limits: Limits;
   /** The whole building now, as the server reads it: from the main meter, or added up from the meters nothing feeds. */
   summary: Wire.ControlSummary;
+  /** ELEC-ONE-PLACE-2790: how much the whole building used, by the one rule of every screen. */
+  totals: EnergyTotals | null;
+  /** The building it was asked for ('' = all). */
+  building: string;
   tree: Wire.ControlTree;
   reason: MeterControl['reason'];
   /** When this was answered (ms). */
@@ -70,7 +75,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
     };
   });
   const alerts = new Map(meters.map((m) => [m.id, said.alerts.filter((a) => a.meter_id === m.id).map((a) => alertOn(m, a)).sort((a, b) => ALERT_KINDS.indexOf(a.kind) - ALERT_KINDS.indexOf(b.kind))]));
-  return { list, meters, alerts, limits: said.limits, summary: said.summary, tree: said.tree, reason: said.reason, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
+  return { list, meters, alerts, limits: said.limits, summary: said.summary, totals: said.summary.totals ?? null, building, tree: said.tree, reason: said.reason, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
 }
 
 export async function loadControl(building = '', known: readonly Meter[] | null = null): Promise<Control> {

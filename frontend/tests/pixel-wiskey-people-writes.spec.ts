@@ -46,11 +46,18 @@ async function compare(page: Page, info: Parameters<typeof noBaseline>[0] & { pr
   else await expect(page).toHaveScreenshot(file, { maxDiffPixels: 40, animations: 'disabled' });
 }
 
+/**
+ * FLAKY-LOAD-2790: a dialog takes the focus on the frame after it opened. A step chosen before that frame came got the focus instead of the
+ * menu, and the picture had a ring around "choose a picture" that no person sees: the menu is there to be pressed once it holds the focus.
+ */
+const menuTookFocus = (page: Page) => expect(page.locator(`${ACTIONS} [data-person-action]:focus`)).toHaveCount(1);
+
 async function actions(page: Page, id: string, action?: string) {
   await page.locator(`${SCREEN} [data-person-row="${id}"]`).click();
   await expect(page.locator('wiskey-person-drawer [data-person-section="details"]')).toBeVisible();
   await page.locator('wiskey-person-drawer [data-person-actions-open]').click();
   await expect(page.locator(`${ACTIONS} sw-dialog`)).toHaveAttribute('data-person-actions', 'menu');
+  await menuTookFocus(page);
   if (action) await page.locator(`${ACTIONS} [data-person-action="${action}"]`).click();
 }
 
@@ -104,12 +111,14 @@ test.describe('pixel: the person writes', () => {
     await page.locator(`${ACTIONS} [data-action-close]`).click();
     w.failOnce.archive = 'unknown';
     await page.locator('wiskey-person-drawer [data-person-actions-open]').click();
+    await menuTookFocus(page);
     await page.locator(`${ACTIONS} [data-person-action="archive"]`).click();
     await page.locator(`${ACTIONS} [data-action-confirm]`).click();
     await expect(page.locator(`${ACTIONS} [data-action-result="unknown"]`)).toBeVisible();
     await compare(page, info, 'unknown');
     await page.locator(`${ACTIONS} [data-action-close]`).click();
     await page.locator('wiskey-person-drawer [data-person-actions-open]').click();
+    await menuTookFocus(page);
     await page.locator(`${ACTIONS} [data-person-action="delete"]`).click();
     await page.locator(`${ACTIONS} [data-action-confirm]`).click();
     await expect(page.locator(`${ACTIONS} [data-action-result="pending"]`)).toBeVisible();
@@ -127,10 +136,14 @@ test.describe('pixel: the person writes', () => {
     await compare(page, info, 'cards-remove-ask');
     await page.locator(`${ACTIONS} [data-action-close]`).click();
     await page.locator('wiskey-person-drawer [data-person-actions-open]').click();
+    await menuTookFocus(page);
     await page.locator(`${ACTIONS} [data-person-action="photo"]`).click();
     const small = JSON.parse(fs.readFileSync(path.resolve(HERE, '../../smplwise_vms/backend/tests/fixtures/wiskey_rc37/users_photo_get.json'), 'utf8')) as { photo: string };
     await page.locator(`${ACTIONS} [data-photo-input]`).setInputFiles({ name: 'face.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(small.photo.split(',')[1], 'base64') });
     await expect(page.locator(`${ACTIONS} [data-photo-preview]`)).toBeVisible();
+    // FLAKY-LOAD-2790: the picture is made in the page, "remove the photo" comes with the person's own data, which this dialog reads when it
+    // opens. When that answer came later than the picture the page was quiet without the button, and the baseline has it.
+    await expect(page.locator(`${ACTIONS} [data-photo-remove]`)).toBeVisible();
     await compare(page, info, 'photo-ready');
   });
 

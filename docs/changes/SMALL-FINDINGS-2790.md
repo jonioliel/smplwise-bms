@@ -93,18 +93,20 @@ that draws it.
 
 ## 7. Runs
 
-Before the change (red):
+Before the change (red): the tests of `5d15cfe7e` on the source of `4713792a4`, server. The two unit files: 28 failed, 9 passed.
 
-| What | Where | Result |
-|---|---|---|
-| `tests/test_person_withheld_fields_2790.py` on `4713792a4` | server | 31 failed, 21 passed |
-| Recorder form | PC | 6 of 8 failed |
-| Plan editor, "not answered" and "old state" | PC | 6 of 7 failed for the missing row; the seventh ran out of time and proves nothing |
-| External access, "read now" | PC | 2 of 3 failed |
-| Refusals | PC | 8 of 8 failed |
-| `unit-rollback-runbook-names-2790.spec.ts` | PC | 2 of 3 failed |
+| What | Result |
+|---|---|
+| `tests/test_person_withheld_fields_2790.py` | 31 failed, 21 passed |
+| Recorder form | 6 of 8 failed |
+| Plan editor, "not answered" (5) and "old state" (4) | 9 of 9 failed: the row is not there |
+| Plan editor, a pin moved while the row is open | 1 of 1 failed: the row is not there |
+| External access, "read now" | 2 of 3 failed |
+| Refusals | 8 of 8 failed |
+| `unit-rollback-runbook-names-2790.spec.ts` | 2 of 3 failed |
 
-The case "a version restored" was added after these runs. All cases on the source of before (`4713792a4`, server): RUNNING, the result follows in the next commit.
+The cases that passed are the ones that have to pass before and after: seven results announced when the read is answered, "read now" with both read, and the check that the names
+test reads its files.
 
 After the change (green):
 
@@ -121,7 +123,8 @@ After the change (green):
 NOT_RUN on this branch, to be covered by the full gate of 2.79:
 
 - `npx eslint` on the changed files, `ruff`, `scripts/wire_ratchet.py`, `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check`, `scripts/i18n_backend_errors.py --missing`.
-- `unit-plan-editor-hot-2436`: it needs a built page (`SW_UNIT_PAGES=1`, the command is at the top of the file).
+- `unit-plan-editor-hot-2436`: it needs a built page (`SW_UNIT_PAGES=1`), and the unit configuration leaves it out without a word. The full gate runs it (22.5 s in the gate's list of
+  measured times, checked by the lead on 2026-12-23).
 - The screens in a browser: `evidence-provision-connection`, `evidence-multi-nvr`, `evidence-provision-test-clarity-2590`, `evidence-recorder-push-help-2600`, `evidence-setup-wizard`,
   `evidence-sharedui-295`, `evidence-grants3-295`, `evidence-grantsmin-295`, `evidence-secfix2-295`, `layout-st7-ui`, `evidence-read-back-2780`, and the phone project of
   `evidence-nvr-connection` and `evidence-st7-ui`.
