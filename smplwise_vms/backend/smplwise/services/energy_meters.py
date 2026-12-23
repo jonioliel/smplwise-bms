@@ -128,7 +128,7 @@ def judge(row: Any, *, same_device_meter: bool = False) -> Verdict:
 
 def numeric_wh(state: Any, factor: int, ratio: float = 1.0) -> int | None:
     """The counter value in Wh, or None when the state is not a usable number (unavailable, text, negative, NaN). `ratio`: the
-    current-transformer ratio of a meter that counts on the secondary side."""
+    transformer ratio of a meter that counts on the secondary side."""
     if state is None:
         return None
     text = str(state).strip()
@@ -359,9 +359,9 @@ def epochs(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
 
 
 def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, final_wh: int | None, start_wh: int | None,
-            new_ref: str | None, note: str | None, actor: str | None, ratio: float | None = None) -> tuple[str, str]:
+            new_ref: str | None, note: str | None, actor: str | None, ratio: float | None = None, max_kw: float | None = None) -> tuple[str, str]:
     """Close the current epoch and open a new one in the main DB (the store side is energy_store.start_epoch). Returns
-    (new epoch id, reason). `ratio`: the current-transformer ratio of the new meter (None = as it was)."""
+    (new epoch id, reason). `ratio`: the transformer ratio of the new meter, `max_kw`: its power limit (None = as it was)."""
     row = require(conn, meter_id)
     _check_revision(row, revision)
     if row["status"] == "retired":
@@ -375,15 +375,16 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     last = current_epoch(conn, meter_id)
     if last is not None and last["started_at"] >= at:
         raise ApiError(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", details={"fields": ["at"]})
-    conn.execute("UPDATE energy_meter_epochs SET ended_at = ?, end_reading_wh = ?, ratio = ? WHERE meter_id = ? AND ended_at IS NULL", (at, final_wh, row["ratio"], meter_id))
+    conn.execute("UPDATE energy_meter_epochs SET ended_at = ?, end_reading_wh = ?, ratio = COALESCE(ratio, ?) WHERE meter_id = ? AND ended_at IS NULL",
+                 (at, final_wh, row["ratio"], meter_id))
     eid = new_id()
     conn.execute("""INSERT INTO energy_meter_epochs(id, meter_id, started_at, start_reading_wh, reason, source_ref, note, created_by, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (eid, meter_id, at, start_wh, reason, ref, (note or None) and note[:500], actor, now_iso()))
     status, sreason = row["status"], row["status_reason"]
     if status == "paused" and sreason == "unit_changed":
         status, sreason = "active", None  # a new device with a valid unit resumes the meter
-    conn.execute("UPDATE energy_meters SET source_ref = ?, unit = ?, unit_factor = ?, ratio = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
-                 (ref, unit, factor, float(ratio) if ratio else row["ratio"], status, sreason, now_iso(), meter_id))
+    conn.execute("UPDATE energy_meters SET source_ref = ?, unit = ?, unit_factor = ?, ratio = ?, max_kw = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+                 (ref, unit, factor, float(ratio) if ratio else row["ratio"], max_kw or row["max_kw"], status, sreason, now_iso(), meter_id))
     return eid, reason
 
 

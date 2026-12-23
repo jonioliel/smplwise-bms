@@ -25,6 +25,7 @@ from . import building_report_extra as extra
 from . import insights_common as ic
 from . import meter_tree
 from .building_report_extra import LABELS_EXTRA
+from .energy_provider import EnergyProvider
 
 E = html.escape
 TOP = 5
@@ -194,9 +195,10 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
     by_day: dict[str, dict[dt.date, float]] = {}
     # FIX-UTIL3-2571 (review CU3-24): a meter retired during or after the month still counted in it - its energy stays in the month's total
     rows = conn.execute("SELECT id, display_name, status, is_main FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name", (ic.iso(lo),)).fetchall()
+    readings = EnergyProvider(conn, store, tz_name=str(tz))  # METERS-RATIO-2790: a calibration and a corrected ratio count here too
     for m in rows:
         def kwh(a: dt.date, b: dt.date, days_out: dict[dt.date, float] | None = None) -> tuple[float | None, float]:
-            used = store.daily(m["id"], a, b)
+            used = readings.daily_rows(m["id"], a, b)
             days = max(1, (b - a).days)
             wh = sum(r[0] for r in used.values() if r[1] > 0)
             cov = sum(min(1.0, r[1] / max(1, r[2])) for r in used.values()) / days

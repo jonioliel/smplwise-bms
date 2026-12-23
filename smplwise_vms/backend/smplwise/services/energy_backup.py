@@ -28,7 +28,7 @@ log = logging.getLogger("smplwise.energy")
 
 # The ONE list of electricity tables in the main DB that join the project backup (meters + billing). energy_bill_numbers stays
 # OUT on purpose: the ledger of used bill numbers is never restored or emptied, so a restore can never make a number reusable.
-MAIN_TABLES = ["energy_meters", "energy_meter_epochs", "energy_meter_sensors", "energy_meter_manual_readings", "energy_meter_calibrations",
+MAIN_TABLES = ["energy_meters", "energy_meter_epochs", "energy_meter_sensors", "energy_meter_manual_readings", "energy_meter_calibrations", "energy_meter_ratio_changes",
                "energy_customers", "energy_tariffs", "energy_tariff_versions", "energy_vat_rates", "energy_accounts", "energy_account_meters",
                "energy_bills", "energy_bill_events", "energy_auto_runs", "energy_assets", "energy_meter_feeds", "energy_meter_alerts"]
 # Issued bills are financial records and accounts reference meters by id: a `replace` restore of an archive written before the
@@ -50,8 +50,11 @@ def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[st
     """METER-RESTORE-KEEP-2790, before anything is deleted: fill the archive's meters (`data`) with what it is too old to know, from the meters as
     they are now, and make the rows that will be put back (`aside`) fit the meters it brings.
     The place, the main mark and the tree are of the meter. The transformer ratio and the other measurements are of the physical meter: they are kept
-    only while the archive's meter reads the same source. A counter life that ended before there were ratios had none."""
+    only while the archive's meter reads the same source. A counter life that ended before there were ratios had none.
+    METERS-RATIO-2790: an archive that says the ratio says the one of its day - the corrections that came later go with it. One that knows no
+    ratio leaves the meter its own, with the corrections and with what its open counter is counted with."""
     moved: set[str] = set()
+    said = {str(r.get("id")) for r in data.get("energy_meters", []) if "ratio" in r}
     for table, cols in METER_COLUMNS.items():
         now = {r["id"]: r for r in conn.execute(f"SELECT * FROM {table}").fetchall()} if table in data else {}
         for row in data.get(table, []):
@@ -64,6 +67,12 @@ def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[st
     for life in data.get("energy_meter_epochs", []):
         if life.get("ended_at") and "ratio" not in life:
             life["ratio"] = 1
+        elif "ratio" not in life and life.get("meter_id") not in moved:
+            cur = conn.execute("SELECT ratio FROM energy_meter_epochs WHERE id = ? AND ended_at IS NULL", (life.get("id"),)).fetchone()
+            if cur is not None:
+                life["ratio"] = cur["ratio"]
+    if "energy_meter_ratio_changes" in aside:
+        aside["energy_meter_ratio_changes"] = [r for r in aside["energy_meter_ratio_changes"] if r["meter_id"] not in moved | said]
     if "energy_meter_sensors" in aside:
         aside["energy_meter_sensors"] = [r for r in aside["energy_meter_sensors"] if r["meter_id"] not in moved]
     if feeds := aside.get("energy_meter_feeds"):

@@ -102,6 +102,12 @@ def _opt_reading(value: Any, field_name: str) -> Decimal | None:
     return None if value is None else to_decimal(value, field_name)
 
 
+def _opt_face(side: Mapping[str, Any], field_name: str) -> tuple[Decimal, Decimal] | None:
+    if side.get("face_kwh") is None or side.get("ratio") is None:
+        return None
+    return to_decimal(side["face_kwh"], f"{field_name}.face_kwh"), to_decimal(side["ratio"], f"{field_name}.ratio")
+
+
 def _opt_date(value: Any, field_name: str) -> date | None:
     return None if value in (None, "") else to_date(value, field_name)
 
@@ -173,6 +179,9 @@ class MeterLine:
     share_text: str = ""  # "30%", "-" for a subtracted sub-meter, "" when the full reading counts
     last_report: datetime | None = None  # set when the meter did not report up to the period end
     report_note: str = ""  # the server's ready-to-print Hebrew note about that meter, if any
+    # METERS-RATIO-2790: (the number written on the meter, its transformer ratio) at the period edges; None = the reading is that number
+    start_face: tuple[Decimal, Decimal] | None = None
+    end_face: tuple[Decimal, Decimal] | None = None
 
 
 @dataclass(frozen=True)
@@ -321,7 +330,8 @@ class BillSnapshot:
                 billed_kwh=to_decimal(m.get("contribution_kwh", m.get("consumption_kwh")), "meters.contribution_kwh"),
                 share_text=_share_text(coefficient),
                 last_report=_local_moment(m.get("last_report_at"), tz_name, "meters.last_report_at") if flagged else None,
-                report_note=report_notes.get(str(m.get("meter_id")), "") if flagged else ""))
+                report_note=report_notes.get(str(m.get("meter_id")), "") if flagged else "",
+                start_face=_opt_face(start, "meters.start"), end_face=_opt_face(end, "meters.end")))
 
         charges: list[ChargeLine] = []
         for x in _list(raw, "lines", MAX_CHARGE_LINES):

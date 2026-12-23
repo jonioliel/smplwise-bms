@@ -134,7 +134,7 @@ class EnergyMeter(WireModel):
     epochs: list[EnergyMeterEpoch] = None
     used_in: list[EnergyMeterUse] = None
     warning: str | None = None
-    # METERS-EASY-CONNECT-2780: the current-transformer ratio every reading is multiplied by, a main / feeder meter, the place in the building
+    # METERS-EASY-CONNECT-2780: the transformer ratio every reading is multiplied by, a main / feeder meter, the place in the building
     ratio: float
     main: bool
     place: MeterPlace | None
@@ -147,6 +147,86 @@ class EnergyMeterList(WireModel):
     stale_after_minutes: int
     # MULTI-BUILDING-NEXT-2500: present only on a multi-building site whose meters sit in two or more buildings (services/building_filter)
     building_filter: BuildingFilter | None = None
+
+
+# ---------------------------------------------------------------- METERS-RATIO-2790: the transformer ratio of a meter that goes on counting
+
+class EnergyRatioChange(WireModel):
+    """From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place."""
+    id: str
+    effective_date: str
+    ratio: float
+    ratio_before: float
+    note: str | None
+    created_at: str
+    created_by_name: str | None
+    voided_at: str | None
+
+
+class EnergyRatioBill(WireModel):
+    """An issued bill the meter is in; `from` and `to` are its first and its last day."""
+    id: str
+    number: str | None
+    account_name: str
+    from_: str = Field(alias="from")
+    to: str
+
+
+class EnergyRatioLog(WireModel):
+    """GET meters/{id}/ratio. `first_date`: the first day a correction may start on; `bills`: the issued bills that hold the days before it;
+    `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1."""
+    ratio: float
+    included: bool
+    first_date: str
+    bills: list[EnergyRatioBill]
+    changes: list[EnergyRatioChange]
+
+
+class EnergyRatioMonth(WireModel):
+    month: str
+    before_kwh: float
+    after_kwh: float
+
+
+class EnergyRatioReading(WireModel):
+    """The last reading: the number written on the meter, and the energy it stands for with the ratio of today and with the corrected one."""
+    face_kwh: float
+    before_kwh: float
+    after_kwh: float
+
+
+class EnergyRatioPreview(WireModel):
+    """What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again."""
+    ratio: float
+    ratio_before: float
+    effective_date: str
+    until: str | None
+    before_kwh: float
+    after_kwh: float
+    added_kwh: float
+    months: list[EnergyRatioMonth]
+    reading: EnergyRatioReading | None
+    max_kw_before: float
+    max_kw: float
+    drafts: int
+
+
+class EnergyRatioDraftFailed(WireModel):
+    bill_id: str
+    reason: str
+
+
+class EnergyRatioDrafts(WireModel):
+    recomputed: int
+    failed: list[EnergyRatioDraftFailed]
+
+
+class EnergyRatioSaved(WireModel):
+    """POST meters/{id}/ratio: `meter` and `drafts` only when it was saved."""
+    dry_run: bool
+    preview: EnergyRatioPreview
+    meter: EnergyMeter = None
+    drafts: EnergyRatioDrafts = None
 
 
 # ---------------------------------------------------------------- EL6: manual readings and calibration

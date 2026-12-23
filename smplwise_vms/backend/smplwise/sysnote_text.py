@@ -341,6 +341,11 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.never": ("מעולם", "at all"),
     "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",
                         "The readings of meter {name} are calibrated to the physical meter from {day} (factor {factor})."),
+    # METERS-RATIO-2790: a corrected transformer ratio inside the period; `face` = the number written on the meter that day, in kWh
+    "bill.ratio_changed": ("יחס השנאי של המונה {name} הוא {ratio} מ-{day}, במקום {before}.",
+                           "The transformer ratio of meter {name} is {ratio} from {day}, instead of {before}."),
+    "bill.ratio_changed_face": ("יחס השנאי של המונה {name} הוא {ratio} מ-{day}, במקום {before}. באותו יום היה כתוב על המונה {face} קוט״ש.",
+                                "The transformer ratio of meter {name} is {ratio} from {day}, instead of {before}. The meter showed {face} kWh on that day."),
     "bill.manual_reading": ("כולל קריאה ידנית של המונה {name} מ-{at}.", "Includes a manual reading of meter {name} from {at}."),
     "bill.carried_in_kwh": ("כולל {amount} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
                             "Includes {amount} kWh of {name} from an earlier period that were reported late."),

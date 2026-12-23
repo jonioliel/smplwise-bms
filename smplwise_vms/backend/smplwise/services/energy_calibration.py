@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 from ..db import has_table, new_id
 from ..errors import ApiError, conflict
 from . import energy_store as st
+from . import meter_ratio as mr
 from .timeutil import iso_from_epoch_or_none, parse_utc
 from ..error_text import tpl
 
@@ -136,25 +137,34 @@ class Segment:
     offset_wh: int
     calibration_id: str | None
     effective_date: str | None
+    # METERS-RATIO-2790: a corrected transformer ratio - what the ratio is, and what the counter is counted with (both 1: no correction here)
+    ratio: Decimal = ONE
+    counted: Decimal = ONE
+
+    @property
+    def calibrated(self) -> bool:
+        return self.factor != ONE or self.offset_wh != 0
 
     @property
     def identity(self) -> bool:
-        return self.factor == ONE and self.offset_wh == 0
+        return not self.calibrated and self.ratio == self.counted
 
     def physical(self, raw_wh: int | None) -> int | None:
         if raw_wh is None:
             return None
         if self.identity:
             return raw_wh
-        return round_int(self.factor * raw_wh) + self.offset_wh
+        return round_int(self.energy(raw_wh)) + self.offset_wh
 
     def counter(self, physical_wh: int) -> int:
         if self.identity:
             return physical_wh
-        return round_int((Decimal(physical_wh) - self.offset_wh) / self.factor)
+        exact = (Decimal(physical_wh) - self.offset_wh) / self.factor
+        return round_int(exact if self.ratio == self.counted else exact * self.counted / self.ratio)
 
     def energy(self, raw_wh: int) -> Decimal:
-        return Decimal(raw_wh) if self.factor == ONE else self.factor * raw_wh
+        exact = Decimal(raw_wh) if self.factor == ONE else self.factor * raw_wh
+        return exact if self.ratio == self.counted else exact * self.ratio / self.counted
 
 
 IDENTITY = Segment(0, None, ONE, 0, None, None)
@@ -176,12 +186,31 @@ def active_calibrations(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3
                         (meter_id,)).fetchall()
 
 
-def segments(conn: sqlite3.Connection, meter_id: str) -> list[Segment]:
-    """The calibration line of one meter, covering all time, adjacent equal calibrations merged. Without any calibration: one
-    identity segment (and nothing else is read)."""
-    if not has_tables(conn):
-        return [IDENTITY]
-    cals = active_calibrations(conn, meter_id)
+def segments(conn: sqlite3.Connection, meter_id: str, line: mr.Line | None = None) -> list[Segment]:
+    """The line every reader of energy goes through: the calibrations of one meter and, where its transformer ratio was corrected, the
+    corrections (METERS-RATIO-2790). Covers all time. `line`: the ratios to read with instead of the saved ones (a correction that is only shown)."""
+    cals = active_calibrations(conn, meter_id) if has_tables(conn) else []
+    out = _calibration_line(conn, meter_id, cals)
+    line = mr.corrected(conn, meter_id) if line is None else line
+    if line is None:
+        return out
+    made = {c["id"]: c["ratio"] for c in cals}
+    cut: list[Segment] = []
+    for s in out:
+        for sp in line.spans:
+            lo, ends = max(s.start, sp.start), [x for x in (s.end, sp.end) if x is not None]
+            hi = min(ends) if ends else None
+            if hi is not None and hi <= lo:
+                continue
+            ratio, counted = Decimal(str(sp.ratio)), Decimal(str(sp.counted))
+            # a calibration compares the counter with the face of the meter: its offset is a number on that face, at the ratio of that time
+            offset = round_int(s.offset_wh * ratio / Decimal(str(made.get(s.calibration_id) or sp.counted))) if s.offset_wh else 0
+            cut.append(Segment(lo, hi, s.factor, offset, s.calibration_id, s.effective_date, ratio, counted))
+    return cut
+
+
+def _calibration_line(conn: sqlite3.Connection, meter_id: str, cals: Sequence[sqlite3.Row]) -> list[Segment]:
+    """The calibrations alone, adjacent equal ones merged. Without any: one identity segment (and nothing else is read)."""
     if not cals:
         return [IDENTITY]
     epochs = conn.execute("SELECT id, started_at, ended_at FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()
@@ -325,22 +354,36 @@ def _can_undo(created_at: str, voided_at: str | None, now: int) -> tuple[bool, s
 
 # ---------------------------------------------------------------- manual readings
 
-def _monotonic(conn: sqlite3.Connection, meter_id: str, epoch_id: str, ts: int, value_wh: int) -> None:
-    """Readings of the same physical meter (counter life) never go down in time; one reading per instant."""
+def typed_wh(r: Any) -> int:
+    """What a kept reading says on the face of the meter."""
+    return reading_wh(r["typed_value"], r["typed_unit"])[0]
+
+
+def valued(r: Any, line: mr.Line | None) -> Any:
+    """A kept reading with the energy it stands for now: a reading that was typed before the ratio was corrected follows the correction."""
+    if line is None:
+        return r
+    return dict(r) | {"value_wh": primary_wh(typed_wh(r), line.at(int(parse_utc(r["read_at"]).timestamp())).ratio)}
+
+
+def _monotonic(conn: sqlite3.Connection, meter_id: str, epoch_id: str, ts: int, face_wh: int) -> None:
+    """Readings of the same physical meter (counter life) never go down in time; one reading per instant. Compared as they are written on
+    the meter (`face_wh`): its ratio may have been corrected between two of them."""
     at = _iso(ts)
     same = conn.execute("SELECT 1 FROM energy_meter_manual_readings WHERE meter_id = ? AND read_at = ? AND voided_at IS NULL", (meter_id, at)).fetchone()
     if same:
         raise conflict("reading_exists", "כבר נשמרה קריאה למונה הזה באותו זמן.", fields=["read_at"])
-    prev = conn.execute("SELECT read_at, value_wh FROM energy_meter_manual_readings WHERE meter_id = ? AND epoch_id = ? AND voided_at IS NULL AND read_at < ? "
+    prev = conn.execute("SELECT read_at, value_wh, typed_value, typed_unit FROM energy_meter_manual_readings WHERE meter_id = ? AND epoch_id = ? AND voided_at IS NULL AND read_at < ? "
                         "ORDER BY read_at DESC LIMIT 1", (meter_id, epoch_id, at)).fetchone()
-    nxt = conn.execute("SELECT read_at, value_wh FROM energy_meter_manual_readings WHERE meter_id = ? AND epoch_id = ? AND voided_at IS NULL AND read_at > ? "
+    nxt = conn.execute("SELECT read_at, value_wh, typed_value, typed_unit FROM energy_meter_manual_readings WHERE meter_id = ? AND epoch_id = ? AND voided_at IS NULL AND read_at > ? "
                        "ORDER BY read_at LIMIT 1", (meter_id, epoch_id, at)).fetchone()
-    if prev is not None and value_wh < prev["value_wh"]:
+    line = mr.corrected(conn, meter_id)
+    if prev is not None and face_wh < typed_wh(prev):
         raise ApiError(422, "reading_not_monotonic", "הקריאה נמוכה מקריאה ידנית קודמת של אותו מונה.",
-                       details={"fields": ["value"], "neighbour": {"read_at": prev["read_at"], "value_kwh": _kwh(prev["value_wh"])}})
-    if nxt is not None and value_wh > nxt["value_wh"]:
+                       details={"fields": ["value"], "neighbour": {"read_at": prev["read_at"], "value_kwh": _kwh(valued(prev, line)["value_wh"])}})
+    if nxt is not None and face_wh > typed_wh(nxt):
         raise ApiError(422, "reading_not_monotonic", "הקריאה גבוהה מקריאה ידנית מאוחרת יותר של אותו מונה.",
-                       details={"fields": ["value"], "neighbour": {"read_at": nxt["read_at"], "value_kwh": _kwh(nxt["value_wh"])}})
+                       details={"fields": ["value"], "neighbour": {"read_at": nxt["read_at"], "value_kwh": _kwh(valued(nxt, line)["value_wh"])}})
 
 
 def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, meter: sqlite3.Row, *, read_at: int, value: Any, unit: str,
@@ -349,7 +392,7 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     keeps what the person read off the meter, `value_wh` is the energy it stands for (primary_wh)."""
     if meter["status"] == "retired":
         raise conflict("meter_retired", "המונה הוצא משימוש.")
-    value_wh, typed = reading_wh(value, unit)
+    face_wh, typed = reading_wh(value, unit)
     if read_at > now + FUTURE_SLACK_S:
         raise ApiError(422, "validation", "זמן הקריאה בעתיד.", details={"fields": ["read_at"]})
     created = int(parse_utc(meter["created_at"]).timestamp())
@@ -357,9 +400,11 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     before_meter = read_at < created - FUTURE_SLACK_S
     if epoch is None or (before_meter and read_at < created - HEAD_BACKDATE_S):
         raise ApiError(422, "validation", "זמן הקריאה לפני הוספת המונה למערכת.", details={"fields": ["read_at"]})
-    ratio = float(epoch["ratio"] or meter["ratio"])
-    value_wh = primary_wh(value_wh, ratio)
-    _monotonic(conn, meter["id"], epoch["id"], read_at, value_wh)
+    line = mr.line(conn, meter["id"])
+    ratio = line.at(read_at).ratio
+    max_kw = line.counted_max_kw(float(meter["max_kw"]))
+    value_wh = primary_wh(face_wh, ratio)
+    _monotonic(conn, meter["id"], epoch["id"], read_at, face_wh)
     segs = segments(conn, meter["id"])
     seg = segment_at(segs, read_at)
     counter_wh = seg.counter(value_wh)
@@ -367,11 +412,11 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
     billed = billed_until(conn, meter["id"])
     if before_meter:
         # BILL-start-reading: before the meter was added only an opening reading (before the counter's first reading) is accepted
-        head = store.manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, max_kw=float(meter["max_kw"]), epoch_lo=lo, epoch_hi=hi,
+        head = store.manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, max_kw=max_kw, epoch_lo=lo, epoch_hi=hi,
                                     billed_until=billed, tz=tz, dry_run=True)
         if head.reason != "head_gap":
             raise ApiError(422, "validation", "זמן הקריאה לפני הוספת המונה למערכת.", details={"fields": ["read_at"]})
-    plan = store.manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, max_kw=float(meter["max_kw"]), epoch_lo=lo, epoch_hi=hi,
+    plan = store.manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, max_kw=max_kw, epoch_lo=lo, epoch_hi=hi,
                                 billed_until=billed, tz=tz, dry_run=dry_run)
     system_wh = seg.physical(sys_raw)
     span_from = None
@@ -456,12 +501,13 @@ REPLACEMENT_REASONS = ("replacement_final", "replacement_kept")
 
 
 def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, meter: sqlite3.Row, *, at: int, final_wh: int | None,
-                       explicit_at: bool) -> dict[str, Any]:
+                       face_final: int | None, explicit_at: bool) -> dict[str, Any]:
     """The checks a replacement and its preview share (raises the refusals) and what the typed final reading does.
     - CU3-16: never inside a billed span, and an explicit `at` never at or before the counter's latest reading (the screens never send it);
     - CU3-03: the final reading is never lower than an earlier manual reading of the same counter life, never above the meter's power cap
       over the gap since the last report (422 `implausible`), and is judged against the recent daily use (`plan.warnings`).
-    Returns {epoch, lo, seg, counter_final, plan} (plan None without a typed final reading)."""
+    `final_wh` is the energy, `face_final` what is written on the meter; `max_kw` the power limit on the scale of its counter.
+    Returns {epoch, lo, seg, counter_final, max_kw, plan} (plan None without a typed final reading)."""
     if meter["status"] == "retired":
         raise conflict("meter_retired", "המונה הוצא משימוש.")
     epoch, lo, hi = epoch_of(conn, meter["id"], at)
@@ -475,15 +521,16 @@ def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: Zone
         raise ApiError(422, "replace_before_last_reading", "מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.",
                        details={"fields": ["at"], "last_reading_at": _iso(last)})
     seg = segment_at(segments(conn, meter["id"]), at - 1)
-    if final_wh is None:
-        return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": None, "plan": None}
-    _monotonic(conn, meter["id"], epoch["id"], at - 1, final_wh)
+    max_kw = mr.line(conn, meter["id"]).counted_max_kw(float(meter["max_kw"]))
+    if final_wh is None or face_final is None:
+        return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": None, "max_kw": max_kw, "plan": None}
+    _monotonic(conn, meter["id"], epoch["id"], at - 1, face_final)
     counter_final = seg.counter(final_wh)
-    plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=float(meter["max_kw"]), epoch_lo=lo, tz=tz)
+    plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=max_kw, epoch_lo=lo, tz=tz)
     if plan.effect == "refuse":
         raise ApiError(422, "implausible", "הקריאה הסופית גבוהה מהסביר להספק המרבי של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
                        details={"fields": ["old_final_reading_kwh"], "added_kwh": _kwh(round_int(seg.energy(plan.wh))), "from": _iso(plan.t0)})
-    return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": counter_final, "plan": plan}
+    return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": counter_final, "max_kw": max_kw, "plan": plan}
 
 
 def start_check(*, start_wh: int, shown_wh: int | None, ratio: float, plan: st.FinalPlan | None, at: int, now: int) -> dict[str, Any]:
@@ -567,6 +614,8 @@ def save_calibration(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneIn
         day = st.local_date(billed, tz)
         raise conflict("calibration_billed", "התקופה עד " + _fmt_date(day.isoformat()) + " כבר חויבה. אפשר לכייל רק מהתאריך הזה והלאה.",
                        fields=["effective_date"], first_date=day.isoformat())
+    line = mr.corrected(conn, meter["id"])
+    here = None if line is None else line.at(at)
     if anchor_reading_id:
         a = conn.execute("SELECT * FROM energy_meter_manual_readings WHERE id = ? AND meter_id = ? AND voided_at IS NULL", (anchor_reading_id, meter["id"])).fetchone()
         if a is None:
@@ -576,7 +625,10 @@ def save_calibration(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneIn
         raw = a["counter_wh"] if a["effect"] == "allocation" else a["system_raw_wh"]
         if raw is None:
             raise ApiError(422, "anchor_without_counter", "אין ערך מונה במערכת לזמן הקריאה הזו, ולכן אי אפשר לכייל לפיה.", details={"fields": ["anchor_reading_id"]})
-        offset_wh = int(a["value_wh"]) - round_int(f * int(raw))
+        if here is None:
+            offset_wh = int(a["value_wh"]) - round_int(f * int(raw))
+        else:
+            offset_wh = primary_wh(typed_wh(a), here.ratio) - round_int(f * int(raw) * Decimal(str(here.ratio)) / Decimal(str(here.counted)))
     else:
         offset_wh = 0 if offset_kwh is None else round_int(to_decimal(offset_kwh, "offset_kwh") * 1000)
     if abs(offset_wh) > MAX_OFFSET_WH:
@@ -588,9 +640,9 @@ def save_calibration(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneIn
         return calibration_out(row, now=now, names={}, in_force=False)
     row["id"] = new_id()
     conn.execute("""INSERT INTO energy_meter_calibrations(id, meter_id, epoch_id, effective_date, effective_from, factor, offset_wh, anchor_reading_id, note,
-                    created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    created_by, created_at, ratio) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                  (row["id"], row["meter_id"], row["epoch_id"], row["effective_date"], row["effective_from"], row["factor"], offset_wh, row["anchor_reading_id"],
-                  row["note"], actor, row["created_at"]))
+                  row["note"], actor, row["created_at"], None if here is None else here.ratio))
     return calibration_out(row, now=now, names=_user_names(conn, {actor} if actor else set()), in_force=False)
 
 
@@ -627,7 +679,7 @@ def undo_calibration(conn: sqlite3.Connection, meter: sqlite3.Row, calibration_i
 
 # ---------------------------------------------------------------- the log of one meter
 
-def suggestion(rows: Sequence[sqlite3.Row], current_epoch_id: str | None) -> dict[str, Any] | None:
+def suggestion(rows: Sequence[Any], current_epoch_id: str | None) -> dict[str, Any] | None:
     """A factor from the two latest readings of the current counter life that the system measured itself (a system reading within
     15 minutes, saved for comparison), at least a day apart: factor = physical change / system change. Only a hint - nothing applies
     it unless a person saves a calibration."""
@@ -659,17 +711,20 @@ def meter_log(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, met
     current = segment_at(segs, now)
     epoch = conn.execute("SELECT id FROM energy_meter_epochs WHERE meter_id = ? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1", (meter["id"],)).fetchone()
     items = []
+    line = mr.corrected(conn, meter["id"])
     for r in readings:
         seg = segment_at(segs, int(parse_utc(r["read_at"]).timestamp()))
-        items.append(reading_out(r, seg_physical=seg.physical(r["system_raw_wh"]), now=now, names=names))
+        items.append(reading_out(valued(r, line), seg_physical=seg.physical(r["system_raw_wh"]), now=now, names=names))
     billed = billed_until(conn, meter["id"])
     return {
         "meter_id": meter["id"],
         "items": items,
         "calibrations": [calibration_out(c, now=now, names=names, in_force=c["id"] == current.calibration_id) for c in cals],
         "calibration": {"factor": factor_text(current.factor), "offset_kwh": _kwh(current.offset_wh), "calibration_id": current.calibration_id,
-                        "effective_date": current.effective_date, "identity": current.identity},
-        "suggestion": suggestion(readings, epoch["id"] if epoch else None),
+                        "effective_date": current.effective_date, "identity": not current.calibrated},
+        # both readings of a suggestion on the scale of the counter: what the face of the meter shows, as it is counted
+        "suggestion": suggestion(readings if line is None else [dict(r) | {"value_wh": primary_wh(typed_wh(r), line.spans[-1].counted)} for r in readings],
+                                 epoch["id"] if epoch else None),
         "billed_until": _iso(billed),
         "first_calibration_date": (st.local_date(billed, tz).isoformat() if billed else None),
         "undo_window_hours": UNDO_WINDOW_S // 3600,

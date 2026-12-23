@@ -963,7 +963,8 @@ def test_the_migration_is_0261_and_guarded_for_other_numberings(settings, tmp_pa
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
     applied = db.migrate()
     assert (261 in applied) == (history == "ran_as_0262") and recorded not in applied
-    created = [x for x in db.ensure_migration_objects() if "energy_meter_feeds" not in x and "energy_meter_alerts" not in x]  # those are of 0262_meter_control.sql
+    # the tables of the meter control page are of 0262_meter_control.sql
+    created = [x for x in db.ensure_migration_objects() if "energy_meter_feeds" not in x and "energy_meter_alerts" not in x]
     assert bool(created) == (history == "261_was_another_file")
     TestClient(create_app(settings)).get(f"{API}/me")  # the start-up: nothing fails
     with db.connection(mode="read") as conn:
