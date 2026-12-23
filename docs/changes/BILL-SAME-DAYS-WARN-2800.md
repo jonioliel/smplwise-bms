@@ -42,6 +42,11 @@ The day, in the time zone of the bill, is the one that the note on the bill says
 that jumped, also when a later reading confirmed it after the bill ended; for a restart, the day of the reading that settled it; for a held reading,
 the day it was first sent. A step belongs to a bill when some of the time it was counted over is in the bill.
 
+What counts as such a step is decided once, where the readings are counted (`services/energy_counter.py`, METER-FALSE-READING-2790): the warning
+reads the flags that are left on the readings and the reading that is held, and has no rule of its own. A restart that was counted at once, by an
+earlier version, is told from its own reading. Ordinary, and therefore not said: a spike that was dropped, a restart that the source of the meter
+announces (`last_reset`), a meter that was replaced (the bill shows it already).
+
 **Days whose readings were deleted.** The steps are read from the raw readings, which are kept for a while (`energy.raw_retention_days`,
 `water.raw_retention_days`). When the bill has days whose readings are gone although the meter was measured then, one sentence says until which
 day nothing could be checked (`unchecked_until`), in the dialog and in the history of the bill (`readings_unchecked`). It asks for no
