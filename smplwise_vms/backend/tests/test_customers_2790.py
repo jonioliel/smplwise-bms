@@ -201,6 +201,25 @@ def test_a_start_that_makes_a_missing_table_again_keeps_the_types_that_were_chos
     assert again.ensure_migration_objects() == []
 
 
+def test_a_repair_that_fails_in_its_rows_leaves_no_empty_column_behind(settings, tmp_path, monkeypatch):
+    """The column and the rows that fill it are one step: the start says what failed, and the next one does all of it."""
+    db = dbmod.Database(settings.db_path)
+    db.migrate()
+    with db.connection() as conn:
+        _put(conn, "sites", id="s", name="אתר")
+    file = tmp_path / "0264_half.sql"
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", tmp_path)
+    file.write_text("ALTER TABLE sites ADD COLUMN rr_note TEXT;\nUPDATE sites SET rr_note = rr_nope(name);\n", encoding="utf-8")
+    with pytest.raises(dbmod.SchemaIncomplete, match="0264_half.sql.*sites.rr_note.*rr_nope"):
+        db.ensure_migration_objects()
+    with db.connection(mode="read") as conn:
+        assert "rr_note" not in [c[1] for c in conn.execute("PRAGMA table_info(sites)")]
+    file.write_text("ALTER TABLE sites ADD COLUMN rr_note TEXT;\nUPDATE sites SET rr_note = upper('x');\n", encoding="utf-8")
+    assert db.ensure_migration_objects() == ["sites.rr_note"] and db.ensure_migration_objects() == []
+    with db.connection(mode="read") as conn:
+        assert [r[0] for r in conn.execute("SELECT rr_note FROM sites")] == ["X"]
+
+
 def test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing(settings, tmp_path, monkeypatch):
     real, released = dbmod.MIGRATIONS_DIR, tmp_path / "v278"
     released.mkdir()
