@@ -27,7 +27,7 @@ import { customerCss } from './styles';
 import type { TurnoverStart } from './turnover';
 import { mayTurnOver } from './turnover-access';
 import {
-  accountsOfNext, askOf, choosesAccounts, chosenAccounts, emptyDays, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving,
+  accountsOfNext, askOf, choosesAccounts, chosenAccounts, emptyDays, emptyUse, fixOfBlocker, freshChoice, hasLeft, idsOfSame, mayApprove, missingOf, pageOf, problemsOf, saidStart, stayOf, textsOf, turnoverOf, withAccount, withLeaving,
   type Choice, type Missing, type Problem, type Who,
 } from './turnover-logic';
 import { turnoverCss } from './turnover-styles';
@@ -85,6 +85,7 @@ export class CustomerTurnoverDialog extends LitElement {
   @state() private done: Turnover | null = null;
   @state() private undone: TurnoverUndone | null = null;
   @state() private askUndo = false;
+  @state() private using = false; // the accounts behind the sum of the empty days are open
   @state() private hits: readonly CustomerSame[] = [];
   @state() private low = false;
   /** The confirmation of what is missing is not on the screen: with many meters and people it lies below the edge. */
@@ -519,11 +520,33 @@ export class CustomerTurnoverDialog extends LitElement {
   }
 
   /** The handover in one line. */
-  private line(v: Pick<TurnoverPreview, 'ends_on' | 'starts_on'> & { out: string; into: string; days: number; counted?: string }) {
+  private line(v: Pick<TurnoverPreview, 'ends_on' | 'starts_on'> & { out: string; into: string; days: number; counted?: unknown }) {
     return html`<div class="over" data-over><div class="out"><small>${tr('הלקוח היוצא')}</small><b title=${v.out}>${v.out}</b><span class="when">${tr('עד {date}, כולל', { date: day(v.ends_on) })}</span></div>
-      <div class="gap" data-days=${v.days}>${v.days ? html`<span>${emptyText(v.days)}</span><span>${v.counted || tr('בלי חיוב')}</span>` : nothing}</div>
+      <div class="gap" data-days=${v.days}>${v.days ? html`<span>${emptyText(v.days)}</span>${v.counted ?? html`<span>${tr('בלי חיוב')}</span>`}` : nothing}</div>
       <div class="in ${v.starts_on ? '' : 'none-in'}"><small>${tr('הלקוח הבא')}</small><b title=${v.into}>${v.into || (v.starts_on ? tr('לקוח אחר') : tr('המקום נשאר ריק'))}</b><span class="when">${v.starts_on ? tr('מחויב מ־{date}', { date: day(v.starts_on) }) : tr('אין חיוב')}</span></div></div>`;
   }
+
+  /** What the empty days counted: a sum of electricity and one of water; behind it, when it holds several accounts, each by its name. */
+  private used(v: TurnoverPreview) {
+    const use = emptyUse(v.accounts);
+    const sum = use.sums.map((s) => amount(s.quantity, s.unit).replace(' ', '\u00a0')).join(', ');
+    const text = sum ? tr('{amount}, בלי חיוב', { amount: sum }) : tr('בלי חיוב');
+    if (!use.many) return html`<span>${text}</span>`;
+    const at = this.page('uses', use.rows, 8);
+    return html`<button type="button" class="use" data-use aria-expanded=${this.using ? 'true' : 'false'} aria-controls="uses" @click=${() => (this.using = !this.using)}><span>${text}${use.silent ? html` · ${tr('חסרה קריאה')}` : nothing}</span><sw-icon name=${this.using ? 'chevronUp' : 'chevronDown'} size="16"></sw-icon></button>
+      <div class="uses" id="uses" data-uses ?hidden=${!this.using}><div role="list" aria-label=${tr('הצריכה בימים הריקים')}>${at.rows.map((r) => html`<div role="listitem"><sw-icon name=${mediumIcon(r.unit === 'm3' ? 'water' : 'energy')} size="16"></sw-icon><b>${r.name}</b><span class="nb">${r.quantity === null ? tr('אין קריאה') : amount(r.quantity, r.unit)}</span></div>`)}</div>${this.pager('uses', at, tr('הצריכה בימים הריקים'))}</div>`;
+  }
+
+  /** The list of the empty days closes with Escape (the window stays) and with a press elsewhere. */
+  private readonly onUseKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !this.using) return;
+    e.stopPropagation();
+    this.using = false;
+    this.renderRoot.querySelector<HTMLElement>('[data-use]')?.focus();
+  };
+  private readonly onPress = (e: Event) => {
+    if (this.using && !e.composedPath().some((x) => x instanceof Element && x.matches('.gap'))) this.using = false;
+  };
 
   private blocker(b: TurnoverIssue) {
     const fix = fixOfBlocker(b.code);
@@ -600,11 +623,10 @@ export class CustomerTurnoverDialog extends LitElement {
     const [gone, come] = [folk('leaving'), folk('entering')];
     const stops = this.page('stops', v.blockers, 1);
     const lacks = this.page('lacks', missing, this.layout === 'mid' && missing.length > 2 ? 1 : 2);
-    const counted = v.accounts.flatMap((a) => (a.empty?.quantity && Number(a.empty.quantity) > 0 ? [amount(a.empty.quantity, a.empty.unit)] : [])).join(', ');
     const permanent = textsOf(v.permanent);
     const first = full && permanent.length > 0;
     const notes = full ? this.page('notes', [permanent.join(' '), ...told].filter(Boolean), 1) : this.page('notes', told, 2); // what is not undone comes first
-    return html`${this.told()}${this.line({ ends_on: v.ends_on, starts_on: v.starts_on, out: v.customer.name, into: v.next?.name ?? '', days: v.empty?.days ?? 0, counted: counted ? tr('{amount}, בלי חיוב', { amount: counted }) : '' })}
+    return html`${this.told()}${this.line({ ends_on: v.ends_on, starts_on: v.starts_on, out: v.customer.name, into: v.next?.name ?? '', days: v.empty?.days ?? 0, counted: this.used(v) })}
       ${v.blockers.length ? html`<div class="before" role="group" aria-label=${tr('מה עוצר את ההחלפה')}>${stops.rows.map((b) => this.blocker(b))}${this.pager('stops', stops, tr('מה עוצר את ההחלפה'))}</div>` : nothing}
       <div class="two"><section class="col" aria-label=${tr('הלקוח היוצא')}><div class="hd"><h3>${tr('חשבון סופי')}</h3>${v.accounts.length ? html`<span class="tag warn">${tr('טיוטה')}</span>` : nothing}<span class="sp"></span>${this.pager('out', out, tr('חשבון סופי'))}</div>
           ${v.accounts.length ? html`<p class="dim">${tr('נשמר כטיוטה, ולא נשלח עד שאדם בודק ומפיק אותו.')}</p><div class="list">${out.rows.map((a) => this.outAccount(a, choosesAccounts(v), v.blockers.length > 0))}</div>` : html`<p class="dim">${tr('אין ללקוח חשבונות במקום הזה.')}</p>`}
@@ -717,7 +739,7 @@ export class CustomerTurnoverDialog extends LitElement {
     if (!this.open) return nothing;
     // while the existing reading form is up this dialog steps aside: one dialog at a time, and the choices stay
     return html`${this.reading ? this.readingForm() : html`<sw-dialog open xl heading=${tr('החלפת לקוח')} subheading=${this.stay ? placeLine(this.stay) : ''} .locked=${this.locked} data-phase=${this.phase} @close=${(e: Event) => { e.stopPropagation(); this.shut(); }}>
-        <div class="stage" tabindex="-1" aria-busy=${this.busy ? 'true' : 'false'} data-stage=${this.phase}>${this.body()}</div>${this.footer()}</sw-dialog>`}${this.hits.length ? this.sameDialog() : nothing}`;
+        <div class="stage" tabindex="-1" aria-busy=${this.busy ? 'true' : 'false'} data-stage=${this.phase} @pointerdown=${this.onPress} @keydown=${this.onUseKey}>${this.body()}</div>${this.footer()}</sw-dialog>`}${this.hits.length ? this.sameDialog() : nothing}`;
   }
 }
 

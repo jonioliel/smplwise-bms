@@ -254,6 +254,8 @@ export class DevicesSchedules extends LitElement {
     this.phoneMq.removeEventListener('change', this.onPhone);
     window.removeEventListener('resize', this.onResize);
     this.resizeFrame.cancel();
+    this.barSize.disconnect();
+    this.bar = null;
     this.removeEventListener('scroll', this.onScroll);
     window.removeEventListener('pointerdown', this.onOutside, true);
     window.removeEventListener('keydown', this.onKey);
@@ -290,11 +292,28 @@ export class DevicesSchedules extends LitElement {
   /** FIX2200: how many schedules fit between the top of the list and the bottom of the screen, less the pager's band (measureFitItems).
    * NOSCROLL-295: the rows, the table and the cards views alike (a grid takes whole rows of cards); the ungrouped list only. */
   private measureFit(): void {
+    const bar = this.renderRoot.querySelector<HTMLElement>('.dh');
+    if (bar !== this.bar) {
+      this.bar = bar;
+      this.barSize.disconnect();
+      if (bar) this.barSize.observe(bar);
+    }
+    this.barHeight = bar?.offsetHeight ?? 0;
     const sel = this.view === 'rows' ? '[data-sched-rows]' : this.view === 'table' ? '[data-sched-table]' : this.view === 'cards' ? '[data-sched-grid]' : '';
     const list = sel && !this.filters.group && !this.sub && this.lists.paged ? this.renderRoot.querySelector<HTMLElement>(sel) : null;
     const fit = measureFitItems({ host: this, list, itemSelector: '[data-schedule]', pager: this.renderRoot.querySelector<HTMLElement>('[data-sched-pager]'), padded: [this.renderRoot.querySelector<HTMLElement>('.page')] });
     if (fit !== null && (this.fitRows === null || fit < this.fitRows)) this.fitRows = fit; // only ever smaller until a reset (no oscillation)
   }
+
+  /** SCHED-BAR-FIT-2790: the bar over the list. Its tabs and keys draw themselves after this screen, so it can take a second row when the list
+   * was fitted already; a fit that was measured with another height is taken again, before the screen is painted. */
+  private bar: HTMLElement | null = null;
+  private barHeight = 0;
+  private readonly barSize = new ResizeObserver(() => {
+    if (this.bar?.offsetHeight === this.barHeight) return;
+    this.fitRows = null;
+    this.requestUpdate();
+  });
 
   /** CR-FE-NITS-2442 (06:RESIZE-1): a run of window resize events restarts the fit once per animation frame (was once per event). */
   private resizeFrame = new FrameCoalescer(() => {

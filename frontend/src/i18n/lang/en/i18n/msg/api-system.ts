@@ -22,6 +22,8 @@ export const en = {
   'חשבונות הוחזרו מושהים': 'accounts came back paused',
   'לקוח אחד הוחזר בלי מספר לקוח, כי המספר ניתן ללקוח אחר': 'one customer came back without a customer number, because it was given to another customer',
   'לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר': 'customers came back without a customer number, because it was given to another customer',
+  'כרטיס אחד של דייר שנמחק נשאר בחוץ': 'one card of a resident who was erased stayed out',
+  'כרטיסים של דיירים שנמחקו נשארו בחוץ': 'cards of residents who were erased stayed out',
   'לא הוחזרו, כי היום רשום אחרת: {list}': 'not brought back, because something else is on record today: {list}',
   'אתרים': 'Sites',
   'מבנים': 'Buildings',

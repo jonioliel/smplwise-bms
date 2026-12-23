@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { installStationsMock, newMock, openStations, type StationsMock } from './wiskey-stations-mocks';
 import { tallDesktop } from './helpers/tall-desktop';
 import { ddItems, ddValue, pickOption } from './helpers/wk-choose';
+import { settle } from './helpers/settle';
 
 // CR-036 slice S6 - the native stations and doors screen ("תחנות ודלתות") behind the real shell, against a MOCKED backend
 // (tests/wiskey-stations-mocks.ts: invented stations, drawn stills, recorded writes; no WisKey, no Home Assistant, no station).
@@ -259,6 +260,7 @@ test.describe('wiskey-stations: filters, search, views, places', () => {
     const head = table.locator('thead');
     for (const col of ['תחנה', 'מצב', 'שיחה', 'פעולות', 'מיקום', 'נראה לאחרונה', 'סנכרון']) await expect(head).toContainText(col);
     for (const col of ['דלתות', 'דגם · קושחה']) await expect(head).not.toContainText(col);
+    await settle(page);
     expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     // and growing the window brings the columns back without a reload
     await page.setViewportSize({ width: 1600, height: 900 });

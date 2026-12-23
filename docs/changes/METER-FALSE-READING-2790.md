@@ -28,14 +28,14 @@ and the alert of a silent meter comes after the usual time. The alert is on the 
 in 2.78.
 
 **The bill says every jump** that it includes and every one it does not, with the time and the amount, in the period that has its energy. More than five of a kind are
-one sentence with their number and sum. If a counter begins again under a load above its limit, the readings that waited at that moment are not counted; the bill
-says how much they were.
+one sentence with their number and sum. The one exception is a counter that begins again under a load above its limit, below.
 
 ## What is still open
 
-- A false value that goes on for several readings can still be counted, and the bill shows it. Row `METER-LEVEL-MEMORY-2800`.
-- A known difference from 2.78: when a counter begins again under a load above its limit, the readings that waited at that moment (measured: up to 3.6
-  times what is used between two readings) are not counted. The bill says how much they were.
+- A false value that goes on for several readings can still be counted. The bill usually shows it, not always with the whole amount. Row `METER-LEVEL-MEMORY-2800`.
+- A known difference from 2.78: when a counter begins again under a load above its limit, the readings that waited at that moment are not counted. Measured
+  by the independent check: up to 3.9 times what is used between two readings, and up to 1.9 in 2.78. The bill says that the counter began again, and the
+  amount that was not counted only in part: in the worst case one reading of them. Row `METER-LEVEL-MEMORY-2800`.
 - The time of a jump on the bill is the second before the reading that jumped, so that a jump at midnight is told in the period that has its energy.
 - Going back to 2.78 while a reading is held: the file is read, and that reading is judged by 2.78 as it judges any other. Not worse than before the upgrade, and not protected.
 - A clock of the server that jumps far ahead and comes back stops the count until the clock has passed that time. As in 2.78; a row of 2.80.
