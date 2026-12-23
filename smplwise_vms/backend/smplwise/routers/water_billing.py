@@ -26,7 +26,9 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bill_gaps, customers
 from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
+from ..services import energy_billing_pdf as pdfseam
 from ..services import energy_formula as fx
+from ..services import energy_limits as limits
 from ..services import energy_periods as per
 from ..services import energy_pricing as px
 from ..services import energy_billing_store as estore
@@ -36,7 +38,8 @@ from ..services import water_settings as ws
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
 from .customer_doors import save_bills
-from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
+from .energy_billing import (CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse,
+                             _user_key, pdf_answer, pdf_refusal)
 from .water import module_off
 
 router = APIRouter()
@@ -560,7 +563,19 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
 
 
 @router.get(f"{API}/bills/{{bid}}/pdf")
-def bill_pdf(bid: str, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
-    """Not in this slice: the PDF model is the electricity snapshot's (kWh lines). Stated, never a wrong document."""
-    wb.get_bill(conn, bid)
-    raise ApiError(503, "pdf_unavailable", "הפקת PDF לחיוב מים תתווסף בהמשך.", details={"message_en": "The PDF of a water bill is not available yet.", "reason": "pdf_later"})
+def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
+    """The water bill on the paper of the electricity bill, drawn from its sealed snapshot at every request: a draft and a cancelled bill say so
+    across the page. No file is kept."""
+    bill = wb.get_bill(conn, bid)
+    snap = json.loads(bill["snapshot_json"])
+    watermark = bill["state"] if bill["state"] in ("draft", "void") else "copy" if copy else None
+    limits.take_pdf(request.app, _user_key(principal))
+    logo = eb.logo_bytes(conn, settings_of(request).data_dir, ((snap.get("business") or {}).get("logo") or {}).get("sha256"))
+    try:
+        content = pdfseam.render(snap, logo=logo, watermark=watermark)
+    except pdfseam.PdfUnavailable:
+        raise ApiError(503, "pdf_unavailable", "הפקת PDF אינה זמינה בגרסה זו.") from None
+    except pdfseam.PdfFailed as exc:
+        raise pdf_refusal(exc) from None
+    audit(conn, actor=principal, action="water.bill.pdf", decision="allowed", resource_type="water_bill", resource_id=bid, request_id=_rid(request), details={"watermark": watermark})
+    return pdf_answer(content, bill)

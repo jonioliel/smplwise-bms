@@ -1739,10 +1739,10 @@ export interface WaterBillPaid {
   reference: string | null;
 }
 
-/** The water bill has no PDF yet (stated, never a wrong document). */
+/** Drawn at every request, never kept: `ready`, or `unavailable` when this installation has no engine for it. */
 export interface WaterBillPdf {
-  state: "unavailable";
-  error_code: "pdf_later";
+  state: "ready" | "unavailable";
+  error_code: "pdf_unavailable" | null;
 }
 
 export interface WaterBillSent {

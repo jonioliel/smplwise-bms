@@ -19,6 +19,8 @@ export interface WaterMockOptions {
   givenUp?: { from: string; to: string; reason: string; at: string; by: string | null }[];
   /** BILL-CORRECT-CUSTOMER-2800: added to the draft bill (`changed_details`, `account_customer`) */
   draft?: Record<string, unknown>;
+  /** BILL-PAPER-WATER-2800: the code every request of a bill's PDF is refused with; `pdf_unavailable` also makes the bill say so */
+  pdfError?: { code: string; user_message: string; retryable: boolean };
   /** UTIL-FOLLOWUPS-2580: this many older, closed alerts after the four of the fixture (the log in server pages: `limit`, `before`, `next_cursor`) */
   history?: number;
 }
@@ -290,12 +292,18 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const items = empty ? [] : BILLS.map(billSummary);
       return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: { open: '1696.90', paid: '548.21' } });
     }
-    const bi = /^bills\/([^/]+)(?:\/(events))?$/.exec(w);
+    const bi = /^bills\/([^/]+)(?:\/(events|pdf))?$/.exec(w);
     if (bi) {
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
-      return json(route, b.state === 'draft' ? { ...bill(b), ...opts.draft } : bill(b));
+      if (bi[2] === 'pdf') {
+        const no = opts.pdfError;
+        if (no) return json(route, { ...no, correlation_id: 'x', details: {} }, no.retryable || no.code === 'pdf_unavailable' ? 503 : 422);
+        return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
+      }
+      const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
+      return json(route, { ...bill(b), pdf, ...(b.state === 'draft' ? opts.draft : {}) });
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });
