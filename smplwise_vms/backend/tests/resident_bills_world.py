@@ -114,6 +114,15 @@ class World:
             b = self.api("POST", f"{WATER}/bills/{b['id']}/issue", {"row_version": b["row_version"], "client_request_id": crid()})
         return b
 
+    def edit(self, account: dict[str, Any], base: str = "/energy", **fields: Any) -> None:
+        """A billing account saved from its form."""
+        now = self.api("GET", f"{base}/accounts/{account['id']}")
+        self.api("PATCH", f"{base}/accounts/{account['id']}", {"base_revision": now["revision"], **fields})
+
+    def hand(self, account: dict[str, Any], to: str, base: str = "/energy") -> None:
+        """The account moves to another customer."""
+        self.edit(account, base, customer_id=self.customers[to]["billing"]["id"])
+
     def mark(self, customer: str, card: str, sees: bool = True) -> None:
         self.api("POST", f"/customers/{self.customers[customer]['id']}/contacts", {"card_id": self.g.cards[card]["id"], "sees_bills": sees})
 

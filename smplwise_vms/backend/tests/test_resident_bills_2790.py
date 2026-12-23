@@ -629,6 +629,94 @@ def test_a_water_bill_names_its_unit_too(w, monkeypatch):
     assert [place_of(u) for u in w.get(DANA, "/usage")["items"] if u["kind"] == "water"] == [w.g.ids["a5"]]
 
 
+# ---------------------------------------------------------------- an account that was somebody else's, or counted another meter
+
+def month_of(w, card, kind="electricity"):
+    return {m["month"]: (m["quantity"], m["complete"]) for u in w.get(card, "/usage")["items"] if u["kind"] == kind for m in u["months"]}
+
+
+@pytest.mark.parametrize("kind", ["electricity", "water"])
+def test_an_account_that_moved_to_him_brings_nothing_from_before(w, monkeypatch, kind):
+    w.turn_water_on(monkeypatch)
+    accounts, base, bill = (w.accounts, "/energy", w.bill) if kind == "electricity" else (w.waters, WATER, w.water_bill)
+    bill(DANA, OCT), bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    months, unbilled = month_of(w, DANA, kind), [u for u in w.get(DANA)["unbilled"] if u["kind"] == kind]
+    assert months["2026-10"][0] and months["2026-12"][0] and unbilled == []
+    w.hand(accounts[ELI], DANA, base)
+    assert month_of(w, DANA, kind) == months
+    assert [u for u in w.get(DANA)["unbilled"] if u["kind"] == kind] == []
+
+
+def test_only_a_sealed_bill_in_his_own_name_is_his_consumption(w):
+    """Nothing says when the account moved; the bills say whose the days were."""
+    for name in (DANA, ELI):
+        w.bill(name, OCT), w.bill(name, NOV)
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA)
+    w.sql("UPDATE energy_accounts SET customer_id = ? WHERE id = ?", w.customers[DANA]["billing"]["id"], w.accounts[ELI]["id"])
+    after = month_of(w, DANA)
+    assert (after["2026-10"], after["2026-11"]) == (months["2026-10"], months["2026-11"])
+
+
+def test_the_chart_of_an_account_that_moved_to_him_has_nothing_from_before(w):
+    w.bill(ELI, OCT)
+    w.hand(w.accounts[ELI], DANA)
+    bill = w.bill(ELI, NOV)  # of the same account, in the name of דנה now
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [bill["id"]]
+    w.get(DANA, f"/electricity/{bill['id']}/file")
+    assert w.drawn[-1]["history"]["previous"] == [] and w.drawn[-1]["totals"] == bill["snapshot"]["totals"]
+
+
+def test_the_chart_keeps_the_bills_in_his_own_name(w):
+    w.bill(DANA, OCT)
+    bill = w.bill(DANA, NOV)
+    w.hand(w.accounts[DANA], ELI)
+    w.hand(w.accounts[DANA], DANA)
+    w.sign_in(DANA, PHONE_A)
+    w.get(DANA, f"/electricity/{bill['id']}/file")
+    assert [p["from"] for p in w.drawn[-1]["history"]["previous"]] == [OCT[0]]
+
+
+def test_an_account_that_counts_another_meter_tells_no_days_from_before(w):
+    w.bill(DANA, OCT)
+    w.edit(w.accounts[DANA], formula={"text": "[מונה 9]"})
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA)
+    assert (months["2026-10"], months["2026-11"]) == (("745.00", True), (None, False))
+
+
+@pytest.mark.parametrize("kept", ["mark", "log"])
+def test_the_day_an_account_moved_is_known_from_either_record(w, kept):
+    """The log is kept for a time, and an account that moved before there was a mark is only in the log."""
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA)
+    w.hand(w.accounts[ELI], DANA)
+    if kept == "mark":
+        w.sql("DELETE FROM audit_log")
+    else:
+        w.sql("DELETE FROM settings WHERE key LIKE 'billing.account_since.%'")
+        w.sql("UPDATE audit_log SET at = '2026-12-08T10:00:00Z' WHERE resource_id = ? AND action = 'energy.account.update'", w.accounts[ELI]["id"])
+    after = month_of(w, DANA)
+    assert (after["2026-10"], after["2026-11"]) == (months["2026-10"], months["2026-11"])
+
+
+@pytest.mark.parametrize("kind", ["electricity", "water"])
+def test_an_account_saved_with_nothing_new_goes_on_telling_its_days(w, monkeypatch, kind):
+    """A form sends all of its fields, the customer and the meters too."""
+    w.turn_water_on(monkeypatch)
+    account, base = (w.accounts[DANA], "/energy") if kind == "electricity" else (w.waters[DANA], WATER)
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA, kind)
+    now = w.api("GET", f"{base}/accounts/{account['id']}")
+    w.edit(account, base, name="שם אחר", customer_id=w.customers[DANA]["billing"]["id"], formula={"ast": now["formula"]["ast"]})
+    assert month_of(w, DANA, kind) == months and months["2026-10"][0]
+    with w.g.db.connection() as conn:
+        said = conn.execute("SELECT details_json FROM audit_log WHERE resource_id = ? AND action LIKE '%account.update'", (account["id"],)).fetchall()
+    assert [json.loads(r[0])["fields"] for r in said] == [["name"]]
+
+
 # ---------------------------------------------------------------- water
 
 def test_water_bills_stand_beside_the_electricity_bills(w, monkeypatch):
