@@ -45,6 +45,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | CUSTOMER-TURNOVER-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
 | CUSTOMER-TURNOVER-UI-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
 | CUSTOMER-FIXUPS-2790 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
+| CUSTOMERS-2790 | `pilot/CUSTOMERS-2790` | The seven rows of the customers |
 | UNIT-TYPES-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790`; migration 0264 |
 <!-- end of the waiting rows -->
 

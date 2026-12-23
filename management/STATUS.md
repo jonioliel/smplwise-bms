@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T05:38:54.659844+00:00
+Generated: 2026-12-23T05:39:34.979028+00:00
 
-Tasks: 1162 | Requirements: 1278 | Tests: 1295 | Screens: 32
+Tasks: 1163 | Requirements: 1279 | Tests: 1296 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 550
+- REVIEW: 551
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 193
+- V2: 194
 - V3: 3
 
 ## Blockers
@@ -1217,3 +1217,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMER-TURNOVER-UI-2780](tasks/CUSTOMER-TURNOVER-UI-2780.md) | V2 | REVIEW | The screen of a unit passing from one customer to the next: choose, preview, approve, drafts and one undo | CUSTOMER-CARD-2780, CUSTOMER-TURNOVER-2780 |
 | [UNIT-TYPES-2780](tasks/UNIT-TYPES-2780.md) | V2 | REVIEW | Unit types: the administrator names what a unit is (apartment, shop, floor, hotel room, storeroom, parking or any name) | TENANTS-STRUCT-2690, TENANTS-UNIT-KIND-PARKING-2740, PAGE-ACCESS-2770 |
 | [CUSTOMER-FIXUPS-2790](tasks/CUSTOMER-FIXUPS-2790.md) | V2 | REVIEW | What was typed wrong about a customer can be put right; a match loses no detail; the same card in the water (off) | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780 |
+| [CUSTOMERS-2790](tasks/CUSTOMERS-2790.md) | V2 | REVIEW | One customer everywhere: the card, both doors, the turnover and the unit types on one branch, with the undo of a closed turnover and one name for a unit (off) | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, UNIT-TYPES-2780, CUSTOMER-FIXUPS-2790 |

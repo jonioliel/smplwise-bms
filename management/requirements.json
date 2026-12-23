@@ -21479,5 +21479,21 @@
     "test_ids": [
       "AT-CUSTOMER-FIXUPS-2790-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMERS-2790-1",
+    "title": "One customer everywhere: the card, both doors, the turnover and the unit types on one branch, with the undo of a closed turnover and one name for a unit (off)",
+    "statement": "One person goes from a new customer in the electricity to the card of whoever left, and reads the same names and words all the way; A turnover is undone, and the next customer is entered, after its window was closed; A unit has the name of its type on every customer screen; Before the approval it is said who moves to the next customer, and up to which day somebody receives the bills; With the switch off nothing of this is on the screens, except the two details named in the release notes",
+    "task_ids": [
+      "CUSTOMERS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMERS-2790-1"
+    ]
   }
 ]

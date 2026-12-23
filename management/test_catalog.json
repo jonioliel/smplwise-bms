@@ -33490,5 +33490,31 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMERS-2790-1",
+    "requirement_ids": [
+      "R-CUSTOMERS-2790-1"
+    ],
+    "task_ids": [
+      "CUSTOMERS-2790"
+    ],
+    "title": "One person from a new customer to the card of whoever left; the row of a turnover on the card; one name for a unit; who receives the bills after a turnover",
+    "kind": "acceptance",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_customers_2790.py",
+      "npx playwright test tests/customers-2790.spec.ts",
+      "npx playwright test -c playwright.unit.config.ts unit-customers-2790"
+    ],
+    "expected": "All tests pass on desktop, tablet and phone",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
