@@ -28,8 +28,10 @@ What did not change:
 - Several main meters that nobody placed, and a main meter that was connected in the middle of the period: the sum of the units, and the screen says that it is one.
 - A main meter that ceased in the middle and still measured more than its units (the month, a day after it went silent): what it measured, and "המונה הראשי הפסיק לדווח".
 - A site with several buildings in which one main meter is silent: the sum, and "יש מונה ראשי שלא מדווח". With that building chosen: the dash and the virtual meter.
-- The load on the control page: without its main meter it is added up from the units and marked as worked out, as in 2.78.
-- The monthly report: the sum of the units and the reason in a sentence. Its words do not contradict the screens, but it has no dash and no virtual meter; that is left for 2.80.
+- The load on the control page: without its main meter it is added up from the units and marked as worked out, as in 2.78. The name of a virtual meter there: 2.80.
+- The monthly report: the sum of the units and the reason in a sentence. Its words do not contradict the screens, but it has no dash and no virtual meter: 2.80.
+
+On a phone the two lines take the height of one row of the list of the control page, only while the main meter is silent. Nothing scrolls that did not scroll before.
 
 ## The answer of the server
 
@@ -41,11 +43,24 @@ first to cease when there are several; null when they all report or one never di
 - `smplwise_vms/backend/tests/test_meter_totals_2790.py` - the field while the main reports, after it ceased, and for each building of two.
 - `frontend/tests/unit-energy-totals-2790.spec.ts`, `unit-home-energy-2790.spec.ts` - the words, the hour and the date, two silent main meters, the states that did not change.
 - `frontend/tests/elec-one-number-2790.spec.ts` - the same dash, reason and virtual meter on the meters page and the control page; the home page; the lines at every width of a phone in both
-  languages; the band of the control page takes no row from its table.
+  languages; the band of the control page takes no row from its table and adds no scrolling; the button and the tile of the home page cut no number.
 
 ## Runs
 
-The runs are added when they end.
+On `80f897167`, on the test server, 2026-12-23. After it only documents changed.
+
+| what | result |
+|---|---|
+| types, lint of the changed files, build | 0 errors, 0 errors, exit 0 |
+| `elec-one-number-2790.spec.ts` | desktop 13 passed 4 skipped, tablet 12 passed 5 skipped, phone 16 passed 1 skipped |
+| `elec-existing-abilities-2780.spec.ts` (what the pages of the meters could do before) | desktop 22 passed, tablet 21 passed 1 skipped, phone 21 passed 1 skipped |
+| the home page and the meters page (4 specs) | desktop 69 passed, tablet 23 passed 46 skipped, phone 22 passed 47 skipped |
+| the unit specs of the sums, the home, the control and the connection | 58 passed |
+| the pages of the control, apart | 12 passed |
+| the catalogue of the texts and the design rules | 51 passed |
+| the server: sums, parts, bills, control, wire | 164 passed on `263b04862`; no file of the server changed after it |
+
+The skipped tests are for another size of a screen. NOT_RUN: the pixel baselines (`npx playwright test tests/pixel-*.spec.ts` on the runner), the full check of 2.79, a real site.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
