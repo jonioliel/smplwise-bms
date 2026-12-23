@@ -19,7 +19,11 @@ import { tr } from '../i18n/msg/electricity';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, kindOf, matches, nameErrors, pageRows, pagesOf, ratioOf, type Draft, type FoundFilter } from './connect-logic';
 import { checkText, closedText, doubtText, measuresText, placeGroups, placeKeyText, problemText, type PlaceGroup } from './connect-words';
 import { fmtDateTime, fmtKwh } from './format';
+import './place-gap';
 import { elecCss } from './styles';
+
+/** METER-PLACE-EMPTY-2790: what was chosen and named, kept while the person is away to add floors (place-gap.ts); taken up once, by the next opening. */
+let kept: { picked: ReadonlySet<string>; drafts: ReadonlyMap<string, Draft> } | null = null;
 
 const STEPS = [tr('בחירה'), tr('שם ומיקום'), tr('בדיקה וחיבור')];
 /** The lowest a row can be on each step (wide screen, phone): the page's first guess; RowFit takes rows away when they are taller. */
@@ -370,11 +374,23 @@ export class ElecConnectWizard extends LitElement {
       this.data = data;
       this.groups = placeGroups(data);
       this.drafts = new Map(data.items.map((m) => [m.counter.ref, draftOf(m)]));
+      this.resume(data.items);
       this.phase = 'ready';
     } catch (err) {
       this.error = describeError(err);
       this.phase = 'error';
     }
+  }
+
+  /** Back from adding floors: the same meters and names, with the places that can be suggested now. */
+  private resume(items: readonly FoundMeter[]) {
+    const old = kept;
+    kept = null;
+    const here = items.filter((m) => old?.picked.has(m.counter.ref) && kindOf(m) === 'new').map((m) => m.counter.ref);
+    if (!old || !here.length) return;
+    this.picked = new Set(here);
+    this.drafts = new Map([...this.drafts].map(([ref, fresh]) => [ref, { ...fresh, ...old.drafts.get(ref), suggestPlace: fresh.suggestPlace }]));
+    this.step = 1;
   }
 
   // ---------------------------------------------------------------- what the steps work on
@@ -592,6 +608,7 @@ export class ElecConnectWizard extends LitElement {
         : this.approved
           ? html`<div class="alert ok" role="status" data-connect-approved><div class="grow">${tr('ההצעות אושרו. אפשר לשנות כל מונה ברשימה.')}</div></div>`
           : nothing}
+      <elec-place-gap .places=${this.data} back=${tr('חזרה לחיבור המונים')} @leave=${() => (kept = { picked: this.picked, drafts: this.drafts })}></elec-place-gap>
       ${this.list('s1', rows, (m) => this.placeRow(m, errors.get(m.counter.ref) ?? ''), '', bad.length
         ? html`<span class="msg" data-connect-bad>${bad.length === 1 ? tr('מונה אחד צריך תיקון: {name}', { name: this.draft(bad[0].counter.ref).name || bad[0].name }) : tr('{n} מונים צריכים תיקון', { n: bad.length })}</span>`
         : html`${this.phone ? '' : tr('מונה ראשי מודד גם את המונים שאחריו, ולכן לא נספר בסך הכול. מונה בלי יחידה הוא משותף.')}`, all.some((m) => !m.ratio_included && m.medium === 'electricity'))}`;
@@ -617,12 +634,12 @@ export class ElecConnectWizard extends LitElement {
     return html`<div class="r" role="group" aria-label=${m.name} data-connect-row=${ref}>
       <div class="two name"><input data-connect-name dir="auto" aria-label=${tr('שם המונה')} aria-describedby=${error ? `why-${ref}` : nothing} title=${d.name} maxlength="120" autocomplete="off" class=${error ? 'err' : ''} aria-invalid=${error ? 'true' : 'false'} .value=${d.name}
         @input=${(e: Event) => this.setDraft(ref, { name: (e.target as HTMLInputElement).value })} />${error ? html`<div class="msg t2" style="color:var(--sw-danger-text)" title=${error} role="alert" id=${`why-${ref}`} data-connect-name-error>${error}</div>` : nothing}</div>
-      <div class="two"><sw-field><select data-connect-place aria-label=${tr('מיקום של {name}', { name: d.name })} @change=${(e: Event) => this.setDraft(ref, { place: (e.target as HTMLSelectElement).value, suggestPlace: '' })}>
+      <div class="two"><sw-field><select data-connect-place ?disabled=${!this.groups.length} aria-label=${tr('מיקום של {name}', { name: d.name })} @change=${(e: Event) => this.setDraft(ref, { place: (e.target as HTMLSelectElement).value, suggestPlace: '' })}>
         <option value="" ?selected=${!d.place}>${tr('בלי מיקום')}</option>
         ${this.groups.map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} ?selected=${o.key === d.place}>${o.label}</option>`)}</optgroup>`)}</select></sw-field>
         ${label ? html`<div class="hint"><button type="button" class="take" data-connect-take title=${tr('הצעה: {what}', { what: label })} @click=${(e: Event) => this.take(ref, e)}><sw-icon name="check" size="14"></sw-icon><span>${tr('הצעה: {what}', { what: label })}</span></button></div>` : nothing}</div>
       ${ratio
-        ? html`<label class="ratio two"><input data-connect-ratio inputmode="decimal" dir="ltr" placeholder="200/5" class=${this.ratioBad(m) ? 'err' : ''} aria-invalid=${this.ratioBad(m) ? 'true' : 'false'} .value=${d.ratio} @input=${(e: Event) => this.setDraft(ref, { ratio: (e.target as HTMLInputElement).value })} /><span class="t2">${tr('מקדם שנאי')}</span></label>`
+        ? html`<label class="ratio two"><input data-connect-ratio inputmode="decimal" dir="ltr" placeholder="200/5" class=${this.ratioBad(m) ? 'err' : ''} aria-invalid=${this.ratioBad(m) ? 'true' : 'false'} .value=${d.ratio} @input=${(e: Event) => this.setDraft(ref, { ratio: (e.target as HTMLInputElement).value })} /><span class="t2">${tr('יחס שנאי')}</span></label>`
         : nothing}
       <sw-checkbox data-connect-main label=${tr('מונה ראשי')} ?checked=${d.main} @change=${(e: Event) => this.setDraft(ref, { main: checkedOf(e), suggestMain: false })}></sw-checkbox>
     </div>`;

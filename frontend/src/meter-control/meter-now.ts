@@ -324,6 +324,24 @@ export class McMeterNow extends LitElement {
       .read {
         margin-inline-start: auto;
       }
+      /* a low window with an alert over the cards: the rows come closer, and the frequency and the counters under them stay in the card */
+      @media (max-height: 53.75rem) {
+        :host([layout='wide']) .grid {
+          min-block-size: auto;
+          grid-template-rows: minmax(min-content, 1fr);
+        }
+        :host([layout='wide']) .mx {
+          grid-template-rows: auto repeat(6, minmax(1.5rem, 1fr));
+        }
+        :host([layout='wide']) .mxs {
+          gap: var(--sw-s-1h);
+        }
+        /* "imbalance" on one line: on two, its row makes all the rows taller */
+        :host([layout='wide']) .mx .sum.nil {
+          font-size: var(--sw-fs-sm);
+          white-space: nowrap;
+        }
+      }
       /* ---- tablet, phone */
       :host([layout='mid']) .grid {
         grid-template-columns: 17rem minmax(0, 1fr);
@@ -367,6 +385,13 @@ export class McMeterNow extends LitElement {
         container-type: inline-size;
       }
       @container (max-width: 29rem) {
+        /* "imbalance" in its own column, not over the third phase */
+        :host([layout='mid']) .mx:not(.big) span.sum.nil {
+          padding-inline: 0.2rem;
+          font-size: var(--sw-fs-xs);
+          line-height: 1.2;
+          text-align: end;
+        }
         :host(:not([layout='wide'])) .mx.big {
           grid-template-columns: auto repeat(3, minmax(max-content, 1fr)) auto;
         }

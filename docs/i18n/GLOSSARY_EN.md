@@ -243,6 +243,7 @@ Collected from the module passes; the first column is the Hebrew as the screens 
 | ניתוב התראות / ספי התראה | alert routing / alert thresholds |
 | קוט״ש | kWh |
 | כיול / מקדם / הפרש | calibration / factor / offset |
+| מונה ראשי / מונה וירטואלי (סכום של מונים, לא מדידה) | main meter / virtual meter |
 | תעו״ז, פס, עונה | time of use, band, season |
 | סוג יום / שם באנגלית (תעריף) | day type / English name |
 | יומן מצונזר / מזהה בקשה / יומן הביקורת | redacted log / request id / audit log |

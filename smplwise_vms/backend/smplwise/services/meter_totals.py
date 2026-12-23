@@ -158,7 +158,8 @@ class Reading:
             self.rows = within(scope.known, standing(conn, scope, area, self.tree), whole, self.homes)
         self.living = [r for r in self.rows if r["status"] != "retired"]
         ids = [r["id"] for r in self.living]
-        self.states = {i: s.state for i, s in p.statuses(ids).items()}
+        told = p.statuses(ids)
+        self.states, self.last = {i: s.state for i, s in told.items()}, {i: s.last_report_at for i, s in told.items()}
         self.stopped = stopped(p, self.rows)
         self.shown = shown if shown is not None else shown_now(conn, scope, self.living, self.states, self.now)
         today = local_date(self.now, p.tz)
@@ -180,11 +181,17 @@ class Reading:
             return total(p, self.wh[name], self.stopped, scale=1000)
         return total(same(p, self.wh[of], self.stopped), self.wh[name], away=away(self.rows, *until_this_hour(self.p)), scale=1000)
 
+    def silent_since(self, mains: Sequence[str]) -> str | None:
+        """The last report of the main meters that ceased to report: of the first of them. None when nobody knows it."""
+        last = [self.last[i] for i in mains if i in self.stopped]
+        known = [t.timestamp() for t in last if t is not None]
+        return iso(min(known)) if known and len(known) == len(last) else None
+
     def out(self) -> dict[str, Any]:
         """`EnergyTotals`."""
         now, use = self.load(), parts(self.living, self.tree, self.homes)
         return {"reason": use.reason if self.living else "no_meters", "main_ids": list(use.mains), "unit_ids": list(use.units),
-                "now": None if now is None else total(*now), **{k: self.period(k) for k in PERIODS}}
+                "now": None if now is None else total(*now), **{k: self.period(k) for k in PERIODS}, "main_silent_since": self.silent_since(use.mains)}
 
     # ------------------------------------------------------------ one place at a time, and a time that was asked for
 

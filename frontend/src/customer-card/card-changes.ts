@@ -55,6 +55,7 @@ export class CustomerCardChanges extends LitElement {
     .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 4), 1fr)); gap: var(--sw-s-3); }
     .err { color: var(--sw-danger-text); margin: 0; }
     .well { flex-wrap: wrap; }
+    .well:has([data-until]) .tx { flex-basis: 12em; } /* the key that takes the limit away goes below the name where there is no room for both */
     .hint { margin: 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
   `];
 
