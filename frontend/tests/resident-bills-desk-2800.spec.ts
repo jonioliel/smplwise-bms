@@ -122,3 +122,32 @@ test('the water bills have the same, of the water only, and confirm with the wat
   await expect(rows).toHaveCount(0);
   expect(d.calls.find((c) => c.startsWith('POST'))).toBe('POST /infra/water/bills/w1/paid {"at":"2027-01-11","reference":"","row_version":1}');
 });
+
+test('in English, dark, with the text at twice its size: nothing runs over the card or out of the page', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ }
+  });
+  await serve(page, { reports: [...REPORTS], hidden: HIDDEN, calls: [] });
+  await open(page, `${EL}/bills`, { ctl: { resident_bills: true }, scheme: 'dark' });
+  await screen(page, 'bills');
+  await expect(page.locator(`${desk} [data-report]`)).toHaveCount(2);
+  await page.locator(`${desk} summary`).click();
+  await expect(page.locator(`${desk} [data-reports]`)).toContainText('Payments residents reported: 2');
+  await expect(page.locator(`${desk} [data-hidden-row]`).first()).toContainText('The meters have no unit');
+  if (process.env.SW_BILLS_OUT) await page.locator(`${desk} [data-reports]`).screenshot({ path: path.join(process.env.SW_BILLS_OUT, `desk-en-${info.project.name}.png`) });
+  await page.locator(desk).evaluate((el) => {
+    for (const [name, px] of [['md', 14], ['sm', 13]] as const) (el as HTMLElement).style.setProperty(`--sw-fs-${name}`, `${px * 2}px`);
+  });
+  const out = await page.locator(desk).evaluate((el) => {
+    const root = el.shadowRoot!;
+    return [...root.querySelectorAll('section, details')].flatMap((card) => {
+      const box = card.getBoundingClientRect();
+      return [...card.querySelectorAll('bdi, a, small, sw-button, summary, p, b')].filter((x) => {
+        const r = x.getBoundingClientRect();
+        return r.width > 0 && (r.left < box.left - 1 || r.right > box.right + 1);
+      }).map((x) => x.textContent!.trim().slice(0, 40));
+    });
+  });
+  expect(out).toEqual([]);
+  if (process.env.SW_BILLS_OUT) await page.screenshot({ path: path.join(process.env.SW_BILLS_OUT, `desk-en-large-${info.project.name}.png`), fullPage: true });
+});
