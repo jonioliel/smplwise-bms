@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Any, Callable, Iterable, Literal, Protocol, Sequence
 from zoneinfo import ZoneInfo
 
+from . import account_span
 from . import energy_calibration as cal
 from . import meter_ratio as mr
 from . import energy_counter as ec
@@ -439,7 +440,7 @@ class EnergyProvider:
         if b < a:
             raise ValueError("range_invalid")
         floor = self.interval_floor()
-        with self.store.reading(tz=self.tz, interval_floor=floor) as read:
+        with self.store.reading(tz=self.tz, interval_floor=floor, split=lambda m: account_span.split_at(self.conn, "energy", m)) as read:
             used = {m: self._calibrated_by(read, m, a, b, floor) for m in meter_ids}
         marks = self.store.marks_many(used, a, b)
         return {m: Consumption(m, start.astimezone(UTC), end.astimezone(UTC), res["wh"], coverage_of(res["covered_s"], res["total_s"], res["wh"]),
