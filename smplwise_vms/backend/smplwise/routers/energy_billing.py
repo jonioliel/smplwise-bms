@@ -950,6 +950,7 @@ def change_jump(bid: str, request: Request, principal: Principal = Depends(_bill
 
 @router.post("/energy/bills/{bid}/jumps/preview", **wire(W.EnergyJumpPreview))
 def preview_jump(bid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the bill would come to after it. Writes nothing."""
     body = _parse(request, raw, JumpIn)
     with limits.recompute(request.app, _user_key(principal), bid):
         comp = _jump(request, rconn, bid, body, preview=True)[1].comp
