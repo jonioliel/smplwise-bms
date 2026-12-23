@@ -2,8 +2,9 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { TenantFloor, TenantUnit } from '../api/tenants';
 import { FLOORS_PER_PAGE, floorsPage } from './logic';
-import { tenantsWord, type TenantsKind } from '../i18n/tenants';
+import type { TenantsKind } from '../i18n/tenants';
 import { ts } from '../i18n/tenants-screens';
+import { unitName } from '../i18n/unit-name';
 
 /**
  * TENANTS-CORE-2690: the building picture - the module's signature (CR-TENANTS-2690 section 12), shared by the residents' tab and the
@@ -67,7 +68,6 @@ export class TenantsBuilding extends LitElement {
 
   render() {
     const { rows, page, pages } = floorsPage(this.floors, this.page);
-    const unitWord = tenantsWord('unit', this.kind);
     const total = this.floors.length;
     const from = page * FLOORS_PER_PAGE + 1;
     return html`<div class="b" role="group" aria-label=${this.name} data-building-picture>
@@ -80,8 +80,8 @@ export class TenantsBuilding extends LitElement {
       ${rows.map((f) => html`<div class="fl" data-floor=${f.id}>
         <div class="fno" title=${f.name}>${f.name}</div>
         <div class="units">${f.units.length ? f.units.map((u) => html`<button type="button" class="u" data-unit=${u.id} data-state=${u.state}
-            aria-pressed=${this.active === u.id ? 'true' : 'false'} title=${`${unitWord} ${u.label} · ${ts(`st.${u.state}`)}`}
-            aria-label=${`${unitWord} ${u.label}, ${f.name}, ${ts(`st.${u.state}`)}`} @click=${() => this.pick(u)}>${u.label}</button>`)
+            aria-pressed=${this.active === u.id ? 'true' : 'false'} title=${`${unitName(u)} · ${ts(`st.${u.state}`)}`}
+            aria-label=${`${unitName(u)}, ${f.name}, ${ts(`st.${u.state}`)}`} @click=${() => this.pick(u)}>${u.label}</button>`)
           : html`<span class="none">—</span>`}</div>
       </div>`)}
       ${page >= pages - 1 ? html`<div class="ground" aria-hidden="true">${ts('lobby')}</div>` : nothing}

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantCardList, TenantsSettings, TenantsStructure, TenantsSummary } from '../src/api/tenants';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named, nameOf } from './helpers/unit-types';
 
 // TENANTS-CORE-2690: the category shell of Tenant Relations on the REAL build against mocked routes (fake buildings and names only) -
 // module off: the rail is as before (the notice board entry, no category); module on: the category stands in the board's place, opens
@@ -12,13 +13,15 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // the settings page (the switch, a building's override, one save with the revision). Nothing scrolls sideways on desktop, tablet and phone.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-shell-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-core-2690');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2026-12-15T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.configure', 'system.configure', 'notices.view'];
 type Kind = 'residential' | 'commercial';
 
 const unit = (id: string, floor: string, label: string, cards: number, vacant = false) => ({
   id, floor_id: floor, label, kind: vacant ? 'vacant' : 'apartment', entrance: '', sort_order: 0, cards, state: vacant ? 'vacant' : cards ? 'occupied' : 'empty', revision: 1,
+  type: 'apartment', unit_name: nameOf('apartment', label),
 }) as const;
 const STRUCTURE: TenantsStructure = {
   building_id: 'b1', revision: 'r1',
@@ -28,6 +31,10 @@ const STRUCTURE: TenantsStructure = {
     { id: 'f2', name: 'קומה 2', level: 2, units: [unit('u6', 'f2', '6', 1), unit('u7', 'f2', '7', 0)] },
   ],
 };
+// UNIT-TYPES-2780: the units of a commercial building are of the type "unit" (migration 0264)
+const commercial = (s: TenantsStructure): TenantsStructure => ({
+  ...s, floors: s.floors.map((f) => ({ ...f, units: f.units.map((u) => ({ ...u, type: 'unit', unit_name: nameOf('unit', u.label) })) })),
+});
 const summary = (kind: Kind): TenantsSummary => ({
   kind,
   buildings: [{ id: 'b1', name: 'בניין הדקל', site_id: 's1', site_name: 'אתר לדוגמה', kind, floors: 3, units: 7, cards: 5, committee: false, can_manage: true, sees_phones: false }],
@@ -99,7 +106,7 @@ async function install(page: Page, o: { on: boolean; kind?: Kind; perms?: string
     }
     if (!o.on) return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
     if (p === 'tenants/summary') return json(route, summary(kind));
-    if (p === 'tenants/buildings/b1/structure') return json(route, STRUCTURE);
+    if (p === 'tenants/buildings/b1/structure') return json(route, kind === 'commercial' ? commercial(STRUCTURE) : STRUCTURE);
     if (p === 'tenants/units/u1/cards') return json(route, CARDS);
     // TENANTS-RESIDENTS-2690: the residents' screen reads the residents picture and the chosen card
     if (p === 'tenants/buildings/b1/residents') return json(route, RESIDENTS);

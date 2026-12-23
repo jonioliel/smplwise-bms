@@ -114,7 +114,7 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 900;
 async function open(page: Page, calls: { deviceReads: number }, o: Opts = {}) {
   await gotoApp(page, screenUrl());
   await expect(scr(page)).toBeVisible({ timeout: 30_000 });
-  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Apartment' : 'הדירה', { exact: true }).click();
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Unit' : 'היחידה', { exact: true }).click();
   await expect(card(page).locator('[data-tenants-card="c-held"]')).toBeVisible();
   await expect(card(page).locator('[data-pairing-held-until]')).toBeVisible(); // the card is read
   await expect.poll(() => calls.deviceReads).toBeGreaterThan(0); // and its devices view

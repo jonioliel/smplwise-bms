@@ -7,8 +7,9 @@ import './tenants-building';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { describeError } from '../api/client';
 import { tenantsStructure, tenantsSummary, tenantsUnitCards, type TenantCard, type TenantUnit, type TenantsStructure, type TenantsSummary } from '../api/tenants';
-import { tenantsKindOf, tenantsWord } from '../i18n/tenants';
+import { tenantsKindOf } from '../i18n/tenants';
 import { ts, tsAny } from '../i18n/tenants-screens';
+import { unitName, unitsWord } from '../i18n/unit-name';
 
 /** Up to this many buildings the chooser is a segmented control; more go in a list field (no row of chips that overflows). */
 const SEGMENTED_MAX = 4;
@@ -115,8 +116,7 @@ export class TenantsOverview extends LitElement {
     if (!this.summary.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${ts('noBuildings')} hint=${ts('noBuildingsHint')} data-tenants-state="no-buildings"></sw-state-panel>`;
     const b = this.summary.buildings.find((x) => x.id === this.building) ?? this.summary.buildings[0];
     const kind = tenantsKindOf(b.kind);
-    const units = tenantsWord('units', kind);
-    const unit = tenantsWord('unit', kind);
+    const units = unitsWord(this.structure?.floors.flatMap((f) => f.units) ?? [], kind);
     const top = html`<div class="top">${this.chooser()}<span class="counts" data-building-counts>${ts('counts', { floors: b.floors, n: b.units, units, cards: b.cards })}</span></div>`;
     if (this.error) return html`${top}<sw-state-panel state="error" heading=${ts('loadError')} hint=${this.error} actionLabel=${ts('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.structure) return html`${top}<sw-state-panel state="loading"></sw-state-panel>`;
@@ -125,10 +125,10 @@ export class TenantsOverview extends LitElement {
       <section class="panel"><tenants-building .floors=${this.structure.floors} name=${b.name} kind=${kind} active=${this.unit?.id ?? ''}
         @unit-pick=${(e: CustomEvent<{ id: string }>) => void this.openUnit(e.detail.id)}></tenants-building></section>
       <section class="panel" data-unit-cards>
-        ${this.unit ? html`<h2>${ts('unitTitle', { unit, label: this.unit.label })}</h2>` : nothing}
+        ${this.unit ? html`<h2>${unitName(this.unit)}</h2>` : nothing}
         ${!this.unit ? html`<p class="hint">${ts('pickUnit')}</p>`
           : !this.cards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
-            : this.cards.length ? html`<ul>${this.cards.map((c) => this.cardRow(c))}</ul>` : html`<p class="hint" data-tenants-state="no-cards">${ts('noCards', { unit })}</p>`}
+            : this.cards.length ? html`<ul>${this.cards.map((c) => this.cardRow(c))}</ul>` : html`<p class="hint" data-tenants-state="no-cards">${ts('noCards')}</p>`}
       </section>
     </div>`;
   }

@@ -124,6 +124,9 @@ the same in seven years.
     {"code": "allocated_by_time", "meter_id": "...", "text_he": "הצריכה של לוח ראשי בין 30.10.2026 08:00 ל-02.11.2026 09:00 חולקה לפי זמן בגבול התקופה."},
     {"code": "carried_in", "meter_id": "...", "text_he": "כולל 12.40 קוט״ש מהתקופה הקודמת שדווחו באיחור."},
     {"code": "meter_reset", "meter_id": "...", "at": "...", "text_he": "כולל איפוס מונה ב-12.10.2026 03:12."},
+    {"code": "jump_counted", "meter_id": "...", "at": "...", "text_he": "הצריכה כוללת קפיצה של 41.00 קוט״ש במונה לוח ראשי ב-12.10.2026 08:19."},
+    {"code": "jump_not_counted", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי קפץ ב-12.10.2026 08:19 ב-150002.00 קוט״ש. ההפרש לא נספר ולא חויב."},
+                                             // one of each kind when there are more than five: how many, between which times, and their sum
     {"code": "period_split", "text_he": "התקופה פוצלה ב-15.10.2026 בגלל שינוי מחיר או שיעור מע״מ."}
   ],
   "history": {                               // owner round 3: the consumption chart; computed at generation, never invented
@@ -245,3 +248,14 @@ snapshot.
 - The screens do not read `text_i18n`: the bill's answer carries, outside the sealed snapshot, `notes[]` = `{code, text_he, text,
   meter_id?, at?}` with `text` in the reader's interface language (`ui.lang`); `GET /energy/accounts/{id}/status` gives its notes the same
   `text`. A renderer that ignores `text_i18n` still prints a correct bill.
+
+### The last bill of an account (CUSTOMER-TURNOVER-2780, electricity and water)
+
+When a unit passes to the next customer, the last bill of who leaves is told apart by its words only, and no key is added to the snapshot:
+
+- `doc.title_he` is "חשבון סופי לצריכת חשמל ודרישת תשלום" (water: "חשבון סופי לצריכת מים ודרישת תשלום");
+- the first note is `final_bill`, with the last day that is charged;
+- the note `meter_not_reporting` keeps its code, `meter_id` and `at`, and says by which reading the account was closed. There is no next bill.
+
+A regular bill is the same to the letter as before (`tests/fixtures/regular_bill_2780_golden.json`), and a bill that was issued keeps the
+words it was issued with.

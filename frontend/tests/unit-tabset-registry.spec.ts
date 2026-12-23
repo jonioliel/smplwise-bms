@@ -27,6 +27,7 @@ import {
   visibleTabs,
   type Can,
 } from '../src/shell/nav';
+import { TENANTS_STRUCTURE_PAGES } from '../src/tenants/shell';
 import { TST_DEV_MARKED, TST_KEYS, TST_TABLES, tst } from '../src/i18n/tab-sections';
 
 // TABSET-293 (owner 2026-10-20): הגדרות › כללי › לשוניות managed the security and WisKey rows but not the multimedia and infrastructure
@@ -69,6 +70,7 @@ test('every area with a tab row has a registry section, and every section row is
   expect(sectionIdOf(MULTIMEDIA_TABS)).toBe('multimedia');
   expect(sectionIdOf(INFRA_TABS)).toBe('infra');
   expect(sectionIdOf(TICKETS_TABS)).toBe('tickets');
+  expect(sectionIdOf(TENANTS_STRUCTURE_PAGES)).toBe('tenants.structure'); // UNIT-TYPES-2780: the structure editor's pages
   const byId = Object.fromEntries(TAB_SECTIONS.map((s) => [s.id, ids(s.tabs())]));
   expect(byId['multimedia']).toEqual(ids(MULTIMEDIA_TABS));
   expect(byId['infra']).toEqual(ids(INFRA_TABS)); // a tab added to INFRA_TABS (temperature, 2.9.2) is listed by itself
@@ -84,6 +86,7 @@ test('every area with a tab row has a registry section, and every section row is
   expect(byId['system.infra']).toEqual(['prices', 'calendar', 'business', 'meter-tree', 'meter-alerts', 'retention', 'generator', 'elevators', 'temperature', 'insights', 'maintenance']);
   // SERVICEIA1-295: level 1 = the sections that have pages on this build; level 2 = the requests and vendors page rows
   expect(byId['tickets']).toEqual(['requests', 'maintenance', 'vendors', 'reports']); // release/2150: תחזוקה ובקרה has its page (CR-MAINT215)
+  expect(byId['tenants.structure']).toEqual(['edit', 'types', 'import']);
   expect(byId['tickets.requests']).toEqual(['list', 'board']); // SERVICEIA2-295: the scopes are the list's own filter
   expect(byId['tickets.scopes']).toEqual(['mine', 'department', 'all']); // SERVICEIA3-295: each scope of the list is hidden on its own
   expect(byId['tickets.vendors']).toEqual(['handlers', 'rfqs', 'accounts']); // SHAREDID-293: the external-access tab only while placed under tickets

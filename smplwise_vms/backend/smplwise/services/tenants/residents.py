@@ -36,6 +36,7 @@ from ...i18n import Msg, register, t
 from ..timeutil import site_zone
 from . import store
 from .access import Viewer
+from .gate_unit_names import unit_names
 from .model import CARD_ROLES, COMMITTEE_ROLES, MANAGE, FieldInvalid, clean_text, normalise_phone
 from .registry import device_counts
 
@@ -228,6 +229,11 @@ def _seen_channel(channel: str, mgmt: bool) -> str:
     return "none" if channel == "wa" and not mgmt else channel
 
 
+def channel_for(card: dict[str, Any], devices: int, mgmt: bool) -> str:
+    """`channel_of` as this caller may read it."""
+    return _seen_channel(channel_of(card, devices), mgmt)
+
+
 def _seen_status(status: str, mgmt: bool) -> str:
     """`incoming` / `leaving` tell the dates: for a caller who does not manage the building a live card reads `current`."""
     return "current" if status in ("incoming", "leaving") and not mgmt else status
@@ -253,6 +259,8 @@ def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = ""
     if digits:
         key = store.phone_key(conn, digits) if v.sees_phones(building_id) else ""
     needle = text.casefold()
+    # UNIT-TYPES-2780: "חדר 304" finds the unit as its number does - in any of its languages
+    named = unit_names(conn, {c["unit_id"] for c in rows}) if text and not digits else {}
     picked: list[tuple[dict[str, Any], int, str, str]] = []
     for c in rows:
         st = status_of(c, on)
@@ -277,7 +285,7 @@ def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = ""
                     continue
             else:
                 name = "" if c["purged_at"] else (c["name"] or "")
-                if needle not in name.casefold() and (c["unit_label"] or "").casefold() != needle:
+                if needle not in name.casefold() and needle not in {(c["unit_label"] or "").casefold(), *(x.casefold() for x in named.get(c["unit_id"], {}).values())}:
                     continue
         picked.append((c, n, st, ch))
     picked.sort(key=lambda t: _order(t[0]))

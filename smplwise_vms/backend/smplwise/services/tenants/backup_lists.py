@@ -26,7 +26,8 @@ services/backup.py reads these lists once (one line there); a later row edits on
   and code, so no pairing outlives the data it was made for (security document T19). TENANTS-COMMITTEE-SCREEN-2740 (security review F5
   F1): the committee approvals are deleted with the pairings, and no committee membership comes back live by itself - every live one is
   suspended (or ended when its card is gone or in another building; services/tenants/committee.after_restore), so a removal made after
-  the archive cannot return through a restore, also with `committee.app_devices` = `any`."""
+  the archive cannot return through a restore, also with `committee.app_devices` = `any`.
+* `leave_out_erased` (RESTORE-ERASED-2790): the rule of a merge, before its rows are written."""
 from __future__ import annotations
 
 import sqlite3
@@ -34,8 +35,11 @@ from pathlib import Path
 from typing import Any
 
 PROJECT: tuple[str, ...] = (
+    "tenant_unit_types", "tenant_unit_type_defaults",  # UNIT-TYPES-2780 (0264): the unit types the administrator named, before the units that have them
     "tenant_units", "tenant_cards", "tenant_activity",  # migration 0243 (CORE)
     "tenant_card_units",  # TENANTS-MULTI-UNIT (0252): the extra units of a card, restored with the cards
+    # CUSTOMER-CARD-2780 (0263): the customers with their places and people, the parents first; a purge replayed after a restore clears them
+    "customers", "customer_holdings", "customer_contacts", "customer_not_same",
     "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
@@ -82,6 +86,24 @@ def rekey_cards(data_dir: Path, data: dict[str, list[dict[str, Any]]]) -> int:
             r["phone_key"] = mr.recipient_key(key, phone) if isinstance(phone, str) and phone.isascii() and phone.isdigit() else ""
             n += 1
     return n
+
+
+def leave_out_erased(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> int:
+    """A merge adds the rows that are not here. The card of a resident who was erased, or purged after he left, is here already and stays empty;
+    what the archive says about him stays out with it (in place). A customer who is here stays as he is; one that comes in with him:
+    services/customer_restore.forget_again. Returns how many cards of the archive stayed out."""
+    if not data.get("tenant_cards"):
+        return 0
+    gone = {r[0] for r in conn.execute("SELECT id FROM tenant_cards WHERE purged_at IS NOT NULL").fetchall()}
+    left = sum(isinstance(c, dict) and c.get("id") in gone and c.get("purged_at") is None for c in data["tenant_cards"])
+    asked = {q.get("id") for q in data.get("tenant_inquiries") or [] if isinstance(q, dict) and q.get("card_id") in gone}
+    for table in PROJECT:
+        if table in data and table.startswith("tenant_") and table not in APPEND_ONLY:
+            data[table] = [r for r in data[table] if not (isinstance(r, dict) and (r.get("card_id") in gone or r.get("inquiry_id") in asked))]
+    if data.get("customer_contacts"):
+        customers = {r[0] for r in conn.execute("SELECT id FROM customers").fetchall()}
+        data["customer_contacts"] = [r for r in data["customer_contacts"] if not (isinstance(r, dict) and r.get("card_id") in gone and r.get("customer_id") in customers)]
+    return left
 
 
 def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, int]:

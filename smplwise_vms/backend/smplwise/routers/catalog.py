@@ -427,9 +427,14 @@ def update_floor(floor_id: str, body: FloorPatch, request: Request, principal: P
 
 @router.delete("/floors/{floor_id}", status_code=204)
 def delete_floor(floor_id: str, request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn), force: bool = Query(False)) -> None:
-    """A floor with anchors is not deleted silently: 409 unless force=true, which tombstones the anchors first."""
+    """A floor with anchors is not deleted silently: 409 unless force=true, which tombstones the anchors first.
+    SITE-DELETE-CUSTOMER-2790: one that a customer holds, or has a unit in, is not deleted at all (409 floor_held, with the names)."""
+    from ..services import customer_places
+    from ..services.tenants import activity
+
     f = get_floor(conn, floor_id)
     require(conn, principal, P_CONTENT, ("building", f["building_id"]))
+    customer_places.check_floor(conn, principal, floor_id)
     anchors = store.floor_anchor_count(conn, floor_id)
     if anchors and not force:
         raise conflict("has_anchors", "על הקומה מוצבים פריטים; אשר מחיקה מפורשת (force) או הסר אותם קודם.", anchors=anchors)
@@ -441,6 +446,7 @@ def delete_floor(floor_id: str, request: Request, principal: Principal = Depends
         store.end_floor_anchors(conn, floor_id, now, principal.user_id)
     store.archive_floor_plans(conn, floor_id, now)
     store.soft_delete_floor(conn, floor_id, now)
+    customer_places.floor_removed(conn, floor_id, activity.user(principal, _rid(request)))
     guard.check()  # before any file is removed below
     from ..services import revocation, shared_spaces
 

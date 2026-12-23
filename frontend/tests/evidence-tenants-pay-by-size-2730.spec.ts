@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
 
 // TENANTS-PAY-BY-SIZE-2730: the three ways of a payment demand's amount in the payments tab of Tenant Relations (#/tenants/payments),
 // every project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API: the way is chosen in the new-demand form
@@ -10,7 +11,8 @@ import { settle } from './helpers/settle';
 // shows its own amount (and the area it was priced by), and the control screen never scrolls. Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-pay-by-size-2730.spec.ts --workers=2
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const DUE = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
 type Split = 'same' | 'kind' | 'area';
 
@@ -78,6 +80,7 @@ async function install(page: Page, o: { missingArea?: string[] } = {}): Promise<
     const u = new URL(req.url());
     const p = u.pathname.replace(/^.*\/api\/v1\//, '');
     const m = req.method();
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/charges' && m === 'GET') {
       return json(route, { buildings: [{ id: 'b-sea', name: 'מגדל הים', site_name: 'האתר', can_manage: true }], total: details.length, offset: 0, limit: 50, charges: details.map((d) => d.charge) });
     }

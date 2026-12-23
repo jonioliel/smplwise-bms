@@ -1,0 +1,1051 @@
+{
+ "_comment": "CUSTOMER-TWO-DOORS-2780: the creation form of a customer, picture by picture. Every name and number is invented. The answers are checked against the response models by tests/test_customer_doors_2780.py; docs/changes/CUSTOMER-TWO-DOORS-2780.md section 1 is the text.",
+ "cases": [
+  {
+   "id": "bills-one-unit-preview",
+   "picture": "06",
+   "title": "From the bills, one unit; a resident is registered there and is marked as the customer",
+   "request": "POST /api/v1/customers/preview",
+   "body": {
+    "door": "electricity",
+    "name": "Ofek Studio",
+    "phone": "050-555-0183",
+    "tax_id": "510000183",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "unit_ids": [
+       "u-14"
+      ],
+      "starts_on": "2027-01-01"
+     },
+     "contacts": [
+      "k-14"
+     ],
+     "accounts": [
+      {
+       "medium": "electricity",
+       "meter_ids": [
+        "m-14"
+       ],
+       "tariff_id": "t-1"
+      }
+     ]
+    }
+   },
+   "status": 200,
+   "answer": {
+    "makes": [
+     "customer",
+     "resident",
+     "electricity_account"
+    ],
+    "customers": [],
+    "people": [
+     {
+      "card_id": "k-14",
+      "name": "Ofek Mazor",
+      "role": "business",
+      "unit_id": "u-14",
+      "customer_ids": []
+     }
+    ],
+    "more": false,
+    "can_contact": true,
+    "accounts": [
+     {
+      "medium": "electricity",
+      "meters": [
+       {
+        "id": "m-14",
+        "name": "Ground floor shop 14",
+        "unit_id": "u-14",
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       }
+      ],
+      "left_out": [],
+      "tariffs": [
+       {
+        "id": "t-1",
+        "name": "Low voltage"
+       }
+      ],
+      "tariff_id": "t-1",
+      "by_hand": null
+     },
+     {
+      "medium": "water",
+      "meters": [
+       {
+        "id": "w-14",
+        "name": "Ground floor shop 14",
+        "unit_id": "u-14",
+        "value": 1184.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       }
+      ],
+      "left_out": [],
+      "tariffs": [
+       {
+        "id": "wt-1",
+        "name": "Water and sewage"
+       }
+      ],
+      "tariff_id": "wt-1",
+      "by_hand": null
+     }
+    ],
+    "same": []
+   }
+  },
+  {
+   "id": "bills-one-unit-save",
+   "picture": "06",
+   "title": "The same choices, saved: the customer, his billing number, the place, the link to the resident and the account together",
+   "request": "POST /api/v1/energy/customers",
+   "body": {
+    "name": "Ofek Studio",
+    "phone": "050-555-0183",
+    "tax_id": "510000183",
+    "email": "hello@ofek-studio.example",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "unit_ids": [
+       "u-14"
+      ],
+      "starts_on": "2027-01-01"
+     },
+     "contacts": [
+      "k-14"
+     ],
+     "accounts": [
+      {
+       "medium": "electricity",
+       "meter_ids": [
+        "m-14"
+       ],
+       "tariff_id": "t-1",
+       "name": "Shop 14"
+      }
+     ]
+    }
+   },
+   "status": 201,
+   "answer": {
+    "id": "e-78",
+    "customer_number": "1078",
+    "name": "Ofek Studio",
+    "revision": 1,
+    "created_at": "2026-12-22T17:00:00Z",
+    "updated_at": "2026-12-22T17:00:00Z",
+    "account_count": 1,
+    "address": "",
+    "phone": "050-555-0183",
+    "email": "hello@ofek-studio.example",
+    "tax_id": "510000183",
+    "notes": "",
+    "customer": {
+     "id": "c-78",
+     "kind": "company",
+     "name": "Ofek Studio",
+     "revision": 2,
+     "billing": {
+      "id": "e-78",
+      "customer_number": "1078",
+      "closed": false
+     },
+     "phone": "050-555-0183",
+     "email": "hello@ofek-studio.example",
+     "tax_id": "510000183",
+     "address": "",
+     "holdings": [
+      {
+       "id": "h-1",
+       "unit_id": "u-14",
+       "floor_id": null,
+       "label": "14",
+       "kind": "shop",
+       "unit_name": {
+        "he": "חנות 14",
+        "en": "Shop 14",
+        "ar": "متجر 14",
+        "ru": "Магазин 14"
+       },
+       "floor_name": "Ground floor",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2027-01-01",
+       "ends_on": null,
+       "running": false,
+       "together": false
+      }
+     ],
+     "contacts": [
+      {
+       "card_id": "k-14",
+       "name": "Ofek Mazor",
+       "role": "business",
+       "unit_id": "u-14",
+       "left": false,
+       "sees_bills": false,
+       "bills_until": null
+      }
+     ],
+     "elsewhere": false,
+     "did": "created",
+     "made": [
+      "customer",
+      "resident",
+      "electricity_account"
+     ]
+    }
+   }
+  },
+  {
+   "id": "bills-whole-floor-preview",
+   "picture": "07",
+   "title": "A whole floor: one account over the meters of its units; the floor's own meter is left out",
+   "request": "POST /api/v1/customers/preview",
+   "body": {
+    "door": "electricity",
+    "name": "Ofek Studio",
+    "phone": "050-555-0183",
+    "tax_id": "510000183",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "floor_id": "f-1",
+      "starts_on": "2027-01-01"
+     },
+     "contact": {},
+     "accounts": [
+      {
+       "medium": "electricity",
+       "meter_ids": [
+        "m-101",
+        "m-102",
+        "m-103",
+        "m-104",
+        "m-105",
+        "m-106"
+       ]
+      }
+     ]
+    }
+   },
+   "status": 200,
+   "answer": {
+    "makes": [
+     "customer",
+     "contact",
+     "electricity_account"
+    ],
+    "customers": [],
+    "people": [],
+    "more": false,
+    "can_contact": true,
+    "accounts": [
+     {
+      "medium": "electricity",
+      "meters": [
+       {
+        "id": "m-101",
+        "name": "Floor 1 office 101",
+        "unit_id": "u-101",
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       },
+       {
+        "id": "m-102",
+        "name": "Floor 1 office 102",
+        "unit_id": "u-102",
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       },
+       {
+        "id": "m-103",
+        "name": "Floor 1 office 103",
+        "unit_id": "u-103",
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       },
+       {
+        "id": "m-104",
+        "name": "Floor 1 office 104",
+        "unit_id": "u-104",
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       },
+       {
+        "id": "m-105",
+        "name": "Floor 1 office 105",
+        "unit_id": "u-105",
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       },
+       {
+        "id": "m-106",
+        "name": "Floor 1 office 106",
+        "unit_id": "u-106",
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z"
+       }
+      ],
+      "left_out": [
+       {
+        "id": "m-f1",
+        "name": "Floor 1 main",
+        "unit_id": null,
+        "value": 84210.0,
+        "read_at": "2026-12-22T16:05:00Z",
+        "why": "shared",
+        "account": null
+       }
+      ],
+      "tariffs": [
+       {
+        "id": "t-1",
+        "name": "Low voltage"
+       }
+      ],
+      "tariff_id": "t-1",
+      "by_hand": null
+     }
+    ],
+    "same": []
+   }
+  },
+  {
+   "id": "bills-whole-floor-save",
+   "picture": "07",
+   "title": "A whole floor saved, with a new contact in it",
+   "request": "POST /api/v1/energy/customers",
+   "body": {
+    "name": "Ofek Studio",
+    "phone": "050-555-0183",
+    "tax_id": "510000183",
+    "email": "hello@ofek-studio.example",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "floor_id": "f-1",
+      "starts_on": "2027-01-01"
+     },
+     "contact": {},
+     "accounts": [
+      {
+       "medium": "electricity",
+       "meter_ids": [
+        "m-101",
+        "m-102",
+        "m-103",
+        "m-104",
+        "m-105",
+        "m-106"
+       ],
+       "tariff_id": "t-1",
+       "name": "Floor 1"
+      }
+     ]
+    }
+   },
+   "status": 201,
+   "answer": {
+    "id": "e-78",
+    "customer_number": "1078",
+    "name": "Ofek Studio",
+    "revision": 1,
+    "created_at": "2026-12-22T17:00:00Z",
+    "updated_at": "2026-12-22T17:00:00Z",
+    "account_count": 1,
+    "address": "",
+    "phone": "050-555-0183",
+    "email": "hello@ofek-studio.example",
+    "tax_id": "510000183",
+    "notes": "",
+    "customer": {
+     "id": "c-78",
+     "kind": "company",
+     "name": "Ofek Studio",
+     "revision": 2,
+     "billing": {
+      "id": "e-78",
+      "customer_number": "1078",
+      "closed": false
+     },
+     "phone": "050-555-0183",
+     "email": "hello@ofek-studio.example",
+     "tax_id": "510000183",
+     "address": "",
+     "holdings": [
+      {
+       "id": "h-2",
+       "unit_id": null,
+       "floor_id": "f-1",
+       "label": null,
+       "kind": null,
+       "unit_name": null,
+       "floor_name": "Floor 1",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2027-01-01",
+       "ends_on": null,
+       "running": false,
+       "together": false
+      }
+     ],
+     "contacts": [
+      {
+       "card_id": "k-78",
+       "name": "Ofek Studio",
+       "role": "business",
+       "unit_id": "u-101",
+       "left": false,
+       "sees_bills": false,
+       "bills_until": null
+      }
+     ],
+     "elsewhere": false,
+     "did": "created",
+     "made": [
+      "customer",
+      "contact",
+      "electricity_account"
+     ]
+    }
+   }
+  },
+  {
+   "id": "bills-some-units-save",
+   "picture": "07b",
+   "title": "Several units: one stay in each of them, one account over their meters",
+   "request": "POST /api/v1/energy/customers",
+   "body": {
+    "name": "Ofek Studio",
+    "phone": "050-555-0183",
+    "tax_id": "510000183",
+    "email": "hello@ofek-studio.example",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "unit_ids": [
+       "u-3",
+       "u-22"
+      ],
+      "starts_on": "2027-01-01"
+     },
+     "contact": {
+      "name": "Ofek Mazor",
+      "role": "business"
+     },
+     "accounts": [
+      {
+       "medium": "electricity",
+       "meter_ids": [
+        "m-3",
+        "m-22"
+       ]
+      }
+     ]
+    }
+   },
+   "status": 201,
+   "answer": {
+    "id": "e-78",
+    "customer_number": "1078",
+    "name": "Ofek Studio",
+    "revision": 1,
+    "created_at": "2026-12-22T17:00:00Z",
+    "updated_at": "2026-12-22T17:00:00Z",
+    "account_count": 1,
+    "address": "",
+    "phone": "050-555-0183",
+    "email": "hello@ofek-studio.example",
+    "tax_id": "510000183",
+    "notes": "",
+    "customer": {
+     "id": "c-78",
+     "kind": "company",
+     "name": "Ofek Studio",
+     "revision": 2,
+     "billing": {
+      "id": "e-78",
+      "customer_number": "1078",
+      "closed": false
+     },
+     "phone": "050-555-0183",
+     "email": "hello@ofek-studio.example",
+     "tax_id": "510000183",
+     "address": "",
+     "holdings": [
+      {
+       "id": "h-3",
+       "unit_id": "u-3",
+       "floor_id": null,
+       "label": "3",
+       "kind": "storage",
+       "unit_name": {
+        "he": "מחסן 3",
+        "en": "Storeroom 3",
+        "ar": "مخزن 3",
+        "ru": "Кладовая 3"
+       },
+       "floor_name": "Basement",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2027-01-01",
+       "ends_on": null,
+       "running": false,
+       "together": false
+      },
+      {
+       "id": "h-4",
+       "unit_id": "u-22",
+       "floor_id": null,
+       "label": "22",
+       "kind": "parking",
+       "unit_name": {
+        "he": "חניה 22",
+        "en": "Parking 22",
+        "ar": "موقف 22",
+        "ru": "Парковка 22"
+       },
+       "floor_name": "Basement",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2027-01-01",
+       "ends_on": null,
+       "running": false,
+       "together": false
+      }
+     ],
+     "contacts": [
+      {
+       "card_id": "k-78",
+       "name": "Ofek Mazor",
+       "role": "business",
+       "unit_id": "u-3",
+       "left": false,
+       "sees_bills": false,
+       "bills_until": null
+      }
+     ],
+     "elsewhere": false,
+     "did": "created",
+     "made": [
+      "customer",
+      "contact",
+      "electricity_account"
+     ]
+    }
+   }
+  },
+  {
+   "id": "bills-no-unit-save",
+   "picture": "08",
+   "title": "A customer without a unit",
+   "request": "POST /api/v1/energy/customers",
+   "body": {
+    "name": "Ofek Studio",
+    "phone": "050-555-0183",
+    "tax_id": "510000183",
+    "email": "hello@ofek-studio.example",
+    "customer": {
+     "kind": "company"
+    }
+   },
+   "status": 201,
+   "answer": {
+    "id": "e-78",
+    "customer_number": "1078",
+    "name": "Ofek Studio",
+    "revision": 1,
+    "created_at": "2026-12-22T17:00:00Z",
+    "updated_at": "2026-12-22T17:00:00Z",
+    "account_count": 0,
+    "address": "",
+    "phone": "050-555-0183",
+    "email": "hello@ofek-studio.example",
+    "tax_id": "510000183",
+    "notes": "",
+    "customer": {
+     "id": "c-78",
+     "kind": "company",
+     "name": "Ofek Studio",
+     "revision": 2,
+     "billing": {
+      "id": "e-78",
+      "customer_number": "1078",
+      "closed": false
+     },
+     "phone": "050-555-0183",
+     "email": "hello@ofek-studio.example",
+     "tax_id": "510000183",
+     "address": "",
+     "holdings": [],
+     "contacts": [],
+     "elsewhere": false,
+     "did": "created",
+     "made": [
+      "customer"
+     ]
+    }
+   }
+  },
+  {
+   "id": "residents-empty-unit-save",
+   "picture": "09",
+   "title": "From the residents, an empty unit: the customer, his first contact and the account together; the number comes with the account",
+   "request": "POST /api/v1/tenants/cards",
+   "body": {
+    "unit_id": "u-407",
+    "name": "Tamar Niv",
+    "phone": "050-555-0183",
+    "role": "tenant",
+    "lives_from": "2027-01-01",
+    "customer": {
+     "accounts": [
+      {
+       "medium": "electricity",
+       "meter_ids": [
+        "m-407"
+       ],
+       "tariff_id": "t-1",
+       "name": "Apartment 407"
+      }
+     ]
+    }
+   },
+   "status": 201,
+   "answer": {
+    "card": {
+     "id": "k-9",
+     "unit_id": "u-407",
+     "name": "Tamar Niv",
+     "role": "tenant",
+     "phone_masked": "••• ••83",
+     "wa_consent": "unknown",
+     "app": {
+      "state": "none",
+      "link_sent_at": null,
+      "devices": 0
+     },
+     "lives_from": "2027-01-01",
+     "lives_until": null,
+     "lang": "he",
+     "revision": 1,
+     "extra_unit": false,
+     "extra_units": [],
+     "phone_confirmed": false,
+     "wa_consent_via": null,
+     "marketing_consent": "unknown",
+     "link_sent_count": 0,
+     "created_at": "2026-12-22T17:00:00Z",
+     "updated_at": "2026-12-22T17:00:00Z",
+     "building_id": "b-1",
+     "floor_id": "f-4",
+     "note": "",
+     "number_watch": null,
+     "pairing_blocked_until": null
+    },
+    "customer": {
+     "id": "c-79",
+     "kind": "person",
+     "name": "Tamar Niv",
+     "revision": 2,
+     "billing": {
+      "id": "e-79",
+      "customer_number": "1079",
+      "closed": false
+     },
+     "phone": "050-555-0183",
+     "email": "",
+     "tax_id": "",
+     "address": "",
+     "holdings": [
+      {
+       "id": "h-5",
+       "unit_id": "u-407",
+       "floor_id": null,
+       "label": "407",
+       "kind": "apartment",
+       "unit_name": {
+        "he": "דירה 407",
+        "en": "Apartment 407",
+        "ar": "شقة 407",
+        "ru": "Квартира 407"
+       },
+       "floor_name": "Floor 4",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2027-01-01",
+       "ends_on": null,
+       "running": false,
+       "together": false
+      }
+     ],
+     "contacts": [
+      {
+       "card_id": "k-9",
+       "name": "Tamar Niv",
+       "role": "tenant",
+       "unit_id": "u-407",
+       "left": false,
+       "sees_bills": false,
+       "bills_until": null
+      }
+     ],
+     "elsewhere": false,
+     "did": "created",
+     "made": [
+      "customer",
+      "contact",
+      "electricity_account"
+     ]
+    }
+   }
+  },
+  {
+   "id": "residents-second-person-preview",
+   "picture": "10",
+   "title": "A unit with a customer: the person joins him. `customers` has the first of the two choices",
+   "request": "POST /api/v1/customers/preview",
+   "body": {
+    "door": "residents",
+    "name": "Omer Bareket",
+    "phone": "050-555-0183",
+    "unit_id": "u-412",
+    "customer": {}
+   },
+   "status": 200,
+   "answer": {
+    "makes": [
+     "contact"
+    ],
+    "customers": [
+     {
+      "id": "c-67",
+      "kind": "person",
+      "name": "Noa Bareket",
+      "customer_number": "1067",
+      "holding_id": "h-5",
+      "unit_id": "u-412",
+      "floor_id": null,
+      "starts_on": "2026-03-01",
+      "ends_on": null,
+      "together": false
+     }
+    ],
+    "people": [
+     {
+      "card_id": "k-67",
+      "name": "Noa Bareket",
+      "role": "tenant",
+      "unit_id": "u-412",
+      "customer_ids": [
+       "c-67"
+      ]
+     }
+    ],
+    "more": false,
+    "can_contact": true,
+    "accounts": [],
+    "same": []
+   }
+  },
+  {
+   "id": "residents-new-customer-instead",
+   "picture": "10",
+   "title": "The second choice: a new customer instead. Nothing is saved, and the screen opens the turnover with `details`",
+   "request": "POST /api/v1/tenants/cards",
+   "body": {
+    "unit_id": "u-412",
+    "name": "Omer Bareket",
+    "phone": "050-555-0183",
+    "role": "tenant",
+    "lives_from": "2027-01-01",
+    "customer": {
+     "replace": "c-67"
+    }
+   },
+   "status": 409,
+   "answer": {
+    "code": "customer_turnover_needed",
+    "user_message": "This unit already has a customer. Another one takes its place by a customer turnover.",
+    "retryable": false,
+    "correlation_id": "",
+    "details": {
+     "unit_id": "u-412",
+     "floor_id": null,
+     "floor_name": null,
+     "customer_id": "c-67",
+     "holding_id": "h-5",
+     "held_by": "Noa Bareket"
+    }
+   }
+  },
+  {
+   "id": "same-customer-question",
+   "picture": "11",
+   "title": "Before every save: is it the same customer? Nothing was saved",
+   "request": "POST /api/v1/energy/customers",
+   "body": {
+    "name": "Inbar Galim Print",
+    "phone": "+972-50-555-0142",
+    "tax_id": "510000142",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "unit_ids": [
+       "u-11"
+      ],
+      "starts_on": "2027-01-01"
+     }
+    }
+   },
+   "status": 409,
+   "answer": {
+    "code": "customer_same",
+    "user_message": "There is already a customer with the same details. Is it the same customer?",
+    "retryable": false,
+    "correlation_id": "",
+    "details": {
+     "same": [
+      {
+       "id": "c-42",
+       "energy_customer_id": "e-42",
+       "card_id": null,
+       "name": "Inbar-Galim Print Ltd",
+       "customer_number": "1042",
+       "reasons": [
+        "tax",
+        "phone",
+        "name"
+       ],
+       "sure": true,
+       "can_link": true,
+       "places": [
+        {
+         "unit_id": null,
+         "floor_id": "f-5",
+         "label": null,
+         "kind": null,
+         "unit_name": null,
+         "floor_name": "Floor 5",
+         "building_name": "Oak Tower"
+        },
+        {
+         "unit_id": "u-4",
+         "floor_id": null,
+         "label": "4",
+         "kind": "storage",
+         "unit_name": {
+          "he": "מחסן 4",
+          "en": "Storeroom 4",
+          "ar": "مخزن 4",
+          "ru": "Кладовая 4"
+         },
+         "floor_name": "Basement",
+         "building_name": "Oak Tower"
+        },
+        {
+         "unit_id": "u-21",
+         "floor_id": null,
+         "label": "21",
+         "kind": "parking",
+         "unit_name": {
+          "he": "חניה 21",
+          "en": "Parking 21",
+          "ar": "موقف 21",
+          "ru": "Парковка 21"
+         },
+         "floor_name": "Basement",
+         "building_name": "Oak Tower"
+        }
+       ],
+       "phone": "050-555-0142",
+       "email": "",
+       "tax_id": "510000142"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "same-customer-yes",
+   "picture": "11",
+   "title": "Yes: he gets the place and keeps his number; no second customer",
+   "request": "POST /api/v1/energy/customers",
+   "body": {
+    "name": "Inbar Galim Print",
+    "phone": "+972-50-555-0142",
+    "tax_id": "510000142",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "unit_ids": [
+       "u-11"
+      ],
+      "starts_on": "2027-01-01"
+     },
+     "same_as": "c-42"
+    }
+   },
+   "status": 201,
+   "answer": {
+    "id": "e-42",
+    "customer_number": "1042",
+    "name": "Inbar-Galim Print Ltd",
+    "revision": 1,
+    "created_at": "2026-12-22T17:00:00Z",
+    "updated_at": "2026-12-22T17:00:00Z",
+    "account_count": 0,
+    "address": "",
+    "phone": "050-555-0142",
+    "email": "",
+    "tax_id": "510000142",
+    "notes": "",
+    "customer": {
+     "id": "c-42",
+     "kind": "company",
+     "name": "Inbar-Galim Print Ltd",
+     "revision": 2,
+     "billing": {
+      "id": "e-42",
+      "customer_number": "1042",
+      "closed": false
+     },
+     "phone": "050-555-0142",
+     "email": "",
+     "tax_id": "510000142",
+     "address": "",
+     "holdings": [
+      {
+       "id": "h-7",
+       "unit_id": null,
+       "floor_id": "f-5",
+       "label": null,
+       "kind": null,
+       "unit_name": null,
+       "floor_name": "Floor 5",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2024-01-01",
+       "ends_on": null,
+       "running": true,
+       "together": false
+      },
+      {
+       "id": "h-8",
+       "unit_id": "u-11",
+       "floor_id": null,
+       "label": "11",
+       "kind": "shop",
+       "unit_name": {
+        "he": "חנות 11",
+        "en": "Shop 11",
+        "ar": "متجر 11",
+        "ru": "Магазин 11"
+       },
+       "floor_name": "Ground floor",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2027-01-01",
+       "ends_on": null,
+       "running": false,
+       "together": false
+      }
+     ],
+     "contacts": [],
+     "elsewhere": false,
+     "did": "known",
+     "made": [
+      "place"
+     ]
+    }
+   }
+  },
+  {
+   "id": "same-customer-no",
+   "picture": "11",
+   "title": "No: another customer. The answer names everybody that was asked about",
+   "request": "POST /api/v1/energy/customers",
+   "body": {
+    "name": "Inbar Galim Print",
+    "phone": "+972-50-555-0142",
+    "customer": {
+     "kind": "company",
+     "place": {
+      "unit_ids": [
+       "u-11"
+      ],
+      "starts_on": "2027-01-01"
+     },
+     "not_same": [
+      "c-42"
+     ]
+    }
+   },
+   "status": 201,
+   "answer": {
+    "id": "e-78",
+    "customer_number": "1078",
+    "name": "Inbar Galim Print",
+    "revision": 1,
+    "created_at": "2026-12-22T17:00:00Z",
+    "updated_at": "2026-12-22T17:00:00Z",
+    "account_count": 0,
+    "address": "",
+    "phone": "+972-50-555-0142",
+    "email": "",
+    "tax_id": "",
+    "notes": "",
+    "customer": {
+     "id": "c-78",
+     "kind": "company",
+     "name": "Inbar Galim Print",
+     "revision": 2,
+     "billing": {
+      "id": "e-78",
+      "customer_number": "1078",
+      "closed": false
+     },
+     "phone": "+972-50-555-0142",
+     "email": "",
+     "tax_id": "",
+     "address": "",
+     "holdings": [
+      {
+       "id": "h-9",
+       "unit_id": "u-11",
+       "floor_id": null,
+       "label": "11",
+       "kind": "shop",
+       "unit_name": {
+        "he": "חנות 11",
+        "en": "Shop 11",
+        "ar": "متجر 11",
+        "ru": "Магазин 11"
+       },
+       "floor_name": "Ground floor",
+       "building_id": "b-1",
+       "building_name": "Oak Tower",
+       "starts_on": "2027-01-01",
+       "ends_on": null,
+       "running": false,
+       "together": false
+      }
+     ],
+     "contacts": [],
+     "elsewhere": false,
+     "did": "created",
+     "made": [
+      "customer"
+     ]
+    }
+   }
+  }
+ ]
+}

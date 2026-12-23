@@ -42,7 +42,7 @@ from ..services.tenants import audience as aud
 from ..services.tenants import delivery
 from ..services.tenants import messages as ms
 from ..services.tenants import settings_doc as sd
-from ..services.tenants import store
+from ..services.tenants import store, unit_types
 from ..services.tenants.access import Viewer, live_buildings
 from ..services.tenants.model import COMMITTEE, MANAGE, MESSAGES_SEND, VIEW, FieldInvalid
 from ..wire import tenants_messages as W
@@ -247,7 +247,7 @@ def _message_view(v: Viewer, m: dict[str, Any], receipts: str) -> dict[str, Any]
 
 
 def _recipient_view(r: dict[str, Any]) -> dict[str, Any]:
-    return {"card_id": r["card_id"], "name": r["name"], "unit": r["unit_label"], "reach": r["reach"], "reason": r["reason"],
+    return {"card_id": r["card_id"], "name": r["name"], "unit": r["unit_label"], "unit_name": r.get("unit_name"), "reach": r["reach"], "reason": r["reason"],
             "delivered_at": r["app_seen_at"], "read_at": r["read_at"], "whatsapp": r["wa_state"], "reminders": int(r["reminders"])}
 
 
@@ -295,9 +295,9 @@ def compose(request: Request, building_id: str | None = Query(default=None, max_
 def _floors(conn: sqlite3.Connection, building_id: str) -> list[dict[str, Any]]:
     """The building picture for choosing floors and units: floors (highest level first, as the screen draws them) and their units with
     the live card count of each (CORE's store.structure, reduced to what the messages screen shows)."""
-    pic = store.structure(conn, building_id)
+    pic, namer = store.structure(conn, building_id), unit_types.names(conn)
     floors = [{"id": f["id"], "name": f["name"], "level": int(f["level"]),
-               "units": [{"id": u["id"], "label": u["label"], "kind": u["kind"], "cards": int(u["cards"])} for u in f["units"]]}
+               "units": [{"id": u["id"], "label": u["label"], "kind": u["kind"], "cards": int(u["cards"]), **unit_types.face(namer, u)} for u in f["units"]]}
               for f in pic["floors"]]
     return list(reversed(floors))
 

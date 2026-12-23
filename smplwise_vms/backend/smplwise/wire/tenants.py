@@ -8,6 +8,8 @@ from typing import Any, Literal
 from pydantic import Field
 
 from . import ExactModel
+from .customers import CustomerDone
+from .unit_name import UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -118,7 +120,8 @@ class TenantsSummary(ExactModel):
 
 class TenantUnit(ExactModel):
     """One unit on a floor: its label, kind, entrance, order, live card count and state (`occupied` with a card, `empty` without,
-    `vacant` for a unit marked vacant)."""
+    `vacant` for a unit marked vacant). UNIT-TYPES-2780: `kind` is what it behaves like, `type` what it is called (a key of
+    GET /tenants/unit-types; null for a vacant unit nobody gave a type)."""
     id: str
     floor_id: str
     label: str
@@ -129,6 +132,8 @@ class TenantUnit(ExactModel):
     state: Literal["occupied", "empty", "vacant"]
     revision: int
     area_centi: int | None = None  # TENANTS-PAY-BY-SIZE-2730: hundredths of a square metre (8550 = 85.50 m2); None = not set
+    type: str | None
+    unit_name: UnitName
 
 
 class TenantFloor(ExactModel):
@@ -158,6 +163,7 @@ class TenantCardExtraUnit(ExactModel):
     count) is the management's: null for a caller without `tenants.manage` on the building."""
     unit_id: str
     label: str
+    unit_name: UnitName | None = None
     floor_id: str
     lives_from: str | None
 
@@ -225,6 +231,7 @@ class TenantCardList(ExactModel):
 class TenantCardAnswer(ExactModel):
     """A card write or read: the card as this caller sees it."""
     card: TenantCardDetail
+    customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
 
 
 class TenantCardRemoved(ExactModel):

@@ -1,18 +1,21 @@
 /**
  * TENANTS-STRUCT-2690: the words of the structure editor (tenants/tenants-structure.ts) and its file import (tenants/tenants-import.ts).
  * Hebrew first; English follows the document language (a missing key falls back to the Hebrew). The site kind swaps a few words
- * (CR-TENANTS-2690 section 11): a residential site says apartments and resident cards, a commercial one says units and contact cards -
- * `{unit}`, `{units}` and `{cards}` are filled by `tw()` in the site kind's column (`.r` / `.c`; a mixed site reads as residential).
+ * (CR-TENANTS-2690 section 11): a residential site says resident cards, a commercial one contact cards - `{units}` and `{cards}` are
+ * filled by `tw()` in the site kind's column (`.r` / `.c`; a mixed site reads as residential).
+ * UNIT-TYPES-2780: `{unit}` is the neutral word, for a unit nobody named yet ("הוספת יחידה"); a sentence about one unit gets its name
+ * (i18n/unit-name.ts `unitName`) as `{unit}` / `{a}` / `{b}`, and `{units}` says apartments only where every unit is one (`unitsW`).
  * An error or warning of an import row is `e.<code>` / `w.<code>` (the server's closed codes, services/tenants/importer.py).
  */
 import { docLang, fill, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
+import { allApartments } from './unit-name';
 
 export type SiteKind = 'residential' | 'commercial' | 'mixed';
 
 const he = {
   // the site kind's words
-  'v.unit.r': 'דירה',
+  'v.unit.r': 'יחידה',
   'v.unit.c': 'יחידה',
   'v.units.r': 'דירות',
   'v.units.c': 'יחידות',
@@ -25,7 +28,6 @@ const he = {
   sub: 'קומות מעץ המבנה של האתר · {units} מוגדרות כאן, לכל קומה מספר משלה',
   building: 'בניין',
   mode: 'אופן',
-  'mode.edit': 'עריכת המבנה',
   'mode.import': 'ייבוא מקובץ',
   steps: 'תצוגה',
   'step.wizard': 'התחלה מהירה',
@@ -55,7 +57,7 @@ const he = {
   add: 'הוספה',
   cancel: 'ביטול',
   perFloor: '{units} בקומה',
-  perFloorHint: 'ברירת מחדל; כל קומה נערכת בנפרד',
+  perFloorHint: 'סוג היחידות: {type}; כל קומה נערכת בנפרד',
   topFloor: '{units} בקומה העליונה',
   less: '{label}: פחות',
   more: '{label}: יותר',
@@ -66,7 +68,6 @@ const he = {
   numExample: 'לדוגמה: {ex}',
   ground: 'קומת קרקע',
   'ground.same': 'כמו שאר הקומות',
-  'ground.shops': 'חנויות',
   'ground.none': 'לובי בלבד',
   preview: 'תצוגה מקדימה',
   applyAll: 'החלה על כל הקומות',
@@ -98,10 +99,9 @@ const he = {
   lobby: 'כניסה',
   'lg.new': 'חדשה, טרם נשמרה',
   'lg.cards': 'יש כרטיסים',
-  'lg.shop': 'חנות',
-  'lg.office': 'משרד',
-  'lg.storage': 'מחסן',
-  'lg.parking': 'חניה', // TENANTS-UNIT-KIND-PARKING-2740: one parking space
+  // CUSTOMER-REVIEW-2790: what keeps a unit while the customer card is on
+  'lg.cardsCustomer': 'יש כרטיסים או לקוח',
+  cardsOrCustomer: '{cards} או לקוח',
   'lg.vacant': 'ריקה',
   cardsN: '{n} כרטיסים',
   // the floor editor
@@ -113,13 +113,12 @@ const he = {
   unitsNext: 'ה{units} הבאות',
   unitsPage: '{units} {from}–{to} מתוך {n}',
   // TENANTS-STRUCTURE-FLOOR-STEP-LOW-PHONE-2750: on a low phone the card stands alone - its back key's name (the key shows the floor's
-  // name) and its head (the site's word for a unit, then the unit's name)
+  // name) and its head (the unit's name)
   unitBack: 'חזרה אל {floor}',
-  unitTitle: '{kind} {label}',
   addUnit: 'הוספת {unit}',
   noUnitsOnFloor: 'בקומה אין {units}. מוסיפים בעזרת +.',
   pickUnit: 'בחירת {unit} בתמונה או ברשימה',
-  unitName: 'שם ה{unit}',
+  unitName: 'מספר או שם',
   unitNameHint: 'שינוי שם שומר על הכרטיסים והחיבורים',
   saveName: 'שמירה',
   // TENANTS-PAY-BY-SIZE-2730: the unit's area, for a payment demand by area (one row: the label beside the field, so a phone keeps
@@ -129,27 +128,23 @@ const he = {
   unitAreaHint: 'השטח משמש לדרישת תשלום לפי שטח',
   saveArea: 'שמירת השטח',
   kind: 'סוג',
-  'k.apartment.r': 'דירה',
-  'k.apartment.c': 'יחידה',
-  'k.shop': 'חנות',
-  'k.office': 'משרד',
-  'k.storage': 'מחסן',
-  'k.parking': 'חניה',
   'k.vacant': 'ריקה',
   merge: 'איחוד',
-  mergeWith: 'איחוד עם {label}',
-  mergeAsk: 'האיחוד מעביר את הכרטיסים של {unit} {a} אל {b} וסוגר את {a}. להמשיך?',
-  mergeDone: '{unit} {a} אוחדה אל {b}; {n} כרטיסים עברו.',
+  mergeWith: 'איחוד עם {unit}',
+  mergeAsk: 'האיחוד מעביר את הכרטיסים של {a} אל {b} וסוגר את {a}. להמשיך?',
+  mergeAskCustomer: 'האיחוד מעביר את הכרטיסים של {a} אל {b} וסוגר את {a}. אם רשום שם לקוח, גם הוא עובר. להמשיך?',
+  mergeDone: 'בוצע איחוד: {a} אל {b}; {n} כרטיסים עברו.',
   remove: 'הסרה',
-  removeAsk: 'להסיר את {unit} {label}?',
-  removeDone: '{unit} {label} הוסרה.',
+  removeAsk: 'להסיר את {unit}?',
+  heldAsk: '{unit}: רשום כאן לקוח ({who}). אחרי ההסרה הרישום שלו כאן יסתיים. להמשיך?',
+  removeDone: 'הוסרה יחידה: {unit}.',
   floorRemove: 'הסרת הקומה',
   floorRemoveAsk: 'להסיר את {name} מעץ המבנה? הקומה ריקה ונוספה במסך הזה.',
   floorRemoved: '{name} הוסרה מעץ המבנה.',
-  blocked: 'אי אפשר להסיר את {unit} {label}: יש בה {n} {cards}. מעבירים אותם ל{unit} אחרת לפני ההסרה; שום כרטיס לא נמחק בשקט.',
+  blocked: 'אי אפשר להסיר את {unit}: יש שם {n} {cards}. מעבירים אותם ליחידה אחרת לפני ההסרה; שום כרטיס לא נמחק בשקט.',
   moveTo: 'העברה אל',
   moveAndRemove: 'העברה והסרה',
-  movedDone: '{n} כרטיסים הועברו ל{unit} {to}, ו{unit} {label} הוסרה.',
+  movedDone: '{n} כרטיסים הועברו אל {to}, והוסרה יחידה: {unit}.',
   confirm: 'אישור',
   copyTitle: 'העתקת מבנה הקומה אל',
   copy: 'העתקה',
@@ -210,7 +205,7 @@ const he = {
   'cr.floor': 'קומה',
   'cr.unit': '{unit}',
   'cr.card': 'כרטיס',
-  rowPlace: 'קומה {floor} · {unit} {label}',
+  rowPlace: 'קומה {floor} · {unit}',
   noPhone: 'בלי טלפון',
   'role.owner': 'בעלים',
   'role.tenant': 'שוכר',
@@ -226,7 +221,9 @@ const he = {
   'e.unit_other_floor': '{unit} נמצאת בקומה אחרת',
   'e.unit_missing': 'חסר מספר {unit}',
   'e.unit_too_long': 'שם {unit} ארוך מדי',
-  'e.kind_invalid': 'סוג לא מוכר',
+  // UNIT-TYPES-2780: a type word nobody knows waits for an answer beside the rows; a number that two units of other types share
+  'e.kind_unknown': 'סוג לא מוכר: בוחרים לו סוג',
+  'e.unit_ambiguous': 'כמה יחידות במספר הזה: מוסיפים סוג',
   'e.name_too_long': 'שם ארוך מדי',
   'e.name_missing': 'טלפון, הסכמה או הערה בלי שם',
   'e.phone_invalid': 'מספר טלפון לא תקין',
@@ -251,11 +248,52 @@ const he = {
   'e.extra_unit_cycle': 'שורות שמחכות זו לזו: כל אחת מצרפת יחידה שנוצרת בשורה השנייה',
   'e.area_invalid': 'שטח לא תקין: מספר חיובי, ספרה אחת אחרי הנקודה לכל היותר',
   'e.area_conflict': 'שטח שונה לאותה {unit} בשורה אחרת',
-  'rowDepends': 'מצורפת ליחידה {label} שנוצרת בשורה {row}',
+  'rowDepends': 'צירוף אל {unit}, יצירה בשורה {row}',
   'w.no_phone': 'בלי טלפון',
   'w.kind_ignored': 'הסוג לא שונה: ה{unit} כבר קיימת',
   'w.entrance_ignored': 'הכניסה לא שונתה: ה{unit} כבר קיימת',
   errorsFile: 'שגיאות-ייבוא',
+  // UNIT-TYPES-2780: type words of the file that are no type yet
+  'uk.title': 'סוגים שלא מוכרים',
+  'uk.hint': 'בוחרים מה כל מילה אומרת. השמירה נפתחת אחרי שלכולן יש תשובה.',
+  'uk.rows': '{n} שורות',
+  'uk.row': 'שורה אחת',
+  'uk.choose': 'בחירת סוג',
+  'uk.vacant': 'יחידה ריקה (לא סוג)',
+  'uk.create': 'יצירת סוג חדש',
+  'uk.skip': 'בלי השורות האלה',
+  'uk.createTitle': 'סוג חדש: {word}',
+  'uk.like': 'מתנהג כמו',
+  'uk.maybe': 'אולי {type}',
+  'uk.prev': 'המילים הקודמות',
+  'uk.next': 'המילים הבאות',
+  'uk.create.do': 'יצירה',
+  // UNIT-TYPES-2780: the "types" mode - what a new unit is called, and the change of many units at once
+  'ty.step.defaults': 'יחידות חדשות',
+  'ty.step.many': 'שינוי לכמה יחידות',
+  'ty.defaults': 'סוג ליחידות חדשות',
+  'ty.building': 'כל הבניין',
+  'ty.building.auto': 'רגיל: {type}',
+  'ty.floor.auto': 'כמו הבניין',
+  'ty.defaultsHint': 'חל על יחידות שייווצרו מעכשיו. יחידות קיימות לא משתנות.',
+  'ty.many': 'שינוי סוג לכמה יחידות',
+  'ty.floor': 'קומה',
+  'ty.allFloor': 'כל הקומה',
+  'ty.allBuilding': 'כל הבניין',
+  'ty.clear': 'ניקוי',
+  'ty.chosen': 'נבחרו {n}',
+  'ty.to': 'סוג חדש',
+  'ty.state': 'מצב',
+  'ty.same': 'בלי שינוי',
+  'ty.state.vacant': 'ריקות',
+  'ty.state.used': 'לא ריקות',
+  'ty.none': 'אין יחידות בקומה הזו',
+  'ty.apply': 'שינוי {n} יחידות',
+  'ty.apply.none': 'בחירת יחידות',
+  'ty.done': 'השתנו {n} יחידות.',
+  'ty.doneNone': 'אין מה לשנות: היחידות כבר כאלה.',
+  'ty.saved': 'ברירת המחדל נשמרה.',
+  'ty.manage': 'ניהול הסוגים',
 } as const;
 export type TsKey = keyof typeof he;
 
@@ -287,10 +325,9 @@ export function twAny(key: string, kind: SiteKind, vars?: Record<string, string 
   return key in he ? tw(key as TsKey, kind, vars) : key.replace(/^[a-z]+\./, '');
 }
 
-/** A unit kind's word (`apartment` reads as apartment / unit by the site kind). */
-export function kindWord(k: string, kind: SiteKind): string {
-  return k === 'apartment' ? tw(kind === 'commercial' ? 'k.apartment.c' : 'k.apartment.r', kind) : twAny(`k.${k}`, kind);
-}
+/** UNIT-TYPES-2780: `{units}` for these units: the site's word while every one of them is an apartment, the neutral one once any is not. */
+export const unitsW = (units: Iterable<{ type?: string | null }>, kind: SiteKind, lang: Lang = docLang(['en'])): string =>
+  sw('units', allApartments(units) ? kind : 'commercial', lang);
 
 export const STRUCTURE_TEXT_KEYS = Object.keys(he) as TsKey[];
 

@@ -64,7 +64,7 @@ class MeterStatus:
 class MeterEvent:
     at: dt.datetime
     kind: str          # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
-    detail_wh: int | None
+    detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop)
 
 
 @dataclass(frozen=True)
@@ -204,8 +204,7 @@ def _ts(value: dt.datetime) -> int:
     return int(value.timestamp())
 
 
-EVENT_KINDS = ((ec.F_RESET, "reset"), (ec.F_REBASE, "rebase"), (ec.F_SPIKE_DROPPED, "spike_dropped"), (ec.F_JUMP_ACCEPTED, "jump_accepted"),
-               (ec.F_NOISE, "noise_ignored"))
+EVENT_KINDS = ((ec.F_RESET, "reset"), (ec.F_SPIKE_DROPPED, "spike_dropped"), (ec.F_NOISE, "noise_ignored"))  # rebase, jump_accepted: ec.step_event
 
 
 # ---------------------------------------------------------------- the implementation
@@ -273,8 +272,15 @@ class EnergyProvider:
         c = self.store.cursor_info([meter_id]).get(meter_id)
         if c is None:
             return None
+        if c.held:  # METER-FALSE-READING-2790: what a held reading adds is not known yet
+            return _dt(c.last_ts)
         ts = max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None)
         return _dt(ts)
+
+    def held(self, meter_id: str) -> bool:
+        """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
+        c = self.store.cursor_info([meter_id]).get(meter_id)
+        return c is not None and c.held
 
     def calibrations(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[cal.Segment]:
         """The non-identity calibration segments that overlap [start, end) (bill notes)."""
@@ -343,16 +349,18 @@ class EnergyProvider:
         return floor - floor % st.BUCKET_S + st.BUCKET_S
 
     def consumption(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> Consumption:
+        return self.consumption_many([meter_id], start, end)[meter_id]
+
+    def consumption_many(self, meter_ids: Sequence[str], start: dt.datetime, end: dt.datetime) -> dict[str, Consumption]:
+        """The consumption of each of these meters: the store is opened twice, however many they are (CUSTOMERS-SPEED-2790)."""
         a, b = _ts(start), _ts(end)
         if b < a:
             raise ValueError("range_invalid")
-        res = self._calibrated(meter_id, a, b, self.interval_floor())
-        return Consumption(meter_id, start.astimezone(UTC), end.astimezone(UTC), res["wh"], coverage_of(res["covered_s"], res["total_s"], res["wh"]),
-                           int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self.events(meter_id, start, end)))
-
-    # test-only: no product caller; the name is read only by tests: tests/energy_fake.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
-    def consumption_many(self, meter_ids: Sequence[str], start: dt.datetime, end: dt.datetime) -> dict[str, Consumption]:
-        return {m: self.consumption(m, start, end) for m in meter_ids}
+        with self.store.reading(tz=self.tz, interval_floor=self.interval_floor()) as read:
+            used = {m: self._calibrated_by(read, m, a, b) for m in meter_ids}
+        marks = self.store.events_many(used, a, b)
+        return {m: Consumption(m, start.astimezone(UTC), end.astimezone(UTC), res["wh"], coverage_of(res["covered_s"], res["total_s"], res["wh"]),
+                               int(res["covered_s"]), int(res["total_s"]), res["source"], tuple(self._events(m, marks[m], a, b))) for m, res in used.items()}
 
     def consumption_windows(self, meter_id: str, windows: Sequence[tuple[dt.datetime, dt.datetime]]) -> list[Consumption]:
         """EL5: `consumption` of many windows of one meter (time-of-use band segments) with one read of the quarter-hour
@@ -424,13 +432,19 @@ class EnergyProvider:
 
     def events(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         a, b = _ts(start), _ts(end)
+        return self._events(meter_id, self.store.events(meter_id, a, b), a, b)
+
+    def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], a: int, b: int) -> list[MeterEvent]:
         out: list[MeterEvent] = []
-        for ts, value, flags in self.store.events(meter_id, a, b):
+        for ts, value, flags in marks:
             if flags & ec.F_MANUAL:
                 continue  # replacement rows: reported from the epochs below
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
                     out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
+        for ts, flags, p, held in self.store.steps(meter_id, a, b):
+            kind, wh = ec.step_event(flags, p, held)
+            out.append(MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))))
         for e in meters.epochs(self.conn, meter_id):
             if e["reason"] == "first":
                 continue

@@ -64,6 +64,7 @@ from . import settings_doc as sd
 from .gate_limits import GateLimiter, GateLimits, join_key, join_problem, join_windows, net_key
 from .gate_limits import share_key as _share_key_of
 from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
+from .gate_unit_names import unit_names
 from .model import FieldInvalid, normalise_phone
 
 log = logging.getLogger("smplwise.tenants.gate")
@@ -600,7 +601,7 @@ def _consent_view(cards: list[dict[str, Any]], editable: bool) -> dict[str, Any]
 
 def _units_of(conn: Any, card: dict[str, Any]) -> list[dict[str, Any]]:
     """TENANTS-MULTI-UNIT: every unit of one of the session's cards - the home unit, then its extra units (`extra`: true)."""
-    return [{"id": u["unit_id"], "label": u["label"], "extra": u["extra"]} for u in gate_card_units.units_of_cards(conn, [card])]
+    return [{"id": u["unit_id"], "label": u["label"], "name": u["name"], "extra": u["extra"]} for u in gate_card_units.units_of_cards(conn, [card])]
 
 
 def r_me(request: Request) -> Response:
@@ -625,11 +626,12 @@ def r_me(request: Request) -> Response:
             from .gate_committee import me_view
 
             committee = me_view(conn, who)
+        homes = unit_names(conn, [c["unit_id"] for c in who.cards])  # UNIT-TYPES-2780: "חדר 304", never a fixed word and the number
         return _json(200, {
             **({"committee": committee} if committee else {}),
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
             "cards": [{"id": c["id"], "name": c["name"], "role": c["role"], "building": c["building_name"], "unit": c["unit_label"],
-                       "lang": c["lang"], "units": _units_of(conn, c)} for c in who.cards],
+                       "unit_name": homes.get(c["unit_id"]), "lang": c["lang"], "units": _units_of(conn, c)} for c in who.cards],
             "consent": _consent_view(who.cards, editable),
             "consent_editable": editable,
             "new_devices": int(newer),

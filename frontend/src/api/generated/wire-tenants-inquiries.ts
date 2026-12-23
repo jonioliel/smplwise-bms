@@ -13,6 +13,7 @@ export interface TenantInquiry {
   building: string;
   unit_id: string;
   unit: string;
+  unit_name?: UnitName | null;
   card_id: string;
   card_name: string;
   card_removed: boolean;
@@ -141,6 +142,18 @@ export interface TenantInquiryTicket {
   number: number;
   status: string;
   final: boolean;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
