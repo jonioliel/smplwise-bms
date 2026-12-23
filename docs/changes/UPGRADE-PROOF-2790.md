@@ -74,7 +74,6 @@ new layout. These are compared by what they say.
 | A new customer on a meter that was somebody else's | 2.78 draws the months of the customer before in the chart of the bill; 2.79 leaves them out |
 | New bills after a turnover of a customer | NOT checked: 2.78 does not know the days of a turnover |
 | A meter whose false high number is still held | 2.78 counts it as energy when it comes again, as it always did; 2.79 does not |
-| A floor that a customer holds, deleted in 2.78 | 2.78 does not know the customer and deletes it. When 2.79 starts again he is still registered in it; the stay can be ended on his card. An archive restored in 2.79 ends it by itself |
 | A counter that began again, still held | 2.78 goes on from it; the energy up to its first reading is not counted |
 | An archive made by 2.79 | refused: "backup schema 265 is newer than this installation (262); update the add-on first" |
 
@@ -94,7 +93,8 @@ None of them blocks the upgrade.
 3. **The cleaning goes by the time of the file.** When five copies of the kind are dated later than the clock (a clock that went back), the copy that
    was just written is the one it deletes. With ordinary times it stays, also with 48 archives there. PRE-UPGRADE-COPY-2800.
 4. **A cut between two migrations leaves two copies**: the second start writes one of a database that is half way. The first one is the way back.
-5. **A floor deleted in 2.78.0 after going back** leaves the stay of its customer in 2.79 (see "Going back"). Rare, and corrected by hand.
+5. **Known limitation:** after going back to 2.78.0 and upgrading again, a customer may still be registered in a floor that is not there any more. End the
+   registration on the customer's card.
 
 ## Not proven here
 
