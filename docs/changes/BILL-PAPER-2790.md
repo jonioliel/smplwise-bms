@@ -13,15 +13,23 @@ Built on CUSTOMER-TURNOVER-2780. No migration, no new permission, no new route.
 - In the table of past periods a thin line closes each pair of dates and quantity, so a quantity is not read with the dates beside it.
 
 The bill on the screen (`frontend/src/electricity/elec-bill-paper.ts`) lays such a text out in the same way. The words of the page, its numbers
-and its order did not change. The page is a Hebrew document, also for a reader of English: only what
-people typed is in their own language.
+and its order did not change. The page is a Hebrew document, also for a reader of English: only what people typed is in their own language.
 
 ## 2. Tests
 
-`tests/test_bill_paper_2790.py`: 13 passed on a PC on 23 December 2026. The neighbouring files: not run yet on the test server.
+On the test server, 23 December 2026, on f349f540d: `test_bill_paper_2790.py`, `test_bill_history_own_2790.py`, `test_bill_pdf.py` and
+`test_energy_bill_pdf_pipeline.py`, 116 passed, 1 skipped. The two tests of a bill of two pages were red on d50d6441b. Of the five
+tests of the history two were red on b0ae8a36c, and three hold what does not change. The other direct neighbours are in `CUSTOMER-TURNOVER-2780.md`, section 5, with the 70 files that are NOT_RUN
+and are covered by the full check of 2.79.
 
-Looked at, as a page in a browser: a regular bill, a final one, one of three days, a silent meter, a correction, a draft without an opening reading, long names,
-seven meters, names in English, a price that changed inside the period. The PDF itself: not looked at yet.
+In the browser `electricity-bills.spec.ts` on the desktop size, on d50d6441b: 21 passed; the bill on the screen did not change after it. The
+test of an address in Latin letters was red on the screen of 17ec90875. The tablet and the phone sizes: NOT_RUN, covered by the full check of
+2.79. The type check of the product had no errors and the lint of the changed files was clean. The type check of the tests had one error, in
+`frontend/tests/customer-card-wire.ts`; it was there before this row, and the line is replaced in 2.78.
+
+Looked at, as a PDF of the regular engine (WeasyPrint): a regular bill, a final one, one of three days, a silent meter, a correction, a draft
+without an opening reading, long names, seven meters on two pages, names in English, a price that changed inside the period. Not looked at: a
+meter with a transformer ratio, which comes with METERS-RATIO-2790. The simple engine (fpdf2) has a layout of its own, not changed here.
 
 ## 3. The history of an account begins with the account (a commit of its own)
 
