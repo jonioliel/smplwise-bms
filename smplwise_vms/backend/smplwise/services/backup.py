@@ -1050,6 +1050,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
 
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
         customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
+        if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
+            customers_left_out["residents"] = erased
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()
@@ -1184,8 +1186,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
     tenants = _tenants_backup.after_restore(conn, settings.data_dir)
-    settled = customer_restore.settle(conn, customers_now)
-    customers_left_out = {k: customers_left_out.get(k, 0) + settled.get(k, 0) for k in {**customers_left_out, **settled}}
+    for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):
+        customers_left_out = {k: customers_left_out.get(k, 0) + more.get(k, 0) for k in {**customers_left_out, **more}}
     unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
