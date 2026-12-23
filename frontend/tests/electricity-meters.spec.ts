@@ -296,7 +296,7 @@ test.describe('electricity: retention settings', () => {
     const root = page.locator(`${SECTION} [data-elec="retention"][data-state="ready"]`);
     await expect(root.locator('[data-size="free"]')).toContainText('40.0', { timeout: 15_000 });
     await expect(root.locator('[data-size="used"]')).toContainText('314');
-    await expect(root.locator('[data-retention-fixed]')).toContainText('30 ימים');
+    await expect(root.locator('[data-retention-fixed]')).toContainText(/ל־30 יום\s*30 יום, קבוע/);
     const asked = page.locator('sw-confirm-dialog');
     const sent = () => mock.calls.filter((c) => c.method === 'PATCH' && c.path === 'settings').map((c) => c.body);
     // the oldest reading is 20 days old: 30 days leave nothing out

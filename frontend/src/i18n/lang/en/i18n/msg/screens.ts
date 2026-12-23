@@ -447,6 +447,7 @@ export const en = {
   '{n} מונים': '{n} meters',
   'היסטוריה כללית': 'General history',
   'ל־{t}': 'for {t}',
+  '{n} יום': '{n} days',
   'היסטוריית המצבים של המונים': 'State history of the meters',
   '{n} חיישנים': '{n} sensors',
   'עד': 'up to',
