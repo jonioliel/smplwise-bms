@@ -1175,17 +1175,18 @@ class Database:
             body = _DATA_STMT.sub("", _INDEX_STMT.sub("", body))
             body = re.sub(r"^CREATE TABLE (?!IF NOT EXISTS)", "CREATE TABLE IF NOT EXISTS ", body, flags=re.M)
             conn.executescript(body)
-            added.extend(missing)
             tables.update(missing)
+        done = list(missing)
         # only when the migration is recorded as applied: on a database below it the migration itself adds the column
         for m in _ADD_COLUMN.finditer(sql) if here else ():
             table, column = m.group(1), m.group(2)
             if table in tables and column not in _columns(conn, table):
                 conn.execute(m.group(0).rstrip(";"))
-                added.append(f"{table}.{column}")
+                done.append(f"{table}.{column}")
                 made = True
         for m in _DATA_STMT.finditer(sql) if made and here else ():
             conn.execute(m.group(0).rstrip(";"))
+        added.extend(done)  # after the rows: a script that failed in them is reported as failed, not as made (re-review RL1)
         for m in _INDEX_STMT.finditer(sql) if made else ():
             try:
                 conn.execute(re.sub(r"^CREATE (UNIQUE )?INDEX (?!IF NOT EXISTS)", r"CREATE \1INDEX IF NOT EXISTS ", m.group(0).rstrip(";")))
