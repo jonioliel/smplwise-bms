@@ -34,7 +34,7 @@ import { diffWords, fixedTariffPrice, num1 } from './home-p3-logic';
 import type { EnergyTariffList } from '../api/generated/wire-consumption';
 import { getCallLog, type CallLogRow } from '../api/intercom-calls';
 import { subscribeHa } from '../api/ha';
-import { relTime } from './home-api';
+import { relTime, scaleStep } from './home-api';
 import { alarmPanels, alarmRetryMs, homeAlarmRead, panelAction, type AlarmAction, type AlarmPanel } from '../api/alarm';
 import { canAnywhere } from '../api/session';
 import { getIntercomOverview } from '../api/intercom';
@@ -1611,7 +1611,7 @@ export class SwHome extends LitElement implements P3Host {
     const usualSame = rows.reduce((a, r) => a + (r[1] == null ? 0 : r[2]), 0);
     const diff = usualSame > 0 ? Math.round((tot - usualSame) / usualSame * 100) : 0;
     const max = Math.max(0.1, ...rows.map((r) => Math.max(r[1] ?? 0, r[2])));
-    const step = max > 12 ? 5 : max > 4 ? 2 : max > 2 ? 1 : 0.5;
+    const step = scaleStep(max);
     const top = Math.ceil(max / step) * step;
     const ticks: number[] = [];
     for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);

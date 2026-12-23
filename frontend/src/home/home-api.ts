@@ -250,6 +250,13 @@ function startOfDayLocal(at: number): number {
 /** The place of a sum by its name: an area, a unit, and for shared meters - or for a person who may not see the units - the floor. */
 const placeName = (a: TotalsArea): string => a.name ?? (a.unit_label ? unitName(a.unit_kind, a.unit_label) : (a.floor_name ?? tr('שאר הבית')));
 
+/** The step of the chart's scale: at most seven lines, for a home of 3 kWh in an hour and for a building of 5,000 in a day. */
+export function scaleStep(max: number): number {
+  if (max <= 30) return max > 12 ? 5 : max > 4 ? 2 : max > 2 ? 1 : 0.5;
+  const unit = 10 ** Math.floor(Math.log10(max / 5));
+  return unit * ([1, 2, 5].find((n) => max / 5 <= n * unit) ?? 10);
+}
+
 /** The mean of the numbers known; 0 when none is. An hour or a day nobody measured is not a 0 in it. */
 const mean = (v: readonly number[]): number => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 

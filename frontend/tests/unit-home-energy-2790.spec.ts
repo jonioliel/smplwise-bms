@@ -3,7 +3,7 @@ import { demoMeterBuilding, type Meter } from '../src/api/electricity-meters';
 import type { EnergyTotal, TotalsPage } from '../src/api/electricity-totals';
 import { session } from '../src/api/session';
 import * as fixtures from '../src/electricity/fixtures';
-import { energyView, loadEnergy } from '../src/home/home-api';
+import { energyView, loadEnergy, scaleStep } from '../src/home/home-api';
 
 // ELEC-ONE-PLACE-2790: the home page says the number of the meters page. It added the twelve biggest meters, so a building with more of them read less.
 const HOUR = 3_600_000;
@@ -47,4 +47,12 @@ test('the usual hour and day are the mean of what was measured: an hour without 
   expect(e.week.map((w) => w[1])).toEqual([11, null, 7, null, null, null, null]);
   expect(e.week[2]?.[2]).toBe(20);
   expect(energyView({ ...hours, reason: 'no_meters' }, days, now, w0).today).toEqual([]);
+});
+
+test('the scale of the chart has at most seven lines, for a home and for a building', () => {
+  for (const max of [0.4, 1.9, 3, 9, 12.5, 29, 31, 122, 270, 999, 4800, 61_000]) {
+    const lines = Math.ceil(max / scaleStep(max)) + 1;
+    expect(lines >= 2 && lines <= 7).toBe(true);
+  }
+  expect([3, 9, 20, 122, 270, 4800].map(scaleStep)).toEqual([1, 2, 5, 50, 100, 1000]);
 });
