@@ -136,7 +136,7 @@ def test_a_card_that_is_removed_before_its_day_never_opens(g):
     phone = g.pair(PHONE)
     card = g.c.patch(f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"], "lives_from": DAY}).json()["card"]
     g.clock.t = at(BEFORE)
-    assert g.c.request("DELETE", f"{API}/tenants/cards/{card['id']}", json={"revision": card["revision"]}).status_code == 200
+    assert g.c.delete(f"{API}/tenants/cards/{card['id']}", params={"revision": card["revision"]}).status_code == 200
     g.clock.t = at(DAY)
     r = g.exchange(phone)
     assert (r.status_code, r.json()["code"]) == (401, "device_ended")

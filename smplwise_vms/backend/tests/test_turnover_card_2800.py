@@ -29,6 +29,11 @@ def go(w, body: dict, expect: int = 201, accept: bool = True, user: str | None =
     return w.ask("POST", w.url(), {**w.body(**asked), "plan": plan, "accept_missing": accept, "client_request_id": uuid.uuid4().hex}, user=user, expect=expect)
 
 
+def another(p: dict) -> dict:
+    """The part of `next` that says: he is not the customer of this name or telephone (a resident has a customer of his own)."""
+    return {"not_same": [c["id"] for c in p["same"]]}
+
+
 def cards(w, name: str = NEW) -> list[dict]:  # noqa: F811
     return w.g.rows("SELECT * FROM tenant_cards WHERE name = ? AND removed_at IS NULL", name)
 
@@ -89,8 +94,9 @@ def test_a_telephone_that_is_registered_is_asked_about_and_gets_no_second_card(w
     p = w.preview(**enter({}))
     assert p["resident"]["action"] is None and [(c["card_id"], c["unit_label"], c["can_link"]) for c in p["resident"]["known"]] == [(known["id"], "9", True)]
     assert [i["card_id"] for i in p["missing"] if i["code"] == "card_same"] == [known["id"]]
-    assert go(w, enter({}), accept=False, expect=409)["code"] == "turnover_missing"
-    go(w, enter({}))
+    him = enter({}, **another(p))
+    assert go(w, him, accept=False, expect=409)["code"] == "turnover_missing"
+    go(w, him)
     assert cards(w) == [] and units(w, known["id"]) == []
 
 
@@ -100,7 +106,7 @@ def test_the_card_that_is_there_gets_the_place_and_keeps_its_own(w):  # noqa: F8
     assert (p["resident"]["action"], p["resident"]["name"]) == ("link", "גל ישן") and "card_same" not in codes(p["missing"])
     assert [(x["name"], x["action"], x["unit_label"]) for x in p["people"] if x["side"] == "entering"] == [("גל ישן", "add_unit", "5")]
     before = w.state()
-    done = go(w, enter({"card_id": known["id"]}))
+    done = go(w, enter({"card_id": known["id"]}, **another(p)))
     assert units(w, known["id"]) == [w.ids["a5"]] and w.g.card_now("גל ישן")["unit"]["id"] == w.ids["a9"] and cards(w) == []
     assert [c["card_id"] for c in w.next_card(NEW)["contacts"]] == [known["id"]]
     w.undo(done)
@@ -181,7 +187,7 @@ def test_a_card_in_another_building_is_mentioned_to_whoever_reads_it(w):  # noqa
 
 def of_one_building(w) -> str:  # noqa: F811
     """She turns units over in building A only, and never sees a card of building B."""
-    user = with_permissions(w, "tirza", ["energy.view", "energy.manage", "energy.bills"], ["energy.manage", "energy.bills"])
+    user = with_permissions(w, "tirza", ["energy.view", "energy.manage"], ["energy.bills"])
     w.g.bind(user, "tenants_manager", "building", w.ids["building"])
     return user
 
@@ -192,6 +198,8 @@ def test_a_telephone_of_a_hidden_building_is_answered_as_one_nobody_has(w):  # n
     from smplwise.rbac import Principal
     from smplwise.routers.customer_turnover import TurnoverIn
     from smplwise.services import customer_turnover, customers
+    from smplwise.services.tenants import store
+    from smplwise.services.tenants.activity import SYSTEM
 
     user = of_one_building(w)
     body = {"next": {"name": NEW, "phone": PHONE, "email": "gal@example.invalid", "resident": {}}, "leaving": None}
@@ -215,8 +223,11 @@ def test_a_telephone_of_a_hidden_building_is_answered_as_one_nobody_has(w):  # n
                 conn.set_progress_handler(None, 0)
         return w.preview(user=user, **body), said, steps[0]
 
+    his = w.g.card("b1", "גל בבניין אחר", "050-000-0188")
     nobody = measured()
-    w.g.card("b1", "גל בבניין אחר", PHONE)
+    with w.db.connection() as conn:  # the same building as before, but for the number
+        store.update_card(conn, his["id"], his["revision"], {"phone": PHONE}, actor=SYSTEM)
+        conn.execute("UPDATE customers SET phone = ? WHERE id IN (SELECT customer_id FROM customer_contacts WHERE card_id = ?)", (PHONE, his["id"]))
     hidden = measured()
     assert hidden[0] == nobody[0], "the same answer, with the same mark of the plan"
     assert hidden[1] == nobody[1], "the same statements"
@@ -234,7 +245,7 @@ def test_a_card_of_a_hidden_building_cannot_be_named(w):  # noqa: F811
 
 
 def test_whoever_may_not_keep_residents_makes_none_by_a_turnover(w):  # noqa: F811
-    user = with_permissions(w, "omer", ["energy.view", "energy.manage", "energy.bills"], ["energy.manage", "energy.bills"])
+    user = with_permissions(w, "omer", ["energy.view", "energy.manage"], ["energy.bills"])
     before = w.dump()
     r = w.preview(user=user, **enter({}), expect=403)
     assert PHONE not in json.dumps(r) and OLD not in json.dumps(r, ensure_ascii=False)
