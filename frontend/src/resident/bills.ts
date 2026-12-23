@@ -513,13 +513,14 @@ function details(ctx: SectionCtx, x: Bill): HTMLElement {
 
 function consumption(ctx: SectionCtx, d: Bills): (Node | null)[] {
   const head = top(ctx, say(ctx, 'mine'), () => open(ctx, null));
-  if (s.wrong && s.wrong !== 'gone') return [head, trouble(ctx)];
+  const none = () => h('div', { class: 'empty' }, h('h2', null, say(ctx, 'noUse')));
+  if (s.wrong) return [head, s.wrong === 'gone' ? none() : trouble(ctx)];
   if (!s.use) return [head, h('p', { class: 'hint' }, text(ctx.lang, 'loading'))];
   const places = placesOf(s.use.items);
   if (s.place && !places.includes(s.place)) s.place = null;
   const kinds = s.use.items.filter((k) => k.months.length && (!s.place || k.place === s.place));
   return [head, picker(ctx, places), ...kinds.map((k) => months(ctx, d, k)),
-    kinds.length ? null : h('div', { class: 'empty' }, h('h2', null, say(ctx, 'noUse'))), ...unbilled(ctx, d)];
+    kinds.length ? null : none(), ...unbilled(ctx, d)];
 }
 
 /** One kind of one unit: the month that is picked in words, and the months as bars; a press on a bar picks its month. */
