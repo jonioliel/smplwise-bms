@@ -326,6 +326,14 @@ NOTES: dict[str, tuple[str, str]] = {
                              "The consumption is calculated from the measured quarter-hour data."),
     "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא.",
                            "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
+    # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
+    "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",
+                   "Final bill: the usage is charged until {day}, and the account is closed after that day."),
+    "bill.final_last_reading": ("המונה {name} לא דיווח עד סוף התקופה. החשבון נסגר לפי הקריאה האחרונה שהתקבלה, ב-{at}.",
+                                "Meter {name} did not report until the end of the period. The account is closed by the last reading that was received, "
+                                "on {at}."),
+    "bill.final_no_reading": ("לא התקבלה אף קריאה מהמונה {name}, ולכן אין בחשבון הסופי צריכה שלו.",
+                              "No reading was ever received from meter {name}, so the final bill has no usage of it."),
     "bill.since": ("מאז {at}", "since {at}"),
     "bill.never": ("מעולם", "at all"),
     "bill.calibrated": ("קריאות המונה {name} מכוילות לפי המונה הפיזי מ-{day} (מקדם {factor}).",

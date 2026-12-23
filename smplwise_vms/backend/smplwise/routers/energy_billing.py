@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import customers
+from ..services import account_span, customers
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -436,6 +436,9 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_v
     provider = get_provider(conn, settings_of(request))
     today = _today(acc["timezone"])
     p = per.period_containing(eb.cycle_of(acc), max(today, eb.cycle_of(acc).first_start))
+    last = account_span.of(conn, "energy", aid).last
+    if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
+        p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
                            "billing_gaps": eb.billing_gaps(conn, aid)}  # DATA-RULES-2-2550: days between issued bills that no bill covers
     if p is None:

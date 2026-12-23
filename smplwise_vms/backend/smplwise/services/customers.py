@@ -172,7 +172,7 @@ def holdings(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]
 def contacts(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]:
     """The customer's resident cards, also one who left (until his card is purged)."""
     return [dict(r) for r in conn.execute(
-        "SELECT k.card_id, k.sees_bills, t.name, t.role, t.unit_id, t.removed_at, f.building_id FROM customer_contacts k "
+        "SELECT k.card_id, k.sees_bills, k.bills_until, t.name, t.role, t.unit_id, t.removed_at, f.building_id FROM customer_contacts k "
         "JOIN tenant_cards t ON t.id = k.card_id JOIN tenant_units u ON u.id = t.unit_id JOIN floors f ON f.id = u.floor_id "
         "WHERE k.customer_id = ? AND t.purged_at IS NULL ORDER BY k.rowid", (customer_id,)).fetchall()]
 
@@ -206,7 +206,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     seen = [p for p in people if reach.building(p["building_id"])]
     return {**_head(reach, c), "holdings": [_holding_view(h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
-                          "sees_bills": bool(p["sees_bills"])} for p in seen],
+                          "sees_bills": bool(p["sees_bills"]), "bills_until": p["bills_until"] if p["sees_bills"] else None} for p in seen],
             "elsewhere": len(mine) < len(held) or len(seen) < len(people)}
 
 
@@ -339,14 +339,14 @@ def _card_building(reach: Reach, card_id: str) -> str:
 
 
 def set_contact(reach: Reach, customer_id: str, card_id: str, sees_bills: bool | None = None) -> None:
-    """A resident card of the customer; again with `sees_bills` to change what he sees. RESIDENT-BILLS-2790: the mark opens the customer's
-    bills to that person, so turning it on asks for the bills permission too."""
+    """A resident card of the customer; again with `sees_bills` to change what he sees, from then on without a last day. RESIDENT-BILLS-2790:
+    the mark opens the customer's bills to that person, so turning it on asks for the bills permission too."""
     reach.edits(_card_building(reach, card_id))
     if sees_bills and not reach.bills_contact:
         require(reach.conn, reach.principal, "energy.bills", INSTALLATION)
     reach.conn.execute("INSERT INTO customer_contacts(customer_id, card_id, sees_bills, created_at) VALUES (?, ?, ?, ?) "
-                       "ON CONFLICT(customer_id, card_id) DO UPDATE SET sees_bills = COALESCE(?, sees_bills)",
-                       (customer_id, card_id, int(bool(sees_bills)), now_iso(), None if sees_bills is None else int(sees_bills)))
+                       "ON CONFLICT(customer_id, card_id) DO UPDATE SET sees_bills = COALESCE(?, sees_bills), bills_until = CASE WHEN ? THEN bills_until END",
+                       (customer_id, card_id, int(bool(sees_bills)), now_iso(), None if sees_bills is None else int(sees_bills), sees_bills is None))
     _touch(reach.conn, customer_id)
 
 

@@ -94,10 +94,16 @@ export interface CustomerInquiry {
   created_at: string;
 }
 
+/**
+ * The days the meter counted for him, both included; `ends_on` null: it still does. The meter goes on counting for the next customer, so
+ * what it measured outside these days is not his. A meter that counted for him twice is there twice, with the same id.
+ */
 export interface CustomerMeter {
   id: string;
   utility: string;
   name: string;
+  starts_on: string;
+  ends_on: string | null;
 }
 
 /** What waits for payment in electricity and water. `late`: how many of the open ones passed the due date stored on them. */

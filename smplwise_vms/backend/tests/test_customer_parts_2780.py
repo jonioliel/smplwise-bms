@@ -6,13 +6,14 @@ the unit on its day. Every name and number is invented."""
 from __future__ import annotations
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import as_user
 from tenants_gate_world import set_switch
 from test_customers_2780 import ask, create, energy_customer, floor, g, unit  # noqa: F401 - `g` is the fixture
 
-TODAY = dt.date.today()
+TODAY = dt.datetime.now(ZoneInfo("Asia/Jerusalem")).date()  # the day of the site, as the product counts it: the runner's own clock is UTC
 NOW = "2026-01-01T08:00:00Z"
 
 
@@ -155,7 +156,7 @@ def test_the_meters_of_his_accounts_lead_to_their_own_page(g, dana):  # noqa: F8
     for mid, name, status in (("m1", "מונה דירה 5", "active"), ("m2", "מונה ישן", "retired")):
         put(g, "energy_meters", id=mid, source_ref=f"sensor.{mid}", display_name=name, unit="kWh", unit_factor=1000, status=status, created_at=NOW, updated_at=NOW)
         put(g, "energy_account_meters", account_id="ac1", meter_id=mid)
-    assert parts(g, dana)["meters"] == [{"id": "m1", "utility": "power", "name": "מונה דירה 5"}]
+    assert parts(g, dana)["meters"] == [{"id": "m1", "utility": "power", "name": "מונה דירה 5", "starts_on": "2026-01-01", "ends_on": None}]
 
 
 # ---------------------------------------------------------------- whoever held the unit on that day
