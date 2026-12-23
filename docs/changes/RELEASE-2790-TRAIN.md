@@ -43,8 +43,9 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 17 | TURNOVER-LOCK-REASON-2790, with the last corrections of the turnover window | `d0e380a20` | `6fe9a8e06` |
 | 18 | BILL-PAPER-2790 | `c7e9610a7` | `072d9dffd` |
 | 19 | ELEC-VIRTUAL-METER-2790 | `d64be9d52` | `7515bbd4f` |
-| 20 | METER-FALSE-READING-2790 | `786cc4613` | `98a4c26da` |
+| 20 | METER-FALSE-READING-2790, then its known limits written exactly | `786cc4613`, `5f0add0e5` | `98a4c26da`, `e8d721ce0`, `0d3dc8c98` |
 | 21 | METER-ORACLE-2790 | `21f047275` | `7fe7b947f` |
+| 22 | GUIDES-2790 | `4d0ec861a` | `1121893c5` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -54,7 +55,6 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 <!-- waiting rows -->
 | Row | Branch | Stands on |
 |---|---|---|
-| GUIDES-2790 | `pilot/GUIDES-2790` | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790; text only. After it: `python scripts/build_guide.py` |
 <!-- end of the waiting rows -->
 
 **Not in the train:** METERS-RATIO-2790 (moved to 2.80 on 23 December; it takes the next free migration number there), RESIDENT-BILLS and its screen (2.80), the
@@ -90,8 +90,10 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   58 unit tests of the sums, 12 of the control and 51 of the texts and the design; the server 164 on `263b04862`, unchanged after it. NOT_RUN there: the pixel pictures, the full check, a real site.
 * METERS-RATIO-WORD-2790: its 32 tests and 111 neighbours passed; types and lint 0.
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
-* METER-FALSE-READING-2790: its document does not hold the numbers of its own runs; METER-ORACLE-2790 stands on it and measures it from the outside.
-* METER-ORACLE-2790: 64 tests, as the merge says: 1,560 invented meters from a fixed seed, electricity and water, whose right total is known before the counter sees them. No healthy meter may fail; for each other
+* METER-FALSE-READING-2790: test server: 12 of the electricity bill and 15 of the water bill passed on `786cc4613`; 311 of the rules and the store, 103 of the counting, 222 of the bills and 345 of the meters on `5e40e76ab`; of
+  the customers 216 passed, and the rest were still running when this was written. The independent check on `8c2c80a60`: of 25,200 cases 1,506 have a wrong total, against 10,021 in 2.78, and
+  none of 3,000 healthy meters.
+* METER-ORACLE-2790: 64 tests passed, run without the shared `conftest.py`: 1,560 invented meters from a fixed seed, electricity and water, whose right total is known before the counter sees them. No healthy meter may fail; for each other
   kind the exact number that fails today is written with its reason, and it only goes down. Tests only; the product does not change.
 * METER-PLACE-EMPTY-2790: test server: the interface before the change failed 19 of its tests and with it 21 passed, in four window sizes, Hebrew and English; 37 and 26 (2 skipped) of the meters, 17 in each of three
   sizes of what the screens could do before, 154 neighbours. The unit tests: 7,434 passed, 36 skipped, 1 failed in a form this change does not touch (`unit-local-user-create-2438`), its second run is not in its document.
