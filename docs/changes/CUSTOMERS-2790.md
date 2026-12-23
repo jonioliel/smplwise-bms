@@ -36,8 +36,8 @@ was not issued is named. The dialog shows each, with a link to the account or th
   number of its residents; in a mixed building the number of residents comes first.
 - `i18n/lang/en.ts`: the packs of the customer card and of the meter control had one name after the merge, which left the whole customer card
   in Hebrew on the English screen. Found by the count of missing keys.
-- `docs/i18n/EN_RATCHET.json`: 1000 texts are kept in Hebrew on purpose (977 before). The 23 are menu labels of the electricity, water and
-  meter control rows in `i18n/nav-labels.ts`, each with its English beside it.
+- `docs/i18n/EN_RATCHET.json`: 1000 texts are kept in Hebrew on purpose, 993 of them on the train of 2.78. The seven came
+  with the customer card: labels of `i18n/nav-labels.ts`, each with its English beside it.
 - Generated again, not merged by hand: the wire types, the API inventory, `GUIDE_ALL_HE.html`.
 
 ## 3. Defects of the parts that are closed here
