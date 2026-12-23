@@ -18,7 +18,7 @@ import pytest
 
 from smplwise.rbac import INSTALLATION, require
 from smplwise.routers import water
-from smplwise.routers.water import _err, previous_range, ws
+from smplwise.routers.water import _err, previous_range
 from smplwise.services import customer_doors as doors
 from smplwise.services import customer_parts as parts
 from smplwise.services import customers as cs
