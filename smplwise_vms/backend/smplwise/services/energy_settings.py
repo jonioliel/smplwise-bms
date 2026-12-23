@@ -142,6 +142,9 @@ def validate_spec(spec: SettingSpec, key: str, raw: Any) -> str:
     return raw
 
 
+OWN_STALE_RANGE = (15, 14 * 1440)  # METER-SETTINGS-2790: the time of one meter - one that reports once a day, or once a week
+
+
 def stale_after_minutes(conn: sqlite3.Connection) -> int:
     """The one not-reporting threshold of the module (meters screen, provider and billing notes)."""
     return int(value(conn, "energy.stale_after_minutes"))

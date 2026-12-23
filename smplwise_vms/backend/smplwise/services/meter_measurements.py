@@ -59,10 +59,10 @@ def value_of(role: str, slot: str | None, row: Any, link: dict[str, Any], ratio:
     return out
 
 
-def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Reader, *, states: Mapping[str, str], stale_s: int, now: float | None = None) -> list[dict[str, Any]]:
+def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Reader, *, states: Mapping[str, str], general: int, now: float | None = None) -> list[dict[str, Any]]:
     """The measurements of registry rows (energy_meters.list_rows): one query for the counters, one for the measurements; a meter saved
     without its measurements (before this row, or by hand) gets the ones found on its device. `states`: the meters' reporting states as the
-    meters page shows them (energy_provider.statuses)."""
+    meters page shows them (energy_provider.statuses). `general`: the minutes until a meter without a time of its own is not reporting."""
     now = time.time() if now is None else now
     ids = {r["id"] for r in rows}
     sensors: dict[str, list[sqlite3.Row]] = {}
@@ -75,7 +75,7 @@ def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Rea
     found = md.find_for(conn, bare) if bare else {}
     out = []
     for m in rows:
-        ratio = float(m["ratio"])
+        ratio, stale_s = float(m["ratio"]), 60 * em.silent_minutes(m, general)
         mine: list[tuple[str, str | None, Any]] = [("energy_import", None, counters.get(m["source_ref"]))]
         diag = None
         for s in sensors.get(m["id"], []):
@@ -91,7 +91,8 @@ def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Rea
         values = [value_of(role, slot, r, link, ratio, now, stale_s, export_off=export_off) for role, slot, r in mine]
         values.sort(key=lambda v: (md._ORDER[v["key"]], v["slot"] or ""))
         out.append({"meter_id": m["id"], "name": m["display_name"], "status": m["status"], "state": states[m["id"]], "main": bool(m["is_main"]),
-                    "place": reader.out(m["place_floor_id"], m["place_unit_id"]), "link": link, "values": values})
+                    "place": reader.out(m["place_floor_id"], m["place_unit_id"]), "link": link,
+                    "not_reporting_after_seconds": stale_s, "values": values})
     return out
 
 

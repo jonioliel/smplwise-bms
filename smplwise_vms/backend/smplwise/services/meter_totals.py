@@ -250,8 +250,7 @@ class Reading:
 
 
 def shown_now(conn: sqlite3.Connection, scope: Scope, rows: Sequence[sqlite3.Row], states: Mapping[str, str], now: float) -> dict[str, ma.Shown]:
-    stale_s = 60 * ma.Limits.of(es.values(conn)).silent_after
-    return {i["meter_id"]: ma.Shown(i, now) for i in mm.of_meters(conn, rows, scope.reader, states=states, stale_s=stale_s, now=now)}
+    return {i["meter_id"]: ma.Shown(i, now) for i in mm.of_meters(conn, rows, scope.reader, states=states, general=es.stale_after_minutes(conn), now=now)}
 
 
 def month_start(p: EnergyProvider) -> str:
