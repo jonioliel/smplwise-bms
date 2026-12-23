@@ -53,6 +53,10 @@ export const turnoverCss = css`
   .rows { display: flex; flex-direction: column; gap: var(--sw-s-2); }
 
   :host([data-layout='mid']) .two { gap: var(--sw-s-4); }
+  /* the whole preview on one screen of a tablet, also when something is missing and somebody moves on */
+  :host([data-layout='mid']) .stage[data-stage='preview'] { gap: var(--sw-s-2); }
+  :host([data-layout='mid']) .stage[data-stage='preview'] .col { gap: var(--sw-s-1h); }
+  :host([data-layout='mid']) .stage[data-stage='preview'] .col .hd:not(:first-child) { margin-block-start: 0; }
   :host([data-layout='phone']) .stage { min-block-size: 0; scroll-margin-block-start: var(--sw-s-10); }
   :host([data-layout='phone']) .before { scroll-margin-block-start: var(--sw-s-3); }
   :host([data-layout='phone']) .well .tx small { white-space: normal; }

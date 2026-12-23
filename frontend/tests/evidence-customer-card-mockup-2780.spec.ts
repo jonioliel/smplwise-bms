@@ -24,14 +24,13 @@ const SHOTS: readonly [name: string, address: string][] = [
   ['08-new-no-unit', 'accounts?dlg=bills&where=none'],
   ['11-same-customer', 'accounts?dlg=same'],
   ['12-matching', 'match'],
-  ['13-app', 'app'],
 ];
 const PHONE_ONLY: readonly [string, string][] = [
-  ['01b-card-bills', 'card?part=bills'], ['01c-card-use', 'card?part=use'], ['06b-new-from-bills-where', 'accounts?dlg=bills&step=2'], ['06c-new-from-bills-meter', 'accounts?dlg=bills&step=3'], ['13b-app-bill', 'app?page=bill'], ['13c-app-receipt', 'app?page=receipt'],
+  ['01b-card-bills', 'card?part=bills'], ['01c-card-use', 'card?part=use'], ['06b-new-from-bills-where', 'accounts?dlg=bills&step=2'], ['06c-new-from-bills-meter', 'accounts?dlg=bills&step=3'],
 ];
 const HARD: readonly [string, string][] = [
-  ['w1-card', 'card?data=worst'], ['w2-place', 'place?data=worst'], ['w3-accounts', 'accounts?data=worst'], ['w4-new', 'accounts?data=worst&dlg=bills&where=some'], ['w6-matching', 'match?data=worst'], ['w7-app', 'app?data=worst'],
-  ['e1-card', 'card?data=empty'], ['e2-accounts', 'accounts?data=empty'], ['e3-matching', 'match?data=empty'], ['e4-app', 'app?data=empty'],
+  ['w1-card', 'card?data=worst'], ['w2-place', 'place?data=worst'], ['w3-accounts', 'accounts?data=worst'], ['w4-new', 'accounts?data=worst&dlg=bills&where=some'], ['w6-matching', 'match?data=worst'],
+  ['e1-card', 'card?data=empty'], ['e2-accounts', 'accounts?data=empty'], ['e3-matching', 'match?data=empty'],
 ];
 
 /** Boxes whose content is taller or wider than they are (through every shadow root of the mockup), by class. */

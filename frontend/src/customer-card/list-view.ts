@@ -64,7 +64,7 @@ export class CustomerListView extends CustomerScreen {
     .cust { padding-block: var(--sw-s-3); }
     /* an amount that leaves no room for the name goes under it */
     .cust .row { flex-wrap: wrap; }
-    .cust .first { inline-size: 36px; block-size: 36px; justify-content: center; padding: 0; flex: none; }
+    .cust .first { inline-size: 2.25rem; block-size: 2.25rem; justify-content: center; padding: 0; flex: none; }
     .cust .who { flex: 1 1 6em; min-inline-size: 0; }
     /* a name that does not fit loses its end, also a Hebrew one in an English page; the number under it is never cut */
     .cust .rowlink { display: block; min-block-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: -webkit-match-parent; text-align: match-parent; }
