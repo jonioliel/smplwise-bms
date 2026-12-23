@@ -56,14 +56,15 @@ Run on the workstation:
 | `node lovelace_card_behaviour.cjs`, 26 cases, 9 of them new | 17 passed, 9 failed | 26 passed |
 | `pytest tests/test_lovelace_card.py` (runs the script above and checks the wiring) | not run | 6 passed |
 | `unit-dash-card-wake-2810.spec.ts` in Chromium, no app server, `playwright.unit.config.ts` | 7 failed | 7 passed |
+| the other 19 backend test files whose pinned bridge version moved to 0.10.13, one file at a time | not run | all 19 files passed |
+| types and lint of the new spec | - | exit 0 |
 
 The two copies of the bridge are identical (`diff -r`). Pictures of the message at 1440, 1024 and 390 are in
 `docs/design/evidence/DASH-CARD-WAKE-2810/`.
 
-NOT_RUN yet:
+NOT_RUN:
 
-- the other 19 backend test files whose pinned bridge version moved to 0.10.13: `pytest -q` on the files of `git show --stat 135fb0b4b`;
-- types and lint of the new spec: `npm run typecheck` and `npx eslint tests/unit-dash-card-wake-2810.spec.ts`;
+- types over the whole project (`npm run typecheck`);
 - a real phone, and a real Home Assistant.
 
 ## Rollback
