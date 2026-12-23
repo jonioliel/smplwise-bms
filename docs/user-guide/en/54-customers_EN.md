@@ -54,7 +54,7 @@ much is to pay, the electricity and water usage, and how many inquiries are open
 | Part | What it shows | What you can do |
 |---|---|---|
 | "Units" | Every place and since when. A place they left is marked "Ended". Under a unit that passed on: "Turnover of" and its date | "Unit": add another place. In the turnover row: "Undo the turnover" and "Choose the next customer" (`55-customer-turnover_EN.md`) |
-| "Contacts" | Who is registered in their units and how to reach them: "In the app", "WhatsApp only" or "No contact channel" | "Contact": choose who is a contact and who "Receives bills" |
+| "Contacts" | Who is registered in their units and how to reach them: "In the app", "WhatsApp only" or "No contact channel" | "Contact": choose who is a contact and who "Receives bills". After a customer turnover it can say "Receives bills up to" a day. "Remove the limit" opens the next bills to them again |
 | "Bills and payments" | Electricity and water bills, and charges of the building committee. "To pay", "Late" or "Paid" | Open a bill. With no bill at all: "Open an electricity account" |
 | "Usage" | A chart for each meter: "24 hours", "30 days" or "12 months" | "Full usage" |
 | "Inquiries" | Their inquiries, "Open" or "Handled" | Open the inquiry |
