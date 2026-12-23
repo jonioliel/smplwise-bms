@@ -58,12 +58,15 @@ interface MeterCardActions {
   rename: string;
   /** METERS-EASY-CONNECT-2780: where the meter stands (a module without places: no button). */
   place?: string;
+  /** METERS-RATIO-2790: the transformer ratio (a module without one: no button). */
+  ratio?: string;
   replace: string;
   pause: string;
   remove: string;
   pauseDisabled: boolean;
   onRename: () => void;
   onPlace?: () => void;
+  onRatio?: () => void;
   onReplace: () => void;
   onPause: () => void;
   onRemove: () => void;
@@ -172,6 +175,7 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
     return html`<div class="actions">
             <sw-button data-meter-rename @click=${a.onRename}>${a.rename}</sw-button>
             ${a.place ? html`<sw-button data-meter-place @click=${a.onPlace}>${a.place}</sw-button>` : nothing}
+            ${a.ratio ? html`<sw-button data-meter-ratio-fix @click=${a.onRatio}>${a.ratio}</sw-button>` : nothing}
             <sw-button data-meter-replace @click=${a.onReplace}>${a.replace}</sw-button>
             <sw-button data-meter-pause ?disabled=${a.pauseDisabled} @click=${a.onPause}>${a.pause}</sw-button>
             <span class="sp"></span>

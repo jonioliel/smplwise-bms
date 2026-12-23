@@ -163,14 +163,22 @@ export interface BillHistory {
   previous: HistoryPoint[];
   same_period_last_year: HistoryPoint | null;
 }
+interface SnapshotReading {
+  at: string;
+  reading_kwh: string | null;
+  kind: string;
+  /** METERS-RATIO-2790: only for a meter with a transformer ratio: the number written on the meter, and the ratio. */
+  face_kwh?: string;
+  ratio?: string;
+}
 export interface SnapshotMeter {
   meter_id: string;
   name: string;
   coefficient: string;
   /** kind: reading | interpolated | carried | first_reading (the meter's first stored reading, inside the period) | manual (an
    *  administrator's opening reading) | none; reading_kwh null = not captured (shown as "לא נקלט") */
-  start: { at: string; reading_kwh: string | null; kind: string };
-  end: { at: string; reading_kwh: string | null; kind: string };
+  start: SnapshotReading;
+  end: SnapshotReading;
   consumption_kwh: string;
   contribution_kwh: string;
   carried_in_kwh?: string;
@@ -399,6 +407,8 @@ export interface DemoControl {
   tou?: boolean;
   /** BILL-start-reading: the draft shows a meter that began reporting inside the period and one without an opening reading */
   opening?: boolean;
+  /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
+  ratio?: boolean;
 }
 export function demoControl(): DemoControl {
   try {

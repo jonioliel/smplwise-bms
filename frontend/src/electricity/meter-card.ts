@@ -7,15 +7,17 @@ import '../components/sw-field';
 import '../components/sw-checkbox';
 import '../components/sw-state-panel';
 import './meter-readings';
+import './ratio-dialog';
 import { ApiError, describeError } from '../api/client';
-import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, spotOf, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
 import { connectPlaces, type ConnectPlaces } from '../api/electricity-connect';
 import { checkedOf } from '../components/sw-checkbox-logic';
-import { placeIds, placeKey } from './connect-logic';
+import { placeIds, placeKey, ratioOf } from './connect-logic';
 import { placeGroups } from './connect-words';
 import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import { elecCss } from './styles';
+import { spotOf } from './unit-name';
 import { getReadingLog, type ReadingLog } from '../api/electricity-readings';
 import type { OpenDialogDetail, ReadingsDialog } from './meter-readings';
 import { MeterCardBase, meterCardCss, type MeterRange } from './meter-card-base';
@@ -64,7 +66,7 @@ function barChart(data: { label: string; value: number }[], ariaLabel: string) {
  * CR-DUP-METERS-2440: the drawer, the guarded load, the range switch and the actions row are electricity/meter-card-base.ts (shared with water).
  */
 @customElement('elec-meter-card')
-export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | Exclude<ReadingsDialog, ''>> {
+export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'place' | 'ratio' | Exclude<ReadingsDialog, ''>> {
   /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
   protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
@@ -77,6 +79,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   @state() private nameError = '';
   @state() private finalReading = '';
   @state() private startReading = '0';
+  /** METERS-RATIO-2790: the ratio of the new meter; asked only where the old one had one */
+  @state() private newRatio = '';
   @state() private note = '';
   @state() private replaceError = '';
   @state() private places: ConnectPlaces | null = null;
@@ -192,6 +196,15 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.fire('changed');
     await this.refresh();
     void this.loadSeries();
+  }
+
+  /** METERS-RATIO-2790: after a correction the reading, the consumption, the counter lives and the typed readings all change. */
+  private async onRatioSaved() {
+    this.dlg = '';
+    this.fire('changed');
+    await this.refresh();
+    void this.loadSeries();
+    void this.loadLog();
   }
 
   private label(p: SeriesPoint): string {
@@ -311,15 +324,16 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   /** METERS-EASY-CONNECT-2780: with a transformer ratio a reading is typed as the face of the meter shows it; the energy it stands for is beside it. */
-  private faceHint(typed: string): string {
+  private faceHint(typed: string, ratio = this.ratio): string {
     if (this.ratio === 1) return '';
-    const kwh = afterRatio(typed, this.ratio);
-    return kwh == null ? tr('כמו שכתוב על המונה') : tr('כמו שכתוב על המונה. אחרי יחס {ratio}: {kwh} קוט״ש', { ratio: this.ratio, kwh: fmtReading(kwh) });
+    const kwh = afterRatio(typed, ratio);
+    return kwh == null ? tr('כמו שכתוב על המונה') : tr('כמו שכתוב על המונה. אחרי יחס שנאי {ratio}: {kwh} קוט״ש', { ratio, kwh: fmtReading(kwh) });
   }
 
   private openReplace() {
     this.finalReading = this.detail?.reading_kwh != null ? String(Math.round((this.detail.reading_kwh / this.ratio) * 1000) / 1000) : ''; // as the face shows it
     this.startReading = '0';
+    this.newRatio = String(this.ratio);
     this.note = '';
     this.replaceError = '';
     this.replacePv = null;
@@ -328,7 +342,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   /** A changed reading drops the preview: the next press previews again. */
-  private replaceInput(k: 'finalReading' | 'startReading' | 'note', v: string) {
+  private replaceInput(k: 'finalReading' | 'startReading' | 'newRatio' | 'note', v: string) {
     this[k] = v;
     if (k !== 'note') {
       this.replacePv = null;
@@ -343,16 +357,19 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     if (!d || this.busy) return;
     if (this.finalReading.trim() === '' || !Number.isFinite(fin) || fin < 0) return void (this.replaceError = tr('צריך להזין קריאה סופית תקינה'));
     if (this.startReading.trim() === '' || !Number.isFinite(start) || start < 0) return void (this.replaceError = tr('צריך להזין קריאת התחלה תקינה'));
+    const ratio = ratioOf(this.newRatio);
+    if (ratio === null) return void (this.replaceError = tr('יחס שנאי: מספר, או כמו שכתוב על השנאי: 200/5'));
+    const body = { final_reading_kwh: fin, start_reading_kwh: start, ...(ratio === this.ratio ? {} : { ratio }) };
     // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
     if (this.replacePv?.needs_confirm && !this.replaceOk) return void (this.replaceError = tr('צריך לאשר שבדקתם את הקריאה הסופית'));
     this.busy = true;
     this.replaceError = '';
     try {
       if (!this.replacePv) {
-        this.replacePv = await previewReplaceMeter(d, { final_reading_kwh: fin, start_reading_kwh: start });
+        this.replacePv = await previewReplaceMeter(d, body);
         return;
       }
-      this.detail = await replaceMeter(d, { final_reading_kwh: fin, start_reading_kwh: start, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk });
+      this.detail = await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk });
       this.dlg = '';
       this.fire('changed');
     } catch (err) {
@@ -427,7 +444,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <dt>${tr('קריאה נוכחית')}</dt><dd><span class="num">${fmtKwh(d.reading_kwh)}</span> <span class="mut">${tr('קוט״ש')}</span></dd>
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
-        ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('מקדם שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
+        ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('יחס שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
         <dt>${tr('בחשבונות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
       </dl>`;
   }
@@ -455,12 +472,14 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ? this.actionsRow({
             rename: tr('שינוי שם'),
             place: tr('מיקום'),
+            ratio: tr('יחס שנאי'),
             replace: tr('החלפת מונה'),
             pause: d.status === 'paused' ? tr('חידוש') : tr('השהיה'),
             remove: tr('הסרה'),
             pauseDisabled: this.busy,
             onRename: () => this.openRename(),
             onPlace: () => this.openPlace(),
+            onRatio: () => (this.dlg = 'ratio'),
             onReplace: () => this.openReplace(),
             onPause: () => void this.toggleStatus(),
             onRemove: () => {
@@ -514,7 +533,8 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">
           <sw-field class="fld" label=${tr('קריאה סופית של המונה הישן')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.finalReading)}><input id="fr" class=${finalBad ? 'err' : ''} aria-invalid=${finalBad ? 'true' : 'false'} data-replace-final inputmode="decimal" .value=${this.finalReading} @input=${(e: Event) => this.replaceInput('finalReading', (e.target as HTMLInputElement).value)} /></sw-field>
-          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.startReading)}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => this.replaceInput('startReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          <sw-field class="fld" label=${tr('קריאת התחלה של המונה החדש')} unit=${tr('קוט״ש')} hint=${this.faceHint(this.startReading, ratioOf(this.newRatio) ?? this.ratio)}><input id="sr" data-replace-start inputmode="decimal" .value=${this.startReading} @input=${(e: Event) => this.replaceInput('startReading', (e.target as HTMLInputElement).value)} /></sw-field>
+          ${this.ratio === 1 ? nothing : html`<sw-field class="fld wide" label=${tr('יחס שנאי של המונה החדש')} hint=${tr('כמו שכתוב על השנאי, למשל 200/5')}><input id="nr" data-replace-ratio inputmode="decimal" dir="ltr" autocomplete="off" .value=${this.newRatio} @input=${(e: Event) => this.replaceInput('newRatio', (e.target as HTMLInputElement).value)} /></sw-field>`}
           <sw-field class="fld wide" label=${tr('הערה (לא חובה)')}><input id="nt" data-replace-note .value=${this.note} @input=${(e: Event) => this.replaceInput('note', (e.target as HTMLInputElement).value)} /></sw-field>
           ${this.replacePreview()}
           ${this.replaceError ? html`<div class="alert err wide" role="alert" data-replace-error>${this.replaceError}</div>` : nothing}
@@ -522,6 +542,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <sw-button slot="footer" variant="primary" data-replace-save ?disabled=${this.busy || (!!this.replacePv?.needs_confirm && !this.replaceOk)} @click=${() => void this.replace()}>${this.replacePv ? tr('אישור והחלפה') : tr('בדיקה לפני החלפה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
+      ${this.dlg === 'ratio' ? html`<elec-ratio-dialog .meter=${this.detail} @close=${() => (this.dlg = '')} @saved=${() => void this.onRatioSaved()}></elec-ratio-dialog>` : nothing}
       ${this.dlg === 'reading' || this.dlg === 'calibrate' || this.dlg === 'undo-reading' || this.dlg === 'undo-calibration'
         ? html`<elec-reading-dialogs .meterId=${this.meterId} .ratio=${this.ratio} .log=${this.log} .kind=${this.dlg} .targetId=${this.dlgDetail?.id ?? ''} .presetFactor=${this.dlgDetail?.factor ?? ''}
             .presetAnchor=${this.dlgDetail?.anchor ?? ''} @close=${() => { this.dlg = ''; this.dlgDetail = null; }} @saved=${(e: CustomEvent<ReadingLog>) => void this.onReadingsSaved(e)}></elec-reading-dialogs>`

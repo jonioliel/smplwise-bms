@@ -73,6 +73,7 @@ export const en = {
   kOther: 'Other',
   cardLoadError: 'The meter could not be loaded',
   fArea: 'Area',
+  fPlace: 'Place',
   fReading: 'Current reading',
   fLast: 'Last report',
   fUnit: 'Unit',

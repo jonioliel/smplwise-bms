@@ -5,7 +5,8 @@
  * meters measure, their history and their tree.
  */
 import { ApiError } from '../api/client';
-import { listMeters, spotOf, totalParts, type Meter } from '../api/electricity-meters';
+import { listMeters, totalParts, type Meter } from '../api/electricity-meters';
+import { spotOf } from './unit-name';
 import { elec } from '../api/electricity-billing';
 import type { ControlAdapter, HistoryAsk, LimitKey, LimitSettings, MeterControl, MeterTree } from '../api/electricity-control';
 import type * as Wire from '../api/generated/wire-consumption';

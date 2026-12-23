@@ -544,6 +544,17 @@ function seedBills(): void {
   pushBill({ a: 'a1', from: '2026-07-01', to: '2026-07-31', kwh: 845.0, state: 'paid', issued: '2026-08-03', number: '2026-07-0001', events: ev(['2026-08-03T09:12', 'הונפק']) });
   pushBill({ a: 'a2', from: '2026-07-01', to: '2026-07-31', kwh: 2120.8, state: 'paid', issued: '2026-08-03', number: '2026-07-0002', events: ev(['2026-08-03T09:12', 'הונפק']) });
   if (demoControl().opening) seedOpening(bills[0].snapshot);
+  if (demoControl().ratio) seedRatio(bills[0].snapshot);
+}
+
+/** Demo control `ratio: true` (METERS-RATIO-2790): what the server writes beside a reading of a meter with a transformer ratio. */
+function seedRatio(s: BillSnapshot): void {
+  const [m0, m1] = s.meters;
+  if (m0) {
+    m0.start = { ...m0.start, reading_kwh: '40000.000', face_kwh: '1000.000', ratio: '40' };
+    m0.end = { ...m0.end, reading_kwh: '50020.000', face_kwh: '1250.500', ratio: '40' };
+  }
+  if (m1) m1.end = { ...m1.end, reading_kwh: '20010.000', face_kwh: '500.250', ratio: '40' };
 }
 
 /** Demo control `opening: true` (BILL-start-reading): in the draft, the first meter began reporting inside the period (its opening reading is

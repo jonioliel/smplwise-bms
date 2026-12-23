@@ -836,6 +836,86 @@ export interface EnergyPreviewMeter {
   kwh: string;
 }
 
+/** An issued bill the meter is in; `from` and `to` are its first and its last day. */
+export interface EnergyRatioBill {
+  id: string;
+  number: string | null;
+  account_name: string;
+  from: string;
+  to: string;
+}
+
+/** From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place. */
+export interface EnergyRatioChange {
+  id: string;
+  effective_date: string;
+  ratio: number;
+  ratio_before: number;
+  note: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  voided_at: string | null;
+}
+
+export interface EnergyRatioDraftFailed {
+  bill_id: string;
+  reason: string;
+}
+
+export interface EnergyRatioDrafts {
+  recomputed: number;
+  failed: EnergyRatioDraftFailed[];
+}
+
+/**
+ * GET meters/{id}/ratio. `first_date`: the first day a correction may start on; `bills`: the issued bills that hold the days before it;
+ * `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1.
+ */
+export interface EnergyRatioLog {
+  ratio: number;
+  included: boolean;
+  first_date: string;
+  bills: EnergyRatioBill[];
+  changes: EnergyRatioChange[];
+}
+
+export interface EnergyRatioMonth {
+  month: string;
+  before_kwh: number;
+  after_kwh: number;
+}
+
+/** What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again. */
+export interface EnergyRatioPreview {
+  ratio: number;
+  ratio_before: number;
+  effective_date: string;
+  until: string | null;
+  before_kwh: number;
+  after_kwh: number;
+  added_kwh: number;
+  months: EnergyRatioMonth[];
+  reading: EnergyRatioReading | null;
+  max_kw_before: number;
+  max_kw: number;
+  drafts: number;
+}
+
+/** The last reading: the number written on the meter, and the energy it stands for with the ratio of today and with the corrected one. */
+export interface EnergyRatioReading {
+  face_kwh: number;
+  before_kwh: number;
+  after_kwh: number;
+}
+
+/** POST meters/{id}/ratio: `meter` and `drafts` only when it was saved. */
+export interface EnergyRatioSaved {
+  dry_run: boolean;
+  preview: EnergyRatioPreview;
+  meter?: EnergyMeter;
+  drafts?: EnergyRatioDrafts;
+}
+
 export interface EnergyReading {
   at: string;
   wh: number;
@@ -1587,6 +1667,7 @@ export interface WaterConsumptionItem {
   kind: "cooling" | "irrigation" | "main" | "other" | "pool" | "sub";
   area_name: string | null;
   floor_name: string | null;
+  place?: MeterPlace;
   litres: number | null;
   value: WaterDisplay | null;
   coverage: "full" | "none" | "partial";
@@ -1648,6 +1729,7 @@ export interface WaterEvent {
   meter_kind: "cooling" | "irrigation" | "main" | "other" | "pool" | "sub";
   area_name: string | null;
   floor_name: string | null;
+  place?: MeterPlace;
   kind: "abnormal" | "burst" | "health" | "night_flow" | "offline";
   severity: "alarm" | "warning";
   opened_at: string;
@@ -2065,6 +2147,8 @@ export interface ConsumptionRoutes {
   "POST /api/v1/energy/meters/{meter_id}/manual-readings/{reading_id}/undo": EnergyReadingLog;
   "POST /api/v1/energy/meters/{meter_id}/calibrations": EnergyCalibrationSaved;
   "POST /api/v1/energy/meters/{meter_id}/calibrations/{calibration_id}/undo": EnergyReadingLog;
+  "GET /api/v1/energy/meters/{meter_id}/ratio": EnergyRatioLog;
+  "POST /api/v1/energy/meters/{meter_id}/ratio": EnergyRatioSaved;
   "GET /api/v1/energy/meters/{meter_id}/series": EnergySeries;
   "GET /api/v1/energy/meters/{meter_id}/readings": EnergyReadings;
   "GET /api/v1/energy/consumption": EnergyConsumption;

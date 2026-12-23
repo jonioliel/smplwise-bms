@@ -110,6 +110,7 @@ export const en = {
   'קריאה סופית': 'Final reading',
   // FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept - the measured consumption of that time stands
   'הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.': 'The consumption of that time is already measured and stored (its raw readings are no longer kept). The reading is kept for comparison only and adds no consumption.',
-  // METERS-EASY-CONNECT-2780
-  'משותף': 'Shared',
+  // METERS-RATIO-2790 (demo store; the words are the server's)
+  'החשבון {number} של {account} ({start} - {end}) כבר הופק. אפשר לתקן את יחס השנאי מ-{first} והלאה.': 'Bill {number} of {account} ({start} - {end}) was already issued. The transformer ratio can be corrected from {first} on.',
+  'המונה הנוכחי נספר מ-{day}. אפשר לתקן מהתאריך הזה והלאה.': 'The current meter is counted from {day}. It can be corrected from that date on.',
 };
