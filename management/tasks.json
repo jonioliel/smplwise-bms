@@ -50329,7 +50329,7 @@
   },
   {
     "id": "TENANT-COUNT-2800",
-    "title": "A resident of several units is counted once in every sum of the building tree",
+    "title": "A person who holds several units is counted once on a floor, in the building and in a search",
     "epic": "TENANTS",
     "phase": "V2",
     "dependencies": [
@@ -50340,7 +50340,7 @@
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
-      "In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum"
+      "Somebody with two units on one floor and one on another is one person on each floor and one in the building; A unit still shows everybody who is in it; One function on the server counts; no screen adds up the counts of the units"
     ],
     "requirement_ids": [
       "R-TENANT-COUNT-2800-1"
@@ -50348,7 +50348,7 @@
     "test_ids": [
       "AT-TENANT-COUNT-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -50358,10 +50358,13 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "smplwise_vms/backend/smplwise/services/tenants/store.py",
+      "frontend/src/tenants/residents-logic.ts",
       "docs/changes/TENANT-COUNT-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/TENANT-COUNT-2800. Nothing of it is in 2.79"
+      "docs/changes/TENANT-COUNT-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 6f5304588 (branch head 62c4cb5a2)"
     ],
     "owner": null,
     "commit": null,

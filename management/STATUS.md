@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-23T23:44:20.823573+00:00
+Generated: 2026-12-23T23:58:54.148094+00:00
 
 Tasks: 1228 | Requirements: 1344 | Tests: 1361 | Screens: 32
 
@@ -9,11 +9,11 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 48
+- BACKLOG: 47
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 589
+- REVIEW: 590
 
 ## Release scope counts
 - BETA: 20
@@ -1251,7 +1251,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [A11Y-EXTREME-2800](tasks/A11Y-EXTREME-2800.md) | V2 | BACKLOG | The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen | CUSTOMER-REVIEW-2790 |
 | [BILL-PAPER-WATER-2800](tasks/BILL-PAPER-WATER-2800.md) | V2 | REVIEW | The file of a water bill has the same page as the electricity bill, also for the staff | BILL-PAPER-2790, RESIDENT-BILLS-2790 |
 | [HISTORY-SIZE-2800](tasks/HISTORY-SIZE-2800.md) | V2 | BACKLOG | The disk space of old readings is given back, without holding the other work | HISTORY-SIZE-2790, HISTORY-DELETE-2800 |
-| [TENANT-COUNT-2800](tasks/TENANT-COUNT-2800.md) | V2 | BACKLOG | A resident of several units is counted once in every sum of the building tree | TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
+| [TENANT-COUNT-2800](tasks/TENANT-COUNT-2800.md) | V2 | REVIEW | A person who holds several units is counted once on a floor, in the building and in a search | TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
 | [BILL-DRAFT-CLEANUP-2800](tasks/BILL-DRAFT-CLEANUP-2800.md) | V2 | REVIEW | The monthly cleaning of drafts leaves no day of an account without a bill | CUSTOMER-TURNOVER-2780 |
 | [METER-CLOCK-JUMP-2800](tasks/METER-CLOCK-JUMP-2800.md) | V2 | BACKLOG | The count of a meter goes on when the clock of the server is corrected | METER-READ-SPEED-2790 |
 | [CUSTOMER-ROLE-2800](tasks/CUSTOMER-ROLE-2800.md) | V2 | REVIEW | The built-in role "customer management": customers, matching, turnover, accounts and bills, for the whole installation | CUSTOMER-REVIEW-2790 |

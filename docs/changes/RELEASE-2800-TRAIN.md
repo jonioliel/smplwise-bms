@@ -31,6 +31,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb` | `9ead078fe` |
+| 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -70,7 +71,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 |---|---|---|---|
 | 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | clean |
 | 2 | NAV-SHIFT-FONT-2800 | `67e37342d` | clean |
-| 3 | TENANT-COUNT-2800 | `7ef0139b3` | 3 files, against UNIT-TYPES-2780 |
+| 3 | TENANT-COUNT-2800 | `62c4cb5a2`; read by somebody else, no blocker | in the train. `frontend/tests/customer-card-residents-mock.ts`: what the role may see (`keeps`) with the counts of the floors |
 | 4 | HISTORY-DELETE-2800 | `04730dba2`; moved to 2.81 by the release lead on 24 December | `db.py`. It changes how a database is locked, and was not measured on its last head |
 | 5 | METERS-RATIO-2790, migration 0266 | `2b901cd75`; approved | in the train, clean |
 | 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |

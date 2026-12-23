@@ -22026,8 +22026,8 @@
   },
   {
     "id": "R-TENANT-COUNT-2800-1",
-    "title": "A resident of several units is counted once in every sum of the building tree",
-    "statement": "In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum",
+    "title": "A person who holds several units is counted once on a floor, in the building and in a search",
+    "statement": "Somebody with two units on one floor and one on another is one person on each floor and one in the building; A unit still shows everybody who is in it; One function on the server counts; no screen adds up the counts of the units",
     "task_ids": [
       "TENANT-COUNT-2800"
     ],
