@@ -17,7 +17,12 @@ Migrations: 0263 (customers) and 0264 (unit types), after 0262 of 2.78, with no 
 | A unit has one name | Every answer about a customer's place carries `unit_name`, as the residents' answers do (`wire/unit_name.py`), and the screens show it: "Room 5", or the site's own word such as "Studio 304". The fixed table of words in `customer-card/words.ts` is gone, and the guard of the unit types reads this folder too. The account of the next customer is named by the unit |
 | The customers page opens to whoever may keep customers | With the card on, `energy.manage` / `water.manage` open the customers page in electricity and in water, as the server already allowed. No role got a permission it did not have |
 | One word for one thing | "Customer turnover", "Open bill", "Customer type", "Company or VAT number", "Try again", "From" (the first day in a place), "Usage": the same in the card, the forms of both doors and the turnover, in Hebrew and in English |
+| Who moves on, and who receives the bills | The turnover says before the approval which contact moves to the next customer and which stays with both, and up to which day the bills of whoever left stay open to them. The card says "Receives bills up to (date)"; "Remove the limit" in the list of contacts opens the next bills again, for whoever may give bills |
 | The turnover window keeps the reader's place | A refusal is focused and brought into view, a field to mend is focused and described by its message, and a key that its own press took away leaves the focus in the step |
+
+`CUSTOMER-FIXUPS-2790` (its own change document) came in the same branch: a start date and a wrong match can be corrected, and the same card opens
+in the water. The branch also has the three rows `TRAIN-2790` already had, so that a restore of an old backup is checked for the meters and
+the customers together.
 
 Added to the turnover while it was joined (`CUSTOMER-TURNOVER-2780`, second review): when whoever enters already has an account on the same
 meter, that account goes on and no second one is opened; a paused account of whoever leaves is closed without a bill; an earlier draft that
@@ -61,3 +66,28 @@ See the table at the end of the run. The new ones of this branch:
 - `frontend/tests/customers-2790.spec.ts`, `frontend/tests/unit-customers-2790.spec.ts`: the row of a turnover on the card.
 - `frontend/tests/customer-turnover-2780.spec.ts`, "where the reader is".
 - `smplwise_vms/backend/tests/test_tickets_naming.py`: the customers group of texts is held to the naming rule.
+
+## 6. For the register
+
+`management/tasks.json`:
+
+```json
+{"id": "CUSTOMERS-2790", "title": "One customer everywhere: the card, both doors, the turnover and the unit types on one branch, with the undo of a closed turnover and one name for a unit (off)", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["CUSTOMER-CARD-2780", "CUSTOMER-TWO-DOORS-2780", "CUSTOMER-TURNOVER-2780", "CUSTOMER-TURNOVER-UI-2780", "UNIT-TYPES-2780", "CUSTOMER-FIXUPS-2790"], "chapters": [], "screens": ["#/infra/electricity/customers", "#/infra/water/customers", "#/tenants/residents"],
+ "owner_role": "frontend", "requires_hardware": false,
+ "acceptance": ["One person goes from a new customer in the electricity to the card of whoever left, and reads the same names and words all the way", "A turnover is undone, and the next customer is entered, after its window was closed", "A unit has the name of its type on every customer screen", "Before the approval it is said who moves to the next customer, and up to which day somebody receives the bills", "With the switch off nothing of this is on the screens, except the two details named in the release notes"],
+ "requirement_ids": ["R-CUSTOMERS-2790-1"], "test_ids": ["AT-CUSTOMERS-2790-1"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["frontend/src/customer-card/turned-row.ts", "smplwise_vms/backend/smplwise/wire/unit_name.py", "docs/changes/CUSTOMERS-2790.md"],
+ "evidence": ["docs/design/evidence/CUSTOMERS-2790/"], "owner": null, "commit": null, "actual_cost_usd": null}
+```
+
+`management/test_catalog.json`:
+
+```json
+{"id": "AT-CUSTOMERS-2790-1", "requirement_ids": ["R-CUSTOMERS-2790-1"], "task_ids": ["CUSTOMERS-2790"],
+ "title": "One person from a new customer to the card of whoever left; the row of a turnover on the card; one name for a unit; who receives the bills after a turnover", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2790.py", "npx playwright test tests/customers-2790.spec.ts", "npx playwright test -c playwright.unit.config.ts unit-customers-2790"],
+ "expected": "All tests pass on desktop, tablet and phone", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
