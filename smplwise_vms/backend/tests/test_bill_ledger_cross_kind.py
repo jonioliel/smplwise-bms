@@ -16,7 +16,7 @@ import os
 import re
 import sqlite3
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -27,6 +27,8 @@ from smplwise.db import Database
 from smplwise.errors import ApiError
 from smplwise.services import energy_billing as eb
 from smplwise.services import water_billing as wb
+from smplwise.services.before_issue import Found
+from smplwise.services.bill_readings import Readings
 
 NOW = dt.datetime(2026, 10, 2, 9, 0, tzinfo=dt.timezone.utc)
 GOLDEN = Path(__file__).parent / "fixtures" / "bill_ledger_sql_golden.json"
@@ -43,6 +45,7 @@ class FakeComputed:
     total: str = "100.00"
     kwh: str = "10.000"
     m3: str = "10.000"
+    readings: Readings = field(default_factory=Readings)  # nothing to tell about them
 
 
 @pytest.fixture(scope="module")
@@ -78,7 +81,7 @@ def draft(c: sqlite3.Connection, kind: str, bid: str, *, period_start: str = "20
 
 def seal(c: sqlite3.Connection, kind: str, row: sqlite3.Row, actor: Any = ACTOR) -> str:
     snap = json.loads(row["snapshot_json"])
-    KINDS[kind].seal(c, row, FakeComputed(snap), actor=actor, issue_date=dt.date(2026, 10, 2), request_id="rq-1", client_request_id=f"cr-{row['id']}")
+    KINDS[kind].seal(c, row, FakeComputed(snap), actor=actor, issue_date=dt.date(2026, 10, 2), request_id="rq-1", client_request_id=f"cr-{row['id']}", found=Found())
     return c.execute(f"SELECT number FROM {TABLE[kind]} WHERE id = ?", (row["id"],)).fetchone()[0]
 
 

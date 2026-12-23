@@ -746,9 +746,12 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | energy | GET | `/api/v1/energy/bills/state` | ELECBILL77: the bills screen's live state for cheap polling - counts by state, the automatic generation's runs and a `revision` that moves |
 | energy | DELETE | `/api/v1/energy/bills/{bid}` |  |
 | energy | GET | `/api/v1/energy/bills/{bid}` |  |
+| energy | GET | `/api/v1/energy/bills/{bid}/before-issue` | What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters. |
 | energy | POST | `/api/v1/energy/bills/{bid}/correct` |  |
 | energy | GET | `/api/v1/energy/bills/{bid}/events` |  |
 | energy | POST | `/api/v1/energy/bills/{bid}/issue` |  |
+| energy | POST | `/api/v1/energy/bills/{bid}/jumps` | Takes a false jump of a meter off a draft, or puts it back; with a reason, and only for whoever issues bills. The reading itself stays. |
+| energy | POST | `/api/v1/energy/bills/{bid}/jumps/preview` | What the bill would come to after it. Writes nothing. |
 | energy | POST | `/api/v1/energy/bills/{bid}/paid` |  |
 | energy | GET | `/api/v1/energy/bills/{bid}/pdf` |  |
 | energy | POST | `/api/v1/energy/bills/{bid}/recalculate` |  |
@@ -1120,9 +1123,12 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | infra | GET | `/api/v1/infra/water/bills` |  |
 | infra | DELETE | `/api/v1/infra/water/bills/{bid}` |  |
 | infra | GET | `/api/v1/infra/water/bills/{bid}` |  |
+| infra | GET | `/api/v1/infra/water/bills/{bid}/before-issue` | What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters. |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/correct` |  |
 | infra | GET | `/api/v1/infra/water/bills/{bid}/events` |  |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/issue` |  |
+| infra | POST | `/api/v1/infra/water/bills/{bid}/jumps` | Takes a false jump of a meter off a draft, or puts it back; with a reason, and only for whoever issues bills. The reading itself stays. |
+| infra | POST | `/api/v1/infra/water/bills/{bid}/jumps/preview` | What the bill would come to after it. Writes nothing. |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/paid` |  |
 | infra | GET | `/api/v1/infra/water/bills/{bid}/pdf` | The water bill on the paper of the electricity bill, drawn from its sealed snapshot at every request: a draft and a cancelled bill say so |
 | infra | POST | `/api/v1/infra/water/bills/{bid}/recalculate` |  |

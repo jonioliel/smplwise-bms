@@ -28,6 +28,8 @@ export interface WaterMockOptions {
   history?: number;
   /** METERS-RATIO-2790: the places given to meters, by meter id */
   places?: Record<string, MeterPlace>;
+  /** BILL-SAME-DAYS-WARN-2800: the draft b4 is an automatic one that waits (`waits_for`) */
+  waits?: boolean;
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -294,22 +296,24 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       if (ac[2] === 'bills') return json(route, { items: BILLS.filter((b) => b.acc === a.id).map(billSummary) });
       return json(route, account(a));
     }
+    const waiting = <T extends { id: string }>(b: T) => (opts.waits && b.id === 'b4' ? { ...b, origin: 'auto', waits_for: 'billed_days' } : { ...b, waits_for: null });
     if (w === 'bills' || w.startsWith('bills?')) {
-      const items = empty ? [] : BILLS.map(billSummary);
+      const items = empty ? [] : BILLS.map(billSummary).map(waiting);
       return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: { open: '1696.90', paid: '548.21' } });
     }
-    const bi = /^bills\/([^/]+)(?:\/(events|pdf))?$/.exec(w);
+    const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
+      if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false });
       if (bi[2] === 'pdf') {
         const no = opts.pdfError;
         if (no) return json(route, { ...no, correlation_id: 'x', details: {} }, no.retryable || no.code === 'pdf_unavailable' ? 503 : 422);
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, { ...bill(b), pdf, ...(b.state === 'draft' ? opts.draft : {}) });
+      return json(route, waiting({ ...bill(b), pdf, ...(b.state === 'draft' ? opts.draft : {}) }));
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

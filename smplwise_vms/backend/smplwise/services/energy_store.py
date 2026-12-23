@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
 from . import energy_counter as ec
+from . import meter_pace
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy")
@@ -948,6 +949,50 @@ class EnergyStore:
                     (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
                 out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
         return sorted(x for x in out if start <= x[0] < end)
+
+    def odd_steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, str, int | None]]:
+        """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading and touches (start, end), oldest first: [(ts, kind, amount)]. Only what the counter
+        rules wrote on the readings, so only while these are kept: jump (counted), uncounted (a jump that was not), reset (the counter began again: what
+        it shows since; 0 for a lower level that stayed), held (waits for the next reading; None when it is lower). A restart that the source announces
+        and a meter that was replaced are ordinary."""
+        with self.db.connection(mode="read", label="energy.odd_steps") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return []
+            after = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
+            cur = self._cursor(conn, mid)
+        last = end if after is None else after + 1  # the first reading after the end still counts time before it
+        ordinary = ec.F_MANUAL | ec.F_LAST_RESET
+        out: list[tuple[int, str, int | None]] = [(ts, "reset", value) for ts, value, flags in self.events(ext_id, start + 1, last) if flags & ec.F_RESET and not flags & ordinary]
+        for ts, flags, p, held in self.steps(ext_id, start, last):  # the second before the reading that jumped, whenever it was confirmed
+            if not flags & ordinary and (held is not None or ts > start):
+                kind, up = ec.step_event(flags, p, held)
+                out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up else (ts, "reset", 0))
+        if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
+            up = cur["held_value_wh"] - cur["last_value_wh"]
+            out.append((cur["held_ts"], "held", up if up > 0 else None))
+        return sorted(out, key=lambda x: x[0])
+
+    def rises(self, ext_id: str, start: int, end: int) -> dict[int | None, meter_pace.Rise]:
+        """BILL-JUMP-HOLD-2800: how each jump rose that `odd_steps` names for the same (start, end)."""
+        with self.db.connection(mode="read", label="energy.rises") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return {}
+            after = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
+            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts <= ? ORDER BY ts",
+                                (mid, start - meter_pace.BEFORE_S, 2**62 if after is None else after)).fetchall()  # nothing accepted since the end: what waits there too
+        return meter_pace.rises((tuple(r) for r in rows), lambda ts: (ts - start) // meter_pace.DAY)
+
+    def kept_from(self, ext_id: str, raw_before: int) -> int | None:
+        """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no
+        reading is left. A single reading that is kept longer, because a manual reading beside it can still be undone, does not count."""
+        with self.db.connection(mode="read", label="energy.kept_from") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return None
+            manual = conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) != 0 LIMIT 1", (mid, raw_before, ec.F_MANUAL_READING)).fetchone()
+            return conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ?", (mid, raw_before if manual else 0)).fetchone()[0]
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

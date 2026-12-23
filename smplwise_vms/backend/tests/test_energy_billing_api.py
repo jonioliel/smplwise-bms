@@ -204,8 +204,9 @@ def test_double_click_create_and_issue_are_idempotent(w):
 
 def test_concurrent_issue_gives_distinct_numbers(w):
     golden_readings(w)
-    s = setup_billing(w)
-    accounts = [s["account"]["id"]] + [add_account(w, s["customer"]["id"], s["tariff"]["id"], name=f"חשבון {i}")["id"] for i in range(3)]
+    quarter = "25% * [לוח ראשי]"  # one meter divided between the four (BILL-SAME-DAYS-WARN-2800 asks before a meter is billed over once)
+    s = setup_billing(w, quarter)
+    accounts = [s["account"]["id"]] + [add_account(w, s["customer"]["id"], s["tariff"]["id"], quarter, name=f"חשבון {i}")["id"] for i in range(3)]
     drafts = [draft(w, a, SEPT).json() for a in accounts]
     results: list = []
 
