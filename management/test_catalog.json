@@ -33516,5 +33516,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-REVIEW-2790-1",
+    "requirement_ids": [
+      "R-CUSTOMER-REVIEW-2790-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-REVIEW-2790"
+    ],
+    "title": "What becomes of a stay when the customer, the unit or the backup it stands on goes; the creation form and the structure screen",
+    "kind": "acceptance",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_customer_review_2790.py",
+      "npx playwright test tests/customer-review-2790.spec.ts tests/customer-review-structure-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

@@ -21495,5 +21495,21 @@
     "test_ids": [
       "AT-CUSTOMERS-2790-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMER-REVIEW-2790-1",
+    "title": "A customer lets go of a place when the place, or the customer, goes; the creation form saves what it shows (off)",
+    "statement": "Removing the billing customer ends his stays and takes him off the lists; where his residents live he stays their customer, and bills again have the same number; Merging two units carries the customer over and refuses two different ones; removing a unit that has a customer asks with his name first, and nothing is left on a unit that is gone; His details are kept by the buildings where he holds a place; an older backup gets the unit types as the migration gives them; The creation form waits for the answer it shows, asks about everybody who may be the same customer, and says which days wait for a bill made by hand",
+    "task_ids": [
+      "CUSTOMER-REVIEW-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-REVIEW-2790-1"
+    ]
   }
 ]
