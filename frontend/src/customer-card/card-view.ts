@@ -24,7 +24,7 @@ type Pair = 'who' | 'money' | 'service';
 const PAIRS: Record<Pair, readonly Part[]> = { who: ['units', 'people'], money: ['bills', 'use'], service: ['inquiries'] };
 const ALL: readonly Part[] = ['units', 'bills', 'people', 'use', 'inquiries'];
 /** What the reader may change; each key is there only for whoever may press it. */
-export interface CardCan {
+interface CardCan {
   edit: boolean;
   places: boolean;
   account: boolean;
