@@ -398,6 +398,10 @@ def part_e():
     rg.EARLY_FAILFAST = "continue"
     rounds, end, _ = run_pool_of(rg, fe, ("unit-scan-b.spec.ts",))
     check("E GATE_EARLY_FAILFAST=continue: reported, and the pool runs", len(rounds) == 4 and end is None, (len(rounds), end))
+    rg.EARLY_STOP_FILES = 1
+    rounds, end, _ = run_pool_of(rg, fe, ("unit-scan-a.spec.ts", "unit-scan-b.spec.ts"))
+    check("E ... also with many red files: no round is left out of a gate that goes on", len(rounds) == 4 and end is None, (len(rounds), end))
+    rg.EARLY_STOP_FILES = 8
     rg.EARLY_FAILFAST = "stop"
     check("E a finding of the spec wait lint is one of the early reasons", [i["id"] for i in rg.early_bad([{"category": "lint", "id": "a.spec.ts:228", "status": "FAIL"},
           {"category": "backend", "id": "b", "status": "FAIL"}, {"category": "preview", "id": "c", "status": "PASS"}], 3)] == ["a.spec.ts:228"])

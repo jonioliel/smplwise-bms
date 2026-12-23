@@ -81,15 +81,33 @@ runner, follow after the full 2.78 gate, and a file that gains nothing goes back
 The full 2.77 gate ran 195 minutes and was red because of four specs. Three of them needed seconds: a key without its English text
 (`unit-i18n-en-ratchet-2490`, 2.4 s), a browser dialog (`unit-no-native-dialogs`, 3.9 s) and one picture file (`pixel-mfa-screens-2510`,
 29 s). None was in the early stage; the pictures ran two hours after the start. The first full 2.78 gate (197 minutes) was red with four more
-of the first kind: `unit-empty-state-icons`, `unit-i18n-en-ratchet-2490`, `unit-i18n-cal-elec-completeness`, `unit-a11y-r4-leftovers-2380`.
+of the first kind (`unit-empty-state-icons`, `unit-i18n-en-ratchet-2490`, `unit-i18n-cal-elec-completeness`, `unit-a11y-r4-leftovers-2380`),
+four stale specs that need a page (`unit-fix-fe3-2571-ui`, `evidence-tabs-ui`, `evidence-tabs-styles`, `page-access-screen-2770`) and one finding
+of the spec wait lint. In the recorded full gates since 2.66, 13 different `unit-*` specs made a gate red.
 
-* **Static round**, before the early layout stage: every `unit-*` spec that reads the source and uses no page. They are found by their
-  text (`scans_source()`), so a new one is in without a list: first the 51 that read the whole tree (any change can turn them red), then the
-  readers of named files. Together 323 files, 476 worker-seconds (recorded), about two minutes on four workers (calculated), so the answer
-  comes about three and a half minutes after the start (type check and build take the first 85-90 s, measured). A red one is retried once
-  alone, then the gate stops with the early report, as the layout stage does. Limits in `gate_early_layout.json` (`static`: 45 s a file, 900 s
-  in all); over the first one and still in the pool: `unit-dark-polish-beds` (151 s). The round makes the time before the pool about two minutes
-  longer and the pool about a minute shorter (calculated). All six static specs that were red in the 2.77 and 2.78 gates are in it.
+The early stage has three rounds now, beside the backend shards; the pool starts after them:
+
+| round | specs | worker-seconds (recorded) | answer, minutes after the start (calculated) |
+|---|---|---|---|
+| 1. **static**: every `unit-*` spec that reads the source and uses no page; the 51 that read the whole tree first | 324 | 481 | 3.5 |
+| 2. the early **layout** stage, unchanged | 21 | 798 | 8-9 |
+| 3. **units and tabs**: every other `unit-*` spec up to 120 s, the tab specs, the page access screen | 487 | 2,632 | 17-20 |
+
+* The static specs are found by their text (`scans_source()`), the third round by name patterns; both sets of limits are in
+  `gate_early_layout.json` (`static`, `units`), so a new spec is in without a list. Ten `unit-*` specs are over 120 s (five of them 3D
+  drawing); they stay in the pool.
+* **Coverage:** all eight red spec files of the 2.78 gate, both static ones of 2.77 and all 13 unit specs are in rounds 1 and 3. The lint
+  finding is listed with them.
+* **A red one** is retried once alone and written at once to `gate_<tag>_<sha>.early.md` and the log. The rounds left still run, so that one stop
+  gives the whole list; then the gate stops before the pool (the owner's answer 1A, as the layout stage did). More than eight red files in one
+  round mean that the build itself is broken: it stops right there (`GATE_EARLY_STOP_FILES`). `GATE_EARLY_FAILFAST=continue`: reported, and the
+  gate goes on.
+* **If the stage itself breaks** (a crashed job, no Playwright report, a time-out, the preview server down): a failure like in the pool, never
+  a silent pass. A missing or unreadable `gate_early_layout.json`: no early round, every spec runs in the pool.
+* **Memory:** round 3 runs under the slot cap of the pool; rounds 1 and 2 are short and keep the live guard only, as before.
+* **Time added to a green gate: 1-2 minutes** (calculated, the engine's planner, with steps 1 and 3 in both numbers: 2.76 165.6 -> 166.7 min,
+  2.78 162.9 -> 164.6 min, nightly 178.9 -> 180.2 min). The specs run once, in the early stage instead of the pool. A red gate ends after about
+  20 minutes instead of 195.
 * **Pictures are not in the first five minutes.** All 78 files are 2,800-3,200 worker-seconds, and the choice by changed files does not help a
   train (70 of 78 for 2.77). Their jobs now start first in the pool, and a picture that differs is written at once to the log and to
   `gate_<tag>_<sha>.early_pixel.md`. The gate goes on; the verdict is still the retry alone at the end.
@@ -105,7 +123,9 @@ of the first kind: `unit-empty-state-icons`, `unit-i18n-en-ratchet-2490`, `unit-
 
 | knob | default | meaning |
 |---|---|---|
-| `GATE_EARLY_STATIC` | 1 | 0 = these specs run in the pool, as in 2.76 |
+| `GATE_EARLY_STATIC` | 1 | 0 = the specs of round 1 run in the pool, as in 2.76 |
+| `GATE_EARLY_UNITS` | 1 | 0 = the specs of round 3 run in the pool, as in 2.76 |
+| `GATE_EARLY_STOP_FILES` | 8 | more red files than this in one round: no further round |
 | `GATE_PIXEL_FIRST` | 1 | 0 = the start order of 2.76 |
 
 ## 2. Expected saving of one full gate
@@ -151,7 +171,7 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 
 | what | machine | result |
 |---|---|---|
-| `selftest_gate_shorter_2780.py` | PC | PASSED, 55 checks |
+| `selftest_gate_shorter_2780.py` | PC | PASSED, 66 checks |
 | `selftest_gate_fast`, `_pool_chunks`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync` | PC | PASSED |
 | all `selftest_*.py` and `tests/test_gate_*.py` with the static round | runner | NOT_RUN yet (they passed on the runner before the static round: 15 self-tests, about 415 tests) |
 | the 51 files of the static round, without a browser, one worker | PC | 432 passed |
@@ -175,15 +195,15 @@ python3 ~/gate2/selftest_gate_shorter_2780.py && python3 ~/work/install-2780/scr
 python3 ~/gate2/engine_sync.py check --repo ~/smplwisebms --ref origin/<merged branch>
 ```
 
-Without the new `gate_early_layout.json` (its `static` entry) there is no static round and nothing else changes.
+Without the new `gate_early_layout.json` (its `static` and `units` entries) there are no new rounds and nothing else changes.
 
 The first gate with it says `memory plan: ... measured together at most 6007 MB (x 1.25 margin)` and starts with 5 slots. Read afterwards in the
 report: `environment.guard.mem_available_min_mb`, `holds`, and `pool.memory.joint_off`. The specs of step 3 need no install.
 
 ## 5. Back to the previous engine
 
-* **At once, without files:** in the environment of the run `GATE_MEM_JOINT=0` (the cap of 2.76), `GATE_EARLY_STATIC=0` and
-  `GATE_PIXEL_FIRST=0` (the order of 2.76). Each one works alone.
+* **At once, without files:** in the environment of the run `GATE_MEM_JOINT=0` (the cap of 2.76), `GATE_EARLY_STATIC=0`, `GATE_EARLY_UNITS=0`
+  and `GATE_PIXEL_FIRST=0` (the order of 2.76). Each one works alone.
 * **The files:** the install keeps every file it replaces next to it as `<file>.bak_2780`. Copy these back, then run `engine_sync.py check`
   against the previous branch:
   `for b in ~/*.bak_2780 ~/gate2/*.bak_2780 ~/nightly-gate/*.bak_2780; do [ -e "$b" ] && cp -p "$b" "${b%.bak_2780}"; done`
@@ -210,12 +230,12 @@ report: `environment.guard.mem_available_min_mb`, `holds`, and `pool.memory.join
 
 - `GATE-SHORTER-2780` | release tooling | P1 | REVIEW | the full gate is shorter: the Playwright slot cap keeps for the backend shards what
   the recorded runs held together (x 1.25), not the sum of their separate peaks; 12 slow specs wait until the page is at rest, not a
-  fixed time; the source checks run first and stop a red gate in its first minutes | depends on `GATE-SPEED-ANALYSIS-2720`, `GATE-MEM-2630`, `GATE-OOM-2590` | tests `AT-GATE-SHORTER-2780-1`,
+  fixed time; the source checks, the unit specs and the tabs run first and stop a red gate after about 20 minutes, not 195 | depends on `GATE-SPEED-ANALYSIS-2720`, `GATE-MEM-2630`, `GATE-OOM-2590` | tests `AT-GATE-SHORTER-2780-1`,
   `AT-GATE-SHORTER-2780-2`
 
 `management/test_catalog.json`:
 
 - `AT-GATE-SHORTER-2780-1` | automated | the slot cap by the recorded sum: margins, limits, the way back, and the live guard that still holds
-  jobs under 2,000 MB; the static round first, the pixel jobs at the head of the pool | `scripts/gate/selftest_gate_shorter_2780.py`, `smplwise_vms/backend/tests/test_gate_shorter_2780.py`
+  jobs under 2,000 MB; the three early rounds, one stop with the whole list, the pixel jobs at the head of the pool | `scripts/gate/selftest_gate_shorter_2780.py`, `smplwise_vms/backend/tests/test_gate_shorter_2780.py`
 - `AT-GATE-SHORTER-2780-2` | automated | `quiet()` / `resized()` and the cheaper layout guard with the same findings |
   `frontend/tests/unit-quiet-2780.spec.ts`, `frontend/tests/unit-layout-guard-same-2780.spec.ts`

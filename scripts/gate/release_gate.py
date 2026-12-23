@@ -4707,9 +4707,11 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
     costs = prior_costs()
     static = pick_static(cls, costs)               # GATE-SHORTER-2780: the source checks first of all
     early = pick_early(dict(cls, rest={k: v for k, v in cls["rest"].items() if k not in static}), costs)   # GATE-FAST-2291: the early layout stage, then the main pool without both
-    cls_main = dict(cls, rest={k: v for k, v in cls["rest"].items() if k not in early and k not in static}) if early or static else cls
+    units = pick_units(cls, costs, set(static) | set(early))   # GATE-SHORTER-2780: the third early round
+    first_specs = {**static, **early, **units}
+    cls_main = dict(cls, rest={k: v for k, v in cls["rest"].items() if k not in first_specs}) if first_specs else cls
     jobs = v2_jobs(cls_main, costs, TIER, SKIP_DEV)
-    early_jobs = plan_early_jobs(cls, static, costs, "early_static_") + plan_early_jobs(cls, early, costs)
+    early_jobs = plan_early_jobs(cls, static, costs, "early_static_") + plan_early_jobs(cls, early, costs) + plan_early_jobs(cls, units, costs, "early_units_")
     jobs, unit_list = drop_empty_units(jobs, lambda cat, names: list_tests(fe, names, logd, cat))
     early_jobs, early_list = drop_empty_units(early_jobs, lambda cat, names: list_tests(fe, names, logd, cat))
     unit_list = {k: unit_list[k] + early_list[k] for k in unit_list}
@@ -4788,37 +4790,47 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
 
     try:
         early_all = [j for j in early_jobs if j["cat"] in urls]
-        nearly = 0
+        nearly, first0 = 0, len(ITEMS)
         # the early rounds: first in the queue, in parallel with the backend shards already running. GATE-SHORTER-2780: the static round
-        # (about a minute, no browser) is settled before the layout stage starts, so a red one stops the gate in its first minutes
-        for stage, what in (("static", "source checks"), ("layout", "early layout stage")):
-            mine = [j for j in early_all if j["label"].startswith("early_static_") == (stage == "static")]
+        # (about two minutes, no browser), the layout stage, then the other unit specs and the tabs. A red one is written to the early
+        # report when its round is settled; the rounds left still run, so that one stop gives the whole list; the pool does not start.
+        for stage, what, picked in (("static", "source checks", static), ("layout", "early layout stage", early), ("units", "unit and tab specs", units)):
+            mine = [j for j in early_all if early_stage_of(j["label"]) == stage]
             if not mine:
                 continue
             first, t0 = len(ITEMS), time.time()
             early_jobs = take_resumed(mine)
             nearly += len(early_jobs)
-            specs, facts = sorted(static if stage == "static" else early), {"jobs": [j["label"] for j in early_jobs]}
+            specs, facts = sorted(picked), {"jobs": [j["label"] for j in early_jobs]}
             EARLY.update(failfast=EARLY_FAILFAST, stopped=False)
             status("running", f"{what}: {len(specs)} specs, {len(early_jobs)} jobs")
-            phase = "early-static" if stage == "static" else "early-layout"
+            phase = f"early-{stage}"
             with Phase(phase, f"{what} (Playwright, dist preview)"):
                 # GATE-MEM-2630: the early jobs are short (minutes) and the shards have only started - the live guard with each job's
                 # window alone keeps the floor; the shards' peak reservation (the cap) would squeeze the fail-fast stage for nothing
                 early_cap = None if MEM_EARLY_LIVE else cap
+                if stage == "units":   # GATE-SHORTER-2780: about ten minutes, and the shards have grown: the pool's cap
+                    early_cap = cap
                 res_e = run_pool(early_jobs, slots, runner, cap=early_cap)
             with Phase(phase + "-settle", f"{what}: retry failures alone"):
                 settle_jobs(early_jobs, res_e)
-            bad = [i for i in ITEMS[first:] if i["status"] == "FAIL"]
-            facts.update(specs=specs, failures=len(bad), seconds=int(time.time() - (t0 if stage == "static" else T0)),
+            new = [i for i in ITEMS[first:] if i["status"] == "FAIL"]
+            facts.update(specs=specs, failures=len(new), seconds=int(time.time() - (T0 if stage == "layout" else t0)),
                          jobs_detail=[{"label": j["label"], "workers": j["workers"], "files": len(j["names"]),
                                        "wall_s": res_e.get(j["label"], (0, None, None))[2]} for j in _order(early_jobs)])
-            EARLY.update({"static": facts} if stage == "static" else facts)
-            if bad and EARLY_FAILFAST == "stop":
-                EARLY["stopped"] = True
-                write_early_report(bad, specs)
-                raise SystemExit(f"early layout stage failed ({what}: {len(bad)} failing test(s) after one retry alone): the gate stopped at once, "
-                                 f"see gate_{TAG}_{STATE['sha']}.early.md")
+            EARLY.update(facts if stage == "layout" else {stage: facts})
+            if new:
+                files = {i["id"].split(":")[0] for i in new}
+                write_early_report(early_bad(ITEMS, first0), sorted(first_specs), stopped=False)
+                print(f"{what}: {len(files)} red spec file(s) after one retry alone, see gate_{TAG}_{STATE['sha']}.early.md: {', '.join(sorted(files))[:600]}", flush=True)
+                if len(files) > EARLY_STOP_FILES and EARLY_FAILFAST == "stop":   # the build or the page itself is broken: every further round would only wait for time-outs
+                    break
+        bad = early_bad(ITEMS, first0) if early_all else []
+        if bad and EARLY_FAILFAST == "stop":
+            EARLY["stopped"] = True
+            write_early_report(bad, sorted(first_specs))
+            raise SystemExit(f"early layout stage failed ({len(bad)} failing test(s) after one retry alone): the gate stopped before the pool, "
+                             f"see gate_{TAG}_{STATE['sha']}.early.md")
         jobs = take_resumed(jobs)
         order, order_name, prof = None, "area", None
         if cap is not None:   # GATE-PLAN-MEM-2600: the cap over the pool's time from the shards still to run; long jobs first when it binds
@@ -4853,6 +4865,17 @@ def run_frontend_v2(wt, fe, logd, cls, dead):
 
 
 EARLY_FAILFAST = (os.environ.get("GATE_EARLY_FAILFAST") or "stop").strip().lower()   # stop (owner answer 1A) | continue
+EARLY_STOP_FILES = int(os.environ.get("GATE_EARLY_STOP_FILES") or "8")   # GATE-SHORTER-2780: more red files than this in one round = no further round
+
+
+def early_stage_of(label):
+    """static | units | layout: the early round of a job, by its label (plan_early_jobs)."""
+    return "static" if label.startswith("early_static_") else "units" if label.startswith("early_units_") else "layout"
+
+
+def early_bad(items, first):
+    """The reasons for an early stop: what failed since the early rounds began, and the findings of the spec wait lint (it ran before them)."""
+    return [i for i in items[:first] if i["status"] == "FAIL" and i["category"] == "lint"] + [i for i in items[first:] if i["status"] == "FAIL"]
 
 
 def pick_early(cls, costs):
@@ -4900,6 +4923,29 @@ def pick_static(cls, costs):
     return out
 
 
+def pick_units(cls, costs, taken):
+    """GATE-SHORTER-2780: {spec file: classification entry} of the third early round: the dist-preview specs matching "units" in
+    gate_early_layout.json (the tabs, the page access screen, the other unit specs) that no round before took, each under
+    `max_file_seconds` of recorded cost (nobody timed it: 10 s for a unit spec, 60 s for another), in the pattern order and the cheapest
+    first until `max_worker_seconds`. No such entry, or GATE_EARLY_UNITS=0: they run in the pool as before."""
+    import fnmatch
+    if os.environ.get("GATE_EARLY_LAYOUT", "1") == "0" or os.environ.get("GATE_EARLY_UNITS", "1") == "0" or LANE or TIER == "S":
+        return {}
+    try:
+        cfg = json.loads((HERE / EARLY_FILE).read_text(encoding="utf-8"))["units"]
+        per_file, room, pats = float(cfg["max_file_seconds"]), float(cfg["max_worker_seconds"]), list(cfg["include"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    out = {}
+    for pat in pats:
+        for sec, name in sorted((float(costs.get(n, 10.0 if n.startswith("unit-") else 60.0)), n) for n in cls["rest"] if fnmatch.fnmatch(n, pat)):
+            if name in out or name in taken or sec > per_file or sec > room:
+                continue
+            out[name] = cls["rest"][name]
+            room -= sec
+    return out
+
+
 def pixel_note(rows):
     """GATE-SHORTER-2780: the pictures of one pixel file that differ, said when the file ends: a log line and
     gate_<tag>_<sha>.early_pixel.md. No verdict: every one of them is still retried alone at the end of the pool."""
@@ -4919,30 +4965,35 @@ def pixel_note(rows):
 def plan_early_jobs(cls, early, costs, prefix="early_"):
     """Playwright jobs of the early stage (labels early_*): the same grouping as the main pool, but a short chunk target so
     the stage runs wide and ends in minutes. GATE-POOL-CHUNKS: never in chunk mode (chunk_workers=0) - the stage is a few minutes
-    on the live guard, not the pool's tail. GATE-SHORTER-2780: the static round (prefix early_static_) is one minute, four workers at most."""
+    on the live guard, not the pool's tail. GATE-SHORTER-2780: the static round (early_static_) is two minutes, four workers at most; the
+    third round (early_units_) is planned as the pool is, in chunks of two at most, so that they start under a low memory cap."""
     if not early:
         return []
-    static = prefix == "early_static_"
-    target = 60 if static else knob("GATE_EARLY_TARGET_SECS", 240, 240)
-    widest = 4 if static else knob("GATE_PW_MAX_WORKERS", int(PW_WORKERS), 6)
-    jobs = plan_pw_jobs("preview", early, costs, target, knob("GATE_W1_MAX_CHUNKS", 3, 8), widest, min(widest, int(PW_WORKERS)), chunk_workers=0)
+    stage = early_stage_of(prefix)
+    target = 60 if stage == "static" else 150 if stage == "units" else knob("GATE_EARLY_TARGET_SECS", 240, 240)
+    widest = 4 if stage == "static" else knob("GATE_PW_MAX_WORKERS", int(PW_WORKERS), 6)
+    jobs = plan_pw_jobs("preview", early, costs, target, knob("GATE_W1_MAX_CHUNKS", 3, 8), widest, min(widest, int(PW_WORKERS)),
+                        chunk_workers=2 if stage == "units" else 0)
     for j in jobs:
         j["label"] = prefix + j["label"]
     return jobs
 
 
-def write_early_report(bad, specs=None):
-    """The immediate report of a failed early layout stage: gate_<tag>_<sha>.early.md/.json. NOT a gate verdict file (no verdict key)."""
+def write_early_report(bad, specs=None, stopped=True):
+    """The immediate report of a failed early layout stage: gate_<tag>_<sha>.early.md/.json. NOT a gate verdict file (no verdict key).
+    GATE-SHORTER-2780: written after each early round with a red spec (stopped=False: the gate is still in its early rounds)."""
     sha = STATE["sha"]
     specs = EARLY.get("specs", []) if specs is None else specs
     base = RES / f"gate_{TAG}_{sha}.early"
     elapsed = int(time.time() - T0)
     doc = {"early_layout_report": True, "branch": BR, "sha": sha, "elapsed_s": elapsed, "failfast": EARLY_FAILFAST,
-           "specs": specs, "failures": [{"category": i["category"], "id": i["id"], "reason": i.get("reason", "")} for i in bad],
+           "stopped": stopped, "specs": specs, "failures": [{"category": i["category"], "id": i["id"], "reason": i.get("reason", "")} for i in bad],
            "resources": dict(RESOURCES), "started": STARTED, "written": now()}
     write_json(Path(str(base) + ".json"), doc)
     md = [f"# שלב פריסה מוקדם נכשל: {BR} @ {sha}", "",
-          f"- השער נעצר מיד (fail-fast, החלטת הבעלים 1א). זמן מתחילת השער: {elapsed // 60} דקות {elapsed % 60} שניות.",
+          (f"- השער נעצר מיד (fail-fast, החלטת הבעלים 1א)." if stopped else "- השער עוד רץ: הסבבים המוקדמים שנותרו משלימים את הרשימה"
+           + (", ואז הוא נעצר." if EARLY_FAILFAST == "stop" else ", והוא ממשיך (GATE_EARLY_FAILFAST=continue)."))
+          + f" זמן מתחילת השער: {elapsed // 60} דקות {elapsed % 60} שניות.",
           f"- {len(bad)} כשלים אחרי ריצה חוזרת אחת לבד, מתוך {len(specs)} קבצים בשלב.",
           f"- עומס מרבי {RESOURCES.get('max_load1')}, זיכרון פנוי מינימלי {RESOURCES.get('min_mem_available_mb')} MB "
           f"(עומס מעל 30 עם פסק זמן טעינה = כנראה תקלת ריצה, לא באג).", "",
@@ -5354,6 +5405,8 @@ def write_reports(sha, verdict, extra):
                + (", **השער נעצר בשלב זה**" if e.get("stopped") else "")]
         if e.get("static"):   # GATE-SHORTER-2780: the round before it
             md += [f"- לפניו, בדיקות שקוראות את הקוד בלבד: {len(e['static']['specs'])} קבצים ב־{e['static']['seconds']} שניות, כשלים: {e['static']['failures']}"]
+        if e.get("units"):    # ... and the one after it
+            md += [f"- אחריו, בדיקות יחידה, לשוניות וגישת הדף: {len(e['units']['specs'])} קבצים ב־{e['units']['seconds']} שניות, כשלים: {e['units']['failures']}"]
     if extra.get("selection"):
         s = extra["selection"]
         md += ["", "## בחירת בדיקות לפי השינוי (selection)", ""]
