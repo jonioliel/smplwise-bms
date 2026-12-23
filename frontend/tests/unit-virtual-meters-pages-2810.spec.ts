@@ -318,6 +318,16 @@ test.describe('making one', () => {
     expect(a).not.toBe(b);
   });
 
+  test('the first one of a building has its small line at once, not at the next round', async ({ page }) => {
+    await open(page, 'control?dlg=virtual', { q: '' });
+    await page.locator('vm-dialog [data-offer="unit_type:b1:shop"]').click();
+    await checked(page);
+    await page.locator('vm-dialog [data-vm-save]').click();
+    await expect(page.locator('vm-page [data-meter-name]')).toHaveText('כל החנויות');
+    await go(page, 'control');
+    await expect(page.locator('mc-overview sw-table tr', { hasText: 'כל החנויות' }).locator('svg')).toBeVisible();
+  });
+
   test('a whole group stands as one mark, and goes with one press', async ({ page }) => {
     await open(page, 'control?dlg=virtual');
     const d = page.locator('vm-dialog');

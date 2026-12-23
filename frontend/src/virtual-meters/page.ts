@@ -356,6 +356,15 @@ export class VmPage extends LitElement {
       :host([layout='phone']) .acts {
         flex-basis: 100%;
       }
+      /* why it is not counted stands under the name: beside it both would be cut */
+      :host([layout='phone']) .nm:has(.bad) {
+        flex-wrap: wrap;
+        gap: 0 0.5em;
+        line-height: 1.25;
+      }
+      :host([layout='phone']) .nm .bad {
+        flex-basis: 100%;
+      }
       :host([layout='phone']) .figs {
         gap: var(--sw-s-3);
       }

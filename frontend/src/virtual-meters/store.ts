@@ -53,7 +53,8 @@ class VirtualStore {
   /** Something was just changed: what is being read now may still be from before it. */
   async again(): Promise<void> {
     await this.busy;
-    await Promise.all([this.load(), this.loadLines()]);
+    await this.load();
+    void this.loadLines(); // after the list: the first virtual meter of a building has a line too
   }
   private async read(): Promise<void> {
     try {
