@@ -97,18 +97,44 @@ multiplies the counter with the ratio of today although the life is counted with
 
 ## Tests
 
-Not finished. On the workstation, one file at a time:
+On the test server, 23.12.2026, with 2.79 (`067c3220c`) merged. The code of the server is the same on all these heads; what changed between them is named below.
 
 | What | Head | Result |
 | --- | --- | --- |
-| the row, with the identity of the twelve recorded bills: `test_meters_ratio_2790` | `1fb07554b` (with 2.79 at `b6295bba8`) | 26 passed |
-| the day of a replacement, the backups and what stands around a correction: `test_meters_ratio_swap_2790` | `800b30ffe`, before 2.79 was merged again | 17 passed, 4 failed: one fault of the row, fixed since (a window that ends inside the quarter hour of the replacement), and three wrong expectations of the tests |
+| the day of a replacement: `test_meters_ratio_swap_2790` | `3d3de6ed5` | 23 passed |
+| the same tests on the code before the division of that day (`2712438f6`) | the 22 tests of `e37410c51` | 22 failed: 13 with a wrong number or answer, 9 because a field of this row, or a test file of 2.79, is not there |
+| the proofs of the independent review | `e37410c51` | 25 passed, 1 left out (it goes past the restore, see below) |
+| the row, the place of a water meter, the speed of 2.79 (`test_customers_speed_2790`) | `3d3de6ed5` | 45 passed |
+| 2.78 and the backups: `test_meters_ratio_2780` and four more | `3d3de6ed5` | 125 passed. On `e37410c51` 124 passed and 1 failed: the 9.194 of the record of 2.77, explained above |
+| the neighbours, five groups | `e37410c51`, the fifth again on `3d3de6ed5` | 168, 162, 132, 446, 194 passed, 3 skipped |
+| the migrations | `e37410c51` | 71 passed |
+| the story of 2.77 on the code of 2.79 (`274dab673`) and on this row | `3d3de6ed5`, on the workstation | without its calibration: 16 answers, 539 values, no difference. As it is: 613 values, and only the consumption around the replacement differs (9.194 and 9.238) |
+| types of the source, lint, unused exports | `4e3d54f67` | clean |
+| types of the tests | `4e3d54f67` | clean |
+| design ratchet, wire types | `e37410c51` | no count above the baseline; the generated file is up to date |
+| browser: the row, its pictures, connecting meters | `66b62d2e3` | 56 passed, 2 failed in `meters-easy-connect-2780` (47 and 163) |
+| browser: `meters-easy-connect-2780` alone | `3d3de6ed5` | 14 passed |
+| browser: the pages of the meters and of the control | `66b62d2e3` | 169 passed, 4 skipped, 2 failed: a text without English, and `unit-meter-control-pages-2780:162` |
+| browser: `unit-meter-control-pages-2780` alone | `3d3de6ed5`; the test of line 162 again on `4e3d54f67` | 12 passed; 1 passed |
+| the texts: the electricity area and `src/api` | `4e3d54f67` | 41 passed |
+| browser: readings, bills, names, layout, water navigation | `e37410c51` | 40 passed |
+
+What failed on the way, and why:
+
+- **`meters-easy-connect-2780`, 47 and 163.** The first element of the page was not there after five seconds. The server had a load of 36 on 16 processors. Both had passed in the round
+  before (`e37410c51`), and all 14 tests of the file passed when it ran alone, once.
+- **`unit-meter-control-pages-2780`, 162.** It opens eight pages in one minute, and the minute ended while the seventh was loading, in both rounds. No scrolling was found. Alone it
+  went through all eight pages in 41 seconds, and none of them scrolls.
+- **The texts.** Two real faults of this row: two sentences of the demo were in the table of `src/api`, and the closing button of the dialog had no English.
+- **The notes of a correction** (`meters-ratio-2790.spec.ts`). A fault of the test: the second visit went to the address the page was already at. It is two tests now.
 
 A merge of a backup is proven through two whole archives of the product; a proof that puts rows into the tables past the restore says nothing about it.
 
 The twelve bills were recorded again on the code of 2.79 without this row: the numbers of all of them and the words of each page are the ones of the first record.
 
-NOT_RUN on this head: `test_meters_ratio_swap_2790` after its fixes, the same tests on the code before them, the neighbours, the browser tests, the types and the lint.
+A printed page of a bill was looked at in five cases: a ratio, two meters in one bill, a replacement by another ratio, an estimate, and a meter without a ratio.
+
+NOT_RUN: the full gate, and the pictures on a real phone.
 
 ## For the merge
 
