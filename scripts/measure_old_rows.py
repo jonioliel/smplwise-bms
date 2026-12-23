@@ -117,7 +117,7 @@ def load() -> str:
 def measure(folder: Path, name: str, old: int, young: int, alone_s: float, seconds: float, every: float, idle: bool) -> None:
     table, column, keep, rows, step = TABLES[name]
     now = time.time()
-    db = EnergyStore(folder / "energy.db").db if name == "energy" else Database(folder / f"{name}.db")
+    db = EnergyStore(folder / "energy.db").db if name == "energy" else Database(folder / f"{name}.db", pool=True)  # as the app opens it: without the pool the last one to close copies everything under an exclusive lock
     db.migrate()
     with closing(sqlite3.connect(db.path)) as conn, conn:  # filling is not measured: no wait for the disk
         conn.execute("PRAGMA synchronous=OFF")

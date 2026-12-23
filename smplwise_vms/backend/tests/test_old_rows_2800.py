@@ -91,8 +91,9 @@ def test_many_old_rows_go_in_short_transactions(db, writes, name):
         fill(conn, 100, 1300)
         fill(conn, 5, 60)
     writes.clear()
-    passes = [step(db) for _ in range(4)]
-    assert passes == ([1300, 0, 0, 0] if name == "history" else [500, 500, 300, 0]), "the rest at the next passes, 30 seconds apart"
+    passes = [step(db) for _ in range(7)]
+    assert passes == {"history": [1000, 300], "activity": [250] * 5 + [50]}.get(name, [500, 500, 300]) + [0] * (7 - {"history": 2, "activity": 6}.get(name, 3)), \
+        "the rest at the next passes, 30 seconds apart"
     assert max(writes) <= 500 and sum(writes) == 1300
     assert count(db, table) == 60
 
@@ -137,7 +138,7 @@ def test_a_long_backlog_of_the_state_history_goes_on_at_the_next_pass(db, writes
         history(conn, 40, 2300)
         history(conn, 5, 60)
     writes.clear()
-    assert [ha_history.prune_db(db) for _ in range(3)] == [2000, 300, 0] and writes == [500, 500, 500, 500, 300]
+    assert [ha_history.prune_db(db) for _ in range(4)] == [1000, 1000, 300, 0] and writes == [500, 500, 500, 500, 300]
     assert count(db, "ha_state_history") == 60
 
 
@@ -159,23 +160,31 @@ def test_a_row_that_got_a_new_time_after_the_look_stays(db, monkeypatch):
         assert [r[0] for r in conn.execute("SELECT state FROM ha_state_history")] == ["new"]
 
 
-def test_one_copy_into_the_file_after_a_full_pass_while_others_may_write(db, monkeypatch):
-    """SQLite's own checkpoint inside the commit is off for these transactions only. A pass that found little copies nothing: the janitor
-    does that at its end anyway."""
-    real, copies = Database.checkpoint, []
-
-    def seen(self):
-        copies.append(self.gate.state()["held"])
-        return real(self)
-
-    monkeypatch.setattr(Database, "checkpoint", seen)
-    with db.connection() as conn:
-        audited(conn, 40, 700)
-    assert audit.prune_db(db, 30) == 500 and copies == [False]
-    assert audit.prune_db(db, 30) == 200 and copies == [False]
+def test_a_commit_leaves_the_copy_into_the_file_to_the_housekeeping(tmp_path):
+    """The deletion of a pass (and the feed beside it) puts more than SQLite's 1000 pages into the WAL. The next commit would copy them into
+    the database file inside the write lock and wait for the disk; the janitor does it outside the lock."""
+    app = Database(tmp_path / "app.db", pool=True)  # as main.py opens it
+    app.migrate()
+    app.checkpoint()
+    size = app.path.stat().st_size
+    with app.connection() as conn:
+        conn.execute("CREATE TABLE filler(x BLOB)")
+        conn.executemany("INSERT INTO filler VALUES (zeroblob(4000))", [()] * 2000)
     for durable in (True, False):
-        with db.connection(durable=durable) as conn:
-            assert conn.execute("PRAGMA wal_autocheckpoint").fetchone()[0] == 1000, "everybody else's connection is as before"
+        with app.connection(durable=durable) as conn:
+            conn.execute("INSERT INTO filler VALUES (NULL)")
+    assert app.path.stat().st_size == size, "no commit copied"
+    app.checkpoint()
+    assert app.path.stat().st_size > size + 2000 * 4000
+
+
+def test_only_the_handle_the_janitor_copies_leaves_it_to_the_janitor(tmp_path):
+    for pool, pages in ((True, 4000), (False, 1000)):
+        d = Database(tmp_path / f"{pool}.db", pool=pool)
+        for _ in range(2):  # the second time: a connection from the pool
+            for durable in (True, False):
+                with d.connection(durable=durable) as conn:
+                    assert conn.execute("PRAGMA wal_autocheckpoint").fetchone()[0] == pages
 
 
 def test_the_size_caps_of_the_activity_too(db, writes):
@@ -184,16 +193,16 @@ def test_the_size_caps_of_the_activity_too(db, writes):
     writes.clear()
 
     def passes(**caps: int) -> list[tuple[int, int, bool]]:
-        out = [device_activity.prune(db, **caps) for _ in range(3)]
+        out = [device_activity.prune(db, **caps) for _ in range(5)]
         return [(o["per_entity"], o["over_cap"], done) for o, done in out]
 
-    assert passes(per_entity=200) == [(500, 0, False), (200, 0, True), (0, 0, True)]
-    assert passes(max_rows=600) == [(0, 500, False), (0, 300, True), (0, 0, True)]
+    assert passes(per_entity=200) == [(250, 0, False), (250, 0, False), (200, 0, True), (0, 0, True), (0, 0, True)]
+    assert passes(max_rows=600) == [(0, 250, False), (0, 250, False), (0, 250, False), (0, 50, True), (0, 0, True)]
     assert max(writes) <= 500 and count(db, "device_activity") == 600
 
 
 def test_the_activity_goes_on_at_the_next_pass_and_not_a_quarter_of_an_hour_later(db):
     device_activity._PRUNE.reset()
     with db.connection() as conn:
-        activity(conn, 100, 1300)
-    assert [device_activity.prune_db(db) for _ in range(4)] == [{"expired": n, "per_entity": 0, "over_cap": 0} for n in (500, 500, 300)] + [None]
+        activity(conn, 100, 600)
+    assert [device_activity.prune_db(db) for _ in range(4)] == [{"expired": n, "per_entity": 0, "over_cap": 0} for n in (250, 250, 100)] + [None]

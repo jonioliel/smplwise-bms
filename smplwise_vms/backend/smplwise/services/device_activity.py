@@ -45,6 +45,7 @@ RETENTION_DAYS = 90  # owner-recommended default; the setting device_activity.re
 MAX_ROWS = 500_000  # the whole table
 MAX_ROWS_PER_ENTITY = 5_000
 PRUNE_EVERY_S = 900.0
+PRUNE_ROWS = 250  # a pass (old_rows): a row changes two pages, four indexes
 
 # the cards whose entities are "electrical devices" (services/devices.card_of): the server's `activity` flag on a card row
 ACTIVITY_CARDS = ("lighting", "switches", "climate", "heating", "covers", "security")
@@ -513,10 +514,10 @@ def prune(db: Database, days: int | None = None, *, max_rows: int = MAX_ROWS, pe
 
     out = {"expired": 0, "per_entity": 0, "over_cap": 0}
     old_rows.delete(db, "device_activity_gaps", "ended_at", cutoff, label="activity.prune.gaps")
-    out["expired"], done = old_rows.delete(db, "device_activity", "at_utc", cutoff, near="entity_id", label="activity.prune")
+    out["expired"], done = old_rows.delete(db, "device_activity", "at_utc", cutoff, near="entity_id", rows=PRUNE_ROWS, label="activity.prune")
     for why, find in (("per_entity", beyond_entity), ("over_cap", beyond_table)):
         if done:
-            out[why], done = old_rows.delete_found(db, "device_activity", find, label="activity.prune.cap")
+            out[why], done = old_rows.delete_found(db, "device_activity", find, rows=PRUNE_ROWS, label="activity.prune.cap")
     return out, done
 
 

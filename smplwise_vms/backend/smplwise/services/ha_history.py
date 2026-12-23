@@ -209,7 +209,7 @@ def presence_retention_days(conn: sqlite3.Connection) -> int:
         return PRESENCE_RETENTION_DEFAULT
 
 
-PRUNE_PARTS = 4  # of 500 rows a pass: 107 meters wrote 642 rows in 30 s before HISTORY-SIZE-2790
+PRUNE_PARTS = 2  # of 500 rows a pass (old_rows): 107 meters wrote 642 rows in 30 s before HISTORY-SIZE-2790
 
 
 def _before(days: int) -> str:
