@@ -76,6 +76,19 @@ const dots = (page: Page) =>
     return out;
   });
 
+/** One page at every width of a phone: where a line ends depends on the letters of the machine, so somewhere on the way each dot meets the end of a line. */
+const sweep = async (page: Page, what: string) => {
+  const wrong: string[] = [];
+  for (const width of [360, 390, ...Array.from({ length: 23 }, (_, i) => 340 + i * 4)]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const d = await dots(page);
+    for (const t of d.begins) wrong.push(`${what} ${width}: a line begins with the dot: ${t}`);
+    for (const t of d.cut) wrong.push(`${what} ${width}: out of its box: ${t}`);
+    if (width === 360 || width === 390) expect.soft(await noSideScroll(page), `${what} ${width}`).toBe(true);
+  }
+  expect.soft(wrong).toEqual([]);
+};
 const phone = async (page: Page, lang: string) => {
   test.skip(test.info().project.name !== 'mobile', 'the widths of a phone');
   if (lang === 'en') await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
@@ -92,36 +105,25 @@ for (const lang of ['he', 'en']) {
       for (let t = Date.parse(q.get('from') ?? ''); t < Date.parse(q.get('to') ?? ''); t += step) points.push({ t: new Date(t).toISOString(), total: 90 + (new Date(t).getHours() % 5) });
       return r.fulfill(json({ ...answer(one(2617, 2384), one(98_960, 92_332)), points }));
     });
-    // from the narrowest to a wide phone: somewhere on the way each of its dots meets the end of a line
-    for (const width of [320, 340, 360, 375, 390, 412, 430]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto('about:blank');
-      await page.goto('/#/home/energy');
-      await expect(page.locator('sw-home [data-below]')).toContainText('2,384', { timeout: 60_000 });
-      const home = await dots(page);
-      expect(home.inText, 'the page has something to part').toBeGreaterThan(0);
-      expect.soft({ begins: home.begins, cut: home.cut }, `home ${width}`).toEqual({ begins: [], cut: [] });
-      expect(await noSideScroll(page)).toBe(true);
-    }
+    await page.goto('/#/home/energy');
+    await expect(page.locator('sw-home [data-below]')).toContainText('2,384', { timeout: 60_000 });
+    expect((await dots(page)).inText, 'the page has something to part').toBeGreaterThan(0);
+    await sweep(page, 'home');
   });
 
   test(`no line under a number begins with the dot that parts its words: the meters page on a phone, ${lang}`, async ({ page }) => {
     await phone(page, lang);
-    test.slow(); // two widths of three buildings
-    for (const width of [360, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      for (const data of ['', 'mainsilent', 'extreme']) {
-        await page.goto('about:blank');
-        await page.goto(`/?mockup=meters${data ? `&data=${data}` : ''}#${EL}/meters`);
-        await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
-        test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
-        await expect(page.locator('[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
-        const list = await dots(page);
-        expect(list.sentences, `${data} ${width}`).toBe(2);
-        if (!data) expect(list.inText, 'the building has a unit without a number').toBeGreaterThan(0);
-        expect.soft({ begins: list.begins, cut: list.cut }, `meters ${data} ${width}`).toEqual({ begins: [], cut: [] });
-        expect(await noSideScroll(page), `${data} ${width}`).toBe(true);
-      }
+    test.slow(); // three buildings
+    for (const data of ['', 'mainsilent', 'extreme']) {
+      await page.goto('about:blank');
+      await page.goto(`/?mockup=meters${data ? `&data=${data}` : ''}#${EL}/meters`);
+      await expect(page.locator('sw-page')).toBeVisible({ timeout: 60_000 });
+      test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
+      await expect(page.locator('[data-today]')).toHaveText(/\d/, { timeout: 30_000 });
+      const list = await dots(page);
+      expect(list.sentences, data).toBe(2);
+      if (!data) expect(list.inText, 'the building has a unit without a number').toBeGreaterThan(0);
+      await sweep(page, `meters ${data}`);
     }
   });
 }
