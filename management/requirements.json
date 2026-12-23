@@ -21751,5 +21751,37 @@
     "test_ids": [
       "AT-METER-ORACLE-2790-1"
     ]
+  },
+  {
+    "id": "R-SCHEDULES-OFF-HINT-2790-1",
+    "title": "The settings of the schedules say that the schedules are off and how to turn them on",
+    "statement": "While the switch is off the line of the component says so and where it is turned on; The installation steps have a step for the switch; The button that checks again asks for a new check and keeps changes that were not saved",
+    "task_ids": [
+      "SCHEDULES-OFF-HINT-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHEDULES-OFF-HINT-2790-1"
+    ]
+  },
+  {
+    "id": "R-SCHED-BAR-FIT-2790-1",
+    "title": "The schedules are fitted again when the bar over them takes a second row",
+    "statement": "At 1366x768 the list of the schedules does not scroll when the counts of the other kinds arrive after it; No wait time raised, nothing quarantined",
+    "task_ids": [
+      "SCHED-BAR-FIT-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCHED-BAR-FIT-2790-1"
+    ]
   }
 ]

@@ -49491,7 +49491,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "A single reading that does not fit the sequence is not counted as consumption; A reset or a jump counts only after a new reading that goes on from it, and a reset that the meter announces only when its number is possible in the time that passed; A jump is written with its quantity and with a note on the bill, whether it was counted or not; Meters that report as they should give the same bills as before; The same rule in electricity and in water"
+      "A single reading that does not fit the sequence is not counted as consumption; A reset or a jump counts only after a new reading that goes on from it, and a reset that the meter announces only when its number is possible in the time that passed; A jump is written with its quantity and with a note on the bill, whether it was counted or not; the known limits are in the change document; Meters that report as they should give the same bills as before; The same rule in electricity and in water"
     ],
     "requirement_ids": [
       "R-METER-FALSE-READING-2790-1"
@@ -49556,6 +49556,88 @@
     ],
     "evidence": [
       "docs/changes/METER-ORACLE-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCHEDULES-OFF-HINT-2790",
+    "title": "The settings of the schedules say that the schedules are off and how to turn them on",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "While the switch is off the line of the component says so and where it is turned on; The installation steps have a step for the switch; The button that checks again asks for a new check and keeps changes that were not saved"
+    ],
+    "requirement_ids": [
+      "R-SCHEDULES-OFF-HINT-2790-1"
+    ],
+    "test_ids": [
+      "AT-SCHEDULES-OFF-HINT-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/screens/system-schedules.ts",
+      "frontend/tests/unit-schedules-off-hint-2790.spec.ts",
+      "docs/changes/SCHEDULES-OFF-HINT-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/SCHEDULES-OFF-HINT-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SCHED-BAR-FIT-2790",
+    "title": "The schedules are fitted again when the bar over them takes a second row",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "FLAKY-LOAD-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "At 1366x768 the list of the schedules does not scroll when the counts of the other kinds arrive after it; No wait time raised, nothing quarantined"
+    ],
+    "requirement_ids": [
+      "R-SCHED-BAR-FIT-2790-1"
+    ],
+    "test_ids": [
+      "AT-SCHED-BAR-FIT-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/screens/devices-schedules.ts",
+      "frontend/tests/evidence-noscroll-295.spec.ts",
+      "docs/changes/SCHED-BAR-FIT-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/SCHED-BAR-FIT-2790.md"
     ],
     "owner": null,
     "commit": null,
