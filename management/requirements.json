@@ -21673,6 +21673,38 @@
     ]
   },
   {
+    "id": "R-METER-PLACE-EMPTY-2790-1",
+    "title": "An empty list of places of a meter says why and leads to the sites or the floors, with one click back",
+    "statement": "Without a floor the dialog and the wizard say why and, for who may add one, open the right screen; With floors and without units they say where units are added, or that the module is off; One click leads back to the open meter, and the wizard keeps what was typed; Nothing scrolls on a desktop, a tablet and a phone, in Hebrew and in English",
+    "task_ids": [
+      "METER-PLACE-EMPTY-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-PLACE-EMPTY-2790-1"
+    ]
+  },
+  {
+    "id": "R-BILL-NUMBER-RESTORE-2790-1",
+    "title": "A bill number that was used is not given again after a restore to a new installation, across electricity and water",
+    "statement": "Every kind of bill looks for a used number in the list and in the bills of every kind; A void bill keeps its number, and the water module may be off; Without a restore every bill gets the number it got before; The backup guide says which numbers a new installation cannot know",
+    "task_ids": [
+      "BILL-NUMBER-RESTORE-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-NUMBER-RESTORE-2790-1"
+    ]
+  },
+  {
     "id": "R-RESIDENT-BILLS-2790-1",
     "title": "A resident's electricity and water bills in the residents' app: bills, file, consumption by month, \"I paid\" (server, off)",
     "statement": "Off by default; a person marked to receive bills gets only the issued bills whose whole period is inside the stay, and everything else is one uniform answer; A report marks nothing paid; the receipt follows the management's own mark; opening a bill is logged; files are limited; Consumption by month from the entry to the exit, never a number of other days; An independent reading of who sees what is closed before the row boards",
@@ -22134,6 +22166,22 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-METER-REPLACE-START-2800-1"
+    ]
+  },
+  {
+    "id": "R-PRE-UPGRADE-COPY-2800-1",
+    "title": "The copy before an upgrade: a failure is shown on the health page, the partial file is removed, and the cleaning never deletes the copy just made",
+    "statement": "When the copy before an upgrade cannot be written, the health page says so until there is a good backup; A partial file is removed; The cleaning of old copies never deletes the copy that was just made",
+    "task_ids": [
+      "PRE-UPGRADE-COPY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PRE-UPGRADE-COPY-2800-1"
     ]
   }
 ]

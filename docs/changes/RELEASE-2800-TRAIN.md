@@ -1,0 +1,122 @@
+# RELEASE-2800-TRAIN - where the branches of 2.80 meet
+
+Trial merges of 2026-12-23, 10:00 to 10:55. Only git: `git merge-tree`, nothing was checked out, no merge was kept or pushed. **No test ran on a merged tree** (NOT_RUN). The heads move; the
+table says which ones were read.
+
+**The base** is what 2.79 is expected to be: `pilot/TRAIN-2790` at `6c7852298`, the customers `d0e380a20`, BILL-PAPER-2790 `c7e9610a7`, METER-FALSE-READING-2790 `8c2c80a60`, ELEC-VIRTUAL-METER-2790
+`80f897167`. They merge with one another without a conflict, except the generated `GUIDE_ALL_HE.html`.
+
+## 1. The order
+
+The row that boards later adapts itself. Every row first merges the train as it is then, on its own branch, runs its tests there, and only then boards.
+
+| # | Row | Head read | At its step |
+|---|---|---|---|
+| 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | clean |
+| 2 | NAV-SHIFT-FONT-2800 | `67e37342d` | clean |
+| 3 | TENANT-COUNT-2800 | `7ef0139b3` | 3 files, against UNIT-TYPES-2780 |
+| 4 | HISTORY-DELETE-2800 | `160e2e9a0` | `db.py` |
+| 5 | METER-ORACLE-2790 (the check against invented meters) | `c28341576` | clean |
+| 6 | METERS-RATIO-2790, migration 0266 | `800b30ffe` | 5 files, against 2.79 only |
+| 7 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
+| 8 | BILL-DRAFT-CLEANUP-2800 with BILL-CORRECT-CUSTOMER-2800 | `83240fa56` (red tests, no change yet) | clean today |
+| 9 | RESIDENT-BILLS-2790 and RESIDENT-BILLS-UI-2800, as one: the second branch holds the first | `1462e64bf`, `e05078105` | 4 files |
+| 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
+| free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
+
+Why this order:
+
+* METER-ORACLE-2790 before every row that touches the counting, so that each of them is measured by it.
+* METERS-RATIO-2790 before the other bill rows. It changes the most shared files (35 of the server and of the meter screens), it is the only one with a migration, and its branch holds the train already.
+  Boarding last it would conflict in about twice as many files (9 were counted).
+* BILL-SAME-DAYS-WARN-2800 before the bills of the residents: the reverse is no harder for git (one file between the two), and what is said before a bill is issued has to be there before residents see bills.
+* CUSTOMER-ROLE-2800 last of these: it asks at every route, so it has to see the routes of the rows before it.
+
+After them, each on a head that holds what it stands on:
+
+| Row | After | Why |
+|---|---|---|
+| BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions |
+| BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
+| BILL-HOW-TO-PAY-2800, BILL-PAPER-WATER-2800 | 9 | the PDF files of 6 and 9 |
+| METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5, 6 | the counter and the store of the readings |
+| METER-REPLACE-START-2800 | 6 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 6 |
+| VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 6 | the totals and their demo data |
+| TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-SEPARATE-DETAILS-2800 | 8, 10 | the turnover and the card |
+| HISTORY-SIZE-2800 | 4 | see 3 |
+| PRE-UPGRADE-COPY-2800 | 6 | `services/backup.py` is changed by 6 |
+| MAIL-BY-PERSON-2800, A11Y-EXTREME-2800 | any | no branch to read yet |
+
+## 2. The conflicts and how each is solved
+
+### Against 2.79
+
+| Row that adapts | File | What to keep |
+|---|---|---|
+| TENANT-COUNT-2800 | `frontend/src/tenants/tenants-structure.ts`, `routers/tenants_structure.py`, `services/tenants/structure.py` | the types of the units (`default_type`, `fallback_type`, `_unit_view(u, namer)`, `_placed`) and, in the same places, `cards` of a floor and `total` counted once |
+| HISTORY-DELETE-2800 | `db.py`, the opening of a connection | the `try` that closes a damaged file, with `wal_autocheckpoint` for the pool inside it |
+| METERS-RATIO-2790 | `db.py`, `GUARDED_MIGRATIONS` | `"0264", "0265", "0266"`, all three |
+| | `routers/water.py`, two places | the one reading of all counters (`_used`, `store.reading`) of CUSTOMERS-SPEED-2790, with `_placed` and `_place_text` beside it. **Taking the text of this row whole breaks the file:** `_consumption()` is then called with 7 arguments and takes 4 |
+| | `services/bill_pdf_html.py` | `typed(m.name)` of BILL-PAPER-2790, with `under(ratio_text(..))` and `on_meter(..)` |
+| | `services/energy_billing.py`, two places | both imports, and both conditions: `not w.uncounted and not ratio_changed` |
+| | `frontend/tests/electricity-mocks.ts` | both additions |
+| BILL-SAME-DAYS-WARN-2800 | `i18n/lang/en/i18n/msg/electricity.ts` | both additions |
+| RESIDENT-BILLS-2790 | `services/bill_pdf_html.py` | `class='r'`, `typed`, `num(..)` of BILL-PAPER-2790, with `s.qty(..)` and `s.unit` |
+
+### Between two rows of 2.80
+
+| Pair | Adapts | Files | What to keep |
+|---|---|---|---|
+| METERS-RATIO-2790, BILL-SAME-DAYS-WARN-2800 | the second | `api/electricity-billing.ts`, `msg/api-electricity.ts`, `tests/electricity-ui.ts`, `tests/wkwater-mocks.ts`, `GUARDED_MIGRATIONS` in `db.py` | both additions; the list of migrations of the train |
+| METERS-RATIO-2790, RESIDENT-BILLS-2790 / -UI-2800 | the second | `bill_pdf_engine.py`, `bill_pdf_html.py`, `energy_billing.py` | the lines of the ratio (`start_face`, `end_face`), with the quantity and the unit of the bill (`s.qty(..)`, `s.unit`) in place of `kwh(..)`; both imports |
+| BILL-SAME-DAYS-WARN-2800, RESIDENT-BILLS-UI-2800 | the second | `screens/water/page-bills.ts` | one line, `EVENT_KEY`: `issue_confirmed`, `auto_held`, `readings_unchecked` and `resident_reported`, `resident_report_declined` |
+
+Every other pair of the rows of the first table merges without a conflict.
+
+### Generated files
+
+`GUIDE_ALL_HE.html`, `frontend/src/api/generated/wire-*.ts`, `contracts/API_INVENTORY.md`, STATUS, TRACEABILITY and PROJECT_BOARD are never merged by hand. They are made again after each merge.
+
+## 3. Branches that are not merged as they are
+
+* **HISTORY-SIZE-2800** (`96c2ef967`) stands on an old state of the train and carries the parts that left 2.79: 12 files conflict. It is cut again from the train, after HISTORY-DELETE-2800, with only what is
+  still wanted.
+* **RESIDENT-BILLS water draft** (`c8bcd1ef5`): RESIDENT-BILLS-2790 took its place.
+* **METERS-DIRTY-DATA-2800** has no commit. Its worktree stands at `eb3c6aa06`, where the reporting time of a meter is still 0266. It merges the train before its first commit.
+* **VIRTUAL-METER-2800** (`263b04862`) holds only a part of ELEC-VIRTUAL-METER-2790. It starts again from the train.
+* **METERS-RATIO-2790** on the server is `6ae799ef7`, with the old numbers 0265 and 0266. The head to merge is `800b30ffe`.
+
+## 4. What git does not say
+
+* **`frontend/src/api/electricity-billing.ts` and its mock** are changed by METERS-RATIO-2790, BILL-SAME-DAYS-WARN-2800, RESIDENT-BILLS-UI-2800 and CUSTOMER-ROLE-2800. The types are checked after each merge.
+* **CUSTOMER-ROLE-2800 is clean only because its change is not committed.** Its worktree changes the access files of electricity and water, the account pages, `shell/nav.ts`, `tenants-residents.ts` and the
+  customer card. It will meet NAV-SHIFT-FONT-2800, TENANT-COUNT-2800, BILL-SAME-DAYS-WARN-2800 and RESIDENT-BILLS-UI-2800. It merges the train before it goes on.
+* **A jump of a meter is said in two places:** in a note on the bill (METER-FALSE-READING-2790) and before the bill is issued (BILL-SAME-DAYS-WARN-2800). Both have to name the same day and the same quantity.
+  They read the same readings; a test that holds both together was not found in the two branches' documents.
+* **Recorded answers:** BILL-NUMBER-RESTORE-2790 wrote two statement traces again (`bill_ledger_sql_golden.json`, `bill_ledger_b_sql_golden.json`). A row of the bills that wrote them from an older head
+  writes them again after it merges the train.
+* A search for names defined twice, calls with other arguments than the function takes, and texts with one key twice, over the tree of the whole order, found nothing but the `_consumption()` above. It ran on
+  the heads of 10:24.
+
+## 5. Migrations
+
+2.79 ends at 0265 (0263 the customers, 0264 the unit types, 0265 the reporting time).
+
+| Number | Row |
+|---|---|
+| 0266 | METERS-RATIO-2790 |
+| 0267 and on | the first row that boards with a migration, then the next |
+
+* **No row reserves a number.** A row takes the next free number when it boards, in the same commit: the file name, `GUARDED_MIGRATIONS` in `db.py`, the tests and its document. So a row that does not board
+  leaves no gap.
+* When METERS-RATIO-2790 does not board first of the rows with a migration, the one before it takes 0266.
+* None of the other branches that were read has a migration. The rows that are not written yet were not asked.
+* `energy.db` and the measurements have series of their own (`migrations_energy`, now E001; `migrations_measure`, now M001), with the same rule. METER-LEVEL-MEMORY-2800 may need E002; then
+  `SCHEMA_VERSION` in `energy_store.py` rises with it, because the restore of a backup looks at it.
+
+## 6. To check at the cut of the train
+
+- [ ] The heads of table 1 again, and the pairs again with the rows that had no branch today
+- [ ] Every row has merged the train on its own branch, and ran there
+- [ ] The migrations have no gap
+- [ ] The generated files are made again

@@ -49350,6 +49350,90 @@
     "actual_cost_usd": null
   },
   {
+    "id": "METER-PLACE-EMPTY-2790",
+    "title": "An empty list of places of a meter says why and leads to the sites or the floors, with one click back",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Without a floor the dialog and the wizard say why and, for who may add one, open the right screen; With floors and without units they say where units are added, or that the module is off; One click leads back to the open meter, and the wizard keeps what was typed; Nothing scrolls on a desktop, a tablet and a phone, in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-METER-PLACE-EMPTY-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-PLACE-EMPTY-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/place-gap.ts",
+      "frontend/src/shell/way-back.ts",
+      "frontend/tests/meter-place-empty-2790.spec.ts",
+      "docs/changes/METER-PLACE-EMPTY-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-PLACE-EMPTY-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-NUMBER-RESTORE-2790",
+    "title": "A bill number that was used is not given again after a restore to a new installation, across electricity and water",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every kind of bill looks for a used number in the list and in the bills of every kind; A void bill keeps its number, and the water module may be off; Without a restore every bill gets the number it got before; The backup guide says which numbers a new installation cannot know"
+    ],
+    "requirement_ids": [
+      "R-BILL-NUMBER-RESTORE-2790-1"
+    ],
+    "test_ids": [
+      "AT-BILL-NUMBER-RESTORE-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/energy_billing.py",
+      "smplwise_vms/backend/tests/test_bill_number_restore_2790.py",
+      "docs/user-guide/he/60-backup_HE.md",
+      "docs/changes/BILL-NUMBER-RESTORE-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-NUMBER-RESTORE-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
     "id": "RESIDENT-BILLS-2790",
     "title": "A resident's electricity and water bills in the residents' app: bills, file, consumption by month, \"I paid\" (server, off)",
     "epic": "TENANTS",
@@ -50549,6 +50633,46 @@
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80. Not started. It stands on METER-FALSE-READING-2790, which is not in the registry yet"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PRE-UPGRADE-COPY-2800",
+    "title": "The copy before an upgrade: a failure is shown on the health page, the partial file is removed, and the cleaning never deletes the copy just made",
+    "epic": "PLATFORM",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the copy before an upgrade cannot be written, the health page says so until there is a good backup; A partial file is removed; The cleaning of old copies never deletes the copy that was just made"
+    ],
+    "requirement_ids": [
+      "R-PRE-UPGRADE-COPY-2800-1"
+    ],
+    "test_ids": [
+      "AT-PRE-UPGRADE-COPY-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/backup.py",
+      "smplwise_vms/backend/tests/test_pre_upgrade_copy_2800.py",
+      "docs/changes/PRE-UPGRADE-COPY-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
     ],
     "owner": null,
     "commit": null,
