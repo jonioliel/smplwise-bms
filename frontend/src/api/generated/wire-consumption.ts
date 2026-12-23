@@ -465,6 +465,7 @@ export interface EnergyBillingSettings {
   numbering: EnergyNumbering;
   auto: EnergyAutoSettings;
   logo: EnergyLogo | null;
+  how_to_pay: EnergyHowToPay;
   pdf_engine?: EnergyPdfEngine | null;
 }
 
@@ -734,6 +735,22 @@ export interface EnergyHistoryPoint {
   kwh: string | null;
   status: "measured" | "missing" | "partial";
   source: "bill" | "readings" | null;
+}
+
+/**
+ * How a resident pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, never printed or sealed.
+ * An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any.
+ */
+export interface EnergyHowToPay {
+  text: string;
+  payee: string;
+  bank: string;
+  branch: string;
+  account: string;
+  link: string;
+  phone: string;
+  updated_at: string | null;
+  updated_by: string | null;
 }
 
 export interface EnergyLogo {
