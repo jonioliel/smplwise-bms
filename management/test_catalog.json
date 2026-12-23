@@ -33130,7 +33130,7 @@
     "task_ids": [
       "RELEASE-2790-TRAIN"
     ],
-    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes",
+    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
@@ -33591,32 +33591,6 @@
     "executed_at": null
   },
   {
-    "id": "AT-METERS-RATIO-2790-1",
-    "requirement_ids": [
-      "R-METERS-RATIO-2790-1"
-    ],
-    "task_ids": [
-      "METERS-RATIO-2790"
-    ],
-    "title": "The transformer ratio of a running meter is corrected from a date on; an issued bill never changes; a bill says the number on the meter; a water meter says its place",
-    "kind": "integration",
-    "preconditions": [
-      "Build tied to a recorded commit"
-    ],
-    "procedure": [
-      "cd smplwise_vms/backend && python -m pytest tests/test_meters_ratio_2790.py tests/test_meters_place_water_2790.py",
-      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-ratio-2790.spec.ts",
-      "cd frontend && npx playwright test tests/meters-ratio-2790.spec.ts"
-    ],
-    "expected": "All tests pass",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 with the 2.79 train.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
-  },
-  {
     "id": "AT-METER-SETTINGS-2790-1",
     "requirement_ids": [
       "R-METER-SETTINGS-2790-1"
@@ -33930,6 +33904,32 @@
     "procedure": [
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-nav-active-tab-2800.spec.ts tests/unit-system-font-weight-2800.spec.ts",
       "cd frontend && npx playwright test tests/evidence-nav-shift-font-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-RATIO-2790-1",
+    "requirement_ids": [
+      "R-METERS-RATIO-2790-1"
+    ],
+    "task_ids": [
+      "METERS-RATIO-2790"
+    ],
+    "title": "The transformer ratio of a running meter is corrected from a date on; an issued bill never changes; a bill says the number on the meter; a water meter says its place",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meters_ratio_2790.py smplwise_vms/backend/tests/test_meters_place_water_2790.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-ratio-2790.spec.ts",
+      "cd frontend && npx playwright test tests/meters-ratio-2790.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

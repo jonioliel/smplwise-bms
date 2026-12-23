@@ -1,4 +1,4 @@
-# RELEASE-2790-TRAIN - the 2.79 train: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes
+# RELEASE-2790-TRAIN - the 2.79 train: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes
 
 Prepared on 2026-12-23. Worktree `C:\cloude\wt-train-2790`, branch `pilot/TRAIN-2790`, on 2.78.0 as published (`v2.78.0`, `e7b0db713`). No
 rebase, no force, no stash. No install, no site, meter or device contact.
@@ -10,12 +10,11 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 
 * **In the train:** the rows of section 1. The registry holds them as REVIEW; every acceptance row is NOT_RUN until the gate.
 * **Next step:** the rows of "Waiting" board or are taken out, then section 3 on the merged tree, then the full gate (section 6). [FILL: the state when the train is closed]
-* **Migrations:** 0263 (customers), 0264 (unit types), 0265 (corrections of a transformer ratio), 0266 (a reporting time of one meter). The numbers follow the order
+* **Migrations:** 0263 (customers), 0264 (unit types), 0265 (a reporting time of one meter). The numbers follow the order
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
-  migration does not board, the numbers after it move down before the train is closed. 0266 boarded first (row 11), so the train has a gap until 0263, 0264 and 0265
-  are in it or 0266 moves. [FILL: the migrations that boarded, without a gap]
-* **Going back to 2.78.0:** by restoring the backup taken before the upgrade. 2.78 must not run over this database once a transformer ratio was corrected (0265).
-  Said in the CHANGELOG.
+  migration does not board, the numbers after it move down before the train is closed. The reporting time boarded first (row 11) as 0266 and was given 0265 (`f78978d6d`) when
+  METERS-RATIO-2790 moved to 2.80. The train has a gap until 0263 and 0264, which come with the customers, are in it. [FILL: the migrations that boarded, without a gap]
+* **Going back to 2.78.0:** by restoring the backup taken before the upgrade. Said in the CHANGELOG.
 * **Off after the upgrade:** the customer card, behind its setting in Tenant Relations. The unit types work wherever Tenant Relations is in use.
 
 ## 1. Contents (merge order)
@@ -27,7 +26,7 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 3 | METER-RESTORE-KEEP-2790 | `70d5a5986` | `8bbed4e74` |
 | 4 | METERS-A11Y-EXTREME-2790: power given back, every floor of the tree, the page of the list; then the numbers of a big meter on a phone and an upright tablet | `68ff13391`, `b9374f5f9` | `b2a9838cf`, `270a1cc4b` |
 | 5 | SMALL-FINDINGS-2790, then its document | `b05cbb449`, `0032ea7ce` | `cc85430f2`, `837c24234` |
-| 6 | CAMERA-DENY-REST-2790 | `13ffc652a` | `f42ba55ed` |
+| 6 | CAMERA-DENY-REST-2790, then one sentence in the notification settings | `13ffc652a`, `2a210d89f` | `f42ba55ed`, `8ee2f2e62` |
 | 7 | FLAKY-LOAD-2790 | `c2d9324e9` | `33a3c5745` |
 | 8 | ELEC-ONE-PLACE-2790 with METER-TOTALS-2790 | `4ba5b6f60` | `fb02b5c4e` |
 | 9 | SMALL-FINDINGS-ROW-2790 | `2c91bc398` | `74023d9c7` |
@@ -52,12 +51,12 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | CUSTOMER-REVIEW-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790 |
 | CUSTOMERS-SPEED-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
 | UNIT-TYPES-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch; migration 0264 |
-| METERS-RATIO-2790 | `pilot/METERS-RATIO-2790` | METER-RESTORE-KEEP-2790; migration 0265 |
 | BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
 | GUIDES-2790 | `pilot/GUIDES-2790` | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790; text only. After it: `python scripts/build_guide.py` |
 <!-- end of the waiting rows -->
 
-**Not in the train:** RESIDENT-BILLS and its screen (2.80), the deletion of old history (2.80).
+**Not in the train:** METERS-RATIO-2790 (moved to 2.80 on 23 December; it takes the next free migration number there), RESIDENT-BILLS and its screen (2.80), the
+deletion of old history (2.80). The other rows of 2.80 are in the registry on `pilot/RELEASE-DOCS-2800`.
 [FILL: every row that did not board, with the reason]
 
 **Entry checks.** What the rows ran themselves, on their own branches; the full lists are in their documents:
@@ -83,8 +82,6 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 * CUSTOMER-REVIEW-2790: [FILL: its document had no results when this was written]
 * CUSTOMERS-SPEED-2790: test server: its own tests and the files of the customers, the energy, the water, the meters and the bills pass; 35 answers are the same as before, byte for byte. One route of the
   recordings answered "busy" at a load of 30 and passes by itself. The wire models ran to 92%, then the time limit; no failure up to there.
-* METERS-RATIO-2790: test server: its 27 tests, with twelve bills that are the same to the letter, 125 and 168 neighbours, 180 more with 1 skipped and 1 failed (the sequence of the migrations, which
-  waits for 0263 and 0264), 53 and 82 in a browser, types and lint. The second run of 0265 on a trial merge with the customers: [FILL].
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
   correction (`db1adf7cd`). [FILL: the PDF looked at as a file]
@@ -102,10 +99,7 @@ stayed. The other merges up to `272f8ed8f` have an empty `git show --remerge-dif
 
 Known before the merge, from the rows' documents:
 
-* **METERS-RATIO-2790 with METER-SETTINGS-2790 (in the train):** both add a button to the same card. Both stay: the reporting time, the transformer ratio, the replacement.
-* **METERS-RATIO-2790 with BILL-PAPER-2790:** the same row of the table of the meters in `bill_pdf_html.py`. The recorded pages of twelve bills are written again on
-  purpose, and the difference is read; the numbers in them are never written again.
-* **`GUARDED_MIGRATIONS`:** both sides are kept. The two checks that the sequence has no gap are red on the branch of 0265 until 0263 and 0264 are in the same tree.
+* **`GUARDED_MIGRATIONS`:** both sides are kept. The two checks that the sequence has no gap are red on the train until 0263 and 0264 are in it.
 * Generated files (the wire types, the API inventory, the built UI, the guide) are made again on the merged tree and never merged by hand.
 
 ## 3. Checks (real runs, test server)
@@ -121,7 +115,7 @@ Known before the merge, from the rows' documents:
 | `scripts/design_ratchet.py`, `scripts/gen_wire_types.py --check` | [FILL: commit] | [FILL] |
 | `scripts/project_status.py` | [FILL: commit] | [FILL] |
 | `scripts/api_inventory.py` | [FILL: commit] | [FILL: routes] (2,184 in 2.78.0) |
-| The migrations 0263 to 0266 over a database of 2.78.0, with a restart in the middle of each | [FILL: commit] | [FILL] |
+| The migrations 0263 to 0265 over a database of 2.78.0, with a restart in the middle of each | [FILL: commit] | [FILL] |
 | The bills of a database of 2.78.0 before and after the upgrade | [FILL: commit] | [FILL] |
 | `scripts/release_check.py` | [FILL: the commit with the built UI] | [FILL] |
 
