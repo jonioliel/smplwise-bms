@@ -1,5 +1,33 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.79.0 (pilot) - DRAFT - Faster meter screens; restoring an older backup keeps the electricity diagram
+
+תקציר: מסכי המונים נטענים מהר יותר. הכול נבדק על נתונים מומצאים, ועוד לא באתר אמיתי.
+
+Summary: The meter screens load faster. Everything was tested on invented data and not yet at a real site.
+
+### שופר - Improved
+- דף המונים ובקרת המונים נטענים מהר יותר. עם 107 מונים וחודש של קריאות, השרת עונה לרשימת המונים בכ־0.2 שניות במקום כ־2.8, ולבקרת המונים בכ־0.2 במקום כ־0.7. כך נמדד על שרת עמוס. אף מספר לא השתנה. - The meters page and Meter control load faster. With 107 meters and a month of readings, the server answers for the list of meters in about 0.2 seconds, not 2.8, and for Meter control in about 0.2, not 0.7. This was measured on a busy server. No number changed.
+- קריאות כפולות של מוני חשמל כבר לא נשמרות בהיסטוריה הכללית של המערכת. נשמר בה ערך אחד לשעה מכל מדידה, או אחד לחמש דקות כשהחיישן מוצב במפה, וכל ניתוק נשמר עם הזמן שלו. הגרפים והחשבונות לא משתנים. - Duplicate readings of the electricity meters are no longer kept in the general history of the system. It keeps one value an hour of each measurement, or one every five minutes when the sensor is on a map, and every outage with its time. Charts and bills do not change.
+- הרשאות למצלמה: חסימה שמוציאה מצלמה מרשימת המצלמות של אדם סוגרת לו את המצלמה בכל הדפים. חסימה של הרשאה אחרת בלבד סוגרת רק אותה. מנהל מערכת, ומי שאין לו חסימה, רואים בדיוק כמו קודם. - Camera permissions: a deny that takes a camera out of a person's camera list closes that camera on every page. A deny of another permission alone closes only that permission. A system administrator, and a person without a deny, sees exactly what was there before.
+- הודעה על כמה מצלמות מציגה לכל אדם את המצלמות הפתוחות לו, וכמה עוד יש. - A message about several cameras shows each person the cameras that are open to him, and how many more there are.
+
+### תוקן - Fixed
+- שחזור גיבוי שנוצר לפני 2.78: למונים שנמצאים בגיבוי נשארים תרשים החשמל, סימון המונה הראשי, הקומה והיחידה, חיישני המדידה ויחס השנאי. קודם הם התאפסו. - Restoring a backup made before 2.78: the meters that are in the backup keep the electricity diagram, the main meter mark, the floor and the unit, the measurement sensors and the transformer ratio. Before, these were cleared.
+- הודעות תוצאה: גם בטופס המקליט, בגישה חיצונית ובעורך התוכניות, התוצאה מוצגת רק אחרי שהמצב החדש נקרא. אם הוא לא אומת כתוב כך, עם לחצן שרק קורא שוב. הפעולה עצמה לא נשלחת שוב. - Result messages: also in the recorder form, in external access and in the plan editor, a result is shown only after the new state was read. When it is not confirmed the screen says so, with a key that only reads again. The action itself is not sent again.
+- גישה מרחוק ומשתמשי הבית: כשהמערכת מסרבת לשינוי, הסיבה נשארת על המסך גם אחרי שהרשימה נקראת שוב. - Remote access and the home's users: when a change is refused, the reason stays on the screen also after the list is read again.
+- מסך שנפתח בפעם הראשונה אחרי עדכון לא מחכה לכתיבה לדיסק, ונפתח גם כשאין בו מקום לעותק. - A screen that is opened for the first time after an update does not wait for the disk, and opens also when there is no room there for its copy.
+
+### שינוי בממשק השרת - API change
+- פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).
+- An answer that carries a person may hold `null` in `phone`, `pin_configured`, `cards`, `photo_configured` and `employee_no` when the field is withheld; `redacted_fields` says which.
+
+### התקנה - Install
+- אין עדכון גשר. הפעלה מחדש של התוסף בהתקנה מספיקה, והמיגרציות רצות לבד בהפעלה הראשונה. - No bridge update. Restarting the add-on on install is enough, and the migrations run by themselves on the first start.
+- מקום בדיסק: ההיסטוריה הכללית של המונים כבר לא גדלה לפי קצב הקריאה. לפי מדידה, 30 יום הם כ־35 מ״ב ל־20 מונים וכ־180 מ״ב ל־107. מה שנשמר לפני העדכון נמחק אחרי 30 יום, כמו קודם. הקובץ עצמו לא קטן, והמקום שמתפנה בו משמש לקריאות הבאות. - Disk: the general history of the meters no longer grows with the pace of reading. As measured, 30 days are about 35 MB for 20 meters and about 180 MB for 107. What was stored before the update is deleted after 30 days, as before. The file itself does not get smaller, and the space that is freed in it serves the next readings.
+- אחרי שחזור גיבוי שנוצר לפני 2.78 יש שני דברים לבדוק: מונה שהוחלף מאז הגיבוי חוזר בלי יחס שנאי, ולכן **מגדירים לו את היחס לפני שמפיקים חשבון**, וגבולות ההתראות של המונים חוזרים לברירת המחדל. - After restoring a backup made before 2.78 check two things: a meter that was replaced since the backup comes back without a transformer ratio, so **set its ratio before a bill is made**, and the limits of the meter alerts go back to their defaults.
+- חזרה ל־2.78.0: לשחזר את הגיבוי "auto-pre-upgrade" שההערה שלו היא "before upgrade 2.78.0 -> 2.79.0", ולא את החדש ביותר. מה שהוזן אחרי העדכון לא נמצא בגיבוי הזה. - Going back to 2.78.0: restore the "auto-pre-upgrade" backup whose note is "before upgrade 2.78.0 -> 2.79.0", and not the newest. What was entered after the update is not in that backup.
+
 ## 2.78.0 (pilot) - 2026-12-23 - Electricity: every meter live on one screen, with a diagram of what feeds what, a comparison and alerts; many meters connected in one action, SATEC meters included
 
 תקציר: מסך חדש, "בקרת מונים", מציג את כל מוני החשמל של הבניין עם כל הערכים שהם מודדים: הספק, מתח וזרם לכל פאזה, מקדם הספק, תדר ומונה הצריכה. יש בו תרשים של מי מזין את מי, השוואה בין מונים והתראות. אשף חדש מוצא את המונים שכבר מחוברים לתשתית ומחבר עשרות מהם בפעולה אחת. המסך לקריאה בלבד: שום דבר לא נכתב למונה, והחשבונות לא משתנים. שני החלקים נבדקו על נתונים מומצאים, ועוד לא מול מונים אמיתיים.
