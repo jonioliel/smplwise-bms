@@ -33715,5 +33715,29 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-GUIDES-2790-1",
+    "requirement_ids": [
+      "R-GUIDES-2790-1"
+    ],
+    "task_ids": [
+      "GUIDES-2790"
+    ],
+    "title": "The guide of the release is built from its pages, and the names it quotes are the names on the screens",
+    "kind": "unit/contract",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python scripts/build_guide.py --check"
+    ],
+    "expected": "Exit code 0",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

@@ -42,18 +42,19 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 <!-- waiting rows -->
 | Row | Branch | Stands on |
 |---|---|---|
-| CUSTOMER-CARD-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790`; migration 0263 |
-| CUSTOMER-TWO-DOORS-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
-| CUSTOMER-TURNOVER-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
-| CUSTOMER-TURNOVER-UI-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
+| CUSTOMER-CARD-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch; migration 0263 |
+| CUSTOMER-TWO-DOORS-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
+| CUSTOMER-TURNOVER-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
+| CUSTOMER-TURNOVER-UI-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
 | TURNOVER-SEAL-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMER-TURNOVER-2780; its document is the fourth part of that row's |
-| CUSTOMER-FIXUPS-2790 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790` |
-| CUSTOMERS-2790 | `pilot/CUSTOMERS-2790` | The seven rows of the customers |
+| CUSTOMER-FIXUPS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
+| CUSTOMERS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
 | CUSTOMER-REVIEW-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790 |
-| CUSTOMERS-SPEED-2790 | `pilot/CUSTOMERS-SPEED-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
-| UNIT-TYPES-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790`; migration 0264 |
+| CUSTOMERS-SPEED-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
+| UNIT-TYPES-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch; migration 0264 |
 | METERS-RATIO-2790 | `pilot/METERS-RATIO-2790` | METER-RESTORE-KEEP-2790; migration 0265 |
 | BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
+| GUIDES-2790 | `pilot/GUIDES-2790` | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790; text only. After it: `python scripts/build_guide.py` |
 <!-- end of the waiting rows -->
 
 **Not in the train:** RESIDENT-BILLS and its screen (2.80), the deletion of old history (2.80).
@@ -90,6 +91,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 * ANNOUNCE-TARGET-2790: test server, `d1569cf0c`: 45 of the new spec in three sizes, 30 of the announcement, 62 of the doors (18 skipped), 22 of the home screen, passed; 166 unit tests
   passed and 1 failed (the English ratchet, two keys of METERS-A11Y-EXTREME-2790 that are corrected there); four pictures of the announcement dialog were refreshed and looked at. Three tests of the
   home screen failed once on a workstation on 2.77.0 with this change, and passed here; the cause is not established.
+* GUIDES-2790: every quoted name on the pages 53 to 57 was looked up in the code, in the language of the page, and found. Nothing was checked on a running system, and there are no screenshots.
 <!-- end of the entry checks -->
 * The automatic entry check was paused on the morning of 23 December because of the load on the test server; the runs above stand in its place. [FILL: what it checked after it came back]
 

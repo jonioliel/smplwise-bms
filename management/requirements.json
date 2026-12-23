@@ -21623,5 +21623,21 @@
     "test_ids": [
       "AT-TURNOVER-SEAL-2790-1"
     ]
+  },
+  {
+    "id": "R-GUIDES-2790-1",
+    "title": "The guide pages of 2.79, in Hebrew and in English: customers, turnover, unit types, meter settings, announcements",
+    "statement": "The customers, the turnover, the unit types, the settings of the meters and the targets of an announcement each have a page in Hebrew and in English; Every button, field and message that a page quotes is in the code in the language of the page; A page that was not checked on a running system says so; GUIDE_ALL_HE.html is built from the pages of the release",
+    "task_ids": [
+      "GUIDES-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GUIDES-2790-1"
+    ]
   }
 ]
