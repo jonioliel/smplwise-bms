@@ -17,7 +17,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | `f3be04413` |
 | 2 | PRE-UPGRADE-COPY-2800 | `d8c82bf63` | `21d7f2dc8` |
 | 3 | NAV-SHIFT-FONT-2800 | `d83177c2e` | `fb2a280a0` |
-| 4 | METERS-RATIO-2790 | `2b901cd75` | `6ae8fb398` |
+| 4 | METERS-RATIO-2790, and after it a replacement that is written down late (`7ee8cead0`; approved) | `2b901cd75`, `7ee8cead0` | `6ae8fb398`, `8fb0ef7ac` |
 | 5 | BILL-CORRECT-CUSTOMER-2800 | `f29619916` | `2e6801250` |
 | 6 | BILL-DRAFT-CLEANUP-2800 | `f29619916` | `2e6801250` |
 | 7 | RESIDENT-BILLS-2790 | `2db1da498` | `50acdb325` |
