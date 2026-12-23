@@ -508,8 +508,9 @@ def shows_old_meter(shown: int | None, info: st.CursorInfo | None, *, final: int
 
 
 def shows_new_meter(shown: int | None, info: st.CursorInfo | None, *, max_rate: float, now: int) -> bool:
-    """The source shows a number the registered meter cannot have reached, however long nothing was taken from it: the new meter's own."""
-    return shown is not None and _may_be_old(shown, info, max_rate, None, now) is False
+    """The source shows a number the registered meter cannot have reached, however long nothing was taken from it: the new meter's own. Until this
+    meter has reported once, such a number is as likely still the one of the meter before it, and nothing is said."""
+    return shown is not None and not (info is not None and info.typed) and _may_be_old(shown, info, max_rate, None, now) is False
 
 
 def _may_be_old(shown: int, info: st.CursorInfo | None, max_rate: float, within: int | None, now: int) -> bool | None:

@@ -136,6 +136,7 @@ class CursorInfo:
     unavailable: bool
     epoch_id: str | None
     held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
+    typed: bool = False  # METER-REPLACE-START-2800: the last reading is one a person typed at a replacement; the source sent none of this meter yet
 
 
 def schema_version_of(conn: sqlite3.Connection) -> int:
@@ -665,7 +666,9 @@ class EnergyStore:
                 # METER-FALSE-READING-2790: a held reading may be false; what is shown then, and since when, is ec.reported's answer
                 held = row["held_ts"] is not None
                 seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
-                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held)
+                typed = (held or row["seen_ts"] != row["last_ts"]) and conn.execute(
+                    "SELECT 1 FROM readings WHERE meter_id = ? AND ts = ? AND flags & ?", (mid, row["last_ts"], ec.F_MANUAL)).fetchone() is not None
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, typed)
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:

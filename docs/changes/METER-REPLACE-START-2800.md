@@ -15,7 +15,7 @@ replacement that is often still the number of the old meter. In the dialog the f
 - **While the source still shows the old meter there is nothing to compare with.** That is its final reading, or what it may have reached since the last reading the counter
   took. The preview says that the old number still arrives, and no confirmation is asked for.
 - **The dialog opens with an empty field.** When the source already shows a number that the old meter cannot have reached, one press takes it. The old meter's number is never
-  offered.
+  offered. Right after a replacement the source may still send it, so nothing is offered until the new meter has reported once.
 - Nothing changes in meters that were replaced before.
 
 ## 2. API
