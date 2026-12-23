@@ -17,7 +17,7 @@ No migration, no permission changed. All data in the tests is invented; no site 
 | the meters page | 290 | a main meter was left out of the sum |
 | the control page | 290 beside a load of the main meter | two bases in one band |
 | the home page | less than either | it added the twelve biggest meters only |
-| the monthly report | 290 | as the meters page |
+| the monthly report | 300, the units not mentioned | the main meter |
 
 The home page was a defect and not only a difference: fifteen meters of 10 kWh were 120.
 
@@ -56,6 +56,9 @@ Also corrected:
 
 - The usual hour and the usual day of the home page are the mean of what was measured. A missing hour was a 0 in them.
 - The home page asks two questions; it asked two for every meter.
+- The home page writes a building whole ("2,617"), as the pages of electricity do; below 100 kWh it keeps one decimal.
+- The scale of its chart has at most seven lines. The step stopped at 5 kWh, so a building had tens of lines, one over another.
+- A main meter that stopped in the middle of the period is said beside the difference: its number is of the days until then while the units go on.
 - The control page: the units of a floor that nobody gave a kind (`place=floor:<id>|`) were the whole floor.
 
 ## 3. What waits for the owner
