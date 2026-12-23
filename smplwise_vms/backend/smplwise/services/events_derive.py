@@ -17,6 +17,7 @@ import sqlite3
 import uuid
 from typing import Any
 
+from .. import old_rows
 from ..config import Settings
 from ..db import Database, now_iso
 from ..errors import ApiError
@@ -97,8 +98,7 @@ def run_once(db: Database, settings: Settings, tz_name: str, day: dt.date | None
 
 def prune(db: Database, retention_days: int) -> int:
     cutoff = iso_utc(dt.datetime.now(UTC) - dt.timedelta(days=retention_days))
-    with db.connection() as conn:
-        return conn.execute("DELETE FROM events WHERE occurred_at < ?", (cutoff,)).rowcount
+    return old_rows.delete(db, "events", "occurred_at", cutoff, label="events.prune")[0]
 
 
 def _reset_for_tests() -> None:

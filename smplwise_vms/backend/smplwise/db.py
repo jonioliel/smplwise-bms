@@ -1051,6 +1051,7 @@ class Database:
         raw.execute(f"PRAGMA busy_timeout={int(BUSY_TIMEOUT_S * 1000)}")  # set again when it is leased
         raw.execute("PRAGMA foreign_keys=ON")
         raw.execute(f"PRAGMA synchronous={'FULL' if durable else 'NORMAL'}")
+        raw.execute("PRAGMA wal_autocheckpoint=1000")  # SQLite's own default; old_rows switches it off for its deletes
         if self._secure_delete is None:
             return False  # the default is unknown: nothing to compare with, not reused
         raw.execute(f"PRAGMA secure_delete={self._secure_delete}")  # bridge_keys / wiskey_camera switch it on for their deletes

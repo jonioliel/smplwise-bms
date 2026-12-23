@@ -33,6 +33,7 @@ import threading
 import time
 from typing import Any
 
+from .. import old_rows
 from ..db import Database, get_setting, now_iso, set_setting
 from .janitors import Every
 from .timeutil import iso_utc, parse_utc
@@ -491,30 +492,44 @@ def retention_days(conn: sqlite3.Connection) -> int:
         return RETENTION_DAYS
 
 
-def prune(conn: sqlite3.Connection, days: int | None = None, *, max_rows: int = MAX_ROWS, per_entity: int = MAX_ROWS_PER_ENTITY) -> dict[str, int]:
-    """Rows older than the retention, then the per-entity and whole-table size caps (oldest first)."""
-    days = days if days is not None else retention_days(conn)
+def prune(db: Database, days: int | None = None, *, max_rows: int = MAX_ROWS, per_entity: int = MAX_ROWS_PER_ENTITY) -> tuple[dict[str, int], bool]:
+    """One pass (old_rows): the rows older than the retention; when none is left, the per-entity and whole-table size caps (oldest first).
+    (how many went for each reason, True = nothing is left to do)."""
+    if days is None:
+        with db.connection(mode="read", label="activity.prune.days") as conn:
+            days = retention_days(conn)
     cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out = {"expired": conn.execute("DELETE FROM device_activity WHERE at_utc < ?", (cutoff,)).rowcount, "per_entity": 0, "over_cap": 0}
-    conn.execute("DELETE FROM device_activity_gaps WHERE ended_at < ?", (cutoff,))
-    for r in conn.execute("SELECT entity_id, COUNT(*) AS n FROM device_activity GROUP BY entity_id HAVING n > ?", (per_entity,)).fetchall():
-        out["per_entity"] += conn.execute(
-            "DELETE FROM device_activity WHERE entity_id = ? AND id IN (SELECT id FROM device_activity WHERE entity_id = ? ORDER BY at_utc ASC, id ASC LIMIT ?)",
-            (r["entity_id"], r["entity_id"], r["n"] - per_entity)).rowcount
-    total = conn.execute("SELECT COUNT(*) FROM device_activity").fetchone()[0]
-    if total > max_rows:
-        out["over_cap"] = conn.execute("DELETE FROM device_activity WHERE id IN (SELECT id FROM device_activity ORDER BY at_utc ASC, id ASC LIMIT ?)", (total - max_rows,)).rowcount
-    return out
+
+    def beyond_entity(conn: sqlite3.Connection, limit: int) -> list[int]:
+        ids: list[int] = []
+        for r in conn.execute("SELECT entity_id, COUNT(*) AS n FROM device_activity GROUP BY entity_id HAVING n > ?", (per_entity,)).fetchall():
+            ids += [x[0] for x in conn.execute("SELECT id FROM device_activity WHERE entity_id = ? ORDER BY at_utc ASC, id ASC LIMIT ?",
+                                               (r["entity_id"], min(r["n"] - per_entity, limit - len(ids))))]
+        return ids
+
+    def beyond_table(conn: sqlite3.Connection, limit: int) -> list[int]:
+        total = conn.execute("SELECT COUNT(*) FROM device_activity").fetchone()[0]
+        return [x[0] for x in conn.execute("SELECT id FROM device_activity ORDER BY at_utc ASC, id ASC LIMIT ?", (max(0, min(total - max_rows, limit)),))]
+
+    out = {"expired": 0, "per_entity": 0, "over_cap": 0}
+    old_rows.delete(db, "device_activity_gaps", "ended_at", cutoff, label="activity.prune.gaps")
+    out["expired"], done = old_rows.delete(db, "device_activity", "at_utc", cutoff, near="entity_id", label="activity.prune")
+    for why, find in (("per_entity", beyond_entity), ("over_cap", beyond_table)):
+        if done:
+            out[why], done = old_rows.delete_found(db, "device_activity", find, label="activity.prune.cap")
+    return out, done
 
 
 def prune_db(db: Database, *, force: bool = False) -> dict[str, int] | None:
-    """The janitor's call (every 30 s): does the work at most every PRUNE_EVERY_S."""
+    """The janitor's call (every 30 s): does the work at most every PRUNE_EVERY_S, and goes on at the next call while something is left."""
     if force:
         _PRUNE.mark()
     elif not _PRUNE.due():
         return None
-    with db.connection() as conn:
-        return prune(conn)
+    out, done = prune(db)
+    if not done:
+        _PRUNE.reset()
+    return out
 
 
 # ---------------------------------------------------------------- the read model

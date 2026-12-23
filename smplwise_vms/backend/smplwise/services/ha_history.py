@@ -18,6 +18,7 @@ import math
 import sqlite3
 from typing import Any
 
+from .. import old_rows
 from ..db import Database, now_iso
 from .timeutil import iso_utc, parse_utc
 
@@ -208,36 +209,34 @@ def presence_retention_days(conn: sqlite3.Connection) -> int:
         return PRESENCE_RETENTION_DEFAULT
 
 
-def prune_presence(conn: sqlite3.Connection, days: int) -> int:
+PRUNE_PARTS = 4  # of 500 rows a pass: 107 meters wrote 642 rows in 30 s before HISTORY-SIZE-2790
+
+
+def _before(days: int) -> str:
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def prune_presence(db: Database, days: int) -> int:
     """CR-TIMESCRUB101 section 7(b): the past of presence sensors (binary sensors of a presence class) is kept `days` only - it can only
     SHORTEN the general retention, never lengthen it."""
     days = max(PRESENCE_RETENTION_RANGE[0], min(RETENTION_DAYS, days))
-    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     marks = ",".join("?" * len(PRESENCE_CLASSES))
-    return conn.execute(
-        f"DELETE FROM ha_state_history WHERE recorded_at < ? AND entity_id IN (SELECT entity_id FROM ha_entities WHERE domain = 'binary_sensor' AND device_class IN ({marks}))",
-        (cutoff, *PRESENCE_CLASSES)).rowcount
-
-
-def prune(conn: sqlite3.Connection, days: int = RETENTION_DAYS) -> int:
-    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    n = conn.execute("DELETE FROM ha_state_history WHERE recorded_at < ?", (cutoff,)).rowcount
-    try:
-        conn.execute("DELETE FROM ha_state_history_gaps WHERE to_utc < ?", (cutoff,))
-    except sqlite3.OperationalError:  # a database before the gap table
-        pass
-    from ..db import get_setting
-
-    if str(get_setting(conn, "history.timescrub") or "false") == "true":
-        # owner question 2 of CR-TIMESCRUB101 is open: until it is answered the shorter presence retention applies only while the
-        # time scrub is on (deleting history is not undone; the recommendation "always" waits for the owner's word)
-        n += prune_presence(conn, presence_retention_days(conn))
-    return n
+    return old_rows.delete(db, "ha_state_history", "recorded_at", _before(days), near="entity_id", parts=PRUNE_PARTS, label="history.prune.presence", args=tuple(PRESENCE_CLASSES),
+                           also=f"entity_id IN (SELECT entity_id FROM ha_entities WHERE domain = 'binary_sensor' AND device_class IN ({marks}))")[0]
 
 
 def prune_db(db: Database, days: int = RETENTION_DAYS) -> int:
-    with db.connection() as conn:
-        return prune(conn, days)
+    """The housekeeping step (every 30 s): of what is older than `days`, up to PRUNE_PARTS short transactions (old_rows). Returns the number
+    removed."""
+    from ..db import get_setting
+
+    n = old_rows.delete(db, "ha_state_history", "recorded_at", _before(days), near="entity_id", parts=PRUNE_PARTS, label="history.prune")[0]
+    old_rows.delete(db, "ha_state_history_gaps", "to_utc", _before(days), label="history.prune.gaps")
+    with db.connection(mode="read", label="history.prune.look") as conn:
+        # owner question 2 of CR-TIMESCRUB101 is open: until it is answered the shorter presence retention applies only while the
+        # time scrub is on (deleting history is not undone; the recommendation "always" waits for the owner's word)
+        presence = presence_retention_days(conn) if str(get_setting(conn, "history.timescrub") or "false") == "true" else None
+    return n if presence is None else n + prune_presence(db, presence)
 
 
 def meters_estimate(conn: sqlite3.Connection) -> dict[str, int]:

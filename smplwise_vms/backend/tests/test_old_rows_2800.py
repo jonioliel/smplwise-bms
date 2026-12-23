@@ -1,5 +1,5 @@
-"""HISTORY-DELETE-2800 (docs/changes/HISTORY-DELETE-2800.md): the housekeeping deletes what is past its time in short transactions, so nobody
-waits for it - also after the add-on was off for hours, or right after a person shortened how long something is kept.
+"""HISTORY-DELETE-2800 (docs/changes/HISTORY-DELETE-2800.md): the housekeeping deletes what is past its time a little at every pass, so
+nobody waits for it - also after the add-on was off for hours, or right after a person shortened how long something is kept.
 
 Measured before: the lock was held for the whole deletion and for the copy of its pages into the file. Invented rows only."""
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 from smplwise import audit
 from smplwise.db import Database
-from smplwise.services import events_derive, ha_history
+from smplwise.services import device_activity, events_derive, ha_history
 
 NOW = dt.datetime.now(dt.timezone.utc)
 
@@ -42,10 +42,16 @@ def events(conn: Any, days: float, n: int) -> None:
                      [(f"{days}-{i}", ago(days), ago(days), f"{days}-{i}", ago(days)) for i in range(n)])
 
 
+def activity(conn: Any, days: float, n: int) -> None:
+    conn.executemany("""INSERT INTO device_activity(entity_id, domain, at_utc, kind, actor_type, via, confidence, from_json, to_json)
+                        VALUES (?, 'light', ?, 'power', 'person', 'arx', 'exact', '{}', '{}')""", [(f"light.l{i % 7}", ago(days)) for i in range(n)])
+
+
 TABLES: dict[str, tuple[str, Callable[..., None], Callable[[Database], Any]]] = {
     "history": ("ha_state_history", history, lambda d: ha_history.prune_db(d)),
     "audit": ("audit_log", audited, lambda d: audit.prune_db(d, 30)),
     "events": ("events", events, lambda d: events_derive.prune(d, 30)),
+    "activity": ("device_activity", activity, lambda d: sum(device_activity.prune_db(d, force=True).values())),
 }
 tables = pytest.mark.parametrize("name", list(TABLES))
 
@@ -57,18 +63,21 @@ def count(d: Database, table: str) -> int:
 
 @pytest.fixture()
 def writes(monkeypatch) -> list[int]:
-    """The rows every write transaction changed, in order."""
+    """The rows of the three tables every write transaction took away, in order (total_changes would count what the triggers do too)."""
     from contextlib import contextmanager
 
     real, seen = Database.connection, []
 
+    def rows(conn: Any) -> int:
+        return sum(conn.execute(f"SELECT COUNT(*) FROM {t[0]}").fetchone()[0] for t in TABLES.values())
+
     @contextmanager
     def spy(self, mode="write", *a, **kw):
         with real(self, mode, *a, **kw) as conn:
-            before = conn.total_changes
+            before = rows(conn)
             yield conn
             if mode == "write":
-                seen.append(conn.total_changes - before)
+                seen.append(before - rows(conn))
 
     monkeypatch.setattr(Database, "connection", spy)
     return seen
@@ -79,10 +88,11 @@ def test_many_old_rows_go_in_short_transactions(db, writes, name):
     table, fill, step = TABLES[name]
     with db.connection() as conn:
         conn.execute(f"DELETE FROM {table}")
-        fill(conn, 40, 1300)
+        fill(conn, 100, 1300)
         fill(conn, 5, 60)
     writes.clear()
-    assert step(db) == 1300
+    passes = [step(db) for _ in range(4)]
+    assert passes == ([1300, 0, 0, 0] if name == "history" else [500, 500, 300, 0]), "the rest at the next passes, 30 seconds apart"
     assert max(writes) <= 500 and sum(writes) == 1300
     assert count(db, table) == 60
 
@@ -94,3 +104,96 @@ def test_nobody_waits_when_nothing_is_old(db, writes, name):
         fill(conn, 5, 60)
     writes.clear()
     assert step(db) == 0 and writes == [], "a look without the write lock"
+
+
+@tables
+def test_the_look_for_old_rows_does_not_read_the_whole_table(db, monkeypatch, name):
+    """It runs every 30 seconds, mostly for nothing."""
+    from contextlib import contextmanager
+
+    _, fill, step = TABLES[name]
+    with db.connection() as conn:
+        fill(conn, 5, 60)
+    real, asked = Database.connection, []
+
+    @contextmanager
+    def spy(self, *a, **kw):
+        with real(self, *a, **kw) as conn:
+            conn.set_trace_callback(asked.append)
+            yield conn
+            conn.set_trace_callback(None)
+
+    monkeypatch.setattr(Database, "connection", spy)
+    step(db)
+    looks = [q for q in asked if q.startswith("SELECT") and " < '" in q]
+    assert looks
+    with real(db, "read") as conn:
+        plans = [r[3] for q in looks for r in conn.execute(f"EXPLAIN QUERY PLAN {q}")]
+    assert [p for p in plans if p.startswith("SCAN") and "subquery" not in p.lower() and p != "SCAN 1"] == []
+
+
+def test_a_long_backlog_of_the_state_history_goes_on_at_the_next_pass(db, writes):
+    with db.connection() as conn:
+        history(conn, 40, 2300)
+        history(conn, 5, 60)
+    writes.clear()
+    assert [ha_history.prune_db(db) for _ in range(3)] == [2000, 300, 0] and writes == [500, 500, 500, 500, 300]
+    assert count(db, "ha_state_history") == 60
+
+
+def test_a_row_that_got_a_new_time_after_the_look_stays(db, monkeypatch):
+    """The newest value of a meter is one row that every reading replaces (HISTORY-SIZE-2790)."""
+    with db.connection() as conn:
+        history(conn, 40, 3)
+    real = Database.connection
+
+    def replaced_meanwhile(self, mode="write", label=None, durable=True):
+        if label == "history.prune":
+            with real(self) as conn:
+                conn.execute("UPDATE ha_state_history SET recorded_at = ?, state = 'new' WHERE id = 2", (ago(0),))
+        return real(self, mode, label, durable)
+
+    monkeypatch.setattr(Database, "connection", replaced_meanwhile)
+    assert ha_history.prune_db(db) == 2
+    with real(db, "read") as conn:
+        assert [r[0] for r in conn.execute("SELECT state FROM ha_state_history")] == ["new"]
+
+
+def test_one_copy_into_the_file_after_a_full_pass_while_others_may_write(db, monkeypatch):
+    """SQLite's own checkpoint inside the commit is off for these transactions only. A pass that found little copies nothing: the janitor
+    does that at its end anyway."""
+    real, copies = Database.checkpoint, []
+
+    def seen(self):
+        copies.append(self.gate.state()["held"])
+        return real(self)
+
+    monkeypatch.setattr(Database, "checkpoint", seen)
+    with db.connection() as conn:
+        audited(conn, 40, 700)
+    assert audit.prune_db(db, 30) == 500 and copies == [False]
+    assert audit.prune_db(db, 30) == 200 and copies == [False]
+    for durable in (True, False):
+        with db.connection(durable=durable) as conn:
+            assert conn.execute("PRAGMA wal_autocheckpoint").fetchone()[0] == 1000, "everybody else's connection is as before"
+
+
+def test_the_size_caps_of_the_activity_too(db, writes):
+    with db.connection() as conn:
+        activity(conn, 5, 7 * 300)
+    writes.clear()
+
+    def passes(**caps: int) -> list[tuple[int, int, bool]]:
+        out = [device_activity.prune(db, **caps) for _ in range(3)]
+        return [(o["per_entity"], o["over_cap"], done) for o, done in out]
+
+    assert passes(per_entity=200) == [(500, 0, False), (200, 0, True), (0, 0, True)]
+    assert passes(max_rows=600) == [(0, 500, False), (0, 300, True), (0, 0, True)]
+    assert max(writes) <= 500 and count(db, "device_activity") == 600
+
+
+def test_the_activity_goes_on_at_the_next_pass_and_not_a_quarter_of_an_hour_later(db):
+    device_activity._PRUNE.reset()
+    with db.connection() as conn:
+        activity(conn, 100, 1300)
+    assert [device_activity.prune_db(db) for _ in range(4)] == [{"expired": n, "per_entity": 0, "over_cap": 0} for n in (500, 500, 300)] + [None]

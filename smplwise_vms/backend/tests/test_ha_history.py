@@ -71,5 +71,6 @@ def test_record_state_at_and_prune(settings):
     # retention
     with app.state.db.connection() as conn:
         conn.execute("INSERT INTO ha_state_history(entity_id, state, changed_at, recorded_at) VALUES ('x.y', 'on', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')")
-        assert ha_history.prune(conn) == 1
+    assert ha_history.prune_db(app.state.db) == 1
+    with app.state.db.connection(mode="read") as conn:
         assert conn.execute("SELECT COUNT(*) FROM ha_state_history WHERE entity_id = 'x.y'").fetchone()[0] == 0

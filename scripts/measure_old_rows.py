@@ -2,10 +2,13 @@
 hours, or right after a person shortened a retention setting. Invented rows only: a scratch database with the real schema, no device, no
 network. The numbers of docs/changes/HISTORY-DELETE-2800.md come from here.
 
-  python scripts/measure_old_rows.py [--tables history audit ...] [--old 100000] [--young 50000] [--dir <scratch folder>]
+  python scripts/measure_old_rows.py [--tables history audit ...] [--old 100000] [--young 50000] [--seconds 120] [--every 3] [--idle]
+                                     [--dir <scratch folder>]
 
-Each table is filled with rows that are too old and rows that stay; then the product's own step runs until no old row is left, while one
-state of the feed is written every 20 ms. A hold is counted as the product counts it: from having the lock to the end of the commit."""
+Each table is filled with rows that are too old and rows that stay; then the product's own step and the janitor's checkpoint run every
+`--every` seconds, while one state of the feed is written every 20 ms. `--idle` does the same without the deletion: on a shared disk only the
+difference means something, so run it in turns with the others. A hold is counted as the product counts it: from having the lock to the end
+of the commit."""
 from __future__ import annotations
 
 import argparse
@@ -111,7 +114,7 @@ def load() -> str:
         return "load unknown"
 
 
-def measure(folder: Path, name: str, old: int, young: int) -> None:
+def measure(folder: Path, name: str, old: int, young: int, alone_s: float, seconds: float, every: float, idle: bool) -> None:
     table, column, keep, rows, step = TABLES[name]
     now = time.time()
     db = EnergyStore(folder / "energy.db").db if name == "energy" else Database(folder / f"{name}.db")
@@ -158,28 +161,34 @@ def measure(folder: Path, name: str, old: int, young: int) -> None:
     other = threading.Thread(target=feed, daemon=True)
     try:
         other.start()
-        time.sleep(3)
+        time.sleep(alone_s)
         alone = list(waited)
         held.clear()
-        was, before, passes, t, longest, missed = load(), left(), 0, time.perf_counter(), 0.0, 0
-        while left():
-            begun = time.perf_counter()
+        was, before, passes, begun, longest, missed = load(), left(), 0, time.perf_counter(), 0.0, 0
+        while time.perf_counter() - begun < seconds:
+            t = time.perf_counter()
             try:
-                step(db)
+                if not idle:
+                    step(db)
             except sqlite3.OperationalError:  # the housekeeping goes on at its next pass
                 missed += 1
-            longest = max(longest, time.perf_counter() - begun)
+            longest = max(longest, time.perf_counter() - t)
+            db.checkpoint()  # the janitor's last step
             passes += 1
-        took = time.perf_counter() - t
+            time.sleep(max(0.0, every - (time.perf_counter() - t)))
+        after, late = left(), load()
     finally:
         stop.set()
         other.join()
         db_module._end_hold = real_end
     mine = [s for label, all_of in held.items() if label != "the feed" for s in all_of]
-    print(f"\n{name}: {before} old rows of {table} deleted, {young} stay; {was}")
-    print(f"  {passes} passes, {took:.1f} s of work, the longest pass {longest:.1f} s; no turn within 10 s: {missed}")
+    beside = waited[len(alone):]
+    print(f"\n{name}{' (nothing deleted)' if idle else ''}: {before - after} of {before} old rows of {table} deleted, {young} stay; {was} at the start, {late} at the end")
+    print(f"  {passes} passes, one every {every:g} s, the longest {longest:.2f} s; no turn within 10 s: {missed}")
     print(f"  the deletion holds the write lock: {ms(mine)}")
-    print(f"  one state of the feed, alone: {ms(alone)}; next to it: {ms(waited[len(alone):])}; no turn within 10 s: {refused[0]}", flush=True)
+    print(f"  one state of the feed, before the first pass: {ms(alone)}; from then on: {ms(beside)}")
+    print(f"  the feed itself holds the write lock: {ms(held['the feed'])}")
+    print(f"  more than 0.5 s: {sum(x > 0.5 for x in beside)}, more than 2 s: {sum(x > 2 for x in beside)}, no turn within 10 s: {refused[0]}", flush=True)
 
 
 def main() -> None:
@@ -187,12 +196,16 @@ def main() -> None:
     ap.add_argument("--tables", nargs="+", default=list(TABLES), choices=list(TABLES))
     ap.add_argument("--old", type=int, default=100_000)
     ap.add_argument("--young", type=int, default=50_000)
+    ap.add_argument("--alone", type=float, default=10.0, help="seconds of the feed by itself before the deletion")
+    ap.add_argument("--seconds", type=float, default=120.0, help="how long the housekeeping runs")
+    ap.add_argument("--every", type=float, default=3.0, help="seconds from one pass to the next (the product: 30)")
+    ap.add_argument("--idle", action="store_true", help="the same without the deletion: what the disk does by itself")
     ap.add_argument("--dir", type=Path, default=None)
     a = ap.parse_args()
     print(f"python {sys.version.split()[0]}, sqlite {sqlite3.sqlite_version}")
     for name in a.tables:
         with tempfile.TemporaryDirectory(dir=a.dir, ignore_cleanup_errors=True) as tmp:
-            measure(Path(tmp), name, a.old, a.young)
+            measure(Path(tmp), name, a.old, a.young, a.alone, a.seconds, a.every, a.idle)
 
 
 if __name__ == "__main__":
