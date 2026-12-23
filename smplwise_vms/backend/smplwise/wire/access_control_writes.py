@@ -40,7 +40,7 @@ class AccessControlWritesPersonArchivePersonTimingDraft(ExactModel):
 
 class AccessControlWritesPersonArchivePerson(ExactModel):
     id: str
-    employee_no: str
+    employee_no: str | None
     display_name: str
     active: bool
     valid_from: Any
@@ -49,21 +49,21 @@ class AccessControlWritesPersonArchivePerson(ExactModel):
     access_category: str
     access_known: bool
     stations_known: bool
-    redacted_fields: list[Any]
+    redacted_fields: list[Any] | None
     operator_editable: Any
     group_ids: list[str]
     stations: list[AccessControlWritesPersonArchivePersonStation]
-    phone: str
+    phone: str | None  # SMALL-FINDINGS-2790: null when withheld, as are employee_no, redacted_fields, pin_configured, cards and photo_configured
     identity_locked: bool
-    pin_configured: bool
+    pin_configured: bool | None
     credentials_known: bool
-    cards: list[AccessControlWritesPersonArchivePersonCard]
+    cards: list[AccessControlWritesPersonArchivePersonCard] | None
     permission_overrides: dict[str, Any]
     has_timing: bool
     archived: bool
     responsible_person: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
     access_purpose: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
-    photo_configured: bool
+    photo_configured: bool | None
     timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | None
     timing_policy: Any
     level: str
@@ -97,7 +97,7 @@ class AccessControlWritesPersonArchive(ExactModel):
 
 class AccessControlWritesPersonUnarchivePerson(ExactModel):
     id: str
-    employee_no: str
+    employee_no: str | None
     display_name: str
     active: bool
     valid_from: Any
@@ -106,21 +106,21 @@ class AccessControlWritesPersonUnarchivePerson(ExactModel):
     access_category: str
     access_known: bool
     stations_known: bool
-    redacted_fields: list[Any]
+    redacted_fields: list[Any] | None
     operator_editable: Any
     group_ids: list[str]
     stations: list[AccessControlWritesPersonArchivePersonStation]
-    phone: str
+    phone: str | None  # SMALL-FINDINGS-2790: null when withheld, as are employee_no, redacted_fields, pin_configured, cards and photo_configured
     identity_locked: bool
-    pin_configured: bool
+    pin_configured: bool | None
     credentials_known: bool
-    cards: list[AccessControlWritesPersonArchivePersonCard]
+    cards: list[AccessControlWritesPersonArchivePersonCard] | None
     permission_overrides: dict[str, Any]
     has_timing: bool
     archived: bool
     responsible_person: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
     access_purpose: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
-    photo_configured: bool
+    photo_configured: bool | None
     timing_draft: Any
     timing_policy: Any
     level: str
@@ -141,7 +141,7 @@ class AccessControlWritesPersonUnarchive(ExactModel):
 
 class AccessControlWritesPersonPhotoSetPerson(ExactModel):
     id: str
-    employee_no: str
+    employee_no: str | None
     display_name: str
     active: bool
     valid_from: Any
@@ -150,21 +150,21 @@ class AccessControlWritesPersonPhotoSetPerson(ExactModel):
     access_category: str
     access_known: bool
     stations_known: bool
-    redacted_fields: list[Any]
+    redacted_fields: list[Any] | None
     operator_editable: Any
     group_ids: list[str]
     stations: list[AccessControlWritesPersonArchivePersonStation]
-    phone: str
+    phone: str | None  # SMALL-FINDINGS-2790: null when withheld, as are employee_no, redacted_fields, pin_configured, cards and photo_configured
     identity_locked: bool
-    pin_configured: bool
+    pin_configured: bool | None
     credentials_known: bool
-    cards: list[AccessControlWritesPersonArchivePersonCard]
+    cards: list[AccessControlWritesPersonArchivePersonCard] | None
     permission_overrides: dict[str, Any]
     has_timing: bool
     archived: bool
     responsible_person: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
     access_purpose: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
-    photo_configured: bool
+    photo_configured: bool | None
     timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | None
     timing_policy: Any
     level: str
