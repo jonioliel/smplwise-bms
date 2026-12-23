@@ -63,7 +63,8 @@ _CODES = {"tenants_privacy_moved": "moved", "tenants_privacy_not_open": "not_ope
           "tenants_privacy_card_purged": "card_purged", "tenants_privacy_files": "files", "tenants_privacy_second_manager": "second_manager",
           "tenants_privacy_no_actor": "no_actor", "tenants_privacy_on_hold": "on_hold",
           "tenants_privacy_behalf_limit": "behalf_limit", "tenants_privacy_resident_cancelled": "resident_cancelled",
-          "tenants_same_person_changer": "same_person_changer", "tenants_same_person_none": "same_person_none"}
+          "tenants_same_person_changer": "same_person_changer", "tenants_same_person_none": "same_person_none",
+          "tenants_same_person_not_confirmed": "same_person_not_confirmed"}
 # TENANTS-PRIVACY-PHONE-SWAP-2730: a refusal because of the watch week after a number change (`why: number_changed`) says so
 _NUMBER_TEXTS = {"second_manager": "number_changer", "on_hold": "number_hold"}
 _FIELD_TEXTS = {"confirm": "confirm", "revision": "moved", "attested": "attested", "channel": "channel"}

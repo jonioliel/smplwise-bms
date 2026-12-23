@@ -152,6 +152,9 @@ SCHEMA: dict[str, Spec] = {
     "bills.enabled": _bool(False, "sys"),
     # how many days after leaving a home a person still sees the bills of his stay there; 0 = nothing from the day after
     "bills.days_after_leaving": _int(0, 0, 180, "sys"),
+    # RESIDENT-BILLS-PHONE-OK-2800: the bills of the days before a new number on the card open to it when the office confirms it is the same
+    # resident, or by themselves when the watch week of the number is over
+    "bills.new_number": _choice("office", ("office", "after_week"), "sys"),
     # what the committee sees beyond its permissions (CR section 7.3: a second condition, never a replacement)
     "committee.phones": _bool(True, "mgmt", True),  # owner Q10 (not the recommendation): visible to the whole committee
     "committee.payments": _choice("chair_treasurer", ("chair_treasurer", "committee", "nobody"), "mgmt", True),

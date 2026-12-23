@@ -1,6 +1,6 @@
 """The SQL of the residents' bills on the gate (services/tenants/gate_bills.py): whose customer a card belongs to, what the customer held and
 when, and what this person's phone already has in the log today. On the caller's connection; imports nothing of the application. It writes
-one thing: that a mark ended."""
+two things: that a mark ended, and after a restore what was said of a number (`new_numbers_after_restore`)."""
 from __future__ import annotations
 
 import sqlite3
@@ -14,11 +14,12 @@ def _marks(ids: Sequence[str]) -> str:
     return ",".join("?" * len(ids))
 
 
-def customers_of(conn: Any, card_ids: Sequence[str]) -> Rows:
+def customers_of(conn: Any, card_ids: Sequence[str], *, every: bool = False) -> Rows:
     """(card_id, customer_id, energy_customer_id, bills_until) where the card is marked "receives bills" and the customer has a billing
-    customer. `bills_until`: the mark's last day, included; null without one."""
+    customer. `bills_until`: the mark's last day, included; null without one. `every`: also where the card is a contact without the mark."""
     return conn.execute("SELECT k.card_id, k.customer_id, k.bills_until, c.energy_customer_id FROM customer_contacts k JOIN customers c ON c.id = k.customer_id "
-                        f"WHERE k.sees_bills = 1 AND c.energy_customer_id IS NOT NULL AND k.card_id IN ({_marks(card_ids)}) ORDER BY k.rowid", tuple(card_ids)).fetchall()
+                        f"WHERE k.sees_bills >= ? AND c.energy_customer_id IS NOT NULL AND k.card_id IN ({_marks(card_ids)}) ORDER BY k.rowid",
+                        (0 if every else 1, *card_ids)).fetchall()
 
 
 def is_marked(conn: Any, card_id: str) -> bool:
@@ -49,6 +50,47 @@ def end_marks_of_other_numbers(conn: Any, before: dict[str, str]) -> int:
     return len(changed)
 
 
+def new_numbers(conn: Any) -> dict[str, tuple[Any, ...]]:
+    """{card: the number on it, when it was written there, its order stamp and who wrote it, and what is said of it (when, who)}, read before a
+    restore that replaces the cards."""
+    return {r[0]: tuple(r)[1:] for r in conn.execute("SELECT id, phone, phone_changed_at, phone_changed_us, phone_changed_by, same_person_at, same_person_by "
+                                                     "FROM tenant_cards").fetchall()}
+
+
+def new_numbers_after_restore(conn: Any, before: dict[str, tuple[Any, ...]]) -> int:
+    """After it: what is said of a number is what was said of it just before, not what the archive has. A card with the same number keeps
+    today's word of it, and that it was written again when the archive does not know; a day the archive has is not moved, the privacy requests
+    it brings are counted from it. A card that has another number again has no confirmation of it. Returns how many cards were changed."""
+    changed = 0
+    for card, now in new_numbers(conn).items():
+        was = before.get(card)
+        if was is None or now == was or not now[0]:
+            continue
+        if was[0] == now[0]:
+            want = (*(now if now[1] else was)[1:4], *was[4:])
+        else:
+            want = (*now[1:4], None, "" if now[4] else now[5])
+        if want != now[1:]:
+            conn.execute("UPDATE tenant_cards SET phone_changed_at = ?, phone_changed_us = ?, phone_changed_by = ?, same_person_at = ?, same_person_by = ? "
+                         "WHERE id = ?", (*want, card))
+            changed += 1
+    return changed
+
+
+def number_before(conn: Any, card_id: str, tail: str) -> str | None:
+    """The last two digits (`··67`, as the log keeps them) of the number that stood on the card before the one that ends with `tail`; "" when it
+    had none, None when the log does not say (it is not kept for ever)."""
+    wrote = conn.execute("SELECT id, json_extract(detail_json, '$.phone.from') AS was, json_extract(detail_json, '$.phone.to') AS wrote FROM tenant_activity "
+                         "WHERE card_id = ? AND action = 'card.updated' AND json_extract(detail_json, '$.phone.to') != '' ORDER BY id DESC LIMIT 1", (card_id,)).fetchone()
+    if wrote is None or wrote["wrote"] != tail:
+        return None
+    if wrote["was"]:
+        return wrote["was"]
+    earlier = conn.execute("SELECT json_extract(detail_json, '$.phone.from') AS was FROM tenant_activity WHERE card_id = ? AND id < ? AND action = 'card.updated' "
+                           "AND json_extract(detail_json, '$.phone.from') != '' ORDER BY id DESC LIMIT 1", (card_id, wrote["id"])).fetchone()
+    return earlier["was"] if earlier else ""
+
+
 def holdings_of(conn: Any, customer_ids: Sequence[str]) -> list[dict[str, Any]]:
     """What the customers held and when. A unit that was merged is told as the unit it became, where its cards are now (`merged`)."""
     rows = conn.execute(f"SELECT customer_id, unit_id, floor_id, starts_on, ends_on FROM customer_holdings WHERE customer_id IN ({_marks(customer_ids)}) "
@@ -65,7 +107,8 @@ def holdings_of(conn: Any, customer_ids: Sequence[str]) -> list[dict[str, Any]]:
 
 
 def card_dates(conn: Any, card_ids: Sequence[str]) -> Rows:
-    return conn.execute(f"SELECT id, lives_from, lives_until, created_at, phone_changed_at, same_person_at FROM tenant_cards WHERE id IN ({_marks(card_ids)})", tuple(card_ids)).fetchall()
+    return conn.execute("SELECT id, lives_from, lives_until, created_at, phone_changed_at, same_person_at, same_person_by FROM tenant_cards "
+                        f"WHERE id IN ({_marks(card_ids)})", tuple(card_ids)).fetchall()
 
 
 def floors_of(conn: Any, unit_ids: Sequence[str]) -> dict[str, str]:

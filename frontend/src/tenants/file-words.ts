@@ -30,6 +30,7 @@ export const ACTION_TEXT = (): Record<string, string> => ({
   'privacy.ready': tr('עותק המידע מוכן'), 'privacy.declined': tr('בקשת פרטיות נדחתה'), 'search.phone': tr('חיפוש לפי מספר טלפון'),
   'privacy.withdrawn': tr('בקשה בוטלה'), // RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
   'pair.held': tr('הצימוד הושהה'), // TENANTS-GATE-PAIR-HOLD-ALERT-2750: the number's new pairings entered the hold
+  'privacy.same_person': tr('אושר שהמספר החדש של אותו דייר'), 'privacy.same_person_undone': tr('בוטל האישור למספר החדש'),
 });
 
 export const STATE_TEXT = (): Record<string, string> => ({

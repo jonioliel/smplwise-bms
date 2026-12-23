@@ -61,6 +61,7 @@ ACTIONS: frozenset[str] = frozenset({
     # refused to the manager who recorded it (`why`)
     "privacy.copy_held",  # TENANTS-PRIVACY-PHONE-SWAP-2730: an attempt to make a copy ready inside the watch week of a number change
     "privacy.same_person",  # TENANTS-PRIVACY-PHONE-SWAP-2730: another manager confirmed the card's new number is the same person
+    "privacy.same_person_undone",  # RESIDENT-BILLS-PHONE-OK-2800: that was taken back
     # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
     "search.phone",
     # TENANTS-COMMITTEE-SCREEN-2740 (CR-TENANTS-1B-2740 section 7): committee mode of phase 1B - every word of the three code rows is

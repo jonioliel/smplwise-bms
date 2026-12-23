@@ -28,8 +28,9 @@
    **The mark never opens more than the days and the places the person shared with the customer**, whatever it still says: the card has to be of
    the place (its home unit or an extra unit). The gate works this out by itself on every request.
    A unit that was merged into another is the unit it became, and two periods of one place that follow each other are one stay.
-   A new number on the card may be another person's: the days until it was written stay closed until another manager confirms that it is the same
-   person. The other history of a card opens by itself after its watch week; bills do not.
+   A new number on the card may be another person's: the days until it was written stay closed until somebody else than who wrote it confirms that
+   it is the same person. The other history of a card opens by itself after its watch week; bills do so only when the installation says so
+   (`RESIDENT-BILLS-PHONE-OK-2800.md`).
    **Every bill a resident sees says which unit it is of** (`places`, with the unit's name), and it is the unit of the days of the bill, not of today:
    * the customer held one unit on those days: it is that unit's bill, also when the meter has no place, or stands today in a unit he did not
      have by then (the meter was moved there later);
@@ -135,9 +136,8 @@ how many issued bills of a marked person's own days nobody is shown because of t
    file of the correction still prints its full amount and its due date.
 7. Where a meter stands is not dated. A meter that moved to a unit the same customer already had takes the bills of its former unit along, and there
    they are shown only if he had it on their days.
-8. After the watch week a new number cannot be confirmed as the same person any more, so the bills of the days before it stay closed; the office
-   sends them as a file. The same holds for a number that was changed before this version, and for the first number written on a card that had
-   none. A decision about it is waited for (RESIDENT-BILLS-PHONE-OK-2800).
+8. The first number written on a card that had none closes the days before it like a new one, and is confirmed like one
+   (`RESIDENT-BILLS-PHONE-OK-2800.md`).
 9. A report that waited on a bill does not follow it into a correction: the corrected bill is to pay again, and may be reported again.
 10. For an account that was last saved before this version, the log does not say whether the customer or the formula of the form was a new
     one, so its readings count from the day after that save. Days before it are told by the bills in the customer's own name.

@@ -310,6 +310,16 @@ def bills(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> dict[s
             "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown), "unbilled": unbilled(conn, stays, today)}
 
 
+def more_with(conn: sqlite3.Connection, kinds: Iterable[Kind], with_: Sequence[Stay], without_: Sequence[Stay]) -> dict[str, Any]:
+    """How many bills of these kinds are seen in the first stays and not in the others, and their first and last day (wire BillsBeforeNumber)."""
+    days: list[Days] = []
+    for kind in kinds:
+        standing = _standing(conn, kind)
+        days += [(row["period_start"], _last(row["period_end"])) for row in _issued(conn, kind, sorted({s.customer_id for s in with_}))
+                 if _seen(with_, row, standing) and not _seen(without_, row, standing)]
+    return {"count": len(days), "first": min((a for a, _ in days), default=None), "last": max((b for _, b in days), default=None)}
+
+
 def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> list[dict[str, Any]]:
     """The first days of a new resident that are on no issued bill: periods that were over when his account was opened. The automatic run
     never makes those (bill_ledger.due_periods), so somebody does by hand. Of an account that began long after the entry nothing is said:

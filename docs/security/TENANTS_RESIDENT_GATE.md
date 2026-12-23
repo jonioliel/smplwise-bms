@@ -497,7 +497,8 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     Until another manager than the one who wrote the number confirms on the card that it is the same person
     (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer gets 409
     `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited as
-    `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again.
+    `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again. The same
+    word may be said after the week and taken back for the bills (section 16; `privacy.same_person_undone`); it is one word for both.
   * **The copy after a number change** (TENANTS-NUMBER-CHANGE-HISTORY-2730): a copy asked inside the week (from the app or on the
     resident's behalf) and not confirmed as the same person holds only what was recorded on the card since the change - in the app and
     in the management's hand-over alike. The card itself stays (the app shows its name and apartment to the new number anyway) without
@@ -861,8 +862,13 @@ session see, and on which days. It is answered from the database on every reques
 * **The days**: only those on which the person belonged to the customer, whatever the mark still says: the card is of a place the customer held
   (its home unit or an extra unit), from the later of the customer's entry and the person's own, to the earliest of the two exits and the mark's
   own last day (`bills_until`, written when the customer is replaced). A bill is seen only when its whole period is inside; a place without an
-  entry date opens nothing. The days until a new number was written on the card stay closed until another manager confirms the same person:
-  unlike the other history of the card (section 11) they do not open when the watch week ends.
+  entry date opens nothing. The days until a new number was written on the card stay closed until the same person is confirmed, at any time:
+  unlike the other history of the card (section 11) they do not open when the watch week ends, unless the system administrator set
+  `bills.new_number` to `after_week`. After the week it is confirmed, and at any time taken back, on
+  `/resident-bills/new-number/{card_id}` by whoever manages the residents of the building and keeps every kind of bills; never confirmed by
+  who wrote the number, nor when that is not known. Taken back, the days stay closed under both settings. It is said of one number: the next
+  one, an erasure and a restore that brings another number begin again, and a restore does not bring a confirmation that was taken back
+  (docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md).
 * **The unit**: every bill that is sent says its unit, and the unit is the one of the bill's days. On days with one unit of the customer it is that
   one. On days with several, each meter has to have a place in a unit that was this person's on all of them; otherwise the bill is closed
   here and told to whoever keeps the bills (`GET /resident-bills/hidden`), who may correct the meter.

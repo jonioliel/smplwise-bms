@@ -138,7 +138,9 @@ def test_a_number_that_was_taken_off_and_written_again_waits_too(w, noa):
 
 def test_the_log_may_not_have_the_number_before_any_more(w, noa):
     renew(w, noa)
+    w.sql("INSERT INTO tenant_activity_retention(opened_at) VALUES ('2026-12-01T00:00:00Z')")  # what the retention pass does
     w.sql("DELETE FROM tenant_activity WHERE action = 'card.updated'")
+    w.sql("DELETE FROM tenant_activity_retention")
     assert state(w)["number_before"] is None
 
 
@@ -187,9 +189,13 @@ def test_a_manager_of_another_building_gets_what_a_card_that_is_not_there_gets(w
     role(w.g, "far", ["energy.view"], ["energy.bills"])
     w.g.bind("far", "tenants_manager", "building", w.g.ids["building_b"])
     far = as_user("far")
-    assert state(w, far, 404) == w.api("GET", f"{NEW}/{'0' * 16}", None, 404, far)
+
+    def said(answer: dict) -> dict:
+        return {k: v for k, v in answer.items() if k != "correlation_id"}
+
+    assert said(state(w, far, 404)) == said(w.api("GET", f"{NEW}/{'0' * 16}", None, 404, far))
     for verb in ("confirm", "withdraw"):
-        assert say(w, verb, 404, far) == w.api("POST", f"{NEW}/{'0' * 16}/{verb}", {"revision": 1}, 404, far)
+        assert said(say(w, verb, 404, far)) == said(w.api("POST", f"{NEW}/{'0' * 16}/{verb}", {"revision": 1}, 404, far))
 
 
 def test_who_keeps_only_the_electricity_does_not_open_the_water(w, noa, monkeypatch):
@@ -266,7 +272,8 @@ def test_the_office_opens_them_unless_the_system_administrator_says_otherwise(w,
     revision = w.api("GET", "/tenants/settings")["revision"]
     w.api("PUT", "/tenants/settings", {"revision": revision, "values": {"bills.new_number": "after_week"}}, 403, noa)
     w.g.put_settings(values={"bills.new_number": "after_week"})
-    assert any("bills.new_number" in r["details_json"] and "after_week" in r["details_json"] for r in w.g.rows("SELECT details_json FROM audit_log WHERE decision = 'allowed'"))
+    assert any("bills.new_number" in r["details_json"] and "after_week" in r["details_json"]
+               for r in w.g.rows("SELECT details_json FROM audit_log WHERE decision = 'allowed' AND details_json IS NOT NULL"))
 
 
 def test_the_setting_says_that_nothing_opens_at_that_moment():

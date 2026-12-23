@@ -106,6 +106,7 @@ TEXTS: dict[str, tuple[str, str]] = {
                             "Whoever changed the number does not confirm it is the same resident. Another manager or the system "
                             "administrator does."),
     "same_person_none": ("אין כרגע שינוי מספר לאשר בכרטיס הזה.", "There is no change of number to confirm on this card now."),
+    "same_person_not_confirmed": ("אין כרגע אישור לבטל בכרטיס הזה.", "There is no confirmation to take back on this card now."),
 }
 register("tenants_privacy", TEXTS)
 
@@ -752,21 +753,52 @@ def confirm_same_person(conn: sqlite3.Connection, card: Mapping[str, Any], revis
     opened before the change are shown to the new number's phone again. The requests keep their wait. 409 `tenants_card_moved` (a stale
     revision), `tenants_same_person_none` (no watch week runs, or it was confirmed already), `tenants_same_person_changer` (the caller
     wrote the number, or is not known - fails closed). Logged and audited (`privacy.same_person`)."""
+    if not gate_number_watch.open_now(card):
+        _of_this_revision(card, revision)
+        raise PrivacyError(409, "tenants_same_person_none")
+    after = say_same_person(conn, card, revision, actor)
+    return {"number_watch": watch_view(after, actor.ref), "revision": int(after.get("revision") or 0)}
+
+
+def _of_this_revision(card: Mapping[str, Any], revision: Any) -> None:
     if not isinstance(revision, int) or isinstance(revision, bool) or revision != int(card["revision"]):
         raise store.TenantsError("tenants_card_moved", 409)
-    if not gate_number_watch.open_now(card) or card.get("same_person_at"):
-        raise PrivacyError(409, "tenants_same_person_none")
+
+
+def why_not_same_person(card: Mapping[str, Any], me: str | None) -> str | None:
+    """Why this user does not say that the card's new number is the same person's: he wrote it, or it is not known who did. None: he may."""
     by = card.get("phone_changed_by") or ""
-    if not actor.ref or not by or by == actor.ref:
-        raise PrivacyError(409, "tenants_same_person_changer")
-    stamp = now_iso()
-    if conn.execute("UPDATE tenant_cards SET same_person_at = ?, same_person_by = ?, updated_at = ?, revision = revision + 1 "
-                    "WHERE id = ? AND revision = ? AND same_person_at IS NULL", (stamp, actor.ref, stamp, card["id"], revision)).rowcount != 1:
+    return "writer_unknown" if not by or not me else "wrote_the_number" if by == me else None
+
+
+def say_same_person(conn: sqlite3.Connection, card: Mapping[str, Any], revision: Any, actor: activity.Actor, **detail: Any) -> dict[str, Any]:
+    """The new number on the card is the same person's, at any time; the card after it. 409 `tenants_card_moved`, `tenants_same_person_none`,
+    `tenants_same_person_changer` (`confirm_same_person`). RESIDENT-BILLS-PHONE-OK-2800: also after the watch week, for the bills
+    (services/tenants/new_number.py); `detail` goes to the log."""
+    _of_this_revision(card, revision)
+    if not card.get("phone") or not card.get("phone_changed_at") or card.get("same_person_at"):
+        raise PrivacyError(409, "tenants_same_person_none")
+    why = why_not_same_person(card, actor.ref)
+    if why:
+        raise PrivacyError(409, "tenants_same_person_changer", why=why)
+    return _word(conn, card, actor, now_iso(), "privacy.same_person", detail)
+
+
+def unsay_same_person(conn: sqlite3.Connection, card: Mapping[str, Any], revision: Any, actor: activity.Actor, **detail: Any) -> dict[str, Any]:
+    """That is taken back, by whoever may; the card after it. `same_person_by` without `same_person_at` says who took it back, and that it does
+    not come by itself (gate_bills.number_state). 409 `tenants_card_moved`, `tenants_same_person_not_confirmed`."""
+    _of_this_revision(card, revision)
+    if not card.get("same_person_at"):
+        raise PrivacyError(409, "tenants_same_person_not_confirmed")
+    return _word(conn, card, actor, None, "privacy.same_person_undone", detail)
+
+
+def _word(conn: sqlite3.Connection, card: Mapping[str, Any], actor: activity.Actor, at: str | None, action: str, detail: dict[str, Any]) -> dict[str, Any]:
+    if conn.execute("UPDATE tenant_cards SET same_person_at = ?, same_person_by = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?",
+                    (at, actor.ref or actor.kind, now_iso(), card["id"], card["revision"])).rowcount != 1:
         raise store.TenantsError("tenants_card_moved", 409)
-    activity.record(conn, action="privacy.same_person", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
-                    building_id=card.get("building_id"))
-    after = store.get_card(conn, card["id"]) or {}
-    return {"number_watch": watch_view(after, actor.ref), "revision": int(after.get("revision") or 0)}
+    activity.record(conn, action=action, actor=actor, card_id=card["id"], unit_id=card.get("unit_id"), building_id=card.get("building_id"), detail=detail)
+    return store.get_card(conn, card["id"]) or {}
 
 
 def watch_to_fill(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:

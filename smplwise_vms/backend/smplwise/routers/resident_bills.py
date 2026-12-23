@@ -14,14 +14,23 @@ from pydantic import BaseModel, ConfigDict, StrictInt
 from ..auth import get_conn, get_read_conn, read_gate
 from ..errors import not_found
 from ..i18n import t
-from ..rbac import INSTALLATION, Principal, authorize, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
 from ..services import resident_bills as svc
+from ..services.customers import bill_permissions
 from ..services.tenants import activity
 from ..services.tenants import gate_bills  # its card hook works also while the residents' gate is not built
+from ..services.tenants import new_number as number
+from ..services.tenants.access import Viewer
 from ..services.tenants.file import BILL_KEEPERS
+from ..services.tenants.model import MANAGE
+from ..services.tenants.privacy import PrivacyError
+from ..services.tenants.store import TenantsError
 from ..wire import resident_bills as W
 from ..wire import wire
 from ._common import rid as _rid
+from .tenants import _readable_card
+from .tenants import _refusal as _card_refusal
+from .tenants_privacy import _refusal as _privacy_refusal
 
 router = APIRouter()
 
@@ -73,21 +82,43 @@ class NewNumberIn(BaseModel):
     revision: StrictInt
 
 
+def _card(conn: sqlite3.Connection, principal: Principal, card_id: str) -> dict[str, Any]:
+    """404 for a card of a building the caller does not read, the audited 403 for one whose residents he does not manage."""
+    card = _readable_card(Viewer(conn, principal), card_id)
+    require(conn, principal, MANAGE, ("building", card["building_id"]))
+    return card
+
+
+def _say(conn: sqlite3.Connection, principal: Principal, request: Request, card_id: str, revision: int, *, same: bool) -> dict[str, Any]:
+    """It asks for what the mark "receives bills" asks for (services/customers.set_contact): the residents of the building, and every kind of bills."""
+    card, action = _card(conn, principal, card_id), "privacy.same_person" if same else "privacy.same_person_undone"
+    for permission in bill_permissions(conn):
+        require(conn, principal, permission, INSTALLATION)
+    try:
+        after = (number.confirm if same else number.withdraw)(conn, card, revision, activity.user(principal, _rid(request)))
+    except PrivacyError as exc:
+        raise audited_refusal(conn, principal, _privacy_refusal(exc), action=f"tenants.{action}", resource_type="tenant_card", resource_id=card_id,
+                              reason=exc.details.get("why") or exc.code, request_id=_rid(request)) from None
+    except TenantsError as exc:
+        raise _card_refusal(exc) from None
+    return number.view(conn, after, principal, _kinds(conn, principal))
+
+
 @router.get("/resident-bills/new-number/{card_id}", **wire(W.BillsNewNumber))
 def new_number(card_id: str, principal: Principal = Depends(_gate), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """Whether the bills of the days before a new number on this card are shown to that number, and who may say so."""
-    raise not_found(t("resident_bills.not_found"))
+    return number.view(conn, _card(conn, principal, card_id), principal, _kinds(conn, principal))
 
 
 @router.post("/resident-bills/new-number/{card_id}/confirm", **wire(W.BillsNewNumber))
 def confirm_new_number(card_id: str, body: NewNumberIn, request: Request, principal: Principal = Depends(_gate),
                        conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """The new number is the same resident's, at any time; not by whoever wrote it."""
-    raise not_found(t("resident_bills.not_found"))
+    return _say(conn, principal, request, card_id, body.revision, same=True)
 
 
 @router.post("/resident-bills/new-number/{card_id}/withdraw", **wire(W.BillsNewNumber))
 def withdraw_new_number(card_id: str, body: NewNumberIn, request: Request, principal: Principal = Depends(_gate),
                         conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """The confirmation is taken back: the days before the number are closed until it is confirmed again."""
-    raise not_found(t("resident_bills.not_found"))
+    return _say(conn, principal, request, card_id, body.revision, same=False)

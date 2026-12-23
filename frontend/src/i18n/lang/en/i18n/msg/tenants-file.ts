@@ -145,6 +145,8 @@ export const en = {
   'עותק המידע מוכן': 'Data copy ready',
   'בקשת פרטיות נדחתה': 'Privacy request declined',
   'בקשה בוטלה': 'Request withdrawn',
+  'אושר שהמספר החדש של אותו דייר': 'New number confirmed as the same resident',
+  'בוטל האישור למספר החדש': 'Confirmation of the new number taken back',
   // TENANTS-MULTI-UNIT: a payment row of a person with several units names its unit
   // UNIT-TYPES-2780: what a unit's history row says changed
   'סוג': 'Type',

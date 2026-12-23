@@ -263,7 +263,7 @@ def borrowed_rows(v: Viewer, s: Subject, part_id: str) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- the activity rows: details (history) and activity (the log)
 
-def _names(conn: sqlite3.Connection, user_ids: set[str]) -> dict[str, str]:
+def user_names(conn: sqlite3.Connection, user_ids: set[str]) -> dict[str, str]:
     if not user_ids:
         return {}
     ids = sorted(user_ids)
@@ -432,7 +432,7 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
     for r in rows:
         if r["card_id"] in erased:
             r["detail"] = without_values(r["detail"])
-    names = _names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
+    names = user_names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
     about = _about(conn, rows, allowed, lang)
     if any(r["action"].startswith("unit.") for r in rows):
         namer = unit_words(conn)
@@ -549,6 +549,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "privacy.requested": "בקשת פרטיות", "privacy.export": "ייצוא המידע של הדייר", "privacy.erase": "מחיקת המידע של הדייר",
         "privacy.ready": "עותק המידע מוכן", "privacy.declined": "בקשת פרטיות נדחתה", "search.phone": "חיפוש לפי מספר טלפון",
         "privacy.withdrawn": "בקשה בוטלה",  # RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
+        "privacy.same_person": "אושר שהמספר החדש של אותו דייר", "privacy.same_person_undone": "בוטל האישור למספר החדש",
         "pair.held": "הצימוד הושהה",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
     "en": {
@@ -566,6 +567,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "file.exported": "File exported", "privacy.requested": "Privacy request", "privacy.export": "Resident's data exported",
         "privacy.erase": "Resident's data erased", "privacy.ready": "Data copy ready", "privacy.declined": "Privacy request declined",
         "search.phone": "Search by phone number", "privacy.withdrawn": "Request withdrawn",
+        "privacy.same_person": "New number confirmed as the same resident", "privacy.same_person_undone": "Confirmation of the new number taken back",
         "pair.held": "Pairing paused",  # TENANTS-GATE-PAIR-HOLD-ALERT-2750
     },
 }

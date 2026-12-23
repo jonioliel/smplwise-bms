@@ -10,8 +10,9 @@ The rule, in one place (`stays`), read again from the database on every request:
   opens nothing. Which unit a bill is of, and whether that is his: rb._shares;
 * whoever left a unit sees nothing of it from the day after, not even the bills of his own days, unless the installation allows some more
   days (`bills.days_after_leaving`). A unit he still lives in is not touched by one that he left;
-* a new number on the card may be another person's: the days until the change stay closed until another manager says it is the same person
-  (services/tenants/privacy.confirm_same_person). The other history of a card opens by itself after a week; bills do not;
+* a new number on the card may be another person's: the days until the change stay closed until somebody else than who wrote it says it is the
+  same person (services/tenants/privacy.say_same_person). The other history of a card opens by itself after a week; bills do so only when the
+  installation says so (`bills.new_number`), and never after that word was taken back (`number_state`);
 * a new number on the card ends its mark (`card_hook`, in the transaction of the change): whoever keeps the bills marks it again;
 * whoever has none of that, an id of somebody else and an id nobody has get the uniform 404, the same bytes.
 
@@ -29,7 +30,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from .. import resident_bills as rb
-from . import activity, gate_card_units, gate_devices, registry
+from . import activity, gate_card_units, gate_devices, gate_number_watch, registry
 from . import gate_bills_store as store
 from . import gate_payments as gp
 from . import settings_doc as sd
@@ -39,6 +40,7 @@ router = APIRouter()
 router.gate_rules = {("POST", "/api/bills/{kind}/{bill_id}/report"): {"kind": "write", "body": "json", "max_body": 512}}  # type: ignore[attr-defined]
 
 AFTER_LEAVING = "bills.days_after_leaving"
+NEW_NUMBER = "bills.new_number"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 
@@ -54,18 +56,19 @@ registry.register_card_hook(card_hook)
 
 # ---------------------------------------------------------------- whose, and which days
 
-def stays(conn: Any, cards: Sequence[dict[str, Any]], *, also_left: bool = False) -> list[rb.Stay]:
+def stays(conn: Any, cards: Sequence[dict[str, Any]], *, also_left: bool = False, as_if: str | None = None) -> list[rb.Stay]:
     """The customers that the person of these live cards may see, with his days at each; empty when there are none (or the installation keeps
-    it off). `also_left`: with the units he left, however long ago - never for an answer to a resident."""
+    it off). `also_left`: with the units he left, however long ago. `as_if`: as if the cards had the mark, and this were said of their numbers
+    (`number_state`). Neither is ever for an answer to a resident."""
     if not cards or not rb.enabled(conn):
         return []
-    links = store.customers_of(conn, [c["id"] for c in cards])
+    links = store.customers_of(conn, [c["id"] for c in cards], every=as_if is not None)
     if not links:
         return []
     held: dict[str, list[Any]] = {}
     for h in store.holdings_of(conn, sorted({k["customer_id"] for k in links})):
         held.setdefault(h["customer_id"], []).append(h)
-    lived, floors = _lived(conn, [c for c in cards if c["id"] in {k["card_id"] for k in links}])
+    lived, floors = _lived(conn, [c for c in cards if c["id"] in {k["card_id"] for k in links}], as_if)
     marked: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}  # two cards of one person at the same customer: one stay
     for k in links:
         own = lived[k["card_id"]]
@@ -116,14 +119,14 @@ def people(conn: Any) -> dict[str, list[tuple[rb.Stay, rb.Stay]]]:
     return out
 
 
-def _lived(conn: Any, cards: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+def _lived(conn: Any, cards: list[dict[str, Any]], as_if: str | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     """({card id: this person's own days} - `units`: the first day in each unit of the card, the home first; `until`: the last one, the floor of
     each unit)."""
-    dates = {r["id"]: r for r in store.card_dates(conn, [c["id"] for c in cards])}
+    dates = {r["id"]: dict(r) for r in store.card_dates(conn, [c["id"] for c in cards])}
     own = gate_card_units.units_of_cards(conn, [c for c in cards if c["id"] in dates])
     out: dict[str, dict[str, Any]] = {}
     for card_id, r in dates.items():
-        after = _after_change(conn, r)
+        after = _after_change(conn, r, as_if or number_state(conn, r))
         home = max(_day(conn, r["lives_from"], r["created_at"]), after)
         units = {u["unit_id"]: max(_day(conn, u["lives_from"], u["added_at"]), after) if u["extra"] else home for u in own if u["card"]["id"] == card_id}
         out[card_id] = {"units": units, "until": r["lives_until"] or rb.FOREVER}
@@ -135,9 +138,21 @@ def _day(conn: Any, lives_from: str | None, arrived_at: str | None) -> str:
     return lives_from or gp.local_date(conn, arrived_at) or rb.FOREVER
 
 
-def _after_change(conn: Any, card: Any) -> str:
-    """The first day after a new number was written on the card, while nobody said it is the same person; "" without one."""
-    if not card["phone_changed_at"] or card["same_person_at"]:
+def number_state(conn: Any, card: dict[str, Any]) -> str:
+    """What is said of the number that was written on the card: `none` - none was; `confirmed` - it is the same person's; `withdrawn` - that was
+    taken back; `open` - nobody said it, the week is over and the installation lets the earlier bills open; otherwise `waiting`."""
+    if not card["phone_changed_at"]:
+        return "none"
+    if card["same_person_at"]:
+        return "confirmed"
+    if card["same_person_by"]:  # who took it back; a new number on the card empties it
+        return "withdrawn"
+    return "open" if sd.effective(conn, NEW_NUMBER) == "after_week" and not gate_number_watch.open_now(card) else "waiting"
+
+
+def _after_change(conn: Any, card: dict[str, Any], state: str) -> str:
+    """The first day after a new number was written on the card, while the days before it are closed; "" when they are not."""
+    if state not in ("waiting", "withdrawn"):
         return ""
     day = gp.local_date(conn, card["phone_changed_at"])
     return (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat() if day else rb.FOREVER
