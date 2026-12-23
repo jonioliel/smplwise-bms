@@ -547,7 +547,7 @@ class EnergyProvider:
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
         """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading of the counter and touches (start, end)."""
         limit = self.conn.execute("SELECT max_kw FROM energy_meters WHERE id = ?", (meter_id,)).fetchone()
-        return odd_events(self.store, meter_id, _ts(start), _ts(end), float(limit["max_kw"]) / 3.6 if limit else 0,
+        return odd_events(self.store, meter_id, _ts(start), _ts(end), self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0,
                           lambda ts, wh: cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh)))
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:

@@ -23,6 +23,9 @@ waited included. A meter that was replaced starts afresh.
 
 A counter that began again and a held reading that is lower than the one before it have no pace to judge by, and always wait.
 
+Beside METERS-RATIO-2790: after a correction of the transformer ratio the counter stays on the scale it began with. The jump, what may be taken off and the limit of the meter
+are all compared and told as energy, on the scale of the bill (`test_bill_jump_ratio_2800.py`).
+
 **An approval has a reason.** Whoever manages the bills writes it in the issue dialog (up to 300 characters). It is kept in the history of the bill with who and
 when. The audit log says that a reason was written, not what it says. Days that were billed already in another bill are confirmed without a reason, as before.
 
