@@ -124,9 +124,18 @@ for (const door of ['electricity', 'water'] as const) {
     await gotoApp(page, at(`/infra/${door}/customers/e-c1`));
     await expect(page.locator('customer-card-view')).toBeVisible(FIRST);
     if (test.info().project.name === 'mobile') await page.locator('customer-card-view [data-open="units"]').click();
+    let answer = () => {};
+    const waits = new Promise<void>((done) => (answer = done));
+    await page.route('**/turnovers/t1/undo', async (route) => {
+      await waits;
+      return route.fallback();
+    });
     await (await rowOf(page, 't1')).getByRole('button', { name: 'ביטול ההחלפה' }).click();
     await page.locator('customer-turnover-dialog [data-undo-yes]').click(FIRST);
-    await page.locator('customer-turnover-dialog [data-shut]').click();
+    const shut = page.locator('customer-turnover-dialog [data-shut]');
+    await expect(shut, 'the window stays until the server answered: closed before it, the card and the list would keep what they had').toBeDisabled();
+    answer();
+    await shut.click();
     await expect(page.locator('customer-turnover-dialog sw-dialog')).toHaveCount(0);
     await page.getByRole('link', { name: 'כל הלקוחות' }).click();
     await expect(page).toHaveURL(new RegExp(`/infra/${door}/customers$`));
