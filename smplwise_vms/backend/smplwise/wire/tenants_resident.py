@@ -137,8 +137,9 @@ class ResidentPeriod(ExactModel):
 
 
 class ResidentPlace(ExactModel):
-    """The unit a bill or a consumption is of, always one of this person's own card (`id` as in `ResidentCardUnit`). `kind`: what the unit
-    behaves like; null for a unit without a type. Wherever a `place` is null the server does not know it for certain: nothing is guessed."""
+    """A unit a bill or a consumption is of, always one of this person's own card (`id` as in `ResidentCardUnit`). `kind`: what the unit
+    behaves like; null for a unit without a type. A list of `places` is never empty, the home unit first: what the server cannot say the
+    unit of is not sent at all. More than one: a single account counts the meters of all of them."""
     id: str
     name: UnitName
     kind: UnitBase | None
@@ -173,7 +174,7 @@ class ResidentBillRow(ExactModel):
     kind: BillKindName
     id: str
     number: str
-    place: ResidentPlace | None
+    places: list[ResidentPlace]
     period: ResidentPeriod
     issued_on: str
     due_on: str | None
@@ -197,7 +198,7 @@ class ResidentBillLatest(ExactModel):
 class ResidentUnbilled(ExactModel):
     """The first days of a new resident that are on no bill yet; a bill of them is made separately. Only his own days."""
     kind: BillKindName
-    place: ResidentPlace | None
+    places: list[ResidentPlace]
     period: ResidentPeriod
 
 
@@ -232,14 +233,27 @@ class ResidentMeterReading(ExactModel):
     end: str | None
 
 
+class ResidentHowToPay(ExactModel):
+    """How to pay, as the management wrote it, always the newest text; an empty field is `""`. `link`: https only. `text` keeps its lines."""
+    text: str
+    payee: str
+    bank: str
+    branch: str
+    account: str
+    link: str
+    phone: str
+
+
 class ResidentBill(ExactModel):
     """`GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them).
-    `readings`: one for each meter of the bill, without its name."""
+    `readings`: one for each meter of the bill, without its name. `how_to_pay`: only on a bill that is to pay, and null while the
+    management wrote nothing."""
     bill: ResidentBillRow
     lines: list[ResidentBillLine]
     readings: list[ResidentMeterReading]
     amount: str
     vat: str
+    how_to_pay: ResidentHowToPay | None
 
 
 class ResidentUsageMonth(ExactModel):
@@ -252,9 +266,9 @@ class ResidentUsageMonth(ExactModel):
 
 
 class ResidentUsageKind(ExactModel):
-    """The consumption of one kind in one place; what is of no certain place is one item of its kind, with `place` null."""
+    """The consumption of one kind in one place (or in the places one account counts together)."""
     kind: BillKindName
-    place: ResidentPlace | None
+    places: list[ResidentPlace]
     unit: Literal["kwh", "m3"]
     months: list[ResidentUsageMonth]
 
@@ -272,4 +286,4 @@ class ResidentBillReported(ExactModel):
 MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentTimeouts, ResidentLogos,
                                         ResidentBuilding, ResidentCardUnit, ResidentCommittee, ResidentCommitteeCan,
                                         ResidentPeriod, ResidentBillReceipt, ResidentBillReport, ResidentBillCorrected, ResidentBillRow, ResidentBillLatest, ResidentUnbilled, ResidentBills,
-                                        ResidentBillLine, ResidentMeterReading, ResidentBill, ResidentUsageMonth, ResidentUsageKind, ResidentUsage, ResidentBillReported)
+                                        ResidentBillLine, ResidentMeterReading, ResidentHowToPay, ResidentBill, ResidentUsageMonth, ResidentUsageKind, ResidentUsage, ResidentBillReported)

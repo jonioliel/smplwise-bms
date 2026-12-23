@@ -237,7 +237,7 @@ for (const lang of ['he', 'en'] as const) {
     await tap(page, '[data-action="bills-use"]');
     await expect(page.locator('.bl-bars')).toHaveCount(2);
     await shot(page, info, `${lang}-8-use`);
-    await tap(page, '[data-card="use-electricity-"] [data-month="2027-01"]');
+    await tap(page, '[data-card="use-electricity-u23"] [data-month="2027-01"]');
     await shot(page, info, `${lang}-9-use-running`);
     expect(errors).toEqual([]);
   });
@@ -304,13 +304,13 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
   const flat = placeOf('u128', 'דירה 128 - אגף צפוני, קומה 27');
   const shop = placeOf('u3', 'חנות "פרחי אלכסנדרה ואחיותיה"', undefined, 'shop');
   const big = bills([
-    toPay('electricity', '2026-12', '2026-12-31', { id: 'x1', place: shop, total: '1284319.55', quantity: '2140532.601', number: '2026-12-1007-CORRECTED-0000017/2', period: { start: '2026-12-03', end: '2026-12-29' }, report: { state: 'declined', on: '2027-01-02' } }),
-    toPay('water', '2026-12', TODAY, { id: 'x2', place: flat, total: '0.05', quantity: '0.004' }),
-    corrected('electricity', '2026-11', { id: 'x3', place: shop, total: '1184319.55', corrected: { paid_total: '1284319.55', paid_on: '2026-12-14' } }),
-    ...Array.from({ length: 40 }, (_, i) => row(i % 2 ? 'water' : 'electricity', `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`, { id: `o${i}`, place: i % 3 ? flat : shop })),
-  ], { more: true, unbilled: [{ kind: 'electricity', place: shop, period: { start: '2026-12-30', end: '2026-12-31' } }] });
+    toPay('electricity', '2026-12', '2026-12-31', { id: 'x1', places: [shop], total: '1284319.55', quantity: '2140532.601', number: '2026-12-1007-CORRECTED-0000017/2', period: { start: '2026-12-03', end: '2026-12-29' }, report: { state: 'declined', on: '2027-01-02' } }),
+    toPay('water', '2026-12', TODAY, { id: 'x2', places: [flat], total: '0.05', quantity: '0.004' }),
+    corrected('electricity', '2026-11', { id: 'x3', places: [shop], total: '1184319.55', corrected: { paid_total: '1284319.55', paid_on: '2026-12-14' } }),
+    ...Array.from({ length: 40 }, (_, i) => row(i % 2 ? 'water' : 'electricity', `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`, { id: `o${i}`, places: [i % 3 ? flat : shop] })),
+  ], { more: true, unbilled: [{ kind: 'electricity', places: [shop], period: { start: '2026-12-30', end: '2026-12-31' } }] });
   const year = Array.from({ length: 13 }, (_, i) => `${i < 12 ? 2026 : 2027}-${String((i % 12) + 1).padStart(2, '0')}`);
-  const use = (place: BillPlace, k: number): Usage['items'][number] => ({ kind: 'electricity', unit: 'kwh', place, months: year.map((month, i) => ({
+  const use = (place: BillPlace, k: number): Usage['items'][number] => ({ kind: 'electricity', unit: 'kwh', places: [place], months: year.map((month, i) => ({
     month, period: { start: `${month}-01`, end: month === '2027-01' ? TODAY : `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate())}` },
     quantity: i === 4 ? null : String(k * (i === 7 ? 0 : 400 + ((i * 97) % 380))), complete: i !== 4 && i !== 9 })) });
   const gate = newGate({ bills: big, usage: { items: [use(shop, 2911.37), use(flat, 1)] } });
@@ -341,8 +341,8 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
 
 test('worst case: names without a space, a bill by hours with fourteen lines, a reading in the millions', async ({ page }, info) => {
   const [he, en] = [placeOf('u304', 'חדר304/אגףמזרחי/כניסהמהחצרהאחורית', undefined, 'office'), placeOf('u1204', 'Suite1204EastWingRearCourtyardEntranceB', undefined, 'office')];
-  const long = toPay('electricity', '2026-12', '2027-01-20', { id: 'h1', place: he, total: '147236.98' });
-  const d = bills([long, toPay('electricity', '2026-11', '2027-01-20', { id: 'h2', place: en }), row('water', '2026-12', { id: 'h3', place: placeOf('u7', 'דירה 7'), receipt: { paid_on: '2027-01-08', total: '1284310.55', name: 'Bartholomew Fitzgerald-Montgomery III, Northwind Industries Holdings', means: 'transfer' } })]);
+  const long = toPay('electricity', '2026-12', '2027-01-20', { id: 'h1', places: [he], total: '147236.98' });
+  const d = bills([long, toPay('electricity', '2026-11', '2027-01-20', { id: 'h2', places: [en] }), row('water', '2026-12', { id: 'h3', places: [placeOf('u7', 'דירה 7')], receipt: { paid_on: '2027-01-08', total: '1284310.55', name: 'Bartholomew Fitzgerald-Montgomery III, Northwind Industries Holdings', means: 'transfer' } })]);
   const gate = newGate({ bills: d });
   const base = billOf(long);
   const hours = ['פסגה, חורף, ימי חול 17:00 עד 22:00', 'שפל, חורף', 'גבע, אביב וסתיו, ימי שישי וערבי חג 07:00 עד 20:00'];

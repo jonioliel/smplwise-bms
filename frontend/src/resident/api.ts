@@ -16,7 +16,7 @@
  *    way names its device; another device: the request is not sent and the answer is `PERSON_CHANGED`.
  * Answers are `{"code": ...}`; the page words them (text.ts).
  */
-import type { ResidentBill, ResidentBillRow, ResidentBills, ResidentMe, ResidentPlace, ResidentUsage, ResidentUsageKind } from '../api/generated/wire-tenants-resident';
+import type { ResidentBill, ResidentBillRow, ResidentBills, ResidentHowToPay, ResidentMe, ResidentPlace, ResidentUsage, ResidentUsageKind } from '../api/generated/wire-tenants-resident';
 import { apiBase } from './base';
 import { bridgeAnswer, type AppBridge } from './bridge';
 
@@ -50,14 +50,14 @@ interface SessionAnswer { session: string; expires_in: number; device_id?: strin
 export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
 /** RESIDENT-BILLS-UI-2800: the gate's answers about bills (`bills`, `bills/{kind}/{id}`, `bills/usage`). `how_to_pay` is what the management wrote
- * about paying: with a bill to pay only, a field nobody filled is empty, and a gate that does not know it sends none. */
+ * about paying: with a bill to pay only, and a field nobody filled is empty. */
 export type BillRow = ResidentBillRow;
 export type Bills = ResidentBills;
 export type BillPlace = ResidentPlace;
 export type Usage = ResidentUsage;
 export type UsageKind = ResidentUsageKind;
-export interface HowToPay { text: string; payee: string; bank: string; branch: string; account: string; link: string; phone: string }
-export type Bill = ResidentBill & { how_to_pay?: HowToPay | null };
+export type HowToPay = ResidentHowToPay;
+export type Bill = ResidentBill;
 /** TENANTS-COMMITTEE-BUILDING-PICKER-2750: one building where this phone has a committee place (`me.committee.buildings`). */
 export type CommitteeBuilding = NonNullable<NonNullable<Me['committee']>['buildings']>[number];
 

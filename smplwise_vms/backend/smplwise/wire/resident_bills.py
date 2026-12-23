@@ -1,5 +1,5 @@
-"""Response models of routers/resident_bills.py (RESIDENT-BILLS-2790): what residents reported as paid, for whoever keeps the bills. What the
-residents themselves are sent: wire/tenants_resident.py."""
+"""Response models of routers/resident_bills.py (RESIDENT-BILLS-2790): what residents reported as paid, and which bills no resident is shown,
+for whoever keeps the bills. What the residents themselves are sent: wire/tenants_resident.py."""
 from __future__ import annotations
 
 from typing import Literal
@@ -35,3 +35,26 @@ class BillReport(ExactModel):
 class BillReports(ExactModel):
     """The oldest report first; only the kinds of bills the caller may keep."""
     items: list[BillReport]
+
+
+class BillHiddenMeter(ExactModel):
+    id: str
+    name: str
+
+
+class BillsHidden(ExactModel):
+    """The bills of one customer and one kind that nobody of his is shown in the residents' app, although a person of his is marked to
+    receive them, because nobody can say which of his units they are of. `reason`: `no_place` - a meter of the bill has no unit; `other_unit` - a
+    meter stands in a unit that was not his on the days of the bill. `meters`: those meters, to be given their place."""
+    kind: Literal["electricity", "water"]
+    customer_id: str
+    customer_number: str
+    customer_name: str
+    bills: int
+    reason: Literal["no_place", "other_unit"]
+    meters: list[BillHiddenMeter]
+
+
+class BillsHiddenList(ExactModel):
+    """By the customer's name; only the kinds of bills the caller may keep. Empty when every bill says its unit."""
+    items: list[BillsHidden]

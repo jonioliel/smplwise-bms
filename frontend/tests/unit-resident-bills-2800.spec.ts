@@ -127,7 +127,7 @@ test.describe('RESIDENT-BILLS-UI-2800 what the screens decide', () => {
 
   test('a month is on no bill yet: the gate says so, it still runs, or it is after the last bill of its kind', () => {
     const [electricity, water] = USAGE.items;
-    const waits = (d: Bills, k = electricity) => k.months.filter((m) => L.waitsForBill(d, k.kind, k.place, m, TODAY)).map((m) => m.month);
+    const waits = (d: Bills, k = electricity) => k.months.filter((m) => L.waitsForBill(d, k.kind, k.places, m, TODAY)).map((m) => m.month);
     expect(waits(STORY)).toEqual(['2026-06', '2027-01']);
     expect(waits(STORY, water)).toEqual(['2027-01']);
     expect(waits(bills([row('electricity', '2026-10')]))).toEqual(['2026-11', '2026-12', '2027-01']);
@@ -473,7 +473,7 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     w = await world(story());
     await w.start('payments');
     await w.press('[data-action="bills-use"]');
-    const card = '[data-card="use-electricity-"]';
+    const card = '[data-card="use-electricity-u23"]';
     expect(w.all(`${card} .bl-bar`)).toHaveLength(8);
     expect(w.all(`${card} .bl-bar[aria-pressed="true"]`)[0].getAttribute('data-month')).toBe('2026-12');
     expect(w.all(card)[0].textContent).toContain('312.4 קוט״ש');
@@ -551,10 +551,10 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     expect(w.all('[data-action="bill-file"]')).toHaveLength(1);
   });
 
-  test('several units: each on its own once the gate names them, and one of them can be picked', async () => {
+  test('several units: each on its own, and one of them can be picked', async () => {
     const [flat, lot] = [placeOf('u12', 'דירה 12', 'Apartment 12'), placeOf('u31', 'חניה 31', 'Parking 31', 'parking')];
-    const two = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', place: flat }), toPay('electricity', '2026-12', '2027-01-20', { id: 'p1', place: lot })]);
-    const use = { items: [{ ...USAGE.items[0], place: flat }, { ...USAGE.items[0], place: lot }] };
+    const two = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', places: [flat] }), toPay('electricity', '2026-12', '2027-01-20', { id: 'p1', places: [lot] })]);
+    const use = { items: [{ ...USAGE.items[0], places: [flat] }, { ...USAGE.items[0], places: [lot] }] };
     w = await world(story({ bills: ok(two), 'bills/usage': ok(use) }));
     await w.start('payments');
     expect(w.words()).toContain('חניה 31');
@@ -567,17 +567,50 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     expect(w.all('.bl-bars')).toHaveLength(2);
   });
 
-  test('a unit is its id: two of the same name stay two; its name comes in the page\'s language; a bill the gate names no unit of has none', async () => {
+  test('one bill for two units: both names, and it is found under each of them', async () => {
+    const [flat, lot] = [placeOf('u12', 'דירה 12', 'Apartment 12'), placeOf('u31', 'חניה 31', 'Parking 31', 'parking')];
+    const both = toPay('electricity', '2026-12', '2027-01-20', { id: 'j1', places: [flat, lot] });
+    const d = bills([both, toPay('water', '2026-12', '2027-01-20', { id: 'w1', places: [flat] })], { unbilled: [{ kind: 'electricity', places: [flat, lot], period: { start: '2026-06-12', end: '2026-06-30' } }] });
+    w = await world(story({ bills: ok(d), 'bills/electricity/j1': ok(billOf(both)), 'bills/usage': ok({ items: [{ ...USAGE.items[0], places: [flat, lot] }, { ...USAGE.items[1], places: [flat] }] }) }));
+    await w.start('payments');
+    expect(w.words()).toContain('דירה 12 וחניה 31');
+    await w.press('[data-action="bills-all"]');
+    for (const [unit, found] of [['u12', ['j1', 'w1']], ['u31', ['j1']]] as const) {
+      await w.press(`[data-place="${unit}"]`);
+      expect(w.all('[data-bill]').map((b) => b.getAttribute('data-bill')), unit).toEqual(found);
+    }
+    await w.press('[data-action="bills-use"]');
+    expect(w.all('.bl-bars'), 'the parking place: what is measured with the flat').toHaveLength(1);
+    expect(w.words()).toContain('דירה 12 וחניה 31');
+    await w.press('[data-action="bills-back"]');
+    await w.press('[data-bill="j1"]');
+    expect(w.all('[data-card="bill"]')[0].textContent).toContain('דירה 12 וחניה 31');
+  });
+
+  test('the names of the units: up to three by name, from four on the first two and how many more', () => {
+    const units = ['דירה 5', 'חניה 12', 'מחסן 3', 'חנות 1', 'חניה 13'].map((he, i) => placeOf(`u${i}`, he, `Unit ${i}`));
+    const more = (names: string, n: number) => `${names} ועוד ${n}`;
+    const names = (n: number, lang: 'he' | 'en' = 'he') => L.placeNames(lang, units.slice(0, n), more);
+    expect([1, 2, 3, 4, 5].map((n) => names(n))).toEqual(['דירה 5', 'דירה 5 וחניה 12', 'דירה 5, חניה 12 ומחסן 3', 'דירה 5, חניה 12 ועוד 2', 'דירה 5, חניה 12 ועוד 3']);
+    expect(names(2, 'en')).toBe('Unit 0 and Unit 1');
+    expect(L.placeName('ru', { ...units[0], name: { ...units[0].name, ru: '' } })).toBe('דירה 5');
+  });
+
+  test('a person of one unit: an opened bill says the unit, and the lists do not repeat it (the page says it at the top)', async () => {
+    w = await world(story());
+    await w.start('payments');
+    expect(w.all('[data-bill]')[0].textContent).not.toContain('דירה 23');
+    await w.press('[data-bill]');
+    expect(w.all('[data-card="bill"]')[0].textContent).toContain('דירה 23');
+  });
+
+  test('a unit is its id: two of the same name stay two', async () => {
     const [one, other] = [placeOf('u1', 'מחסן 4', 'Storage 4', 'storage'), placeOf('u2', 'מחסן 4', 'Storage 4', 'storage')];
-    expect(L.placesOf([{ place: one }, { place: null }, {}, { place: other }, { place: { ...one } }]).map((p) => p.id)).toEqual(['u1', 'u2']);
-    expect(L.placeName('en', one)).toBe('Storage 4');
-    expect(L.placeName('ru', { ...one, name: { ...one.name, ru: '' } })).toBe('מחסן 4');
-    expect(L.placeName('he', null)).toBe('');
-    const d = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', place: one }), toPay('electricity', '2026-12', '2027-01-20', { id: 'b1', place: other }), toPay('water', '2026-12', '2027-01-20', { id: 'c1', place: null })]);
-    const use = { items: [{ ...USAGE.items[0], place: one }, { ...USAGE.items[0], place: other }] };
+    expect(L.placesOf([{ places: [one] }, { places: [other, { ...one }] }]).map((p) => p.id)).toEqual(['u1', 'u2']);
+    const d = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', places: [one] }), toPay('electricity', '2026-12', '2027-01-20', { id: 'b1', places: [other] })]);
+    const use = { items: [{ ...USAGE.items[0], places: [one] }, { ...USAGE.items[0], places: [other] }] };
     w = await world(story({ bills: ok(d), 'bills/usage': ok(use) }));
     await w.start('payments');
-    expect(w.words()).not.toContain('null');
     await w.press('[data-action="bills-all"]');
     expect(w.all('[data-place]')).toHaveLength(3);
     await w.press('[data-place="u2"]');

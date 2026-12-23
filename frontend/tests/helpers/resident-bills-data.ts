@@ -16,6 +16,8 @@ const end = (month: string): string => {
 export const HOW: HowToPay = {
   text: 'אפשר גם בצ׳ק בתיבת ההנהלה בלובי.\nבכל תשלום לכתוב את מספר החשבון.', payee: 'נכסי הדוגמה בע״מ', bank: 'בנק הדוגמה', branch: '000', account: '12-0000000', link: 'https://pay.example.org/ela?building=7', phone: '03-0000000',
 };
+/** the unit of the story's resident */
+export const HOME = placeOf('u23', 'דירה 23', 'Apartment 23');
 export const wholeMonth = (month: string) => ({ start: `${month}-01`, end: end(month) });
 
 /** Every number of the story adds up: what a quantity costs, line by line, and the readings that follow each other month by month. */
@@ -46,7 +48,7 @@ export function row(kind: Kind, month: string, over: Partial<BillRow> = {}): Bil
     kind, id: `${kind[0]}${month.replace('-', '')}`, number: `${month}-1007${kind === 'water' ? '/2' : ''}`, period: wholeMonth(month),
     issued_on: after(month, '04'), due_on: null, quantity, unit: kind === 'water' ? 'm3' : 'kwh',
     total, state: 'paid', corrected: null, receipt: { paid_on: after(month, '08'), total, name: 'דנה לוי', means: 'transfer' },
-    report: null, can_report: false, file: true, place: null, ...over,
+    report: null, can_report: false, file: true, places: [HOME], ...over,
   };
 }
 export const toPay = (kind: Kind, month: string, due: string | null, over: Partial<BillRow> = {}): BillRow =>
@@ -66,12 +68,12 @@ export const STORY: Bills = bills([
   corrected('electricity', '2026-11'),
   row('water', '2026-11'),
   ...['2026-10', '2026-09', '2026-08', '2026-07'].flatMap((m) => [row('electricity', m), row('water', m)]),
-], { unbilled: [{ kind: 'electricity', place: null, period: { start: '2026-06-12', end: '2026-06-30' } }] });
+], { unbilled: [{ kind: 'electricity', places: [HOME], period: { start: '2026-06-12', end: '2026-06-30' } }] });
 
 export function billOf(b: BillRow, over: Partial<Bill> = {}): Bill {
   const { lines, amount, vat } = cost(b.kind, b.quantity);
   const start = readAt(b.kind, b.period.start.slice(0, 7));
-  return { bill: b, lines: lines.map((l) => ({ ...l, period: b.period })), readings: [{ start: start.toFixed(3), end: (start + Number(b.quantity)).toFixed(3) }], amount, vat, ...over };
+  return { bill: b, lines: lines.map((l) => ({ ...l, period: b.period })), readings: [{ start: start.toFixed(3), end: (start + Number(b.quantity)).toFixed(3) }], amount, vat, how_to_pay: null, ...over };
 }
 
 const months = (values: (string | null)[]): UsageKind['months'] => ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01'].map((month, i) => ({
@@ -79,6 +81,6 @@ const months = (values: (string | null)[]): UsageKind['months'] => ['2026-06', '
   period: { start: month === '2026-06' ? '2026-06-12' : `${month}-01`, end: month === '2027-01' ? '2027-01-10' : end(month) },
 }));
 export const USAGE: Usage = { items: [
-  { kind: 'electricity', place: null, unit: 'kwh', months: months(['268.10', '510.45', '550.45', '462.01', '350.80', '302.40', '312.40', '118.60']) },
-  { kind: 'water', place: null, unit: 'm3', months: months(['7.300', '12.450', '12.650', '11.950', '10.750', '10.350', '11.250', '3.480']) },
+  { kind: 'electricity', places: [HOME], unit: 'kwh', months: months(['268.10', '510.45', '550.45', '462.01', '350.80', '302.40', '312.40', '118.60']) },
+  { kind: 'water', places: [HOME], unit: 'm3', months: months(['7.300', '12.450', '12.650', '11.950', '10.750', '10.350', '11.250', '3.480']) },
 ] };

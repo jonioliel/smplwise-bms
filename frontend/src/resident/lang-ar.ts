@@ -442,6 +442,7 @@ const AR: Readonly<Record<string, string>> = {
   'This bill was corrected after it was paid.': 'صُحّحت هذه الفاتورة بعد دفعها.',
   'There is nothing to pay for now. The management will tell you if a difference is left.': 'لا يوجد ما يُدفع حاليًا. ستُعلمكم الإدارة إذا بقي فرق.',
   'The payment itself happens outside the app. "I paid" only tells the management.': 'يتم الدفع نفسه خارج التطبيق. «دفعتُ» تُبلغ الإدارة فقط.',
+  '{names} and {n} more': '{names} و{n} أخرى',
   'How to pay': 'كيفية الدفع',
   'Bank': 'البنك',
   'Branch': 'الفرع',

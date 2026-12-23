@@ -5,7 +5,8 @@
 
 /**
  * `GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them).
- * `readings`: one for each meter of the bill, without its name.
+ * `readings`: one for each meter of the bill, without its name. `how_to_pay`: only on a bill that is to pay, and null while the
+ * management wrote nothing.
  */
 export interface ResidentBill {
   bill: ResidentBillRow;
@@ -13,6 +14,7 @@ export interface ResidentBill {
   readings: ResidentMeterReading[];
   amount: string;
   vat: string;
+  how_to_pay: ResidentHowToPay | null;
 }
 
 /** What was paid on the bill that this one replaced, and on which day. */
@@ -74,7 +76,7 @@ export interface ResidentBillRow {
   kind: "electricity" | "water";
   id: string;
   number: string;
-  place: ResidentPlace | null;
+  places: ResidentPlace[];
   period: ResidentPeriod;
   issued_on: string;
   due_on: string | null;
@@ -192,6 +194,17 @@ export interface ResidentDevice {
   paired_at: string;
 }
 
+/** How to pay, as the management wrote it, always the newest text; an empty field is `""`. `link`: https only. `text` keeps its lines. */
+export interface ResidentHowToPay {
+  text: string;
+  payee: string;
+  bank: string;
+  branch: string;
+  account: string;
+  link: string;
+  phone: string;
+}
+
 /**
  * TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's logos - ours (drawn by the page itself) on or off, and the developer's
  * company logo as a file name under the gate's `/logo/` route (null: none, or switched off).
@@ -234,8 +247,9 @@ export interface ResidentPeriod {
 }
 
 /**
- * The unit a bill or a consumption is of, always one of this person's own card (`id` as in `ResidentCardUnit`). `kind`: what the unit
- * behaves like; null for a unit without a type. Wherever a `place` is null the server does not know it for certain: nothing is guessed.
+ * A unit a bill or a consumption is of, always one of this person's own card (`id` as in `ResidentCardUnit`). `kind`: what the unit
+ * behaves like; null for a unit without a type. A list of `places` is never empty, the home unit first: what the server cannot say the
+ * unit of is not sent at all. More than one: a single account counts the meters of all of them.
  */
 export interface ResidentPlace {
   id: string;
@@ -257,7 +271,7 @@ export interface ResidentTimeouts {
 /** The first days of a new resident that are on no bill yet; a bill of them is made separately. Only his own days. */
 export interface ResidentUnbilled {
   kind: "electricity" | "water";
-  place: ResidentPlace | null;
+  places: ResidentPlace[];
   period: ResidentPeriod;
 }
 
@@ -266,10 +280,10 @@ export interface ResidentUsage {
   items: ResidentUsageKind[];
 }
 
-/** The consumption of one kind in one place; what is of no certain place is one item of its kind, with `place` null. */
+/** The consumption of one kind in one place (or in the places one account counts together). */
 export interface ResidentUsageKind {
   kind: "electricity" | "water";
-  place: ResidentPlace | null;
+  places: ResidentPlace[];
   unit: "kwh" | "m3";
   months: ResidentUsageMonth[];
 }

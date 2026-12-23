@@ -442,6 +442,7 @@ const RU: Readonly<Record<string, string>> = {
   'This bill was corrected after it was paid.': 'Этот счёт исправили после оплаты.',
   'There is nothing to pay for now. The management will tell you if a difference is left.': 'Сейчас платить ничего не нужно. Управляющая компания сообщит, если останется разница.',
   'The payment itself happens outside the app. "I paid" only tells the management.': 'Сама оплата проходит вне приложения. Кнопка «Сообщить об оплате» только уведомляет управляющую компанию.',
+  '{names} and {n} more': '{names} и ещё {n}',
   'How to pay': 'Как оплатить',
   'Bank': 'Банк',
   'Branch': 'Отделение',
