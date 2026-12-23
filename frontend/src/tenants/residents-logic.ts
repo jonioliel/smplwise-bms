@@ -14,7 +14,7 @@
  * A list never holds a full number: the masked one (`••••••67`) or nothing; the number is shown only after the logged reveal.
  */
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
-import type { TenantCardApp, TenantResidentRow, TenantsResidentsCounts, TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
+import type { TenantCardApp, TenantResidentRow, TenantsResidentsCounts, TenantsResidentsOverview, TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
 import type { TenantCardDetail, TenantFloor, TenantsStructure, TenantUnit } from '../api/generated/wire-tenants';
 import type { TenantJoinCode } from '../api/generated/wire-tenants-gate';
 
