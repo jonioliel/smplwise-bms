@@ -78,8 +78,8 @@ DOUBT = {  # what the counter shows at each reading, and what the bill is told: 
 def test_a_number_that_was_dropped_and_may_have_been_true_is_told(tmp_path, medium, name):
     """Nothing is added for it, because it may have been false. The bill says how much is missing if it was not."""
     shown, said = DOUBT[name]
-    k = {"electricity": 1, "water": 20}[medium]  # the slack of water is twenty litres
-    store = seen(tmp_path / "m.db", medium, lambda m: k * shown[m // READ], READ * len(shown))
+    k, limit = {"electricity": (1, 100.0), "water": (20, 2_000.0)}[medium]  # the slack of water is twenty litres
+    store = seen(tmp_path / "m.db", medium, lambda m: k * shown[m // READ], READ * len(shown), limit)
     assert told(store) == [(said[0], k * said[1])] and counted(store) == k * (shown[-1] - shown[0])
 
 
