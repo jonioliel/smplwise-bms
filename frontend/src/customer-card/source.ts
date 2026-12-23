@@ -44,7 +44,7 @@ export function customerFrom(card: CustomerCard, parts: CustomerParts): Customer
     id: card.id, kind: card.kind === 'company' ? 'company' : 'person', name: card.name, number: card.billing?.customer_number ?? '', taxId: card.tax_id ?? '', phone: card.phone ?? '', email: card.email ?? '',
     since: card.holdings.flatMap((h) => (h.starts_on ? [h.starts_on] : [])).sort()[0] ?? '',
     holdings: card.holdings.map(holding),
-    contacts: card.contacts.map((p): Contact => ({ id: p.card_id, name: p.name, role: 'staff', words: cardRoleText(p.role), phone: '', app: channel.get(p.card_id) === 'app', bills: p.sees_bills, left: p.left,
+    contacts: card.contacts.map((p): Contact => ({ id: p.card_id, name: p.name, role: 'staff', words: cardRoleText(p.role), phone: '', app: channel.get(p.card_id) === 'app', bills: p.sees_bills, billsUntil: p.bills_until ?? '', left: p.left,
       channel: (channel.get(p.card_id) ?? 'none') as Contact['channel'], ...(!p.left && building.get(p.unit_id) ? { href: residentHref(building.get(p.unit_id) ?? '', p.unit_id, p.card_id) } : {}) })),
     bills: [...(parts.bills?.items ?? []).map(bill), ...(parts.dues ?? []).map(due)],
     inquiries: (parts.inquiries ?? []).map((i) => ({ id: i.id, kind: 'ticket' as const, title: i.subject, when: i.created_at, open: i.open, href: inquiryHref(i.id) })),

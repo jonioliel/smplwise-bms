@@ -50,3 +50,6 @@ export const monthText = (iso: string): string => `${NAMES[Number(iso.slice(5, 7
 /** The month alone while it is of this year: for a narrow label. */
 export const monthBrief = (iso: string): string => (iso.slice(0, 4) === String(new Date().getFullYear()) ? (NAMES[Number(iso.slice(5, 7)) - 1] ?? '') : monthText(iso));
 export const monthLetter = (iso: string): string => String(Number(iso.slice(5, 7)));
+
+/** Whoever receives the bills, and up to which day when a turnover set one. */
+export const billsText = (until?: string | null): string => (until ? tr('מקבל חשבונות עד {date}', { date: fmtDate(until) }) : tr('מקבל חשבונות'));
