@@ -243,3 +243,81 @@ def test_a_replace_restore_leaves_nothing_out(w):  # noqa: F811
     assert out["customers_left_out"] == {}
     one_customer_in_a_place(w)
     assert SEP15.hour == 21 and w.next_card()["name"] == NEW
+
+
+# ================================================================ a backup from before the customers replaces everything but them
+
+@pytest.fixture()
+def turned(w, water):  # noqa: F811
+    """A backup of 2.78 with a draft of Dana's over 16 days, and the turnover that came after the update."""
+    from test_customer_restore_2790 import archive as as_written_by
+
+    old = w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-16"})
+    w.archive = as_written_by(w.g, "2.78")
+    w.ask("DELETE", f"{API}/energy/bills/{old['id']}?row_version={old['row_version']}", expect=204)
+    w.before = w.save(leaving=[])
+    with w.db.connection() as conn:
+        w.said = backup.restore(w.g.settings, conn, w.archive, mode="replace")["customers_left_out"]
+    set_switch(w.db, "customers.enabled", True)
+    return w
+
+
+def test_the_days_of_an_account_outlive_a_backup_that_does_not_know_them(turned):
+    """The stays are kept, so the days of the accounts are too: Dana's end with her stay, and only a person makes the bill of her last days,
+    which was not in the backup."""
+    from smplwise.services import energy_billing as eb
+
+    w = turned  # noqa: F811
+    one_customer_in_a_place(w)
+    assert w.said == {"drafts": 1, "accounts": 2}, "her draft of 16 days, and her two accounts"
+    assert [a["status"] for a in w.accounts(w.old)] == ["paused"]
+    refused = w.ask("POST", f"{API}/energy/accounts/{w.acc['id']}/bills", {"period": {"from": "2026-09-01", "to": "2026-09-16"}, "client_request_id": uuid.uuid4().hex}, expect=409)
+    assert refused["code"] == "account_passed_on"
+    w.clock.at = w.clock.at.replace(month=10, day=6)
+    eb.auto_generate(w.db)
+    assert drafts(w, w.old) == []
+    assert w.draft(w.acc["id"], {"from": "2026-09-01", "to": LEAVES})["total"] == "198.24"
+    keys = [r[0] for r in rows(w, "SELECT key FROM settings WHERE key LIKE 'customers.account.%'")]
+    assert sorted(k.split(".")[2] for k in keys) == ["energy", "water"], "the accounts of the next customer are not in the backup, and neither are their days"
+
+
+def test_both_cards_open_after_such_a_restore_and_the_undo_still_works(turned):
+    w = turned  # noqa: F811
+    noam = w.next_card()
+    assert noam["billing"] is None and noam["holdings"][0]["starts_on"] == ENTERS
+    [his] = w.ask("GET", w.url(customer=noam))["items"]
+    assert (his["side"], his["opened"]) == ("entering", [])
+    [hers] = w.ask("GET", w.url())["items"]
+    assert (hers["id"], hers["undo"]["possible"], hers["finals"]) == (w.before["id"], True, [])
+    w.undo(w.before)
+    assert [c["name"] for c in w.ask("GET", URL)["items"]] == [OLD]
+    assert [a["status"] for a in w.accounts(w.old)] == ["active"] and w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] is None
+    assert w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-16"})["total"] == "226.56"
+    one_customer_in_a_place(w)
+
+
+def test_an_account_that_went_on_begins_on_his_first_day_also_after_such_a_restore(w):  # noqa: F811
+    from test_customer_restore_2790 import archive as as_written_by
+
+    noam = w.customer(NEW, phone="050-000-0104")
+    mine = w.account(noam, "[מונה 5]", name="שלי")
+    path = as_written_by(w.g, "2.78")
+    done = w.save(accept=True, next={"customer_id": noam["id"], "contacts": []})
+    with w.db.connection() as conn:
+        backup.restore(w.g.settings, conn, path, mode="replace")
+    set_switch(w.db, "customers.enabled", True)
+    [back] = w.accounts(noam)
+    assert (back["id"], back["first_period_start"]) == (mine["id"], ENTERS)
+    one_customer_in_a_place(w)
+    w.undo(done)
+    assert [a["first_period_start"] for a in w.accounts(noam)] == ["2026-08-01"]
+
+
+def test_a_broken_row_of_an_archive_does_not_stop_the_merge(w):  # noqa: F811
+    from smplwise.services import customer_restore
+
+    data = {"settings": [{"key": "customers.turnover.x", "value": "{"}, {"key": "customers.turnover.y", "value": "[]"}, {"key": "customers.account.energy.z", "value": "7"},
+                         {"key": "site.name", "value": "x"}, "not a row"]}
+    with w.db.connection() as conn:
+        assert customer_restore.leave_out(conn, data) == {}
+    assert data["settings"] == [{"key": "site.name", "value": "x"}, "not a row"]

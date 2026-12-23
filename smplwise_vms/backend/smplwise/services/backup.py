@@ -1071,7 +1071,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                     # one rule for what stays (_kept_setting: the keep list, its prefixes and the fail-closed policy families) plus the
                     # sensitive settings the archive does not bring
                     sensitive_kept = set(keep_sensitive) | set(settings_invalid)  # CORE-04: an invalid archive value keeps the current one
-                    gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall() if not _kept_setting(r[0]) and r[0] not in sensitive_kept]
+                    with_customers = customer_restore.KEPT_SETTINGS if customers_now is not None else ()  # CUSTOMERS-2790
+                    gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall()
+                            if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers)]
                     for i in range(0, len(gone), 400):
                         part = gone[i:i + 400]
                         conn.execute(f"DELETE FROM settings WHERE key IN ({', '.join('?' * len(part))})", part)
@@ -1179,7 +1181,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
     tenants = _tenants_backup.after_restore(conn, settings.data_dir)
-    customer_restore.settle(conn, customers_now)
+    settled = customer_restore.settle(conn, customers_now)
+    customers_left_out = {k: customers_left_out.get(k, 0) + settled.get(k, 0) for k in {**customers_left_out, **settled}}
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)

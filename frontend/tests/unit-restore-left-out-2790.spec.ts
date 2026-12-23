@@ -6,7 +6,7 @@ import { leftOutText } from '../src/api/backup';
 test('the message of a merge names what was not added', () => {
   expect(leftOutText()).toBe('');
   expect(leftOutText({})).toBe('');
-  expect(leftOutText({ turnovers: 1, customers: 1, holdings: 1, drafts: 2 })).toBe(' · לא נוספו, כי היום רשום אחרת: החלפת לקוח אחת, לקוח אחד, שיוך אחד ליחידה, 2 טיוטות');
-  expect(leftOutText({ accounts: 1 })).toBe(' · חשבון אחד נוסף מושהה');
-  expect(leftOutText({ holdings: 3, accounts: 2 })).toBe(' · לא נוספו, כי היום רשום אחרת: 3 שיוכים ליחידה · 2 חשבונות נוספו מושהים');
+  expect(leftOutText({ turnovers: 1, customers: 1, holdings: 1, drafts: 2 })).toBe(' · לא הוחזרו, כי היום רשום אחרת: החלפת לקוח אחת, לקוח אחד, שיוך אחד ליחידה, 2 טיוטות');
+  expect(leftOutText({ accounts: 1 })).toBe(' · חשבון אחד הוחזר מושהה');
+  expect(leftOutText({ holdings: 3, accounts: 2 })).toBe(' · לא הוחזרו, כי היום רשום אחרת: 3 שיוכים ליחידה · 2 חשבונות הוחזרו מושהים');
 });

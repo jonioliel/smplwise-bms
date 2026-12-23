@@ -5,6 +5,8 @@ residents are the archive's, and whoever was added after it was made is gone. A 
 and his name and details - which lived in the billing customer - stay with him. The card says that his bills are not in the backup that was
 restored (`bills_lost_at`), until he is matched again or gets a billing customer of his own (services/customers._link_billing).
 
+The days of each account and the turnovers stay with the customers (`KEPT_SETTINGS`, `_own_days_again`).
+
 A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today."""
 from __future__ import annotations
 
@@ -12,17 +14,18 @@ import datetime as dt
 import json
 import sqlite3
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ..audit import audit
-from ..db import now_iso
+from ..db import now_iso, set_setting
 from . import account_span
 from . import energy_periods as per
 from .customer_turnover import KEY as TURNOVERS
 from .customers import DETAILS
 
 Archive = dict[str, list[dict[str, Any]]]
+KEPT_SETTINGS = (account_span.KEY, TURNOVERS)  # with the customers, when the archive does not know them (backup.restore)
 MEDIA = ("energy", "water")
 
 # (the name in the log, the table, the row it points at is gone)
@@ -37,8 +40,26 @@ def _rows(data: Archive, table: str) -> list[dict[str, Any]]:
 
 
 def _marks(rows: Iterable[Any], prefix: str) -> dict[str, Any]:
-    """{the rest of the key: the value} of the settings rows under a prefix."""
-    return {str(r["key"])[len(prefix):]: json.loads(r["value"]) for r in rows if str(r["key"]).startswith(prefix)}
+    """{the rest of the key: the value} of the settings rows under a prefix. A row of an archive that is not what the product writes is not here."""
+    out = {}
+    for r in rows:
+        if str(r["key"]).startswith(prefix):
+            try:
+                value = json.loads(r["value"])
+            except (TypeError, ValueError):
+                continue
+            if (isinstance(value, list) and len(value) == 2) if prefix == account_span.KEY else (isinstance(value, dict) and value.keys() >= {"from", "to", "accounts"}):
+                out[str(r["key"])[len(prefix):]] = value
+    return out
+
+
+def _now(conn: sqlite3.Connection, prefix: str) -> dict[str, Any]:
+    return _marks(conn.execute("SELECT key, value FROM settings WHERE key LIKE 'customers.%'").fetchall(), prefix)
+
+
+def _covers(mark: list[str | None], bill: Mapping[str, Any]) -> bool:
+    span = account_span.Span(*(dt.date.fromisoformat(d) if d else None for d in mark))
+    return span.covers(per.Period(dt.date.fromisoformat(bill["period_start"]), dt.date.fromisoformat(bill["period_end"])))
 
 
 class _Merge:
@@ -48,8 +69,11 @@ class _Merge:
         self.conn, self.data = conn, data
         self.left: Counter[str] = Counter()
         self.customers = self._ids("customers")
-        settings = conn.execute("SELECT key, value FROM settings WHERE key LIKE 'customers.%'").fetchall()
-        self.turnovers, self.days = _marks(settings, TURNOVERS), _marks(settings, account_span.KEY)
+        self.turnovers, self.days = _now(conn, TURNOVERS), _now(conn, account_span.KEY)
+        said = [{"key": r.get("key"), "value": r.get("value")} for r in _rows(data, "settings")]
+        self.their_turnovers, self.their_days = _marks(said, TURNOVERS), _marks(said, account_span.KEY)
+        for prefix, good in ((TURNOVERS, self.their_turnovers), (account_span.KEY, self.their_days)):
+            self.drop("settings", lambda r, p=prefix, g=good: str(r.get("key")).startswith(p) and str(r["key"])[len(p):] not in g)  # type: ignore[misc]
 
     def _ids(self, table: str) -> set[str]:
         return {r[0] for r in self.conn.execute(f"SELECT id FROM {table}").fetchall()}
@@ -91,8 +115,7 @@ class _Merge:
     def undone(self) -> None:
         """A turnover that is not here, of a customer who is: he is in the place as today says. Whatever the turnover made stays out with it,
         as an undo takes it back (customer_turnover._take_back); a bill that was issued is a document and comes in."""
-        said = _marks(({"key": r.get("key"), "value": r.get("value")} for r in _rows(self.data, "settings") if str(r.get("key")).startswith(TURNOVERS)), TURNOVERS)
-        for tid, t in said.items():
+        for tid, t in self.their_turnovers.items():
             if tid in self.turnovers or not (t["from"] in self.customers or t["from"] in self.out):
                 continue
             self.left["turnovers"] += 1
@@ -166,7 +189,6 @@ class _Merge:
     def own_days(self) -> None:
         """The days of an account that is here are the ones of today. A draft that reaches over them is of days that are on the bills of the
         next customer or of the one before, and one beside the final draft is of days that are in it."""
-        archived = _marks(({"key": r.get("key"), "value": r.get("value")} for r in _rows(self.data, "settings") if str(r.get("key")).startswith(account_span.KEY)), account_span.KEY)
         for medium in MEDIA:
             here = self._ids(f"{medium}_accounts")
             self.drop("settings", lambda r, m=medium, here=here: str(r.get("key")).startswith(f"{account_span.KEY}{m}.") and str(r["key"]).rsplit(".", 1)[1] in here)  # type: ignore[misc]
@@ -176,14 +198,12 @@ class _Merge:
                 if b.get("state") != "draft":
                     continue
                 aid = b.get("account_id")
-                mark = (self.days if aid in here else archived).get(f"{medium}.{aid}")
+                mark = (self.days if aid in here else self.their_days).get(f"{medium}.{aid}")
                 if mark is None:
                     continue
-                span = account_span.Span(*(dt.date.fromisoformat(d) if d else None for d in mark))
-                days = per.Period(dt.date.fromisoformat(b["period_start"]), dt.date.fromisoformat(b["period_end"]))
-                again = span.last and not b.get("replaces_bill_id") and any(
+                again = mark[1] and not b.get("replaces_bill_id") and any(
                     w["account_id"] == aid and w["period_start"] < b["period_end"] and b["period_start"] < w["period_end"] for w in waiting)
-                if not span.covers(days) or again:
+                if again or not _covers(mark, b):
                     out.add(b["id"])
             self._bills(medium, out)
 
@@ -214,11 +234,11 @@ def remember(conn: sqlite3.Connection, kept: list[str]) -> list[dict[str, Any]] 
     return [dict(r) for r in conn.execute(f"SELECT c.id, e.revision AS seen, {', '.join(f'e.{k}' for k in DETAILS)} FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id").fetchall()]
 
 
-def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> None:
+def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> dict[str, int]:
     """Once the archive's rows are in: whatever points at a row that is not there any more is taken off, with one line in the log that
-    says how many."""
+    says how many. Returns what `leave_out` does, for a restore that replaced the accounts under the customers of today."""
     if before is None:
-        return
+        return {}
     gone = {r[0] for r in conn.execute("SELECT id FROM customers WHERE energy_customer_id NOT IN (SELECT id FROM energy_customers)").fetchall()}
     for c in before:
         if c["id"] in gone:
@@ -227,3 +247,41 @@ def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> Non
     counts = {"billing": len(gone), **{name: conn.execute(f"DELETE FROM {table} WHERE {lost}").rowcount for name, table, lost in _LINKS}}
     if any(counts.values()):
         audit(conn, actor=None, action="customers.restore.after", decision="allowed", resource_type="customer", resource_id="*", details=counts)
+    return _own_days_again(conn)
+
+
+def _own_days_again(conn: sqlite3.Connection) -> dict[str, int]:
+    """The stays of today were kept, and the days of each account with them, while the accounts and the bills are the archive's: from before
+    the turnover. So an account that passed on is closed again, one that went on begins on its customer's first day, a draft over the days
+    of the other customer goes, and a turnover forgets the accounts that are not there any more. An issued bill stays: it is a document."""
+    left: Counter[str] = Counter()
+    here = {m: {r[0] for r in conn.execute(f"SELECT id FROM {m}_accounts").fetchall()} for m in MEDIA}
+    for key, mark in _now(conn, account_span.KEY).items():
+        medium, _, aid = key.partition(".")
+        if aid not in here[medium]:
+            conn.execute("DELETE FROM settings WHERE key = ?", (account_span.KEY + key,))
+            continue
+        if mark[1]:
+            left["accounts"] += conn.execute(f"UPDATE {medium}_accounts SET status = 'paused', revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'active'",
+                                             (now_iso(), aid)).rowcount
+        drafts = conn.execute(f"SELECT id, period_start, period_end FROM {medium}_bills WHERE account_id = ? AND state = 'draft'", (aid,)).fetchall()
+        for b in drafts:
+            if not _covers(mark, b):
+                conn.execute(f"DELETE FROM {medium}_bill_events WHERE bill_id = ?", (b["id"],))
+                conn.execute(f"DELETE FROM {medium}_auto_runs WHERE bill_id = ?", (b["id"],))
+                conn.execute(f"DELETE FROM {medium}_bills WHERE id = ?", (b["id"],))
+                left["drafts"] += 1
+        if mark[0]:
+            conn.execute(f"UPDATE {medium}_accounts SET first_period_start = :first, revision = revision + 1, updated_at = :now WHERE id = :id AND first_period_start < :first "
+                         f"AND NOT EXISTS (SELECT 1 FROM {medium}_bills WHERE account_id = :id AND state != 'void')", {"first": mark[0], "now": now_iso(), "id": aid})
+    for tid, t in _now(conn, TURNOVERS).items():
+        t["accounts"] = [a for a in t["accounts"] if a["id"] in here[a["m"]]]
+        for a in t["accounts"]:
+            a["new"] = a["new"] if a["new"] in here[a["m"]] else None
+            a["into"] = a["into"] if a["into"] and a["into"]["id"] in here[a["m"]] else None
+            if a["bill"] and not conn.execute(f"SELECT 1 FROM {a['m']}_bills WHERE id = ?", (a["bill"],)).fetchone():
+                a["bill"] = None
+        his = conn.execute("SELECT energy_customer_id FROM customers WHERE id = ?", (t["to"],)).fetchone()
+        t["number_made"] = bool(t["number_made"] and his and his[0])
+        set_setting(conn, TURNOVERS + tid, json.dumps(t))
+    return {k: n for k, n in left.items() if n}
