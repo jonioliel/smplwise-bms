@@ -88,10 +88,14 @@ export interface MockOptions {
   saveFails?: string[];
   /** METERS-EASY-CONNECT-2780: one meter gets a transformer ratio: its last reading in the system and what its source shows now, both in kWh of energy */
   ratio?: { id: string; ratio: number; value_kwh: number; shown_kwh: number };
+  /** METER-PLACE-EMPTY-2790: the sites with their buildings and floors (without it the catalogue is refused); the tenants module is on */
+  sites?: unknown[];
+  tenants?: boolean;
 }
 
-function me(perms: string[]) {
+function me(perms: string[], tenants = false) {
   return {
+    ...(tenants ? { modules: { tenants: true, tenants_kind: 'residential' } } : {}),
     user: { id: 'u-elec', username: 'elec', display_name: 'דנה', source: 'ingress' }, channel: 'local', remote: null, bindings: [],
     permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done',
   };
@@ -170,7 +174,8 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
     const url = new URL(req.url());
     const p = url.pathname.replace(/^.*\/api\/v1\//, '');
     const method = req.method();
-    if (p === 'me') return json(route, me(perms));
+    if (p === 'me') return json(route, me(perms, opts.tenants));
+    if (p === 'sites' && opts.sites) return json(route, { sites: opts.sites, can_create_site: perms.includes('system.configure') });
     if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a' }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
