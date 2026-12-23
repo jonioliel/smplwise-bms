@@ -34819,13 +34819,13 @@
     "task_ids": [
       "PRE-UPGRADE-COPY-2800"
     ],
-    "title": "When the copy before an upgrade cannot be written, the health page says so until there is a good backup",
+    "title": "An upgrade whose safety copy could not be written goes on, is said on the health page until the next good backup, and leaves no part of a file",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "Run test_pre_upgrade_copy_2800.py (written with the branch)"
+      "Run smplwise_vms/backend/tests/test_pre_upgrade_copy_2800.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

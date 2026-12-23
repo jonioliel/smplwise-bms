@@ -51036,7 +51036,7 @@
     "test_ids": [
       "AT-PRE-UPGRADE-COPY-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -51051,7 +51051,8 @@
       "docs/changes/PRE-UPGRADE-COPY-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "docs/changes/PRE-UPGRADE-COPY-2800.md",
+      "2026-12-23: Boarded the 2.80 train at 21d7f2dc8 (branch head d8c82bf63)"
     ],
     "owner": null,
     "commit": null,

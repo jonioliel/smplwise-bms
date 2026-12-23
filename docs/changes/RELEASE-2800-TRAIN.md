@@ -15,6 +15,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 |---|---|---|---|
 <!-- in the train -->
 | 1 | SMALL-FINDINGS-2800 | `8ebd2beec` | `f3be04413` |
+| 2 | PRE-UPGRADE-COPY-2800 | `d8c82bf63` | `21d7f2dc8` |
 <!-- end of the rows in the train -->
 
 ## 1. The order

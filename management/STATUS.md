@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-23T16:48:01.421383+00:00
+Generated: 2026-12-23T16:51:25.442421+00:00
 
 Tasks: 1219 | Requirements: 1335 | Tests: 1352 | Screens: 32
 
@@ -9,11 +9,11 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 55
+- BACKLOG: 54
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 573
+- REVIEW: 574
 
 ## Release scope counts
 - BETA: 20
@@ -1268,7 +1268,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-BELL-DEFAULT-2800](tasks/METER-BELL-DEFAULT-2800.md) | V2 | BACKLOG | The bell message about a meter that does not report is on from the start for a system administrator | METER-SETTINGS-2790 |
 | [BILL-ADDRESS-APPROVAL-2800](tasks/BILL-ADDRESS-APPROVAL-2800.md) | V2 | BACKLOG | A new telephone or mail for the bills waits for approval when whoever wrote it has no permission for bills | CUSTOMER-FIXUPS-2790 |
 | [METER-REPLACE-START-2800](tasks/METER-REPLACE-START-2800.md) | V2 | BACKLOG | A meter is replaced only with a start reading that a person read | METERS-EASY-CONNECT-2780, METER-SETTINGS-2790, METER-FALSE-READING-2790 |
-| [PRE-UPGRADE-COPY-2800](tasks/PRE-UPGRADE-COPY-2800.md) | V2 | BACKLOG | The copy before an upgrade: a failure is shown on the health page, the partial file is removed, and the cleaning never deletes the copy just made | — |
+| [PRE-UPGRADE-COPY-2800](tasks/PRE-UPGRADE-COPY-2800.md) | V2 | REVIEW | The copy before an upgrade: a failure is shown on the health page, the partial file is removed, and the cleaning never deletes the copy just made | — |
 | [BILL-JUMP-HOLD-2800](tasks/BILL-JUMP-HOLD-2800.md) | V2 | BACKLOG | A bill that holds a jump of a meter that was counted stays a draft until a person approves it | METER-FALSE-READING-2790, BILL-SAME-DAYS-WARN-2800 |
 | [CAMERA-DENY-SESSIONS-2800](tasks/CAMERA-DENY-SESSIONS-2800.md) | V2 | BACKLOG | Each list of the live and the playback sessions of a camera is checked by its own permission | CAMERA-DENY-REST-2790 |
 | [BILL-JUMP-REMOVE-2800](tasks/BILL-JUMP-REMOVE-2800.md) | V2 | BACKLOG | A false jump of a meter is taken off a draft bill, with a reason | BILL-JUMP-HOLD-2800 |
