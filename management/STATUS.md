@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-23T16:51:25.442421+00:00
+Generated: 2026-12-23T17:00:50.443263+00:00
 
 Tasks: 1219 | Requirements: 1335 | Tests: 1352 | Screens: 32
 
@@ -9,11 +9,11 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 54
+- BACKLOG: 53
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 574
+- REVIEW: 575
 
 ## Release scope counts
 - BETA: 20
@@ -1247,7 +1247,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [DOOR-NAMES-AND-STALE-2800](tasks/DOOR-NAMES-AND-STALE-2800.md) | V2 | BACKLOG | One word for a numbered door on every screen, and the doors of a guest invitation told apart | ANNOUNCE-TARGET-2790 |
 | [METERS-DIRTY-DATA-2800](tasks/METERS-DIRTY-DATA-2800.md) | V2 | BACKLOG | The bill of a meter under reports as they come in a real building, checked to the bill with simulated meters | — |
 | [SMALL-FINDINGS-2800](tasks/SMALL-FINDINGS-2800.md) | V2 | REVIEW | The plan editor keeps its message after it reads the floor again, and two guides name pages that exist | SMALL-FINDINGS-2790 |
-| [NAV-SHIFT-FONT-2800](tasks/NAV-SHIFT-FONT-2800.md) | V2 | BACKLOG | The tab row marks the page that is open; the titles of the pages without a web font keep one typeface | SHIFT-HANDOVER-2640, TENANTS-PAGE-2690 |
+| [NAV-SHIFT-FONT-2800](tasks/NAV-SHIFT-FONT-2800.md) | V2 | REVIEW | The tab row marks the page that is open; the titles of the pages without a web font keep one typeface | SHIFT-HANDOVER-2640, TENANTS-PAGE-2690 |
 | [A11Y-EXTREME-2800](tasks/A11Y-EXTREME-2800.md) | V2 | BACKLOG | The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen | CUSTOMER-REVIEW-2790 |
 | [BILL-PAPER-WATER-2800](tasks/BILL-PAPER-WATER-2800.md) | V2 | BACKLOG | The file of a water bill has the same page as the electricity bill, also for the staff | BILL-PAPER-2790, RESIDENT-BILLS-2790 |
 | [HISTORY-SIZE-2800](tasks/HISTORY-SIZE-2800.md) | V2 | BACKLOG | The disk space of old readings is given back, without holding the other work | HISTORY-SIZE-2790, HISTORY-DELETE-2800 |

@@ -34320,7 +34320,8 @@
     ],
     "procedure": [
       "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-nav-active-tab-2800.spec.ts tests/unit-system-font-weight-2800.spec.ts",
-      "cd frontend && npx playwright test tests/evidence-nav-shift-font-2800.spec.ts"
+      "cd frontend && npx playwright test tests/evidence-nav-shift-font-2800.spec.ts",
+      "on Windows, with the dev server: SW_EVIDENCE=1 SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-nav-shift-font-2800.spec.ts --workers=1"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",

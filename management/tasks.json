@@ -50164,7 +50164,7 @@
     "owner_role": "frontend",
     "requires_hardware": false,
     "acceptance": [
-      "Every tab of every area is the marked one at its own address, below it and with a query, and the path line names the same page; A tab that joins a row is marked without a change in the function that marks; In the residents' app and on the public pages no text is heavier than bold, and on Windows one typeface draws every Hebrew word; No font file is added"
+      "Every tab of every area is the marked one at its own address, below it and with a query, and the path line names the same page; The bare address of an area marks the page that opens there; A tab that joins a row is marked without a change in the function that marks; In the residents' app and on the public pages no text is heavier than bold, and on Windows one typeface draws every Hebrew word; No font file is added"
     ],
     "requirement_ids": [
       "R-NAV-SHIFT-FONT-2800-1"
@@ -50172,7 +50172,7 @@
     "test_ids": [
       "AT-NAV-SHIFT-FONT-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
@@ -50188,7 +50188,8 @@
       "docs/changes/NAV-SHIFT-FONT-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/NAV-SHIFT-FONT-2800. Nothing of it is in 2.79"
+      "docs/changes/NAV-SHIFT-FONT-2800.md",
+      "2026-12-23: Boarded the 2.80 train at fb2a280a0 (branch head d83177c2e)"
     ],
     "owner": null,
     "commit": null,

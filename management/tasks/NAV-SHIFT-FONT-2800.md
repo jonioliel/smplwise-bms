@@ -2,7 +2,7 @@
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P3 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P3 | **Status:** REVIEW
 
 **Owner role:** frontend | **Hardware:** False
 
@@ -23,7 +23,7 @@
 ```
 
 ## Acceptance
-- **R-NAV-SHIFT-FONT-2800-1 / AT-NAV-SHIFT-FONT-2800-1:** Every tab of every area is the marked one at its own address, below it and with a query, and the path line names the same page; A tab that joins a row is marked without a change in the function that marks; In the residents' app and on the public pages no text is heavier than bold, and on Windows one typeface draws every Hebrew word; No font file is added
+- **R-NAV-SHIFT-FONT-2800-1 / AT-NAV-SHIFT-FONT-2800-1:** Every tab of every area is the marked one at its own address, below it and with a query, and the path line names the same page; The bare address of an area marks the page that opens there; A tab that joins a row is marked without a change in the function that marks; In the residents' app and on the public pages no text is heavier than bold, and on Windows one typeface draws every Hebrew word; No font file is added
 
 ## Deliverables
 - frontend/src/shell/nav.ts
