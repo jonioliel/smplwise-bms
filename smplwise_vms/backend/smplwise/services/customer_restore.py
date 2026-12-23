@@ -121,12 +121,20 @@ class _Merge:
     # ------------------------------------------------------------ the parts
 
     def same_number(self) -> None:
-        """A billing customer whose number is somebody else's today does not come in (the number is unique), and whatever is his would point
-        at nobody. Known; a merge that gives him another number is for 2.80."""
+        """A billing customer whose number is somebody else's today does not come in (the number is unique). With accounts, those would point
+        at nobody: the merge is refused. Known; a merge that gives him another number is for 2.80. Without accounts the customer comes in
+        with the name and the details that were there, as one who has no bills yet."""
         taken = {r[0] for r in self.conn.execute("SELECT customer_number FROM energy_customers").fetchall()}
-        for c in self.new("energy_customers"):
-            if c.get("customer_number") in taken and any(r.get("customer_id") == c["id"] for m in MEDIA for r in _rows(self.data, f"{m}_accounts")):
+        out = {c["id"]: c for c in self.new("energy_customers") if c.get("id") and c.get("customer_number") in taken}
+        for eid, c in out.items():
+            if any(r.get("customer_id") == eid for m in MEDIA for r in _rows(self.data, f"{m}_accounts")):
                 raise MergeRefused(t("customer_restore.number_taken", number=c["customer_number"]))
+        his = [c for c in _rows(self.data, "customers") if c.get("energy_customer_id") in out]
+        for c in his:
+            details = out[c["energy_customer_id"]]
+            c.update({k: details.get(k) or "" for k in DETAILS}, energy_customer_id=None, before_bills=None)
+        self.drop("customer_not_same", lambda r: r.get("energy_customer_id") in out)
+        self.left["numbers"] += sum(c.get("id") not in self.customers for c in his)
 
     def other_billing(self) -> None:
         """One billing customer has one customer, so his row would not come in and theirs would point at nobody - which refuses the restore."""
@@ -240,7 +248,7 @@ class _Merge:
 def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     """A merge only adds rows, so a row that says something else than today about a place, about the days of an account or about whose a bill
     is stays out: today wins, and no two customers are in one place or pay for one day after it. In place; returns how many there were of
-    each (`accounts`: they came in, and rest)."""
+    each (`accounts`: they came in, and rest; `numbers`: customers who came in without their number)."""
     m = _Merge(conn, data)
     m.other_billing()
     m.undone()
