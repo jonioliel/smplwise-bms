@@ -152,9 +152,17 @@ test('the home page: the main meter does not report, so its number is a dash and
   const list = await dots(page);
   expect([...list.begins, ...list.cut]).toEqual([]);
   expect(await noSideScroll(page)).toBe(true);
-  // nothing on the home page says the sum as if the main meter had measured it
+  // nothing on the home page says the sum as if the main meter had measured it, and no number is cut
   await page.goto('/#/home');
-  await expect(page.locator('sw-home a[data-cat="energy"]')).toContainText('מונה וירטואלי', { timeout: 30_000 });
+  const chip = page.locator('sw-home a[data-cat="energy"]');
+  await expect(chip).toContainText('לא מדווח', { timeout: 30_000 });
+  await expect(chip).toHaveAttribute('title', /מונה וירטואלי 2,384\sקוט״ש/);
+  expect(await chip.locator('.c3-s, .c3-s > span').evaluateAll((l) => l.every((e) => e.scrollWidth <= e.clientWidth || getComputedStyle(e).display === 'inline')), 'the word is whole').toBe(true);
+  const tile = page.locator('sw-home .wdg[data-ft="energy"]');
+  await expect(tile).toHaveText(/חשמל היום\s*–\s*מונה וירטואלי 2,384\sקוט״ש/);
+  const [box, inner] = [await tile.boundingBox(), await tile.locator('.wg-c').evaluate((e) => { const r = [...e.children].map((c) => c.getBoundingClientRect()); return [Math.min(...r.map((x) => x.top)), Math.max(...r.map((x) => x.bottom))]; })];
+  expect(inner[0]! - box!.y, 'air above the words of the tile').toBeGreaterThanOrEqual(4);
+  expect(box!.y + box!.height - inner[1]!, 'air under the words of the tile').toBeGreaterThanOrEqual(4);
 });
 
 test.describe('the invented building: the meters page and the control page', () => {

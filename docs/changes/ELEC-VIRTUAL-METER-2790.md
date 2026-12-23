@@ -15,7 +15,8 @@ dash, and under it the sum of the units as a virtual meter, so that nobody takes
 | the meters page, a tile | "–" | "הראשי לא מדווח מאז 22:14", and "מונה וירטואלי · סכום היחידות 2,384 קוט״ש" |
 | the control page, the use of today | "–" | the same two lines; yesterday is not compared with a dash |
 | the home page, energy, today | "–" | the same two lines; the estimate of the cost is of the virtual meter |
-| the home page, the chip and the widget of electricity | the name "מונה וירטואלי" with its sum; "–" on the widget | |
+| the home page, the tile of electricity | "–" | "מונה וירטואלי 2,384 קוט״ש" |
+| the home page, the button of electricity | "לא מדווח": a sum would be cut there; the whole of it is its hint | |
 
 An hour of another day is written with its date: "22.12 22:14". A main meter that never reported has no hour: "הראשי לא מדווח".
 

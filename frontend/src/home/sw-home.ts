@@ -1364,7 +1364,7 @@ export class SwHome extends LitElement implements P3Host {
     const cams = r ? this.d.cameras.filter((c) => r.cams.includes(c.id)) : this.d.cameras;
     if (cams.length && mods.has('cameras')) { const bad = cams.filter((c) => !c.ok).length; out.push(['cameras', tr('מצלמות'), 'cam', r ? (bad ? tr('לא זמינה') : tr('חי')) : bad ? tr('{v1} מתוך {length}', { v1: cams.length - bad, length: cams.length }) : cams.length + tr(' פועלות'), '']); }
     if (!r && mods.has('intercom') && this.visitors.length) out.push(['doors', tr('אינטרקום'), 'phone', tr('{length} ביקורים', { length: this.visitors.length }), '', 'intercom']);
-    if (!r && this.d.energy && this.d.energy.today.length && mods.has('energy')) { const { total, below, virtual } = this.d.energy; out.push(['energy', tr('חשמל'), 'bolt', virtual ? `${virtual.name} ${virtual.kwh}` : html`<span class="num">${kwhText(total ?? 0)}</span> ${tr('קוט״ש')}`, '', undefined, virtual ? `${below} · ${virtual.name} ${virtual.kwh}` : undefined]); }
+    if (!r && this.d.energy && this.d.energy.today.length && mods.has('energy')) { const { total, below, virtual } = this.d.energy; out.push(['energy', tr('חשמל'), 'bolt', virtual ? tr('לא מדווח') : html`<span class="num">${kwhText(total ?? 0)}</span> ${tr('קוט״ש')}`, '', undefined, virtual ? `${below} · ${virtual.name} ${virtual.kwh}` : undefined]); }
     if (!r && this.panels.length && mods.has('security')) {
       // HONEST-STATES-2540 (SCR-09): an unavailable / unknown panel is never "דרוך" (green); home-v3-words.securityChip says why
       const c = securityChip(this.panels);
@@ -1425,7 +1425,7 @@ export class SwHome extends LitElement implements P3Host {
       const kwh = this.d.energy?.total ?? 0;
       const t = kwh >= 100 ? kwhText(kwh) : kwh.toFixed(1);
       const [virtual, below] = [this.d.energy?.virtual, this.d.energy?.below ?? ''];
-      body = html`<a class="cover" href=${this.href('energy')} aria-label=${virtual ? `${tr('חשמל היום')}: ${below}. ${virtual.name}, ${virtual.text}` : tr('חשמל היום: {v1} קוט״ש', { v1: t })}></a><div class="wg-c en1"><span class="wg-k">${hi('bolt')}<span class="clamp1">${tr('חשמל היום')}</span></span><b class="mid num">${virtual ? '–' : t}</b><span class="muted">${virtual ? `${virtual.name} ${virtual.kwh}` : tr('קוט״ש')}</span></div>`;
+      body = html`<a class="cover" href=${this.href('energy')} aria-label=${virtual ? `${tr('חשמל היום')}: ${below}. ${virtual.name}, ${virtual.text}` : tr('חשמל היום: {v1} קוט״ש', { v1: t })}></a><div class=${virtual ? 'wg-c en1 vm' : 'wg-c en1'}><span class="wg-k">${hi('bolt')}<span class="clamp1">${tr('חשמל היום')}</span></span><b class="mid num">${virtual ? '–' : t}</b><span class="muted">${virtual ? `${virtual.name} ${virtual.kwh}` : tr('קוט״ש')}</span></div>`;
     }
     return html`<div class=${cls} data-ft=${f.t} data-fid=${f.id ?? ''} data-ix=${at ? String(ix) : nothing} style=${at ? cellArea(at) : nothing}>${body}${ed}</div>`;
   }
