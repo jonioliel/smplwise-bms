@@ -51,6 +51,7 @@ export class CustomerCardCorrections extends LitElement {
   static styles = [residentsCss, css`
     :host { display: contents; }
     .body { display: flex; flex-direction: column; gap: var(--sw-s-3); }
+    .acts { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     .err, .hint { margin: 0; }
     .err { color: var(--sw-danger-text); }
     .hint { color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
