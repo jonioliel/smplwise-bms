@@ -21783,5 +21783,37 @@
     "test_ids": [
       "AT-SCHED-BAR-FIT-2790-1"
     ]
+  },
+  {
+    "id": "R-RESTORE-ERASED-2790-1",
+    "title": "A resident who was erased does not come back with a restore of an earlier backup",
+    "statement": "A restore that replaces everything erases again whoever was erased since the backup; A restore that merges leaves out what the backup says about a resident who was erased; What was issued stays, and a customer who is here is not changed by the merge; The answer, the log and the backup screen say how many cards stayed out, and not whose",
+    "task_ids": [
+      "RESTORE-ERASED-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESTORE-ERASED-2790-1"
+    ]
+  },
+  {
+    "id": "R-METER-NOW-FIT-2790-1",
+    "title": "Every value of a meter can be read on its first screen: a laptop with an alert, a tablet in English",
+    "statement": "At 1366 x 768 the frequency and both counters of a meter with an alert are in their card, in Hebrew and in English; At 768 x 1024 in English no word covers a value of a phase; At 1440 x 900, 1920 x 1080 and on a phone nothing changes",
+    "task_ids": [
+      "METER-NOW-FIT-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-NOW-FIT-2790-1"
+    ]
   }
 ]
