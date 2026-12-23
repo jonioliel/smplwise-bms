@@ -23,6 +23,7 @@ from . import energy_billing as eb
 from . import water_billing as wb
 from .customers import Reach
 from .energy_billing_provider import get_provider
+from .natural_name import name_key
 from .tenants import gate_payments, inquiries, payments, residents
 from .tenants.gate_unit_names import add_names
 
@@ -94,7 +95,7 @@ def _use(reach: Reach, eid: str | None) -> dict[str, dict[str, str] | None]:
 _METERS = ("SELECT m.id, m.display_name, a.id AS account_id, a.customer_id, a.status, a.first_period_start, EXISTS (SELECT 1 FROM {0}_account_meters k JOIN {0}_accounts o "
            "ON o.id = k.account_id WHERE k.meter_id = m.id AND o.customer_id != a.customer_id AND o.deleted_at IS NULL AND o.status = 'active') AS taken "
            "FROM {0}_accounts a JOIN {0}_account_meters l ON l.account_id = a.id JOIN {0}_meters m ON m.id = l.meter_id "
-           "WHERE a.customer_id = ? AND a.deleted_at IS NULL AND m.status != 'retired' ORDER BY m.display_name, m.id")
+           "WHERE a.customer_id = ? AND a.deleted_at IS NULL AND m.status != 'retired'")
 
 
 def _meters(reach: Reach, eid: str | None, held: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
@@ -104,7 +105,7 @@ def _meters(reach: Reach, eid: str | None, held: list[dict[str, Any]], today: st
         module = UTILITIES[u][0]
         rows = [(m, *_days_of(m, account_span.own(reach.conn, module, {**dict(m), "id": m["account_id"]}), held, today))
                 for m in reach.conn.execute(_METERS.format(module), (eid,)).fetchall()]
-        for m, first, last in sorted(rows, key=lambda r: (r[0]["display_name"], r[0]["id"], r[1])):
+        for m, first, last in sorted(rows, key=lambda r: (name_key(r[0]["display_name"]), r[0]["id"], r[1])):
             before = out[-1] if out and (out[-1]["utility"], out[-1]["id"]) == (u, m["id"]) else None
             if before and (before["ends_on"] is None or first <= before["ends_on"]):
                 before["ends_on"] = None if None in (before["ends_on"], last) else max(before["ends_on"], last)

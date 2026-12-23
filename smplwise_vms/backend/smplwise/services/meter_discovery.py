@@ -23,6 +23,7 @@ from typing import Any
 
 from . import energy_meters as em
 from . import water_meters as wm
+from .natural_name import name_key
 from .timeutil import parse_utc
 
 MAX_ITEMS = 500
@@ -431,7 +432,7 @@ def _group(rows: list[sqlite3.Row]) -> list[Found]:
 def find(conn: sqlite3.Connection) -> list[Found]:
     """Every meter of the mirror, in the order a person reads names (2 before 11)."""
     out = _group(conn.execute(f"{_SQL} AND {_WANTED} ORDER BY e.entity_id", _ARGS).fetchall())
-    return sorted(out, key=lambda f: ([(int(p), "") if p.isdigit() else (-1, p) for p in re.split(r"(\d+)", f.name.casefold()) if p], f.counter.ref))[:MAX_ITEMS]
+    return sorted(out, key=lambda f: (name_key(f.name), f.counter.ref))[:MAX_ITEMS]
 
 
 def find_for(conn: sqlite3.Connection, refs: Iterable[str]) -> dict[str, Found]:
