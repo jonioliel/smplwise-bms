@@ -11,12 +11,14 @@ Who sees and changes what: `Reach`. The tenants' part follows the building's `te
 installation's `energy.*` ones, so a customer card never shows more than the two screens it joins."""
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
+from ..audit import audit
 from ..db import get_setting, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
@@ -83,6 +85,19 @@ def _reasons(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
     keys = {"tax": lambda r: re.sub(r"\D", "", r.get("tax_id") or ""), "phone": lambda r: phone_digits(r.get("phone") or ""),
             "name": lambda r: plain_name(r.get("name") or "")}
     return [name for name, key in keys.items() if key(a) and key(a) == key(b)]
+
+
+def _alike(field: str, a: str, b: str) -> bool:
+    """The same detail, however it was written."""
+    plain = {"tax_id": lambda x: re.sub(r"\D", "", x) or x, "phone": lambda x: phone_digits(x) or x, "name": lambda x: plain_name(x) or x}.get(field, str.casefold)
+    return plain(a.strip()) == plain(b.strip())
+
+
+def joined_details(was: Mapping[str, Any], bills: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    """(what only the residents' side has, what the two write differently) when a customer is matched with a billing customer. The first
+    goes over to the bills; of the second the value of the bills stays."""
+    known = [k for k in DETAILS if (was[k] or "").strip()]
+    return [k for k in known if not bills[k]], [k for k in known if bills[k] and not _alike(k, was[k], bills[k])]
 
 
 def is_sure(reasons: list[str]) -> bool:
@@ -348,9 +363,10 @@ def add_holding(reach: Reach, customer_id: str, *, unit_id: str | None = None, f
     _period(starts_on, ends_on)
     h = {"customer_id": customer_id, "unit_id": unit_id, "floor_id": floor_id, "starts_on": starts_on, "ends_on": ends_on, "together": together}
     _held(reach, h, "")
+    beside = together and any(o["customer_id"] != customer_id for o in overlapping(conn, h))  # said about somebody, not about an empty place
     hid, now = new_id(), now_iso()
     conn.execute("INSERT INTO customer_holdings(id, customer_id, unit_id, floor_id, starts_on, ends_on, together, created_at, updated_at) "
-                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (hid, customer_id, unit_id, floor_id, starts_on, ends_on, int(together), now, now))
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (hid, customer_id, unit_id, floor_id, starts_on, ends_on, int(beside), now, now))
     _touch(conn, customer_id)
     return hid
 
@@ -401,14 +417,29 @@ def remove_contact(reach: Reach, customer_id: str, card_id: str) -> None:
     _touch(reach.conn, customer_id)
 
 
+def fill_in(conn: sqlite3.Connection, energy_customer_id: str, details: Mapping[str, Any]) -> list[str]:
+    """What a billing customer does not have yet. What he has stays."""
+    bills = eb.get_customer(conn, energy_customer_id)
+    fresh = {k: v for k, v in details.items() if k in eb.CONTACT_FIELDS and v and not bills[k]}
+    return eb.update_customer(conn, energy_customer_id, {**fresh, "base_revision": bills["revision"]}) if fresh else []
+
+
 def _link_billing(reach: Reach, customer_id: str, energy_customer_id: str) -> None:
-    """The billing customer holds the details from now on; the copy here is emptied."""
+    """The billing customer holds the details from now on; the copy here is emptied. Nothing is lost: what the bills did not have goes over
+    to them, and where the two differ the bills keep theirs and `before_bills` this one. The log has the names of the fields only."""
     reach.edits_bills()
-    eb.get_customer(reach.conn, energy_customer_id)  # 404 for one that is not there or was closed
+    bills = eb.get_customer(reach.conn, energy_customer_id)  # 404 for one that is not there or was closed
     if reach.conn.execute("SELECT 1 FROM customers WHERE energy_customer_id = ?", (energy_customer_id,)).fetchone():
         raise conflict("customer_billing_taken", msg("billing_taken"))
-    reach.conn.execute(f"UPDATE customers SET energy_customer_id = ?, bills_lost_at = NULL, {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?",
-                       (energy_customer_id, *("" for _ in DETAILS), customer_id))
+    row = reach.conn.execute("SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
+    was = {k: row[k] for k in DETAILS if row[k]}
+    only_here, differs = joined_details(row, bills)
+    filled = fill_in(reach.conn, energy_customer_id, {k: was[k] for k in only_here})
+    reach.conn.execute(f"UPDATE customers SET energy_customer_id = ?, bills_lost_at = NULL, before_bills = ?, {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?",
+                       (energy_customer_id, json.dumps({"was": was, "filled": filled}, ensure_ascii=False) if filled or differs else None, *("" for _ in DETAILS), customer_id))
+    if filled or differs:
+        audit(reach.conn, actor=reach.principal, action="customers.details.joined", decision="allowed", resource_type="customer", resource_id=customer_id,
+              details={"billing": energy_customer_id, "filled": filled, "differs": differs})
 
 
 def create(reach: Reach, body: Mapping[str, Any]) -> str:
@@ -516,13 +547,21 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
         for unit_id, s in units.items():
             if (e["id"], unit_id) in no:
                 continue
-            c = s["card"]
+            c, holder = s["card"], _waiting(conn, unit_id)
+            only_here, differs = joined_details(holder, e) if holder else ([], [])
             reasons = s["reasons"] + (["unit"] if c["label"].lower() in re.findall(r"[^\W_]+", e["address"].lower()) else [])
             out.append({"energy_customer_id": e["id"], "customer_number": e["customer_number"], "name": e["name"], "unit_id": unit_id, "label": c["label"],
                         "kind": c["kind"], "unit_name": c["unit_name"], "floor_name": c["floor_name"], "building_id": c["building_id"], "building_name": c["building_name"],
                         "card_ids": s["card_ids"], "people": [p["name"] for p in cards if p["id"] in s["card_ids"]], "reasons": reasons,
-                        "sure": is_sure(reasons)})
+                        "adds": sorted(only_here), "differs": [{"field": k, "bills": e[k], "residents": holder[k]} for k in differs],
+                        "sure": is_sure(reasons) and not set(differs) - {"name"}})
     return sorted(out, key=lambda s: not s["sure"])
+
+
+def _waiting(conn: sqlite3.Connection, unit_id: str) -> sqlite3.Row | None:
+    """The customer of a unit who has no billing customer: the one a match with the unit joins."""
+    return conn.execute("SELECT c.* FROM customer_holdings h JOIN customers c ON c.id = h.customer_id WHERE h.unit_id = ? AND h.ends_on IS NULL "
+                        "AND c.energy_customer_id IS NULL ORDER BY h.rowid LIMIT 1", (unit_id,)).fetchone()
 
 
 def answers(reach: Reach, items: list[dict[str, Any]]) -> list[str | None]:
@@ -547,8 +586,7 @@ def _answer(reach: Reach, energy_customer_id: str, unit_id: str, card_ids: list[
     if not same:
         _answer_no(conn, energy_customer_id, unit_id, reach.principal.user_id)
         return None
-    holder = conn.execute("SELECT c.id FROM customer_holdings h JOIN customers c ON c.id = h.customer_id WHERE h.unit_id = ? AND h.ends_on IS NULL "
-                          "AND c.energy_customer_id IS NULL ORDER BY h.rowid LIMIT 1", (unit_id,)).fetchone()
+    holder = _waiting(conn, unit_id)
     if holder is not None:
         _link_billing(reach, holder["id"], energy_customer_id)
         for card_id in card_ids:
@@ -576,4 +614,6 @@ def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
                 continue
             if _reasons(dict(c), {"name": card["name"], "phone": card["phone"]}):
                 conn.execute(f"UPDATE customers SET {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?", (stays[0]["name"], "", "", "", "", cid))
+        if c["before_bills"] and ((c["kind"] == "person" and not stays) or _reasons(json.loads(c["before_bills"])["was"], {"name": card["name"], "phone": card["phone"]})):
+            conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
         _touch(conn, cid)

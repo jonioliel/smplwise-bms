@@ -49,10 +49,10 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     const [id, meter, name] = power ? ['a-e412', 'm-e412', 'חשמל - 412'] : ['a-w412', 'm-w412', 'מים - 412'];
     const start = ask.starts_on ?? null;
     const midnight = (d: string) => `${d}T00:00:00+02:00`;
-    if (ask.accounts && !ask.accounts.some((a) => a.id === id)) return { medium, id, name, chosen: false, final: null, meters: [], replaces: [], empty: null, opens: null };
+    if (ask.accounts && !ask.accounts.some((a) => a.id === id)) return { medium, id, name, chosen: false, paused: false, final: null, meters: [], replaces: [], empty: null, opens: null, continues: null };
     const month = `${endsOn.slice(0, 7)}-01`;
     return {
-      medium, id, name, chosen: true,
+      medium, id, name, chosen: true, paused: false, continues: null,
       final: { period: days(month, endsOn), quantity: power ? (worst ? '92843.10' : silent ? '194.40' : '206.00') : '5.50', unit, total: power ? (worst ? '128430.55' : silent ? '194.68' : '206.30') : '44.20', bill_id: null },
       meters: [{
         meter_id: meter, name: power ? 'מונה חשמל 412' : 'מונה מים 412',

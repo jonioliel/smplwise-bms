@@ -10,11 +10,13 @@ Once the installation has billing customers these need both sides from everybody
 touched a customer with bills would tell him who has them."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from ..db import now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import register, t
 from ..rbac import INSTALLATION, require
@@ -217,14 +219,27 @@ def separate(reach: Reach, c: Mapping[str, Any], revision: int, name: str, kind:
         raise conflict("customer_separate_turnover", msg("separate_turnover"))
     own = next((p["card_id"] for p in people if customers.plain_name(p["name"]) == customers.plain_name(name)), None)
     phone = conn.execute("SELECT phone FROM tenant_cards WHERE id = ?", (own,)).fetchone()
+    row = conn.execute("SELECT before_bills FROM customers WHERE id = ?", (c["id"],)).fetchone()
+    before = json.loads(row["before_bills"] or "{}")
+    was = {"phone": phone["phone"] if phone else "", **before.get("was", {}), "name": name}
     with customers._whole(conn):
-        conn.execute("UPDATE customers SET energy_customer_id = NULL, name = ?, phone = ?, kind = ? WHERE id = ?",
-                     (name, (phone["phone"] if phone else None) or "", kind or c["kind"], c["id"]))
+        conn.execute(f"UPDATE customers SET energy_customer_id = NULL, before_bills = NULL, kind = ?, {', '.join(f'{k} = ?' for k in customers.DETAILS)} WHERE id = ?",
+                     (kind or c["kind"], *(was.get(k) or "" for k in customers.DETAILS), c["id"]))
+        _give_back(conn, eid, before)
         conn.execute("UPDATE customer_contacts SET sees_bills = 0 WHERE customer_id = ?", (c["id"],))
         for unit_id in _units(conn, held, people):  # the first matching would propose the same mistake again
             customers._answer_no(conn, eid, unit_id, reach.principal.user_id)
         customers._touch(conn, c["id"])
     return {"id": eid, "customer_number": c["customer_number"], "name": c["name"]}
+
+
+def _give_back(conn: sqlite3.Connection, energy_customer_id: str, before: Mapping[str, Any]) -> None:
+    """What the match put on the billing customer was the other one's: a bill must not go to his mail. What was changed since stays."""
+    bills = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (energy_customer_id,)).fetchone()
+    not_his = [k for k in before.get("filled", []) if bills[k] == before["was"][k].strip()]
+    if not_his:
+        conn.execute(f"UPDATE energy_customers SET {', '.join(f'{k} = ?' for k in not_his)}, revision = revision + 1, updated_at = ? WHERE id = ?",
+                     (*("" for _ in not_his), now_iso(), energy_customer_id))
 
 
 def _units(conn: sqlite3.Connection, held: Iterable[Mapping[str, Any]], people: Iterable[Mapping[str, Any]]) -> list[str]:

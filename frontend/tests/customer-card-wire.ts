@@ -89,7 +89,7 @@ export const suggestionsWire = () => ({
     const h = holdingOf(c.holdings[0] as Holding);
     const reasons = [['phone', 'name', 'unit'], ['phone', 'unit'], ['unit']][i % 3] ?? [];
     return { energy_customer_id: `e-${c.id}`, customer_number: c.number, name: c.name, unit_id: h.unit_id ?? '', label: h.label ?? '', kind: h.kind ?? '', unit_name: h.unit_name, floor_name: h.floor_name ?? '', building_id: 'b1', building_name: h.building_name,
-      card_ids: [`${h.unit_id}-0`], people: [c.contacts[0]?.name ?? ''], reasons, sure: reasons.length > 1 };
+      card_ids: [`${h.unit_id}-0`], people: [c.contacts[0]?.name ?? ''], reasons, adds: [], differs: [], sure: reasons.length > 1 };
   }),
 });
 

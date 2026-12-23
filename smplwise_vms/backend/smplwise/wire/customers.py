@@ -95,8 +95,16 @@ class CustomerList(ExactModel):
     items: list[CustomerHead]
 
 
+class CustomerDetailDiffers(ExactModel):
+    """One detail that the two sides write differently. After the match the one of the bills stays."""
+    field: str
+    bills: str
+    residents: str
+
+
 class CustomerSuggestion(ExactModel):
-    """A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree."""
+    """A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree and no detail differs.
+    `adds`: the details only the customer of the unit has, which go over to the bills."""
     energy_customer_id: str
     customer_number: str
     name: str
@@ -110,6 +118,8 @@ class CustomerSuggestion(ExactModel):
     card_ids: list[str]
     people: list[str]
     reasons: list[str]
+    adds: list[str]
+    differs: list[CustomerDetailDiffers]
     sure: bool
 
 
