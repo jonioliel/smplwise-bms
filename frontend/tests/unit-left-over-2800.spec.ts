@@ -14,5 +14,5 @@ test('a card of an older answer, or with nothing left, asks nothing', () => {
 
 test('each detail by itself: only whoever may change it decides, and an unknown one is not asked about', () => {
   expect(leftOverOf({ left_over: ['tax_id', 'email', 'other'], may: may('email', 'phone') })).toEqual([{ field: 'email', may: true }, { field: 'tax_id', may: false }]);
-  expect(leftOverOf({ left_over: ['email', 'phone'], may: null })).toEqual([{ field: 'phone', may: false }, { field: 'email', may: false }]);
+  expect(leftOverOf({ left_over: ['address', 'phone'], may: null })).toEqual([{ field: 'phone', may: false }, { field: 'address', may: false }]);
 });

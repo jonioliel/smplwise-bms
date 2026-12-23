@@ -1,13 +1,13 @@
 """CUSTOMER-ERASE-NUMBER-2800: what a customer without bills still says of a resident who was erased, while it is not named after him.
 
-A private customer: the telephone goes when it is his. The mail and the identity number go with it when the log shows that they were typed
-before the name was changed. What was typed for whoever is written there today stays, and so does a number that somebody there has as well.
+A private customer: the telephone goes when it is his. The mail, the identity number and the address go with it when the log shows that they
+were typed before the name was changed. What was typed for whoever is written there today stays, and so does a number that somebody there has as well.
 A business is not changed. The log keeps which fields were changed and never a value, and it is kept for a time only: where it does not say
 whose a detail is, or a business has his number, the detail stays and the office is asked, on the customer's card and in the answer of the
 erasure (`fields`). Saving the detail is the decision: as it is, it is kept; empty or another, the one that was there is cleared.
 
-The question and the decision are one settings row per customer (`customers.left_over.<id>`): the resident card's id, and `ask`, `kept` or
-`cleared` for the name of each field. A decision outlives the restore of an older backup (`remember`, `put_back`)."""
+The question and the decision are one settings row per customer (`customers.left_over.<id>`): for the name of each field `ask`, `kept` or
+`cleared`, by the id of the resident card that was erased. A decision outlives the restore of an older backup (`remember`, `put_back`)."""
 from __future__ import annotations
 
 import json
@@ -18,13 +18,10 @@ from typing import Any, NamedTuple
 from ..db import get_setting, set_setting
 
 KEY = "customers.left_over."
-FIELDS = ("phone", "email", "tax_id")
+TYPED = ("email", "tax_id", "address")  # whose they are only the log can say
+FIELDS = ("phone", *TYPED)
 ASK, KEPT, CLEARED = "ask", "kept", "cleared"
-
-
-class Mark(NamedTuple):
-    card: str
-    says: dict[str, str]  # the field: ASK, KEPT or CLEARED
+Mark = dict[str, dict[str, str]]  # the field: {the card of a resident who was erased: ASK, KEPT or CLEARED}
 
 
 def _read(raw: str | None) -> Mark:
@@ -33,10 +30,10 @@ def _read(raw: str | None) -> Mark:
         said = json.loads(raw or "{}")
     except ValueError:
         said = None
-    fields_ = said.get("fields") if isinstance(said, dict) else None
-    if not isinstance(said, dict) or not isinstance(fields_, dict):
-        return Mark("", {})
-    return Mark(str(said.get("card") or ""), {f: fields_[f] for f in FIELDS if fields_.get(f) in (ASK, KEPT, CLEARED)})
+    if not isinstance(said, dict):
+        return {}
+    known = {f: {c: s for c, s in said[f].items() if s in (ASK, KEPT, CLEARED)} for f in FIELDS if isinstance(said.get(f), dict)}
+    return {f: cards for f, cards in known.items() if cards}
 
 
 def _mark(conn: sqlite3.Connection, customer_id: str) -> Mark:
@@ -48,57 +45,71 @@ def _marks(conn: sqlite3.Connection) -> dict[str, Mark]:
             for r in conn.execute("SELECT key, value FROM settings WHERE substr(key, 1, ?) = ? ORDER BY key", (len(KEY), KEY)).fetchall()}
 
 
-def _write(conn: sqlite3.Connection, customer_id: str, card_id: str, says: Mapping[str, str]) -> None:
-    set_setting(conn, KEY + customer_id, json.dumps({"card": card_id, "fields": dict(says)}))
+def _write(conn: sqlite3.Connection, customer_id: str, mark: Mark) -> None:
+    set_setting(conn, KEY + customer_id, json.dumps(mark))
 
 
 def fields(conn: sqlite3.Connection, customer_id: str) -> list[str]:
     """The details of this customer that the office is asked about."""
-    return [f for f, said in _mark(conn, customer_id).says.items() if said == ASK]
+    mark = _mark(conn, customer_id)
+    return [f for f in FIELDS if ASK in mark.get(f, {}).values()]
 
 
 def after_erasure(conn: sqlite3.Connection, card_id: str) -> list[str]:
     """The customers that the office is asked about since this resident was erased."""
-    return [cid for cid, m in _marks(conn).items() if m.card == card_id and ASK in m.says.values()]
+    return [cid for cid, mark in _marks(conn).items() if any(cards.get(card_id) == ASK for cards in mark.values())]
 
 
 def ask(conn: sqlite3.Connection, customer_id: str, card_id: str, asked: Iterable[str]) -> None:
     """A detail that the office decided about since this same resident was erased is not asked about again."""
     mark = _mark(conn, customer_id)
-    fresh = {f: ASK for f in asked if mark.card != card_id or f not in mark.says}
+    fresh = [f for f in asked if card_id not in mark.get(f, {})]
+    for f in fresh:
+        mark[f] = {**mark.get(f, {}), card_id: ASK}
     if fresh:
-        _write(conn, customer_id, card_id, {**mark.says, **fresh})
+        _write(conn, customer_id, mark)
 
 
 def decided(conn: sqlite3.Connection, customer: Mapping[str, Any], saved: Mapping[str, Any]) -> None:
     """The office saved these fields of the customer (`customer`: as he was before)."""
     mark = _mark(conn, customer["id"])
-    says = {f: CLEARED if said == CLEARED or saved[f].strip() != (customer[f] or "").strip() else KEPT
-            for f, said in mark.says.items() if saved.get(f) is not None}
+    says = {}
+    for f, cards in mark.items():
+        if saved.get(f) is not None:
+            another = saved[f].strip() != (customer[f] or "").strip()
+            says[f] = {c: CLEARED if another or said == CLEARED else KEPT for c, said in cards.items()}
     if says:
-        _write(conn, customer["id"], mark.card, {**mark.says, **says})
+        _write(conn, customer["id"], {**mark, **says})
 
 
-def remember(conn: sqlite3.Connection) -> dict[str, tuple[Mark, bool]]:
-    """Before a restore: what was decided until now, and whether the customer is here."""
-    here = {r[0] for r in conn.execute("SELECT id FROM customers").fetchall()}
-    return {cid: (m, cid in here) for cid, m in _marks(conn).items()}
+def remember(conn: sqlite3.Connection) -> dict[str, Mark]:
+    """Before a restore: what was decided until now. The row of a customer who is not here goes, so that the one of the archive comes in with
+    him, also in a merge: it says which decisions his details there are from."""
+    marks = _marks(conn)
+    conn.execute("DELETE FROM settings WHERE substr(key, 1, ?) = ? AND substr(key, ?) NOT IN (SELECT id FROM customers)", (len(KEY), KEY, len(KEY) + 1))
+    return marks
 
 
-def put_back(conn: sqlite3.Connection, before: Mapping[str, tuple[Mark, bool]]) -> None:
-    """After the rows of a restore: a decision that the archive does not know holds, and a detail that was cleared does not come back."""
+def put_back(conn: sqlite3.Connection, before: Mapping[str, Mark]) -> None:
+    """After the rows of a restore: a decision that the archive does not know holds, and a detail that was cleared since does not come back. A
+    detail that the archive has from after that decision stays."""
     from . import customers
 
-    for cid, (mark, was_here) in before.items():
-        now = _mark(conn, cid).says
-        since = {f: said for f, said in mark.says.items() if said != ASK and (now.get(f) != said or not was_here)}
-        if not since:
-            continue
-        gone = [f for f, said in since.items() if said == CLEARED]
+    for cid, mark in before.items():
+        there = _mark(conn, cid)
+        now, gone = dict(there), []
+        for f, cards in mark.items():
+            was = there.get(f, {})
+            since = {c: said for c, said in cards.items() if said != ASK and was.get(c) not in (said, CLEARED)}
+            if CLEARED in since.values():
+                gone.append(f)
+            if since:
+                now[f] = {c: CLEARED if f in gone else said for c, said in {**was, **since}.items()}
         if gone and conn.execute(f"UPDATE customers SET {', '.join(f'{f} = ?' for f in gone)} WHERE id = ? AND energy_customer_id IS NULL",
                                  (*[""] * len(gone), cid)).rowcount:
             customers._told(conn, cid)
-        _write(conn, cid, mark.card, {**now, **since})
+        if now != there:
+            _write(conn, cid, now)
 
 
 class Said:
@@ -134,9 +145,9 @@ class Said:
 
 
 def of_others(conn: sqlite3.Connection, customer: Mapping[str, Any]) -> list[str]:
-    """The mail and the identity number of a customer that is named after him, when they were typed before the name became his."""
+    """What was typed in a customer that is named after him before the name became his."""
     said = Said(conn, customer)
-    return [f for f in ("email", "tax_id") if customer[f] and said.names and not said.since_the_name(f)]
+    return [f for f in TYPED if customer[f] and said.names and not said.since_the_name(f)]
 
 
 def somebody_has(conn: sqlite3.Connection, customer_id: str, card_id: str, phone: str) -> bool:
@@ -178,7 +189,7 @@ def forget(conn: sqlite3.Connection, card: Mapping[str, Any], left: Iterable[str
 
         his = only_his and not of_who_is_there("phone")
         goes = {"phone": ""} if his else {}
-        unsaid = [f for f in ("email", "tax_id") if c[f] and not of_who_is_there(f)]
+        unsaid = [f for f in TYPED if c[f] and not of_who_is_there(f)]
         goes.update({f: "" for f in unsaid if his and said.before_the_name(f)})
         if his and c["id"] in here and not said.names:  # the name was never changed, so it may say him in other words
             goes["name"] = customers._who_stays(customers.contacts(conn, c["id"]))["name"]

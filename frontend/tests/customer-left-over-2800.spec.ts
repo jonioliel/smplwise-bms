@@ -17,7 +17,7 @@ for (const lang of ['he', 'en'] as const) {
 
   test(`${lang}: each detail is kept or emptied, and the question goes with the last one`, async ({ page }) => {
     await bills(page, lang);
-    let card: Record<string, unknown> = { ...cardWire(C2), email: EMAIL, tax_id: '000000018', left_over: ['email', 'tax_id'] };
+    let card: Record<string, unknown> = { ...cardWire(C2), email: EMAIL, tax_id: '000000018', address: 'Rose 5', left_over: ['email', 'tax_id', 'address'] };
     const sent: Record<string, unknown>[] = [];
     await page.route('**/api/v1/customers/c2', (route) => {
       if (route.request().method() === 'PATCH') {
@@ -30,13 +30,15 @@ for (const lang of ['he', 'en'] as const) {
     await gotoApp(page, at('/infra/electricity/customers/e-c2'));
     const asks = page.locator('customer-card-page [data-left-over]');
     await expect(asks).toContainText(say('נשארו פרטים שהמערכת לא יודעת אם הם של מי שנמחק', 'Some details stayed. The system does not know whether they are of the person who was erased'));
-    expect(await asks.innerText(), 'the question never says the detail itself').not.toMatch(/left@example|000000018/);
+    expect(await asks.innerText(), 'the question never says the detail itself').not.toMatch(/left@example|000000018|Rose/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll').toBe(true);
     await asks.getByRole('button', { name: say('להשאיר: דוא״ל', 'Keep: Email') }).click();
-    await expect(asks.locator('[data-field]')).toHaveCount(1);
+    await expect(asks.locator('[data-field]')).toHaveCount(2);
     await asks.getByRole('button', { name: say('לנקות: מספר זהות', 'Clear: ID number') }).click();
+    await expect(asks.locator('[data-field]')).toHaveCount(1);
+    await asks.getByRole('button', { name: say('לנקות: כתובת', 'Clear: Address') }).click();
     await expect(asks).toHaveCount(0);
-    expect(sent).toEqual([{ revision: 1, email: EMAIL }, { revision: 2, tax_id: '' }]);
+    expect(sent).toEqual([{ revision: 1, email: EMAIL }, { revision: 2, tax_id: '' }, { revision: 3, address: '' }]);
   });
 }
 

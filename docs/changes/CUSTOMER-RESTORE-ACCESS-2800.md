@@ -32,7 +32,7 @@ A resident who is erased, or purged after he left, leaves his customers, and a p
 same holds for a private customer that was made from his card, or that he was in before, when it has no bills, carries his name, and has his
 number or a log row that he was taken off it (`services/customers.py` `_former`). With nobody in it, it goes with him. With somebody else in
 it, it stays with its places, takes the name of who stays, and the other details are cleared. When the name became his by a change, the office
-is asked about a mail and an identity number that were typed before it (section 4). Whoever went on with the next customer of the unit
+is asked about a mail, an identity number and an address that were typed before it (section 4). Whoever went on with the next customer of the unit
 (a turnover) was in the one before.
 
 What the erasure does not clear: a customer with bills keeps the name and the details on the bills' own customer card, and the bills that were
@@ -53,9 +53,9 @@ For a private customer without bills that is not named after the resident who wa
 | Detail | Goes | Stays | The office is asked |
 |---|---|---|---|
 | Telephone | it is his number | somebody of the customer, or who lives in his places, has the same number; or the log shows that it was typed for who is written there today | - |
-| Mail, identity number | his telephone goes, and the log shows that they were typed before the name was changed | the log shows that they were typed for who is written there today | the log does not say |
+| Mail, identity number, address | his telephone goes, and the log shows that they were typed before the name was changed | the log shows that they were typed for who is written there today | the log does not say |
 | Name | he was in it until now, his telephone goes, and the name was never changed: it takes the name of who stays | otherwise | - |
-| Address, places, people | - | always | - |
+| Places, people | - | always | - |
 
 A business is not changed. The office is asked about its telephone when it is his number and nobody else there has it.
 
@@ -65,7 +65,8 @@ A business is not changed. The office is asked about its telephone when it is hi
   emptied. Who does not see the detail is not told of it.
 - The question and the decision are a settings row of the customer (`customers.left_over.<id>`): the names of the fields, no value. The question
   goes with a backup. A decision outlives the restore of an older one: what was kept is not asked about again, and what was cleared is cleared
-  in the rows that came back.
+  in the rows that came back. A detail that the backup has from after the decision stays. The row says of whose erasure each decision is, so
+  the office is asked again only after somebody else of the customer was erased.
 - After a restore the same rule runs on the rows that came back. Log rows that are newer than the row of the customer do not count for it.
 
 ## Checks
