@@ -1,5 +1,48 @@
 # Changelog — SmplWise Arx add-on
 
+## 2.80.0 (pilot) - DRAFT - The bills of a resident in the residents' app (off by default); the transformer ratio of a running meter can be corrected; days without a bill are named; a water bill as a PDF; and fixes
+
+תקציר: דייר שמקבל חשבונות יכול לראות באפליקציה את חשבונות החשמל והמים שלו. זה כבוי אחרי העדכון, ורק מנהל המערכת מפעיל. יחס שנאי של מונה פעיל אפשר לתקן מתאריך מסוים, בלי להחליף מונה. ימים שהחשבון שלהם בוטל נשארים כתובים עד שמחייבים אותם או מוותרים עליהם. הכול נבדק על נתונים מומצאים, ועוד לא באתר.
+
+Summary: A resident who receives bills can see their electricity and water bills in the app. It is off after the update, and only the system administrator turns it on. The transformer ratio of a running meter can be corrected from a date on, without replacing the meter. Days whose bill was cancelled stay named until they are billed or given up. Everything was tested on invented data and not yet at a site.
+
+### נוסף - Added
+- חשבונות באפליקציה של הדיירים (קשרי דיירים, כבוי כברירת מחדל, ורק מנהל המערכת מפעיל): מי שמסומן "מקבל חשבונות" רואה את חשבונות החשמל והמים שלו, כמה לשלם ועד מתי, את הקובץ ואת הצריכה לפי חודשים. מוצגים רק חשבונות שהופקו, ורק של התקופה שלו ביחידה. האפליקציה לא גובה כסף. - Bills in the residents' app (Tenant Relations, off by default, and only the system administrator turns it on): whoever is marked "receives bills" sees their electricity and water bills, how much to pay and by when, the file, and the consumption by month. Only issued bills are shown, and only of their own time in the unit. The app does not collect money.
+- דיווח על תשלום (עם חשבונות הדיירים): הדייר לוחץ "שילמתי", והדיווח מופיע למשרד מעל רשימת החשבונות. החשבון מסומן כשולם רק אחרי שהמשרד מאשר. - A payment report (with the bills of the residents): the resident presses "I paid", and the office sees the report above the list of the bills. The bill is marked as paid only after the office confirms it.
+- איך משלמים (עם חשבונות הדיירים): בהגדרות החשבונות אפשר לכתוב מוטב, פרטי בנק, קישור וטלפון, והדייר רואה אותם בכל חשבון שעוד לא שולם. שדה ריק לא מוצג. - How to pay (with the bills of the residents): the settings of the bills take a payee, bank details, a link and a telephone, and the resident sees them on every bill that is still to pay. An empty field is not shown.
+- מספר טלפון חדש בכרטיס של דייר (עם חשבונות הדיירים): הסימון "מקבל חשבונות" יורד, ומי שאחראי על החשבונות מסמן שוב. חשבונות מלפני המספר החדש נפתחים אחרי שהמשרד מאשר שזה אותו דייר. - A new telephone number on a resident's card (with the bills of the residents): the mark "receives bills" is removed, and whoever keeps the bills marks it again. Bills from before the new number open after the office confirms that it is the same resident.
+- יחס שנאי של מונה פעיל אפשר לתקן מתאריך מסוים, בלי להחליף את המונה. לפני השמירה רואים מה ישתנה בצריכה, וחשבון שכבר הופק לא משתנה. - The transformer ratio of a running meter can be corrected from a date on, without replacing the meter. What changes in the consumption is shown before saving, and a bill that was already issued does not change.
+- ימים בלי חשבון, חשמל ומים: ימים שהחשבון שלהם בוטל מופיעים בדף החשבון עד שמכינים להם חשבון, או עד שכותבים למה לא צריך. - Days without a bill, electricity and water: days whose bill was cancelled are named on the page of the account until a bill is prepared for them, or until somebody writes why none is needed.
+- אפשר להוריד חשבון מים כקובץ PDF, באותו עיצוב של חשבון החשמל. - A water bill can be downloaded as a PDF, in the same design as the electricity bill.
+
+### שופר - Improved
+- בחשבון של מונה עם יחס שנאי כתוב ליד כל קריאה גם המספר שעל המונה. - A bill of a meter with a transformer ratio also says, beside each reading, the number on the meter.
+- דפי המים מציגים את המיקום של המונה, כמו בחשמל. - The water pages show the place of the meter, as electricity does.
+- תיקון של חשבון: הטיוטה אומרת אילו פרטים של הלקוח השתנו מאז החשבון המקורי. - The correction of a bill: the draft says which details of the customer changed since the original bill.
+- דף הבריאות אומר כשלא נוצר עותק גיבוי לפני שדרוג, ולמה. - The health page says when no backup copy was made before an upgrade, and why.
+
+### תוקן - Fixed
+- חשבון שעבר ללקוח אחר: טיוטה ותיקון נשארים על שם הלקוח שלו הם הוכנו, גם על הנייר, וההיסטוריה בחשבון היא רק שלו. - An account that passed to another customer: a draft and a correction stay in the name of the customer they were made for, also on the paper, and the history on the bill is only that customer's.
+- ניקוי הטיוטות החודשי לא מוחק טיוטה שהיא היחידה שמחייבת ימים של חשבון שבוטל. - The monthly cleaning of drafts does not delete a draft that is the only one to bill the days of a cancelled bill.
+- הלשונית של העמוד הפתוח מסומנת תמיד, גם בעמוד המשמרת, בעמוד ההכרזות ובמפה שנפתחת ממסך הבית. - The tab of the open page is always the marked one, also on the shift page, on the announcements page and on the map that opens from the home screen.
+- באפליקציה של הדיירים ובעמוד הציבורי הכותרות בעברית נשארות באותו גופן גם ב־Windows. - In the residents' app and on the public page the Hebrew titles keep one typeface also on Windows.
+- עורך התוכניות: ההודעה שעורך אחר שינה פריט נשארת על המסך אחרי שהמפה נטענת שוב. - The plan editor: the message that another editor changed an item stays on the screen after the map is loaded again.
+- מדריכי המעבר מהמערכת הקודמת מפנים לעמודים שקיימים בהגדרות. - The guides for moving from the earlier system name pages that exist in the settings.
+- גיבוי שכתיבתו נכשלה לא משאיר חלק של קובץ, והניקוי שומר את העותק שנוצר עכשיו. - A backup that could not be written leaves no part of a file, and the cleaning keeps the copy that was just made.
+
+### שינוי בממשק השרת - API change
+- פירוט הממשק באנגלית (מזהים טכניים). - API details in English (technical identifiers).
+- New: `GET` and `POST /api/v1/energy/meters/{id}/ratio`. New: `GET /api/v1/infra/water/bills/{id}/pdf`; `pdf` of a water bill is `ready` or `unavailable`, and `pdf_later` is gone.
+- New: `POST` and `DELETE /api/v1/energy/accounts/{id}/days-without-bill`, and the same under `/infra/water/accounts`. `billing_gaps` of the status of an account carries `cancelled`, and `days_given_up` is there for whoever may see the bills.
+- New, only while the residents see bills: under `/api/v1/resident-bills`: `/reports`, `/hidden`, `/{kind}/{bill_id}/decline`, `/new-number/{card_id}`, `/new-number/{card_id}/confirm` and `/new-number/{card_id}/withdraw`.
+
+### התקנה - Install
+- אין עדכון גשר. הפעלה מחדש של התוסף בהתקנה מספיקה, והמיגרציות רצות לבד בהפעלה הראשונה. - No bridge update. Restarting the add-on on install is enough, and the migrations run by themselves on the first start.
+- מיגרציה 0266: היחס של מונה נשמר מעכשיו לפי תקופות. מונה שהוחלף לפני שהמערכת הכירה יחסים מקבל לתקופה הישנה את היחס 1, כפי שנספר אז. חשבונות שכבר הופקו לא משתנים. - Migration 0266: from now on the ratio of a meter is kept by periods. A meter that was replaced before the system knew ratios gets the ratio 1 for its old period, as it was counted then. Bills that were already issued do not change.
+- **אחרי שתיקנתם יחס של מונה אין לחזור לגרסה ישנה על אותו מסד נתונים.** חוזרים רק בשחזור הגיבוי שנוצר לפני השדרוג. - **After the ratio of a meter was corrected, do not go back to an older version on the same database.** Go back only by restoring the backup that was made before the upgrade.
+- ב־2.78 מסך החלפת המונה לא שאל על היחס של המונה החדש, ולכן מומלץ לבדוק את היחס של מונים שהוחלפו בה. - In 2.78 the screen that replaces a meter did not ask for the ratio of the new meter, so it is worth checking the ratio of meters that were replaced in it.
+- מונה עם כיול שמוחלף באמצע רבע שעה, בהחלפה שנעשית מגרסה 2.80: הצריכה של רבע השעה והיום המשותפים מחולקת לפי מה שכל מונה ספר, ולא לפי זמן, ולכן המספר סביב ההחלפה יכול להיות מעט שונה מקודם. חשבונות שכבר הופקו והחלפות שנעשו לפני 2.80 לא משתנים. - A meter with a calibration that is replaced in the middle of a quarter hour, from version 2.80 on: the consumption of the quarter hour and the day they share is divided by what each meter counted and not by time, so the number around the replacement can differ slightly from before. Bills that were already issued, and replacements made before 2.80, do not change.
+
 ## 2.79.0 (pilot) - 2026-12-23 - One customer card for electricity, water and residents, and a unit that passes to the next customer in one action (off by default); unit types by any name (Tenant Relations); one consumption number for a building on every screen; a reporting time for a single meter; and fixes
 
 תקציר: כרטיס לקוח חדש מחבר במקום אחד את החשמל, המים והדיירים של אותו לקוח, ומחליף לקוח ביחידה בפעולה אחת, עם חשבון סופי. הוא כבוי אחרי העדכון. בקשרי הדיירים לכל יחידה יש סוג משלה, גם בשם שאתם קובעים. צריכת החשמל של בניין היא אותו מספר בכל המסכים. למונה שמדווח בקצב אחר אפשר לקבוע זמן דיווח משלו. מסכי המונים נטענים מהר יותר. הכול נבדק על נתונים מומצאים, ועוד לא באתר אמיתי.

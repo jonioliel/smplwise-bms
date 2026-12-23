@@ -143,6 +143,7 @@ export interface TenantCardDetail {
   updated_at: string | null;
   number_watch?: TenantNumberWatch | null;
   pairing_blocked_until?: string | null;
+  sees_bills?: boolean | null;
 }
 
 /**

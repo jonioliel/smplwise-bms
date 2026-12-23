@@ -16,6 +16,7 @@ import { waterCss } from '../../water/styles';
 import { alertOf, kindLabel, m3OfL, meterChip, METER_KINDS, nightText } from '../../water/ui';
 import { wt } from '../../water/i18n';
 import { fmtM3 } from '../../water/billing-format';
+import { spotOf, spotText } from '../../electricity/unit-name';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { MetersPageBase, metersGridCss, metersResponsiveCss, type MetersFrameState, type MetersPageTexts } from '../meters-page-base';
 
@@ -132,7 +133,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   }
 
   protected matchesSearch(m: Meter, needle: string): boolean {
-    return `${m.display_name} ${m.device_name ?? ''} ${m.area_name ?? ''}`.toLowerCase().includes(needle);
+    return `${m.display_name} ${m.device_name ?? ''}`.toLowerCase().includes(needle) || spotText(m).includes(needle);
   }
 
   protected openMeter(m: Meter) {
@@ -164,7 +165,7 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   private tableColumns(): TableColumn<Meter>[] {
     return [
       { key: 'name', label: wt('colName'), render: (m) => html`<b>${m.display_name}</b>` },
-      { key: 'area', label: wt('colArea'), render: (m) => html`${m.area_name ?? '-'}${this.narrow ? nothing : html`<span class="mut">${m.floor_name ? ` · ${m.floor_name}` : ''}</span>`}` },
+      { key: 'area', label: wt('colArea'), render: (m) => html`${spotOf(m).name ?? '-'}${this.narrow ? nothing : html`<span class="mut">${m.floor_name ? ` · ${m.floor_name}` : ''}</span>`}` },
       { key: 'value', label: wt('colReading'), kind: 'num', render: (m) => m3OfL(m.value_l) },
       { key: 'today', label: wt('colToday'), kind: 'num', render: (m) => m3OfL(m.today_l) },
       ...(this.narrow ? [] : [{ key: 'month', label: wt('colMonth'), kind: 'num', render: (m) => m3OfL(m.month_l) } satisfies TableColumn<Meter>]),
@@ -181,14 +182,14 @@ export class WaterMetersPage extends MetersPageBase<Meter, WaterAccess> {
   protected renderCards(list: Meter[]) {
     return html`<div class="cards desk-only" data-meters-cards>${list.map((m) => html`<div class="card mcard" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
       <div class="row"><b>${m.display_name}</b><span class="sp"></span>${this.chip(m)}</div>
-      <div class="mut">${m.area_name ?? ''}${m.floor_name ? ` · ${m.floor_name}` : ''}</div>
+      <div class="mut">${spotOf(m).name ?? ''}${m.floor_name ? ` · ${m.floor_name}` : ''}</div>
       <div class="row base"><span class="big num">${m3OfL(m.today_l)}</span><span class="mut">${wt('todayM3')}</span><span class="sp"></span><span class="mut num">${m3OfL(m.value_l)}</span></div>
       <div class="mut">${wt('colNight')} <span class="num">${nightText(this.night[m.id])}</span>${typeof this.night[m.id] === 'number' ? ` ${wt('lph')}` : ''}</div></div>`)}</div>`;
   }
 
   protected renderRows(list: Meter[]) {
     return html`<div class="list phone-only" style="flex-direction:column" data-meters-rows>${list.map((m) => html`<div class="li pick" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
-      <div class="grow"><div class="t1">${m.display_name}</div><div class="t2">${m.area_name ?? ''} · ${wt('tToday')} <span class="num">${m3OfL(m.today_l)}</span> ${wt('m3')}</div></div>
+      <div class="grow"><div class="t1">${m.display_name}</div><div class="t2">${spotOf(m).name ?? ''} · ${wt('tToday')} <span class="num">${m3OfL(m.today_l)}</span> ${wt('m3')}</div></div>
       <div class="rowend">${this.chip(m)}<div class="t2 num">${m3OfL(m.value_l)}</div></div></div>`)}</div>`;
   }
 

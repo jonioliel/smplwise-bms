@@ -3,12 +3,12 @@
  * meters page (`GET /energy/meters`); the values of now are `GET /energy/measurements`; what feeds what, whose it is, the differences and the
  * alerts are `GET /energy/control`. Nothing is asked twice and nothing is worked out twice.
  */
-import { listMeters, spotOf, type Meter } from '../api/electricity-meters';
+import { listMeters, type Meter } from '../api/electricity-meters';
 import { controlApi, type MeterControl } from '../api/electricity-control';
 import type { EnergyTotals } from '../api/electricity-totals';
 import { shows, type BuildingFilterMeta } from '../components/building-filter-logic';
 import type * as Wire from '../api/generated/wire-consumption';
-import { kindName } from '../electricity/unit-name';
+import { kindName, spotOf } from '../electricity/unit-name';
 import { mt } from '../i18n/meter-control';
 import { ALERT_KINDS, ms, readingsOf, type ControlMeter, type Limits, type MeterAlert, type Slot } from './model';
 import { setNow } from './time';

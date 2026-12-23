@@ -34113,7 +34113,7 @@
     "task_ids": [
       "RESIDENT-BILLS-2790"
     ],
-    "title": "A resident's bills on the gate: who sees which bill, the file, consumption, the report, limits and the log; the file of a water bill; an electricity bill did not change",
+    "title": "A resident's bills on the gate: who sees which bill, the file, consumption, the report, limits and the log; The file of a water bill from the electricity bill's renderer; an electricity bill did not change",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
@@ -34138,14 +34138,16 @@
     "task_ids": [
       "RESIDENT-BILLS-UI-2800"
     ],
-    "title": "The residents' bills on the page: every state, the change of person, the weight of the parts, and the built page on four sizes in four languages",
+    "title": "The residents' bills on the page: what is to pay, one bill, the list, the consumption, every state, the change of person, the parts' weight; The built page with bills on four sizes, in four languages, light and dark, with the worst realistic data, under the gate's headers; The office's side: how to pay in the settings, the payments residents reported, the bills no resident is shown",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-resident-bills-2800.spec.ts tests/unit-resident-2690.spec.ts tests/unit-resident-lang-2750.spec.ts tests/unit-resident-same-person-2780.spec.ts",
-      "cd frontend && npx playwright test -c playwright.resident-bills.config.ts --workers=1"
+      "npx playwright test -c playwright.unit.config.ts tests/unit-resident-bills-2800.spec.ts tests/unit-resident-2690.spec.ts tests/unit-resident-lang-2750.spec.ts tests/unit-resident-same-person-2780.spec.ts",
+      "npx playwright test -c playwright.resident-bills.config.ts --workers=1",
+      "npx playwright test tests/how-to-pay-2800.spec.ts tests/resident-bills-desk-2800.spec.ts --project=desktop --project=tablet --project=mobile",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-how-to-pay-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34195,9 +34197,9 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "python -m pytest smplwise_vms/backend/tests/test_meters_ratio_2790.py smplwise_vms/backend/tests/test_meters_place_water_2790.py",
-      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-ratio-2790.spec.ts",
-      "cd frontend && npx playwright test tests/meters-ratio-2790.spec.ts"
+      "cd smplwise_vms/backend && python -m pytest tests/test_meters_ratio_2790.py tests/test_meters_ratio_swap_2790.py tests/test_meters_place_water_2790.py",
+      "cd frontend && npx playwright test tests/meters-ratio-2790.spec.ts",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-ratio-2790.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34369,7 +34371,8 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "python -m pytest smplwise_vms/backend/tests/test_bill_pdf_water_2790.py smplwise_vms/backend/tests/test_bill_pdf.py"
+      "cd smplwise_vms/backend && python -m pytest tests/test_water_bill_pdf_2800.py tests/test_bill_pdf_water_2790.py tests/test_bill_pdf.py",
+      "cd frontend && npx playwright test tests/water-bill-pdf-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34501,12 +34504,12 @@
     "executed_at": null
   },
   {
-    "id": "AT-VIRTUAL-METER-2800-1",
+    "id": "AT-VIRTUAL-METER-2810-1",
     "requirement_ids": [
-      "R-VIRTUAL-METER-2800-1"
+      "R-VIRTUAL-METER-2810-1"
     ],
     "task_ids": [
-      "VIRTUAL-METER-2800"
+      "VIRTUAL-METER-2810"
     ],
     "title": "The sum of a virtual meter is the sum of its meters, and a building is not counted twice",
     "kind": "unit/integration",
@@ -34514,11 +34517,11 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/VIRTUAL-METER-2800.md when the row is built"
+      "The test files are named in docs/changes/VIRTUAL-METER-2810.md when the row is built"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 for 2.80.",
+    "notes": "Registered 2026-12-23 for 2.80; moved to 2.81 the same day.",
     "commit": null,
     "environment": null,
     "evidence": [],
@@ -34682,7 +34685,8 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/BILL-CORRECT-CUSTOMER-2800.md when the row is built"
+      "cd smplwise_vms/backend && python -m pytest tests/test_bill_correct_customer_2800.py tests/test_bill_correct_details_2800.py tests/test_bill_history_passed_2800.py",
+      "cd frontend && npx playwright test tests/bill-gaps-2800.spec.ts"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34916,13 +34920,13 @@
     "task_ids": [
       "RESIDENT-BILLS-PHONE-OK-2800"
     ],
-    "title": "A new phone number, before and after the office approved it",
+    "title": "The bills of the days before a new number: who confirms, taking it back, the setting, a restore, an erasure",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_resident_bills_new_number_2800.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34951,6 +34955,174 @@
     "expected": "The boarding branches merge onto 2.79.0 as released (v2.79.0, 274dab673); the generated files are regenerated, never hand-merged; the migrations follow 0265 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-23 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METER-UNIT-FLIP-2810-1",
+    "requirement_ids": [
+      "R-METER-UNIT-FLIP-2810-1"
+    ],
+    "task_ids": [
+      "METER-UNIT-FLIP-2810"
+    ],
+    "title": "One reading in MWh between readings in kWh: the meter goes on, or says that it stopped, and no consumption is lost",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METER-UNIT-FLIP-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-CARD-RESIDENT-VIEW-2810-1",
+    "requirement_ids": [
+      "R-CUSTOMER-CARD-RESIDENT-VIEW-2810-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-CARD-RESIDENT-VIEW-2810"
+    ],
+    "title": "What the resident sees, on the card of a customer, is what the residents' app gives",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-CARD-RESIDENT-VIEW-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-METERS-RATIO-REST-2810-1",
+    "requirement_ids": [
+      "R-METERS-RATIO-REST-2810-1"
+    ],
+    "task_ids": [
+      "METERS-RATIO-REST-2810"
+    ],
+    "title": "The rest of the ratio: power and current, the place on the water card, a calibration at the end of a period, a restore that merges",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/METERS-RATIO-REST-2810.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-EMPTY-DAYS-SUM-2800-1",
+    "requirement_ids": [
+      "R-EMPTY-DAYS-SUM-2800-1"
+    ],
+    "task_ids": [
+      "EMPTY-DAYS-SUM-2800"
+    ],
+    "title": "The sum of the empty days of a turnover, and the accounts by name",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/EMPTY-DAYS-SUM-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ANNOUNCE-CARD-SAVE-2800-1",
+    "requirement_ids": [
+      "R-ANNOUNCE-CARD-SAVE-2800-1"
+    ],
+    "task_ids": [
+      "ANNOUNCE-CARD-SAVE-2800"
+    ],
+    "title": "Two choices one after the other are both kept; the maps of a published version are not replaced",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/ANNOUNCE-CARD-SAVE-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.80.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1",
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
+    ],
+    "task_ids": [
+      "RESIDENT-BILLS-TURNOVER-HOUR-2810"
+    ],
+    "title": "The hour of a turnover on the bill in the residents' app",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md when the row is built"
+    ],
+    "expected": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1",
+    "requirement_ids": [
+      "R-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-ROLE-MIXED-RIGHTS-2810"
+    ],
+    "title": "The button of a turnover for whoever holds a mix of permissions",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md when the row is built"
+    ],
+    "expected": "The button of a turnover is shown to whoever the server lets carry it out, for every mix of permissions, and to nobody else; The rule is asked in one place, by permission and not by the name of a role",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 for 2.81.",
     "commit": null,
     "environment": null,
     "evidence": [],

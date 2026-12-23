@@ -190,6 +190,8 @@ class WaterConsumptionItem(WireModel):
     kind: MeterKind
     area_name: str | None
     floor_name: str | None
+    # METERS-RATIO-2790: only for a meter that was given a place
+    place: MeterPlace = None
     litres: float | None
     value: WaterDisplay | None
     coverage: Coverage
@@ -288,6 +290,7 @@ class WaterEvent(WireModel):
     meter_kind: MeterKind
     area_name: str | None
     floor_name: str | None
+    place: MeterPlace = None  # METERS-RATIO-2790: only for a meter that was given a place
     kind: EventKind
     severity: Literal["warning", "alarm"]
     opened_at: str
