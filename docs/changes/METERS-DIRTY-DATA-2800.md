@@ -50,7 +50,9 @@ the build server on 23.12, with the counting of `METER-LEVEL-MEMORY-2800` (`c85c
 300 meters with a week of readings, all of them wrong together: a thousand times the number for ten minutes, then 0, then nothing. A look at all of them takes 6 to 9 ms in the
 middle and 926 ms at the longest (the server looks once a minute). Each is counted exactly, 48 kWh.
 
-## Proposals, not decided and not built
+## Proposals, not built
+
+The first was approved with stricter conditions, and with it the words of 2 and 5: `METER-UNIT-FLIP-2810.md`, for 2.81. 4 and 6 are not decided.
 
 | | What | What it changes |
 |---|---|---|
