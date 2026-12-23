@@ -256,7 +256,7 @@ export class WaterCustomersPage extends LitElement {
   private renderLinked(customer: string, key: string) {
     void import('../../customer-card/card-page');
     return html`<div class="page linked" data-water="customers" data-state=${this.st}><customer-card-page customerId=${customer} .version=${this.saves} form=${`#${BASE}/${key}?edit=1`} back=${`#${BASE}`} backLabel=${tr('כל הלקוחות')}
-        @customer-apart=${() => { navigate(`${BASE}/card/${customer}`); void this.loadList(true); }}></customer-card-page>
+        @customer-apart=${() => { navigate(`${BASE}/card/${customer}`); void this.loadList(true); }} @customers-changed=${() => void this.loadList(true)}></customer-card-page>
       ${this.editing ? this.renderCard() : nothing}</div>`;
   }
 
@@ -281,7 +281,7 @@ export class WaterCustomersPage extends LitElement {
       body = html`<sw-table class="t card flush desk-only" data-cust-table no-focus-rows .columns=${customerColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
           .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-customer-row': String(r.id) })} @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`${BASE}/${e.detail.id}`)}></sw-table>
         <div class="list phone-only" style="flex-direction:column" data-cust-rows>${list.map((c) => html`<a class="li" href=${`#${BASE}/${c.id}`} data-customer-row=${c.id}>
-          <div class="grow"><div class="t1">${c.name}${c.customer_number ? html` · <span class="num">${c.customer_number}</span>` : nothing}</div><div class="t2">${c.address ?? ''}${c.phone ? html` · <span class="num">${c.phone}</span>` : nothing}</div></div>
+          <div class="grow"><div class="t1">${c.name}${c.customer_number ? html` · <span class="num">${c.customer_number}</span>` : nothing}</div><div class="t2">${c.address ?? ''}${c.phone ? html`${c.address ? ' · ' : nothing}<span class="num">${c.phone}</span>` : nothing}</div></div>
           <div class="rowend"><div class="t2 num">${c.open_balance !== undefined ? fmtIls(c.open_balance) : ''}</div></div></a>`)}</div>`;
     return html`<div class="page" data-water="customers" data-state=${this.st}>${head}${body}${this.segments[0] === 'new' && this.access.manage && customersOn() ? this.renderNew() : key && !(customersOn() && this.st === 'loading') ? this.renderCard() : nothing}</div>`;
   }
