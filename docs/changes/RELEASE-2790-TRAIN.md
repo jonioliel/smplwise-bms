@@ -46,6 +46,8 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 20 | METER-FALSE-READING-2790, then its known limits written exactly | `786cc4613`, `5f0add0e5` | `98a4c26da`, `e8d721ce0`, `0d3dc8c98` |
 | 21 | METER-ORACLE-2790 | `21f047275` | `7fe7b947f` |
 | 22 | GUIDES-2790 | `4d0ec861a` | `1121893c5` |
+| 23 | SCHED-BAR-FIT-2790 | `41dbdfdab` | `96e261ece` |
+| 24 | SCHEDULES-OFF-HINT-2790 | `51d1ed967` | `3b3c391fd` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -80,7 +82,9 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 * SMALL-FINDINGS-ROW-2790: [FILL: the refresh of the pixel pictures that hold the state row: the run, how many changed, and that each was looked at]
 <!-- entry checks of the waiting rows -->
 * TURNOVER-SEAL-2790: test server: its 32 tests and 18 of the change of the customer of an account, electricity and water, and the 130 of CUSTOMER-TURNOVER-2780 passed; the turnover screen on the desktop with its unit file: 104 passed, 1 skipped.
-* CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. The last round of all of them together is in `CUSTOMER-REVIEW-2790.md`, section 3.
+* CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. Its document, section 5.2, on the test server at several heads: 347 of the migrations, the restore and the seal, 650 of the customers and the turnover, 207 of the backup, 7,482 unit tests (one
+  failed on three texts without English, corrected); in the browser, in three sizes, 188 passed on `d0e380a20`, the head that is merged, 154 skipped. The server parts were not run again on that head. One person walked all the
+  screens on a real server, in Hebrew and in English. NOT_RUN: the screens beside the customers on a tablet and a phone. The last round of the review is in `CUSTOMER-REVIEW-2790.md`, section 3.
 * CUSTOMER-REVIEW-2790: test server, at `637ab95f1`, `572828f0a`, `c9233b494` and `8b4a46039`: 425, 251, 309 (2 skipped), 557, 143, 35 and 907 (2 skipped) on the server side; one failure, of a test that ran in a
   copy without git and passed in a checkout. In the browser every screen of the customers: desktop 197, tablet 120, phone 121 passed; 416 unit tests. NOT_RUN in its document: the full gate and real data.
 * TURNOVER-LOCK-REASON-2790: test server, on `d0e380a20`, the one head of the customers with it: its 6 tests passed; with `customer-turnover-2780` and `customers-2790` in three sizes 188 passed, 154 skipped. Build, types and lint are clean.
@@ -99,8 +103,11 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
   sizes of what the screens could do before, 154 neighbours. The unit tests: 7,434 passed, 36 skipped, 1 failed in a form this change does not touch (`unit-local-user-create-2438`), its second run is not in its document.
 * BILL-NUMBER-RESTORE-2790: test server: its 13 tests; with the ledger, the billing, the water, the homes and the utility billing 113 passed, and 211 in eleven more files of bills, PDF, calendar and restore. Two recorded
   statement traces of electricity were written again: two reads of the water bills when a number is chosen.
+* SCHEDULES-OFF-HINT-2790: on a workstation, a quick bundle with a mocked server: its 13 cases passed; before the change six failed and seven did not run. NOT_RUN in its document: types, lint and a real build.
+* SCHED-BAR-FIT-2790: test server, on `6c7852298`: its new tests in four sizes 4 passed (one failed before the change), the whole of `evidence-noscroll-295` 29, 60 openings without the extra row; the neighbours 78, 38 and 38 in three sizes, and 157 unit tests passed. Types and lint are clean.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
   correction (`db1adf7cd`). The PDF of the regular engine was looked at: ten kinds of a bill, in its document.
+  Reported to the release lead on 23 December: 35 stored files stay as they are, and 66 that were drawn again have the same amounts and words in the new design.
 * ANNOUNCE-TARGET-2790: test server, `d1569cf0c`: 45 of the new spec in three sizes, 30 of the announcement, 62 of the doors (18 skipped), 22 of the home screen, passed; 166 unit tests
   passed and 1 failed (the English ratchet, two keys of METERS-A11Y-EXTREME-2790 that are corrected there); four pictures of the announcement dialog were refreshed and looked at. Three tests of the
   home screen failed once on a workstation on 2.77.0 with this change, and passed here; the cause is not established.
