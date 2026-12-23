@@ -113,8 +113,9 @@ Hebrew that is kept on purpose is 1005 (counted by `scripts/i18n_missing_keys.mj
 
 ## A meter that is replaced shortly after the customer
 
-A bill does not change after it is issued, so the number that is printed on it has to be the number of one meter. `energy_counter.reading_between` is now the one rule of what a
-meter showed at an instant, for electricity and for water:
+A bill does not change after it is issued, so the number that is printed on it has to be the number of one meter. `energy_counter.reading_between` says what a
+meter showed at an instant on the bills and in the preview of a turnover, for electricity and for water. (The log of the typed readings of a meter and its calibration still work it out
+on their own, in `energy_calibration.raw_reading_at`; that follows in 2.81.)
 
 * No line is drawn from the last reading of the meter that was taken out to the first one of the meter that was put in.
 * Before the replacement it is the last number that was read on the old meter (its final reading, when that was typed). Within 15 minutes it is a `reading`, otherwise `interpolated`.
