@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T06:24:53.314590+00:00
+Generated: 2026-12-23T06:37:07.313686+00:00
 
-Tasks: 1172 | Requirements: 1288 | Tests: 1305 | Screens: 32
+Tasks: 1171 | Requirements: 1287 | Tests: 1304 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 560
+- REVIEW: 559
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 203
+- V2: 202
 - V3: 3
 
 ## Blockers
@@ -1202,7 +1202,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-CONTROL-2780](tasks/METER-CONTROL-2780.md) | V2 | REVIEW | Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780 |
 | [CAMERA-DENY-REPORTS-2780](tasks/CAMERA-DENY-REPORTS-2780.md) | V2 | REVIEW | The pages of the whole installation follow a deny on a camera | PAGE-ACCESS-2770-SWEEP |
 | [ELEC-METERS-2780](tasks/ELEC-METERS-2780.md) | V2 | REVIEW | The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |
-| [RELEASE-2790-TRAIN](tasks/RELEASE-2790-TRAIN.md) | V2 | REVIEW | Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes | — |
+| [RELEASE-2790-TRAIN](tasks/RELEASE-2790-TRAIN.md) | V2 | REVIEW | Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes | — |
 | [METER-READ-SPEED-2790](tasks/METER-READ-SPEED-2790.md) | V2 | REVIEW | The meters page and the control page read the consumption of all their meters at once | METER-CONTROL-SERVER-2780 |
 | [METER-RESTORE-KEEP-2790](tasks/METER-RESTORE-KEEP-2790.md) | V2 | REVIEW | A backup from before the meter page keeps the tree, the places, the measurements and the ratios of the meters | METER-CONTROL-SERVER-2780, METERS-EASY-CONNECT-2780 |
 | [HISTORY-SIZE-2790](tasks/HISTORY-SIZE-2790.md) | V2 | REVIEW | The state history keeps the numbers of the electricity meters thinned | METER-CONTROL-SERVER-2780 |
@@ -1221,7 +1221,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMER-REVIEW-2790](tasks/CUSTOMER-REVIEW-2790.md) | V2 | REVIEW | A customer lets go of a place when the place, or the customer, goes; the creation form saves what it shows (off) | CUSTOMERS-2790, CUSTOMER-FIXUPS-2790, UNIT-TYPES-2780 |
 | [CUSTOMERS-SPEED-2790](tasks/CUSTOMERS-SPEED-2790.md) | V2 | REVIEW | The customers, their form, the accounts and the water of a period are read in a few questions, however many there are | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, METER-READ-SPEED-2790 |
 | [BILL-PAPER-2790](tasks/BILL-PAPER-2790.md) | V2 | REVIEW | The paper of an electricity bill: columns, quantities, names in English and the second page; the history of an account begins with the account | CUSTOMER-TURNOVER-2780 |
-| [METERS-RATIO-2790](tasks/METERS-RATIO-2790.md) | V2 | REVIEW | The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter | METERS-EASY-CONNECT-2780, METER-RESTORE-KEEP-2790 |
 | [METER-SETTINGS-2790](tasks/METER-SETTINGS-2790.md) | V2 | REVIEW | One time until a meter is not reporting, a time of its own for a meter, and how long the electricity data is kept with what a shorter time deletes | METER-CONTROL-2780, METER-CONTROL-SERVER-2780, HISTORY-SIZE-2790 |
 | [ANNOUNCE-TARGET-2790](tasks/ANNOUNCE-TARGET-2790.md) | V2 | REVIEW | What a person chose does not change under the finger, and a door question says which door | — |
 | [METERS-A11Y-EXTREME-2790](tasks/METERS-A11Y-EXTREME-2790.md) | V2 | REVIEW | Meter control with the numbers of real installations: power given back, many floors, big meters on a phone and a tablet | METER-CONTROL-2780 |

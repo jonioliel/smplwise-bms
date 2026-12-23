@@ -21242,7 +21242,7 @@
   },
   {
     "id": "R-RELEASE-2790-TRAIN-1",
-    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes",
+    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes",
     "statement": "The boarding branches merge onto 2.78.0 as published (v2.78.0, e7b0db713); the generated files are regenerated, never hand-merged; the migrations follow 0262 without a gap; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run",
     "task_ids": [
       "RELEASE-2790-TRAIN"
@@ -21542,22 +21542,6 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-BILL-PAPER-2790-1"
-    ]
-  },
-  {
-    "id": "R-METERS-RATIO-2790-1",
-    "title": "The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter",
-    "statement": "A ratio that was typed wrong is corrected from a date on, and what changes is shown before it is saved; An issued bill never changes; a date inside its period is refused with the first date that can be used; drafts are computed again; A replacement asks for the ratio of the new meter; A bill of a meter with a ratio also says the number written on the meter; the bill of any other meter is the same to the letter; A counter life that ended before there were ratios is not multiplied by the ratio of the meter of today; A water meter says its floor and unit wherever an electricity meter does",
-    "task_ids": [
-      "METERS-RATIO-2790"
-    ],
-    "chapters": [],
-    "screens": [],
-    "phase": "V2",
-    "priority": "P1",
-    "status": "PLANNED",
-    "test_ids": [
-      "AT-METERS-RATIO-2790-1"
     ]
   },
   {

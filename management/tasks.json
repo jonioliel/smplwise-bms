@@ -48171,7 +48171,7 @@
   },
   {
     "id": "RELEASE-2790-TRAIN",
-    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a transformer ratio that can be corrected, and fixes",
+    "title": "Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes",
     "epic": "RELEASE",
     "phase": "V2",
     "dependencies": [],
@@ -48999,50 +48999,6 @@
     ],
     "evidence": [
       "docs/changes/BILL-PAPER-2790.md"
-    ],
-    "owner": null,
-    "commit": null,
-    "actual_cost_usd": null
-  },
-  {
-    "id": "METERS-RATIO-2790",
-    "title": "The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter",
-    "epic": "ENERGY",
-    "phase": "V2",
-    "dependencies": [
-      "METERS-EASY-CONNECT-2780",
-      "METER-RESTORE-KEEP-2790"
-    ],
-    "chapters": [],
-    "screens": [],
-    "owner_role": "fullstack",
-    "requires_hardware": false,
-    "acceptance": [
-      "A ratio that was typed wrong is corrected from a date on, and what changes is shown before it is saved; An issued bill never changes; a date inside its period is refused with the first date that can be used; drafts are computed again; A replacement asks for the ratio of the new meter; A bill of a meter with a ratio also says the number written on the meter; the bill of any other meter is the same to the letter; A counter life that ended before there were ratios is not multiplied by the ratio of the meter of today; A water meter says its floor and unit wherever an electricity meter does"
-    ],
-    "requirement_ids": [
-      "R-METERS-RATIO-2790-1"
-    ],
-    "test_ids": [
-      "AT-METERS-RATIO-2790-1"
-    ],
-    "status": "REVIEW",
-    "blocker": null,
-    "priority": "P1",
-    "model_policy": {
-      "implementation": "balanced",
-      "review": "balanced",
-      "effort": "medium",
-      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
-    },
-    "deliverables": [
-      "smplwise_vms/backend/smplwise/services/meter_ratio.py",
-      "migration 0265",
-      "docs/changes/METERS-RATIO-2790.md"
-    ],
-    "evidence": [
-      "docs/changes/METERS-RATIO-2790.md",
-      "docs/design/evidence/METERS-RATIO-2790/"
     ],
     "owner": null,
     "commit": null,
