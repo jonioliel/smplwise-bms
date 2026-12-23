@@ -207,13 +207,28 @@ Known limit: after a return to 2.78.0, a floor removed there, and another upgrad
 * RESTORE-ERASED-2790: the backup screen in a browser, and an archive of a real 2.78.0.
 * METER-NOW-FIT-2790: a real tablet, Arabic and Russian. On a phone of 360 x 740 the last row of the card hangs out of it and is read by scrolling; it waits for 2.80.
 
-## 6. The release gate and the publish ([FILL: date])
+## 6. The release gate and the publish (2026-12-23)
 
-* **Run 1, full:** [FILL: run id] at [FILL: commit], [FILL: start to end UTC, minutes]. Backend [FILL: passed, failed]. Browser suites: preview [FILL], dev [FILL],
-  fixture [FILL], visual [FILL], pixel [FILL]; tsc, build, build_resident, fe_static, release_check, requirements and addon_build [FILL].
-* **The failures, one line each:** [FILL: spec, cause, fix and its commit; or "none"]
-* **Run 2, targeted (`--after` run 1), when needed:** [FILL: run id, commit, times, result, what was run again and what was not; or "not needed"]
-* **What changed after the full run:** `git diff [FILL: commit of run 1] [FILL: gated commit]` holds [FILL: which folders; nothing under `smplwise_vms/` and `frontend/src`, or
-  what was run again for it].
-* **Registry:** [FILL: the rows of this train are REVIEW with the gated commit and a release evidence line; their acceptance rows are PASS; RELEASE-2790-TRAIN is DONE]
-* `release/2790-all` starts at the release commit; tag `v2.79.0`, `main` and the add-on branch follow by the publish script. [FILL: the release commit]
+* **Run 1, full:** tr2790r1 (`release_gate2`, full tier, 3 backend shards, 10 Playwright slots) at `067c3220c`, 11:31:07 to 15:02:03 UTC, 210 min.
+  Backend 54,527 passed, 4 failed. Browser suites: preview 35,239 passed, 4 failed; dev 1,207, fixture 324, visual 72, pixel 542 passed; tsc, build,
+  build_resident, fe_static 4, release_check, requirements and addon_build passed. 1 flaky (`unit-public-rfq` on the phone: failed once, passed alone;
+  UNIT-WINDOW-LEAK-2800), 0 quarantined.
+* **The failures are in the tests, none is a defect of the product:**
+
+  | Test | Cause | Fix |
+  |---|---|---|
+  | `evidence-small-findings-2780` (4, phone) | the file import reads the unit types since UNIT-TYPES-2780, and the sample answers of the spec did not have that route | the route is answered, and the editor is wrapped as in the application; `8ffb75ce7` |
+  | `test_reports_access_2660` (1) | it still said that a refusal of one camera takes nothing from the certificate of the recordings; CAMERA-DENY-REST-2790 changed that rule on purpose | the new rule is checked, with a role that holds live viewing only; `df8cd1dc3` |
+  | `test_reports_scope_2660` (1) | the same rule, in the scope of the reports | the new rule is checked; `4b6fc9ec2` |
+  | `test_mfa_stepup_gates_2490` (1) | every write route that uses a guarded permission is guarded or listed; `entry_names` only shapes an answer | listed with its reason; `27f3ca232` |
+  | `test_tenants_board_2690` (1) | it reads every module of the server for the kind of the site; the text of migration 0264 names it | that text may name it; `c6c8ab271` |
+
+* **What changed after the full run:** `git diff 067c3220c 8ffb75ce7` holds this document and those five test files, and nothing of the server or of `frontend/src`:
+  the built interface is the one run 1 checked.
+* **Run 2, targeted** (`--after` run 1): tr2790r2 at `8ffb75ce7`, 15:04:34 to 15:19:39 UTC, 15 min: **PASS**, 0 failed, 0 flaky, 0 quarantined. Backend 5,499
+  passed (201 of 1,476 files, the four above among them), preview 1,057 (53 of 1,625 specs), dev 18, fixture 1; lint, tsc, build, build_resident, fe_static 4,
+  release_check, requirements and addon_build passed. The visual and the pixel specs were not run again: nothing under `frontend/src` changed since run 1, where they passed.
+* From 2.80 on, the tests that read the source of the server, and the specs that answer a screen with samples, run on the merged tree before the full gate: all five files
+  would have been seen there in minutes.
+* Registry: the rows of this train are REVIEW with the gated commit and a release evidence line; their acceptance rows are PASS; RELEASE-2790-TRAIN is DONE.
+* `release/2790-all` starts at the release commit; tag `v2.79.0`, `main` and the add-on branch follow by the publish script.
