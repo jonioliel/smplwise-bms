@@ -24,7 +24,9 @@ from test_customer_doors_2780 import g, role  # noqa: F401 - `g` is the fixture
 
 from smplwise.db import Database
 from smplwise.services import customer_doors as doors
+from smplwise.services import energy_billing as eb
 from smplwise.services import energy_store as st
+from smplwise.services import water_billing as wb
 from smplwise.services import water_meters as wm
 
 AT = "2026-01-01T08:00:00Z"
@@ -149,7 +151,8 @@ def test_the_customers_are_answered_as_before_to_every_caller(full):
         for path in ("/customers", "/customers?q=ענבר", "/customers/overview", "/customers/suggestions"):
             r = twice(full, user, "GET", path)
             seen[path] += len(r.json()["items"]) if r.status_code == 200 else 0
-    assert min(seen.values()) > 5 and len(seen) == 4, f"the building is too empty to tell: {seen}"
+            seen.update(k for s in r.json()["items"] for k in ("adds", "differs") if s[k]) if "suggestions" in path and r.status_code == 200 else None
+    assert min(n for path, n in seen.items() if path[0] == "/") > 5 and seen["adds"] and seen["differs"], f"the building is too empty to tell: {seen}"
 
 
 def test_the_form_is_answered_as_before_to_every_caller(full):
@@ -219,6 +222,24 @@ def counted(g, medium: str, ids: list[str]) -> None:  # noqa: F811
         assert conn.execute("DELETE FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ?", (mid, a, b)).rowcount > 100
 
 
+def accounts_of(g, medium: str, meters: list[str], names: str) -> None:  # noqa: F811
+    """An account over each of these meters, every third one over two of them, on two tariffs: one that changes its price, and one without a price."""
+    price = {"price": "0.61"} if medium == "energy" else {"water_price": "8.1", "sewage_price": "3.2"}
+    with g.db.connection(durable=False) as conn:
+        stamp = {"created_at": AT, "updated_at": AT}
+        put(conn, f"{medium}_tariffs", {"id": "t1", "name": "רגיל", **stamp}, {"id": "t2", "name": "בלי מחיר", **stamp}, again="OR IGNORE")
+        put(conn, f"{medium}_tariff_versions", *({"id": f"v{medium}{n}", "tariff_id": "t1", "effective_from": day, "price_mode": mode, "created_at": AT, **price}
+                                                 for n, (day, mode) in enumerate((("2020-01-01", "ex_vat"), ("2026-06-01", "inc_vat"), ("2027-01-01", "ex_vat")))), again="OR IGNORE")
+        put(conn, "energy_vat_rates", {"id": "vat1", "effective_from": "2020-01-01", "rate_percent": "18", "created_at": AT}, again="OR IGNORE")
+        for n, mid in enumerate(meters):
+            aid, more = f"{names}{medium}{n:02d}", [mid, meters[n - 1]] if n % 3 == 2 else [mid]
+            put(conn, "energy_customers", {"id": f"{aid}-c", "customer_number": f"{names}{medium[0]}{n}", "name": f"לקוח {n}", "address": f"דירה {n}", **stamp})
+            formula = {"m": more[0]} if len(more) == 1 else {"op": "+", "args": [{"m": m} for m in more]}
+            put(conn, f"{medium}_accounts", {"id": aid, "name": f"חשבון {n}", "customer_id": f"{aid}-c", "formula_json": json.dumps(formula), "tariff_id": "t2" if n % 4 == 3 else "t1", "period_months": 1 + n % 2,
+                                             "period_anchor_day": 1, "period_anchor_month": 1, "first_period_start": "2026-09-01", "timezone": "Asia/Jerusalem", "status": "paused" if n % 5 == 4 else "active", **stamp})
+            put(conn, f"{medium}_account_meters", *({"account_id": aid, "meter_id": m} for m in more))
+
+
 RANGES = [(NOW - 86400, NOW), (midnight(2026, 11, 2), NOW), (midnight(2026, 11, 1), NOW), (midnight(2026, 10, 1), midnight(2026, 11, 1)), (midnight(2026, 10, 25), midnight(2026, 10, 26)), (NOW - 30 * 86400, NOW - 7),
           (midnight(2023, 1, 1), midnight(2023, 2, 1)), (midnight(2023, 1, 1) + 7, midnight(2023, 2, 1))]
 
@@ -261,6 +282,28 @@ def test_the_electricity_of_a_period_is_answered_as_before(flowing):
             kinds[r.status_code] += 1
             kinds.update(e["kind"] for i in (r.json()["items"] if r.status_code == 200 else ()) for e in i["events"])
     assert kinds[200] == 14 and kinds[422] == 2 and kinds[404] == 8 and kinds["reset"] and kinds["replaced"], kinds
+
+
+def test_the_accounts_are_answered_as_before_to_every_caller(flowing, monkeypatch):
+    """With the meters of each formula by name (also a retired one), the price of today, and the water meters that do not report."""
+    for module in (eb, wb):
+        monkeypatch.setattr(module, "now_utc", lambda: dt.datetime.fromtimestamp(NOW, dt.timezone.utc))
+    accounts_of(flowing, "energy", flowing.power, "a")
+    accounts_of(flowing, "water", flowing.water, "a")
+    for base, meter in (("/energy", flowing.power[0]), ("/infra/water", flowing.water[0])):
+        a = {"period": {"from": "2026-10-01", "to": "2026-10-31"}, "client_request_id": "0123456789abcdef0123456789abcdef"}
+        r = flowing.c.post(f"{API}{base}/accounts/a{'energy' if base == '/energy' else 'water'}00/bills", json=a)
+        assert r.status_code == 201, r.text
+    for user in CALLERS:
+        for base in ("/energy", "/infra/water"):
+            for more in ("", "?status=paused", "?q=חשבון 1", "?customer_id=nobody"):
+                r = twice(flowing, user, "GET", f"{base}/accounts{more}")
+                if user == "joni" and not more:
+                    items = r.json()["items"]
+                    assert len(items) == len(HOMES) and sum(i["last_bill"] is not None for i in items) == 1 and all("מונה" in i["formula"]["text"] for i in items), items
+                    assert len({i["tariff"]["price" if base == "/energy" else "price_inc_vat"] for i in items}) == 2
+                    assert base == "/energy" or 0 < sum(bool(i["stale_meters"]) for i in items) < len(items)
+            twice(flowing, user, "GET", f"{base}/accounts/a{'energy' if base == '/energy' else 'water'}02")
 
 
 # ---------------------------------------------------------------- a longer list asks no more questions
@@ -331,6 +374,37 @@ def test_more_people_in_a_place_do_not_mean_more_questions(g, monkeypatch):  # n
     assert all(b >= a + 5 for a, b in zip(*sizes, strict=True)), sizes
     for (user, body), a, b in zip(cases, *counted, strict=True):
         assert sum(b.values()) <= sum(a.values()) + 1, f"{user} {body['door']} {body['name']}: {(b - a).most_common(4)}"
+
+
+def test_more_suggestions_do_not_mean_more_questions(g, monkeypatch):  # noqa: F811
+    """Each is compared with the customer who waits in its unit."""
+    callers(g)
+    asked, sizes = [], []
+    for seed, many in ((1, 3), (2, 15)):
+        with g.db.connection(durable=False) as conn:
+            for k in range(many):
+                who = {"name": f"משפחת {seed} {k}", "created_at": AT, "updated_at": AT}
+                put(conn, "tenant_units", {**dict(conn.execute("SELECT * FROM tenant_units WHERE id = ?", (g.ids["a5"],)).fetchone()), "id": f"u{seed}-{k}", "label": f"{seed}{k:02d}x"})
+                put(conn, "tenant_cards", {"id": f"s{seed}-{k}", "unit_id": f"u{seed}-{k}", "role": "tenant", "phone": "", **who})
+                put(conn, "customers", {"id": f"w{seed}-{k}", "kind": "person", "phone": "050-0000177", **who})
+                put(conn, "customer_holdings", {"id": f"wh{seed}-{k}", "customer_id": f"w{seed}-{k}", "unit_id": f"u{seed}-{k}", "together": 0, "created_at": AT, "updated_at": AT})
+                put(conn, "energy_customers", {"id": f"b{seed}-{k}", "customer_number": f"{seed}{k:03d}", **who})
+        asked.append(asked_by(g, monkeypatch, "joni", "GET", "/customers/suggestions"))
+        items = g.c.get(f"{API}/customers/suggestions").json()["items"]
+        sizes.append(sum(s["adds"] == ["phone"] for s in items))
+    assert sizes == [3, 18]
+    assert sum(asked[1].values()) <= sum(asked[0].values()) + 1, (asked[1] - asked[0]).most_common(4)
+
+
+def test_more_accounts_do_not_mean_more_readings_of_what_they_share(flowing, monkeypatch):
+    """The names of all the meters, a tariff, the VAT and the last reports are read once for the list; an account keeps the questions about itself."""
+    for medium, base in (("energy", "/energy"), ("water", "/infra/water")):
+        seen = []
+        for names, some in (("a", 2), ("b", 10)):
+            accounts_of(flowing, medium, (flowing.power if medium == "energy" else flowing.water)[:some], names)
+            asked = asked_by(flowing, monkeypatch, "joni", "GET", f"{base}/accounts")
+            seen.append(Counter({k: n for k, n in asked.items() if k.startswith("opened") or any(w in k for w in ("_meters m", "source_ref", "tariff", "vat_rates", "stale_after"))}))
+        assert sum(seen[1].values()) <= sum(seen[0].values()) + 2, (medium, (seen[1] - seen[0]).most_common(5))  # the second tariff
 
 
 def test_the_places_of_the_meters_are_read_once_for_a_form(g, monkeypatch):  # noqa: F811
