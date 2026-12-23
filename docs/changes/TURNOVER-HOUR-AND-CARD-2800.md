@@ -111,6 +111,20 @@ The row that boards later adapts itself. What git does not mark:
 The rest does not touch a number: the list of guarded migrations has 0266 and 0267, two imports and the English texts keep both sides, the inventory of the routes was made again, and the
 Hebrew that is kept on purpose is 1005 (counted by `scripts/i18n_missing_keys.mjs`).
 
+## A meter that is replaced shortly after the customer
+
+A bill does not change after it is issued, so the number that is printed on it has to be the number of one meter. `energy_counter.reading_between` is now the one rule of what a
+meter showed at an instant, for electricity and for water:
+
+* No line is drawn from the last reading of the meter that was taken out to the first one of the meter that was put in.
+* Before the replacement it is the last number that was read on the old meter (its final reading, when that was typed). Within 15 minutes it is a `reading`, otherwise `interpolated`.
+* After the replacement only the readings of the new meter count, and at its very minute each side has its own meter, also when the first reading of the new one was not typed
+  (`BoundaryReading.life_from`).
+
+The quantities and the amounts were right before and did not change; only the two numbers of the meter on the bills around a replacement did.
+Left for 2.81 (`TURNOVER-RATIO-SAME-DAY-2810`): the ratio of a meter that was put in on the day of the turnover can be corrected from that day only after the final bill is voided.
+The guide says so.
+
 ## Tests
 
 `tests/test_bill_hours_2800.py`, `tests/test_turnover_hour_2800.py`, `tests/test_turnover_hour_restore_2800.py`, `tests/test_turnover_hour_keeps_2800.py`, `frontend/tests/turnover-hour-2800.spec.ts`, `unit-turnover-hour-2800.spec.ts`,
