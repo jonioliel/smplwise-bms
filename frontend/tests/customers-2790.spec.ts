@@ -100,6 +100,20 @@ test.describe('a turnover after its window was closed', () => {
   });
 });
 
+test('a new customer in the water who replaces somebody: his card opens, as in the electricity', async ({ page }) => {
+  await bills(page, 'he', true, { id: 'uri', name: 'אורי', permissions: [...ADMIN, 'water.view', 'water.bills', 'water.manage', 'energy.view', 'energy.bills', 'energy.manage', 'tenants.view', 'tenants.manage'] });
+  await turned(page, 'c2', []);
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route('**/api/v1/infra/water/**', (route) => route.fulfill(json(new URL(route.request().url()).pathname.endsWith('/status')
+    ? { enabled: true, can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, meters: 1, time_zone: 'Asia/Jerusalem', night_from: '00:00', night_to: '05:00' } : { items: [] })));
+  await gotoApp(page, at('/infra/water/customers/new'));
+  const form = page.locator('water-customers-page customer-create-dialog');
+  await expect(form.locator('[data-new-customer-form]')).toBeVisible();
+  await form.evaluate((e) => e.dispatchEvent(new CustomEvent('turned', { detail: { id: 'c2' } })));
+  await expect(page).toHaveURL(/water\/customers\/e-c2$/);
+  await expect(page.locator('water-customers-page customer-card-view')).toBeVisible();
+});
+
 test.describe('who receives the bills after a turnover', () => {
   /** The first contact of the customer sees the bills up to the last day of who left. */
   async function limited(page: Page): Promise<unknown[]> {
