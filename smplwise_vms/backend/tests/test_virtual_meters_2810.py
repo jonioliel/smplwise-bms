@@ -310,7 +310,9 @@ def test_the_system_asks_about_a_meter_that_came_later_and_takes_no_for_an_answe
     assert [m["meter_id"] for m in one(world, floor)["new_meters"]] == ids_of(world, 5, 6, 7), "it holds a shared meter, so a new one is asked about"
     joined = patch(world, got, add=[*got["add"], world.meter[5]])
     assert [m["meter_id"] for m in joined["new_meters"]] == [world.meter[6]] and joined["formula_changed_at"] and joined["formula_changed_by_name"] and joined["now"]["value"] == 20.0
-    left = patch(world, joined, leave_out=[world.meter[6]])
+    left = patch(world, joined, leave_out=[world.meter[6], "no-such-meter"])
+    with world.db.connection() as conn:
+        assert "no-such-meter" not in conn.execute("SELECT known_json FROM energy_virtual_meters WHERE id = ?", (left["id"],)).fetchone()[0]
     assert left["new_meters"] == [] and left["formula_changed_at"] == joined["formula_changed_at"]
     assert patch(world, left, add=ids_of(world, 2, 3))["new_meters"] == [], "a meter somebody took out is not asked about"
     allow(world, "dana", "operator", "installation", "*")

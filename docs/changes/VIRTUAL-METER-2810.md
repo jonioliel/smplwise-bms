@@ -274,12 +274,13 @@ row of the screen adds it to `page_catalogue.json` and here.
 ## After `pilot/METERS-RATIO-2790` is merged (2.80)
 Read at `2b901cd75d`. It changes how a counter is turned into energy, below the calls this row uses, so nothing here computes a ratio. What has to be done at the merge:
 
-1. `db.GUARDED_MIGRATIONS`: both add a number at the end of the one line. Keep both ("0266" and the number of this row).
-2. `services/energy_backup.MAIN_TABLES`: both add a table to the one list. Keep both.
+1. `db.GUARDED_MIGRATIONS`: both add a number at the end of the one line, and git reports a conflict. Keep both ("0266" and the number of this row).
+2. `services/energy_backup.MAIN_TABLES`: both add a table to the one list. Git merges it by itself; see that both are there.
 3. The number of the migration: 0269, or the first free one. The file is `CREATE TABLE IF NOT EXISTS`, so a rename is safe on a database that ran it under the old number.
 4. `EnergyProvider`: this row calls `consumption_live_many`, `hours`, `daily_rows` and `statuses`. Their signatures are the same there; their numbers follow a corrected ratio, and so does every virtual meter.
    It must not call `_calibrated_by`, `segments` or `physical_at`, whose meaning changes there.
-5. `ELECTRICITY_INTERFACES.md`, `error_text_en.json` and `wire-consumption.ts`: additions side by side; the last one is generated again (`python scripts/gen_wire_types.py`).
+5. `ELECTRICITY_INTERFACES.md`: a conflict in the change log, keep both entries. `error_text_en.json` and `wire-consumption.ts`: additions side by side; the last one is generated
+   again (`python scripts/gen_wire_types.py`).
 
 The history of the load (`measure.db`) is what was measured at the time in both, so a corrected ratio changes the energy of the past and not the load of the past, for a meter and for a virtual meter alike.
 

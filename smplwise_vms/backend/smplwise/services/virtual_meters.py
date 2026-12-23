@@ -385,7 +385,7 @@ def update(site: Site, virtual_id: str, change: Change, request_id: str | None) 
         sets["building_id"], sets["floor_id"] = place
         details["place"] = place[1] or place[0]
     if change.leave_out:
-        known |= set(change.leave_out) - set(v.factors)
+        known |= {m for m in change.leave_out if m in site.meters and m not in v.factors}
     if change.wanted.said:
         formula = compiled(site, change.wanted, v.factors)
         known = (known | (set(v.factors) - set(formula.coefficients))) - set(formula.coefficients)
