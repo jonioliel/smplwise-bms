@@ -36,6 +36,16 @@ async function bundle(): Promise<string> {
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', tsconfig: path.join(HERE, '../tsconfig.json'),
     loader: { '.glb': 'empty', '.png': 'empty', '.jpg': 'empty', '.svg': 'text', '.css': 'text', '.woff2': 'empty', '.hdr': 'empty', '.ktx2': 'empty', '.wasm': 'empty' },
     define: { 'import.meta.env.BASE_URL': '"/app/"', 'import.meta.env.DEV': 'false', __ARX_BUILD__: '"test"' },
+    // RELEASE-2780-TRAIN: electricity-billing.ts and its demo store import each other. The text packs wait at the top level, so the lazy modules
+    // of an esbuild bundle that import each other wait for each other for ever (native modules and the product's own build do not). Nothing
+    // here opens the demo store, so it is left out.
+    plugins: [{
+      name: 'without-the-demo-store',
+      setup(b) {
+        b.onResolve({ filter: /electricity-billing-mock$/ }, () => ({ path: 'demo-store', namespace: 'left-out' }));
+        b.onLoad({ filter: /.*/, namespace: 'left-out' }, () => ({ contents: 'module.exports = {};', loader: 'js' }));
+      },
+    }],
   });
   bundled = out.outputFiles[0].text;
   return bundled;

@@ -59,9 +59,11 @@ test.describe('sw-tabs renders a real tablist (components/sw-tabs.ts)', () => {
     expect(src).toMatch(/setAttribute\('role', 'tabpanel'\)/);
     expect(src).toMatch(/setAttribute\('aria-label', on\.label\)/);
     expect(src).toMatch(/this\.markPanel\(\);/);
-    for (const [f, id] of [['screens/system-infra.ts', 'infra-section'], ['screens/system-notices.ts', 'board-panel']] as const) {
+    // ELEC-ONE-PLACE-2780: the row of the infrastructure settings is drawn by the shared tab row (shell/tab-row.ts), which hands the id on
+    expect(read('shell/tab-row.ts')).toContain('panel=${panel}');
+    for (const [f, id, mark] of [['screens/system-infra.ts', 'infra-section', "panel: 'infra-section'"], ['screens/system-notices.ts', 'board-panel', 'panel="board-panel"']] as const) {
       const s = read(f);
-      expect(s, f).toContain(`panel="${id}"`);
+      expect(s, f).toContain(mark);
       expect(s, f).toContain(`id="${id}"`);
     }
   });
