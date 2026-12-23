@@ -199,7 +199,7 @@ export class CustomerCardPage extends LitElement {
     const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
     const can = {
       edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().manage) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
-      account: energy.manage && !this.card.billing?.closed, match: energy.manage,
+      account: energy.manage, match: energy.manage,
       entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
       turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? waterAccess().manage : energy.manage) },
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),

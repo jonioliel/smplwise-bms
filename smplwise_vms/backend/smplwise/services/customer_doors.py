@@ -27,6 +27,7 @@ from . import account_span
 from . import customers as cs
 from . import energy_billing as eb
 from . import energy_billing_store as energy_store
+from . import energy_periods as per
 from . import water_billing as wb
 from . import water_billing_store as water_store
 from . import water_settings
@@ -50,7 +51,6 @@ register("customer_doors", {
     "start_needed": ("צריך תאריך התחלה, כי לקוח אחר היה כאן קודם.", "A start date is needed, because another customer was here before."),
     "tariff_needed": ("צריך לבחור תעריף לחשבון.", "Choose a tariff for the account."),
     "contact_unit": ("איש קשר נרשם ביחידה. יש לבחור יחידה, או לשמור בלי איש קשר.", "A contact is registered in a unit. Choose a unit, or save without a contact."),
-    "closed": ("מספר הלקוח הזה נסגר. אפשר לשמור לקוח חדש.", "This customer number was closed. A new customer can be saved."),
 })
 
 
@@ -243,12 +243,12 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
                           "places": places(), **({k: shown[k] for k in ("phone", "email", "tax_id") if k in shown} if reach.bills_contact else {})})
 
     for c in conn.execute(f"{cs._SQL} ORDER BY c.rowid").fetchall():
-        if not reach.sees(c):
+        if not reach.sees(c) or cs.is_gone(conn, c):
             continue
         shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
         more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
         add({"id": c["id"], "energy_customer_id": c["energy_customer_id"] if reach.bills_view else None}, c, shown, more,
-            door == RESIDENTS or not c["billing_closed"], partial(_held_now, reach, c["id"]))
+            True, partial(_held_now, reach, c["id"]))
     if reach.bills_view:
         for e in conn.execute("SELECT * FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers c "
                               "WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
@@ -334,6 +334,15 @@ def _tariffs(conn: sqlite3.Connection, medium: str) -> tuple[list[dict[str, Any]
     return names, used[0]["tariff_id"] if used and (len(used) == 1 or used[0]["n"] > used[1]["n"]) else None
 
 
+MONTHLY = {"period_months": 1, "period_anchor_day": 1, "period_anchor_month": 1}  # an account of a door
+
+
+def _over_already(first_day: str | None, today: str) -> dict[str, str] | None:
+    """The first days of an account opened now that no automatic run will bill (bill_ledger.due_periods; the turnover says it too)."""
+    over = per.regular_periods(eb.cycle_of({**MONTHLY, "first_period_start": first_day}), dt.date.fromisoformat(today)) if first_day else []
+    return {"from": over[0].start.isoformat(), "to": over[-1].last_day.isoformat()} if over else None
+
+
 def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """For each medium this caller may open accounts of: the one account over the meters of the place."""
     found, since = {}, {}
@@ -359,7 +368,8 @@ def offers(reach: Door, settings: Any, places: list[dict[str, Any]]) -> list[dic
             else:
                 take.append(row)
         tariffs, tariff_id = _tariffs(reach.conn, medium)
-        out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id})
+        out.append({"medium": medium, "meters": take, "left_out": left_out, "tariffs": tariffs, "tariff_id": tariff_id,
+                    "by_hand": _over_already(places[0]["starts_on"], cs._today(reach.conn)) if take else None})
     return out
 
 
@@ -428,8 +438,6 @@ def _settle(reach: Door, plan: Plan, door: str) -> None:
         raise ApiError(422, "customer_start_needed", msg("start_needed"), details={"fields": ["starts_on"]})
     if plan.same:
         raise conflict("customer_same", cs.msg("same"), same=plan.same)
-    if plan.customer and (door != RESIDENTS or plan.accounts) and reach.customer(plan.customer)["billing_closed"]:
-        raise conflict("customer_closed", msg("closed"))
     for h in plan.missing:
         other = next((o for o in h["over"] if o["customer_id"] != plan.customer and not cs.shares(reach.conn, h, o)), None)
         if other:
@@ -619,6 +627,10 @@ def _carry_out(reach: Door, settings: Any, plan: Plan, said: Mapping[str, Any], 
             eid = _new_billing(reach, {**(plan.typed if door != RESIDENTS else {}), **known}, door, plan, log)
             cs._link_billing(reach, cid, eid)
             cs._touch(conn, cid)
+        elif billing and c["billing_closed"]:
+            cs.reopen_billing(reach, c)
+            cs._touch(conn, cid)
+            log.add(_customer_action(door, "reopen"), "energy_customer", str(eid))
     if plan.did == "known":
         _fill_in(reach, cid, plan.typed, door, log)
     for a in plan.accounts:
@@ -665,7 +677,7 @@ def _open_account(reach: Door, settings: Any, a: Mapping[str, Any], eid: str, fi
 
     conn, zone = reach.conn, setting_value(reach.conn, "time.zone")
     body = {"name": a["name"] or eb.get_customer(conn, eid)["name"], "customer_id": eid, "formula": {"ast": _sum(a["meter_ids"])}, "tariff_id": a["tariff_id"],
-            "period_months": 1, "period_anchor_day": 1, "period_anchor_month": 1, "first_period_start": first_day or cs._today(conn), "auto_mode": "draft"}
+            **MONTHLY, "first_period_start": first_day or cs._today(conn), "auto_mode": "draft"}
     if a["medium"] == ELECTRICITY:
         aid = eb.create_account(conn, get_provider(conn, settings), reach.principal.user_id, body, zone)
         log.add("energy.account.create", "energy_account", aid, meters=a["meter_ids"])

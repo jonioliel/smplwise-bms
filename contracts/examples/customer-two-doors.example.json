@@ -71,7 +71,8 @@
         "name": "Low voltage"
        }
       ],
-      "tariff_id": "t-1"
+      "tariff_id": "t-1",
+      "by_hand": null
      },
      {
       "medium": "water",
@@ -91,7 +92,8 @@
         "name": "Water and sewage"
        }
       ],
-      "tariff_id": "wt-1"
+      "tariff_id": "wt-1",
+      "by_hand": null
      }
     ],
     "same": []
@@ -307,7 +309,8 @@
         "name": "Low voltage"
        }
       ],
-      "tariff_id": "t-1"
+      "tariff_id": "t-1",
+      "by_hand": null
      }
     ],
     "same": []

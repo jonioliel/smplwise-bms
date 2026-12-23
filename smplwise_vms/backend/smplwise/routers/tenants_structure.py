@@ -23,12 +23,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..audit import audit
 from ..errors import ApiError, field_error, not_found
 from ..i18n import Lit
 from ..rbac import Principal, require
-from ..services import step_up
+from ..services import customer_places, step_up
+from ..services import customers as customers_svc
 from ..services.tenants import activity, import_template, importer, store, structure, unit_types
 from ..services.tenants import router_store as rstore
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
@@ -53,6 +54,9 @@ ERRORS: dict[str, tuple[int, Any]] = {
     "tenants_plan_changed": (409, lambda d: structure.msg("plan_changed")),
     "tenants_floor_level_taken": (409, lambda d: structure.msg("floor_level_taken")),
     "tenants_unit_has_cards": (409, lambda d: structure.msg("unit_has_cards", n=d.get("cards", 0))),
+    "tenants_unit_held": (409, lambda d: structure.msg("unit_held", unit=_named(d), who=", ".join(d.get("customers", [])))),
+    "tenants_merge_customers": (409, lambda d: structure.msg("merge_customers", unit_a=Lit(d["units"][0]), who_a=", ".join(d["customers"][0]),
+                                                             unit_b=Lit(d["units"][1]), who_b=", ".join(d["customers"][1]))),
     "tenants_merge_same": (422, lambda d: structure.msg("merge_same")),
     "tenants_import_stale": (409, lambda d: structure.msg("import_stale")),
     "tenants_import_gone": (404, lambda d: structure.msg("import_gone")),
@@ -345,9 +349,10 @@ def patch_unit(request: Request, unit_id: str, body: UnitPatch, principal: Princ
 
 @router.delete("/tenants/units/{unit_id}", **wire(W.TenantsUnitRemoved))
 def remove_unit(request: Request, unit_id: str, revision: int = Query(..., ge=0), move_to: str | None = Query(None, max_length=64),
-                principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+                customer_leaves: bool = Query(False), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """TENANTS-STRUCT-2690: remove a unit. One that holds cards is refused (409 tenants_unit_has_cards) unless `move_to` names another
-    unit of the same building: every card moves there first, or nothing happens."""
+    unit of the same building: every card moves there first, or nothing happens. CUSTOMER-REVIEW-2790: one that has a customer is refused
+    with his name (409 tenants_unit_held) until `customer_leaves` says that his stay ends."""
     v = Viewer(conn, principal)
     u = _readable_unit(v, unit_id)
     b = _building(v, u["building_id"])
@@ -359,8 +364,18 @@ def remove_unit(request: Request, unit_id: str, revision: int = Query(..., ge=0)
     if move_to is not None and store.cards_of_unit(conn, unit_id):
         require(conn, principal, MANAGE, ("building", u["building_id"]))
     _step_up_gate(request, conn, principal)
+
+    def leaves(unit: dict[str, Any]) -> None:
+        stays = customer_places.own_stays(conn, unit) if customers_svc.enabled(conn) else []
+        if stays:
+            reach = customers_svc.Reach(conn, principal)
+            reach.place(unit["building_id"])
+            customer_places.check_no_usage(reach, settings_of(request), stays)
+            if not customer_leaves:
+                raise structure.held_refusal(conn, unit, customer_places.names(conn, stays))
+
     try:
-        moved = structure.remove_unit(conn, unit_id, revision, move_to=move_to, actor=_actor(request, principal))
+        moved = structure.remove_unit(conn, unit_id, revision, move_to=move_to, actor=_actor(request, principal), leaves=leaves)
     except FieldInvalid as e:
         raise _invalid(e) from e
     except store.TenantsError as e:
@@ -389,6 +404,8 @@ def merge_unit(request: Request, unit_id: str, body: MergeIn, principal: Princip
     _may_edit(v, principal, u["building_id"])
     if store.cards_of_unit(conn, unit_id):
         require(conn, principal, MANAGE, ("building", u["building_id"]))
+    if customers_svc.enabled(conn) and customer_places.own_stays(conn, u):
+        customers_svc.Reach(conn, principal).place(u["building_id"])  # CUSTOMER-REVIEW-2790: the customer goes with the unit
     _step_up_gate(request, conn, principal)
     try:
         # TENANTS-ANSWERS-B-2690 Q25: a duplicate number merges into the target's card (the setting, on by default) - a card write, so

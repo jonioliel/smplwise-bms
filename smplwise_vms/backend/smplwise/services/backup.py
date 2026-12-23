@@ -1068,6 +1068,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
         door_blocks_dropped, door_blocks_sanitised = _sanitise_door_blocks(data)
         counts: dict[str, int] = {}
+        from .tenants import unit_types
+
+        untyped = unit_types.without_types(conn, data.get("tenant_units") or [])
         for t in tables:
             if t in data:
                 counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY))
@@ -1163,6 +1166,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
     tenants = _tenants_backup.after_restore(conn, settings.data_dir)
     customer_restore.settle(conn, customers_now)
+    unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)

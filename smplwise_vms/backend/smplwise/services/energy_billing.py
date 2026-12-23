@@ -347,7 +347,8 @@ def _has_water_accounts(conn: sqlite3.Connection, cid: str) -> bool:
         return False
 
 
-def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> None:
+def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> dict[str, int]:
+    """Returns what else it did, for the log: his stays that ended with it (services/customer_places.billing_removed)."""
     row = get_customer(conn, cid)
     if base_revision != row["revision"]:
         raise conflict("revision_conflict", "הלקוח שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
@@ -356,6 +357,10 @@ def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> N
     # contact details are erased; the customer number stays reserved; issued bills keep their own snapshot copy
     conn.execute("UPDATE energy_customers SET deleted_at = ?, address = '', phone = '', email = '', tax_id = '', notes = '', revision = revision + 1, updated_at = ? WHERE id = ?",
                  (now_iso(), now_iso(), cid))
+    from . import customer_places
+
+    ended = customer_places.billing_removed(conn, row)
+    return {"stays_ended": ended} if ended else {}
 
 
 # ====================================================================== tariffs and VAT

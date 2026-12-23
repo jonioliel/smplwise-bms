@@ -106,6 +106,6 @@ export function previewWire(unit: string, said: { accounts?: unknown[] }) {
     makes: [...(opens ? ['customer'] : []), 'contact', ...(said.accounts?.length ? ['electricity_account'] : [])], more: false, can_contact: true, same: [],
     customers: c ? [{ id: c.id, kind: c.kind, name: c.name, customer_number: c.number || null, holding_id: `h-${unit}`, unit_id: unit, floor_id: null, starts_on: null, ends_on: null, together: false }] : [],
     people: c ? peopleOf(unit, 'demo').map((x, i) => ({ card_id: `${unit}-${i}`, name: x.name, role: 'tenant', unit_id: unit, customer_ids: [c.id] })) : [],
-    accounts: opens ? [{ medium: 'electricity', tariffs: [{ id: 't1', name: 'תעריף הבניין' }], tariff_id: 't1', meters: [meter], left_out: [] }] : [],
+    accounts: opens ? [{ medium: 'electricity', tariffs: [{ id: 't1', name: 'תעריף הבניין' }], tariff_id: 't1', meters: [meter], left_out: [], by_hand: null }] : [],
   };
 }

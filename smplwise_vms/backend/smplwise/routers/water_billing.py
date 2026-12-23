@@ -226,8 +226,8 @@ def patch_customer(cid: str, request: Request, principal: Principal = Depends(_m
 
 @router.delete(f"{API}/customers/{{cid}}", status_code=204)
 def delete_customer(cid: str, request: Request, base_revision: int = Query(...), principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    wb.delete_customer(conn, cid, base_revision)
-    _a(conn, principal, "customer.delete", "energy_customer", cid, request)
+    also = wb.delete_customer(conn, cid, base_revision)
+    _a(conn, principal, "customer.delete", "energy_customer", cid, request, also or None)
     return Response(status_code=204)
 
 

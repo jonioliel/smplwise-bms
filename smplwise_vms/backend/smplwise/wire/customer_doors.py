@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from pydantic import Field
+
 from . import ExactModel
 from .customers import Made
 from .unit_name import UnitName
@@ -87,14 +89,22 @@ class LeftOutMeter(OfferedMeter):
     account: AccountRef | None
 
 
+class FirstDays(ExactModel):
+    """Both ends included."""
+    from_: str = Field(alias="from")
+    to: str
+
+
 class AccountOffer(ExactModel):
     """One account over all the meters of the place, for one medium. Only for a caller who may open it. `tariffs` empty: a tariff has to be
-    made first. `tariff_id`: the only one, else the one most accounts use, else null."""
+    made first. `tariff_id`: the only one, else the one most accounts use, else null. `by_hand`: the customer's first days that are over
+    already - the automatic run makes no bill of them, so somebody does it by hand."""
     medium: Literal["electricity", "water"]
     meters: list[OfferedMeter]
     left_out: list[LeftOutMeter]
     tariffs: list[AccountRef]
     tariff_id: str | None
+    by_hand: FirstDays | None
 
 
 class CustomerPreview(ExactModel):

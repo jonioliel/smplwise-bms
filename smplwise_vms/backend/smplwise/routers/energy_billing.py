@@ -351,8 +351,8 @@ def patch_customer(cid: str, request: Request, principal: Principal = Depends(_m
 
 @router.delete("/energy/customers/{cid}", status_code=204)
 def delete_customer(cid: str, request: Request, base_revision: int = Query(...), principal: Principal = Depends(_manage), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    eb.delete_customer(conn, cid, base_revision)
-    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
+    also = eb.delete_customer(conn, cid, base_revision)
+    audit(conn, actor=principal, action="energy.customer.delete", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request), details=also or None)
     return Response(status_code=204)
 
 

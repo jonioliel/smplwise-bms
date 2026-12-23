@@ -144,15 +144,21 @@ class Reach:
     def sees(self, c: Mapping[str, Any]) -> bool:
         return self.bills_view or any(self.building(h["building_id"]) for h in holdings(self.conn, c["id"]))
 
+    def keepers(self, c: Mapping[str, Any]) -> set[str]:
+        """The buildings that keep his details: where he holds a place, now or later; once he left them all, the last one. A building he left
+        keeps his name and the days he was there."""
+        held, today = [h for h in holdings(self.conn, c["id"]) if h["building_id"]], _today(self.conn)
+        return {h["building_id"] for h in held if h["ends_on"] is None or h["ends_on"] >= today} or {h["building_id"] for h in held[:1]}
+
     def sees_details(self, c: Mapping[str, Any]) -> bool:
-        return self.bills_contact or any(self.building(h["building_id"]) and self.viewer.sees_phones(h["building_id"]) for h in holdings(self.conn, c["id"]))
+        return self.bills_contact or any(self.building(b) and self.viewer.sees_phones(b) for b in self.keepers(c))
 
     def changes(self, c: Mapping[str, Any]) -> list[str]:
-        """The fields of his details this caller may change. The residents' managers of all his buildings keep the telephone and the mail,
+        """The fields of his details this caller may change. The residents' managers of all the buildings that keep them have the telephone and the mail,
         whether or not he has bills; what is written on the bills is theirs only while the installation has no billing customer at all."""
         if self.bills_edit:
             return sorted((*DETAILS, "kind"))
-        places = {h["building_id"] for h in holdings(self.conn, c["id"])}
+        places = self.keepers(c)
         if not (places and self.tenants and all(self.viewer.holds(TENANTS_MANAGE, b) for b in places)):
             return []
         return ["email", "phone"] if bills_in_use(self.conn) else ["email", "kind", "name", "phone"]
@@ -164,7 +170,7 @@ class Reach:
         """As `changes`, with the audited 403."""
         if self.bills_edit:
             return
-        places = {h["building_id"] for h in holdings(self.conn, c["id"])}
+        places = self.keepers(c)
         for building_id in sorted(places):
             require(self.conn, self.principal, TENANTS_MANAGE, ("building", building_id))
         if not places or set(fields) - set(self.changes(c)):
@@ -202,6 +208,19 @@ _HOLDING_SQL = ("SELECT h.*, u.label, u.kind, f.id AS on_floor_id, f.name AS flo
 def holdings(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute(f"{_HOLDING_SQL} WHERE h.customer_id = ? ORDER BY h.ends_on IS NOT NULL, h.ends_on DESC, h.rowid",
                                           (customer_id,)).fetchall()]
+
+
+def has_people(conn: sqlite3.Connection, customer_id: str) -> bool:
+    """Whether somebody of him is registered as a resident today."""
+    return conn.execute("SELECT 1 FROM customer_contacts k JOIN tenant_cards t ON t.id = k.card_id WHERE k.customer_id = ? AND t.removed_at IS NULL LIMIT 1",
+                        (customer_id,)).fetchone() is not None
+
+
+def is_gone(conn: sqlite3.Connection, c: Mapping[str, Any]) -> bool:
+    """Removed with his billing customer, and nothing is left of him but the old card (services/customer_places.billing_removed): he is in no
+    list, and nobody is asked whether he is the same."""
+    return bool(c["billing_closed"]) and not has_people(conn, c["id"]) and conn.execute(
+        "SELECT 1 FROM customer_holdings WHERE customer_id = ? AND (ends_on IS NULL OR ends_on >= ?) LIMIT 1", (c["id"], _today(conn))).fetchone() is None
 
 
 def contacts(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]:
@@ -258,7 +277,7 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
     rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
     want = plain_name(q or "")
-    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c)]
+    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c) and not is_gone(reach.conn, c)]
 
 
 # ---------------------------------------------------------------- the same customer, before he is saved twice
@@ -276,7 +295,7 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
             out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
     for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
-        if reach.sees(r):
+        if reach.sees(r) and not is_gone(conn, r):
             out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
     found = []
     for cid, eid, row in out:
@@ -498,13 +517,22 @@ def update(reach: Reach, c: Mapping[str, Any], revision: int, patch: Mapping[str
     return sorted(k for k, v in patch.items() if v is not None)
 
 
+def reopen_billing(reach: Reach, c: Mapping[str, Any]) -> None:
+    """His billing customer was removed while his people live there, and he gets bills again: under the number he had, beside the old ones."""
+    reach.edits_bills()
+    reach.conn.execute("UPDATE energy_customers SET deleted_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?", (now_iso(), c["energy_customer_id"]))
+
+
 def open_billing(reach: Reach, c: Mapping[str, Any], revision: int) -> None:
     """His first account: a billing customer with a number of its own, made of the details he has."""
     require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
     _fresh(c, revision)
-    if c["energy_customer_id"]:
+    if c["billing_closed"]:
+        reopen_billing(reach, c)
+    elif c["energy_customer_id"]:
         raise conflict("customer_has_billing", msg("has_billing"))
-    _link_billing(reach, c["id"], eb.create_customer(reach.conn, reach.principal.user_id, {k: c[k] for k in DETAILS}))
+    else:
+        _link_billing(reach, c["id"], eb.create_customer(reach.conn, reach.principal.user_id, {k: c[k] for k in DETAILS}))
     _touch(reach.conn, c["id"])
 
 

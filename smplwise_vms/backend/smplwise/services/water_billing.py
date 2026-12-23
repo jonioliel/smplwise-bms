@@ -237,12 +237,12 @@ def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, mon
     return out
 
 
-def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> None:
+def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> dict[str, int]:
     """The shared delete (energy_billing.delete_customer also refuses while a water account exists)."""
     eb.get_customer(conn, cid)
     if water_accounts_of(conn, cid):
         raise conflict("customer_has_accounts", "ללקוח יש חשבונות פעילים. יש להעביר או למחוק אותם קודם.")
-    eb.delete_customer(conn, cid, base_revision)
+    return eb.delete_customer(conn, cid, base_revision)
 
 
 # ====================================================================== tariffs (water + sewage per m3)
