@@ -19,6 +19,16 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 3 | NAV-SHIFT-FONT-2800 | `d83177c2e` | `fb2a280a0` |
 <!-- end of the rows in the train -->
 
+Checks on the merged tree, on the test server:
+
+| Group | On | Result |
+|---|---|---|
+| 1: rows 1 to 3 | `fb2a280a0` (rows 1 and 3), then `b1ce169e5` (with row 2) | build, types, lint, wire types, ratchets, inventory (2,211 routes): clean. Unit specs: all four parts pass; part 2 fell once on a spec of row 3 that answered a page in two steps, corrected in `bd351d19e`. The specs of the tabs, the 62 server files that scan the code, the wire files, the monthly report with `frontend/` in the tree, and backup: pass. **Two browser specs fall now and then, also on 2.79.0**: see below |
+
+`evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
+fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
+choice was not back yet: the page saves the second one with the list from before it. No row of the train changes that page; it is reported to the release lead and is not corrected here.
+
 ## 1. The order
 
 The row that boards later adapts itself. Every row first merges the train as it is then, on its own branch, runs its tests there, and only then boards.
@@ -29,12 +39,12 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 2 | NAV-SHIFT-FONT-2800 | `67e37342d` | clean |
 | 3 | TENANT-COUNT-2800 | `7ef0139b3` | 3 files, against UNIT-TYPES-2780 |
 | 4 | HISTORY-DELETE-2800 | `160e2e9a0` | `db.py` |
-| 5 | METERS-RATIO-2790, migration 0266 | `800b30ffe` | 5 files, against 2.79 only |
+| 5 | METERS-RATIO-2790, migration 0266 | `3d3de6ed5`, not green yet | clean on the train (`b1ce169e5`), alone and after 8b |
 | 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
 | 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own: `pilot/BILL-CORRECT-CUSTOMER-2800-ONLY` | `074a0f5c2` | clean on 2.79 (`7fe7b947f`) |
 | 8 | BILL-DRAFT-CLEANUP-2800 | `23d9bd5d0` | on 7 clean; on 2.79 only `API_INVENTORY.md`, which is made again. No migration |
-| 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; waits for an independent review | holds 7 and 8. On 2.79 only `API_INVENTORY.md`, which is made again. No migration. The full gate did not run |
-| 9 | RESIDENT-BILLS-2790 and RESIDENT-BILLS-UI-2800, as one: the second branch holds the first | `1462e64bf`, `e05078105` | 4 files |
+| 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; approved | holds 7 and 8. On 2.79 only `API_INVENTORY.md`, which is made again. No migration. The full gate did not run |
+| 9 | RESIDENT-BILLS-PHONE-OK-2800, which holds all of RESIDENT-BILLS-2790 (`eac27cd30`), and RESIDENT-BILLS-UI-2800 with it | `2db1da498`, `0b071dc97`; approved | on the train, also after 8b, only `API_INVENTORY.md`, which is made again; after 5 also the three files of the pair in section 2. The second is clean on the first |
 | 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
 | free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
 
@@ -55,14 +65,14 @@ After them, each on a head that holds what it stands on:
 |---|---|---|
 | BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it is in 2.79 (`72d496e0f`) |
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
-| RESIDENT-BILLS-PHONE-OK-2800 (waits for the owner) | 9 | the bills of the residents |
+| The screen of the office for a new number (RESIDENT-BILLS-PHONE-OK-2800) | 9 | its server part boards with 9; the screen is expected by 25 December, 12:00 |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-HOW-TO-PAY-2800, BILL-PAPER-WATER-2800 | 9 | the PDF files of 5 and 9 |
 | BILL-JUMP-HOLD-2800, then BILL-JUMP-REMOVE-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
 | VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
-| TURNOVER-HOUR-AND-CARD-2800 (`d3a44b11d`) | 5 to 10, and the rows of its table in section 2 | it holds 7, 8 and 8b and adapts to the others. It has a migration (section 5) and brings its own part of page 55 of the guide |
+| TURNOVER-HOUR-AND-CARD-2800 (`add7faf56`; its review is not finished) | 5 to 10, and the rows of its table in section 2 | it holds 7, 8 and 8b and adapts to the others. It has a migration (section 5) and brings its own part of page 55 of the guide |
 | CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
 | PRE-UPGRADE-COPY-2800 (`d8c82bf63`) | any | `services/backup.py` is changed by 5 too; `d8c82bf63` and 5 (`66b62d2e3`) merge without a conflict in either order, so it boards before 5 |
@@ -112,7 +122,7 @@ and the tests of section 4 ran there. This row adapts in all of them.
 | | the imports of `routers/energy_meters.py` and `services/energy_billing.py` | all the names: `account_span`, `billing`; `QUARTER_S`, `Anchor`, `between`, `meter_ratio as mr` |
 | | `services/energy_provider.py`, `consumption_many` | `store.reading(.., interval_floor=floor, split=..)`, and `_calibrated_by(read, m, a, b, floor)` |
 | | `services/energy_consumption.py` | `closing_on` of this row reads through `closing_at` of the other one, and the closing `Anchor` keeps the instant that was read (`read_at`) for `face_of`, so that the last number of the old meter is not said with the ratio of the new one |
-| RESIDENT-BILLS-2790 | `services/bill_pdf_model.py` | `start_time`, `end_time` and `water` |
+| RESIDENT-BILLS-PHONE-OK-2800 (`2db1da498`) | `services/bill_pdf_model.py`, and `API_INVENTORY.md`, which is made again | `start_time`, `end_time` and `water` |
 | CUSTOMER-ROLE-2800 | the recalculation in both billing routers | `rights.on_draft(..)`, then `acc = bl.owned(..)` |
 | | `services/customer_doors.py` | `units_of(..)` of this row with `reach.registers(..)` of the other one |
 | BILL-SAME-DAYS-WARN-2800, BILL-JUMP-HOLD-2800, BILL-JUMP-REMOVE-2800 | `compute` of both utilities | both arguments, `until` and `removals`; `compute_tou` takes `caps` and then `removals` |
@@ -143,6 +153,11 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
   the two adapts the test, and no amount changes.
 * **CUSTOMER-ROLE-2800 boards last and its test asks for a decision on every route,** also on the new ones of the rows before it (days without a bill, before a bill is issued, the ratio, a jump that is taken off).
   The rule: to look follows the permission of the bills; to write is only for whoever may write bills; the ratio of a meter is only for whoever manages meters. A route that the rule does not fit is asked about.
+* **After the bills of the residents board (row 9), these run again on the merged tree,** because they ran on an earlier commit: the turnover, the bills, water, the paper bill and the file of the bill, and the
+  security matrix of the residents.
+* **The bills of the residents with CUSTOMER-ROLE-2800.** The check of the role's permission comes first. The role may mark "receives bills" on a card, and may not confirm a new number.
+* **The bills of the residents are off by default** on an installation, and only the system administrator turns them on. The changelog of 2.80 has to say so.
+* **TURNOVER-HOUR-AND-CARD-2800 without 0266 in the tree** falls in three tests that ask for numbers without a gap. With METERS-RATIO-2790 they pass, as its author says.
 * **`frontend/src/api/electricity-billing.ts` and its mock** are changed by METERS-RATIO-2790, BILL-SAME-DAYS-WARN-2800, RESIDENT-BILLS-UI-2800 and CUSTOMER-ROLE-2800. The types are checked after each merge.
 * **CUSTOMER-ROLE-2800 is clean only because its change is not committed.** Its worktree changes the access files of electricity and water, the account pages, `shell/nav.ts`, `tenants-residents.ts` and the
   customer card. It will meet NAV-SHIFT-FONT-2800, TENANT-COUNT-2800, BILL-SAME-DAYS-WARN-2800 and RESIDENT-BILLS-UI-2800. It merges the train before it goes on.
@@ -187,4 +202,21 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 - [ ] Every row has merged the train on its own branch, and ran there
 - [ ] The migrations have no gap
 - [ ] The generated files are made again
+- [ ] The changelog of 2.80, in both languages, holds the lines that each change document gives for it (METERS-RATIO-2790 has them under "For the merge"), and says that the bills of the residents are off by default
+- [ ] `GUIDE_ALL_HE.html` is made again: PRE-UPGRADE-COPY-2800 changed page 60 of the guide
 - [ ] The three files of TURNOVER-HOUR-AND-CARD-2800 in section 4 ran on the train, and no test in them was skipped
+
+## 7. Lines for the release notes of 2.80
+
+Collected from the rows, in both languages. They enter the notes only when their row boards.
+
+**TURNOVER-HOUR-AND-CARD-2800**
+
+- כרטיס דייר שיום הכניסה שלו עוד לא הגיע נכנס לתוקף באותו יום, גם אם נרשם ידנית. לפני כן היחידה לא מוצגת לו באפליקציה. - A resident card whose entry date is still ahead takes effect on that date, also when it was entered by hand. Until then the unit is not shown to that resident in the app.
+- דייר שיום הכניסה שלו עוד לא הגיע עדיין מקבל הודעות בניין וקישור לאפליקציה. - A resident whose entry date is still ahead already receives building messages and the link to the app.
+- אחרי חזרה ל־2.79, יום של החלפה עם שעה ייחשב כולו לשני הלקוחות בטיוטות שיחושבו שם, ורבעי השעה של אותו יום יימחקו עם השאר. חשבונות שהופקו לא משתנים. - After going back to 2.79, the whole day of a turnover with an hour is counted for both customers in drafts that are computed there, and the quarter hours of that day are deleted with the rest. Issued bills do not change.
+- ביטול החלפה לא מחזיר דייר שהוסר מהיחידה. פותחים לו כרטיס חדש, והוא מתחבר מחדש. כך זה גם בגרסאות הקודמות. - Undoing a turnover does not bring back a resident who was removed from the unit. Open a new card for them, and they sign in again. It was the same in earlier versions.
+
+**RESIDENT-BILLS-PHONE-OK-2800 with RESIDENT-BILLS-UI-2800:** has to say that the bills of the residents are off by default and that only the system administrator turns them on. Not written yet.
+
+**METERS-RATIO-2790:** its lines are in `docs/changes/METERS-RATIO-2790.md`, under "For the merge".
