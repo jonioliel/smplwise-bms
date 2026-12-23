@@ -93,12 +93,13 @@ The early stage has three rounds now, beside the backend shards; the pool starts
 
 | round | specs | worker-seconds (recorded) | answer, minutes after the start (calculated) |
 |---|---|---|---|
-| 1. **static**: every `unit-*` spec that reads the source and uses no page; the 51 that read the whole tree first | 324 | 481 | 3.5 |
+| 1. **static**: every `unit-*` spec that reads the source and uses no page; the 51 that read the whole tree first | 329 | 451 | 3.5 |
 | 2. the early **layout** stage, unchanged | 21 | 798 | 8-9 |
-| 3. **units and tabs**: every other `unit-*` spec up to 120 s, the tab specs, the page access screen | 487 | 2,632 | 17-20 |
+| 3. **units and tabs**: the tab specs and the page access screen, and every other `unit-*` spec up to 120 s | 505 | 3,145 | 18-25 |
 
-* The static specs are found by their text (`scans_source()`), the third round by name patterns; both sets of limits are in
-  `gate_early_layout.json` (`static`, `units`), so a new spec is in without a list. Ten `unit-*` specs are over 120 s (five of them 3D
+* The counts are those of the 2.79 train at `33a3c5745` with the runner's recorded times. The static specs are found by their text
+  (`scans_source()`), the third round by name patterns (`static` and `units` in `gate_early_layout.json`), so a new spec is in without a list.
+  The tab specs and the page access screen are in whatever they cost (`named`). Eleven `unit-*` specs are over 120 s (five of them 3D
   drawing); they stay in the pool.
 * **Coverage:** all eight red spec files of the 2.78 gate, both static ones of 2.77 and all 13 unit specs are in rounds 1 and 3. The lint
   finding is listed with them.
@@ -111,7 +112,7 @@ The early stage has three rounds now, beside the backend shards; the pool starts
 * **Memory:** round 3 runs under the slot cap of the pool; rounds 1 and 2 are short and keep the live guard only, as before.
 * **Time added to a green gate: 1-2 minutes** (calculated, the engine's planner, with steps 1 and 3 in both numbers: 2.76 165.6 -> 166.7 min,
   2.78 162.9 -> 164.6 min, nightly 178.9 -> 180.2 min). The specs run once, in the early stage instead of the pool. A red gate ends after about
-  20 minutes instead of 195.
+  25 minutes instead of 195.
 * **Pictures are not in the first five minutes.** All 78 files are 2,800-3,200 worker-seconds, and the choice by changed files does not help a
   train (70 of 78 for 2.77). Their jobs now start first in the pool, and a picture that differs is written at once to the log and to
   `gate_<tag>_<sha>.early_pixel.md`. The gate goes on; the verdict is still the retry alone at the end.
@@ -175,9 +176,10 @@ saved seconds divided by the ten slots are the upper bound, and the engine's own
 
 | what | machine | result |
 |---|---|---|
-| `selftest_gate_shorter_2780.py` | PC | PASSED, 66 checks |
+| `selftest_gate_shorter_2780.py` | PC | PASSED, 68 checks |
 | `selftest_gate_fast`, `_pool_chunks`, `_speed_2550`, `_plan_mem_2600`, `_mem_2630`, `selftest_engine_sync` | PC | PASSED |
-| **all 16 `selftest_*.py` on `277e87522`** (a clean checkout) | runner | PASSED: engine_sync 38, entry_check 45, fe_static 30, anchor_chain 73, engine_2580 32, eslint_tests 33, fast 58, mem_2630 69, oom_2590 71, plan_mem 62, pool_chunks 39, selftest_gate 91, recycle 71, shorter_2780 66, speed_2550 62, trust 53 |
+| all 16 `selftest_*.py` on `2941d5e99` | runner | NOT_RUN yet (four of them PASSED on the PC) |
+| **all 16 `selftest_*.py` on `277e87522`** (a clean checkout; the engine before the last fix) | runner | PASSED: engine_sync 38, entry_check 45, fe_static 30, anchor_chain 73, engine_2580 32, eslint_tests 33, fast 58, mem_2630 69, oom_2590 71, plan_mem 62, pool_chunks 39, selftest_gate 91, recycle 71, shorter_2780 66, speed_2550 62, trust 53 |
 | `tests/test_gate_*.py` | runner | 452 passed with the first static round; on `277e87522` NOT_RUN yet |
 | the 51 files of the first static round, without a browser, one worker | PC | 432 passed |
 | **the early stage by the engine's own `run_frontend_v2()`**, rounds 1 and 3 (324 and 487 files, one planted red spec, layout stage and pool left out), 3 workers, busy machine (load 25-40) | runner | 21,625 passed, 1 flaky (`unit-devices-tiles`, passed alone), 223 skipped; the planted one red in all three projects, reported after round 1, the gate stopped before the pool. 344 s and 1,669 s: not deciding times |
@@ -193,10 +195,10 @@ goes into the train first. 2.78 changed one line of `gate2_select.py` after this
 the merged tree (an install from here would take that line back).
 
 **The engine only, without the shortened specs** (the early stage in the 2.79 gate). In the train's checkout; tried on the train at `dcd083f29`:
-it applies without a conflict and the self-test passes (66 checks, PC):
+it applies without a conflict and the self-test passes (PC, with the engine of `277e87522`):
 
 ```
-git diff v2.76.0 277e87522 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
+git diff v2.76.0 2941d5e99 -- scripts/gate smplwise_vms/backend/tests/test_gate_shorter_2780.py docs/changes/GATE-SHORTER-2780.md | git apply --index --3way
 python3 scripts/gate/selftest_gate_shorter_2780.py && git commit
 ```
 
@@ -213,8 +215,8 @@ python3 ~/gate2/selftest_gate_shorter_2780.py                                   
 ```
 
 **The early stage alone** needs two switches in the environment of the gate, or the other two changes come with it:
-`GATE_MEM_JOINT=0 GATE_PIXEL_FIRST=0 <the usual gate command>`. With three slots while the shards live, round 3 takes 12-17 minutes instead of
-10: the early stage ends 18-23 minutes after the start, and a green gate is about two minutes longer than today (calculated: 2.76 176.3 ->
+`GATE_MEM_JOINT=0 GATE_PIXEL_FIRST=0 <the usual gate command>`. With three slots while the shards live, round 3 takes about 17 minutes
+instead of 12: the early stage ends 20-27 minutes after the start, and a green gate is about two minutes longer than today (calculated: 2.76 176.3 ->
 178.0, 2.78 180.6 -> 182.5). With step 1 on, both together are 6 to 13 minutes shorter than today.
 
 Without the new `gate_early_layout.json` (its `static` and `units` entries) there are no new rounds and nothing else changes. The first gate with
@@ -257,7 +259,7 @@ for b in ~/*.bak_early79 ~/gate2/*.bak_early79 ~/nightly-gate/*.bak_early79; do 
 
 - `GATE-SHORTER-2780` | release tooling | P1 | REVIEW | the full gate is shorter: the Playwright slot cap keeps for the backend shards what
   the recorded runs held together (x 1.25), not the sum of their separate peaks; 12 slow specs wait until the page is at rest, not a
-  fixed time; the source checks, the unit specs and the tabs run first and stop a red gate after about 20 minutes, not 195 | depends on `GATE-SPEED-ANALYSIS-2720`, `GATE-MEM-2630`, `GATE-OOM-2590` | tests `AT-GATE-SHORTER-2780-1`,
+  fixed time; the source checks, the unit specs and the tabs run first and stop a red gate after about 25 minutes, not 195 | depends on `GATE-SPEED-ANALYSIS-2720`, `GATE-MEM-2630`, `GATE-OOM-2590` | tests `AT-GATE-SHORTER-2780-1`,
   `AT-GATE-SHORTER-2780-2`
 
 `management/test_catalog.json`:
