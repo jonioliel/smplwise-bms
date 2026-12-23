@@ -21,7 +21,7 @@ from typing import Any, NoReturn
 from ..audit import audit
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import INSTALLATION, Principal, require
+from ..rbac import Principal
 from . import account_span
 from . import customers as cs
 from . import energy_billing as eb
@@ -33,7 +33,6 @@ from . import water_settings
 from .tenants import card_units
 from .tenants import store as resident_cards
 from .tenants.gate_unit_names import add_names
-from .tenants.model import MANAGE as TENANTS_MANAGE
 from .tenants.model import FieldInvalid
 
 ELECTRICITY, WATER, RESIDENTS = "electricity", "water", "residents"
@@ -73,7 +72,7 @@ class Door(cs.Reach):
 
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
         super().__init__(conn, principal)
-        holds = self.viewer.holds_installation
+        holds = self.holds
         self.water = water_settings.enabled(conn)
         self.opens = {ELECTRICITY: self.bills_edit, WATER: self.water and holds(wb.MANAGE)}
         self.bills_contact = self.bills_contact or self.water and holds(wb.BILLS)
@@ -89,10 +88,10 @@ class Door(cs.Reach):
         if not self.opens[medium]:
             if medium == WATER and not self.water:
                 raise not_found(cs.msg("not_found"))
-            require(self.conn, self.principal, OPENS[medium], INSTALLATION)
+            self.needs(OPENS[medium])
 
     def manages(self, building_id: str) -> bool:
-        return self.building(building_id) and self.viewer.holds(TENANTS_MANAGE, building_id)
+        return self.building(building_id) and self.keeps(building_id)
 
 
 @dataclass(frozen=True)

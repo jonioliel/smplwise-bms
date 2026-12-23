@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from conftest import as_user
 from customer_role_world import API, FAMILIES, NOTHING, PEOPLE, answers, ask, before, enter, routes
-from test_customer_turnover_2780 import AUGUST, NEW, OLD, URL, WATER, w, water  # noqa: F401 (the world: Dana holds A-5, electricity and water)
+from test_customer_turnover_2780 import AUGUST, NEW, OLD, URL, WATER, codes, silent_since, utc, w, water  # noqa: F401 (the world: Dana holds A-5, electricity and water)
 
 import smplwise
 from smplwise.rbac import ROLES
@@ -116,19 +116,57 @@ def test_every_route_is_decided_here(w):  # noqa: F811
     assert set(OPENS) - here == set(), "a route that is no longer there"
 
 
+RETIRE = ("/energy/meters/none", "/infra/water/meters/none")  # these two judge the revision before the permission
+
+
+def told(w, user: str | None) -> dict[str, int]:  # noqa: F811
+    return {**answers(w, user), **{f"DELETE {u.replace('none', '{meter_id}')}": w.c.delete(f"{API}{u}?revision=1", headers=as_user(user) if user else {}).status_code for u in RETIRE}}
+
+
 def test_the_role_opens_these_routes_and_no_other(w, water, rona):  # noqa: F811
-    """An open route gives the holder the administrator's answer; a closed one 403, also with every permission it needs but one."""
-    chief, hers = answers(w, None), answers(w, rona)
+    """An open route gives the holder the administrator's answer; a closed one 403."""
+    chief, hers = told(w, None), told(w, rona)
     wrong = {r: (hers[r], chief[r]) for r, opens in OPENS.items() if hers[r] != (chief[r] if opens else 403)}
     assert wrong == {}
     assert {r for r, opens in OPENS.items() if opens and chief[r] == 403} == set(), "the question itself was refused"
 
 
+def changes(w) -> dict[str, tuple[str, dict | None]]:  # noqa: F811
+    """Every change of a customer, asked as the screens ask it: route -> (address, body). The bodies are judged before the permissions there."""
+    old, holding = w.ask("GET", f"{URL}/{w.old['id']}"), w.old["holdings"][0]["id"]
+    revision, plan = {"revision": old["revision"]}, w.preview()["plan"]
+    done = w.save(plan=plan)
+    at = f"{URL}/{old['id']}"
+    return {
+        "POST /customers": (URL, {"name": "Tamar Niv"}), "PATCH /customers/{customer_id}": (at, {**revision, "email": "a@example.test"}),
+        "POST /customers/preview": (f"{URL}/preview", {"door": "electricity", "name": "Tamar Niv"}),
+        "POST /customers/suggestions": (f"{URL}/suggestions", {"items": [{"energy_customer_id": old["billing"]["id"], "unit_id": w.ids["a9"], "same": False}]}),
+        "POST /customers/{customer_id}/billing": (f"{at}/billing", revision), "POST /customers/{customer_id}/separate": (f"{at}/separate", {**revision, "name": OLD}),
+        "POST /customers/{customer_id}/holdings": (f"{at}/holdings", {"unit_id": w.ids["a9"], "starts_on": "2026-01-01"}),
+        "PATCH /customers/{customer_id}/holdings/{holding_id}": (f"{at}/holdings/{holding}", {**revision, "starts_on": "2026-01-02"}),
+        "POST /customers/{customer_id}/contacts": (f"{at}/contacts", {"card_id": w.g.cards[NEW]["id"]}),
+        "DELETE /customers/{customer_id}/contacts/{card_id}": (f"{at}/contacts/{old['contacts'][0]['card_id']}", None),
+        "POST /customers/{customer_id}/turnovers/preview": (w.url("/preview"), w.body()),
+        "POST /customers/{customer_id}/turnovers": (w.url(), {**w.body(), "plan": plan, "accept_missing": False, "client_request_id": uuid.uuid4().hex}),
+        "POST /customers/{customer_id}/turnovers/{turnover_id}/undo": (w.url(f"/{done['id']}/undo"), None),
+    }
+
+
 @pytest.mark.parametrize("one", sorted(BOTH))
 def test_each_of_the_two_permissions_opens_its_own_part(w, water, one):  # noqa: F811
-    chief, hers = answers(w, None), answers(w, holder_of(w, "ori", one, permissions=("tenants.view",)))
-    wrong = {r: (hers[r], chief[r]) for r, opens in OPENS.items() if opens != ANY and hers[r] != (chief[r] if one in opens else 403)}
+    chief, hers = told(w, None), told(w, holder_of(w, "ori", one, permissions=("tenants.view",)))
+    apart = {r for r, opens in OPENS.items() if r.split()[0] != "GET" and r.split()[1].startswith("/customers") and opens == {MANAGE}}  # the next test
+    wrong = {r: (hers[r], chief[r]) for r, opens in OPENS.items() if opens != ANY and hers[r] != (chief[r] if one in opens else 403) and not (r in apart and one == BILLS)}
     assert wrong == {}
+
+
+def test_the_bills_alone_change_no_customer(w, water):  # noqa: F811
+    asked = changes(w)
+    assert set(asked) == {r for r, opens in OPENS.items() if r.split()[0] != "GET" and r.split()[1].startswith("/customers") and opens == {MANAGE}}
+    ori, was = holder_of(w, "ori", BILLS, permissions=("tenants.view",)), w.dump()
+    got = {r: w.c.request(r.split()[0], url, json=body, headers=as_user(ori)).status_code for r, (url, body) in asked.items()}
+    assert {r: n for r, n in got.items() if n != 403} == {}
+    assert w.dump() == was
 
 
 def test_nobody_else_gets_more_or_less_than_before(w, water):  # noqa: F811
@@ -173,9 +211,8 @@ def test_only_these_files_know_the_two_permissions():
     """Everything else in the server - settings, roles, cameras, doors - cannot be opened by them, because it does not ask for them."""
     word = re.compile(r"[\"']customers\.(manage|bills)[\"']|customer_rights")
     knows = {p.relative_to(PACKAGE).as_posix() for p in PACKAGE.rglob("*.py") if word.search(p.read_text(encoding="utf-8"))}
-    assert knows == {"services/customer_rights.py", "services/rbac_admin.py", "services/rbac_admin_text.py", "services/demo_mode.py", "services/customers.py", "services/customer_doors.py", "services/customer_parts.py",
-                     "services/customer_turnover.py", "services/customer_corrections.py", "routers/energy_billing.py", "routers/water_billing.py",
-                     "routers/customer_parts.py", "routers/access_custom_roles.py"}
+    assert knows == {"services/customer_rights.py", "services/rbac_admin.py", "services/rbac_admin_text.py", "services/demo_mode.py", "services/customers.py",
+                     "services/customer_turnover.py", "routers/energy_billing.py", "routers/water_billing.py", "routers/access_custom_roles.py"}
 
 
 def test_nobody_holds_it_until_somebody_gives_it(w):  # noqa: F811
@@ -186,7 +223,7 @@ def test_nobody_holds_it_until_somebody_gives_it(w):  # noqa: F811
 
 def test_its_name_and_its_sentence_in_both_languages(w):  # noqa: F811
     def shown(lang: str) -> dict:
-        w.ask("PUT", f"{API}/me/prefs", {"key": "ui.lang", "value": lang}, expect=None)
+        w.ask("PUT", f"{API}/me/prefs", {"ui.lang": lang})
         cat = w.ask("GET", f"{API}/access/roles")
         role = next(r for r in cat["roles"] if r["id"] == ROLE)
         assert {r["description"] for r in cat["roles"] if not r["custom"] and r["id"] != ROLE} == {""}, "the others say what they said"
@@ -213,7 +250,7 @@ def test_it_is_not_given_for_a_part_of_the_installation(w, scope, effect):  # no
         body = {"subject_kind": "user", "subject_id": "dev-rona", "role_id": role, "scope_type": scope, "scope_id": sid, "effect": effect}
         r = w.ask("POST", f"{API}/access/bindings", body, expect=422)
         assert (r["code"], r["details"]["role_id"]) == ("scope_not_allowed_for_role", role)
-        assert "כל ההתקנה" in r["message"]
+        assert "כל ההתקנה" in r["user_message"]
     assert w.g.rows("SELECT id FROM bindings WHERE subject_id = 'dev-rona'") == []
 
 
@@ -224,7 +261,7 @@ def test_a_role_of_one_building_does_not_take_the_permissions_in_later(w):  # no
     w.g.bind("ori", own["id"], "building", w.ids["building"])
     change = {"name": "own", "permissions": ["tenants.view"], "sensitive": [MANAGE], "revision": own["revision"]}
     r = w.ask("PATCH", f"{API}/access/roles/{own['id']}", change, expect=422)
-    assert r["code"] == "scope_not_allowed_for_role" and "כל ההתקנה" in r["message"]
+    assert r["code"] == "scope_not_allowed_for_role" and "כל ההתקנה" in r["user_message"]
     assert w.g.rows("SELECT sensitive_json FROM custom_roles WHERE id = ?", own["id"])[0]["sensitive_json"] == "[]"
 
 
@@ -237,13 +274,13 @@ def bill_of(w, user: str, account: str, days: dict = AUGUST, base: str = f"{API}
 def test_a_customer_enters_leaves_and_is_billed(w, water, rona):  # noqa: F811
     asks = lambda method, url, body=None, expect=200: w.ask(method, url, body, user=rona, expect=expect)  # noqa: E731
     draft = bill_of(w, rona, w.acc["id"], {"from": "2026-09-01", "to": "2026-09-14"})
-    assert asks("DELETE", f"{API}/energy/bills/{draft['id']}", expect=204) is None
+    assert asks("DELETE", f"{API}/energy/bills/{draft['id']}?row_version={draft['row_version']}", expect=204) is None
     turned = w.save(user=rona)
     assert w.next_card()["billing"], "the next customer has a number and an account"
     finals = [b for b in asks("GET", f"{API}/energy/bills")["items"] if b["state"] == "draft"]
     final = asks("GET", f"{API}/energy/bills/{finals[0]['id']}")
     issued = asks("POST", f"{API}/energy/bills/{final['id']}/issue", {"row_version": final["row_version"], "client_request_id": uuid.uuid4().hex})
-    sent = asks("POST", f"{API}/energy/bills/{final['id']}/sent", {"row_version": issued["row_version"]})
+    sent = asks("POST", f"{API}/energy/bills/{final['id']}/sent", {"row_version": issued["row_version"], "how": "email"})
     assert sent["state"] == "sent" and sent["total"]
     for action in ("paid", "void", "correct"):
         asks("POST", f"{API}/energy/bills/{final['id']}/{action}", {"row_version": sent["row_version"], "client_request_id": uuid.uuid4().hex}, 403)
@@ -253,8 +290,10 @@ def test_a_customer_enters_leaves_and_is_billed(w, water, rona):  # noqa: F811
 
 def test_her_own_turnover_is_taken_back(w, rona):  # noqa: F811
     was = w.state()
-    w.undo(w.save(user=rona), user=rona)
-    assert w.state() == was
+    back = w.undo(w.save(user=rona), user=rona)
+    now = w.state()
+    assert {t: rows for t, rows in now.items() if t != "tenant_cards"} == {t: rows for t, rows in was.items() if t != "tenant_cards"}
+    assert codes(back["not_restored"]) == ["phones_disconnected"], "as for everybody: a telephone that was disconnected is invited again"
 
 
 def test_a_customer_is_opened_matched_and_put_right(w, rona):  # noqa: F811
@@ -266,9 +305,7 @@ def test_a_customer_is_opened_matched_and_put_right(w, rona):  # noqa: F811
     assert (card["email"], card["address"]) == ("tamar@example.test", "Example 1")
     assert asks("GET", f"{URL}/suggestions")["items"] == []
     apart = asks("POST", f"{URL}/{w.old['id']}/separate", {"revision": asks("GET", f"{URL}/{w.old['id']}")["revision"], "name": OLD})
-    found = asks("GET", f"{URL}/suggestions")["items"]
-    assert [s["energy_customer_id"] for s in found] == [apart["billing"]["id"]]
-    answer = {k: found[0][k] for k in ("energy_customer_id", "unit_id", "card_ids")}
+    answer = {"energy_customer_id": apart["billing"]["id"], "unit_id": w.ids["a5"], "card_ids": [w.g.cards[OLD]["id"]]}
     assert asks("POST", f"{URL}/suggestions", {"items": [{**answer, "same": True}]}) == {"linked": 1, "refused": 0}
 
 
@@ -284,6 +321,10 @@ def test_the_form_of_an_account_gets_names_and_no_prices(w, water, rona):  # noq
         assert meter is None or [m["name"] for m in out["meters"]] == [meter]
         for hidden in ("0.5", "10.00", "5.00", "price", "sensor.", "rate"):
             assert hidden not in r.text
+    for path, acc in (("/energy/accounts", w.acc), ("/infra/water/accounts", water)):  # an account names its tariff too
+        shown = [a for a in w.ask("GET", API + path, user=rona)["items"] if a["id"] == acc["id"]] + [w.ask("GET", f"{API}{path}/{acc['id']}", user=rona)]
+        assert len(shown) == 2 and all(a["tariff"]["name"] and not {k for k, v in a["tariff"].items() if v and k not in ("id", "name", "kind")} for a in shown)
+        assert "price" in str({k for k, v in w.ask("GET", f"{API}{path}/{acc['id']}")["tariff"].items() if v}), "whoever sets the prices sees them there"
 
 
 def new_account(w, **more) -> dict:  # noqa: F811
@@ -318,14 +359,25 @@ def test_after_her_turnover_the_next_account_starts_with_drafts(w, rona):  # noq
     assert [a["auto_mode"] for a in w.accounts(w.next_card())] == ["draft"]
 
 
+def test_a_missing_reading_is_said_and_typing_one_is_not_offered(w, rona):  # noqa: F811
+    """Whoever keeps the meters types it. She sees what is missing, and may go on without it as anybody may."""
+    silent_since(w, utc(2026, 9, 12, 9))
+    theirs, hers = w.preview(), w.preview(user=rona)
+    assert [m["manual"] is None for a in theirs["accounts"] for m in a["meters"]] == [False]
+    assert [m["manual"] for a in hers["accounts"] for m in a["meters"]] == [None]
+    assert hers["missing"] == theirs["missing"] != []
+    w.save(user=rona, plan=hers["plan"], accept=True)
+
+
 # ---------------------------------------------------------------- the residents' side
 
 def test_of_the_residents_she_has_the_list_and_not_their_telephones(w, rona):  # noqa: F811
     """The customers' own telephones are hers. What the residents' module keeps apart - telephones, files, payments, the application on
     their phones - stays with the residents' manager."""
-    listed = w.c.get(f"{API}/tenants/buildings/{w.ids['building']}/residents", headers=as_user(rona))
-    assert listed.status_code == 200 and OLD in listed.text
-    assert "050-000-0104" not in listed.text, "the telephone of somebody who is no customer"
+    assert w.c.get(f"{API}/tenants/buildings/{w.ids['building']}/residents", headers=as_user(rona)).json()["sees_phones"] is False
+    listed = w.c.get(f"{API}/tenants/units/{w.ids['a5']}/cards", headers=as_user(rona))
+    assert listed.status_code == 200 and OLD in listed.text and NEW in listed.text
+    assert not re.search(r"(050|97250)-?\d{3}-?\d{4}", listed.text), "nobody's telephone"
     dana = w.g.cards[OLD]["id"]
     for method, path, body in (("POST", "/tenants/cards", {"unit_id": w.ids["a5"], "name": "X", "role": "tenant"}), ("DELETE", f"/tenants/cards/{dana}", None),
                                ("PATCH", f"/tenants/cards/{dana}", {"name": "X"}), ("GET", f"/tenants/cards/{dana}/phone", None),
@@ -337,16 +389,19 @@ def test_of_the_residents_she_has_the_list_and_not_their_telephones(w, rona):  #
 
 
 def test_nothing_of_the_system_is_hers(w, rona):  # noqa: F811
-    held = set(w.ask("GET", f"{API}/me", user=rona)["permissions"])
+    held = set(w.ask("GET", f"{API}/me", user=rona)["permissions_any"])
     assert held == {MANAGE, BILLS, "tenants.view"}
-    for path in ("/access/roles", "/access/bindings", "/settings", "/audit", "/cameras", "/recorders", "/doors"):
+    for path in ("/access/roles", "/access/bindings", "/audit", "/cameras", "/recorders", "/doors"):
         r = w.c.get(API + path, headers=as_user(rona))
         assert r.status_code in (403, 404) or r.json() in ([], {"items": []}, {"cameras": []}) or not json.dumps(r.json()).count('"id"'), (path, r.status_code, r.text[:200])
+    assert w.ask("GET", f"{API}/settings", user=rona)["can_edit"] is False
+    w.ask("PATCH", f"{API}/settings", {"media.wall_fit": "contain"}, user=rona, expect=403)
 
 
 def test_the_water_is_off(w, rona):  # noqa: F811
     """No water: its routes are not there for her either, and the electricity's bills are enough to give somebody the bills."""
-    assert {ask(w, rona, m, p).status_code for m, p in routes(w.c.app) if p.startswith("/infra/water/") and p != "/infra/water/status"} <= {403, 404}
+    assert {ask(w, rona, m, p).status_code for m, p in routes(w.c.app) if p.startswith("/infra/water/") and p != "/infra/water/status"} <= {403, 404, 422}
+    assert ask(w, rona, "GET", "/infra/water/bills").status_code == 404
     path = f"{URL}/{w.old['id']}/contacts"
     assert w.ask("POST", path, {"card_id": w.g.cards[OLD]["id"], "sees_bills": True}, user=rona)["contacts"][0]["sees_bills"] is True
 

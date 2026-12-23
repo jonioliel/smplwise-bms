@@ -45,7 +45,7 @@ def routes(app) -> list[tuple[str, str]]:
 def real(w) -> dict[str, str]:
     """The ids of the world of test_customer_turnover_2780, by the name of the path's part."""
     return {"/energy/customers/{cid}": w.old["billing"]["id"], "/infra/water/customers/{cid}": w.old["billing"]["id"], "{customer_id}": w.old["id"],
-            "/energy/accounts/{aid}": w.acc["id"], "/infra/water/accounts/{aid}": w.water["id"], "{bid}": w.august["id"], "{unit_id}": w.ids["a5"]}
+            "/energy/accounts/{aid}": w.acc["id"], "/infra/water/accounts/{aid}": getattr(w, "water", w.acc)["id"], "{bid}": w.august["id"], "{unit_id}": w.ids["a5"]}
 
 
 def path_of(w, method: str, template: str, known: bool = True) -> str:

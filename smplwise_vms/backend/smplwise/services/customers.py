@@ -7,7 +7,8 @@ Rules held here, on the caller's write transaction:
 * a place has one customer at a time (a whole floor covers its units), unless somebody confirmed that two share it (`together`, `shares`).
 * the same customer is asked about before he is saved twice, and a suggested match links nobody until somebody answers.
 * a purged resident leaves his customer; a private customer without bills goes with his last resident.
-Who sees and changes what: `Reach`. The tenants' part follows the building's `tenants.*` permissions and the billing part the
+Who sees and changes what: `Reach`, which asks through `holds` and `keeps`, so that whoever holds the role "customer management" is let in
+everywhere alike (services/customer_rights.py). The tenants' part follows the building's `tenants.*` permissions and the billing part the
 installation's `energy.*` ones, so a customer card never shows more than the two screens it joins."""
 from __future__ import annotations
 
@@ -23,7 +24,8 @@ from ..audit import audit
 from ..db import get_setting, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import INSTALLATION, Principal, require
+from ..rbac import Principal, require
+from . import customer_rights as rights
 from . import energy_billing as eb
 from . import water_settings
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
@@ -121,12 +123,29 @@ class Reach:
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
         self.conn, self.principal, self.viewer = conn, principal, Viewer(conn, principal)
         self.tenants = tenants_settings.module_on(conn)
-        self.bills_view = self.viewer.holds_installation("energy.view") or self.viewer.holds_installation("energy.bills")
-        self.bills_edit = self.viewer.holds_installation("energy.manage")
-        self.bills_contact = self.bills_edit or self.viewer.holds_installation("energy.bills")
+        self.bills_view = self.holds("energy.view") or self.holds("energy.bills")
+        self.bills_edit = self.holds("energy.manage")
+        self.bills_contact = self.bills_edit or self.holds("energy.bills")
         self._once = False
         self._all: dict[str, list[tuple[Any, str | None]]] | None = None
         self._gone: set[str] | None = None
+
+    def holds(self, permission: str) -> bool:
+        """A permission of the bills' side for the whole installation, or the one that stands instead of it."""
+        return self.viewer.holds_installation(permission) or rights.opened_by(self.viewer.holds_installation, permission) is not None
+
+    def needs(self, permission: str) -> None:
+        """As `holds`, with the audited 403."""
+        rights.need(self.conn, self.principal, permission)
+
+    def keeps(self, building_id: str) -> bool:
+        """The residents' side of a customer in this building: its residents' manager, or whoever keeps the customers and sees its residents."""
+        return self.viewer.holds(TENANTS_MANAGE, building_id) or self.building(building_id) and self.viewer.holds_installation(rights.MANAGE)
+
+    def needs_keeper(self, building_id: str) -> None:
+        """As `keeps`, with the audited 403."""
+        ask = rights.need if self.keeps(building_id) else require
+        ask(self.conn, self.principal, TENANTS_MANAGE, ("building", building_id))
 
     @contextmanager
     def every_customer(self) -> Iterator[None]:
@@ -174,7 +193,7 @@ class Reach:
         """A place or a person in a building: 404 for a building the caller may not read, the audited 403 for a reader."""
         if not self.building(building_id):
             raise not_found(msg("not_found"))
-        require(self.conn, self.principal, TENANTS_MANAGE, ("building", building_id))
+        self.needs_keeper(building_id)
 
     def place(self, building_id: str) -> None:
         """Who may say that a customer holds a place: the building's tenants manager, or whoever keeps the billing customers."""
@@ -183,7 +202,7 @@ class Reach:
 
     def edits_bills(self) -> None:
         """A billing customer is linked or opened (services/customer_doors.Door: also by whoever keeps the water's customers)."""
-        require(self.conn, self.principal, "energy.manage", INSTALLATION)
+        self.needs("energy.manage")
 
     def customer(self, customer_id: str) -> dict[str, Any]:
         row = self.conn.execute(f"{_SQL} WHERE c.id = ?", (customer_id,)).fetchone()
@@ -210,7 +229,7 @@ class Reach:
         if self.bills_edit:
             return sorted((*DETAILS, "kind"))
         places = self.keepers(c)
-        if not (places and self.tenants and all(self.viewer.holds(TENANTS_MANAGE, b) for b in places)):
+        if not (places and self.tenants and all(self.keeps(b) for b in places)):
             return []
         return ["email", "phone"] if bills_in_use(self.conn) else ["email", "kind", "name", "phone"]
 
@@ -223,13 +242,13 @@ class Reach:
             return
         places = self.keepers(c)
         for building_id in sorted(places):
-            require(self.conn, self.principal, TENANTS_MANAGE, ("building", building_id))
+            self.needs_keeper(building_id)
         if not places or set(fields) - set(self.changes(c)):
-            require(self.conn, self.principal, "energy.manage", INSTALLATION)
+            self.needs("energy.manage")
 
     def gives_bills(self) -> bool:
         """As `set_contact` asks, only asked."""
-        return all(self.viewer.holds_installation(p) for p in bill_permissions(self.conn))
+        return all(self.holds(p) for p in bill_permissions(self.conn))
 
 
 def bills_in_use(conn: sqlite3.Connection) -> bool:
@@ -320,9 +339,9 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     seen = [p for p in people if reach.building(p["building_id"])]
     elsewhere = len(mine) < len(held) or len(seen) < len(people)
     may = {"details": reach.changes(c), "gives_bills": reach.gives_bills(),
-           "entry_day": bool(mine) and (reach.bills_edit or not bills_in_use(reach.conn) and any(reach.viewer.holds(TENANTS_MANAGE, h["building_id"]) for h in mine)),
+           "entry_day": bool(mine) and (reach.bills_edit or not bills_in_use(reach.conn) and any(reach.keeps(h["building_id"]) for h in mine)),
            "separate": reach.bills_edit and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
-           and all(reach.viewer.holds(TENANTS_MANAGE, x["building_id"]) for x in (*held, *people))}
+           and all(reach.keeps(x["building_id"]) for x in (*held, *people))}
     return {**_head(reach, c), "holdings": [_holding_view(h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
                           "sees_bills": bool(p["sees_bills"]) if reach.bills_view else None,
@@ -478,7 +497,7 @@ def set_contact(reach: Reach, customer_id: str, card_id: str, sees_bills: bool |
     reach.edits(_card_building(reach, card_id))
     if sees_bills:
         for permission in bill_permissions(reach.conn):
-            require(reach.conn, reach.principal, permission, INSTALLATION)
+            reach.needs(permission)
     reach.conn.execute("INSERT INTO customer_contacts(customer_id, card_id, sees_bills, created_at) VALUES (?, ?, ?, ?) "
                        "ON CONFLICT(customer_id, card_id) DO UPDATE SET sees_bills = COALESCE(?, sees_bills), bills_until = CASE WHEN ? THEN bills_until END",
                        (customer_id, card_id, int(bool(sees_bills)), now_iso(), None if sees_bills is None else int(sees_bills), sees_bills is None))
@@ -525,7 +544,7 @@ def create(reach: Reach, body: Mapping[str, Any]) -> str:
     conn, eid = reach.conn, body.get("energy_customer_id")
     places = body.get("holdings") or []
     if not places or eid:
-        require(conn, reach.principal, "energy.manage", INSTALLATION)
+        reach.needs("energy.manage")
     for h in places:
         _may_hold(reach, h.get("unit_id"), h.get("floor_id"))
     for card_id in body.get("contacts") or []:
@@ -583,7 +602,7 @@ def reopen_billing(reach: Reach, c: Mapping[str, Any]) -> None:
 
 def open_billing(reach: Reach, c: Mapping[str, Any], revision: int) -> None:
     """His first account: a billing customer with a number of its own, made of the details he has."""
-    require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     _fresh(c, revision)
     if c["billing_closed"]:
         reopen_billing(reach, c)
@@ -604,7 +623,7 @@ def _answer_no(conn: sqlite3.Connection, energy_customer_id: str, unit_id: str, 
 def suggestions(reach: Reach) -> list[dict[str, Any]]:
     """Billing customers without a customer that look like the people of a unit: by phone and by name; a unit number in the address only
     makes one of these stronger. Nothing is linked here. The surest first."""
-    require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     conn = reach.conn
     if not reach.tenants:
         return []
@@ -613,7 +632,7 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
         "JOIN tenant_units u ON u.id = t.unit_id JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id "
         "WHERE t.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL AND b.deleted_at IS NULL ORDER BY b.name, u.sort_order, u.label, t.rowid"
     ).fetchall()]
-    cards = add_names(conn, [c for c in cards if reach.viewer.holds(TENANTS_MANAGE, c["building_id"])])
+    cards = add_names(conn, [c for c in cards if reach.keeps(c["building_id"])])
     by_phone: dict[str, list[dict[str, Any]]] = {}
     by_name: dict[str, list[dict[str, Any]]] = {}
     names = {c["id"]: (n, c["name"]) for n, c in enumerate(cards)}
@@ -654,7 +673,7 @@ def _waiting(conn: sqlite3.Connection, unit_id: str | None = None) -> dict[str, 
 
 def answers(reach: Reach, items: list[dict[str, Any]]) -> list[str | None]:
     """The answers to several suggestions: all of them are saved, or none. Returns the customer of each (None: "not the same")."""
-    require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     for a in items:
         unit = reach.conn.execute("SELECT f.building_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id = ? AND u.deleted_at IS NULL",
                                   (a["unit_id"],)).fetchone()
