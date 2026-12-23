@@ -2,7 +2,7 @@ import { test, expect, type Page, type Route, type TestInfo } from '@playwright/
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BillPlace, BillRow, Bills, Usage } from '../src/resident/api';
+import type { Bill, BillPlace, BillRow, Bills, Usage } from '../src/resident/api';
 import { billOf, bills, corrected, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800 evidence: the residents' bills from the page's BUILT bundle, under the gate's own headers (its CSP lets no element
@@ -34,6 +34,8 @@ interface Gate {
   /** null: this person has no bills (the module is off, or nobody billed him): the gate's uniform 404 */
   bills: Bills | null;
   usage: Usage;
+  /** a bill's own answer, by its id; without one it adds up from the row */
+  lines?: Record<string, Bill>;
   billsDown: boolean;
   gone: Set<string>;
   charges: unknown[];
@@ -88,7 +90,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
         gate.bills = { ...d, items: d.items.map((x) => (x === b ? now : x)) };
         return json(route, 200, { bill: now });
       }
-      return json(route, 200, billOf(b));
+      return json(route, 200, gate.lines?.[b.id] ?? billOf(b));
     }
     switch (name) {
       case 'GET /me':
@@ -140,8 +142,12 @@ async function shot(page: Page, info: TestInfo, name: string, full = true): Prom
     }
     const cut: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') cut.push(`${el.className} ${el.scrollWidth}>${el.clientWidth}`);
+    // a sum and a reading stay whole on one line, and no name is written over the sum beside it
+    const split: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('.bl-sum bdi, .bl-facts b.num bdi'))) if (new Set(Array.from(el.getClientRects()).map((b) => Math.round(b.top))).size > 1) split.push(el.textContent!.trim());
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('.bl-row .grow, .bl-facts span'))) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') split.push(`${el.textContent!.trim().slice(0, 40)} ${el.scrollWidth}>${el.clientWidth}`);
     // (a phone widens its window to what sticks out: the screen's own width is the measure)
-    return { side: document.documentElement.scrollWidth - width, small, cut, csp: (window as unknown as { __csp: string[] }).__csp };
+    return { side: document.documentElement.scrollWidth - width, small, cut, split, csp: (window as unknown as { __csp: string[] }).__csp };
   }, page.viewportSize()!.width);
   fs.mkdirSync(OUT, { recursive: true });
   // the whole page: a taller screen, not Playwright's `fullPage` (it draws the page's sticky header in the middle of the picture)
@@ -158,6 +164,7 @@ async function shot(page: Page, info: TestInfo, name: string, full = true): Prom
   expect(r.side, `${name}: no sideways scroll`).toBeLessThanOrEqual(0);
   expect(r.small, `${name}: touch targets`).toEqual([]);
   expect(r.cut, `${name}: nothing is cut`).toEqual([]);
+  expect(r.split, `${name}: a sum on one line, and no name over it`).toEqual([]);
   expect(r.csp, `${name}: no CSP refusal`).toEqual([]);
 }
 const tap = (page: Page, sel: string) => page.locator(sel).first().click();
@@ -315,6 +322,36 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
   // settle; the bar is clipped here, so that what is measured is the bills
   await page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync('html{font-size:200%!important}nav.tabs{overflow:hidden}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; });
   await shot(page, info, 'worst-use-200');
+  await tap(page, '[data-action="bills-back"]');
+  await shot(page, info, 'worst-home-200');
+  await tap(page, '[data-bill="x1"]');
+  await expect(page.locator('.bl-facts')).toBeVisible();
+  await tap(page, '[data-action="bill-paid"]');
+  await expect(page.locator('[data-means]')).toHaveCount(5);
+  await shot(page, info, 'worst-bill-200');
+});
+
+test('worst case: names without a space, a bill by hours with fourteen lines, a reading in the millions', async ({ page }, info) => {
+  const [he, en] = [placeOf('u304', 'חדר304/אגףמזרחי/כניסהמהחצרהאחורית', undefined, 'office'), placeOf('u1204', 'Suite1204EastWingRearCourtyardEntranceB', undefined, 'office')];
+  const long = toPay('electricity', '2026-12', '2027-01-20', { id: 'h1', place: he, total: '147236.98' });
+  const d = bills([long, toPay('electricity', '2026-11', '2027-01-20', { id: 'h2', place: en }), row('water', '2026-12', { id: 'h3', place: placeOf('u7', 'דירה 7'), receipt: { paid_on: '2027-01-08', total: '1284310.55', name: 'Bartholomew Fitzgerald-Montgomery III, Northwind Industries Holdings', means: 'transfer' } })]);
+  const gate = newGate({ bills: d });
+  const base = billOf(long);
+  const hours = ['פסגה, חורף, ימי חול 17:00 עד 22:00', 'שפל, חורף', 'גבע, אביב וסתיו, ימי שישי וערבי חג 07:00 עד 20:00'];
+  gate.lines = { h1: { ...base, readings: Array.from({ length: 4 }, (_, i) => ({ start: `8421${i}123.456`, end: `8429${i}123.456` })),
+    lines: Array.from({ length: 14 }, (_, i) => ({ ...base.lines[0], label: hours[i % 3], quantity: '112.4', unit_price: '1.7484', amount: i % 2 ? '147236.98' : '196.52', period: i % 4 ? long.period : { start: '2026-12-03', end: '2026-12-29' } })) } };
+  await open(page, gate);
+  await expect(page.locator('[data-card="bills"]')).toBeVisible();
+  await shot(page, info, 'names-home');
+  await tap(page, '[data-bill="h1"]');
+  await expect(page.locator('.bl-facts')).toBeVisible();
+  await shot(page, info, 'names-bill');
+  await tap(page, '[data-action="bills-back"]');
+  await tap(page, '[data-action="bills-all"]');
+  await shot(page, info, 'names-list');
+  await tap(page, '[data-bill="h3"]');
+  await expect(page.locator('[data-card="receipt"]')).toBeVisible();
+  await shot(page, info, 'names-receipt');
 });
 
 for (const lang of ['ar', 'ru'] as const) {

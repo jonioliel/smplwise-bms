@@ -475,6 +475,44 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     expect(w.words()).not.toContain('טוען');
   });
 
+  test('a value that did not come is said, never drawn as zero, as NaN or as an empty date', async () => {
+    const bad = null as unknown as string;
+    const d = bills([
+      toPay('electricity', '2026-12', '2027-01-20', { id: 'x1', total: bad, quantity: 'abc', issued_on: bad }),
+      row('water', '2026-12', { id: 'x2', receipt: { paid_on: bad, total: '', name: '', means: null } }),
+      toPay('water', '2026-11', '2027-01-20', { id: 'x3', period: { start: '2026-11-01', end: bad } }),
+    ]);
+    const use = structuredClone(USAGE) as Usage;
+    use.items[0].months[2].quantity = 'abc';
+    w = await world(story({ bills: ok(d), 'bills/usage': ok(use), ...Object.fromEntries(d.items.map((b) => [`bills/${b.kind}/${b.id}`, ok(billOf(b, { amount: bad }))])) }));
+    await w.start('payments');
+    expect(w.words()).toContain('אין נתונים');
+    expect(w.words()).not.toMatch(/NaN|null|(^|[^\d.,])0\s*‏?₪/);
+    await w.press('[data-action="bills-all"]');
+    for (const id of ['x1', 'x2', 'x3']) {
+      await w.press(`[data-bill="${id}"]`);
+      expect(w.words(), id).not.toMatch(/NaN|null|undefined|Invalid|ב־\.| - ‏?$|(^|[^\d.,])0\s*‏?₪/);
+      if (id === 'x2') expect(w.all('[data-card="receipt"] li'), 'the sum alone; no empty date, name or means').toHaveLength(1);
+      await w.press('[data-action="bills-back"]');
+    }
+    await w.press('[data-action="bills-use"]');
+    expect(w.all('.bl-bar').map((b) => b.getAttribute('aria-label')).join()).not.toContain('NaN');
+    expect(w.all('.bl-bar i').filter((i) => Number(i.getAttribute('data-h')) > 40).length, 'one month that cannot be read does not flatten the others').toBeGreaterThan(0);
+  });
+
+  test('a bill of nothing, or one that gives money back, asks for nothing', async () => {
+    const d = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'z1', total: '0.00', quantity: '0' }), toPay('water', '2026-12', '2027-01-20', { id: 'z2', total: '-84.55' })]);
+    expect(L.dueOf(d.items)).toEqual([]);
+    w = await world(story({ bills: ok(d), ...Object.fromEntries(d.items.map((b) => [`bills/${b.kind}/${b.id}`, ok(billOf(b))])) }));
+    await w.start('payments');
+    expect(w.words()).toContain('אין מה לשלם');
+    expect(w.words()).not.toContain('לתשלום');
+    await w.press('[data-bill="z1"]');
+    expect(w.words()).toContain('אין מה לשלם');
+    expect(w.all('[data-action="bill-paid"]')).toHaveLength(0);
+    expect(w.all('[data-action="bill-file"]')).toHaveLength(1);
+  });
+
   test('several units: each on its own once the gate names them, and one of them can be picked', async () => {
     const [flat, lot] = [placeOf('u12', 'דירה 12', 'Apartment 12'), placeOf('u31', 'חניה 31', 'Parking 31', 'parking')];
     const two = bills([toPay('electricity', '2026-12', '2027-01-20', { id: 'a1', place: flat }), toPay('electricity', '2026-12', '2027-01-20', { id: 'p1', place: lot })]);
