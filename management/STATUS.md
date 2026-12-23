@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T08:50:55.427138+00:00
+Generated: 2026-12-23T09:15:26.144612+00:00
 
-Tasks: 1176 | Requirements: 1292 | Tests: 1309 | Screens: 32
+Tasks: 1177 | Requirements: 1293 | Tests: 1310 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 564
+- REVIEW: 565
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 207
+- V2: 208
 - V3: 3
 
 ## Blockers
@@ -1231,3 +1231,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TURNOVER-LOCK-REASON-2790](tasks/TURNOVER-LOCK-REASON-2790.md) | V2 | REVIEW | A locked approval of a customer turnover says why on every screen size | CUSTOMER-TURNOVER-UI-2780, CUSTOMER-REVIEW-2790 |
 | [METER-PLACE-EMPTY-2790](tasks/METER-PLACE-EMPTY-2790.md) | V2 | REVIEW | An empty list of places of a meter says why and leads to the sites or the floors, with one click back | METERS-EASY-CONNECT-2780 |
 | [BILL-NUMBER-RESTORE-2790](tasks/BILL-NUMBER-RESTORE-2790.md) | V2 | REVIEW | A bill number that was used is not given again after a restore to a new installation, across electricity and water | — |
+| [ELEC-VIRTUAL-METER-2790](tasks/ELEC-VIRTUAL-METER-2790.md) | V2 | REVIEW | A main meter that does not report is a dash, with the sum of the units under it as a virtual meter | ELEC-ONE-PLACE-2790, METER-TOTALS-2790 |

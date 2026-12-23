@@ -21703,5 +21703,21 @@
     "test_ids": [
       "AT-BILL-NUMBER-RESTORE-2790-1"
     ]
+  },
+  {
+    "id": "R-ELEC-VIRTUAL-METER-2790-1",
+    "title": "A main meter that does not report is a dash, with the sum of the units under it as a virtual meter",
+    "statement": "When the main meter does not report, its number is a dash and the screen says since when; Under it stands the sum of the units, named a virtual meter; The meters page, the control page and the home page say the same",
+    "task_ids": [
+      "ELEC-VIRTUAL-METER-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ELEC-VIRTUAL-METER-2790-1"
+    ]
   }
 ]

@@ -49432,5 +49432,48 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "ELEC-VIRTUAL-METER-2790",
+    "title": "A main meter that does not report is a dash, with the sum of the units under it as a virtual meter",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "ELEC-ONE-PLACE-2790",
+      "METER-TOTALS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the main meter does not report, its number is a dash and the screen says since when; Under it stands the sum of the units, named a virtual meter; The meters page, the control page and the home page say the same"
+    ],
+    "requirement_ids": [
+      "R-ELEC-VIRTUAL-METER-2790-1"
+    ],
+    "test_ids": [
+      "AT-ELEC-VIRTUAL-METER-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/totals.ts",
+      "smplwise_vms/backend/smplwise/services/meter_totals.py",
+      "docs/changes/ELEC-VIRTUAL-METER-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/ELEC-VIRTUAL-METER-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

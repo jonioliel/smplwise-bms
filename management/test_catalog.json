@@ -33834,5 +33834,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-ELEC-VIRTUAL-METER-2790-1",
+    "requirement_ids": [
+      "R-ELEC-VIRTUAL-METER-2790-1"
+    ],
+    "task_ids": [
+      "ELEC-VIRTUAL-METER-2790"
+    ],
+    "title": "A main meter that does not report is a dash with a virtual meter under it, on every page",
+    "kind": "e2e",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/elec-one-number-2790.spec.ts tests/unit-energy-totals-2790.spec.ts tests/unit-home-energy-2790.spec.ts",
+      "cd smplwise_vms/backend && pytest tests/test_meter_totals_2790.py"
+    ],
+    "expected": "All tests pass on the desktop, tablet and mobile projects",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
