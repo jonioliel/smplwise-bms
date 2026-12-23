@@ -120,6 +120,17 @@ The system checks this after the turnover too: a draft is checked again when it 
 its own customer's, it is not issued, and the screen says "The place passed to another customer, and this account covers only the days of its
 own customer."
 
+**An account does not pass to another customer by editing it.** When the account has days of its current customer, a change of the customer in
+the form of the account is not saved. The screen says "This account has days of its current customer, so the customer is not changed here." and
+what to do:
+
+- Somebody else enters the place: "Customer turnover" on the card of the current customer.
+- There is no place to turn over: issue the last bill of the current customer up to the day of the change, pause the account, and open a new
+  account for the next customer from the day after.
+- The customer was chosen by mistake and no bill was issued yet: delete the account and open a new one for the right customer.
+
+Every other field is edited as before. While the customer card is off, this check does not run.
+
 ## The unit stays empty
 
 Choose "Unit stays empty", then "Approve the leaving". Whoever leaves gets a final bill, no account is opened, and consumption is not
