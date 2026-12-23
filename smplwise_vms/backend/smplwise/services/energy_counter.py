@@ -202,14 +202,19 @@ def plain(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: C
 
 
 def _returned(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> Outcome | None:
-    """This reading continues from a level before a restart or a rebase, and is no step from P: those were false."""
-    if state.last_ts is None or state.last_value_wh is None or 0 <= value_wh - state.last_value_wh <= cap_wh(max_kw, state.last_ts, ts, profile):
+    """This reading continues from a level before a restart or a rebase, and is no step from P, since that number last moved: those were false."""
+    if state.last_ts is None or state.last_value_wh is None or 0 <= value_wh - state.last_value_wh <= cap_wh(max_kw, _since(state), ts, profile):
         return None
     for then, level, counted in reversed(state.levels):
         if ts - then <= REMEMBER_S and 0 <= value_wh - level <= cap_wh(max_kw, then, ts, profile):
             out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None, moved=ts, levels=(), run=()), accepted=True)
             out.spans.append(_span(state.last_ts, ts, max(0, value_wh - level - counted)))
             out.events.append((ts, "spike_dropped", state.last_value_wh - level))
+            if counted > value_wh - level:
+                out.events.append((ts, *step_event(F_RETURNED, counted - (value_wh - level), None)))
+            if counted >= state.last_value_wh and value_wh <= cap_wh(max_kw, then, ts, profile):  # it began again, and by now it can be above where it was
+                out.flags |= F_MAYBE_RESET
+                out.events.append((ts, *step_event(F_MAYBE_RESET, level, 0)))
             out.flags |= F_SPIKE_DROPPED | F_RETURNED
             return out
     return None
@@ -218,15 +223,13 @@ def _returned(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
 def _own_pace(state: CounterState, ts: int, value_wh: int, max_kw: float, profile: CounterProfile) -> Outcome | None:
     """The third of three readings that rise at paces of one size, after a jump that is no more than ten times that pace: the meter
     measures more than its limit allows. A false number jumps by far more than it goes on; on a register that has only just begun it does not, so
-    what is added has to be believable as any jump, and no pace may be more than fifty times what the limit allows."""
+    its first number and all that is added have to be believable as any jump."""
     if len(state.run) < 2 or value_wh <= state.run[-1][1] or state.last_ts is None or state.last_value_wh is None or state.held_ts is None:
         return None
     seen, p, t0 = (*state.run, (ts, value_wh)), state.last_value_wh, _since(state)
     paces = [(v1 - v0) / (t1 - t0) for (t0, v0), (t1, v1) in zip(seen, seen[1:], strict=False)]
     hts, hv = state.run[-1]
-    if max(paces) > CEILING * min(paces) or seen[0][1] - p > CEILING * max(paces) * (seen[0][0] - t0) or not _believable(state, hv - p, hts, max_kw, profile):
-        return None
-    if any(v1 - v0 > JUMP_CEILING * cap_wh(max_kw, t0, t1, profile) for (t0, v0), (t1, v1) in zip(seen, seen[1:], strict=False)):
+    if max(paces) > CEILING * min(paces) or seen[0][1] - p > CEILING * max(paces) * (seen[0][0] - t0) or not all(_believable(state, v - p, t, max_kw, profile) for t, v in (seen[0], state.run[-1])):
         return None
     out = Outcome(replace(state, last_ts=ts, last_value_wh=value_wh, held_ts=None, held_value_wh=None, held_kind=None), accepted=True)
     out.spans += [Span(state.last_ts, hts, hv - p, Q_SPREAD), _span(hts, ts, value_wh - hv)]
@@ -237,9 +240,14 @@ def _own_pace(state: CounterState, ts: int, value_wh: int, max_kw: float, profil
 
 def step_event(flags: int, p: int, held: int | None) -> tuple[str, int | None]:
     """What a step that was decided is, from the stored readings: ("jump_accepted", the energy it added), ("rebase", what it showed above P and was not
-    counted; None after a drop) or ("maybe_reset", what is missing if the counter began again)."""
+    counted; None when no held reading is kept), ("level_down", by how much it went down and stayed), ("maybe_reset", what is missing if the counter began
+    again) or ("overcounted", `p`: what false numbers added before the counter was back at its level, beyond what it measured)."""
+    if flags & F_RETURNED:
+        return "overcounted", p
     if flags & F_MAYBE_RESET and held is not None and held < p:
         return "maybe_reset", p
+    if flags & F_REBASE and held is not None and held < p:
+        return "level_down", p - held
     up = held - p if held is not None and held > p else None
     return "jump_accepted" if flags & F_JUMP_ACCEPTED else "rebase", up
 
@@ -319,7 +327,7 @@ def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_rese
                 out.events.append((hts, "reset", hv))
                 out.flags |= F_RESET
             else:  # a drop that persists, more than any meter measures, or the 0 before it was the false one: rebase, the step [t0, hts] gets no energy and stays uncovered
-                out.events.append((hts, "rebase", hv - p if hv > p else None))
+                out.events.append((hts, *step_event(F_REBASE, p, hv)))
                 out.flags |= F_REBASE
             out.spans.append(_span(hts, ts, value_wh - hv))
             return out

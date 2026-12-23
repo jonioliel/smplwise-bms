@@ -32,7 +32,9 @@ def test_a_false_number_that_goes_on_for_an_hour_adds_nothing(medium, name):
     true = true_at(medium, LOOKS - 1) - true_at(medium, 0)
     # a number that rises faster than the meter: what it rose in that hour is counted, and no more than that
     assert true <= wh <= true + 12 * step, (wh - true, events)
-    assert events[-1][0] == "spike_dropped" and "jump_accepted" not in [k for k, _d in events] and state.levels == ()
+    kinds = [k for k, _d in events if k != "overcounted"]
+    assert kinds[-1] == "spike_dropped" and "jump_accepted" not in kinds and state.levels == ()
+    assert [d for k, d in events if k == "overcounted"] == ([wh - true] if wh > true else []), "and it is told"
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -76,7 +78,8 @@ def test_a_load_above_the_limit_proves_its_pace(tmp_path, medium, load, times, a
 
 # the independent check (25,200 invented faults, case by case): counted right by 2.79 and wrong by the first version of this row
 RIGHT_IN_2790 = [("water", "unit_up", 295), ("water", "x1000_hour", 134), ("water", "x1000_hour", 184), ("water", "x1000_hour", 52), ("electricity", "unit_up", 276),
-                 ("electricity", "unit_up", 71), ("electricity", "gap_week+x1000_hour", 1516), ("electricity", "zero_hour", 225)]
+                 ("electricity", "unit_up", 71), ("electricity", "gap_week+x1000_hour", 1516), ("electricity", "zero_hour", 225),
+                 ("water", "x1000_hour", 299), ("electricity", "unit_up", 226), ("water", "replaced+stuck", 2317)]  # and these by the second
 
 
 @pytest.mark.parametrize("medium,kinds,index", RIGHT_IN_2790)
@@ -101,6 +104,34 @@ def test_a_number_that_was_dropped_and_may_have_been_true_is_told(tmp_path, medi
     k, limit = {"electricity": (1, 100.0), "water": (20, 2_000.0)}[medium]  # the slack of water is twenty litres
     store = seen(tmp_path / "m.db", medium, lambda m: k * shown[m // READ], READ * len(shown), limit)
     assert told(store) == [(said[0], k * said[1])] and counted(store) == k * (shown[-1] - shown[0])
+
+
+@pytest.mark.parametrize("name", GOES_ON)
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_false_hour_is_told_only_by_what_it_added(tmp_path, medium, name):
+    """The steps to the false number and back are not told once the counter is at its level again: they changed nothing. What was counted too much is."""
+    base = MEDIA[medium][2]
+    store = seen(tmp_path / "m.db", medium, lambda m: GOES_ON[name](true_at(medium, m), base) if 100 <= m < 160 else true_at(medium, m), 300)
+    more = counted(store) - (true_at(medium, 299) - true_at(medium, 0))
+    assert told(store) == ([("overcounted", more)] if more else []) and more >= 0
+    assert not [f for _ts, _v, f in store.events("m", T0, T0 + 60 * 300) if f & (ec.F_RESET | ec.F_REBASE | ec.F_JUMP_ACCEPTED)]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_level_that_went_down_and_stayed_is_told_with_its_size(tmp_path, medium):
+    base = MEDIA[medium][2]
+    store = seen(tmp_path / "m.db", medium, lambda m: true_at(medium, m) - (base // 2 if m >= 100 else 0), 300)
+    assert told(store) == [("level_down", base // 2 - (true_at(medium, 100) - true_at(medium, 99)))]
+    assert counted(store) == true_at(medium, 299) - true_at(medium, 0) - (true_at(medium, 100) - true_at(medium, 99))
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_young_meter_that_began_again_and_passed_its_old_level_is_in_doubt(tmp_path, medium):
+    """Nobody can tell a false hour from a restart when the counter could have come that far since. The bill says what is missing if it was one."""
+    k, limit = {"electricity": (1, 100.0), "water": (20, 2_000.0)}[medium]
+    shown = [40_000, 46_000, 100, 200, 300, 47_000, 53_000]
+    store = seen(tmp_path / "m.db", medium, lambda m: k * shown[m // READ], READ * len(shown), limit)
+    assert told(store) == [("maybe_reset", 46_000 * k)] and counted(store) == 13_000 * k
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -186,6 +217,16 @@ def test_what_waited_is_counted_when_a_person_raises_the_limit(tmp_path, medium)
 
 
 # ---------------------------------------------------------------- the server
+
+def test_a_drop_and_a_restart_are_told_on_the_bill_with_the_amount(field):
+    """Until 2.79 the bill said only that the counter began again, also when it only went down."""
+    field.wrong = lambda k: field.true() - 50_000 if 100 <= k < 200 else float(k - 197) if k >= 200 else None
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    [down, again] = [n for n in field.bill(account, 1)["snapshot"]["notes"] if n["code"] == "meter_reset"]
+    assert (down["text_i18n"]["k"], float(down["text_i18n"]["p"]["amount"])) == ("bill.level_down_kwh", 49_999.0), down
+    assert (again["text_i18n"]["k"], float(again["text_i18n"]["p"]["amount"])) == ("bill.meter_reset_counted_kwh", 3.0), again
+
 
 def test_a_meter_that_measures_above_its_limit_is_one_alert_until_a_person_sets_the_limit(field):
     """240 kW on a meter of 100 kW, for four hours: one alert and not one for each reading. It says how much was measured, and since when."""

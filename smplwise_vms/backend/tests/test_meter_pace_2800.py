@@ -65,7 +65,10 @@ def test_one_wrong_value_that_stays_is_found_with_its_amount(how, over):
     _rows, true, _counted = _month(how, over)
     extra = true // 20
     rows, _true, counted = _month(how, over, lambda t, v: v + (extra if t >= NOON else 0))
-    assert counted > true + extra * 0.9
+    if any(flags & ec.F_REBASE for _ts, _value, flags in rows):  # METER-LEVEL-MEMORY-2800: more than fifty times the limit is not counted, and is told
+        assert how == "steady" and 0.99 * true < counted <= true
+    else:
+        assert counted > true + extra * 0.9
     assert extra <= _beyond(rows) <= extra * 1.2
 
 

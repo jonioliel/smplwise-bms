@@ -322,7 +322,7 @@ def test_the_file_tells_what_was_accepted_and_what_was_not_counted(tmp_path):
     feed(store, shown, 0, 400)
     rows_ = [(ts, f & (ec.F_REBASE | ec.F_JUMP_ACCEPTED)) for ts, _v, f in store.events("m", T0, T0 + 400 * 60)]
     assert [f for _ts, f in rows_] == [ec.F_REBASE, ec.F_JUMP_ACCEPTED, ec.F_REBASE]
-    assert [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, T0 + 400 * 60)] == [("rebase", true_at("electricity", 5)), ("jump_accepted", 90_000), ("rebase", None)]
+    assert [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, T0 + 400 * 60)] == [("rebase", true_at("electricity", 5)), ("jump_accepted", 90_000), ("level_down", true_at("electricity", 99) + 90_000 - 75_000_000)]
 
 
 @pytest.mark.parametrize("medium", MEDIA)

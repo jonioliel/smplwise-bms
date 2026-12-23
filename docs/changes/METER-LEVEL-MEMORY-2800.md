@@ -18,6 +18,9 @@ Release 2.80, on top of `METER-FALSE-READING-2790`. Electricity and water, the s
 | Measures more than its limit | Counted, one reading late, a jump at each reading | Counted at once after the first proof; one jump on the bill, and one alert until a person sets the limit |
 | Begins again under a load above its limit | Up to 3.9 readings lost | At most what it measured between its last reading and the restart, which nobody knows |
 | Shows a low number that was dropped and may have been a restart | Not told | On the bill, with what is missing then |
+| Goes down and stays there | "Includes a reset", without an amount | On the bill, with how much it went down |
+| Begins again | "Includes a reset", without an amount | On the bill, with what was counted since |
+| Showed false numbers that rose faster than it did, and came back | Not told | On the bill, with what was counted too much; the steps there and back are not told |
 | Jumps by more than fifty times its limit, with no pace that explains it | Billed, and told | **Not billed**, and told with the amount |
 | Waits for its next reading for more than an hour | Shown as if it reports | Shown as of its last accepted reading |
 
@@ -32,6 +35,19 @@ Water: `measured_lph` and `measured_at` of the meter; its flow alert (`burst`) i
 
 **A reading that waits** is in the answer of the meter: `held` with its time and number.
 
+## The eight meters that 2.79 counted right and the first version of this row did not
+
+The independent check compares case by case since then, and not only totals. Each rule of the row was switched off alone to find the cause of each case:
+
+| The cause | Cases | What changed |
+|---|---|---|
+| Three rising readings were taken for the pace of a load. On a register that has only just begun, a number a thousand times too big rises like one | 5: electricity `unit_up` 71 and 276, `gap_week+x1000_hour` 1516; water `x1000_hour` 134 and 184 | The first of the three and all that they add have to be believable as any jump |
+| The time was counted from when the number last moved, also where only the last accepted reading says something | 2: water `x1000_hour` 52, electricity `zero_hour` 225 | Counted from the last accepted reading. A number that stood still may have jumped at any time since it last moved |
+| The six hours that a jump to more than a hundred times the counter waits were counted to the reading that confirms it | 1: water `unit_up` 295 | Counted to the reading that jumped, as in 2.79 |
+
+The pace that a meter proved, which was the first guess, was the cause of none. The second run found three more, of the first rule and of the way back to a level
+from a number that was stuck. All eleven are `test_what_2_79_counted_right_is_counted_right`.
+
 ## The migration
 
 `0266_meter_measured_pace.sql` (the number is temporary): `measured_kw`, `measured_at` on `energy_meters`; `measured_lph`, `measured_at` on `water_meters`. It is in
@@ -40,8 +56,26 @@ are bits that an older version does not look at.
 
 ## What is still open
 
-- A false number that is as plausible as a true one is counted: two meters that changed places near zero, a third more within what the limit allows. The bill often tells it as a
-  reset, without the amount. The independent check has 17 wrong totals in 3,780 invented faults, and none in 450 healthy meters (2.79: 234 and none).
+- A false number that is as plausible as a true one is counted. The independent check, 25,200 invented meters (300 of each fault, 1,200 pairs of faults, electricity and
+  water), has 159 wrong totals; 2.79 has 1,506. **None that 2.79 counted right is wrong.** 121 of the 159 are told on the bill:
+
+  | The fault | Wrong totals | Told on the bill | The largest |
+  |---|---|---|---|
+  | A phase counted twice, a third too much, for an hour (`raise_hour`) | 40 | 40 | 2,238 kWh; 823 m³ |
+  | Two meters that changed places for good (`swapped`) | 31 | 11 | 1,652 kWh; 49 m³. Of the 20 that are not told the largest is 21 kWh and 15 m³: near zero the step to the other meter is an ordinary one |
+  | Two faults in one meter | 30 | 28 | 141,439 kWh; 21,678 m³ |
+  | The unit changed for good, a thousand times up (`unit_up`) | 13 | 13 | 1,991,737 kWh; 119,887 m³ |
+  | The unit changed for good, a thousand times down (`unit_down`) | 10 | 1 | 101 kWh; of the 9 that are not told, 0.02 kWh and 0.004 m³ |
+  | Two meters that changed places for an hour | 9 | 9 | 2,335 kWh; 57 m³ |
+  | A clock that moved | 7 | 0 | 27 kWh; 2.6 m³ are missing, in a reading that still waits |
+  | Replaced, stuck, a digit, a thousandth, a thousand times or a zero for an hour | 19 | 19 | 1,099 kWh; 2,432 m³ |
+
+- Two of the 25,200 were counted whole by 2.79 and are not now, and the bill tells exactly what is missing in both: a jump of more than fifty times the limit (3.8 m³, the
+  meaning that was changed above), and a meter that began again, was wrong for an hour and by then had passed its old number (63 kWh).
+- A meter that is replaced while its last reading waits: the final reading that is typed is not counted when it is above the limit. The list of
+  the typed readings of the meter says that no usage was added; the bill does not say how much. A row of its own.
+- 640 healthy meters with a limit that is too low: none is counted above its use, none is counted less than in 2.79. In 24 of the 320 whose use is small more than 1% is
+  missing and no alert says so, as in 2.79.
 - A clock of the server that jumps far ahead and comes back stops the count until the clock has passed that time. A row of its own.
 - The screens: the alert, the field of the limit (settings of the meter and the connection wizard, with a suggestion), the button from the alert to it, and the mark of a
   reading that waits. Not written yet.

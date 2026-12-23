@@ -955,6 +955,17 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
     return out
 
 
+def reset_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str], plain: str) -> list[dict[str, Any]]:
+    """Every restart, drop and replacement of the counter inside the bill, a restart with what was counted since it and a drop with its size (both
+    bills, METER-LEVEL-MEMORY-2800). `plain`: the text when there is no amount."""
+    out: list[dict[str, Any]] = []
+    for r in w.resets:
+        kind, wh = w.reset_wh.get(r, ("", 0))
+        text = note(f"bill.{'level_down' if kind == 'level_down' else 'meter_reset_counted'}_{unit}", name=name, at=_fmt_local(r, tz), amount=amount(wh)) if kind else note(plain, name=name, at=_fmt_local(r, tz))
+        out.append(bill_note("meter_reset", text, meter_id=mid, at=_iso(r)))
+    return out
+
+
 JUMPS_SHOWN = 5  # one by one up to here, more of them in one sentence: a meter whose limit is too low jumps at every reading
 
 
@@ -962,7 +973,7 @@ def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: 
     """METER-FALSE-READING-2790: every jump of the counter that the bill includes, and every one it does not, with its time and amount (both bills).
     METER-LEVEL-MEMORY-2800: and what is missing if a low number that was dropped was a counter that began again."""
     out: list[dict[str, Any]] = []
-    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted), ("reset_in_doubt", w.in_doubt)):
+    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted), ("reset_in_doubt", w.in_doubt), ("overcounted", w.over)):
         if len(found) > JUMPS_SHOWN:
             text = note(f"bill.{code}_many_{unit}", name=name, count=len(found), amount=amount(sum(wh for _at, wh in found)), start=_fmt_local(found[0][0], tz), end=_fmt_local(found[-1][0], tz))
             out.append(bill_note(code, text, meter_id=mid, at=_iso(found[0][0])))
@@ -1081,8 +1092,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
-        for r in w.resets:
-            notes.append(bill_note("meter_reset", note("bill.meter_reset", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
+        notes.extend(reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"))
         notes.extend(jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))))
         notes.extend(removed_notes(KIND, mid, name, w, tz))
         for g0, g1 in w.long_gaps:

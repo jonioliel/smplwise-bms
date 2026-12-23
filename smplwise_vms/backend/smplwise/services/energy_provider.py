@@ -64,8 +64,8 @@ class MeterStatus:
 @dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
-    kind: str          # reset | maybe_reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
-    detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop); maybe_reset: what is missing if it was one
+    kind: str          # reset | maybe_reset | level_down | overcounted | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    detail_wh: int | None  # reset: what it counted since; jump_accepted: what it added; rebase: what it showed above and was not counted; level_down: by how much; maybe_reset: what is missing if it was one; overcounted: what false numbers added
     beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
     over_limit: int | None = None
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()
@@ -458,15 +458,16 @@ class EnergyProvider:
 
     def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], steps: Iterable[tuple[int, int, int, int | None]], a: int, b: int) -> list[MeterEvent]:
         out: list[MeterEvent] = []
+        energy = lambda ts, wh: cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))  # noqa: E731
         for ts, value, flags in marks:
             if flags & ec.F_MANUAL:
                 continue  # replacement rows: reported from the epochs below
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
-                    out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
+                    out.append(MeterEvent(_dt(ts), kind, energy(ts, value) if kind == "reset" else None))
         for ts, flags, p, held in steps:
             kind, wh = ec.step_event(flags, p, held)
-            out.append(MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))))
+            out.append(MeterEvent(_dt(ts), kind, None if wh is None else energy(ts, wh)))
         for e in meters.epochs(self.conn, meter_id):
             if e["reason"] == "first":
                 continue
