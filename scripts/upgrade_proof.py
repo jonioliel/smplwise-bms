@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Proof of an upgrade between two releases on a rich, invented database (UPGRADE-PROOF-2790; docs/changes/UPGRADE-PROOF-2790.md).
 
-    python scripts/upgrade_proof.py --old v2.78.0 --new HEAD --work DIR [--steps seed,first,again,serve,routes,copy,cut,repair,backup,back,used,customers,held]
+    python scripts/upgrade_proof.py --old v2.78.0 --new HEAD --work DIR [--steps seed,first,again,serve,routes,copy,cut,repair,backup,back,used,customers,erased,held]
     python scripts/upgrade_proof.py --old-tree DIR --new-tree DIR --work DIR
 
 The database is built by the OLD release's own code (its routes write the meters, the bills, the residents and the access choices), then the
@@ -17,6 +17,7 @@ NEW release is started on a copy of it. Each step runs in a process of its own, 
   cut     the process is killed before each migration, inside it (before its COMMIT) and after the last one; the next start ends in the same
           database as an upgrade that was not cut
   copy    the archive the upgrade writes first: written before the migrations, opens, is restored by the old release, survives the cleaning; a full disk
+  erased  a resident who was erased as he asked, then an older archive as merge and as replace: he does not come back, his bills stay
   repair  a database where a migration is recorded and its column or tables are missing: the start adds them and fills the rows, once
   backup  an archive of the old release restored into the new one (replace and merge), and an archive of the new one into itself
   back    the old release on the upgraded database: does it start, what does it answer, what is left when the new one starts again;
@@ -669,6 +670,53 @@ def child_customers(data: Path, out: Path) -> None:
     out.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
 
 
+def child_person(data: Path, out: Path) -> None:
+    """The OLD release: a resident with inquiries is also a customer with a bill in his name, whose file was kept; and another resident without bills."""
+    c = _app(data)
+    conn = sqlite3.connect(data / FILES[0])
+    people = conn.execute("SELECT c.id, c.name, c.phone, c.unit_id FROM tenant_cards c WHERE c.removed_at IS NULL AND c.purged_at IS NULL AND c.phone != '' AND c.name != '' "
+                          "ORDER BY (SELECT COUNT(*) FROM tenant_inquiries q WHERE q.card_id = c.id) DESC, c.id").fetchall()
+    one = people[0]
+    two = next(x for x in people if x[3] != one[3] and x[1] != one[1])
+    bill, cid, revision = conn.execute("SELECT b.id, k.id, k.revision FROM energy_bills b JOIN energy_accounts a ON a.id = b.account_id JOIN energy_customers k ON k.id = a.customer_id "
+                                       "WHERE b.state = 'draft' AND b.replaces_bill_id IS NULL ORDER BY b.id LIMIT 1").fetchone()
+    _ok(c.patch(f"{API}/energy/customers/{cid}", json={"base_revision": revision, "name": one[1], "phone": one[2]}))
+    b = _ok(c.get(f"{API}/energy/bills/{bill}"))
+    b = _ok(c.post(f"{API}/energy/bills/{bill}/issue", json={"row_version": b["row_version"], "client_request_id": "proof-his-bill"}))
+    assert b["snapshot"]["customer"]["name"] == one[1] and c.get(f"{API}/energy/bills/{bill}/pdf").status_code == 200
+    out.write_text(json.dumps({"people": [{"card": x[0], "name": x[1], "phone": x[2], "unit": x[3]} for x in (one, two)], "customer": cid, "bill": bill, "number": b["number"]}, ensure_ascii=False), encoding="utf-8")
+
+
+def child_cards(data: Path, out: Path) -> None:
+    """The NEW release: a customer card for each of the two, the first with his bills."""
+    c = _app(data)
+    who = json.loads(os.environ["SW_PROOF_WHO"])
+    _ok(c.patch(f"{API}/settings", json={"customers.enabled": "true"}))
+    made = [_ok(c.post(f"{API}/customers", json={"name": x["name"], "phone": x["phone"], "holdings": [{"unit_id": x["unit"], "starts_on": "2026-01-01"}], "contacts": [x["card"]],
+                                                 **({"energy_customer_id": who["customer"]} if i == 0 else {})}))["id"] for i, x in enumerate(who["people"])]
+    out.write_text(json.dumps(made))
+
+
+def child_erase(data: Path, out: Path) -> None:
+    """Both are erased as asked: recorded by one manager, carried out by another. The days of waiting are over."""
+    c = _app(data)
+    who = json.loads(os.environ["SW_PROOF_WHO"])
+    from smplwise.db import now_iso, permission_revision
+    _ok(c.get(f"{API}/me", headers={"X-SW-Dev-User": "second"}))
+    with sqlite3.connect(data / FILES[0]) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, assigned_by, created_at) VALUES ('proof-binding-second', 'user', 'dev-second', 'system_admin', 'installation', '*', 'allow', ?, 'proof', ?)",
+                     (permission_revision(conn), now_iso()))
+    got = []
+    for x in who["people"]:
+        r = _ok(c.post(f"{API}/tenants/privacy/requests", json={"card_id": x["card"], "kind": "erase", "attested": True, "channel": "written"}))["request"]
+        with sqlite3.connect(data / FILES[0]) as conn:
+            conn.execute("UPDATE tenant_privacy_requests SET hold_until = '2026-01-01T00:00:00Z' WHERE id = ? AND hold_until IS NOT NULL", (r["id"],))
+        r = c.post(f"{API}/tenants/privacy/requests/{r['id']}/fulfil", json={"revision": r["revision"], "confirm": "ERASE"}, headers={"X-SW-Dev-User": "second"})
+        got.append(r.json()["request"]["state"] if r.status_code == 200 else [r.status_code, r.text[:300]])
+    out.write_text(json.dumps({"states": got}))
+
+
 def child_issue(data: Path, out: Path) -> None:
     """New bills by this release: every draft is issued, every period of a void bill is billed again, and the next month of an account that is named."""
     c = _app(data)
@@ -787,7 +835,7 @@ def child_full(data: Path, out: Path) -> None:
                                "files": {q.name: q.stat().st_size for q in (data / "backups").glob("*")}}, ensure_ascii=False), encoding="utf-8")
 
 
-CHILDREN = {"use": child_use, "customers": child_customers, "issue": child_issue, "full": child_full, "read": child_read, "feed": child_feed, "seed": child_seed, "start": child_start, "cut": child_cut, "routes": child_routes, "bills": child_bills, "backup": child_backup, "restore": child_restore}
+CHILDREN = {"person": child_person, "cards": child_cards, "erase": child_erase, "use": child_use, "customers": child_customers, "issue": child_issue, "full": child_full, "read": child_read, "feed": child_feed, "seed": child_seed, "start": child_start, "cut": child_cut, "routes": child_routes, "bills": child_bills, "backup": child_backup, "restore": child_restore}
 
 
 # ---------------------------------------------------------------- the parent
@@ -1286,6 +1334,74 @@ def step_customers(p: Proof) -> None:
     p.check(s["me"] == 200 and not diff, "the new release starts again after it, and the customers are as they were", diff)
 
 
+def _told(data: Path, who: dict[str, Any]) -> dict[str, dict[str, int]]:
+    """Where the database still says something about each of them: {person: {table.column: rows}} for the name, the phone and the id of the card."""
+    conn = sqlite3.connect(data / FILES[0])
+    found: dict[str, dict[str, int]] = {}
+    for i, x in enumerate(who["people"]):
+        digits = re.sub(r"\D", "", x["phone"])[-9:]
+        at: dict[str, int] = {}
+        for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+            for col in [r[1] for r in conn.execute(f'PRAGMA table_info("{t}")') if "CHAR" in (r[2] or "").upper() or "TEXT" in (r[2] or "").upper()]:
+                n = conn.execute(f'SELECT COUNT(*) FROM "{t}" WHERE instr("{col}", ?) > 0 OR instr("{col}", ?) > 0', (x["name"], digits)).fetchone()[0]
+                if n:
+                    at[f"{t}.{col}"] = n
+        found[f"person {i + 1}"] = at
+    conn.close()
+    return found
+
+
+def step_erased(p: Proof) -> None:
+    """A resident who was erased as he asked does not come back from an older archive; the bills that were issued to him stay."""
+    p.copy("base", "er-old")
+    who = p.run("old", "person", p.work / "er-old", "person")
+    env = {"SW_PROOF_WHO": json.dumps(who)}
+    archives = {"2.78": p.run("old", "backup", p.copy("er-old", "er-b"), "er-backup-old")["path"]}
+    keep = p.work / "er-archives"
+    shutil.rmtree(keep, ignore_errors=True)
+    keep.mkdir()
+    shutil.copy(archives["2.78"], keep / "old.zip")
+    his = {"SW_PROOF_PDFS": json.dumps([*json.loads(p.sample()), who["bill"]])}
+    truth = p.run("old", "bills", p.copy("er-old", "er-t"), "er-bills-old", **his)
+    p.copy("er-old", "er-new")
+    p.run("new", "cards", p.work / "er-new", "cards", **env)
+    shutil.copy(p.run("new", "backup", p.copy("er-new", "er-b"), "er-backup-new")["path"], keep / "new.zip")
+    p.say(f"     before the erasure the database says of them: {_told(p.work / 'er-new', who)}")
+    done = p.run("new", "erase", p.work / "er-new", "erase", **env)
+    if not p.check(done["states"] == ["done", "done"], "both are erased as they asked", done):
+        return  # nobody was erased, so what follows would say nothing
+    left = _told(p.work / "er-new", who)
+    p.say(f"     after it: {left}")
+
+    def state(d: Path) -> dict[str, Any]:
+        conn = sqlite3.connect(d / FILES[0])
+        ids = [x["card"] for x in who["people"]]
+        marks = ",".join("?" * len(ids))
+        got = {"cards": [list(r) for r in conn.execute(f"SELECT name, phone, purged_at IS NOT NULL FROM tenant_cards WHERE id IN ({marks}) ORDER BY id", ids)],
+               "contacts": conn.execute(f"SELECT COUNT(*) FROM customer_contacts WHERE card_id IN ({marks})", ids).fetchone()[0],
+               "customers named after them": conn.execute(f"SELECT COUNT(*) FROM customers WHERE name IN ({marks})", [x["name"] for x in who["people"]]).fetchone()[0]}
+        for t in ("tenant_inquiries", "tenant_message_recipients", "tenant_payment_reports", "tenant_link_sends"):
+            got[t] = conn.execute(f"SELECT COUNT(*) FROM {t} WHERE card_id IN ({marks})", ids).fetchone()[0]
+        conn.close()
+        return got
+    now = state(p.work / "er-new")
+    p.check(all(c == ["", "", 1] for c in now["cards"]) and not now["contacts"] and not now["customers named after them"], "they are gone as residents and as customers", now)
+    _same_bills(p, truth, p.run("new", "bills", p.copy("er-new", "er-t"), "er-bills-0", **his), "after the erasure")
+    for name in ("old", "new"):
+        for mode in ("merge", "replace"):
+            what = f"after an archive of the {name} release from before the erasure, {mode}"
+            e, r = _restore(p, "new", "er-new", str(keep / f"{name}.zip"), mode, f"er-{name}-{mode}", skip_sensitive=True)
+            if not p.check(r.get("status") == 200, f"restored {what}", r if r.get("status") != 200 else ""):
+                continue
+            here, told = state(e), _told(e, who)
+            p.check(here == now, f"     they do not come back, as residents or as customers, {what}", {"was": now, "is": here})
+            more = {k: {t: (left[k].get(t, 0), n) for t, n in v.items() if n > left[k].get(t, 0)} for k, v in told.items()}
+            p.check(not any(more.values()), f"     nothing more is said of them than after the erasure, {what}", more)
+            s = p.run("new", "start", e, f"er-again-{name}-{mode}")
+            p.check(s["me"] == 200 and state(e) == now, "     also after the next start", state(e))
+            _same_bills(p, truth, p.run("new", "bills", e, f"er-bills-{name}-{mode}", **his), what)
+
+
 # a reading that is held when the release changes. The numbers: seconds after the last accepted reading, Wh above its level
 HELD: dict[str, tuple[int, list[list[int]], list[list[int]]]] = {
     "a false high number, then the counter is where it was": (70, [[900, 90_000_000]], [[1800, 700], [2700, 1100]]),
@@ -1316,7 +1432,7 @@ def step_held(p: Proof) -> None:
         p.say(f"     held otherwise by the other release: { {what: (x[0]['held'], results[whole][what][0]['held'], x[1], results[whole][what][1]) for what, x in results[name].items() if x[0]['held'] != results[whole][what][0]['held']} }")
 
 
-STEPS = {"seed": step_seed, "first": step_first, "again": step_again, "serve": step_serve, "routes": step_routes, "cut": step_cut, "repair": step_repair, "copy": step_copy, "backup": step_backup, "back": step_back, "used": step_used, "customers": step_customers,
+STEPS = {"seed": step_seed, "first": step_first, "again": step_again, "serve": step_serve, "routes": step_routes, "cut": step_cut, "repair": step_repair, "copy": step_copy, "backup": step_backup, "back": step_back, "used": step_used, "customers": step_customers, "erased": step_erased,
          "held": step_held}
 
 
