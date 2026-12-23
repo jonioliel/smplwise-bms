@@ -67,8 +67,15 @@ class Bills:
         self.auto(later)
         return removed
 
+    def status(self) -> dict:
+        return self.c.get(f"{self.base}/accounts/{self.aid}/status").json()
+
     def gaps(self) -> list[dict]:
-        return self.c.get(f"{self.base}/accounts/{self.aid}/status").json()["billing_gaps"]
+        return self.status()["billing_gaps"]
+
+    def days(self, first: str, last: str) -> dict:
+        """An issued bill of these days."""
+        return self.issue(self.post(f"/accounts/{self.aid}/bills", {"period": {"from": first, "to": last}, "client_request_id": uuid.uuid4().hex}, 201))
 
 
 @pytest.fixture(params=["energy", "water"])
@@ -140,3 +147,62 @@ def test_a_draft_of_a_person_goes_and_the_automatic_run_makes_the_days_again(bil
     assert b.auto(b.october).skipped == 1
     assert b.a_month_later()["drafts"] == 1
     assert b.september() == [("auto", "draft")]
+
+
+# ================================================================ the days are named, and somebody answers
+
+def test_the_days_of_a_cancelled_bill_are_named_until_they_are_billed_again(bills):
+    b = bills("off")
+    b.cancel(first_bill(b, "off"))
+    assert b.gaps() == [{**SEPT, "cancelled": True}], "the only bill of the account: nothing stands on both sides of the days"
+    draft = b.drafted()
+    assert b.gaps() == [], "they are being billed"
+    b.issue(draft)
+    assert b.gaps() == []
+
+
+def test_a_bill_that_was_replaced_by_its_correction_leaves_no_gap(bills):
+    b = bills("off")
+    b.issue(b.correction(first_bill(b, "off")))
+    assert b.gaps() == []
+
+
+def test_two_cancelled_bills_are_two_gaps_and_days_beside_one_are_a_part_of_it(bills):
+    b = bills("off")
+    first, second, _last = b.days("2026-09-01", "2026-09-08"), b.days("2026-09-09", "2026-09-15"), b.days("2026-09-21", "2026-09-30")
+    assert b.gaps() == [{"from": "2026-09-16", "to": "2026-09-20", "cancelled": False}]
+    b.cancel(second)
+    assert b.gaps() == [{"from": "2026-09-09", "to": "2026-09-20", "cancelled": True}]
+    b.cancel(first)
+    assert b.gaps() == [{"from": "2026-09-01", "to": "2026-09-08", "cancelled": True}, {"from": "2026-09-09", "to": "2026-09-20", "cancelled": True}]
+    b.days("2026-09-05", "2026-09-12")
+    assert [(g["from"], g["to"]) for g in b.gaps()] == [("2026-09-01", "2026-09-04"), ("2026-09-13", "2026-09-20")]
+
+
+def test_giving_the_days_up_needs_a_reason_and_can_be_taken_back(bills):
+    b = bills("off")
+    b.cancel(first_bill(b, "off"))
+    url, days = f"/accounts/{b.aid}/days-without-bill", {"from": "2026-09-01", "to": "2026-09-30"}
+    assert b.post(url, {**days, "reason": "  "}, 422)["code"] == "reason_required"
+    assert b.post(url, {**days, "to": "2026-09-29", "reason": "ויתור"}, 409)["code"] == "gap_changed", "only the days the page names"
+    assert b.gaps() == [{**days, "cancelled": True}]
+
+    said = b.post(url, {**days, "reason": " הדירה הייתה ריקה "})
+    assert said["billing_gaps"] == [] and [(g["from"], g["to"], g["reason"]) for g in said["days_given_up"]] == [("2026-09-01", "2026-09-30", "הדירה הייתה ריקה")]
+    assert said["days_given_up"][0]["by"] and b.status()["days_given_up"] == said["days_given_up"]
+    assert b.post(url, {**days, "reason": "שוב"}, 409)["code"] == "gap_changed"
+    with b.db.connection(mode="read") as conn:
+        logged = conn.execute("SELECT action, details_json FROM audit_log WHERE action LIKE '%days_given_up'").fetchall()
+    assert len(logged) == 1 and "ריקה" not in logged[0]["details_json"], "the reason stays with the account"
+
+    back = b.c.delete(f"{b.base}{url}", params=days)
+    assert back.status_code == 200 and back.json() == {"billing_gaps": [{**days, "cancelled": True}], "days_given_up": []}
+    assert b.c.delete(f"{b.base}{url}", params=days).status_code == 409
+
+
+def test_a_draft_of_days_that_were_given_up_is_removed_as_before(bills):
+    b = bills("off")
+    b.cancel(first_bill(b, "off"))
+    b.post(f"/accounts/{b.aid}/days-without-bill", {**SEPT, "reason": "הדירה הייתה ריקה"})
+    b.drafted()
+    assert b.a_month_later()["drafts"] == 1 and b.gaps() == []

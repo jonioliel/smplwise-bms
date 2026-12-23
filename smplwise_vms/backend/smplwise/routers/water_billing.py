@@ -23,7 +23,7 @@ from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import customers
+from ..services import bill_gaps, customers
 from ..services import energy_billing as eb
 from ..services import energy_formula as fx
 from ..services import energy_periods as per
@@ -35,7 +35,7 @@ from ..services import water_settings as ws
 from ..wire import energy_billing as EW, water_billing as W, wire
 from ._common import db_of as _db, raw_body as _raw_body, rid as _rid
 from .customer_doors import save_bills
-from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
+from .energy_billing import CustomerCreate, CustomerDoor, CustomerPatch, DaysIn, FormulaIn, PaidIn, PeriodIn, PresetIn, RowVersionIn, SentIn, VoidIn, _Body, _parse
 from .water import module_off
 
 router = APIRouter()
@@ -354,6 +354,23 @@ def delete_account(aid: str, request: Request, base_revision: int = Query(...), 
 def account_status(aid: str, request: Request, principal: Principal = Depends(_view), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The open period so far: the meters of the formula with opening / current reading and consumption; stale meters named."""
     return wb.account_status(conn, _provider(conn, request), wb.get_account(conn, aid), _has(conn, principal, BILLS))
+
+
+@router.post(f"{API}/accounts/{{aid}}/days-without-bill", **wire(EW.EnergyMissingDays))
+def give_days_up(aid: str, request: Request, principal: Principal = Depends(_bills), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """BILL-DRAFT-CLEANUP-2800: there will be no bill for these days, and why. The account stops naming them."""
+    body = _parse(request, raw, DaysIn)
+    acc = wb.get_account(conn, aid)
+    bill_gaps.give_up(wb.KIND, conn, acc, body.from_, body.to, body.reason, principal, _rid(request))
+    return bill_gaps.status(wb.KIND, conn, acc, True)
+
+
+@router.delete(f"{API}/accounts/{{aid}}/days-without-bill", **wire(EW.EnergyMissingDays))
+def take_days_back(aid: str, request: Request, from_: dt.date = Query(..., alias="from"), to: dt.date = Query(...), principal: Principal = Depends(_bills),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    acc = wb.get_account(conn, aid)
+    bill_gaps.take_back(wb.KIND, conn, acc, from_, to, principal, _rid(request))
+    return bill_gaps.status(wb.KIND, conn, acc, True)
 
 
 @router.get(f"{API}/accounts/{{aid}}/history", **wire(W.WaterAccountHistory))

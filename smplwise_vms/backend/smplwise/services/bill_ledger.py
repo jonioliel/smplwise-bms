@@ -29,10 +29,11 @@ from typing import Any
 from ..audit import audit as _audit_row
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
-from . import account_span
+from . import account_span, bill_gaps
 from . import energy_periods as per
 from . import energy_pricing as px
 from ..error_text import tpl
+
 
 
 @dataclass(frozen=True)
@@ -517,29 +518,6 @@ def reopen_runs(kind: BillKind, conn: sqlite3.Connection, acc_id: str, start: st
     return cur.rowcount or 0
 
 
-def billing_gaps(kind: BillKind, conn: sqlite3.Connection, aid: str) -> list[per.Period]:
-    """DATA-RULES-2-2550 (DATA-RULES-2540 open question 3, recommendation a): the days between the account's first and last sealed bill
-    (issued / sent / paid) that no bill covers - a void bill covers nothing; a draft or a correction waiting for review covers its days
-    (the period is being billed). Oldest first, `end` exclusive. Read for the account status only; never written into a bill's snapshot."""
-    rows = conn.execute(f"SELECT period_start, period_end, state FROM {kind.table} WHERE account_id = ? AND state != 'void' ORDER BY period_start, period_end",
-                        (aid,)).fetchall()
-    sealed = [r for r in rows if r["state"] in kind.issued_states]
-    if len(sealed) < 2:
-        return []
-    lo = dt.date.fromisoformat(min(r["period_start"] for r in sealed))
-    hi = dt.date.fromisoformat(max(r["period_end"] for r in sealed))
-    out: list[per.Period] = []
-    covered = lo
-    for r in rows:
-        s, e = dt.date.fromisoformat(r["period_start"]), dt.date.fromisoformat(r["period_end"])
-        if s > covered and covered < hi:
-            out.append(per.Period(covered, min(s, hi)))
-        covered = max(covered, e)
-        if covered >= hi:
-            break
-    return out
-
-
 def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -> AutoOutcome:
     """One pass of the automatic generation. Idempotent: the (account, period) run row is written in the same transaction as the draft,
     and the write re-checks it, so a second process, a double tick or a restart in the middle never makes a second bill. The computation
@@ -610,12 +588,14 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
 # ====================================================================== retention (the SHARED keys)
 
 def _waits(kind: BillKind, conn: sqlite3.Connection, draft: sqlite3.Row, cut: str) -> bool:
-    """A draft of an account that ended with its customer: nobody else would bill its days. A draft over days of an issued bill, like a
-    correction whose bill was not cancelled, can go."""
-    if draft["origin"] == "auto" or draft["period_end"] < cut or account_span.of(conn, kind.name, draft["account_id"]).last is None:
+    """A draft that is the only one to bill its days: the account ended with its customer, or a bill of these days was cancelled. A draft over
+    days of an issued bill, like a correction whose bill was not cancelled, can go."""
+    if draft["origin"] == "auto" or draft["period_end"] < cut:
         return False
     days = per.Period(dt.date.fromisoformat(draft["period_start"]), dt.date.fromisoformat(draft["period_end"]))
-    return overlapping(kind, conn, draft["account_id"], days) is None
+    if account_span.of(conn, kind.name, draft["account_id"]).last is not None:
+        return overlapping(kind, conn, draft["account_id"], days) is None
+    return bill_gaps.only_draft(kind, conn, draft["account_id"], days)
 
 
 def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None = None) -> dict[str, int]:
@@ -634,7 +614,8 @@ def retention(kind: BillKind, db: Any, now: dt.datetime, data_dir: Path | None =
     overlapping bill again first, so a period an issued bill covers is skipped again - never a second bill. Corrections are not reopened
     (their issued original covers the period).
 
-    CUSTOMER-TURNOVER-2780: a closed account has no next pass, so there a draft a person made waits like an automatic one."""
+    CUSTOMER-TURNOVER-2780: a closed account has no next pass, so there a draft a person made waits like an automatic one.
+    BILL-DRAFT-CLEANUP-2800: so does one whose days were on a bill that was cancelled. The pass that made that bill settled the period."""
     eb = _eb()
     with db.connection(label=f"{kind.name}.billing.retention") as conn:
         days = eb._int_setting(conn, "energy.draft_retention_days", 30, 7, 365)

@@ -6,7 +6,10 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/sw-icon';
 import '../../components/sw-sheet';
 import '../../components/sw-state-panel';
+import '../../electricity/bill-gaps';
+import type { GapActions } from '../../electricity/bill-gaps';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
+import type * as Wire from '../../api/generated/wire-consumption';
 import { describeError } from '../../api/client';
 import { water, type Meter } from '../../api/water';
 import { waterBilling, type Account, type AccountStatus, type AutoMode, type BillSummary, type Customer, type HistoryPeriod, type Tariff } from '../../api/water-billing';
@@ -404,6 +407,11 @@ export class WaterAccountsPage extends LitElement {
   }
 
   // ---------------------------------------------------------------- one account
+  private readonly gapActions: GapActions = {
+    draft: async (days) => navigate(`/infra/water/bills/${(await waterBilling.createBill(this.acc!.id, days)).id}`),
+    giveUp: (days, reason) => waterBilling.giveDaysUp(this.acc!.id, days, reason),
+    takeBack: (days) => waterBilling.takeDaysBack(this.acc!.id, days),
+  };
   private renderStatus(a: Account) {
     const s = this.status;
     const money = this.access.bills;
@@ -423,9 +431,10 @@ export class WaterAccountsPage extends LitElement {
         <dt>${wt('autoMode')}</dt><dd>${AUTO_LABEL[a.auto_mode]}</dd></dl></div>
       <div class="card"><div class="hd"><b>${wt('tNextBill')}</b></div><dl class="kv"><dt>${wt('colPeriod')}</dt><dd class="num">${range(a.next_period)}</dd><dt>${wt('accPeriod')}</dt><dd>${periodLabel(a.period_months, a.period_anchor_day)}</dd></dl></div>
     </div>`;
-    // DATA-RULES-2-2550: days between issued bills that no bill covers - a warning on the account, never inside a bill
-    const gaps = (s?.billing_gaps ?? []).map((g) => html`<div class="alert warn" role="status" data-billing-gap=${g.from}><span class="x" aria-hidden="true">!</span><div>${wt('gapNote', { from: fmtDate(g.from), to: fmtDate(g.to) })}</div></div>`);
-    return html`${tiles}${(s?.stale ?? []).map((x) => html`<div class="alert warn" role="status"><span class="x" aria-hidden="true">!</span><div>${wt('staleNote', { name: x.name })}</div></div>`)}${gaps}<div class="cols side"><div class="col"><div class="mut">${a.formula.sentence_he}</div>${meters}</div>${side}</div>`;
+    // DATA-RULES-2-2550, BILL-DRAFT-CLEANUP-2800: days on no bill - a warning on the account, never inside a bill
+    const gaps = (settled: boolean) => (s ? html`<bill-gaps .gaps=${s.billing_gaps ?? []} .givenUp=${s.days_given_up ?? []} .actions=${money ? this.gapActions : null} ?settled=${settled}
+      @changed=${(e: CustomEvent<Wire.EnergyMissingDays>) => (this.status = { ...s, ...e.detail })}></bill-gaps>` : nothing);
+    return html`${tiles}${(s?.stale ?? []).map((x) => html`<div class="alert warn" role="status"><span class="x" aria-hidden="true">!</span><div>${wt('staleNote', { name: x.name })}</div></div>`)}${gaps(false)}<div class="cols side"><div class="col"><div class="mut">${a.formula.sentence_he}</div>${meters}${gaps(true)}</div>${side}</div>`;
   }
 
   private renderHistory() {

@@ -8,7 +8,7 @@
  * VAT, the business details, payment terms, numbering and retention are the electricity billing settings: read here (`sharedSettings`),
  * edited only in the electricity settings.
  */
-import { del, get, patch, path, post, put } from './client';
+import { api, del, get, patch, path, post, put } from './client';
 import { isApi } from './session';
 import type * as Wire from './generated/wire-consumption';
 
@@ -114,6 +114,8 @@ export const waterBilling = {
   bill: (id: string) => get<Bill>(`${W}bills/${id}`),
   billEvents: (id: string) => get<Wire.WaterBillEvents>(`${W}bills/${id}/events`),
   createBill: (accountId: string, period?: Period) => post<Bill>(`${W}accounts/${accountId}/bills`, { period, client_request_id: requestId() }),
+  giveDaysUp: (accountId: string, days: Period, reason: string) => post<Wire.EnergyMissingDays>(`${W}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),
+  takeDaysBack: (accountId: string, days: Period) => api<Wire.EnergyMissingDays>(`${W}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   recalculate: (b: Bill) => post<Bill>(`${W}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b: Bill) => del(`${W}bills/${b.id}${qs({ row_version: b.row_version })}`),
   issue: (b: Bill, clientRequestId = requestId()) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: clientRequestId }),

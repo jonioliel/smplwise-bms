@@ -309,7 +309,8 @@ export interface EnergyAccountStatus {
   notes: EnergyNote[];
   error_code?: string;
   amount_so_far?: string;
-  billing_gaps?: EnergyPeriod[];
+  billing_gaps?: EnergyBillingGap[];
+  days_given_up?: EnergyDaysGivenUp[];
 }
 
 /** The account's tariff; `price` / `price_mode` (the version in force; price null for time of use) only with energy.bills. */
@@ -454,6 +455,13 @@ export interface EnergyBillSummary {
 export interface EnergyBillVoid {
   at: string | null;
   reason: string | null;
+}
+
+/** BILL-DRAFT-CLEANUP-2800: days on no bill. `cancelled`: a bill of them was cancelled; without it they are between two issued bills. */
+export interface EnergyBillingGap {
+  from: string;
+  to: string;
+  cancelled?: boolean;
 }
 
 /** The billing settings (shared with water); `pdf_engine` on GET only (null while a test renderer is registered). */
@@ -667,6 +675,15 @@ export interface EnergyCustomerRef {
   name: string;
 }
 
+/** Days that get no bill because somebody decided so, and why. */
+export interface EnergyDaysGivenUp {
+  from: string;
+  to: string;
+  reason: string;
+  at: string;
+  by: string | null;
+}
+
 export interface EnergyDraftFailure {
   bill_id: string;
   reason: string;
@@ -841,6 +858,12 @@ export interface EnergyMeterList {
 export interface EnergyMeterUse {
   account_id: string;
   name: string;
+}
+
+/** The days of an account on no bill, after one of the decisions about them (electricity and water). */
+export interface EnergyMissingDays {
+  billing_gaps: EnergyBillingGap[];
+  days_given_up: EnergyDaysGivenUp[];
 }
 
 export interface EnergyNextNumber {
@@ -1486,7 +1509,8 @@ export interface WaterAccountStatus {
   m3_forecast?: string;
   amount_so_far?: string;
   amount_estimate?: boolean;
-  billing_gaps?: EnergyPeriod[];
+  billing_gaps?: EnergyBillingGap[];
+  days_given_up?: EnergyDaysGivenUp[];
 }
 
 /** The account's tariff; the prices in force only with water.bills. */
@@ -2168,6 +2192,8 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/accounts/{aid}/periods": EnergyAccountPeriods;
   "GET /api/v1/energy/accounts/{aid}/history": EnergyAccountHistory;
   "GET /api/v1/energy/accounts/{aid}/status": EnergyAccountStatus;
+  "POST /api/v1/energy/accounts/{aid}/days-without-bill": EnergyMissingDays;
+  "DELETE /api/v1/energy/accounts/{aid}/days-without-bill": EnergyMissingDays;
   "GET /api/v1/energy/accounts/{aid}/bills": EnergyBillList;
   "POST /api/v1/energy/formula/check": EnergyFormulaCheck;
   "POST /api/v1/energy/formula/preset": EnergyFormulaPreset;
@@ -2240,6 +2266,8 @@ export interface ConsumptionRoutes {
   "GET /api/v1/infra/water/accounts/{aid}": WaterAccount;
   "PATCH /api/v1/infra/water/accounts/{aid}": WaterAccount;
   "GET /api/v1/infra/water/accounts/{aid}/status": WaterAccountStatus;
+  "POST /api/v1/infra/water/accounts/{aid}/days-without-bill": EnergyMissingDays;
+  "DELETE /api/v1/infra/water/accounts/{aid}/days-without-bill": EnergyMissingDays;
   "GET /api/v1/infra/water/accounts/{aid}/history": WaterAccountHistory;
   "GET /api/v1/infra/water/accounts/{aid}/bills": WaterBillList;
   "POST /api/v1/infra/water/formula/preset": EnergyFormulaPreset;

@@ -16,6 +16,7 @@
  *     "pdf_failed": true, "pdf_error": "pdf_timeout|...", "create_error": "formula_negative|tariff_missing|vat_missing|period_overlap", "latency": 0 }
  * "today" is fixed at 2026-10-04 (the mockup's today).
  */
+import type * as Wire from './generated/wire-consumption';
 import { ApiError } from './client';
 import { buildHistory, buildStatus, demoControl, ERROR_TEXT, PDF_RETRYABLE } from './electricity-billing';
 import type {
@@ -663,6 +664,20 @@ function validateCustomer(c: { name: string; email?: string; customer_number?: s
 
 // ------------------------------------------------------------------------------------------------ the backend
 
+/** BILL-DRAFT-CLEANUP-2800: the days of the cancelled bills that no other bill covers, without those that were given up */
+const givenUp = new Map<string, Wire.EnergyDaysGivenUp[]>();
+const missingDays = (accountId: string): Wire.EnergyMissingDays => {
+  const mine = bills.filter((b) => b.account_id === accountId);
+  const covered = [...mine.filter((b) => b.state !== 'void').map((b) => b.period), ...(givenUp.get(accountId) ?? [])];
+  return {
+    billing_gaps: mine
+      .filter((b) => b.state === 'void' && !covered.some((p) => p.from <= b.period.to && b.period.from <= p.to))
+      .map((b) => ({ from: b.period.from, to: b.period.to, cancelled: true }))
+      .sort((x, y) => x.from.localeCompare(y.from)),
+    days_given_up: givenUp.get(accountId) ?? [],
+  };
+};
+
 const statusWire = (a: MA): AccountStatusWire => {
   const per = periodContaining(MOCK_TODAY, a.months, a.anchor_day, a.anchor_month);
   const ids = meterIdsOf(a.ast);
@@ -676,7 +691,9 @@ const statusWire = (a: MA): AccountStatusWire => {
       return { meter_id: id, name: m.name, kwh: dec(use), last_report_at: building ? building.lastReport(id) : m.status === 'stale' ? STALE_AT : `${MOCK_TODAY}T21:49:00Z`, reporting: m.status !== 'stale', start_reading_kwh: dec(r2(m.reading - use)), end_reading_kwh: dec(m.reading) };
     }),
     notes: [],
+    ...missingDays(a.id),
   };
+  if (!moneyAllowed()) delete w.days_given_up;
   if (moneyAllowed()) w.amount_so_far = amountOf(a, per.from, MOCK_TODAY, kwh);
   return w;
 };
@@ -989,6 +1006,19 @@ export const mockBackend: ElecBackend = {
     const b = pushBill({ a: accountId, from, to, kwh: periodKwh(a, from, to), state: 'draft', issued: null, number: null, events: [{ at: `${MOCK_TODAY}T09:30`, text: 'טיוטה נוצרה' }] });
     bills = [b, ...bills.filter((x) => x !== b)];
     return full(b);
+  },
+  async giveDaysUp(accountId, days, reason) {
+    await tick();
+    guardMoney();
+    if (!reason.trim()) throw err(422, 'reason_required', 'צריך לכתוב סיבה.');
+    givenUp.set(accountId, [...(givenUp.get(accountId) ?? []), { ...days, reason: reason.trim(), at: `${MOCK_TODAY}T09:30:00Z`, by: 'רונית' }]);
+    return missingDays(accountId);
+  },
+  async takeDaysBack(accountId, days) {
+    await tick();
+    guardMoney();
+    givenUp.set(accountId, (givenUp.get(accountId) ?? []).filter((g) => g.from !== days.from || g.to !== days.to));
+    return missingDays(accountId);
   },
   async recalcBill(s) {
     await tick();

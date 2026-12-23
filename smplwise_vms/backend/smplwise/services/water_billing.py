@@ -33,7 +33,7 @@ from ..db import Database, has_table, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import DEFAULT_LANG
 from ..sysnote import note
-from . import account_span
+from . import account_span, bill_gaps
 from . import bill_ledger as bl
 from . import energy_billing as eb
 from . import energy_counter as ec
@@ -733,7 +733,7 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
     today = per.local_date(now, tz)
     p = per.period_containing(c, max(today, c.first_start))
     out: dict[str, Any] = {"period": p.as_api() if p else None, "day_of_period": None, "days": None, "m3_so_far": None, "meters": [], "stale": [],
-                           "billing_gaps": [g.as_api() for g in bl.billing_gaps(KIND, conn, acc["id"])]}  # DATA-RULES-2-2550
+                           **bill_gaps.status(KIND, conn, acc, money)}
     last = account_span.of(conn, KIND.name, acc["id"]).last
     if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         out["period"] = p = None
