@@ -895,15 +895,17 @@ export const INFRA_WATER_PAGES: TabItem[] = [
 /** The water pages that show money (water.bills) and the managers' page. */
 export const INFRA_WATER_MONEY_PAGES: readonly string[] = ['bills', 'customers'];
 export const INFRA_WATER_MANAGE_PAGES: readonly string[] = ['settings'];
+/** CUSTOMER-ROLE-2800: the two permissions of the role "customer management". The pages name them whatever the switch of the customers says, as the
+ * server's list of pages does; `inForce` is what they open: nothing while the customers are switched off. */
+const CUSTOMERS_ROLE: readonly string[] = ['customers.manage', 'customers.bills'];
+const inForce = (can: Can): Can => (customersOn() ? can : (p, installationOnly) => !CUSTOMERS_ROLE.includes(p) && can(p, installationOnly));
 /** CUSTOMERS-2790: what opens a page of electricity or water, any one of these. With the customer card on, the customers open also to whoever
  * keeps them (the server lets him read and create one, without an amount); while it is off they stay with the bills, as they were. */
-/** CUSTOMER-ROLE-2800: the role "customer management". While the customers are switched off its two permissions open nothing. */
-const customersRole = (): string[] => (customersOn() ? ['customers.manage', 'customers.bills'] : []);
 export function infraPageNeeds(area: 'electricity' | 'water', id: string): readonly string[] {
   const of = area === 'water' ? 'water' : 'energy';
-  if (id === 'customers' && customersOn()) return [`${of}.bills`, `${of}.manage`, ...customersRole()];
-  if ((area === 'water' ? INFRA_WATER_MONEY_PAGES : INFRA_MONEY_PAGES).includes(id)) return [`${of}.bills`, ...customersRole().slice(1)];
-  if (id === 'accounts') return [`${of}.view`, ...customersRole()];
+  if (id === 'customers' && customersOn()) return [`${of}.bills`, `${of}.manage`, ...CUSTOMERS_ROLE];
+  if ((area === 'water' ? INFRA_WATER_MONEY_PAGES : INFRA_MONEY_PAGES).includes(id)) return [`${of}.bills`, 'customers.bills'];
+  if (id === 'accounts') return [`${of}.view`, ...CUSTOMERS_ROLE];
   return [area === 'water' && INFRA_WATER_MANAGE_PAGES.includes(id) ? 'water.manage' : `${of}.view`];
 }
 
@@ -919,13 +921,14 @@ export function infraPageTabs<T extends { id: string }>(section: 'infra.electric
  * opens on the first page that is open to the role, and not on the meters. */
 function customersOnly(section: string, can?: Can): boolean {
   const view = section === 'infra.electricity' ? 'energy.view' : section === 'infra.water' ? 'water.view' : '';
-  return !!view && !!can && !can(view) && customersRole().some((p) => can(p));
+  return !!view && !!can && !can(view) && CUSTOMERS_ROLE.some((p) => inForce(can)(p));
 }
 
 /** The page an infrastructure tab opens on: the first page of its configured row this user may open; while the row is not configured,
  * the built-in entry (null). Used for the area's tab row (`permittedTabs`) and the bare #/infra/electricity route.
  * PAGE-ACCESS-2770: for a person limited to some pages, the first page of the row that is open to him, configured or not. */
-export function infraEntryHref(tabId: string, can?: Can): string | null {
+export function infraEntryHref(tabId: string, holds?: Can): string | null {
+  const can = holds && inForce(holds);
   const own = (section: string) => isSectionConfigured(section) || pagesLimited() || customersOnly(section, can);
   if (tabId === 'electricity' && own('infra.electricity')) {
     const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !(INFRA_MONEY_PAGES.includes(p.id) || customersOnly('infra.electricity', can)) || !can || infraPageNeeds('electricity', p.id).some((n) => can(n)));
