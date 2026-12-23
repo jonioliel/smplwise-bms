@@ -153,7 +153,7 @@ export class CustomerCardView extends CustomerScreen {
         const h = x;
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
-          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small>${h.where} · ${spanText(h)}</small></div>`, on ? '' : 'past');
+          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small><bdi>${h.where}</bdi> · ${spanText(h)}</small></div>`, on ? '' : 'past');
       }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 
