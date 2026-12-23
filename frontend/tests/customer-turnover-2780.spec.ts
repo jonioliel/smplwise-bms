@@ -227,6 +227,17 @@ test.describe('the action', () => {
     await expect(page.locator('[data-opens]')).toHaveCount(0);
   });
 
+  test('CUSTOMERS-2790 a place without accounts: nothing is called a draft, and nothing is said to be opened', async ({ page }) => {
+    await open(page, 'preview', { set: with_(() => ({ accounts: [] })) });
+    await fill(page);
+    await look(page);
+    await expect(stage(page, 'preview')).toContainText('אין ללקוח חשבונות במקום הזה.');
+    await expect(stage(page, 'preview').locator('.hd', { hasText: 'חשבון סופי' }).locator('.tag')).toHaveCount(0);
+    await approve(page).click();
+    await expect(stage(page, 'saved')).toContainText('לא נפתח חשבון חדש.');
+    await expect(stage(page, 'saved')).not.toContainText('החשבונות שנפתחו');
+  });
+
   test('a customer that exists is found and chosen; who leaves is not offered', async ({ page }) => {
     const m = await open(page);
     await page.getByRole('button', { name: 'לקוח קיים' }).click();

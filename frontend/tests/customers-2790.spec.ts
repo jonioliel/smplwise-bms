@@ -1,6 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { CUSTOMERS } from '../src/customer-card/fixtures';
 import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
+import { rowsWire } from './customer-card-wire';
 import { ENTERED, LEFT, card, limited, rowOf, turned } from './customer-turned-mock';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
@@ -98,12 +100,37 @@ test.describe('a turnover after its window was closed', () => {
   });
 });
 
-test('a new customer in the water who replaces somebody: his card opens, as in the electricity', async ({ page }) => {
+/** The water module on; `customers`: the customers of the bills, as the water answers them. */
+async function water(page: Page, customers: unknown[] = []) {
   await bills(page, 'he', true, { id: 'uri', name: 'אורי', permissions: [...ADMIN, 'water.view', 'water.bills', 'water.manage', 'energy.view', 'energy.bills', 'energy.manage', 'tenants.view', 'tenants.manage'] });
-  await turned(page, 'c2', []);
   const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-  await page.route('**/api/v1/infra/water/**', (route) => route.fulfill(json(new URL(route.request().url()).pathname.endsWith('/status')
-    ? { enabled: true, can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, meters: 1, time_zone: 'Asia/Jerusalem', night_from: '00:00', night_to: '05:00' } : { items: [] })));
+  await page.route('**/api/v1/infra/water/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill(json(path.endsWith('/status')
+      ? { enabled: true, can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, meters: 1, time_zone: 'Asia/Jerusalem', night_from: '00:00', night_to: '05:00' } : { items: path.endsWith('/customers') ? customers : [] }));
+  });
+}
+
+test('the customers of the water: where each one is, and whoever has no bills yet, as in the electricity', async ({ page }) => {
+  const [c2] = CUSTOMERS.filter((c) => c.id === 'c2');
+  await water(page, [{ id: 'e-c2', customer_number: c2?.number, name: c2?.name, revision: 1, account_count: 1, energy_account_count: 1, address: '', phone: '', email: '', tax_id: '', notes: '', open_balance: '0.00' }]);
+  const rows = rowsWire().items;
+  const [there] = rows.filter((r) => r.id === 'c2');
+  await page.route('**/api/v1/customers/overview', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [there, { ...there, id: 'n1', energy_customer_id: null, name: 'רות אלמוג', bills: null }] }) }));
+  await gotoApp(page, at('/infra/water/customers'));
+  const row = (id: string) => page.locator(`water-customers-page [data-customer-row="${id}"]:visible`);
+  const place = there?.places[0]?.unit_name?.he ?? '';
+  expect(place).not.toBe('');
+  await expect(row('e-c2')).toContainText(place, { timeout: 20_000 });
+  await expect(row('n1')).toContainText('רות אלמוג');
+  await expect(row('n1')).toContainText(place);
+  await row('n1').click();
+  await expect(page).toHaveURL(/water\/customers\/card\/n1$/);
+});
+
+test('a new customer in the water who replaces somebody: his card opens, as in the electricity', async ({ page }) => {
+  await water(page);
+  await turned(page, 'c2', []);
   await gotoApp(page, at('/infra/water/customers/new'));
   const form = page.locator('water-customers-page customer-create-dialog');
   await expect(form.locator('[data-new-customer-form]')).toBeAttached({ timeout: 20_000 });
