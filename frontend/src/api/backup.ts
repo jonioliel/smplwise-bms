@@ -44,14 +44,15 @@ interface RestoreResult {
   customers_left_out?: LeftOut;
 }
 
-type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'drafts' | 'accounts', number>>;
+type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'drafts' | 'accounts' | 'numbers', number>>;
 
 /** The end of the restore's message: nothing when the merge added everything. */
 export function leftOutText(l: LeftOut = {}): string {
   const say = (n: number | undefined, one: string, many: string) => (n ? [oneOr(n, one, many)] : []);
   const list = [...say(l.turnovers, tr('החלפת לקוח אחת'), tr('החלפות לקוח')), ...say(l.customers, tr('לקוח אחד'), tr('לקוחות')),
     ...say(l.holdings, tr('שיוך אחד ליחידה'), tr('שיוכים ליחידה')), ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות'))].join(', ');
-  const rest = say(l.accounts, tr('חשבון אחד הוחזר מושהה'), tr('חשבונות הוחזרו מושהים'));
+  const rest = [...say(l.accounts, tr('חשבון אחד הוחזר מושהה'), tr('חשבונות הוחזרו מושהים')),
+    ...say(l.numbers, tr('לקוח אחד הוחזר בלי מספר לקוח, כי המספר ניתן ללקוח אחר'), tr('לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר'))];
   return [...(list ? [tr('לא הוחזרו, כי היום רשום אחרת: {list}', { list })] : []), ...rest].map((s) => ` · ${s}`).join('');
 }
 
