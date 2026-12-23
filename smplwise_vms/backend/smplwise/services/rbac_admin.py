@@ -462,11 +462,11 @@ PERMISSION_LABELS: dict[str, str] = {
     # holds one; the built-in roles tenants_manager / tenants_committee / tenants_treasurer and system_admin do (roles.json). The committee
     # visibility settings are a second condition on top of the permission (services/tenants/access.py). Sensitive: phones, file, export,
     # reveal, urgent, receipts, payments.manage, configure.
-    "tenants.view": "קשרי דיירים: צפייה בדירות ובכרטיסי הדיירים (בלי מספרי טלפון)",
+    "tenants.view": "קשרי דיירים: צפייה ביחידות ובכרטיסי הדיירים (בלי מספרי טלפון)",
     "tenants.manage": "קשרי דיירים: ניהול כרטיסי דיירים, ייבוא, שליחת קישור לאפליקציה וניתוק טלפונים",
-    "tenants.structure": "קשרי דיירים: עריכת מבנה הדירות (אשף, קומות, איחוד והסרה)",
+    "tenants.structure": "קשרי דיירים: עריכת מבנה היחידות (אשף, קומות, איחוד והסרה)",
     "tenants.phones": "קשרי דיירים: צפייה במספרי הטלפון של הדיירים (כל חשיפה נרשמת)",
-    "tenants.file": "קשרי דיירים: תיק דייר ותיק דירה מלאים",
+    "tenants.file": "קשרי דיירים: תיק דייר ותיק יחידה מלאים",
     "tenants.file.export": "קשרי דיירים: ייצוא תיק או יומן פעילות (נרשם)",
     "tenants.reveal": "קשרי דיירים: הצגת ערך מוסתר בתיק (נרשמת)",
     "tenants.messages.send": "קשרי דיירים: כתיבה ושליחה של הודעות לדיירים",

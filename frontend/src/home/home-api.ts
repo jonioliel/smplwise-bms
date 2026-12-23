@@ -7,7 +7,7 @@ import { get, put } from '../api/client';
 import type * as HiWire from '../api/generated/wire-home-interface';
 import { listCameras } from '../api/maps';
 import { energyTotals, type TotalsArea, type TotalsPage } from '../api/electricity-totals';
-import { belowText } from '../electricity/totals';
+import { saidOf, type VirtualMeter } from '../electricity/totals';
 import { unitName } from '../electricity/unit-name';
 import { notify, type Notification } from '../api/notifications';
 import { httpAutomations, type Item as AutoItem } from '../api/automations';
@@ -115,7 +115,7 @@ export interface HFloor { id: string; name: string; short: string }
 export interface HCamera { id: string; name: string; ok: boolean; room: string | null }
 export interface HScene { id: string; name: string; rooms: string[]; canRun: boolean; canEdit: boolean; sensitive: boolean; unknownEffects?: boolean; icon: string; does: string; lastRun?: string | null }
 export interface HAlert { id: string; tone: 'warn' | 'info' | 'ok'; icon: string; text: string; when: string; open: boolean; canAck: boolean; link: string; door: Notification['door'] }
-interface HEnergy { /** Today, as every page of electricity says it, and what stands beside it. */ total: number | null; below: string; today: (number | null)[]; usual: number[]; week: [string, number | null, number][]; byRoom: [string, number, string?][]; price: number | null }
+interface HEnergy { /** Today, as every page of electricity says it, and what stands beside it. */ total: number | null; below: string; /** The main meter does not report: `total` is what the units add up to, and is shown by this name only. */ virtual: VirtualMeter | null; today: (number | null)[]; usual: number[]; week: [string, number | null, number][]; byRoom: [string, number, string?][]; price: number | null }
 
 export interface HomeData {
   floors: HFloor[];
@@ -262,7 +262,7 @@ const mean = (v: readonly number[]): number => (v.length ? v.reduce((a, b) => a 
 
 /** What the page of electricity shows, from two answers of the server: eight days by hour and the weeks by day (`w0` = the start of this week). */
 export function energyView(hours: TotalsPage, days: TotalsPage, now: number, w0: number, note: (area: string | null) => string = () => ''): HEnergy {
-  if (hours.reason === 'no_meters') return { total: null, below: '', today: [], usual: [], week: [], byRoom: [], price: null };
+  if (hours.reason === 'no_meters') return { total: null, below: '', virtual: null, today: [], usual: [], week: [], byRoom: [], price: null };
   const d0 = startOfDayLocal(now);
   const round = (v: number) => Math.round(v * 100) / 100;
   const today = new Array<number | null>(new Date(now).getHours() + 1).fill(null);
@@ -286,9 +286,11 @@ export function energyView(hours: TotalsPage, days: TotalsPage, now: number, w0:
     const n = placeName(a);
     rooms.set(n, { v: (rooms.get(n)?.v ?? 0) + (a.today ?? 0), note: rooms.get(n)?.note || note(a.id === '_none' ? null : a.id) });
   }
+  const said = saidOf(hours, hours.today);
   return {
     total: hours.today.total,
-    below: belowText(hours.today, { top: hours.main_ids.length > 0, several: hours.reason === 'several_mains' }),
+    below: said.below,
+    virtual: said.virtual,
     today: today.map((v) => (v === null ? null : round(v))),
     usual: before.map((v) => round(mean(v))),
     week: HE_DAYS.map((label, i) => [label, week[i] === null ? null : round(week[i] as number), round(mean(weeks[i]))]),

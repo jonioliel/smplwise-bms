@@ -181,6 +181,78 @@ export interface ControlTree {
   not_placed: number;
 }
 
+/** The billing customer (electricity and water). None on a customer without an account yet, and for a caller without `energy.view`. */
+export interface CustomerBilling {
+  id: string;
+  customer_number: string;
+  closed: boolean;
+}
+
+/**
+ * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
+ * turnover wrote it); null: no end.
+ */
+export interface CustomerContact {
+  card_id: string;
+  name: string;
+  role: string;
+  unit_id: string;
+  left: boolean;
+  sees_bills: boolean | null;
+  bills_until: string | null;
+}
+
+/**
+ * What one save did on the customer's side: the customer as this caller sees him. `did`: `created` (a new customer), `known` (somebody
+ * answered "the same customer") or `joined` (the person became a contact of the unit's customer).
+ */
+export interface CustomerDone {
+  id: string;
+  kind: string;
+  name: string;
+  revision: number;
+  billing: CustomerBilling | null;
+  phone?: string;
+  email?: string;
+  tax_id?: string;
+  address?: string;
+  holdings: CustomerHolding[];
+  contacts: CustomerContact[];
+  elsewhere: boolean;
+  may?: CustomerMay | null;
+  partial?: boolean;
+  did: "created" | "joined" | "known";
+  made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
+}
+
+/** One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. */
+export interface CustomerHolding {
+  id: string;
+  unit_id: string | null;
+  floor_id: string | null;
+  label: string | null;
+  kind: string | null;
+  unit_name: UnitName | null;
+  floor_name: string | null;
+  building_id: string | null;
+  building_name: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  running: boolean;
+  together: boolean;
+}
+
+/**
+ * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
+ * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ */
+export interface CustomerMay {
+  details: string[];
+  gives_bills: boolean;
+  entry_day: boolean;
+  separate: boolean;
+}
+
 export interface EnergyAccount {
   id: string;
   name: string;
@@ -581,6 +653,7 @@ export interface EnergyCustomer {
   notes?: string;
   accounts?: EnergyAccountRef[];
   bills?: EnergyBillSummary[];
+  customer?: CustomerDone;
 }
 
 export interface EnergyCustomerList {
@@ -744,6 +817,7 @@ export interface EnergyMeter {
   ratio: number;
   main: boolean;
   place: MeterPlace | null;
+  stale_after_minutes: number | null;
   buildings?: string[] | null;
 }
 
@@ -954,6 +1028,14 @@ export interface EnergySettings {
   storage: EnergyStorage;
 }
 
+/** What the installation's state history (the main database) keeps of the electricity meters: a fixed time, and its size when it is full. */
+export interface EnergyStateHistory {
+  days: number;
+  sensors: number;
+  rows: number;
+  bytes: number;
+}
+
 export interface EnergyStatusMeter {
   meter_id: string;
   name: string;
@@ -965,6 +1047,8 @@ export interface EnergyStatusMeter {
 export interface EnergyStorage {
   energy_db_bytes: number;
   measure_db_bytes: number;
+  disk_free_bytes?: number | null;
+  state_history?: EnergyStateHistory | null;
   classes: EnergyStorageClasses;
   estimate: EnergyStorageEstimate;
 }
@@ -972,6 +1056,7 @@ export interface EnergyStorage {
 export interface EnergyStorageClass {
   rows: number;
   bytes_estimate: number;
+  oldest_at?: string | null;
 }
 
 export interface EnergyStorageClasses {
@@ -1087,7 +1172,8 @@ export interface EnergyTotalPoint {
  * that the tree does not put above or beside one another, so nobody knows what they measured together, and `total` has the units of that building.
  * `now` = the load (kW), null when no meter measures power. `today`, `month` = since midnight and since the first of the month (kWh), each by
  * what is known in it. `yesterday` = yesterday until this time of day, of the same meters that made `today`. `main_ids`, `unit_ids` = the
- * meters in use behind `main` and `units`.
+ * meters in use behind `main` and `units`. `main_silent_since` = the last report of a main meter that ceased to report (the first to cease, when
+ * there are several); null when they all report, or when one of them never did.
  */
 export interface EnergyTotals {
   reason: "no_meters" | "several_mains" | null;
@@ -1097,6 +1183,7 @@ export interface EnergyTotals {
   today: EnergyTotal;
   yesterday: EnergyTotal;
   month: EnergyTotal;
+  main_silent_since?: string | null;
 }
 
 /** `area` = the place that was asked for. `range` and `points` only when a time and a step were asked for. */
@@ -1108,6 +1195,7 @@ export interface EnergyTotalsPage {
   today: EnergyTotal;
   yesterday: EnergyTotal;
   month: EnergyTotal;
+  main_silent_since?: string | null;
   area: string | null;
   range: EnergyRangeTotal | null;
   points: EnergyTotalPoint[] | null;
@@ -1398,6 +1486,7 @@ export interface MeterMeasurements {
   main: boolean;
   place: MeterPlace | null;
   link: MeterLink;
+  not_reporting_after_seconds: number;
   values: MeterValue[];
 }
 
@@ -1447,6 +1536,18 @@ export interface PowerLines {
   reason: "no_history" | "no_meters" | null;
   items: PowerLine[];
   building_filter?: BuildingFilter | null;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 export interface WaterAccount {
@@ -1713,6 +1814,7 @@ export interface WaterCustomer {
   open_balance?: string;
   accounts?: EnergyAccountRef[];
   bills?: WaterBillSummary[];
+  customer?: CustomerDone;
 }
 
 export interface WaterCustomerList {

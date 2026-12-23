@@ -6,7 +6,7 @@ cannot, those units stand for it, and the rest of the sum is not touched: a sile
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from .meter_tree import SEVERAL, Tree

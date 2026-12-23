@@ -5,6 +5,7 @@
  * The server checks and decides everything again; nothing here writes.
  */
 import type { TenantsEditorFloor, TenantsImportPreview, TenantsImportRow, TenantsStructurePlan, UnitKind, WizardInput } from '../api/tenants-structure';
+import { unitName, type UnitWords } from '../i18n/unit-name';
 
 /** How many floors one page of the picture shows where it is not measured (the editor's and the file import's are: `floorPages`). */
 export const FLOORS_PER_PAGE = 10;
@@ -30,6 +31,9 @@ export interface PicUnit {
   id: string | null;
   label: string;
   kind: UnitKind;
+  /** UNIT-TYPES-2780: what the unit is called (null: vacant, and nobody gave it a type), and its name as people read it */
+  type: string | null;
+  unit_name: UnitWords;
   cards: number;
   mark: Mark;
   revision: number;
@@ -54,7 +58,7 @@ export function storedRows(floors: readonly TenantsEditorFloor[]): PicFloor[] {
     .sort((a, b) => b.level - a.level)
     .map((f) => ({
       key: f.id, id: f.id, level: f.level, name: f.name, fresh: false, removable: !!f.removable,
-      units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, cards: u.cards, mark: '' as Mark, revision: u.revision, area: u.area_centi ?? null })),
+      units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, type: u.type, unit_name: u.unit_name, cards: u.cards, mark: '' as Mark, revision: u.revision, area: u.area_centi ?? null })),
     }));
 }
 
@@ -65,7 +69,7 @@ export function planRows(plan: Pick<TenantsStructurePlan, 'floors'>): PicFloor[]
     .map((f) => ({
       key: f.floor_id ?? `new:${f.level}`, id: f.floor_id, level: f.level, name: f.name, fresh: f.new,
       units: f.units.filter((u) => u.action !== 'remove').map((u, i) => ({
-        key: u.id ?? `new:${f.level}:${i}`, id: u.id, label: u.label, kind: u.kind, cards: u.cards, revision: 0,
+        key: u.id ?? `new:${f.level}:${i}`, id: u.id, label: u.label, kind: u.kind, type: u.type, unit_name: u.unit_name, cards: u.cards, revision: 0,
         mark: (u.action === 'create' ? 'new' : u.action === 'blocked' ? 'blocked' : u.action === 'change'
           ? (u.from_label !== null && u.from_label !== u.label ? 'renamed' : 'changed') : '') as Mark,
       })),
@@ -82,7 +86,7 @@ export function importRows(floors: readonly TenantsEditorFloor[], preview: Pick<
   rows.sort((a, b) => b.level - a.level);
   preview.units_new.forEach((u, i) => {
     const row = rows.find((r) => r.level === u.level);
-    row?.units.push({ key: `new:${u.level}:${i}`, id: null, label: u.label, kind: u.kind, cards: 0, mark: 'new', revision: 0 });
+    row?.units.push({ key: `new:${u.level}:${i}`, id: null, label: u.label, kind: u.kind, type: u.type, unit_name: u.unit_name, cards: 0, mark: 'new', revision: 0 });
   });
   return rows;
 }
@@ -144,8 +148,9 @@ export function nextLevel(levels: readonly number[]): number {
   return levels.length ? Math.max(...levels) + 1 : 1;
 }
 
-/** The quick start's request: the per-floor default, the top floor's and the ground floor's exceptions, the floors to add. */
-export function wizardInput(form: WizardForm, floors: readonly Pick<TenantsEditorFloor, 'id' | 'level'>[], kind: UnitKind = 'apartment'): WizardInput {
+/** The quick start's request: the per-floor default, the top floor's and the ground floor's exceptions, the floors to add. The type of the
+ * units is the server's (the floor's or the building's default, UNIT-TYPES-2780), except the ground floor's shops. */
+export function wizardInput(form: WizardForm, floors: readonly Pick<TenantsEditorFloor, 'id' | 'level'>[]): WizardInput {
   const levels = [...floors.map((f) => f.level), ...form.addFloors.map((f) => f.level)];
   const exceptions: NonNullable<WizardInput['exceptions']> = [];
   const ref = (level: number) => {
@@ -155,13 +160,13 @@ export function wizardInput(form: WizardForm, floors: readonly Pick<TenantsEdito
   const top = levels.length ? Math.max(...levels) : null;
   const ground = levels.includes(0) ? 0 : null;
   if (ground !== null && form.ground !== 'same') {
-    exceptions.push({ ...ref(ground), count: form.ground === 'none' ? 0 : form.perFloor, kind: form.ground === 'shops' ? 'shop' : null });
+    exceptions.push({ ...ref(ground), count: form.ground === 'none' ? 0 : form.perFloor, ...(form.ground === 'shops' ? { type: 'shop' } : {}) });
   }
   if (top !== null && top !== ground && form.topCount !== null && form.topCount !== form.perFloor) {
-    exceptions.push({ ...ref(top), count: form.topCount, kind: null });
+    exceptions.push({ ...ref(top), count: form.topCount });
   }
   return {
-    per_floor: form.perFloor, default_kind: kind, numbering: form.numbering, start: 1,
+    per_floor: form.perFloor, numbering: form.numbering, start: 1,
     add_floors: form.addFloors.map((f) => ({ level: f.level, name: f.name })), exceptions,
   };
 }
@@ -198,9 +203,9 @@ export const planEmpty = (totals: TenantsStructurePlan['totals']): boolean => pl
 
 /** The units of the building a removed unit's cards may move to (every other unit that is not vacant - a vacant unit takes no card -
  * floor by floor from the top). */
-export function moveTargets(rows: readonly PicFloor[], unitId: string): { id: string; label: string; floor: string }[] {
+export function moveTargets(rows: readonly PicFloor[], unitId: string): { id: string; unit: string; floor: string }[] {
   return rows.flatMap((f) => f.units.filter((u) => u.id && u.id !== unitId && u.kind !== 'vacant')
-    .map((u) => ({ id: u.id as string, label: u.label, floor: f.name })));
+    .map((u) => ({ id: u.id as string, unit: unitName(u), floor: f.name })));
 }
 
 /** The quick start's numbering on opening a building: keep the labels of a building that already has units (renumbering is a choice,

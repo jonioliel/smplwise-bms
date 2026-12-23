@@ -16,6 +16,8 @@ import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
 const n = (s: string | number) => html`<span class="n">${s}</span>`;
+/** What a person typed: without a Hebrew or an Arabic letter it keeps its own direction ("12 Example Street"), as on the PDF. */
+const typed = (s: string) => (/[\u0590-\u06ff]/.test(s) ? s : html`<bdi>${s}</bdi>`);
 
 @customElement('elec-bill-paper')
 export class ElecBillPaper extends LitElement {
@@ -251,14 +253,14 @@ export class ElecBillPaper extends LitElement {
             </div>
             <div class="biz">
               <div class="info">
-                <b>${b.name}</b><br />
-                <span class="sub">${b.registration_no ? html`ח.פ. ${n(b.registration_no)}<br />` : nothing}${b.address}<br />${b.phone ? n(b.phone) : nothing}${b.phone && b.email ? ' · ' : ''}${b.email ? n(b.email) : nothing}</span>
+                <b>${typed(b.name)}</b><br />
+                <span class="sub">${b.registration_no ? html`ח.פ. ${n(b.registration_no)}<br />` : nothing}${typed(b.address)}<br />${b.phone ? n(b.phone) : nothing}${b.phone && b.email ? ' · ' : ''}${b.email ? n(b.email) : nothing}</span>
               </div>
               <div class="logo">${this.logo ? html`<img src=${this.logo} alt="" />` : (b.name || 'A').slice(0, 2)}</div>
             </div>
           </div>
           <div class="two">
-            <div class="bx"><b>לכבוד</b><br />${s.customer.name}<br />${s.customer.address}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />חשבון: ${s.account.name}</div>
+            <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />חשבון: ${typed(s.account.name)}</div>
             <div class="bx">
               <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))} עד תאריך ${n(fmtDate(s.period.to))} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
             </div>
@@ -285,7 +287,7 @@ export class ElecBillPaper extends LitElement {
             ${s.totals.price_mode_note_he ? html`${s.totals.price_mode_note_he}; המחיר לפני מע״מ מוצג מעוגל ל-4 ספרות. ` : nothing}הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.${prevKwh ? html` צריכה בתקופה הקודמת: ${n(f2(prevKwh))} קוט״ש.` : nothing}
           </div>
           ${s.notes.map((x) => html`<div class="note" data-note=${x.code}>${x.text_he}</div>`)}
-          ${b.footer_note ? html`<div class="note"><b>הערות:</b> ${b.footer_note}</div>` : nothing}
+          ${b.footer_note ? html`<div class="note"><b>הערות:</b> ${typed(b.footer_note)}</div>` : nothing}
           ${hasComparison(s.history) ? html`<div class="sec">השוואת צריכה</div><elec-chart print .series=${s.history} table="visible" .height=${190}></elec-chart>` : nothing}
           <div class="spacer"></div>
           <div class="foot"><span>הופק ב-SmplWise Arx</span><span>עמוד 1 מתוך 1</span><span class="n">${this.hash}</span></div>

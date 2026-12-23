@@ -36,7 +36,8 @@ class EnergyTotals(WireModel):
     that the tree does not put above or beside one another, so nobody knows what they measured together, and `total` has the units of that building.
     `now` = the load (kW), null when no meter measures power. `today`, `month` = since midnight and since the first of the month (kWh), each by
     what is known in it. `yesterday` = yesterday until this time of day, of the same meters that made `today`. `main_ids`, `unit_ids` = the
-    meters in use behind `main` and `units`."""
+    meters in use behind `main` and `units`. `main_silent_since` = the last report of a main meter that ceased to report (the first to cease, when
+    there are several); null when they all report, or when one of them never did."""
     reason: Literal["no_meters", "several_mains"] | None
     main_ids: list[str]
     unit_ids: list[str]
@@ -44,6 +45,7 @@ class EnergyTotals(WireModel):
     today: EnergyTotal
     yesterday: EnergyTotal
     month: EnergyTotal
+    main_silent_since: str | None = None
 
 
 class EnergyRangeTotal(EnergyTotal):

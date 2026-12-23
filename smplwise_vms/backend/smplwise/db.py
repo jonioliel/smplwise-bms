@@ -72,11 +72,13 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # that recorded 259 for another file gets them from the start-up guard (tests/test_migration_numbers_2750.py)
 # METERS-EASY-CONNECT-2780: 0261 (ratio, main and place of a meter, its measurements; 0262 on its branch until the order of release was set)
 # METER-CONTROL-SERVER-2780: 0262 (which meter feeds which, the alerts of the meters; 0264 on its branch until the order of release was set)
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262")
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241", "0254", "0255", "0256", "0259", "0261", "0262", "0264", "0265")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file
 _INDEX_STMT = re.compile(r"^CREATE (?:UNIQUE )?INDEX [^;]*;", re.M)
+# one statement of a migration file that writes rows
+_DATA_STMT = re.compile(r"^(?:INSERT|UPDATE|DELETE)\b[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX [IF NOT EXISTS] <name> ON <table> ...;` statement of a migration file
 _CREATE_INDEX = re.compile(r"^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?(\w+) ON (\w+)[^;]*;", re.M)
 # Re-review 13.12 N2: indexes a guarded migration redefined after a pilot database had run its earlier text. CREATE INDEX IF NOT EXISTS
@@ -1162,24 +1164,37 @@ class Database:
 
     @staticmethod
     def _repair_guarded(conn: sqlite3.Connection, sql: str, tables: set[str], here: bool, added: list[str]) -> None:
-        """One guarded migration: create its missing tables, then (recorded only) its missing columns, then its indexes."""
+        """One guarded migration: create its missing tables, then (recorded only) its missing columns with the rows that fill them, then its
+        indexes."""
         missing = [t for t in re.findall(r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+)", sql, flags=re.M) if t not in tables]
         made = bool(missing)
         if missing:
             body = re.sub(r"^ALTER TABLE .*?;", "", sql, flags=re.M | re.S)  # the column is checked below
             # the indexes after the columns (ALARM-PROCEDURE-2660 review H2: an index may name a column added below)
-            body = _INDEX_STMT.sub("", body)
+            # and the rows after them too (CUSTOMERS-2790: 0264 fills the column it adds); not recorded: the migration writes them itself
+            body = _DATA_STMT.sub("", _INDEX_STMT.sub("", body))
             body = re.sub(r"^CREATE TABLE (?!IF NOT EXISTS)", "CREATE TABLE IF NOT EXISTS ", body, flags=re.M)
             conn.executescript(body)
-            added.extend(missing)
             tables.update(missing)
         # only when the migration is recorded as applied: on a database below it the migration itself adds the column
-        for m in _ADD_COLUMN.finditer(sql) if here else ():
-            table, column = m.group(1), m.group(2)
-            if table in tables and column not in _columns(conn, table):
-                conn.execute(m.group(0).rstrip(";"))
-                added.append(f"{table}.{column}")
-                made = True
+        columns = [m for m in _ADD_COLUMN.finditer(sql) if here and m.group(1) in tables and m.group(2) not in _columns(conn, m.group(1))]
+        # its rows are written only with the column they fill (one that was there keeps what people chose since), or with its new tables when it
+        # adds no column. The column and its rows are one step: a start that was cut off in the middle does all of it the next time
+        rows = _DATA_STMT.findall(sql) if here and (columns or (missing and not _ADD_COLUMN.search(sql))) else []
+        one_step = bool(columns and rows)
+        if one_step:
+            conn.execute("BEGIN IMMEDIATE")
+        try:
+            for statement in [*(m.group(0) for m in columns), *rows]:
+                conn.execute(statement.rstrip(";"))
+            if one_step:
+                conn.execute("COMMIT")
+        except sqlite3.Error:
+            if one_step and conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        made = made or bool(columns)
+        added.extend([*missing, *(f"{m.group(1)}.{m.group(2)}" for m in columns)])  # a script that failed in its rows made nothing (re-review RL1)
         for m in _INDEX_STMT.finditer(sql) if made else ():
             try:
                 conn.execute(re.sub(r"^CREATE (UNIQUE )?INDEX (?!IF NOT EXISTS)", r"CREATE \1INDEX IF NOT EXISTS ", m.group(0).rstrip(";")))

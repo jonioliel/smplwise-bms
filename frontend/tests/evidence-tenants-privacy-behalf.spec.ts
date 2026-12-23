@@ -6,6 +6,7 @@ import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
 import type { TenantPrivacyRequest, TenantRetention } from '../src/api/generated/wire-tenants-privacy';
 import type { TenantResidentRow } from '../src/api/generated/wire-tenants-residents';
+import { named } from './helpers/unit-types';
 
 // TENANTS-PRIVACY-ON-BEHALF evidence (docs/changes/TENANTS-PRIVACY-ON-BEHALF.md): "a request on behalf of a resident" in the operator's
 // privacy tab, on the REAL build against mocked routes, and the residents' page from its BUILT bundle (npm run build:resident) - invented
@@ -22,7 +23,8 @@ import type { TenantResidentRow } from '../src/api/generated/wire-tenants-reside
 //   npm run build && npm run build:resident && npx playwright test tests/evidence-tenants-privacy-behalf.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/TENANTS-PRIVACY-ON-BEHALF');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2026-12-17T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.file.export', 'notices.view'];
 const ME = 'נועה כהן';

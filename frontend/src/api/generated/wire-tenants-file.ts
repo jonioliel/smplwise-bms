@@ -39,6 +39,7 @@ export interface TenantCardApp {
 export interface TenantCardExtraUnit {
   unit_id: string;
   label: string;
+  unit_name?: UnitName | null;
   floor_id: string;
   lives_from: string | null;
 }
@@ -90,6 +91,7 @@ export interface TenantFileCard {
   extra_units?: TenantCardExtraUnit[];
   extra_unit?: boolean;
   unit_label: string;
+  unit_name?: UnitName | null;
   floor_id: string;
   floor_name: string;
   building_id: string;
@@ -172,6 +174,7 @@ export interface TenantFileRow {
   means?: string | null;
   reported_by_card?: boolean | null;
   unit_label?: string | null;
+  unit_name?: UnitName | null;
   urgent?: boolean | null;
   reach?: string | null;
   delivered_at?: string | null;
@@ -191,6 +194,8 @@ export interface TenantFileUnit {
   id: string;
   label: string;
   kind: "apartment" | "office" | "parking" | "shop" | "storage" | "vacant";
+  type?: string | null;
+  unit_name?: UnitName | null;
   floor_id: string;
   floor_name: string;
   building_id: string;
@@ -201,6 +206,7 @@ export interface TenantFileUnit {
 export interface TenantFileUnitRef {
   id: string;
   label: string;
+  unit_name?: UnitName | null;
   residents: number;
 }
 
@@ -217,6 +223,18 @@ export interface TenantUnitFile {
   parts: TenantFilePartCount[];
   tickets_on: boolean;
   can: TenantFileCan;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

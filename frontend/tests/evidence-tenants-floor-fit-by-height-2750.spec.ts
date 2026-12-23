@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
+import { sizeTold } from './helpers/window-size';
 
 // TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 (docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md): the structure screen's floor
 // step fits the height it is given, MEASURED - not fixed thresholds of width and height. Found by the three rows before it
@@ -21,7 +23,8 @@ import { settle } from './helpers/settle';
 // scroll either. Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-floor-fit-by-height-2750.spec.ts --workers=1
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-floor-fit-2750');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -100,6 +103,7 @@ async function install(page: Page, lang: Lang, data: Data) {
       if (data.state === 'error') return json(route, BOOM, 500);
       return json(route, summary(floors, data.state === 'empty'));
     }
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(floors));
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: editor(floors).floors });
     return json(route, NF, 404);
@@ -108,6 +112,7 @@ async function install(page: Page, lang: Lang, data: Data) {
 
 /** How far the page and the shell's scroller overflow, both ways (0 = they fit; the control-screen rule), with the floor step's parts. */
 async function measure(page: Page) {
+  await sizeTold(page);
   await settle(page);
   return page.evaluate(() => {
     const doc = document.scrollingElement as HTMLElement;
@@ -169,6 +174,7 @@ const structure = (page: Page) => page.locator('sw-app tenants-index tenants-str
  * on screen, and what holds the focus inside the screen - its panel, its stepper, its data attributes, and a field's value and caret.
  */
 async function panels(page: Page) {
+  await sizeTold(page);
   await settle(page);
   return page.evaluate(() => {
     const find = (r: Document | ShadowRoot): Element | null => {
@@ -315,6 +321,7 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       expect(low.parts.cells, '1280x720: fewer apartments a page').toBeLessThan(8);
       expect((await shapes(page)).length, '1280x720: the layout holds still').toBe(1);
       await page.setViewportSize({ width: 1440, height: 900 });
+      await sizeTold(page);
       await settle(page);
       await expect(cells, 'back at 1440x900: 8 a page again').toHaveCount(8);
       await expect(s.locator('[data-cell-edit="1"]'), 'the chosen apartment stays chosen').toBeVisible();
@@ -336,6 +343,7 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       await expect(s.locator('[data-unit-list]'), '390x700: the card alone').toHaveCount(0);
       await expect(s.locator('[data-unit-back]')).toBeVisible();
       await page.setViewportSize({ width: 390, height: 844 });
+      await sizeTold(page);
       await settle(page);
       await expect(s.locator('[data-unit-list]'), 'back at 390x844: the list and the card together again').toBeVisible();
       await expect(s.locator('[data-unit-back]')).toHaveCount(0);

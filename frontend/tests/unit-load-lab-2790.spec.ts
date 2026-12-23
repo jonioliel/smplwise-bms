@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { delayFetches, loadRules } from './helpers/load-lab';
+import { delayFetches, delaySizes, loadRules } from './helpers/load-lab';
 
 // FLAKY-LOAD-2790: the harness side. No browser.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-load-lab-2790.spec.ts
@@ -38,6 +38,33 @@ test('a matching request leaves late, any other at once', async () => {
     expect(left).toEqual(['/api/quick']);
     await slow;
     expect(left).toEqual(['/api/quick', '/api/slow']);
+  } finally {
+    g.window = had;
+  }
+});
+
+test('a new size is told late, in order, and not to an observer that let go', async () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const had = g.window;
+  const tell: Array<() => void> = [];
+  const told: string[] = [];
+  class Observer {
+    constructor(fn: (entries: string[], self: unknown) => void) { tell.push(() => fn(['size'], this)); }
+    observe() { /* the test tells */ }
+    disconnect() { /* the test tells */ }
+  }
+  const win = { ResizeObserver: Observer, setTimeout: (f: () => void, ms: number) => setTimeout(f, ms) } as unknown as Window & typeof globalThis;
+  g.window = win;
+  try {
+    delaySizes(40);
+    const make = (name: string) => new win.ResizeObserver(() => told.push(name));
+    make('first');
+    const gone = make('let go');
+    make('last');
+    tell.forEach((t) => t());
+    gone.disconnect();
+    expect(told, 'not at once').toEqual([]);
+    await expect.poll(() => told).toEqual(['first', 'last']);
   } finally {
     g.window = had;
   }

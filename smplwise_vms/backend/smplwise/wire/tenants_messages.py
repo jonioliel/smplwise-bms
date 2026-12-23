@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
+from .tenants import UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -25,6 +26,7 @@ class TenantMessagePerson(ExactModel):
     card_id: str
     name: str
     unit: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
 
 
 class TenantMessageNotReached(ExactModel):
@@ -137,6 +139,7 @@ class TenantMessageRecipient(ExactModel):
     card_id: str
     name: str
     unit: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     reach: Reach
     reason: str | None
     delivered_at: str | None
@@ -208,6 +211,8 @@ class TenantMessageComposeUnit(ExactModel):
     id: str
     label: str
     kind: str
+    type: str | None = None  # UNIT-TYPES-2780
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     cards: int
 
 
