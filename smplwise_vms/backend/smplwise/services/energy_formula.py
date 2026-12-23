@@ -381,7 +381,8 @@ def to_text(ast: dict[str, Any], names: Mapping[str, str]) -> str:
     def name(mid: str) -> str:
         return f"[{names.get(mid, mid)}]"
 
-    def r(a: dict[str, Any], parent: int = 0, right: bool = False) -> str:
+    def r(a: dict[str, Any], parent: int = 0, above: str = "") -> str:
+        """`above`: the operation this is on the right of. Only a sum that is added to something can go without its brackets."""
         if "m" in a:
             return name(a["m"])
         if "n" in a:
@@ -390,10 +391,8 @@ def to_text(ast: dict[str, Any], names: Mapping[str, str]) -> str:
             return "-" + r(a["neg"], 3)
         op = a["op"]
         p = _PREC[op]
-        s = f"{r(a['args'][0], p)} {op} {r(a['args'][1], p, True)}"
-        if p < parent or (right and p == parent and op in "-/") or (right and p == parent and parent == 2):
-            return f"({s})"
-        return s
+        s = f"{r(a['args'][0], p)} {op} {r(a['args'][1], p, op)}"
+        return f"({s})" if p < parent or (above and p == parent and (above, op) != ("+", "+")) else s
 
     return r(ast)
 
