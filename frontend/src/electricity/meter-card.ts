@@ -313,10 +313,10 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   /** METERS-EASY-CONNECT-2780: with a transformer ratio a reading is typed as the face of the meter shows it; the energy it stands for is beside it. */
-  private faceHint(typed: string): string {
+  private faceHint(typed: string, ratio = this.ratio): string {
     if (this.ratio === 1) return '';
-    const kwh = afterRatio(typed, this.ratio);
-    return kwh == null ? tr('כמו שכתוב על המונה') : tr('כמו שכתוב על המונה. אחרי יחס שנאי {ratio}: {kwh} קוט״ש', { ratio: this.ratio, kwh: fmtReading(kwh) });
+    const kwh = afterRatio(typed, ratio);
+    return kwh == null ? tr('כמו שכתוב על המונה') : tr('כמו שכתוב על המונה. אחרי יחס שנאי {ratio}: {kwh} קוט״ש', { ratio, kwh: fmtReading(kwh) });
   }
 
   private openReplace() {
