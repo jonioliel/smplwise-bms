@@ -57,7 +57,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any]) -> Readings
         gone.append(_deleted_until(provider, m["meter_id"], since, end))
         for s in steps(m["meter_id"], since, end):
             out.append({"meter": {"id": m["meter_id"], "name": m["name"]}, "kind": s.kind, "at": s.at.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                        "day": s.at.astimezone(tz).date().isoformat(), "amount": None if s.wh is None else str((Decimal(s.wh) / whole).quantize(places))})
+                        "day": s.at.astimezone(tz).date().isoformat(), "amount": None if s.detail_wh is None else str((Decimal(s.detail_wh) / whole).quantize(places))})
     until = max((g for g in gone if g is not None), default=None)
     return Readings(sorted(out, key=lambda r: (r["at"], r["meter"]["id"])),
                     (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None)

@@ -313,10 +313,10 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   /** METERS-EASY-CONNECT-2780: with a transformer ratio a reading is typed as the face of the meter shows it; the energy it stands for is beside it. */
-  private faceHint(typed: string): string {
+  private faceHint(typed: string, ratio = this.ratio): string {
     if (this.ratio === 1) return '';
-    const kwh = afterRatio(typed, this.ratio);
-    return kwh == null ? tr('כמו שכתוב על המונה') : tr('כמו שכתוב על המונה. אחרי יחס {ratio}: {kwh} קוט״ש', { ratio: this.ratio, kwh: fmtReading(kwh) });
+    const kwh = afterRatio(typed, ratio);
+    return kwh == null ? tr('כמו שכתוב על המונה') : tr('כמו שכתוב על המונה. אחרי יחס שנאי {ratio}: {kwh} קוט״ש', { ratio, kwh: fmtReading(kwh) });
   }
 
   private openReplace() {
@@ -430,7 +430,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <dt>${tr('דיווח אחרון')}</dt><dd><span class="num">${fmtDateTime(d.last_report_at)}</span></dd>
         ${d.silent_after ? html`<dt>${tr('לא מדווח אחרי')}</dt><dd data-meter-silent-after>${silentText(d.silent_after)}</dd>` : nothing}
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
-        ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('מקדם שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
+        ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('יחס שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
         <dt>${tr('בחשבונות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
       </dl>`;
   }

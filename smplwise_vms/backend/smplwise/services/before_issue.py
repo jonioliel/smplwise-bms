@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
+from . import bill_readings
 from . import bill_same_days as same_days
 from .bill_readings import Readings
 
@@ -61,6 +62,20 @@ def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snap
     """`readings` are bill_readings.read, before the write lock."""
     billed, parts = same_days.billed(kind, conn, bill, snapshot)
     return Found(billed, readings, parts)
+
+
+def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any) -> Found:
+    """What the issue dialog says. Nothing about a bill that is not a draft, or that cannot be issued at all: there the click says why."""
+    from . import bill_ledger as bl
+
+    if bill["state"] != "draft":
+        return Found()
+    try:
+        bl.refuse_days(kind, conn, bill)
+    except ApiError:
+        return Found()
+    snapshot = json.loads(bill["snapshot_json"])
+    return look(kind, conn, bill, snapshot, bill_readings.read(kind, provider, snapshot))
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None) -> None:

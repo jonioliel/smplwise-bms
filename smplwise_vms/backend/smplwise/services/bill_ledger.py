@@ -165,6 +165,16 @@ def overlap_error(r: sqlite3.Row) -> ApiError:
     return conflict("period_overlap", tpl("התקופה חופפת לחיוב {number} שכבר הונפק.", number=r['number']), bill_id=r["id"], number=r["number"])
 
 
+def refuse_days(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> None:
+    """The days of a draft that no confirmation lets through: the place passed on, or its own account already billed them."""
+    eb = _eb()
+    p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
+    account_span.refuse_bill(conn, kind.name, bill["account_id"], p)  # TURNOVER-SEAL-2790: the place may have passed on since the draft was made
+    hit = overlapping(kind, conn, bill["account_id"], p, exclude=(bill["replaces_bill_id"],) if bill["replaces_bill_id"] else ())
+    if hit:
+        raise overlap_error(hit)
+
+
 def number_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, customer_number: str) -> tuple[str, str, int]:
     """(number, base, seq) in the SHARED number space: YYYY-MM-CCCC[/S][-R]; month = month of the period's LAST day (owner round 2).
     The sequence and the uniqueness are checked against `kind.number_tables` (the ledger of numbers ever used first)."""
@@ -193,11 +203,7 @@ def seal(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, comp: Any,
     `total`); `clock` is the owning module's clock seam, looked up by the wrapper at call time."""
     eb = _eb()
     account = conn.execute(f"SELECT * FROM {kind.account_table} WHERE id = ?", (bill["account_id"],)).fetchone() if kind.account_table else None
-    p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
-    account_span.refuse_bill(conn, kind.name, bill["account_id"], p)  # TURNOVER-SEAL-2790: the place may have passed on since the draft was made
-    hit = overlapping(kind, conn, bill["account_id"], p, exclude=(bill["replaces_bill_id"],) if bill["replaces_bill_id"] else ())
-    if hit:
-        raise overlap_error(hit)
+    refuse_days(kind, conn, bill)
     snap = comp.snapshot
     number, base, seq = number_for(kind, conn, bill, snap["customer"]["customer_number"])
     due = px.due_date(issue_date, snap["bill"]["payment_terms"])

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
 import { named, unitTypes } from './helpers/unit-types';
+import { sizeTold, watchPainted } from './helpers/window-size';
 
 // TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 and TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760
 // (docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md), on the REAL build against a mocked API, Hebrew and English.
@@ -126,11 +127,12 @@ async function install(page: Page, lang: Lang, data: Data) {
 }
 
 /**
- * The structure screen as drawn, read once its layout has stood still for six frames (a resized window is measured a frame after the
- * browser tells the screen its new size, and a font may still load): how far the page and the shell's scroller overflow, the picture's
+ * The structure screen as drawn, read once the browser has told it the size it has now (on a slow machine that is frames after the window
+ * changed, all of them alike) and its layout has stood still for six frames (a font may still load): how far the page and the shell's scroller overflow, the picture's
  * page (its floors, the height kept for them, the page keys) and the panels' heights. `still`: it did stand still within two seconds.
  */
 async function read(page: Page) {
+  await sizeTold(page);
   await settle(page);
   return page.evaluate(async () => {
     const find = (r: Document | ShadowRoot): HTMLElement | null => {
@@ -632,4 +634,22 @@ test.describe('TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 the building pictu
       await expect(s.locator('[data-ground] button').nth(1), 'the choice is kept').toHaveAttribute('aria-pressed', 'true');
     });
   }
+
+  // FLAKY-TENANTS-2790: the fit ran a frame after the browser had told the screen its new size, so the layout of the old size was painted in
+  // the new one - 1280x840 scrolled by 16 px and 1280x720 by 5, for some 50 ms, and for over half a second on a slow computer
+  test('a window made lower, then higher: no painted frame scrolls - the new size is fitted before it is painted', async ({ page }, info) => {
+    test.setTimeout(120_000);
+    const width = info.project.name === 'mobile' ? 390 : info.project.name === 'tablet' ? 1024 : 1280;
+    const [low, high] = info.project.name === 'mobile' ? [640, 940] : [600, 900];
+    await page.setViewportSize({ width, height: high });
+    await install(page, 'he', { n: 40, long: true, edit: true });
+    await open(page);
+    const painted = await watchPainted(page);
+    const heights = Array.from({ length: (high - low) / 20 + 1 }, (_, i) => high - 20 * i);
+    for (const height of [...heights, ...heights.slice(0, -1).reverse()]) {
+      await page.setViewportSize({ width, height });
+      expect.soft((await read(page)).overflow, `${width}x${height}: nothing scrolls once the size is told`).toEqual(FITS);
+    }
+    expect(await painted.scrolled(), `${width} px wide, ${low}-${high} px tall: the sizes that were painted scrolling`).toEqual([]);
+  });
 });

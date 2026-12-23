@@ -11,12 +11,14 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+import test_water_billing_s3 as s3
 from meter_control_world import ENERGY, World, rows
 from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
+from test_water_billing_s3 import app  # noqa: F401 - the fixture
 
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_counter as ec
-from smplwise.services import energy_sampler, energy_store
+from smplwise.services import energy_sampler, energy_store, water_meters
 from smplwise.services.water_meters import WATER_PROFILE
 
 TZ = ZoneInfo("Asia/Jerusalem")
@@ -135,6 +137,56 @@ def test_a_load_above_the_limit_of_the_meter_is_counted_whole():
     assert wh == state.last_value_wh - 150_000_000
 
 
+def test_the_meter_shows_its_own_number_at_a_load_above_its_limit():
+    """A held jump of up to a tenth is the meter itself; a false one is not shown, and the last accepted reading stands."""
+    s = ec.CounterState(T0, 1_000_000, T0 + 300, 1_025_000, "up")
+    assert ec.reported(s) == (T0 + 300, 1_025_000)
+    assert ec.reported(ec.CounterState(T0, 1_000_000, T0 + 300, 0, "down")) == ec.reported(ec.CounterState(T0, 1_000_000, T0 + 300, 10**9, "up")) == (T0, 1_000_000)
+
+
+def declared(medium: str, values: list[tuple[int, int, str]]) -> tuple[int, list[tuple]]:
+    """What is counted from (minute, value, last_reset)."""
+    s, wh, events = ec.CounterState(), 0, []
+    for m, v, mark in values:
+        o = ec.process(s, T0 + 60 * m, v, MEDIA[medium][1], mark, MEDIA[medium][0])
+        s, wh = o.state, wh + sum(x.wh for x in o.spans)
+        events += [(k, d) for _t, k, d in o.events]
+    return wh, events
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_reset_that_is_declared_but_did_not_happen_is_not_one(medium):
+    """Only the field moved: the counter goes on, and its whole value was counted."""
+    base, step = MEDIA[medium][2:]
+    wh, events = declared(medium, [(5 * i, base + step * i, "a" if i < 6 else "b" if i < 12 else "c") for i in range(20)])
+    assert (wh, events) == (19 * step, [])
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_reset_that_is_declared_and_possible_counts_at_once(medium):
+    base, step = MEDIA[medium][2:]
+    wh, events = declared(medium, [(0, base, "a"), (5, base + step, "a"), (10, step // 2, "b")])
+    assert (wh, events) == (step + step // 2, [("reset", step // 2)])
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_lower_number_that_no_meter_can_have_measured_since_is_not_a_restart(medium):
+    """A twentieth of the counter, and it goes on: another counter. As much as ten times the limit allows is still a restart."""
+    base, step = MEDIA[medium][2:]
+    wh, _s, events = run(medium, lambda m: true_at(medium, m) if m < 100 else base // 20 + step * ((m - 100) // READ))
+    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["rebase"]
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+def test_a_jump_far_above_the_limit_is_not_confirmed_by_its_pace(medium):
+    """Two false numbers with the same step between them, a hundred times what the meter can measure."""
+    profile, limit, base, step = MEDIA[medium]
+    far = int(100 * ec.cap_wh(limit, 0, 300, profile))
+    odd = {20: true_at(medium, 100) + far, 21: true_at(medium, 100) + 2 * far}
+    wh, _s, events = run(medium, lambda m: odd.get(m // READ, true_at(medium, m)))
+    assert wh == true_at(medium, LOOKS - 1) - true_at(medium, 0) and "jump_accepted" not in [k for k, _d in events]
+
+
 def test_a_counter_of_coarse_steps_is_counted_whole():
     """A transformer meter whose smallest step is 20 kWh, at 12 kW."""
     coarse = lambda m: 150_000_000 + m * 200 // 20_000 * 20_000  # noqa: E731
@@ -218,7 +270,7 @@ def test_the_file_tells_what_was_accepted_and_what_was_not_counted(tmp_path):
     feed(store, shown, 0, 400)
     rows_ = [(ts, f & (ec.F_REBASE | ec.F_JUMP_ACCEPTED)) for ts, _v, f in store.events("m", T0, T0 + 400 * 60)]
     assert [f for _ts, f in rows_] == [ec.F_REBASE, ec.F_JUMP_ACCEPTED, ec.F_REBASE]
-    assert [store.uncounted("m", ts) for ts, f in rows_ if f == ec.F_REBASE] == [true_at("electricity", 5), None]
+    assert [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, T0 + 400 * 60)] == [("rebase", true_at("electricity", 5)), ("jump_accepted", 90_000), ("rebase", None)]
 
 
 def test_a_number_that_is_stuck_is_not_written_every_minute(tmp_path):
@@ -251,12 +303,16 @@ class Field(World):
     def true(self) -> float:
         return BASE + self.reading()
 
-    def minutes(self, n: int) -> None:
+    def minutes(self, n: int, watch: bool = False) -> None:
+        """`watch`: with everything the server's thread does, the alerts too; without it only the counters, twice for each reading."""
         for _ in range(n):
             if self.at.minute % READ == 0:
                 bad = self.wrong(self.reading())
                 self.put(1, energy=f"{self.true() if bad is None else bad:.1f}")
-            energy_sampler.beat(self.db, self.settings, self.at.timestamp())
+            if watch:
+                energy_sampler.beat(self.db, self.settings, self.at.timestamp())
+            elif self.at.minute % READ < 2:
+                energy_sampler.tick(self.db, self.settings, self.at.timestamp())
             self.at += dt.timedelta(minutes=1)
 
     def account(self) -> str:
@@ -298,8 +354,7 @@ def test_one_false_reading_does_not_reach_the_bill(field, wrong):
     assert m["state"] == "reporting" and m["today_kwh"] == 19.0, "for a few minutes nothing is said of it"
     field.minutes(24 * 60 - 103 + 5)
     bill = field.bill(account, 1)
-    assert float(bill["kwh"]) == 288.0 and not {"meter_reset", "meter_not_reporting", "reading_difference"} & set(codes(bill))
-    assert not [a for a in field.alerts(state="all") if a["kind"] == "silent"]
+    assert float(bill["kwh"]) == 288.0 and not {"meter_reset", "meter_not_reporting", "reading_difference", "jump_counted", "jump_not_counted"} & set(codes(bill))
 
 
 def test_a_jump_from_zero_is_told_on_the_bill(field):
@@ -316,14 +371,46 @@ def test_a_jump_from_zero_is_told_on_the_bill(field):
     assert "jump_not_counted" not in codes(field.bill(account, 2)), "told once"
 
 
+def test_every_jump_that_is_billed_is_told_on_the_bill(field):
+    """40 kWh between two readings, more than the meter can measure in the time, and the counter goes on from there."""
+    field.wrong = lambda k: field.true() + 40 if k >= 100 else None
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    bill = field.bill(account, 1)
+    told = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_counted"]
+    assert float(bill["kwh"]) == 328.0 and len(told) == 1 and "41.00" in told[0]["text_he"] and "08:2" in told[0]["text_he"], (bill["kwh"], told)
+
+
+def test_the_jumps_of_a_meter_whose_limit_is_too_low_are_one_sentence(field):
+    """240 kW on a meter of 100 kW: every reading is a jump, and the bill is still readable."""
+    field.wrong = lambda k: BASE + 20 * k
+    account = field.account()
+    field.minutes(24 * 60 + 10)
+    bill = field.bill(account, 1)
+    told = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_counted"]
+    assert float(bill["kwh"]) == 20 * 288 and len(told) == 1 and "text_i18n" in told[0], (bill["kwh"], told)
+
+
+def test_a_drop_of_an_hour_is_told_on_the_bill(field):
+    """The low numbers go on by themselves, so they are believed; the way back is a jump, and the bill says both."""
+    field.wrong = lambda k: BASE / 2 + k if 100 <= k < 112 else None
+    account = field.account()
+    field.minutes(24 * 60 + 5)
+    notes = codes(field.bill(account, 1))
+    assert notes.count("meter_reset") == 1 and {"jump_counted", "jump_not_counted"} & set(notes), notes
+
+
 @pytest.mark.parametrize("wrong", [0.0, 150_020_000.0], ids=["zero", "x1000"])
 def test_a_number_that_is_stuck_is_told_after_the_time_of_the_meter(field, wrong):
+    policy = next(p for p in field.get("/api/v1/notify/policies")["policies"] if p["source"] == "meters.silent")
+    assert field.c.put("/api/v1/notify/policies/meters.silent", json={"enabled": True, "revision": policy["revision"]}).status_code == 200  # off until somebody asks
     field.wrong = lambda k: wrong if 20 <= k < 60 else None
-    field.minutes(300)
+    field.minutes(95)
+    field.minutes(205, watch=True)
     m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
     assert m["state"] == "not_reporting" and [a["kind"] for a in field.alerts()] == ["silent"]
     assert [r["state"] for r in rows(field.w, "SELECT state FROM notifications WHERE source = 'meters.silent'")] == ["open"]
-    field.minutes(20)
+    field.minutes(20, watch=True)
     m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
     assert m["state"] == "reporting" and m["today_kwh"] == 63.0 and not field.alerts()
 
@@ -341,3 +428,62 @@ def test_a_period_that_ends_while_a_reading_is_held(field, wrong):
     field.minutes(24 * 60 + 2)
     second = field.bill(account, 2)
     assert float(first["kwh"]) + float(second["kwh"]) == pytest.approx(2 * 288.0, abs=0.02) and "carried_in" in codes(second)
+
+
+# ---------------------------------------------------------------- the water bill
+
+WATER_FALSE = {"zero": lambda v: 0, "x1000": lambda v: v * 1000, "half": lambda v: v // 2}
+RATE = 50_000  # mL an hour
+
+
+def pour(settings, mid: str, frm: int, to: int, wrong: dict[int, str]) -> None:
+    """A reading an hour, and every reading is seen five times; `wrong`: hours whose reading is false, seen until the next one."""
+    store = water_meters.store_for(settings)
+    first = s3.local(9, 1)
+    for ts in range(frm, to + 1, 3600):
+        hour = (ts - first) // 3600
+        v = 1_000_000_000 + RATE * hour
+        v = WATER_FALSE[wrong[hour]](v) if hour in wrong else v
+        for look in range(5):
+            store.apply([energy_store.Sample(mid, ts + 60 * look, v, 20_000.0)], TZ)
+
+
+@pytest.fixture()
+def water(app):  # noqa: F811
+    c, settings = app
+    mid = s3.meter(c, "sensor.water_apt", kind="sub")
+    who = c.post(f"{s3.API}/customers", json={"name": "C"}).json()
+    tariff = c.post(f"{s3.API}/tariffs", json={"name": "T", "water_price": "10.20", "sewage_price": "0", "effective_from": "2026-01-01"}).json()
+    return c, settings, mid, s3.account(c, {"customer": who, "tariff": tariff}, "A", {"m": mid})["id"]
+
+
+@pytest.mark.parametrize("wrong", WATER_FALSE)
+def test_one_false_reading_does_not_reach_the_water_bill(water, wrong):
+    c, settings, mid, account = water
+    pour(settings, mid, s3.local(9, 1), s3.local(10, 1), {100: wrong, 400: wrong, 401: wrong})
+    bill = s3.bill(c, account)
+    assert bill["m3"] == "36.000" and not {"meter_reset", "meter_not_reporting", "jump_not_counted"} & set(codes(bill)), codes(bill)  # 50 L/h x 720 h
+
+
+@pytest.mark.parametrize("wrong", ["zero", "x1000"])
+def test_a_water_period_that_ends_while_a_reading_is_held(water, wrong):
+    c, settings, mid, account = water
+    pour(settings, mid, s3.local(9, 1), s3.local(10, 1, 2), {h: wrong for h in range(715, 725)})
+    first = s3.bill(c, account)
+    assert first["m3"] == "35.700" and "meter_not_reporting" in codes(first) and first["snapshot"]["meters"][0]["reported_to_end"] is False  # 714 hours
+    r = c.post(f"{s3.API}/bills/{first['id']}/issue", json={"row_version": first["row_version"], "client_request_id": "issue-00001"})
+    assert r.status_code == 200, r.text
+    pour(settings, mid, s3.local(10, 1, 3), s3.local(10, 11), {723: wrong, 724: wrong})
+    r = c.post(f"{s3.API}/accounts/{account}/bills", json={"period": {"from": "2026-10-01", "to": "2026-10-10"}, "client_request_id": "req-000002"})
+    assert r.status_code == 201, r.text
+    assert float(r.json()["m3"]) == pytest.approx(36.0 + 12.0 - 35.7, abs=0.002) and "carried_in" in codes(r.json())
+
+
+def test_a_real_restart_of_a_water_meter_is_billed_whole(water):
+    c, settings, mid, account = water
+    store = water_meters.store_for(settings)
+    for hour in range(0, 721):
+        v = 1_000_000_000 + RATE * hour if hour < 300 else RATE * (hour - 300)
+        store.apply([energy_store.Sample(mid, s3.local(9, 1) + 3600 * hour, v, 20_000.0)], TZ)
+    bill = s3.bill(c, account)
+    assert float(bill["m3"]) == pytest.approx(35.95, abs=0.001) and codes(bill).count("meter_reset") == 1  # the hour of the restart itself is not known

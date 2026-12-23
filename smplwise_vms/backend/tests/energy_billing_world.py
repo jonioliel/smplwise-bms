@@ -129,11 +129,11 @@ class FakeReadings:
 
     def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime):
         """BILL-SAME-DAYS-WARN-2800 (optional in the protocol): the steps of the counter that were not an ordinary reading and touch [start, end)."""
-        from smplwise.services.energy_billing_provider import MeterStep
+        from smplwise.services.energy_billing_provider import MeterEvent
 
-        found = [MeterStep(s.t0, s.t1, "reset", s.wh) for s in self._segs(meter_id) if s.reset] if meter_id in self.m else []
-        found += [MeterStep(t0, t1, kind, wh) for mid, t0, t1, kind, wh in self.odd if mid == meter_id]
-        return sorted((x for x in found if x.at > start and x.since < end), key=lambda x: x.at)
+        found = [(s.t0, s.t1, "reset", s.wh) for s in self._segs(meter_id) if s.reset] if meter_id in self.m else []
+        found += [(t0, t1, kind, wh) for mid, t0, t1, kind, wh in self.odd if mid == meter_id]
+        return [MeterEvent(t1, kind, wh) for t0, t1, kind, wh in sorted(found, key=lambda x: x[1]) if t1 > start and t0 < end]
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         """BILL-SAME-DAYS-WARN-2800 (optional in the protocol): the time of the oldest reading of the meter that is still kept."""

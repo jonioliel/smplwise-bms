@@ -25,7 +25,6 @@ from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
 from . import meter_measurements as measurements
-from .energy_billing_provider import MeterStep
 from .timeutil import parse_utc, site_zone_name, zone
 
 Coverage = Literal["full", "partial", "none"]
@@ -65,7 +64,7 @@ class MeterStatus:
 class MeterEvent:
     at: dt.datetime
     kind: str          # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
-    detail_wh: int | None  # reset: what the counter showed; rebase: what it showed above a 0 and was not counted (None: a drop)
+    detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop)
 
 
 @dataclass(frozen=True)
@@ -205,8 +204,7 @@ def _ts(value: dt.datetime) -> int:
     return int(value.timestamp())
 
 
-EVENT_KINDS = ((ec.F_RESET, "reset"), (ec.F_REBASE, "rebase"), (ec.F_SPIKE_DROPPED, "spike_dropped"), (ec.F_JUMP_ACCEPTED, "jump_accepted"),
-               (ec.F_NOISE, "noise_ignored"))
+EVENT_KINDS = ((ec.F_RESET, "reset"), (ec.F_SPIKE_DROPPED, "spike_dropped"), (ec.F_NOISE, "noise_ignored"))  # rebase, jump_accepted: ec.step_event
 
 
 # ---------------------------------------------------------------- the implementation
@@ -274,6 +272,8 @@ class EnergyProvider:
         c = self.store.cursor_info([meter_id]).get(meter_id)
         if c is None:
             return None
+        if c.held:  # METER-FALSE-READING-2790: what a held reading adds is not known yet
+            return _dt(c.last_ts)
         ts = max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None)
         return _dt(ts)
 
@@ -436,10 +436,10 @@ class EnergyProvider:
                 continue  # replacement rows: reported from the epochs below
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
-                    detail = value if kind == "reset" else self.store.uncounted(meter_id, ts) if kind == "rebase" else None
-                    if kind == "rebase" and detail is not None:
-                        detail = cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(detail))
-                    out.append(MeterEvent(_dt(ts), kind, detail))
+                    out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
+        for ts, flags, p, held in self.store.steps(meter_id, a, b):
+            kind, wh = ec.step_event(flags, p, held)
+            out.append(MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))))
         for e in meters.epochs(self.conn, meter_id):
             if e["reason"] == "first":
                 continue
@@ -449,10 +449,10 @@ class EnergyProvider:
         out.sort(key=lambda e: e.at)
         return out
 
-    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterStep]:
-        """BILL-SAME-DAYS-WARN-2800: the steps of the counter that were not an ordinary reading and touch [start, end)."""
-        return [MeterStep(_dt(t0), _dt(t1), kind, None if wh is None else cal.round_int(wh * self.factor_at(meter_id, t1)))  # type: ignore[arg-type]
-                for t0, t1, kind, wh in self.store.steps(meter_id, _ts(start), _ts(end))]
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading of the counter and touches (start, end)."""
+        return [MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh)))
+                for ts, kind, wh in self.store.odd_steps(meter_id, _ts(start), _ts(end))]
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))

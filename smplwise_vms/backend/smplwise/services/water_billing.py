@@ -44,7 +44,7 @@ from . import energy_pricing as px
 from . import energy_store as st
 from . import water_meters as wm
 from . import water_settings as ws
-from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo, MeterStep
+from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, data_until, is_held, meter_window
 from .energy_provider import coverage_of
 from ..test_reset import register_reset
@@ -115,7 +115,7 @@ class WaterReadings:
         c = self.store.cursor_info([meter_id]).get(meter_id)
         if c is None:
             return None
-        return _dt(max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
+        return _dt(c.last_ts if c.held else max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None))
 
     def held(self, meter_id: str) -> bool:
         """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
@@ -131,7 +131,7 @@ class WaterReadings:
 
     def events(self, meter_id: str, a: int, b: int) -> list[MeterEvent]:
         out = [MeterEvent(_dt(ts), "reset", value) for ts, value, flags in self.store.events(meter_id, a, b) if flags & ec.F_RESET and not flags & ec.F_MANUAL]
-        out += [MeterEvent(_dt(ts), "rebase", self.store.uncounted(meter_id, ts)) for ts, _v, flags in self.store.events(meter_id, a, b) if flags & ec.F_REBASE]
+        out += [MeterEvent(_dt(ts), *ec.step_event(flags, p, held)) for ts, flags, p, held in self.store.steps(meter_id, a, b)]
         for e in wm.epochs(self.conn, meter_id):
             if e["reason"] != "first":
                 at = _parse_iso(e["started_at"]) if e["started_at"].endswith("Z") else dt.datetime.fromisoformat(e["started_at"])
@@ -139,8 +139,8 @@ class WaterReadings:
                     out.append(MeterEvent(at, "replaced", e["start_reading_ml"]))
         return sorted(out, key=lambda e: e.at)
 
-    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterStep]:
-        return [MeterStep(_dt(t0), _dt(t1), kind, ml) for t0, t1, kind, ml in self.store.steps(meter_id, int(start.timestamp()), int(end.timestamp()))]
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        return [MeterEvent(_dt(ts), kind, ml) for ts, kind, ml in self.store.odd_steps(meter_id, int(start.timestamp()), int(end.timestamp()))]
 
     def kept_from(self, meter_id: str) -> dt.datetime | None:
         return _dt(self.store.kept_from(meter_id, self.now() - int(ws.value(self.conn, "water.raw_retention_days")) * 86400))
@@ -679,11 +679,12 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = m3(w.wh)
-        patience = dt.timedelta(0) if is_held(provider, mid) else stale  # METER-FALSE-READING-2790
+        held = is_held(provider, mid)
+        patience = dt.timedelta(0) if held else stale  # METER-FALSE-READING-2790
         coef = comp.coefficients[mid]
         last_report = provider.last_report_at(mid)
         known_to = data_until(provider, mid)
-        if known_to is None or (last_report is not None and last_report > known_to):
+        if known_to is None or (last_report is not None and last_report > known_to and not held):
             known_to = last_report
         manual = provider.manual_readings(mid, w.start.at, w_end + dt.timedelta(seconds=1))
         meters_out.append({
@@ -709,8 +710,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
         for r in w.resets:
             notes.append(eb.bill_note("meter_reset", note("bill.meter_reset_or_replaced", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
-        for at, wh in w.uncounted:
-            notes.append(eb.bill_note("jump_not_counted", note("bill.jump_not_counted_m3", name=name, at=_fmt_local(at, tz), amount=s3(m3(Decimal(wh)))), meter_id=mid, at=_iso(at)))
+        notes.extend(eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))))
     if len(pieces) > 1:
         notes.append(eb.period_split_note(pieces))
     terms = settings["payment_terms"]

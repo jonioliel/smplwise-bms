@@ -40,17 +40,8 @@ class MeterInfo:
 class MeterEvent:
     at: dt.datetime
     kind: str  # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    # `steps` (BILL-SAME-DAYS-WARN-2800): jump (counted) | uncounted (a jump that was not) | reset | held
     detail_wh: int | None = None
-
-
-@dataclass(frozen=True)
-class MeterStep:
-    """BILL-SAME-DAYS-WARN-2800: a step of the counter that was not an ordinary reading: from the reading before it to its own."""
-
-    since: dt.datetime
-    at: dt.datetime
-    kind: str  # jump (it was counted) | uncounted (a jump that was not) | reset (the counter restarted; `wh` since then) | held (not counted yet)
-    wh: int | None
 
 
 @dataclass(frozen=True)

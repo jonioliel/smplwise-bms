@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
 import { named, unitTypes } from './helpers/unit-types';
+import { sizeTold } from './helpers/window-size';
 
 // TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 (docs/changes/TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750.md): the structure screen's floor
 // step fits the height it is given, MEASURED - not fixed thresholds of width and height. Found by the three rows before it
@@ -111,6 +112,7 @@ async function install(page: Page, lang: Lang, data: Data) {
 
 /** How far the page and the shell's scroller overflow, both ways (0 = they fit; the control-screen rule), with the floor step's parts. */
 async function measure(page: Page) {
+  await sizeTold(page);
   await settle(page);
   return page.evaluate(() => {
     const doc = document.scrollingElement as HTMLElement;
@@ -172,6 +174,7 @@ const structure = (page: Page) => page.locator('sw-app tenants-index tenants-str
  * on screen, and what holds the focus inside the screen - its panel, its stepper, its data attributes, and a field's value and caret.
  */
 async function panels(page: Page) {
+  await sizeTold(page);
   await settle(page);
   return page.evaluate(() => {
     const find = (r: Document | ShadowRoot): Element | null => {
@@ -318,6 +321,7 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       expect(low.parts.cells, '1280x720: fewer apartments a page').toBeLessThan(8);
       expect((await shapes(page)).length, '1280x720: the layout holds still').toBe(1);
       await page.setViewportSize({ width: 1440, height: 900 });
+      await sizeTold(page);
       await settle(page);
       await expect(cells, 'back at 1440x900: 8 a page again').toHaveCount(8);
       await expect(s.locator('[data-cell-edit="1"]'), 'the chosen apartment stays chosen').toBeVisible();
@@ -339,6 +343,7 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       await expect(s.locator('[data-unit-list]'), '390x700: the card alone').toHaveCount(0);
       await expect(s.locator('[data-unit-back]')).toBeVisible();
       await page.setViewportSize({ width: 390, height: 844 });
+      await sizeTold(page);
       await settle(page);
       await expect(s.locator('[data-unit-list]'), 'back at 390x844: the list and the card together again').toBeVisible();
       await expect(s.locator('[data-unit-back]')).toHaveCount(0);

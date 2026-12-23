@@ -195,7 +195,7 @@ T0, WH = 1_760_000_400, 1_000_000
 UP, DROP = 900_000, -400_000
 
 
-def _steps(app, rows: list[tuple]) -> list[tuple[str, int, int, int | None]]:
+def _steps(app, rows: list[tuple]) -> list[tuple[str, int, int | None]]:
     """The steps the electricity provider tells of a counter that sent `rows` = (seconds, Wh over the first reading, the announced restart)."""
     from smplwise.services.energy_provider import EnergyProvider
 
@@ -207,24 +207,24 @@ def _steps(app, rows: list[tuple]) -> list[tuple[str, int, int, int | None]]:
     with Database(settings.db_path).connection(mode="read") as conn:
         p = EnergyProvider(conn, store)
         assert p.steps("e1", at(0), at(1800)) == [] and p.steps("e1", at(3600), at(7200)) == [] and p.steps("nobody", at(0), at(7200)) == []
-        return [(x.kind, int(x.since.timestamp()) - T0, int(x.at.timestamp()) - T0, x.wh) for x in p.steps("e1", at(0), at(7200))]
+        return [(x.kind, int(x.at.timestamp()) - T0, x.detail_wh) for x in p.steps("e1", at(0), at(7200))]
 
 
 BEFORE = [(0, 0), (900, 100), (1800, 200)]
 
 
 @pytest.mark.parametrize("rows,step", [
-    ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 1800, 2700, 900_100)),
-    ([(2700, 300 + UP)], ("held", 1800, 2700, 900_100)),
-    ([(2700, 300 + DROP)], ("held", 1800, 2700, None)),                       # lower than the reading before it
-    ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 1800, 2700, 10_300)),
-    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("reset", 1800, 2700, 0)),     # a lower level that stayed: nothing was counted in that step
+    ([(2700, 300 + UP), (3600, 400 + UP)], ("jump", 3600, 900_100)),
+    ([(2700, 300 + UP)], ("held", 2700, 900_100)),
+    ([(2700, 300 + DROP)], ("held", 2700, None)),                             # lower than the reading before it
+    ([(2700, 300 - 990_000), (3600, 400 - 990_000)], ("reset", 3600, 10_400)),
+    ([(2700, 300 + DROP), (3600, 400 + DROP)], ("reset", 3600, 0)),           # a lower level that stayed: nothing was counted in that step
 ])
 def test_the_electricity_provider_tells_each_kind_of_step(app, rows, step):
     assert _steps(app, BEFORE + rows) == [step]
 
 
-def _raw(app, rows: list[tuple]) -> list[tuple[str, int, int, int | None]]:
+def _raw(app, rows: list[tuple]) -> list[tuple[str, int, int | None]]:
     """As `_steps`, without its checks of the edges."""
     from smplwise.services.energy_provider import EnergyProvider
 
@@ -234,17 +234,17 @@ def _raw(app, rows: list[tuple]) -> list[tuple[str, int, int, int | None]]:
         store.apply([st.Sample("e1", T0 + s, WH + more, 10.0)], TZ)
     with Database(settings.db_path).connection(mode="read") as conn:
         at = lambda s: dt.datetime.fromtimestamp(T0 + s, dt.timezone.utc)  # noqa: E731
-        return [(x.kind, int(x.since.timestamp()) - T0, int(x.at.timestamp()) - T0, x.wh) for x in EnergyProvider(conn, store).steps("e1", at(0), at(9 * 3600))]
+        return [(x.kind, int(x.at.timestamp()) - T0, x.detail_wh) for x in EnergyProvider(conn, store).steps("e1", at(0), at(9 * 3600))]
 
 
 def test_a_jump_from_a_zero_was_not_counted_and_is_told_with_its_amount(app):
-    assert _raw(app, [(0, -WH), (2700, 0), (3600, 100)]) == [("uncounted", 0, 2700, 1_000_000)]
+    assert _raw(app, [(0, -WH), (2700, 0), (3600, 100)]) == [("uncounted", 3600, 1_000_000)]
 
 
-def test_the_same_number_sent_again_keeps_the_day_it_was_first_sent(app):
+def test_the_same_number_sent_again_stays_held_from_the_day_it_was_first_sent(app):
     same = [(2700 + 3600 * i, 300 - 990_000) for i in range(5)]
-    assert _raw(app, BEFORE + same) == [("held", 1800, 2700, None)]
-    assert _raw(app, [(8 * 3600, 400 - 990_000)]) == [("reset", 1800, 2700, 10_300)]
+    assert _raw(app, BEFORE + same) == [("held", 2700, None)]
+    assert _raw(app, [(8 * 3600, 400 - 990_000)]) == [("reset", 8 * 3600, 10_400)]
 
 
 def test_a_restart_that_an_earlier_version_counted_at_once_is_its_own_reading(app):
@@ -256,7 +256,7 @@ def test_a_restart_that_an_earlier_version_counted_at_once_is_its_own_reading(ap
         mid = conn.execute("SELECT meter_id FROM cursor").fetchone()[0]
         conn.executemany("INSERT INTO readings(meter_id, ts, value_wh, flags) VALUES (?, ?, ?, ?)",
                          [(mid, T0 + 900, WH + UP, ec.F_GLITCH), (mid, T0 + 1800, 700, ec.F_RESET), (mid, T0 + 2700, 900, 0)])
-    assert _raw(app, []) == [("reset", 0, 1800, 700)]
+    assert _raw(app, []) == [("reset", 1800, 700)]
 
 
 def test_deleted_readings_are_known_from_the_store(app):

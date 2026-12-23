@@ -24,7 +24,7 @@ from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, customers
-from ..services import before_issue, bill_readings
+from ..services import before_issue, bill_ledger, bill_readings
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -911,11 +911,7 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
 @router.get("/energy/bills/{bid}/before-issue", **wire(W.EnergyBeforeIssue))
 def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_bills), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters."""
-    bill = eb.get_bill(conn, bid)
-    if bill["state"] != "draft":
-        return before_issue.Found().api()
-    snapshot = json.loads(bill["snapshot_json"])
-    return before_issue.look(eb.KIND, conn, bill, snapshot, bill_readings.read(eb.KIND, get_provider(conn, settings_of(request)), snapshot)).api()
+    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), get_provider(conn, settings_of(request))).api()
 
 
 @router.post("/energy/bills/{bid}/issue", **wire(W.EnergyBill))
@@ -953,6 +949,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
             fresh = eb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_kwh": bill["kwh"], "new_kwh": comp.kwh, "row_version": fresh["row_version"]})
+        bill_ledger.refuse_days(eb.KIND, w, cur)  # said first: nothing to decide about a bill that cannot be issued
         found = before_issue.look(eb.KIND, w, cur, comp.snapshot, readings)
         if found.why and found.revision != body.seen:
             raise found.refusal()

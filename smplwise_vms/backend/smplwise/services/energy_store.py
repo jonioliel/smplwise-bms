@@ -662,10 +662,10 @@ class EnergyStore:
                 row = self._cursor(conn, mid) if mid is not None else None
                 if row is None:
                     continue
-                # METER-FALSE-READING-2790: while a reading is held nobody knows what the meter says, so its last report is the last accepted one
-                sure = row["held_ts"] is None
-                out[ext] = CursorInfo(row["seen_ts" if sure else "last_ts"], row["seen_value_wh" if sure else "last_value_wh"], row["last_ts"], row["last_value_wh"],
-                                      bool(row["unavailable"]), row["epoch_id"], not sure)
+                # METER-FALSE-READING-2790: a held reading may be false; what is shown then, and since when, is ec.reported's answer
+                held = row["held_ts"] is not None
+                seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held)
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:
@@ -845,51 +845,43 @@ class EnergyStore:
                                 (mid, start, end, EVENT_FLAGS)).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
 
-    def uncounted(self, ext_id: str, ts: int) -> int | None:
-        """METER-FALSE-READING-2790: what the counter showed above a 0 when it was rebased at `ts`, and was not counted. None: it was rebased after a drop."""
-        with self.db.connection(mode="read", label="energy.uncounted") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            last = "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) {} 0 ORDER BY ts DESC LIMIT 1"
-            held = conn.execute(last.format("!="), (mid, ts, ec.F_GLITCH)).fetchone()
-            before = conn.execute(last.format("="), (mid, held["ts"], NOT_ACCEPTED)).fetchone() if held is not None else None
-        return int(held["value_wh"]) if before is not None and before["value_wh"] == 0 and held["value_wh"] > 0 else None
-
-    def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, str, int | None]]:
-        """BILL-SAME-DAYS-WARN-2800: the steps that were not an ordinary reading and touch [start, end), oldest first: (the reading before, the
-        reading, the kind, the amount). Told from the flags the counter rules left on the readings (services/energy_counter.py), so only while the
-        readings are kept: jump (counted), uncounted (a jump that was not), reset (the amount counted since; 0 for a lower level that stayed), held
-        (still waiting; None when it is lower). A restart that the source announces (`last_reset`) is ordinary; a replaced meter has its epochs."""
-        out: list[tuple[int, int, str, int | None]] = []
+    def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
+        """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
+        value that the reading at `ts` confirmed)]. None: no held reading is kept between the two."""
         with self.db.connection(mode="read", label="energy.steps") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
                 return []
-            last = "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) {} 0 ORDER BY ts DESC LIMIT 1"
-            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 AND (flags & ?) = 0 ORDER BY ts",
-                                (mid, start, ec.F_JUMP_ACCEPTED | ec.F_RESET | ec.F_REBASE, ec.F_MANUAL | ec.F_LAST_RESET)).fetchall()
-            for ts, value, flags in rows:
-                prev = conn.execute(last.format("="), (mid, ts, NOT_ACCEPTED)).fetchone()
-                since, before = (prev["ts"], prev["value_wh"]) if prev is not None else (ts, None)
-                at, held = ts, conn.execute(last.format("!="), (mid, ts, ec.F_GLITCH)).fetchone()
-                if held is not None and held["ts"] > since and held["value_wh"] <= value:
-                    # the flag is on the reading that confirmed the step: the step is the held one, from the first time it was sent
-                    value = held["value_wh"]
-                    at = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND value_wh = ? AND (flags & ?) != 0",
-                                      (mid, since, ts, value, ec.F_GLITCH)).fetchone()[0]
-                if at <= start or since >= end:
-                    continue
-                more = None if before is None else value - before
-                if flags & ec.F_RESET:
-                    out.append((since, at, "reset", max(0, value)))
-                elif flags & ec.F_JUMP_ACCEPTED:
-                    out.append((since, at, "jump", more))
-                else:
-                    out.append((since, at, "uncounted", more) if more and more > 0 else (since, at, "reset", 0))
+            last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) {} 0 ORDER BY x.ts DESC LIMIT 1)"
+            rows = conn.execute(
+                f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED, "=")} AS t0, {last.format("x.value_wh", NOT_ACCEPTED, "=")} AS p,
+                           {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
+                    FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND r.ts < ? AND (r.flags & ?) != 0 ORDER BY r.ts""",
+                (mid, start, end, ec.F_JUMP_ACCEPTED | ec.F_REBASE)).fetchall()
+        return [(r["ts"], r["flags"], r["p"], r["hv"] if r["th"] is not None and r["th"] > r["t0"] else None) for r in rows if r["t0"] is not None]
+
+    def odd_steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, str, int | None]]:
+        """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading and touches (start, end), oldest first: [(ts, kind, amount)]. Only what the counter
+        rules wrote on the readings, so only while these are kept: jump (counted), uncounted (a jump that was not), reset (the counter began again: what
+        it shows since; 0 for a lower level that stayed), held (waits for the next reading; None when it is lower). A restart that the source announces
+        and a meter that was replaced are ordinary."""
+        with self.db.connection(mode="read", label="energy.odd_steps") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return []
+            after = conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND (flags & ?) = 0", (mid, end, NOT_ACCEPTED)).fetchone()[0]
             cur = self._cursor(conn, mid)
+        last = end if after is None else after + 1  # the first reading after the end still counts time before it
+        ordinary = ec.F_MANUAL | ec.F_LAST_RESET
+        out: list[tuple[int, str, int | None]] = [(ts, "reset", value) for ts, value, flags in self.events(ext_id, start + 1, last) if flags & ec.F_RESET and not flags & ordinary]
+        for ts, flags, p, held in self.steps(ext_id, start + 1, last):
+            if not flags & ordinary:
+                kind, up = ec.step_event(flags, p, held)
+                out.append((ts, "jump", up) if kind == "jump_accepted" else (ts, "uncounted", up) if up else (ts, "reset", 0))
         if cur is not None and cur["held_ts"] is not None and cur["last_ts"] < end and cur["held_ts"] > start:
-            more = cur["held_value_wh"] - cur["last_value_wh"]
-            out.append((cur["last_ts"], cur["held_ts"], "held", more if more > 0 else None))
-        return out
+            up = cur["held_value_wh"] - cur["last_value_wh"]
+            out.append((cur["held_ts"], "held", up if up > 0 else None))
+        return sorted(out, key=lambda x: x[0])
 
     def kept_from(self, ext_id: str, raw_before: int) -> int | None:
         """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no

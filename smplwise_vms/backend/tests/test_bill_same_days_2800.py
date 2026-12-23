@@ -120,6 +120,16 @@ def test_one_shared_day_is_listed_and_neighbouring_periods_are_not(w):
     assert _days(w, _draft(w, after["id"], {"from": "2026-10-01", "to": "2026-10-01"}))["billed"] == []
 
 
+def test_a_bill_that_cannot_be_issued_is_refused_and_not_asked(w):
+    """Its own account billed a part of the days, and another account all of them: only the first is said, because no confirmation helps."""
+    a, b = _two(w, MAIN, MAIN)
+    long, short = _draft(w, b["id"]), _draft(w, b["id"], {"from": "2026-09-01", "to": "2026-09-05"})
+    assert _issue(w, short).status_code == 200
+    _issued(w, a["id"], {"from": "2026-09-06", "to": "2026-09-30"})
+    assert _days(w, long) == {"billed": [], "readings": [], "unchecked_until": None, "revision": None}
+    assert _issue(w, long).json()["code"] == "period_overlap"
+
+
 def test_a_void_bill_a_draft_and_the_replaced_original_are_not_counted(w):
     a, b = _two(w, MAIN, MAIN)
     first = _draft(w, a["id"])
