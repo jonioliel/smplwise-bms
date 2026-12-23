@@ -498,10 +498,10 @@ export class ElecSettingsBusiness extends ElecBase {
     const when = saved.updated_at ? fmtDateTime(saved.updated_at) : '';
     return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:thin solid var(--sw-border);padding-block-start:var(--sw-s-4);margin-block-start:var(--sw-s-1)">
       <b class="h3" id="hp">${tr('איך משלמים')}</b>
-      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${app ? tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.') : tr('מודפס בכל חשבון חשמל ומים. שדה ריק לא מוצג.')}</div>
+      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${app ? tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.') : tr('הפרטים לחשבונות החשמל והמים המודפסים. שדה ריק לא מוצג.')}</div>
       <div class="form">${this.howFld('payee', tr('שם המוטב'))}${this.howFld('bank', tr('בנק'))}${this.howFld('branch', tr('סניף'), { ltr: true })}${this.howFld('account', tr('מספר חשבון בנק'), { ltr: true })}
         ${this.howFld('phone', tr('טלפון לבירורים'), { ltr: true })}${this.howFld('link', tr('קישור לתשלום'), { ltr: true })}${this.howFld('text', tr('הסבר חופשי'), { wide: true })}
-        ${this.onPaper === undefined ? nothing : html`<div class="fld wide" data-pay-paper><sw-toggle label=${tr('להדפיס גם בחשבון עצמו')} ?checked=${this.onPaper} ?disabled=${!edit} @change=${(e: Event) => (this.onPaper = toggled(e))}></sw-toggle>
+        ${this.onPaper === undefined ? nothing : html`<div class="fld wide" data-pay-paper><sw-toggle label=${tr('להדפיס בחשבון עצמו')} ?checked=${this.onPaper} ?disabled=${!edit} @change=${(e: Event) => (this.onPaper = toggled(e))}></sw-toggle>
           <div class="mut">${tr('כל חשבון נושא את הפרטים כפי שהיו ביום ההפקה. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`}
         ${this.ask ? html`<div class="fld wide"><span class="lbl">${tr('כשמשנים את חשבון הבנק או את קישור התשלום')}</span>
           <sw-chip-choice label=${tr('כשמשנים את חשבון הבנק או את קישור התשלום')} value=${this.ask} ?disabled=${!edit} .options=${payChoices()} @change=${(e: CustomEvent<ChipChoiceChange<PayConfirm>>) => (this.ask = e.detail.value)}></sw-chip-choice>
