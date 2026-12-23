@@ -101,7 +101,7 @@ def test_the_monthly_report_is_in_that_order(house):
 
 
 def test_the_meters_of_a_customer_are_in_that_order(g, dana):  # noqa: F811
-    account(g, dana["energy_customer_id"], "ac1")
+    account(g, dana["billing"]["id"], "ac1")
     for i, name in enumerate(MIXED):
         put(g, "energy_meters", id=f"m{i}", source_ref=f"sensor.m{i}", display_name=name, unit="kWh", unit_factor=1000, status="active", created_at=NOW, updated_at=NOW)
         put(g, "energy_account_meters", account_id="ac1", meter_id=f"m{i}")
