@@ -24,4 +24,8 @@ are put over the reports. Because the meter is invented, the right total is know
 **Healthy meters: no failure is ever allowed.** For the other kinds `KNOWN` holds the exact number that fails today, with the reason. More fails
 the test as a regression; fewer fails it too, and asks to lower the number. The list only gets shorter.
 
+**A healthy meter whose limit is too low** has tests of its own: a steady load of 3, 12 and 50 times the limit, a new number every minute or every
+five, a register that has just begun or an old one. All of it is counted, at most two readings late. When such a meter also restarts, on any of
+ten following minutes, no more than four readings are lost.
+
 One more test drives nine meters through the real `EnergyStore` and compares the totals, so the oracle hands the readings over as the store does.

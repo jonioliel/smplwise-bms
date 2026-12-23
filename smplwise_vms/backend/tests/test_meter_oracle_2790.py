@@ -33,7 +33,7 @@ KNOWN: dict[str, tuple[int, int, str]] = {   # kind: (electricity, water, why)
     "digit_hour": (1, 0, LEVEL),
     "x0.001_hour": (7, 8, LEVEL),
     "replaced": (2, 0, "a replacement without a start reading: the old meter's number is taken for the new one's first"),
-    "two in a row": (10, 7, "one of the two is a kind of this list"),
+    "two in a row": (11, 7, "one of the two is a kind of this list, or a number x1000 on a register that has only just begun"),
 }
 
 
@@ -74,6 +74,41 @@ def test_a_fault_never_becomes_energy(medium, kind):
 def test_the_list_of_known_failures_is_honest():
     assert not set(KNOWN) & set(HEALTHY), "a healthy meter is never allowed to fail"
     assert set(KNOWN) <= {*mo.KINDS, "two in a row"} and all(a + b > 0 and why for a, b, why in KNOWN.values())
+
+
+# ---------------------------------------------------------------- a healthy meter with a limit that is too low
+
+LIMIT = {"electricity": 10.0, "water": 2_000.0}   # kW, litres an hour
+
+
+def missing(medium: str, times: float, every: int, start: int, restart: int | None = None, minutes: int = 480) -> float:
+    """A steady load `times` the limit: what was used and not counted at the end, in readings (the use between two of them)."""
+    unit, limit = 1 if medium == "electricity" else 1000, LIMIT[medium]
+    c, base, shown = mo.Counter(ec, MEDIA[medium][1], limit), float(start * unit), 0
+    for m in range(minutes + 1):
+        used = times * limit * 60 * m / 3.6
+        if m == restart:
+            base = -used
+        if 60 * m % every == 0:
+            shown = int(base + used)
+        c.poll(1_790_035_200 + 60 * m, shown, None)
+    assert c.total <= used, "never more than was used"
+    return (int(used) - c.total) / (times * limit * every / 3.6)
+
+
+@pytest.mark.parametrize("medium", MEDIA)
+@pytest.mark.parametrize("times", [3, 12, 50])
+def test_a_load_above_the_limit_is_counted_all_the_same(medium, times):
+    """A new number every minute, or every five; a register that has just begun, or an old one. At most two readings wait for the next one."""
+    late = {(every, start): round(missing(medium, times, every, start), 1) for every in (60, 300) for start in (0, 20_000, 5_000_000)}
+    assert max(late.values()) <= 2.1, late
+
+
+@pytest.mark.parametrize("times", [2, 12, 50])
+def test_a_restart_under_such_a_load_loses_a_few_readings_and_no_more(times):
+    """The restart falls on each of ten following minutes: what waited at that moment is gone, what comes after it is counted."""
+    lost = {(every, m): round(missing("electricity", times, every, 5_000_000, restart=200 + m), 1) for every in (60, 300) for m in range(10)}
+    assert max(lost.values()) <= 4.1, lost
 
 
 # ---------------------------------------------------------------- the oracle itself
