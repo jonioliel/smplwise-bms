@@ -5,7 +5,9 @@ One branch for everything about a customer, so that 2.79 is built from one head:
 unit types (`UNIT-TYPES-2780`), on the train of 2.78. Each row keeps its own change document; this one says what the parts needed from each
 other. Everything about customers stays behind `customers.enabled` (off), except what section 4 names.
 
-Migrations: 0263 (customers) and 0264 (unit types), after 0262 of 2.78, with no gap.
+Migrations: 0263 (customers) and 0264 (unit types), after 0262 of 2.78, with no gap. A database of 2.78 as published (up to 0262), with data, goes up in
+one start: every row stays as it was, a unit of a commercial building keeps the word "unit", the customers stay off, and a second start changes nothing
+(`test_a_278_database_with_data_becomes_279_and_a_second_start_does_nothing`). 0265 and 0266 belong to other rows.
 
 ## 1. What was added between the parts
 
@@ -60,7 +62,7 @@ Found by the first run on the runner, and by walking through the whole flow as o
 | A unit that a customer holds and nobody lives in was called empty at the residents, while a turnover calls a place empty when nobody holds it | `tenants/tenants-residents.ts`: "No residents" |
 | One customer, employee, office, invitation or bill was counted in the plural | `i18n/count-words.ts` |
 | A database that had already counted 0264 for another file did not start | `db.py`: the repair at the start adds the column of 0264 before it fills it. Nobody has such a database from a release; it came out when the numbering test of 2.78 met the unit types |
-| The mockup of the card carried the sheet and the icons of the residents' page into the product's bundle | the picture "what the resident sees" is gone from the mockup (`customer-card/app-view.ts`, last in 6f9a8f136); the bills in the residents' app are a row of their own |
+| The mockup of the card carried the sheet and the icons of the residents' page into the product's bundle | the picture "what the resident sees" is gone from the mockup (`customer-card/app-view.ts`, last in 6f9a8f136). It moves to 2.80, together with the resident's own screen of his bills |
 | The hint over a bar of the consumption stood in the wrong place on an English screen in Safari and Firefox | `use-bars.ts`: `:host(:dir(ltr))` |
 
 ## 4. What changes with the switch off
