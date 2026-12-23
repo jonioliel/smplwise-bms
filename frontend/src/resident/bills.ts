@@ -15,7 +15,7 @@ import type { SectionCtx } from './registry';
 import { MEANS, moneyOf, PAY_WORDS, type Means } from './section-payments';
 import { fill, text, type Words } from './text';
 
-export const BILL_WORDS = {
+const BILL_WORDS = {
   both: { he: 'חשמל ומים', en: 'Electricity and water' },
   electricity: { he: 'חשמל', en: 'Electricity' },
   water: { he: 'מים', en: 'Water' },
