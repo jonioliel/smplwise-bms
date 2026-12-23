@@ -12,6 +12,11 @@ import { at } from './page-access-mock';
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const size = () => test.info().project.name;
 const onlyOn = (...sizes: string[]) => test.skip(!sizes.includes(size()), `for ${sizes.join(', ')}`);
+/** The page with the screen in it: the screen comes in a file of its own and then asks for its customer, which on a loaded runner takes seconds. */
+async function open(page: Page, url: string) {
+  await gotoApp(page, url);
+  await expect(page.locator('customer-list-view, customer-card-view, customer-match-view, customer-use-bars').first()).toBeVisible({ timeout: 20_000 });
+}
 /** The element that has the focus, through the shadow roots. */
 const focused = (page: Page) => page.evaluate(() => {
   let e = document.activeElement;
@@ -48,7 +53,7 @@ async function rich(page: Page, c: Customer) {
 test('Back on a phone goes from a part of the card to the card, and the focus follows', async ({ page }) => {
   onlyOn('mobile');
   await bills(page);
-  await gotoApp(page, at('/infra/electricity/customers', 'light'));
+  await open(page, at('/infra/electricity/customers', 'light'));
   await page.locator('customer-list-view [data-customer-row="e-c1"] a').click();
   const card = page.locator('customer-card-view');
   await card.locator('[data-open="bills"]').click();
@@ -72,7 +77,7 @@ test('Back on a phone goes from a part of the card to the card, and the focus fo
 test('whoever comes back from a bill is in the part he left', async ({ page }) => {
   onlyOn('tablet', 'mobile');
   await bills(page);
-  await gotoApp(page, at('/infra/electricity/customers/e-c1', 'light'));
+  await open(page, at('/infra/electricity/customers/e-c1', 'light'));
   const card = page.locator('customer-card-view');
   if (size() === 'mobile') await card.locator('[data-open="bills"]').click();
   else await card.getByRole('tab').nth(1).click();
@@ -85,7 +90,7 @@ test('whoever comes back from a bill is in the part he left', async ({ page }) =
 test('the list is as it was left when he comes back from a customer', async ({ page }) => {
   await bills(page);
   if (size() === 'desktop') await page.setViewportSize({ width: 1280, height: 620 });
-  await gotoApp(page, at('/infra/electricity/customers', 'light'));
+  await open(page, at('/infra/electricity/customers', 'light'));
   const list = page.locator('customer-list-view');
   const filter = list.locator('sw-segmented');
   const rows = () => list.locator('[data-customer-row]').evaluateAll((all) => all.map((e) => e.getAttribute('data-customer-row')));
@@ -116,9 +121,9 @@ test('the list is as it was left when he comes back from a customer', async ({ p
 
 test('a new customer without a name: the form goes to the field and says why, and a step of a phone is announced', async ({ page }) => {
   const mock = await bills(page);
-  await gotoApp(page, at('/infra/electricity/customers/new', 'light'));
+  await open(page, at('/infra/electricity/customers/new', 'light'));
   const form = page.locator('customer-create-dialog');
-  await expect(form.locator('[data-f="name"]')).toBeVisible();
+  await expect(form.locator('[data-f="name"]')).toBeVisible({ timeout: 20_000 }); // the form comes in a file of its own
   if (size() === 'mobile') {
     await form.locator('[data-next]').click();
     await expect.poll(() => focused(page)).toContain('data-step=2');
@@ -147,7 +152,7 @@ test('the details of a customer without an account say why they are not saved', 
     if (route.request().method() !== 'GET') writes.push(route.request().postDataJSON());
     return json(route, card);
   });
-  await gotoApp(page, at(`/infra/electricity/customers/card/${c.id}`, 'light'));
+  await open(page, at(`/infra/electricity/customers/card/${c.id}`, 'light'));
   await page.locator('customer-card-view [data-edit]').click();
   const form = page.locator('customer-card-changes [data-change="details"]');
   await form.locator('input[name="name"]').fill('');
@@ -170,9 +175,11 @@ test('the people of a customer: every box has its own name, a refusal is seen in
   await bills(page);
   const c = customerOf('c1', 'demo');
   const mine = cardWire(c).contacts;
+  let home: string | undefined; // every one of them lives in one unit: that of the first, and of a whole floor the first that is asked
   await page.route('**/api/v1/tenants/units/*/cards', (route) => {
     const unit = new URL(route.request().url()).pathname.split('/').at(-2);
-    const all = unit === mine[0]?.unit_id || !mine[0]?.unit_id ? mine : [];
+    home ??= mine[0]?.unit_id || unit;
+    const all = unit === home ? mine : [];
     return json(route, { unit: null, cards: all.map((p) => ({ id: p.card_id, unit_id: unit, name: p.name, role: p.role })) });
   });
   let answer: 'no' | 'yes' = 'no';
@@ -181,7 +188,7 @@ test('the people of a customer: every box has its own name, a refusal is seen in
     if (answer === 'no') return json(route, { code: 'conflict', user_message: 'לא נשמר', details: {} }, 409);
     return json(route, { ...cardWire(c), contacts: mine.slice(1) });
   });
-  await gotoApp(page, at('/infra/electricity/customers/e-c1', 'light'));
+  await open(page, at('/infra/electricity/customers/e-c1', 'light'));
   if (size() === 'mobile') await page.locator('customer-card-view [data-open="people"]').click();
   await page.locator('customer-card-view [data-add="card-add-person"]').click();
   const form = page.locator('customer-card-changes [data-change="people"]');
@@ -209,15 +216,16 @@ test('an eight-figure amount fits, and leaves the name of the customer readable'
   await rich(page, customerOf('c1', 'demo'));
   if (size() === 'mobile') await page.setViewportSize({ width: 360, height: 740 });
   if (size() === 'tablet') await page.setViewportSize({ width: 768, height: 1024 });
-  await gotoApp(page, at('/infra/electricity/customers', 'light'));
+  await open(page, at('/infra/electricity/customers', 'light'));
   const row = page.locator('customer-list-view [data-customer-row="e-c1"]');
   await expect(row.locator('.owes')).toContainText('12,345,678.90');
   expect(await inside(page, 'customer-list-view', '[data-customer-row]', '.owes, .rowlink'), 'the amount is in its row').toEqual([]);
   expect((await row.locator('.rowlink').boundingBox())?.width ?? 0, 'the name has room for words').toBeGreaterThan(90);
 
-  await gotoApp(page, at('/infra/electricity/customers/e-c1', 'light'));
+  await open(page, at('/infra/electricity/customers/e-c1', 'light'));
   const card = page.locator('customer-card-view');
-  if (size() === 'mobile') {
+  await expect(card.locator('h2').first()).toBeVisible();
+  if (await card.getAttribute('data-layout') === 'phone') { // a tablet that is held upright too
     await expect(card.locator('[data-open="bills"]')).toContainText('12,345,678.90');
     expect(await inside(page, 'customer-card-view', '.well', '.sum, .tag, .tx')).toEqual([]);
     expect(await card.locator('.hub .tx b').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), 'no title of a part is cut').toEqual([]);
@@ -225,7 +233,7 @@ test('an eight-figure amount fits, and leaves the name of the customer readable'
   } else {
     await expect(card.locator('.kpi b').first()).toContainText('12,345,678.90');
     expect(await inside(page, 'customer-card-view', '.kpi', 'b, bdi'), 'every figure is in its box').toEqual([]);
-    if (size() === 'tablet') await card.getByRole('tab').nth(1).click();
+    if (await card.getAttribute('data-layout') === 'mid') await card.getByRole('tab').nth(1).click();
   }
   const bill = card.locator('[data-part="bills"] .well', { hasText: '12,345,678.90' }).first();
   await expect(bill).toBeVisible();
@@ -241,7 +249,7 @@ test('a customer with a one-letter name, no number, no phone and no email leaves
   for (const r of rows.items) if (r.id === c.id) Object.assign(r, { name: 'נ', energy_customer_id: null, places: [], bills: { to_pay: '0.00', open: 0, late: 0 } });
   await page.route('**/api/v1/customers/overview', (route) => json(route, rows));
   await page.route(`**/api/v1/customers/${c.id}`, (route) => json(route, { ...cardWire(c), ...bare, billing: null, holdings: [], contacts: [] }));
-  await gotoApp(page, at('/infra/electricity/customers', 'light'));
+  await open(page, at('/infra/electricity/customers', 'light'));
   const list = page.locator('customer-list-view');
   await list.locator('[data-search]').fill('נ');
   await list.locator('sw-segmented').getByText('בלי יחידה').click();
@@ -265,9 +273,10 @@ test('after "the same customer" the focus goes to the next pair', async ({ page 
     left.items = left.items.filter((x) => !items.some((i) => i.energy_customer_id === x.energy_customer_id));
     return json(route, { linked: 1, refused: 0 });
   });
-  await gotoApp(page, at('/infra/electricity/customers/match', 'light'));
+  await open(page, at('/infra/electricity/customers/match', 'light'));
   const match = page.locator('customer-match-view');
   const pairs = match.locator('[data-pair]');
+  await expect(pairs.nth(1)).toBeVisible();
   const [was, next] = await pairs.evaluateAll((all) => all.map((e) => e.getAttribute('data-pair')));
   await pairs.first().locator('button.well').click();
   await match.locator('[data-same]').click();
@@ -277,7 +286,7 @@ test('after "the same customer" the focus goes to the next pair', async ({ page 
 
 test('the months of a chart are one stop of the keyboard, and the arrows go between them', async ({ page }) => {
   await bills(page);
-  await gotoApp(page, at('/mockup/customer-card/card?part=use', 'light'));
+  await open(page, at('/mockup/customer-card/card?part=use', 'light'));
   const bars = page.locator('customer-use-bars');
   const months = bars.locator('.m');
   await expect(months.first()).toBeVisible();
@@ -301,11 +310,16 @@ for (const [name, dues] of [['with nothing to pay', false], ['beside a charge of
     const due = { id: 'd1', charge_id: 'd1', title: 'ועד הבית', unit_id: '', label: '', due_date: '2026-12-31', amount_minor: 45_000, currency: 'ILS', state: 'unpaid' };
     await page.route('**/api/v1/customers/c2', (route) => json(route, { ...cardWire(c), billing: null }));
     await page.route('**/api/v1/customers/c2/parts', (route) => json(route, { ...parts, bills: { to_pay: '0.00', open: 0, late: 0, items: [] }, bills_lost: true, dues: dues ? [due] : [], meters: [], use: { power: null, water: null } }));
-    await gotoApp(page, at('/infra/electricity/customers/card/c2?part=bills', 'light'));
+    await open(page, at('/infra/electricity/customers/card/c2?part=bills', 'light'));
     const part = page.locator('customer-card-view [data-part="bills"]');
+    if (size() === 'mobile') {
+      const way = page.locator('customer-card-view [data-open="bills"]');
+      await expect(way, 'no amount is told when the bills are not known').not.toContainText('₪');
+      await way.click();
+    }
     await expect(part).toContainText('חשבונות הלקוח לא נמצאים בגיבוי ששוחזר.');
     await expect(part.locator('[role="listitem"]')).toHaveCount(dues ? 1 : 0);
-    await expect(page.locator('customer-card-view .kpis'), 'no amount is told when the bills are not known').not.toContainText('חשמל ומים לתשלום');
+    if (size() !== 'mobile') await expect(page.locator('customer-card-view .kpis'), 'no amount is told when the bills are not known').not.toContainText('חשמל ומים לתשלום');
     expect(await inside(page, 'customer-card-view', '[data-part="bills"]', '.note-box, .note-box *, .none *')).toEqual([]);
     await part.locator('[data-match-again]').click();
     await expect(page).toHaveURL(/#\/infra\/electricity\/customers\/match$/);

@@ -54,6 +54,15 @@ for (const look of LOOKS) {
     if (!phone()) {
       await expect(card.locator('[data-fit="units"] > *'), 'his places are all there, the one he left too').toHaveCount(4);
       await expect(card.locator('[data-part="units"] sw-pager'), 'and no pager is needed').toHaveCount(0);
+      const mixed = await card.locator('[data-fit="units"] small').evaluateAll((all, ltr) => all.filter((e) => {
+        const place = e.querySelector('bdi')?.getBoundingClientRect();
+        const days = document.createRange();
+        if (!place || !e.lastChild) return true;
+        days.selectNodeContents(e.lastChild);
+        const at = days.getBoundingClientRect();
+        return ltr ? at.left < place.right - 1 : at.right > place.left + 1;
+      }).map((e) => e.textContent?.trim()), look[0] === 'en');
+      expect(mixed, 'a Hebrew name of a building never goes in between the two days').toEqual([]);
     }
     const hint = card.locator('[data-turnover-hint]');
     if (!phone()) expect(await hint.evaluate((e) => e.scrollWidth - e.clientWidth), 'how to replace the customer of a unit is said in full, in the title row').toBeLessThanOrEqual(1);
@@ -151,14 +160,14 @@ for (const look of LOOKS) {
     await gotoApp(page, at('/infra/electricity/customers', look[1]));
     const row = page.locator('customer-list-view [data-customer-row="e-c1"]');
     for (const text of [customerOf('c1', 'demo').number, customerOf('c1', 'demo').phone, look[0] === 'he' ? 'חשבונות' : 'Accounts', 'bartholomew.fitzgerald@']) await expect(row).toContainText(text);
-    // a phone shows even a long name whole; a wider card may shorten the name, which opens the customer, but never his details
+    // a phone shows even a long name whole; a wider card may shorten the name, which opens the customer, but never his number and details
     const cut = await page.locator('customer-list-view').evaluate((list, parts) => {
       const box = list.shadowRoot?.querySelector('[data-fit]')?.getBoundingClientRect();
       return [...(list.shadowRoot?.querySelectorAll<HTMLElement>(parts) ?? [])].filter((e) => {
         const at = e.getBoundingClientRect();
         return (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') || at.bottom > (box?.bottom ?? 0) + 1 || at.left < -1 || at.right > innerWidth + 1;
       }).map((e) => `${e.className}: ${e.textContent?.trim().slice(0, 40)}`);
-    }, phone() ? '[data-customer-row], [data-customer-row] *' : '[data-customer-row], [data-customer-row] dd');
+    }, phone() ? '[data-customer-row], [data-customer-row] *' : '[data-customer-row], [data-customer-row] :is(dd, .mut)');
     expect(cut, 'nothing of a row is cut').toEqual([]);
     const phones = await page.locator('customer-list-view .tel').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
     expect(Math.max(0, ...phones), 'a phone number stays on one line').toBeLessThan(30);
