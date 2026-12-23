@@ -123,7 +123,7 @@ test.describe('the transformer ratio', () => {
   for (const [size, width, height] of SIZES) {
     test(`the dialog holds a long correction without scrolling: ${size}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await card(page, 'm3', { ratio: { ...RATIO!, value_kwh: 98_765_432.1 }, free: true });
+      await card(page, 'm3', { ratio: { ...RATIO!, value_kwh: 98_765_432.1 }, noBills: true });
       await page.locator(`${CARD} [data-meter-ratio-fix]`).evaluate((el) => (el as HTMLElement).click());
       await dlg(page, '[data-ratio-value]').fill('10000/5');
       await dlg(page, '[data-ratio-date]').fill('2025-03-12');

@@ -88,6 +88,8 @@ export interface MockOptions {
   ratio?: { id: string; ratio: number; value_kwh: number; shown_kwh: number };
   /** METERS-RATIO-2790: the readings of this meter already carry the ratio of its device */
   ratioIncluded?: string;
+  /** METERS-RATIO-2790: no meter is in an account, so no bill stands in the way of a date */
+  noBills?: boolean;
   /** METERS-RATIO-2790: the moment the server's transformer ratio answers are given at (the page's clock is set to the same) */
   now?: string;
 }
@@ -152,6 +154,7 @@ const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device
 export async function installElectricityMock(page: Page, opts: MockOptions = {}): Promise<ElectricityMock> {
   const perms = opts.perms ?? PERMS.bills;
   const st: ElectricityMock = { meters: opts.meters === 'empty' ? [] : wireMeters(), settings: { 'energy.raw_retention_days': 90, 'energy.interval_retention_months': 26, 'energy.bill_retention_years': 7, 'energy.draft_retention_days': 30 }, calls: [] };
+  if (opts.noBills) for (const m of st.meters) m.used_in = [];
   if (opts.ratio) Object.assign(st.meters.find((x) => x.id === opts.ratio!.id)!, { ratio: opts.ratio.ratio, value_kwh: opts.ratio.value_kwh });
   const found = structuredClone(opts.found ?? demoFound());
   const failing = new Set(opts.saveFails ?? []);
