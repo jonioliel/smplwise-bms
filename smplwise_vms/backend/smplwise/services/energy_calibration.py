@@ -592,13 +592,15 @@ def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: Zone
     if explicit_at and last is not None and at <= last:
         raise ApiError(422, "replace_before_last_reading", "מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.",
                        details={"fields": ["at"], "last_reading_at": _iso(last)})
-    seg = segment_at(segments(conn, meter["id"]), at - 1)
+    segs = segments(conn, meter["id"])
+    seg = segment_at(segs, at - 1)
     max_kw = mr.line(conn, meter["id"]).counted_max_kw(float(meter["max_kw"]))
     if final_wh is None or face_final is None:
         return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": None, "max_kw": max_kw, "plan": None}
     _monotonic(conn, meter["id"], epoch["id"], at - 1, face_final)
     counter_final = seg.counter(final_wh)
-    plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=max_kw, epoch_lo=lo, tz=tz)
+    energy = None if all(s.identity for s in segs) else st.Energy(seg.energy, lambda a, b, wh: day_energy(segs, a, b, wh))
+    plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=max_kw, epoch_lo=lo, tz=tz, energy=energy)
     if plan.effect == "refuse":
         raise ApiError(422, "implausible", "הקריאה הסופית גבוהה מהסביר להספק המרבי של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
                        details={"fields": ["old_final_reading_kwh"], "added_kwh": _kwh(round_int(seg.energy(plan.wh))), "from": _iso(plan.t0)})
@@ -628,8 +630,7 @@ def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
         final = {
             "effect": plan.effect, "reason": plan.reason, "from": _iso(plan.t0), "to": _iso(at),
             "last_reading_kwh": _kwh(seg.physical(plan.v0)), "added_kwh": _kwh(round_int(seg.energy(plan.wh)) if alloc else 0),
-            "typical_daily_kwh": None if plan.typical_daily_wh is None else _kwh(round_int(seg.energy(plan.typical_daily_wh))),
-            "expected_kwh": None if plan.expected_wh is None else _kwh(round_int(seg.energy(plan.expected_wh))),
+            "typical_daily_kwh": _kwh(plan.typical_daily_wh), "expected_kwh": _kwh(plan.expected_wh),
         }
     warnings = [{"code": c, "at": _iso(t)} for c, t in (plan.warnings if plan is not None else ())]
     start = chk.get("start")
