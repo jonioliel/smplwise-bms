@@ -33465,5 +33465,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-FIXUPS-2790-1",
+    "requirement_ids": [
+      "R-CUSTOMER-FIXUPS-2790-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-FIXUPS-2790"
+    ],
+    "title": "Corrections of a customer: who shares a place, the days of a stay, a wrong match, the details of a match, what the residents' side sees, the card in the water",
+    "kind": "acceptance",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_customer_corrections_2790.py smplwise_vms/backend/tests/test_customer_restore_2790.py",
+      "npx playwright test tests/customer-fixups-2790.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

@@ -48778,5 +48778,49 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "CUSTOMER-FIXUPS-2790",
+    "title": "What was typed wrong about a customer can be put right; a match loses no detail; the same card in the water (off)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "CUSTOMER-CARD-2780",
+      "CUSTOMER-TWO-DOORS-2780",
+      "CUSTOMER-TURNOVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Two who share a place let in nobody else after one of them left; the last day of a stay in a place with a meter is set by the turnover alone; The first day is corrected with the accounts of the place, or the bill in the way is named; A wrong match is taken apart without deleting a bill, a reading or an inquiry, and a right one loses no detail; The residents' side sees every customer alike; The customer card opens in the water"
+    ],
+    "requirement_ids": [
+      "R-CUSTOMER-FIXUPS-2790-1"
+    ],
+    "test_ids": [
+      "AT-CUSTOMER-FIXUPS-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/customer_corrections.py",
+      "frontend/src/customer-card/card-corrections.ts",
+      "docs/changes/CUSTOMER-FIXUPS-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/CUSTOMER-FIXUPS-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

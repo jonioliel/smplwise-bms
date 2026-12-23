@@ -21463,5 +21463,21 @@
     "test_ids": [
       "AT-UNIT-TYPES-2780-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMER-FIXUPS-2790-1",
+    "title": "What was typed wrong about a customer can be put right; a match loses no detail; the same card in the water (off)",
+    "statement": "Two who share a place let in nobody else after one of them left; the last day of a stay in a place with a meter is set by the turnover alone; The first day is corrected with the accounts of the place, or the bill in the way is named; A wrong match is taken apart without deleting a bill, a reading or an inquiry, and a right one loses no detail; The residents' side sees every customer alike; The customer card opens in the water",
+    "task_ids": [
+      "CUSTOMER-FIXUPS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-FIXUPS-2790-1"
+    ]
   }
 ]

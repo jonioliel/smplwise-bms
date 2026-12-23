@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-23T05:38:31.961741+00:00
+Generated: 2026-12-23T05:38:54.659844+00:00
 
-Tasks: 1161 | Requirements: 1277 | Tests: 1294 | Screens: 32
+Tasks: 1162 | Requirements: 1278 | Tests: 1295 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 549
+- REVIEW: 550
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 192
+- V2: 193
 - V3: 3
 
 ## Blockers
@@ -1216,3 +1216,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMER-TURNOVER-2780](tasks/CUSTOMER-TURNOVER-2780.md) | V2 | REVIEW | One action when a unit passes from one customer to the next: last day, final draft, new account, undo (server, off) | CUSTOMER-CARD-2780 |
 | [CUSTOMER-TURNOVER-UI-2780](tasks/CUSTOMER-TURNOVER-UI-2780.md) | V2 | REVIEW | The screen of a unit passing from one customer to the next: choose, preview, approve, drafts and one undo | CUSTOMER-CARD-2780, CUSTOMER-TURNOVER-2780 |
 | [UNIT-TYPES-2780](tasks/UNIT-TYPES-2780.md) | V2 | REVIEW | Unit types: the administrator names what a unit is (apartment, shop, floor, hotel room, storeroom, parking or any name) | TENANTS-STRUCT-2690, TENANTS-UNIT-KIND-PARKING-2740, PAGE-ACCESS-2770 |
+| [CUSTOMER-FIXUPS-2790](tasks/CUSTOMER-FIXUPS-2790.md) | V2 | REVIEW | What was typed wrong about a customer can be put right; a match loses no detail; the same card in the water (off) | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780 |
