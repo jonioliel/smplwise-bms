@@ -565,7 +565,7 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                         provider = hooks.provider(rconn)
                         comp, error = hooks.compute(rconn, provider, acc, p, now), None
                         if acc["auto_mode"] == "issue":
-                            readings = bill_readings.read(provider, comp.snapshot)
+                            readings = bill_readings.read(kind, provider, comp.snapshot)
             except ApiError as e:
                 comp, error = None, e.code
             except Exception:  # noqa: BLE001 - one account never stops the others

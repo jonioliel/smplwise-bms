@@ -12,10 +12,16 @@ import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from .energy_consumption import measured_before
+
+if TYPE_CHECKING:
+    from .bill_ledger import BillKind
+
+# the stores keep integers: Wh of electricity, millilitres of water; a bill says kWh with 2 places and m3 with 3
+UNITS = {"kwh": (1000, Decimal("0.01")), "m3": (1_000_000, Decimal("0.001"))}
 
 
 @dataclass(frozen=True)
@@ -37,11 +43,12 @@ def _deleted_until(provider: Any, meter_id: str, start: dt.datetime, end: dt.dat
     return first if first > start and measured_before(provider, meter_id, start, first) else None
 
 
-def read(provider: Any, snapshot: Mapping[str, Any]) -> Readings:
+def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any]) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it."""
     steps, period = getattr(provider, "steps", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
+    whole, places = UNITS[kind.quantity]
     start, end, tz = _at(period["start_utc"]), _at(period["end_utc"]), ZoneInfo(period["timezone"])
     out, gone = [], []
     for m in {m["meter_id"]: m for m in snapshot.get("meters") or ()}.values():
@@ -50,7 +57,7 @@ def read(provider: Any, snapshot: Mapping[str, Any]) -> Readings:
         gone.append(_deleted_until(provider, m["meter_id"], since, end))
         for s in steps(m["meter_id"], since, end):
             out.append({"meter": {"id": m["meter_id"], "name": m["name"]}, "kind": s.kind, "at": s.at.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                        "day": s.at.astimezone(tz).date().isoformat(), "amount": None if s.wh is None else str((Decimal(s.wh) / 1000).quantize(Decimal("0.01")))})
+                        "day": s.at.astimezone(tz).date().isoformat(), "amount": None if s.wh is None else str((Decimal(s.wh) / whole).quantize(places))})
     until = max((g for g in gone if g is not None), default=None)
     return Readings(sorted(out, key=lambda r: (r["at"], r["meter"]["id"])),
                     (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None)

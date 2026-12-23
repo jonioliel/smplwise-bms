@@ -467,7 +467,7 @@ def bill_before_issue(bid: str, request: Request, principal: Principal = Depends
     if bill["state"] != "draft":
         return before_issue.Found().api()
     snapshot = json.loads(bill["snapshot_json"])
-    return before_issue.look(wb.KIND, conn, bill, snapshot, bill_readings.read(_provider(conn, request), snapshot)).api()
+    return before_issue.look(wb.KIND, conn, bill, snapshot, bill_readings.read(wb.KIND, _provider(conn, request), snapshot)).api()
 
 
 @router.post(f"{API}/bills/{{bid}}/issue", **wire(W.WaterBill))
@@ -490,7 +490,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = wb.compute(rconn, _provider(rconn, request), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     stale = comp.total != bill["total"] or comp.m3 != bill["m3"]
-    readings = bill_readings.read(_provider(rconn, request), comp.snapshot)
+    readings = bill_readings.read(wb.KIND, _provider(rconn, request), comp.snapshot)
     with _db(request).connection(label="water.bill.issue") as w:
         cur = wb.get_bill(w, bid)
         if cur["state"] != "draft":

@@ -171,7 +171,7 @@ def test_the_real_store_a_jump_that_was_counted(app):
     at = local(10, 5, 8)
     ids, d = _water_bill(c, settings, {at: 200_000}, local(10, 12))
     got = c.get(f"/api/v1/infra/water/bills/{d['id']}/before-issue").json()
-    assert [(x["meter"]["id"], x["kind"], x["day"], x["amount"]) for x in got["readings"]] == [(ids["apt"], "jump", "2026-10-05", "200.05")]
+    assert [(x["meter"]["id"], x["kind"], x["day"], x["amount"]) for x in got["readings"]] == [(ids["apt"], "jump", "2026-10-05", "200.050")]
     assert _water_issue(c, d).json()["code"] == "issue_needs_confirmation"
     assert _water_issue(c, d, got["revision"]).status_code == 200
 
@@ -181,7 +181,7 @@ def test_the_real_store_a_reading_that_is_still_held(app):
     at = local(10, 10, 20)
     _ids, d = _water_bill(c, settings, {at: 200_000}, at)
     got = c.get(f"/api/v1/infra/water/bills/{d['id']}/before-issue").json()["readings"]
-    assert [(x["kind"], x["day"], x["amount"]) for x in got] == [("held", "2026-10-10", "200.05")]
+    assert [(x["kind"], x["day"], x["amount"]) for x in got] == [("held", "2026-10-10", "200.050")]
 
 
 def test_the_real_store_ordinary_readings_say_nothing(app):

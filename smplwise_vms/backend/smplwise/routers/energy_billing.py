@@ -915,7 +915,7 @@ def bill_before_issue(bid: str, request: Request, principal: Principal = Depends
     if bill["state"] != "draft":
         return before_issue.Found().api()
     snapshot = json.loads(bill["snapshot_json"])
-    return before_issue.look(eb.KIND, conn, bill, snapshot, bill_readings.read(get_provider(conn, settings_of(request)), snapshot)).api()
+    return before_issue.look(eb.KIND, conn, bill, snapshot, bill_readings.read(eb.KIND, get_provider(conn, settings_of(request)), snapshot)).api()
 
 
 @router.post("/energy/bills/{bid}/issue", **wire(W.EnergyBill))
@@ -938,7 +938,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_bills), ra
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
     comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
     stale = comp.total != bill["total"] or comp.kwh != bill["kwh"]
-    readings = bill_readings.read(get_provider(rconn, settings_of(request)), comp.snapshot)
+    readings = bill_readings.read(eb.KIND, get_provider(rconn, settings_of(request)), comp.snapshot)
     with _db(request).connection(label="energy.bill.issue") as w:
         cur = eb.get_bill(w, bid)
         if cur["state"] != "draft":

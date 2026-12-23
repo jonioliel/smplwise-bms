@@ -275,6 +275,7 @@ def test_an_automatic_bill_on_billed_days_waits_as_a_draft_and_says_why(w):
     _t, en = pol.render("energy.bill_draft", json.loads(n["params_json"]), "en")
     assert "waiting for approval" in en and not any("א" <= ch <= "ת" for ch in en)
     # why it waits is about bills: who may not see them is not told
+    bind(w.c, w.settings, "op", "operator", "installation", "*")
     seen_by_op = w.c.get(f"{API}/accounts/{b['id']}", headers=as_user("op")).json()["last_bill"]
     assert seen_by_op["state"] == "draft" and "total" not in seen_by_op and "waits_for" not in seen_by_op
     # the other bill is cancelled: nothing to wait for any more
