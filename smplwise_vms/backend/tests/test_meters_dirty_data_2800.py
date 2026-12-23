@@ -142,3 +142,17 @@ def test_three_hundred_meters_go_wrong_at_once(tmp_path):
     print({k: (round(sorted(v)[len(v) // 2]), round(max(v))) for k, v in took.items()}, "ms for a look: the middle, the longest")
     assert set(got.values()) == {48_000} and len(got) == 300
     assert max(max(v) for v in took.values()) < 20_000
+
+
+def test_a_person_starts_a_meter_again_after_its_unit_was_wrong_for_one_reading(day):
+    """The meter stops for good at 08:20. At 20:00 a person starts it again, and what it used since is counted at the next reading."""
+    account = day.account()
+    day.pass_day(lambda k: (own(k) / 1000, "MWh") if k == 100 else None, minutes=20 * 60)
+    m = day.get(f"{ENERGY}/meters/{day.meter[1]}")
+    assert (m["status"], m["status_reason"], m["value_kwh"]) == ("paused", "unit_changed", BASE + 99)
+    r = day.c.patch(f"{ENERGY}/meters/{day.meter[1]}", json={"revision": m["revision"], "status": "active"})
+    assert r.status_code == 200, r.text
+    day.minutes(4 * 60 + 5)
+    b = day.bill(account, 1)
+    print("\nAGAIN", b["kwh"], [n["text_he"] for n in b["snapshot"]["notes"]])
+    assert float(b["kwh"]) == 288
