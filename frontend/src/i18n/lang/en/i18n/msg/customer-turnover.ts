@@ -56,6 +56,8 @@ export const en = {
   'מחויב מ־{date}': 'Billed from {date}',
   'אין חיוב': 'Not billed',
   '{amount}, בלי חיוב': '{amount}, not billed',
+  'חסרה קריאה': 'a reading is missing',
+  'הצריכה בימים הריקים': 'Consumption of the empty days',
   'שינוי תאריכים': 'Change dates',
   'השוואה': 'Compare',
   'פתיחת החשבון': 'Open it',

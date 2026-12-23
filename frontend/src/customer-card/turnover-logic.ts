@@ -71,6 +71,14 @@ export function emptyDays(c: Pick<Choice, 'endsOn' | 'startsOn' | 'who'>): { fro
   return from <= to ? { from, to, days: daysInclusive(from, to) } : null;
 }
 
+/** What the meters counted in those days: one sum of each unit, and every account by its name. An account that stays with who leaves is not in it.
+ * `many`: a sum holds more than one account, so there is something to open. `silent`: an account has no reading, and the sum is not of all. */
+export function emptyUse(accounts: readonly Pick<TurnoverAccount, 'id' | 'name' | 'chosen' | 'empty'>[]) {
+  const rows = accounts.flatMap((a) => (a.chosen && a.empty ? [{ id: a.id, name: a.name, unit: a.empty.unit, quantity: a.empty.quantity === null ? null : Number(a.empty.quantity) }] : []));
+  const sums = (['kWh', 'm3'] as const).map((unit) => ({ unit, quantity: rows.reduce((n, r) => n + (r.unit === unit ? r.quantity ?? 0 : 0), 0) })).filter((s) => s.quantity > 0);
+  return { sums, rows, many: rows.length > new Set(rows.map((r) => r.unit)).size, silent: rows.some((r) => r.quantity === null) };
+}
+
 function nextOf(c: Choice): NextAsk {
   const contacts = [...c.contacts];
   if (c.who === 'known') return { customer_id: c.customerId, contacts };
