@@ -12,7 +12,8 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 * **Next step:** the rows of "Waiting" board or are taken out, then section 3 on the merged tree, then the full gate (section 6). [FILL: the state when the train is closed]
 * **Migrations:** 0263 (customers), 0264 (unit types), 0265 (corrections of a transformer ratio), 0266 (a reporting time of one meter). The numbers follow the order
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
-  migration does not board, the numbers after it move down before the train is closed. [FILL: the migrations that boarded, without a gap]
+  migration does not board, the numbers after it move down before the train is closed. 0266 boarded first (row 11), so the train has a gap until 0263, 0264 and 0265
+  are in it or 0266 moves. [FILL: the migrations that boarded, without a gap]
 * **Going back to 2.78.0:** by restoring the backup taken before the upgrade. 2.78 must not run over this database once a transformer ratio was corrected (0265).
   Said in the CHANGELOG.
 * **Off after the upgrade:** the customer card, behind its setting in Tenant Relations. The unit types work wherever Tenant Relations is in use.
@@ -30,6 +31,8 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 7 | FLAKY-LOAD-2790 | `c2d9324e9` | `33a3c5745` |
 | 8 | ELEC-ONE-PLACE-2790 with METER-TOTALS-2790 | `4ba5b6f60` | `fb02b5c4e` |
 | 9 | SMALL-FINDINGS-ROW-2790 | `2c91bc398` | `74023d9c7` |
+| 10 | ANNOUNCE-TARGET-2790 | `cd2ebe723` | `ecf2f8d9b` |
+| 11 | METER-SETTINGS-2790 | `fad8a0ef3` | `272f8ed8f` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -49,9 +52,7 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 | CUSTOMERS-SPEED-2790 | `pilot/CUSTOMERS-SPEED-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
 | UNIT-TYPES-2780 | `pilot/CUSTOMERS-2790` | The customers: boards with the six other rows of `pilot/CUSTOMERS-2790`; migration 0264 |
 | METERS-RATIO-2790 | `pilot/METERS-RATIO-2790` | METER-RESTORE-KEEP-2790; migration 0265 |
-| METER-SETTINGS-2790 | `pilot/METER-SETTINGS-2790` | HISTORY-SIZE-2790; migration 0266 |
 | BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
-| ANNOUNCE-TARGET-2790 | `pilot/ANNOUNCE-TARGET-2790` | nothing else |
 <!-- end of the waiting rows -->
 
 **Not in the train:** RESIDENT-BILLS and its screen (2.80), the deletion of old history (2.80).
@@ -82,7 +83,8 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 * METERS-RATIO-2790: test server: its 27 tests, with twelve bills that are the same to the letter, 125 and 168 neighbours, 180 more with 1 skipped and 1 failed (the sequence of the migrations, which
   waits for 0263 and 0264), 53 and 82 in a browser, types and lint. The second run of 0265 on a trial merge with the customers: [FILL].
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
-* BILL-PAPER-2790: its 13 tests passed on a workstation. [FILL: the neighbours on the test server, and the PDF looked at as a file]
+* BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
+  correction (`db1adf7cd`). [FILL: the PDF looked at as a file]
 * ANNOUNCE-TARGET-2790: test server, `d1569cf0c`: 45 of the new spec in three sizes, 30 of the announcement, 62 of the doors (18 skipped), 22 of the home screen, passed; 166 unit tests
   passed and 1 failed (the English ratchet, two keys of METERS-A11Y-EXTREME-2790 that are corrected there); four pictures of the announcement dialog were refreshed and looked at. Three tests of the
   home screen failed once on a workstation on 2.77.0 with this change, and passed here; the cause is not established.
@@ -92,11 +94,11 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 ## 2. Conflicts and their resolution
 
 One so far: METER-RESTORE-KEEP-2790 and HISTORY-SIZE-2790 each added a first line to the change log of `docs/architecture/ELECTRICITY_INTERFACES.md`. Both sides
-stayed. The other merges up to `270a1cc4b` have an empty `git show --remerge-diff`. [FILL: the merges after it]
+stayed. The other merges up to `272f8ed8f` have an empty `git show --remerge-diff`. [FILL: the merges after it]
 
 Known before the merge, from the rows' documents:
 
-* **METERS-RATIO-2790 with METER-SETTINGS-2790:** both add a button to the same card. Both stay: the reporting time, the transformer ratio, the replacement.
+* **METERS-RATIO-2790 with METER-SETTINGS-2790 (in the train):** both add a button to the same card. Both stay: the reporting time, the transformer ratio, the replacement.
 * **METERS-RATIO-2790 with BILL-PAPER-2790:** the same row of the table of the meters in `bill_pdf_html.py`. The recorded pages of twelve bills are written again on
   purpose, and the difference is read; the numbers in them are never written again.
 * **`GUARDED_MIGRATIONS`:** both sides are kept. The two checks that the sequence has no gap are red on the branch of 0265 until 0263 and 0264 are in the same tree.
