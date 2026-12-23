@@ -13,6 +13,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-automation-card';
 import '../components/sw-automation-row';
 import '../components/sw-pager';
+import { ReadBack } from '../components/read-back';
 import { AUTOMATIONS_VIEW_DEFAULT, PAGE_SIZE_DEFAULT, clampPage, fittedPageSize, loadScreenDisplay, measureFitItems, pageCount, pageSlice, type AutomationsView } from '../api/screen-display';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { pl } from '../i18n/polish';
@@ -156,6 +157,7 @@ export class DevicesAutomations extends LitElement {
   @state() private page = 1;
   /** NOSCROLL-295: the automations that fit the screen's height (null: not measured); the page size setting stays the maximum. */
   @state() private fitRows: number | null = null;
+  private rowShown = false;
   /** PAGING-SETTING-2439 (owner round 32, Q-SYS-5): the installation's long-lists setting - pages (the default) or every item drawn, the
    * screen's own scroller scrolling (api/long-lists.ts). A change starts again at page 1 and measures the fit anew. */
   private lists = new LongListsController(this, () => {
@@ -575,6 +577,10 @@ export class DevicesAutomations extends LitElement {
 
   /** PAGING-SETTING-2439: the list panel scrolls, not the screen (the lists scroll; the automations and scripts lists). */
   protected willUpdate() {
+    if (this.back.shown !== this.rowShown) { // the "sent, but not confirmed" row takes its height from the list
+      this.rowShown = this.back.shown;
+      this.fitRows = null;
+    }
     const seg = this.scenView ? '' : this.segment();
     // AUTOMATION-HA2612-2590: picking belongs to the automations list; another kind, the scenarios, the drawer or the editor end it
     if (this.selecting && (seg !== 'automations' || !!this.route.id || this.route.trash || this.route.edit)) this.endSelect();
@@ -604,7 +610,8 @@ export class DevicesAutomations extends LitElement {
     // the rows / cards (and the scripts panel) are elements of their own: measure once they have drawn
     const kids = scripts ? [scripts] : list ? ([...list.children].slice(0, 2) as unknown as { updateComplete?: Promise<unknown> }[]) : [];
     if (!kids.length) return;
-    void Promise.all(kids.map((k) => k.updateComplete)).then(() => {
+    const row = this.renderRoot.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>('[data-unverified]');
+    void Promise.all([...kids, row].map((k) => k?.updateComplete)).then(() => {
       const target = scripts ? scripts.shadowRoot?.querySelector<HTMLElement>('[data-scripts-panel]') ?? null : list;
       if (!target?.isConnected) return;
       const fit = measureFitItems({ host: this, list: target, itemSelector: scripts ? ':scope > *' : ':scope > automation-row, :scope > automation-card', pager: this.renderRoot.querySelector<HTMLElement>('[data-auto-pager]'), padded: [this.renderRoot.querySelector<HTMLElement>('.page')] });
@@ -718,6 +725,20 @@ export class DevicesAutomations extends LitElement {
   }
 
   private async loadList() {
+    const failed = await this.readList();
+    if (failed && this.items === null) this.failed = failed;
+    else if (failed) this.say(failed, 'error');
+  }
+
+  /** TRUE-RESULTS-2780: deleted / restored / copied / saved are said when the list was read with it; the row above the list otherwise. */
+  private readonly back = new ReadBack(this, () => this.readList());
+  /** Nothing of these is in the list any more. */
+  private gone(rows: readonly { kind: string; id: string }[]): boolean {
+    return !this.items?.some((i) => rows.some((r) => r.kind === i.kind && r.id === i.id));
+  }
+
+  /** '' when the list was read, else why not (the list on the screen stays). */
+  private async readList(): Promise<string> {
     try {
       const r = await autoApi().list({ limit: 500 });
       this.items = r.items;
@@ -726,9 +747,10 @@ export class DevicesAutomations extends LitElement {
       this.failed = '';
       this.now = autoNow();
       void this.loadFieldScripts();
+      this.back.landed();
+      return '';
     } catch (err) {
-      if (this.items === null) this.failed = mapAutomationError(err).message;
-      else this.say(mapAutomationError(err).message, 'error');
+      return mapAutomationError(err).message;
     }
   }
 
@@ -831,35 +853,35 @@ export class DevicesAutomations extends LitElement {
   private onDeleted = (e: CustomEvent<{ trash_id: string; name: string; kind: string; id: string }>) => {
     const { trash_id, name } = e.detail;
     this.go(itemPath(this.route.segment));
-    void this.loadList();
     void this.refreshStatus();
-    this.say(tr('"{name}" נמחק', { name }), 'ok', { label: tr('שחזור'), run: () => void this.undoDelete(trash_id, name) });
+    void this.back.confirm(() => this.say(tr('"{name}" נמחק', { name }), 'ok', { label: tr('שחזור'), run: () => void this.undoDelete(trash_id, name) }), () => this.gone([e.detail]));
   };
   private async undoDelete(trashId: string, name: string) {
     try {
       const r = await autoApi().restoreTrash(trashId, { client_request_id: `undo-${trashId}-${Date.now()}` });
-      await this.loadList();
-      // FIX-AUTOMATION2-2570: a restored automation comes back switched off; the toast offers to turn it on through the normal enable path
-      if (offersEnableNow(r.item)) this.say(tr('"{name}" שוחזר. הוא כבוי עד שתפעילו אותו.', { name }), 'ok', this.enableNowAction(r.item!));
-      else this.say(tr('"{name}" שוחזר', { name }));
+      await this.back.confirm(() => {
+        // FIX-AUTOMATION2-2570: a restored automation comes back switched off; the toast offers to turn it on through the normal enable path
+        if (offersEnableNow(r.item)) this.say(tr('"{name}" שוחזר. הוא כבוי עד שתפעילו אותו.', { name }), 'ok', this.enableNowAction(r.item!));
+        else this.say(tr('"{name}" שוחזר', { name }));
+      });
     } catch (err) {
       this.say(mapAutomationError(err).message, 'error');
     }
   }
   private onCopied = (e: CustomEvent<{ item: ItemDetail }>) => {
-    void this.loadList();
     this.go(itemPath(segmentOfKind(e.detail.item.kind).id, e.detail.item.id));
     // FIX-AUTOMATION2-2570: the copy of an automation is written switched off - the toast says so; the drawer (modal, open on the copy)
     // carries the "turn on now" button (a toast button under a modal drawer cannot be pressed)
-    this.say(offersEnableNow(e.detail.item) ? tr('שוכפל. העותק כבוי עד שתפעילו אותו.') : tr('שוכפל'));
+    void this.back.confirm(() => this.say(offersEnableNow(e.detail.item) ? tr('שוכפל. העותק כבוי עד שתפעילו אותו.') : tr('שוכפל')));
   };
   /** FIX-AUTOMATION2-2570: "turn on now" = the list switch's own path (`toggle`): its confirmation dialog when the server asks for one. */
   private enableNowAction(item: Item): NonNullable<Note['action']> {
     return { label: tr('הפעל עכשיו'), run: () => void this.toggle(item, true) };
   }
 
+  /** The drawer changed an item and says so itself: the list behind it is read, or says it was not. */
   private onChanged = () => {
-    void this.loadList();
+    void this.back.confirm(() => undefined);
     void this.refreshStatus();
   };
   private onActionDone = () => {
@@ -890,10 +912,9 @@ export class DevicesAutomations extends LitElement {
   }
   private onEditorSaved = (e: CustomEvent<{ kind: ItemKind; id: string; status: 'ok' | 'not_loaded' }>) => {
     const { kind, id, status } = e.detail;
-    void this.loadList();
     void this.refreshStatus();
     replaceRoute(this.editorExit(kind, status === 'ok' ? id : ''), filtersToParams(this.filters));
-    this.say(status === 'not_loaded' ? tr('נשמר, אך עדיין לא נטען') : tr('נשמר'), status === 'not_loaded' ? 'error' : 'ok');
+    void this.back.confirm(() => this.say(status === 'not_loaded' ? tr('נשמר, אך עדיין לא נטען') : tr('נשמר'), status === 'not_loaded' ? 'error' : 'ok'));
   };
   private onEditorCancel = (kind: ItemKind, id: string) => {
     replaceRoute(this.editorExit(kind, id), filtersToParams(this.filters));
@@ -902,9 +923,8 @@ export class DevicesAutomations extends LitElement {
     const { kind, id, trash_id } = e.detail;
     const name = (this.items ?? []).find((x) => x.kind === kind && x.id === id)?.name ?? '';
     replaceRoute(itemPath(segmentOfKind(kind).id), filtersToParams(this.filters));
-    void this.loadList();
     void this.refreshStatus();
-    this.say(name ? tr('"{name}" נמחק', { name }) : tr('נמחק'), 'ok', { label: tr('שחזור'), run: () => void this.undoDelete(trash_id, name) });
+    void this.back.confirm(() => this.say(name ? tr('"{name}" נמחק', { name }) : tr('נמחק'), 'ok', { label: tr('שחזור'), run: () => void this.undoDelete(trash_id, name) }), () => this.gone([{ kind, id }]));
   };
 
   /** The editor of the route `.../<id>/edit` or `.../new/edit` (S4's sheets, mounted by tag over the list; keyed so another item is a fresh editor). */
@@ -1037,14 +1057,14 @@ export class DevicesAutomations extends LitElement {
       const trashed = r.rows.filter((x) => x.ok && x.trash_id).map((x) => ({ trash_id: x.trash_id!, name: x.name }));
       this.bulkAsk = false;
       this.endSelect();
-      await this.loadList();
       void this.refreshStatus();
-      if (r.skipped.length) {
+      if (r.skipped.length) { // what the server skipped, and why, is its own answer: shown whatever the list says
         this.bulkPage = 1;
         this.bulkReport = { done: r.done, skipped: r.skipped.map((x) => ({ name: x.name, message: x.message ?? '' })), trashed };
-      } else {
-        this.say(tr('{n} פריטים הועברו לסל המחזור', { n: r.done }), 'ok', trashed.length ? { label: tr('שחזור'), run: () => void this.undoBulk(trashed) } : undefined);
       }
+      await this.back.confirm(() => {
+        if (!r.skipped.length) this.say(tr('{n} פריטים הועברו לסל המחזור', { n: r.done }), 'ok', trashed.length ? { label: tr('שחזור'), run: () => void this.undoBulk(trashed) } : undefined);
+      }, () => this.gone(r.rows.filter((x) => x.ok)));
     } finally {
       this.bulkBusy = false;
     }
@@ -1052,10 +1072,12 @@ export class DevicesAutomations extends LitElement {
   private async undoBulk(trashed: BulkReport['trashed']) {
     this.bulkReport = null;
     const r = await restoreMany(autoApi(), trashed);
-    await this.loadList();
     void this.refreshStatus();
+    // what was not restored, and why, is the server's own answer: said whatever the list says
     if (r.skipped.length) this.say(tr('שוחזרו {n}, {k} לא שוחזרו: {why}', { n: r.done, k: r.skipped.length, why: r.skipped[0].message ?? '' }), 'error');
-    else this.say(tr('{n} פריטים שוחזרו. פריט משוחזר כבוי עד שמפעילים אותו.', { n: r.done }));
+    await this.back.confirm(() => {
+      if (!r.skipped.length) this.say(tr('{n} פריטים שוחזרו. פריט משוחזר כבוי עד שמפעילים אותו.', { n: r.done }));
+    });
   }
 
   /** POLISH2-295: rows · cards (the cards carry the explanatory sentence); the same segmented icons as the schedules' view switch. */
@@ -1211,7 +1233,7 @@ export class DevicesAutomations extends LitElement {
     const drawerOpen = ((!!r.id && r.id !== 'new' && r.segment !== 'scenes') || r.trash) && !r.edit; // the editor sheet replaces the drawer while it is open
     return html`<sw-page class="page" heading=${this.scenView ? sct('title') : segmentOf(seg).label} data-auto-title data-screen="devices-automations" data-segment=${this.scenView ? 'scenarios' : seg}>
       ${this.header(seg)}
-      ${this.scenView ? this.scenBody() : this.body(seg)}
+      ${this.scenView ? this.scenBody() : html`${this.back.note()}${this.body(seg)}`}
     </sw-page>
     ${this.drawerUsed || drawerOpen
       ? html`<automation-drawer .kind=${drawerKind} .itemId=${r.segment === 'scenes' ? '' : r.id} .open=${drawerOpen} .trash=${r.trash} .view=${r.view} .runId=${r.run} .status=${this.status} .now=${this.now} .action=${this.cardAction}

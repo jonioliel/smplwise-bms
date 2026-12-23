@@ -109,6 +109,31 @@ def _get(conn: sqlite3.Connection, rule_id: str) -> sqlite3.Row:
     return r
 
 
+def _closed(conn: sqlite3.Connection, principal: Principal) -> frozenset[str]:
+    """CAMERA-DENY-REPORTS-2780: the cameras closed to a person who manages the rules, by a deny or by his recorder choice."""
+    return Sources(conn, principal).closed_cameras("rules.manage")
+
+
+def _for_reader(rule: dict[str, Any], closed: frozenset[str]) -> dict[str, Any]:
+    """The rule as the person is shown it: a closed camera of its scope is counted in `hidden_cameras`, never given."""
+    ids = rule["scope"].get("camera_ids") or []
+    hidden = sum(1 for c in ids if c in closed) if closed else 0
+    return rule if not hidden else {**rule, "scope": {**rule["scope"], "camera_ids": [c for c in ids if c not in closed]}, "hidden_cameras": hidden}
+
+
+def _whole_scope(conn: sqlite3.Connection, principal: Principal, sent: list[str], stored: list[str]) -> list[str]:
+    """The cameras a save writes: what the person sent, and the closed cameras the rule already has - he was not shown them, so his save
+    neither drops nor changes them. A closed camera the rule does not have is refused."""
+    closed = _closed(conn, principal)
+    if not closed:
+        return sent
+    for cid in sent:
+        if cid in closed and cid not in stored:
+            Sources(conn, principal).require_camera(cid, "rules.manage")
+    mine = [c for c in sent if c not in closed]
+    return stored if mine == [c for c in stored if c not in closed] else [*mine, *(c for c in stored if c in closed)]
+
+
 def _with_counts(conn: sqlite3.Connection, rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
     counts = store.alert_counts(conn)
     for r in rules:
@@ -120,7 +145,8 @@ def _with_counts(conn: sqlite3.Connection, rules: list[dict[str, Any]]) -> list[
 @router.get("/rules", **wire(AlarmRuleList))
 def list_rules(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, "rules.manage", INSTALLATION)
-    rows = [svc.row_to_rule(r) for r in store.rules(conn)]
+    closed = _closed(conn, principal)
+    rows = [_for_reader(svc.row_to_rule(r), closed) for r in store.rules(conn)]
     return {"rules": _with_counts(conn, rows), "types": ["motion", "person", "vehicle", "line", "field", "offline", "tamper", "door", "io", "storage", "system", "coverage_gap", "manual", "other"],
             "sources": ["alertstream", "recording", "system", "ha"], "action_kinds": list(svc.ACTION_KINDS), "days": list(svc.DAYS)}
 
@@ -133,6 +159,7 @@ def create_rule(body: RuleIn, request: Request, principal: Principal = Depends(c
     _check_announce(conn, principal, body)
     if body.owner == "ha" and not body.ha_automation_id:
         raise ApiError(422, "validation", "חוק בבעלות תשתית המערכת חייב לציין את מזהה האוטומציה בתשתית המערכת.")
+    _whole_scope(conn, principal, body.scope.camera_ids, [])
     cols = body.columns()
     rid = new_id()
     now = now_iso()
@@ -185,6 +212,11 @@ def dry_run(body: DryRunIn, principal: Principal = Depends(current_principal), c
     """Replay stored events through a rule (stored or inline) and explain every decision; nothing is written or sent."""
     require(conn, principal, "rules.manage", INSTALLATION)
     if body.rule is not None:
+        stored = store.rule(conn, body.rule_id) if body.rule_id else None
+        if stored is not None:  # the rule as its save would write it: with the closed cameras the editor was not given
+            kept = svc.row_to_rule(stored)["scope"].get("camera_ids") or []
+            closed = _closed(conn, principal)
+            body.rule.scope.camera_ids += [c for c in kept if c in closed and c not in body.rule.scope.camera_ids]
         cols = body.rule.columns()
         rule = {"id": body.rule_id or "dry-run", "name": cols["name"], "trigger": json.loads(cols["trigger_json"]), "scope": json.loads(cols["scope_json"]), "window": json.loads(cols["window_json"]), "cooldown_s": cols["cooldown_s"], "actions": json.loads(cols["actions_json"])}
     elif body.rule_id:
@@ -197,7 +229,7 @@ def dry_run(body: DryRunIn, principal: Principal = Depends(current_principal), c
 @router.get("/rules/{rule_id}", **wire(AlarmRule))
 def get_rule(rule_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, "rules.manage", INSTALLATION)
-    return _with_counts(conn, [svc.row_to_rule(_get(conn, rule_id))])[0]
+    return _with_counts(conn, [_for_reader(svc.row_to_rule(_get(conn, rule_id)), _closed(conn, principal))])[0]
 
 
 @router.patch("/rules/{rule_id}", **wire(AlarmRule))
@@ -211,13 +243,14 @@ def update_rule(rule_id: str, body: RulePatch, request: Request, principal: Prin
         raise conflict("stale_revision", "החוק השתנה בינתיים; טען מחדש.", current_revision=r["revision"], sent_revision=body.revision)
     if body.owner == "ha" and not body.ha_automation_id:
         raise ApiError(422, "validation", "חוק בבעלות תשתית המערכת חייב לציין את מזהה האוטומציה בתשתית המערכת.")
-    cols = body.columns()
     before = svc.row_to_rule(r)
+    body.scope.camera_ids = _whole_scope(conn, principal, body.scope.camera_ids, before["scope"].get("camera_ids") or [])
+    cols = body.columns()
     store.update_rule(conn, rule_id, cols, principal.user_id, principal.username, now_iso())
     after = svc.row_to_rule(_get(conn, rule_id))
     changed = sorted(k for k in ("name", "description", "enabled", "owner", "trigger", "scope", "window", "cooldown_s", "actions") if before[k] != after[k])
     audit(conn, actor=principal, action="rule.update", decision="allowed", resource_type="rule", resource_id=rule_id, request_id=_rid(request), details={"changed": changed, "enabled": after["enabled"], "revision": after["revision"]})
-    return _with_counts(conn, [after])[0]
+    return _with_counts(conn, [_for_reader(after, _closed(conn, principal))])[0]
 
 
 @router.delete("/rules/{rule_id}", status_code=204)

@@ -24,6 +24,7 @@ from . import energy_counter as ec
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
+from . import meter_measurements as measurements
 from .timeutil import parse_utc, site_zone_name, zone
 
 Coverage = Literal["full", "partial", "none"]
@@ -307,21 +308,24 @@ class EnergyProvider:
     def statuses(self, meter_ids: Sequence[str]) -> dict[str, MeterStatus]:
         stale = self._stale_s()
         info = self.store.cursor_info(meter_ids)
+        reads = measurements.last_reads(self.conn)
         now = self.now()
         out: dict[str, MeterStatus] = {}
         for mid in meter_ids:
             row = meters.get(self.conn, mid)
             c = info.get(mid)
             seen = c.seen_ts if c else None
+            # METERS-EASY-CONNECT-2780: a meter that says when it was read reports as of that reading, not as of the last look at its value
+            reported = min(seen, int(reads[mid])) if seen is not None and mid in reads else seen
             if row is None or row["status"] == "retired":
                 state: MeterState = "retired"
             elif row["status"] == "paused":
                 state = "paused"
-            elif seen is not None and now - seen <= stale:
+            elif reported is not None and now - reported <= stale:
                 state = "reporting"
             else:
                 state = "not_reporting"
-            out[mid] = MeterStatus(mid, state, _dt(seen), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale // 60)
+            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale // 60)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:

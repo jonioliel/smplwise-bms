@@ -47749,5 +47749,424 @@
     "owner": null,
     "commit": "8eafb4bee",
     "actual_cost_usd": null
+  },
+  {
+    "id": "SMALL-FINDINGS-2780",
+    "title": "Five small faults: the bridge key's times, save answers on an empty installation, the user list message, a permission that does not exist, the import steps",
+    "epic": "PLATFORM",
+    "phase": "V2",
+    "dependencies": [
+      "ACCESS-NAMES-AUTOMATIONS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The state of the bridge key answers at every step of a rotation, and after one that stopped before it was published; No write route that declares its answer answers 500 on an empty installation, as installed and with every module on; The user list message names no command and follows the reader's language; Every permission of the page catalogue is one a role can hold; Every step of the file import stands inside its key at 360 px, in Hebrew and in English"
+    ],
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-2780-1"
+    ],
+    "test_ids": [
+      "AT-SMALL-FINDINGS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/wire/bridge_key.py",
+      "smplwise_vms/backend/smplwise/wire/access_control_*.py",
+      "smplwise_vms/backend/smplwise/services/rbac_admin_text.py",
+      "frontend/src/tenants/tenants-import.ts",
+      "docs/changes/SMALL-FINDINGS-2780.md"
+    ],
+    "evidence": [
+      "docs/design/evidence/SMALL-FINDINGS-2780/",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SMALL-FINDINGS-ROW-2790",
+    "title": "The compact state row: the tile keeps its size, the heading and the hint start together",
+    "epic": "PLATFORM",
+    "phase": "V2",
+    "dependencies": [
+      "SMALL-FINDINGS-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The tile of the compact state row keeps 34 x 34 px and its heading and hint start together, on a computer, a tablet and a phone; The pixel pictures that hold the row are refreshed on the runner and each one was looked at"
+    ],
+    "requirement_ids": [
+      "R-SMALL-FINDINGS-ROW-2790-1"
+    ],
+    "test_ids": [
+      "AT-SMALL-FINDINGS-ROW-2790-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/components/sw-state-panel.ts",
+      "frontend/tests/evidence-small-findings-2780.spec.ts"
+    ],
+    "evidence": [],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2780-TRAIN",
+    "title": "Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes",
+    "epic": "RELEASE",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The boarding branches merge onto 2.77.0 as published (v2.77.0, 97669d080); the generated files are regenerated, never hand-merged; two migrations, 0261 and 0262; the UI is rebuilt with the bundle budget enforced; a full runner gate is green (or its failures are fixed and a targeted re-run is green); the train document lists what boarded, what did not and what was not run"
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2780-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2780-TRAIN-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "release/2780-all, docs/changes/RELEASE-2780-TRAIN.md, the 2.78.0 release commit, tag and add-on branch"
+    ],
+    "evidence": [
+      "2026-12-22: Registered with the train's registry commit; assembled under docs/changes/RELEASE-2780-TRAIN.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TRUE-RESULTS-2780",
+    "title": "Every result is announced with the state that proves it; an inquiry is sent from a browser that keeps nothing",
+    "epic": "UI",
+    "phase": "V2",
+    "dependencies": [
+      "SCREEN-FIXES-2780",
+      "RESIDENT-SAME-PERSON-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A result is announced only after the state it stands on was read, on every screen of the list; a read that failed or shows the state of before says so, with a key that only reads; a new place fails the check. A resident's inquiry is sent, or says it was not and keeps its text, also when the browser keeps nothing; the committee tab is drawn for whoever is here when its part arrives"
+    ],
+    "requirement_ids": [
+      "R-TRUE-RESULTS-2780-1"
+    ],
+    "test_ids": [
+      "AT-TRUE-RESULTS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/TRUE-RESULTS-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/TRUE-RESULTS-2780.md",
+      "docs/design/evidence/TRUE-RESULTS-2780/",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STATION-AKUVOX-NO-ACCOUNT-2780",
+    "title": "A station's picture without an Arx video account, and only the actions a station supports",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "STATION-LIVE-TOGGLE-2770"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A station that publishes a host and has no Arx account shows its picture through its camera in the platform; an account of its own changes nothing; A screen offers only what a station supports, and says where the account is set"
+    ],
+    "requirement_ids": [
+      "R-STATION-AKUVOX-NO-ACCOUNT-2780-1"
+    ],
+    "test_ids": [
+      "AT-STATION-AKUVOX-NO-ACCOUNT-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/STATION-AKUVOX-NO-ACCOUNT-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/STATION-AKUVOX-NO-ACCOUNT-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-EASY-CONNECT-2780",
+    "title": "Many electricity meters connected in one action, SATEC meters included",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The wizard finds the meters of the infrastructure, proposes a name, a floor and a unit, and connects them together; one that fails does not stop the others; A transformer ratio is applied once, also to a number a person types from the face of the meter; with ratio 1 nothing changes; A main meter is not counted twice in the totals; A meter that reports in mWh is refused with the reason"
+    ],
+    "requirement_ids": [
+      "R-METERS-EASY-CONNECT-2780-1"
+    ],
+    "test_ids": [
+      "AT-METERS-EASY-CONNECT-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/METERS-EASY-CONNECT-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/METERS-EASY-CONNECT-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-CONTROL-SERVER-2780",
+    "title": "Meter control, the server: every value of a meter, what feeds what, history and alerts",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "One read answers every meter with its present values, an absent value with its reason and never 0; The meter tree is saved with a revision and refuses a loop; The history is kept in a file of its own for the periods that are set, and a damaged file takes no page and no backup down; An alert is sent only for a kind that was turned on; The arithmetic of the existing meters and bills does not change"
+    ],
+    "requirement_ids": [
+      "R-METER-CONTROL-SERVER-2780-1"
+    ],
+    "test_ids": [
+      "AT-METER-CONTROL-SERVER-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/METER-CONTROL-SERVER-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-CONTROL-SERVER-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-CONTROL-2780",
+    "title": "Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22)",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780",
+      "METER-CONTROL-SERVER-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The page is a tab of electricity and its two inner rows follow the tab settings in every style, mode and size; A fresh 0 is 0, a missing value is a dash with a reason, a late value shows its hour, a computed value is marked; One address for the page of a meter, opened from the meters, the account and the customer; The tree and the limits are set by energy.manage; messages are off until turned on; A server without the routes gets one clear message; No scroll on a desktop with 107 meters; Hebrew and English; light and dark"
+    ],
+    "requirement_ids": [
+      "R-METER-CONTROL-2780-1"
+    ],
+    "test_ids": [
+      "AT-METER-CONTROL-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/meter-control/*",
+      "frontend/src/screens/electricity/settings-tree.ts",
+      "frontend/src/screens/electricity/settings-alerts.ts",
+      "docs/user-guide/he/53-meter-control_HE.md",
+      "docs/changes/METER-CONTROL-2780.md"
+    ],
+    "evidence": [
+      "docs/design/evidence/METER-CONTROL-2780/",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CAMERA-DENY-REPORTS-2780",
+    "title": "The pages of the whole installation follow a deny on a camera",
+    "epic": "ACCESS",
+    "phase": "V2",
+    "dependencies": [
+      "PAGE-ACCESS-2770-SWEEP"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A page whose permission is held over the installation names no camera that a deny or a recorder choice closes to the reader; A save by a person who was not shown a camera leaves it as it was; The hand-over document says in one sentence that it is partial when something was left out; Whoever has no deny and no choice, and a system administrator, reads exactly what he had"
+    ],
+    "requirement_ids": [
+      "R-CAMERA-DENY-REPORTS-2780-1"
+    ],
+    "test_ids": [
+      "AT-CAMERA-DENY-REPORTS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/page_sources.py",
+      "smplwise_vms/backend/smplwise/services/closed_names.py",
+      "docs/changes/CAMERA-DENY-REPORTS-2780.md"
+    ],
+    "evidence": [
+      "2026-12-22: built on pilot/CAMERA-DENY-REPORTS-2780; the results are in the agent's report",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ELEC-METERS-2780",
+    "title": "The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780)",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780",
+      "METER-CONTROL-SERVER-2780",
+      "METER-CONTROL-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 123 abilities of the electricity and water screens of 2.77 are all found on a desktop, a tablet and a phone; The migrations 0261 and 0262 follow 0260 without a gap; A bill that was issued is the same before and after the upgrade"
+    ],
+    "requirement_ids": [
+      "R-ELEC-METERS-2780-1"
+    ],
+    "test_ids": [
+      "AT-ELEC-METERS-2780-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "docs/changes/ELEC-ONE-PLACE-2780.md"
+    ],
+    "evidence": [
+      "docs/changes/ELEC-ONE-PLACE-2780.md",
+      "2026-12-23: Released in 2.78.0 (tag v2.78.0). The full gate tr2780r2 (release_gate2, full tier, 3 backend shards, 10 Playwright slots) at cf347bc9c: 197 min, backend 53,320 passed and 0 failed, preview 34,237 passed, pixel 542 passed, 45 failed in eight specs, 1 lint finding, 2 flaky; every one a stale or load-sensitive test, fixed up to d3a0f3331 with nothing changed under the product's source. tr2780r3 at `d3a0f3331`, 02:49:20 to 03:04:38 UTC, 15 min: PASS, 0 failed, 0 flaky, 0 quarantined; backend 5,453 passed (199 of 1,444 files), preview 1,496, dev 18, fixture 1 (docs/changes/RELEASE-2780-TRAIN.md section 6)."
+    ],
+    "owner": null,
+    "commit": "d3a0f3331",
+    "actual_cost_usd": null
   }
 ]

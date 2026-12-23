@@ -246,9 +246,10 @@ def live_copy_restore(run: "_Run", settings: Settings, archive: Path, base: Path
             detail |= {"integrity": after["integrity"], "fk_violations": new_fk}
         run.check("live_copy_restore", ok, detail)
     finally:
-        from . import energy_store
+        from . import energy_store, meter_history
 
         energy_store.forget_store(scratch / energy_store.FILE_NAME)
+        meter_history.forget_store(scratch / meter_history.FILE_NAME)
         shutil.rmtree(scratch, ignore_errors=True)  # a full copy of the live database: never kept, also not with --keep-scratch
 
 
@@ -427,6 +428,10 @@ def _run_locked(settings: Settings, archive: Path | None, *, trigger: str, keep_
         if energy_db.exists():
             e = db_checks(energy_db)
             run.check("energy_integrity_check", e["integrity"] == "ok" and not e["fk_violations"], None if e["integrity"] == "ok" and not e["fk_violations"] else e)
+        measure_db = scratch / "measure.db"  # METER-CONTROL-SERVER-2780: the history of the measurements, when the archive carries it
+        if measure_db.exists():
+            e = db_checks(measure_db)
+            run.check("measure_integrity_check", e["integrity"] == "ok" and not e["fk_violations"], None if e["integrity"] == "ok" and not e["fk_violations"] else e)
         with sdb.connection(mode="read", label="backup_drill.verify") as conn:
             restored_schema = svc.schema_version(conn)
             recorded = {r[0] for r in conn.execute("SELECT version FROM schema_migrations").fetchall()}
@@ -481,9 +486,10 @@ def _run_locked(settings: Settings, archive: Path | None, *, trigger: str, keep_
         return result
     finally:
         if scratch is not None:
-            from . import energy_store
+            from . import energy_store, meter_history
 
             energy_store.forget_store(scratch / energy_store.FILE_NAME)
+            meter_history.forget_store(scratch / meter_history.FILE_NAME)
             if keep_scratch:
                 result["scratch_dir"] = str(scratch)
             else:

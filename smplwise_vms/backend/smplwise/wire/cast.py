@@ -34,19 +34,12 @@ class CastConfig(ExactModel):
     reason: str | None
 
 
-class CastPutConfigBridge(ExactModel):
-    paired: bool
-    version: str
-    required: str
-    ready: bool
-
-
 class CastPutConfig(ExactModel):
     changed: list[str]
     stopped: int = 0  # FIX-SA5-2573 / SA5-01: running casts the change ended at once (casting turned off)
     config: dict[str, Any]
     relay: CastConfigRelay
-    bridge: CastPutConfigBridge
+    bridge: CastConfigBridge  # SMALL-FINDINGS-2780: the same block as the read; no version until a bridge is paired
     ready: bool
     reason: str | None
 

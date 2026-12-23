@@ -562,6 +562,7 @@ export class SystemHandover extends LitElement {
       </div>
       <p class="small" data-handover-advice>${hot(r.advice_met ? 'adviceMet' : 'adviceNotMet', { advice: r.advice_score })} <a href="#/system/readiness">${hot('readinessLink')}</a></p>
       ${s.counts.disabled ? html`<p class="small" data-handover-disabled>${hot('disabledNote', { n: s.counts.disabled })}</p>` : nothing}
+      ${s.partial ? html`<p class="small" data-handover-partial>${hot('partialNote')}</p>` : nothing}
       <div class="choices">
         <div class="choice"><span>${hot('copyLabel')}</span>
           <sw-segmented size="sm" radio label=${hot('copyLabel')} .value=${this.copy} data-handover-copy

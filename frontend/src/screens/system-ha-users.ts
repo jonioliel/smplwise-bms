@@ -17,6 +17,7 @@ import { bidi } from '../i18n/bidi';
 import { ht, type HaUsersTextKey } from '../i18n/ha-users';
 import { accessKey, canCreate, confirmMatches, draftProblems, emptyDraft, newRequestKey, repairKey, rowActions, stateKey, type Draft } from './ha-users-logic';
 import { ltrStyles } from '../styles/fragments';
+import { ReadBack } from '../components/read-back';
 import { ToastController } from '../components/toast-controller';
 import '../components/sw-field';
 
@@ -104,15 +105,30 @@ export class SwHaUsers extends LitElement {
     void this.load();
   }
 
-  private async load(): Promise<void> {
+  /** '' when the list was read, else why not. A list that is on the screen stays there when a later read fails (TRUE-RESULTS-2780). */
+  private async load(): Promise<string> {
     this.error = '';
     try {
       this.view = await haUsersApi.view();
       this.loadState = 'ready';
+      this.back.landed();
     } catch (err) {
-      this.loadState = err instanceof ApiError && err.status === 403 ? 'forbidden' : 'error';
+      const forbidden = err instanceof ApiError && err.status === 403;
+      if (forbidden) this.view = null; // no longer allowed: nothing of the list stays
+      this.loadState = forbidden ? 'forbidden' : this.view ? 'ready' : 'error';
       this.error = describeError(err);
     }
+    return this.error;
+  }
+
+  /** TRUE-RESULTS-2780: created / activated / deactivated / deleted are said when the list shows it. */
+  private readonly back = new ReadBack(this, async () => {
+    const failed = await this.load();
+    if (this.view) this.error = ''; // the row says it
+    return failed;
+  });
+  private userOf(id: string): ManagedUser | undefined {
+    return this.view?.users.find((u) => u.ha_user_id === id);
   }
 
   private flash(text: string): void {
@@ -160,8 +176,7 @@ export class SwHaUsers extends LitElement {
         scope_type: scopeType, scope_id: rest.join(':') || '*', create_person: this.draft.create_person, request_key: this.requestKey,
       });
       this.closeCreate();
-      this.flash(ht(r.user.repair === 'person_missing' ? 'createdNoPerson' : 'created', { name: r.user.display_name }));
-      await this.load();
+      await this.back.confirm(() => this.flash(ht(r.user.repair === 'person_missing' ? 'createdNoPerson' : 'created', { name: r.user.display_name })), () => !!this.userOf(r.user.ha_user_id));
     } catch (err) {
       this.draft = { ...this.draft, password: '', password2: '' };
       this.formError = describeError(err);
@@ -181,8 +196,10 @@ export class SwHaUsers extends LitElement {
     try {
       await haUsersApi.setActive(c.user.ha_user_id, c.kind === 'activate');
       this.confirm = null;
-      this.flash(ht(c.kind === 'activate' ? 'activated' : 'deactivated'));
-      await this.load();
+      await this.back.confirm(() => this.flash(ht(c.kind === 'activate' ? 'activated' : 'deactivated')), () => {
+        const u = this.userOf(c.user.ha_user_id);
+        return !!u && (u.state === 'inactive') === (c.kind === 'deactivate');
+      });
     } catch (err) {
       this.confirm = null;
       this.error = describeError(err);
@@ -200,8 +217,7 @@ export class SwHaUsers extends LitElement {
       await haUsersApi.remove(u.ha_user_id, this.typed);
       this.removing = null;
       this.typed = '';
-      this.flash(ht('removed'));
-      await this.load();
+      await this.back.confirm(() => this.flash(ht('removed')), () => !this.userOf(u.ha_user_id));
     } catch (err) {
       this.removing = null;
       this.typed = '';
@@ -325,6 +341,7 @@ export class SwHaUsers extends LitElement {
     return html`<div class="stack" data-ha-users>
       <p class="body">${ht('sub')}</p>
       ${this.ok || this.error ? html`<div>${this.ok ? html`<span class="msg ok" role="status"><sw-icon name="check" size=${13}></sw-icon>${this.ok}</span>` : nothing}${this.error ? html`<span class="msg err" role="alert"><sw-icon name="warning" size=${13}></sw-icon>${this.error}</span>` : nothing}</div>` : nothing}
+      ${this.back.note()}
       ${this.renderAccess(v)}
       ${this.renderList(v)}
       ${this.renderCreate(v)}${this.renderConfirm()}${this.renderRemove()}

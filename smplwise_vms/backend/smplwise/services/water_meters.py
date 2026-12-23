@@ -254,7 +254,8 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
 # ---------------------------------------------------------------- registry
 
 COLUMNS = ("m.id, m.medium, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.kind, m.status, m.status_reason, "
-           "m.max_flow_lph, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, m.rules_json, m.muted_until")  # slice 2: overrides + mute (0152)
+           "m.max_flow_lph, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, m.rules_json, m.muted_until, "  # slice 2: overrides + mute (0152)
+           "m.floor_id AS place_floor_id, m.unit_id AS place_unit_id")  # METERS-EASY-CONNECT-2780 (0261)
 AREA_SQL = f"""SELECT {COLUMNS}, {DEVICE_NAME_SQL} AS device_name, COALESCE(a.name, e.area_name) AS area_name, COALESCE(m.area_id, e.area_id) AS eff_area_id,
                       CASE WHEN a.area_id IS NOT NULL THEN a.floor_id ELSE e.ha_floor_id END AS floor_id,
                       CASE WHEN a.area_id IS NOT NULL THEN f.name ELSE e.ha_floor_name END AS floor_name
@@ -317,16 +318,17 @@ def check_name_free(conn: sqlite3.Connection, name: str, exclude_id: str | None 
 
 
 def create(conn: sqlite3.Connection, *, source_ref: str, display_name: str | None, area_id: str | None, kind: str | None,
-           max_flow_lph: float | None, actor: str | None) -> tuple[str, Verdict]:
+           max_flow_lph: float | None, actor: str | None, floor_id: str | None = None, unit_id: str | None = None) -> tuple[str, Verdict]:
     v = _check_source(conn, source_ref)
     row = _mirror(conn, source_ref)
     name = ((display_name or "").strip() or (row["name"] if row is not None else "") or source_ref)[:120]
     check_name_free(conn, name)
     mid, now = new_id(), now_iso()
     conn.execute(
-        """INSERT INTO water_meters(id, medium, source_kind, source_ref, display_name, unit, unit_factor, area_id, kind, status, max_flow_lph, revision, created_at, created_by, updated_at)
-           VALUES (?, 'water', 'ha_entity', ?, ?, ?, ?, ?, ?, 'active', ?, 1, ?, ?, ?)""",
-        (mid, source_ref, name, v.unit, v.unit_factor, area_id, kind or "main", float(max_flow_lph) if max_flow_lph else DEFAULT_MAX_FLOW_LPH, now, actor, now),
+        """INSERT INTO water_meters(id, medium, source_kind, source_ref, display_name, unit, unit_factor, area_id, kind, status, max_flow_lph, revision, created_at, created_by, updated_at,
+                                    floor_id, unit_id)
+           VALUES (?, 'water', 'ha_entity', ?, ?, ?, ?, ?, ?, 'active', ?, 1, ?, ?, ?, ?, ?)""",
+        (mid, source_ref, name, v.unit, v.unit_factor, area_id, kind or "main", float(max_flow_lph) if max_flow_lph else DEFAULT_MAX_FLOW_LPH, now, actor, now, floor_id, unit_id),
     )
     conn.execute("INSERT INTO water_meter_epochs(id, meter_id, started_at, reason, source_ref, created_by, created_at) VALUES (?, ?, ?, 'first', ?, ?, ?)",
                  (new_id(), mid, now, source_ref, actor, now))
@@ -359,6 +361,9 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         sets.append("display_name = ?"); args.append(name); changed.append("display_name")
     if "area_id" in fields:
         sets.append("area_id = ?"); args.append(fields["area_id"] or None); changed.append("area_id")
+    if "floor_id" in fields and (fields["floor_id"], fields["unit_id"]) != (row["place_floor_id"], row["place_unit_id"]):  # the two together (meter_places.patch)
+        sets.append("floor_id = ?"); args.append(fields["floor_id"])
+        sets.append("unit_id = ?"); args.append(fields["unit_id"]); changed.append("place")
     if fields.get("kind") is not None:
         sets.append("kind = ?"); args.append(fields["kind"]); changed.append("kind")
     if fields.get("max_flow_lph") is not None:

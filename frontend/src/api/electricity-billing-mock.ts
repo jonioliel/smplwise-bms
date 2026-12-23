@@ -26,7 +26,33 @@ import { astToTokens, coefficients, evaluate, meterIdsOf, sentence, type Formula
 import { addDays, baseNumber, daysInclusive, fmtDate, isIsoDate, periodContaining, r2 } from '../electricity/elec-format';
 import { bandsUsed, cloneDef, dayTypeOf, hoursBySeasonBand, israelTemplate, seasonOf, toMin, weekGrid, type TouCheck, type TouDefinition } from '../electricity/elec-tou';
 
-export const MOCK_TODAY = '2026-10-04';
+export let MOCK_TODAY = '2026-10-04';
+
+/** METER-CONTROL-2780 (mockup): another invented building for this store - the one every electricity page of the mockup shows, so an account
+ * counts exactly what its meters measured. Only src/meter-control/building.ts gives one, and only in the mockup's address. */
+export interface DemoBuilding {
+  today: string;
+  meters: MM[];
+  customers: MCust[];
+  tariffs: Tariff[];
+  accounts: MA[];
+  /** The months with readings (YYYY-MM), the oldest first; the last one is the last ended month. */
+  months: string[];
+  kwh(meterId: string, from: string, to: string): number;
+  endReading(meterId: string, to: string): number;
+  lastReport(meterId: string): string;
+  bills: Omit<Parameters<typeof pushBill>[0], 'kwh'>[];
+}
+let building: DemoBuilding | null = null;
+export function seedBuilding(b: DemoBuilding): void {
+  building = b;
+  MOCK_TODAY = b.today;
+  meters.splice(0, meters.length, ...b.meters);
+  ({ customers, tariffs, accounts } = b);
+  bills = [];
+  billSeq = 100;
+  for (const x of b.bills) pushBill({ ...x, kwh: periodKwh(accOf(x.a), x.from, x.to) });
+}
 /** wire decimals: plain digits, never grouped */
 const dec = (x: number): string => x.toFixed(2);
 const VAT = 0.18;
@@ -130,12 +156,15 @@ const SHAPE: Record<string, { factor: number; keep: number; ly: boolean; missing
   a3: { factor: 8.4, keep: 3, ly: true },
   a4: { factor: 1, keep: 0, ly: false },
 };
+const shapeOf = (accountId: string) => SHAPE[accountId] ?? { factor: 1, keep: building ? 12 : 0, ly: !!building };
+const histOf = (accountId: string): [string, number][] => (building ? building.months.map((ym) => [ym, periodKwh(accOf(accountId), `${ym}-01`, monthEnd(ym))]) : HIST);
 const monthEnd = (ym: string): string => `${ym}-${String(new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`;
 
 /** The comparison series (CR-023 round 3). Never invented: a missing period has `kwh: null`; an account without history has none. */
 function historyFor(accountId: string, current: { from: string; to: string; kwh: number } | null): BillHistory {
-  const s = SHAPE[accountId] ?? { factor: 1, keep: 0, ly: false };
-  const before = current ? HIST.filter(([ym]) => monthEnd(ym) < current.from) : HIST;
+  const s = shapeOf(accountId);
+  const hist = histOf(accountId);
+  const before = current ? hist.filter(([ym]) => monthEnd(ym) < current.from) : hist;
   const rows = s.keep ? before.slice(Math.max(0, before.length - s.keep)) : [];
   const previous: HistoryPoint[] = rows.map(([ym, v], i) => {
     const base = { from: `${ym}-01`, to: monthEnd(ym) };
@@ -145,7 +174,7 @@ function historyFor(accountId: string, current: { from: string; to: string; kwh:
   let ly: HistoryPoint | null = null;
   if (s.ly && current) {
     const ym = `${Number(current.to.slice(0, 4)) - 1}-${current.to.slice(5, 7)}`;
-    const h = HIST.find(([k]) => k === ym);
+    const h = hist.find(([k]) => k === ym);
     if (h) ly = { from: `${ym}-01`, to: monthEnd(ym), kwh: dec(h[1] * s.factor), status: 'measured', source: 'readings' };
   }
   return { current: current ? { from: current.from, to: current.to, kwh: dec(current.kwh) } : null, previous, same_period_last_year: ly };
@@ -171,7 +200,8 @@ function endedPeriods(months: 1 | 2, day: number, month: number, n: number): { f
  */
 export function mockHistoryWire(accountId: string, past: number): AccountHistoryWire {
   const a = getAccWire(accountId);
-  const s = SHAPE[a.id] ?? { factor: 1, keep: 0, ly: false };
+  const s = shapeOf(a.id);
+  const hist = histOf(a.id);
   const anchorMonth = a.months === 2 ? a.anchor_month : 1;
   const all = endedPeriods(a.months, a.anchor_day, anchorMonth, 48).map((p, j) => ({ ...p, j }));
   const readings = (p: { from: string; to: string; j: number }): { kwh: string | null; status: HistoryPeriodWire['status'] } | null => {
@@ -180,7 +210,7 @@ export function mockHistoryWire(accountId: string, past: number): AccountHistory
     if (p.j > 0 && s.missing === i) return { kwh: null, status: 'missing' };
     let sum = 0;
     for (let ym = p.from.slice(0, 7); ym <= p.to.slice(0, 7); ym = addDays(`${ym}-28`, 7).slice(0, 7)) {
-      const h = HIST.find(([k]) => k === ym);
+      const h = hist.find(([k]) => k === ym);
       if (!h) return null;
       sum += h[1];
     }
@@ -348,6 +378,7 @@ function mockCheck(d: TouDefinition): TouCheck {
 
 /** kWh of one meter in a period: the fixture's last-period value for the whole of September, the month-to-date value for 1-4 October, a daily average otherwise. */
 function meterKwh(m: MM, from: string, to: string): number {
+  if (building) return building.kwh(m.id, from, to);
   if (from === '2026-09-01' && to === '2026-09-30') return m.last;
   if (from === '2026-10-01' && to === MOCK_TODAY) return m.month;
   return r2((m.last / 30) * daysInclusive(from, to));
@@ -404,9 +435,9 @@ function buildSnapshot(a: MA, from: string, to: string, number: string | null, s
   const mlines = ids.map((id) => {
     const m = meter(id);
     const use = kwhOverride !== undefined ? r2(meterKwh(m, from, to)) : meterKwh(m, from, to);
-    const end = r2(m.reading - (to === MOCK_TODAY ? 0 : m.month));
+    const end = building ? building.endReading(id, to) : r2(m.reading - (to === MOCK_TODAY ? 0 : m.month));
     const k = coef[id] ?? 1;
-    const stale = m.status === 'stale';
+    const stale = m.status === 'stale' && !building; // the mockup's bills end before its silent meters stopped
     if (stale) notes.push({ code: 'meter_not_reporting', text_he: `${m.name} לא מדווח מאז 03.10.2026 18:40. הצריכה שלאחר מכן תחויב בחיוב הבא.` });
     return {
       meter_id: id, name: m.name, coefficient: String(k),
@@ -642,7 +673,7 @@ const statusWire = (a: MA): AccountStatusWire => {
     meters: ids.map((id): StatusMeterWire => {
       const m = meter(id);
       const use = meterKwh(m, per.from, MOCK_TODAY);
-      return { meter_id: id, name: m.name, kwh: dec(use), last_report_at: m.status === 'stale' ? STALE_AT : `${MOCK_TODAY}T21:49:00Z`, reporting: m.status !== 'stale', start_reading_kwh: dec(r2(m.reading - use)), end_reading_kwh: dec(m.reading) };
+      return { meter_id: id, name: m.name, kwh: dec(use), last_report_at: building ? building.lastReport(id) : m.status === 'stale' ? STALE_AT : `${MOCK_TODAY}T21:49:00Z`, reporting: m.status !== 'stale', start_reading_kwh: dec(r2(m.reading - use)), end_reading_kwh: dec(m.reading) };
     }),
     notes: [],
   };
@@ -722,7 +753,8 @@ export const mockBackend: ElecBackend = {
     const ids = meterIdsOf(ast);
     const rows = ids.map((id) => ({ meter_id: id, name: nameOf(id), kwh: meter(id).last }));
     const result = r2(evaluate(ast, (id) => meter(id).last));
-    const base = { period_from: '2026-09-01', period_to: '2026-09-30', rows, result_kwh: result, warnings: [] as string[] };
+    const month = building?.months.at(-1) ?? '2026-09';
+    const base = { period_from: `${month}-01`, period_to: monthEnd(month), rows, result_kwh: result, warnings: [] as string[] };
     if (result < 0) return { ...base, ok: false, errors: [`התוצאה שלילית בתקופה האחרונה (${dec(result)} קוט״ש). בדקו את הסימנים בנוסחה.`], negative: true };
     return { ...base, ok: true, errors: [], negative: false };
   },

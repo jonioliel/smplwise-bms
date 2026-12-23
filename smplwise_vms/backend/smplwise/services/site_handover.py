@@ -181,7 +181,8 @@ LABELS: dict[str, dict[str, str]] = {
            "kind_camera": "מצלמה", "kind_recorder": "מקליט", "kind_station": "עמדת אינטרקום",
            "mode_CMR": "רציף", "mode_MOTION": "תנועה", "mode_ALARM": "התראה", "mode_EDR": "אירוע", "mode_MANUAL": "ידני", "mode_TIMING": "מתוזמן",
            "mode_ALLEVENT": "כל אירוע", "mode_MOTIONALARM": "תנועה או התראה", "disabled_note": "{n} מצלמות מושבתות אינן בדוח.",
-           "page_of": "עמוד {n} מתוך {total}", "picture": "תמונה"},
+           "page_of": "עמוד {n} מתוך {total}", "picture": "תמונה",
+           "partial": "הדוח חלקי: חלק מהפריטים באתר אינם מופיעים בו לפי ההרשאות של מי שהפיק אותו, והספירות והציון מחושבים על כל ההתקנה."},
     "en": {"title": "Site handover report", "copy_installer": "Installer's copy", "copy_customer": "Customer's copy", "site": "Site", "date": "Date",
            "installer": "Installer", "customer": "Customer", "generated": "Generated", "digest": "Content digest", "zone": "Time zone", "brand": "SmplWise Arx",
            "summary": "Summary", "recorders": "Recorders", "cameras": "Cameras", "online": "Online", "offline": "Offline", "unknown": "Unknown",
@@ -206,7 +207,8 @@ LABELS: dict[str, dict[str, str]] = {
            "kind_camera": "Camera", "kind_recorder": "Recorder", "kind_station": "Intercom station",
            "mode_CMR": "Continuous", "mode_MOTION": "Motion", "mode_ALARM": "Alarm", "mode_EDR": "Event", "mode_MANUAL": "Manual", "mode_TIMING": "Scheduled",
            "mode_ALLEVENT": "Any event", "mode_MOTIONALARM": "Motion or alarm", "disabled_note": "{n} disabled cameras are not in this report.",
-           "page_of": "Page {n} of {total}", "picture": "Picture"},
+           "page_of": "Page {n} of {total}", "picture": "Picture",
+           "partial": "This report is partial: some items of the site are not in it because of the permissions of whoever produced it, and the counts and the score cover the whole installation."},
 }
 
 
@@ -421,6 +423,10 @@ def camera_counts(conn: sqlite3.Connection) -> dict[str, int]:
             "unknown": sum(1 for c in live if c["status"] not in ("online", "offline")), "disabled": len(cams) - len(live)}
 
 
+def camera_ids(conn: sqlite3.Connection) -> frozenset[str]:
+    return frozenset(str(r["id"]) for r in conn.execute("SELECT id FROM cameras").fetchall())
+
+
 def last_report(conn: sqlite3.Connection) -> dict[str, str] | None:
     """REPORTS-ACCESS-2660: the last PDF that was handed out - when, which copy, which language - from its audit row (nothing new is
     stored; `audit.retention_days` bounds it, so None means "none on record", not "never"). Never who made it."""
@@ -446,17 +452,20 @@ def readiness_block(conn: sqlite3.Connection, settings: Settings, lang: str) -> 
             "applicable": sum(1 for x in rep["checks"] if x["applicable"]), "checks": checks}
 
 
-def issues(conn: sqlite3.Connection, ready: dict[str, Any], lang: str) -> list[dict[str, Any]]:
-    """Every open issue in the document's language (grouped, never cut: the screen counts them; `build` prints the first MAX_ISSUES)."""
+def issues(conn: sqlite3.Connection, ready: dict[str, Any], lang: str, hidden: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+    """Every open issue in the document's language (grouped, never cut: the screen counts them; `build` prints the first MAX_ISSUES), without
+    the ones about a `hidden` camera."""
     from . import site_handover_issues
 
-    return site_handover_issues.collect(conn, ready, lang)
+    return site_handover_issues.collect(conn, ready, lang, hidden)
 
 
 def build(conn: sqlite3.Connection, settings: Settings, *, lang: str, copy: str, now_ts: float, snapshots: dict[str, dict[str, Any]] | None = None,
-          register_rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+          register_rows: list[dict[str, Any]] | None = None, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The report model. `snapshots`: camera id -> {state, age_s, sha256} the route prepared (the pictures themselves travel beside the
-    model, never inside it). `register_rows`: the equipment register already joined to its devices (services/equipment_register)."""
+    model, never inside it). `register_rows`: the equipment register already joined to its devices (services/equipment_register).
+    `hidden` (CAMERA-DENY-REPORTS-2780): the cameras a deny takes away from whoever produces the report - no card, no register line, no issue
+    and no picture of them, and `partial` prints the one sentence that says so. The counts and the score stay the installation's."""
     lang = lang if lang in LABELS else "he"
     copy = copy if copy in COPIES else COPIES[0]
     tz = zone(get_setting(conn, "time.zone", "") or "")
@@ -480,16 +489,19 @@ def build(conn: sqlite3.Connection, settings: Settings, *, lang: str, copy: str,
                    "offline": sum(1 for c in cam_rows if c["state"] == "offline"), "unknown": sum(1 for c in cam_rows if c["state"] == "unknown"),
                    "disabled": len(all_cams) - len([c for c in all_cams if c["enabled"]]),
                    "snapshots": sum(1 for c in cam_rows if c["snapshot"].get("state") in ("fresh", "stored"))},
-        "readiness": ready, "recorders": recs, "cameras": cam_rows, "stations": stations(),
+        "readiness": ready, "recorders": recs, "cameras": [c for c in cam_rows if c["id"] not in hidden], "stations": stations(),
         "register": [], "issues": [], "issues_hidden": 0,
     }
+    if hidden:
+        model["partial"] = True
     if model["options"]["register"]:
         from .equipment_register import SERIAL_KEYS
 
-        shown = [{k: v for k, v in r.items() if k not in SERIAL_KEYS or (serials and k in ("serial", "serial_source"))} for r in (register_rows or [])]
+        shown = [{k: v for k, v in r.items() if k not in SERIAL_KEYS or (serials and k in ("serial", "serial_source"))} for r in (register_rows or [])
+                 if r["kind"] != "camera" or r["device_id"] not in hidden]
         model["register"] = [r for r in shown if _has_entry(r)]  # a row whose only entry is a serial this copy hides is not printed
     if model["options"]["issues"]:
-        found = issues(conn, ready, lang)
+        found = issues(conn, ready, lang, hidden)
         model["issues"], model["issues_hidden"] = found[:MAX_ISSUES], max(0, len(found) - MAX_ISSUES)
     model["counts"]["issues"] = len(model["issues"]) + model["issues_hidden"]
     from .site_handover_issues import mask_names
@@ -752,7 +764,8 @@ def html_of(model: dict[str, Any]) -> str:
     band = (f'<div class="band"><div><b>{E(site["name"] or L["none"])}</b><span>{E(L["title"])} · {E(L["copy_" + model["copy"]])} · {E(L["date"])}: '
             f'<span class="n">{E(generated_text(model)[:10])}</span></span></div><img src="{BRAND_URL}" alt="SmplWise"></div>')
     parts = [f'<div class="hd"><h1>{E(L["title"])}</h1><div class="sub"><span class="copy" data-copy="{E(model["copy"])}">{E(L["copy_" + model["copy"]])}</span> '
-             f'{E(L["generated"])} <span class="n">{E(generated_text(model))}</span> ({E(model["zone"])}){(" · " + who) if who else ""}</div></div>']
+             f'{E(L["generated"])} <span class="n">{E(generated_text(model))}</span> ({E(model["zone"])}){(" · " + who) if who else ""}</div>'
+             + (f'<div data-partial style="margin-top:4px;font-weight:600">{E(L["partial"])}</div>' if model.get("partial") else "") + "</div>"]
     k = model["counts"]
     ready = model["readiness"]
     kpis = [(L["recorders"], k["recorders"]), (L["cameras"], k["cameras"]), (L["online"], k["online"]), (L["offline"], k["offline"]),

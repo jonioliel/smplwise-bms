@@ -501,7 +501,7 @@ export const elecCss = css`
   }
   /* CR-CMP2-SEGMENTED-B-2450 (owner N11): the segmented controls of the electricity and water pages are sw-segmented; these knobs keep
      the module's key above (AUDIT30-E1: the pill track and pill thumbs, the small key height, 13 px labels, the chosen key semibold)
-     through its shadow root. The .seg rules stay for the account page's tab strip (a tablist). */
+     through its shadow root. The .seg rules stay for the cards / table switch of the meters (screens/meters-page-base.ts). */
   sw-segmented {
     --sw-seg-radius: var(--sw-r-pill);
     --sw-seg-btn-radius: var(--sw-r-pill);
@@ -512,6 +512,13 @@ export const elecCss = css`
     --sw-seg-on-fw: var(--sw-fw-semibold);
     --sw-seg-on-bg: var(--sw-seg-key, var(--sw-surface-solid));
     --sw-seg-on-fg: var(--sw-seg-key-ink, var(--sw-text));
+  }
+  /* ELEC-ONE-PLACE-2780: a row of tabs of these pages (shell/tab-row.ts) keeps the same key */
+  sw-tabs[data-tab-row] {
+    --sw-tabs-key-h: var(--elec-key-sm);
+    --sw-tabs-track-r: var(--sw-r-pill);
+    --sw-tabs-key-r: var(--sw-r-pill);
+    --sw-tabs-on-fg: var(--sw-text);
   }
 
   /* chips */

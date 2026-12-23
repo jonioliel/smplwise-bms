@@ -87,12 +87,12 @@ export interface HaBridgeDirectoryKeyStatusLastRotation {
 
 /** Copy the integration into Home Assistant's config directory again and re-announce it (system.configure). */
 export interface HaBridgeInstallNow {
-  source_version: string;
-  config_dir: string;
-  installed_version: string;
-  installed_at: string;
+  source_version: string | null;
+  config_dir: string | null;
+  installed_version: string | null;
+  installed_at: string | null;
   installed_now: boolean;
-  last_run: string;
+  last_run: string | null;
   last_error: unknown;
   discovery_posted_at: unknown;
   active_version: unknown;

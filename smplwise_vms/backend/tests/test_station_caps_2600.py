@@ -64,10 +64,11 @@ def _frames(answer: Any) -> tuple[list[tuple[str, dict[str, Any]]], Any, Excepti
         return sent, None, exc
 
 
-def test_one_frame_with_the_type_only_parameters_exactly_empty():
+def test_one_frame_with_the_type_and_parameters_exactly_empty():
     sent, result, exc = _frames({"success": True, "result": {"station_capabilities": []}})
     assert exc is None and result == {"station_capabilities": []}
-    assert sent == [(PREFIX + COMMAND, {})], "a READ with parameters {}: no api_contract, no station_id, no other key"
+    # STATION-AKUVOX-NO-ACCOUNT-2780: the contract's `parameters` is a field of the frame (WisKey refuses a frame without it)
+    assert sent == [(PREFIX + COMMAND, {"parameters": {}})], "a READ with parameters {}: no api_contract, no station_id, no other key"
 
 
 def test_a_refusal_is_wiskeys_code_and_a_malformed_frame_is_invalid():
@@ -277,7 +278,7 @@ def test_a_ready_read_goes_once_on_the_closed_channel_and_is_cached(fake):
     f = fake(answer=vec("restricted_reader")["result"], copy_stations=_copy_of({**marks, "example-b": ["synthetic-hik", "synthetic-fw-9"]}))
     first = sc.snapshot(object(), "u1")
     assert first.mode == sc.REPORTED and set(first.stations) == {"example-a", "example-b"} and not first.stale
-    assert f.calls == [(sc.KEY, sc.CHANNEL)] and f.frames == [(PREFIX + COMMAND, {})]
+    assert f.calls == [(sc.KEY, sc.CHANNEL)] and f.frames == [(PREFIX + COMMAND, {"parameters": {}})]
     for who in ("u2", "u3"):
         assert sc.snapshot(object(), who) is first
     assert len(f.frames) == 1, "one read serves every caller within the TTL"
@@ -517,6 +518,14 @@ def frontend_fixture() -> dict[str, Any]:
     replies["unavailable_strict"] = sc.view(sc.Snapshot(sc.UNAVAILABLE, "timeout"), lambda _sid: True, only_when_read_on=False)
     no_relay = sc.project(no_relay_document())["stations"]
     replies["reported_no_relay"] = sc.view(sc.Snapshot(sc.REPORTED, None, no_relay, "2026-12-08T10:05:00Z"), lambda _sid: True)
+    # STATION-AKUVOX-NO-ACCOUNT-2780: a report that says nothing about a Hikvision station's actions (the switch on and off), and a read
+    # that failed while Arx knows one station is read only
+    from test_station_actions_2780 import SITE
+
+    silent = sc.project(copy.deepcopy(SITE))["stations"]
+    for name, on in (("reported_no_actions", True), ("reported_no_actions_strict", False)):
+        replies[name] = sc.view(sc.Snapshot(sc.REPORTED, None, silent, "2026-12-22T08:05:00Z"), lambda _sid: True, only_when_read_on=on, read_only={"entry-a"})
+    replies["unavailable_read_only"] = sc.view(sc.Snapshot(sc.UNAVAILABLE, "timeout"), lambda _sid: True, read_only={"entry-a"}, known={"entry-a": "akuvox"})
     gates = []
     for name, reply in sorted(replies.items()):
         stations = {s["station_id"]: s for s in reply["stations"]}
@@ -532,7 +541,7 @@ def frontend_fixture() -> dict[str, Any]:
 def test_the_frontend_fixture_is_the_backend_projection_and_gate():
     want = frontend_fixture()
     assert json.loads(FRONTEND_FIXTURE.read_text(encoding="utf-8")) == want, "regenerate: python -c 'import tests.test_station_caps_2600 as t; t.write_frontend_fixture()'"
-    assert {g["reason"] for g in want["gates"]} == {None, *sc.REASONS}, "every reason is covered"
+    assert {g["reason"] for g in want["gates"]} == {None, *sc.REASONS, sc.R_PHASE}, "every reason is covered"
 
 
 def write_frontend_fixture() -> None:

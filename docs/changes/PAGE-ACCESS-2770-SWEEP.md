@@ -41,7 +41,6 @@ before the choice changed, and code that works out rights by itself.
 | Place | What still shows | Why |
 |---|---|---|
 | `GET /exports` | the person's own job on a camera closed since, with its name | he made it; the file, the manifest and a new job are refused |
-| `GET /rules` | the camera ids in a rule's scope (no names) | a rule belongs to the installation; its alerts are filtered |
 | events, rules, health, hand-over: totals | counts without a name | a count names nothing, and cutting it would hide a fault from everybody |
 | event rows with neither a camera nor a recorder | Home Assistant sensors, doors | no recorder sent them; the events page decides |
 | `GET /events/{id}/thumbnail` | the still of an event on an open recorder whose recordings are closed | it is part of the event (`events.read`); clips, playback, export and links are closed |

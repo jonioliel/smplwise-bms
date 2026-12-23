@@ -124,11 +124,13 @@ def _shown(conn: sqlite3.Connection, principal: Principal, doc: Any) -> Any:
     """PAGE-ACCESS-2770-SWEEP: a found device says which recorder or camera of ours it is (`known_ref`); that is left out when it is closed
     to the caller - the device itself stays, marked known, so it is not offered for adding."""
     sources = Sources(conn, principal)
-    if not sources.limited or not isinstance(doc, dict) or not doc.get("devices"):
+    if not sources.narrowed or not isinstance(doc, dict) or not doc.get("devices"):
         return doc
 
     def ref_open(ref: str) -> bool:
-        return ref != STANDALONE and sources.recorder(ref, PERMISSION) if known_recorder(ref) else sources.camera_named(ref)
+        if known_recorder(ref):
+            return not sources.limited or (ref != STANDALONE and sources.recorder(ref, PERMISSION))
+        return sources.camera_named(ref, PERMISSION)
 
     recorders = {r["id"] for r in store.recorder_name_rows(conn)} | {STANDALONE}
     known_recorder = recorders.__contains__
