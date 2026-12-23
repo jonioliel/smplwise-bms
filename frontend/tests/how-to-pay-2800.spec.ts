@@ -53,8 +53,9 @@ test('how to pay: who may not manage the settings reads it and cannot change it'
   await expect(page.locator('[data-save]')).toHaveCount(0);
 });
 
-test('how to pay: an installation without residents or customer cards has the settings as they were', async ({ page }) => {
+test('how to pay: an installation without residents or customer cards has it for the printed bill, and is not told of an app', async ({ page }) => {
   await open(page, at);
   await screen(page, 'settings-business');
-  await expect(page.locator(how)).toHaveCount(0);
+  await expect(page.locator(how)).toContainText('מודפס בכל חשבון חשמל ומים');
+  await expect(page.locator(how)).not.toContainText('אפליקציה');
 });
