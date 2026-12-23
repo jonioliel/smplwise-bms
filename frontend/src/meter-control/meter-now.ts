@@ -497,7 +497,7 @@ export class McMeterNow extends LitElement {
     const cell = (key: ValueKey, slot: Slot) => {
       const r = read(m, key, slot);
       const noLoad = key === 'power_factor' && shown(m, key, slot) !== null && shown(m, 'apparent_power', slot) === 0;
-      return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
+      return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')} role="img" aria-label=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
     };
     // "1,325.41" and "−761.32" beside each other: in a narrow card long numbers are written smaller, with all their digits
     const big = this.layout !== 'wide' && phases.length > 1 && rows.some((key) => key !== 'current' && phases.some((s) => show(key, shown(m, key, s)).length > 6));
@@ -551,7 +551,7 @@ export class McMeterNow extends LitElement {
     const st = h.series.map((s) => ({ l: { id: s.slot || 'p', name: s.slot ? `L${s.slot}` : vname(metric), tone: (Number(s.slot) || 1) as 1 | 2 | 3, points: s.points } satisfies ChartLine, s: s.stats }));
     const lines = st.map((x) => x.l);
     const unit = UNITS[metric];
-    const digits = metric === 'power_factor' || (metric === 'power' && (st[0]?.s?.max.v ?? 0) < 10) ? 2 : 1;
+    const digits = metric === 'power_factor' || (metric === 'power' && Math.max(Math.abs(st[0]?.s?.max.v ?? 0), Math.abs(st[0]?.s?.min.v ?? 0)) < 10) ? 2 : 1;
     const F = (v: number) => fixed(v, digits);
     const all = st.flatMap((x) => (x.s ? [x.s.min.v, x.s.max.v] : []));
     const volts = limits ? [limits.voltage_low, limits.voltage_high] : [];

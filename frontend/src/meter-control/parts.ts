@@ -124,14 +124,15 @@ export function spark(points: readonly Pt[], w = 96, h = 22): TemplateResult {
   const max = Math.max(...vals, 0);
   const min = Math.min(...vals, 0);
   if (max - min <= 0) return html`<svg width=${w} height=${h} aria-hidden="true" style="display:block"><line x1="0" x2=${w} y1=${h - 2} y2=${h - 2} stroke="var(--sw-border-strong)" stroke-width="1.5" stroke-dasharray=${vals.length ? '' : '2 3'}></line></svg>`;
-  const X = (i: number) => (i / (points.length - 1)) * w;
+  const X = (i: number) => (i / Math.max(1, points.length - 1)) * w;
   const Y = (v: number) => h - 2 - ((v - min) / (max - min)) * (h - 4);
   let d = '';
   let open = false;
   points.forEach((p, i) => {
     if (p.v === null) open = false;
     else {
-      d += `${open ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`;
+      // a reading between two gaps is a dot, not nothing
+      d += `${open ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}${!open && points[i + 1]?.v == null ? 'h1.5' : ''}`;
       open = true;
     }
   });

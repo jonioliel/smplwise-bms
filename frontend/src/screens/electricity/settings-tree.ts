@@ -6,6 +6,7 @@ import '../../components/sw-icon';
 import '../../components/sw-pager';
 import '../../components/sw-segmented';
 import '../../components/sw-state-panel';
+import { focusIfLost } from '../../components/focus-return';
 import { toggled } from '../../components/sw-toggle';
 import type { DropdownItem } from '../../components/sw-dropdown';
 import type { SegmentedChange } from '../../components/sw-segmented';
@@ -211,6 +212,12 @@ export class ElecSettingsMeterTree extends LitElement {
     this.draft = next;
     this.note = null;
   }
+  /** The button goes with the offer it took: the focus stays on the row, at the board that was just written. */
+  private take(id: string, offer: string | null, e: Event): void {
+    const row = (e.currentTarget as HTMLElement).closest('.r');
+    this.feed([id], offer ?? TOP);
+    void this.updateComplete.then(() => focusIfLost(row?.querySelector('sw-dropdown')?.shadowRoot?.querySelector('button')));
+  }
   private pick(id: string, on: boolean): void {
     const next = new Set(this.picked);
     if (on) next.add(id);
@@ -237,9 +244,10 @@ export class ElecSettingsMeterTree extends LitElement {
     const at = parentOf(item, this.draft);
     const where = [item.place?.floor_name, item.status === 'paused' ? mt('paused') : null].filter(Boolean).join(', ');
     const label = mt('feederOf', { name: item.name });
+    const taken = offer === undefined ? '' : mt('offer', { name: offer ? this.nameOf(offer) : mt('fromOutside') });
     return html`<div class="r" data-tree-row=${id} ?data-changed=${this.draft.has(id)}>
       <label class="who" style="--d:${this.q ? 0 : Math.min(depth, 5)}">${editable && this.many ? html`<sw-toggle size="sm" labelHidden in-label label=${item.name} data-tree-pick .checked=${this.picked.has(id)} @change=${(e: Event) => this.pick(id, toggled(e))}></sw-toggle>` : nothing}<b title=${item.name}>${item.name}</b>${where ? html`<small>${where}</small>` : nothing}</label>
-      ${offer === undefined || !editable ? html`<span class="gapcell"></span>` : html`<button class="btn sm sug" type="button" data-tree-offer title=${`${mt('takeOffer')}: ${offer ? this.nameOf(offer) : mt('fromOutside')}${item.suggestion ? ` (${mt(`sg_${item.suggestion}` as MeterControlKey)})` : ''}`} @click=${() => this.feed([id], offer ?? TOP)}>${mt('offer', { name: offer ? this.nameOf(offer) : mt('fromOutside') })}</button>`}
+      ${offer === undefined || !editable ? html`<span class="gapcell"></span>` : html`<button class="btn sm sug" type="button" data-tree-offer title=${`${mt('takeOffer')}: ${offer ? this.nameOf(offer) : mt('fromOutside')}${item.suggestion ? ` (${mt(`sg_${item.suggestion}` as MeterControlKey)})` : ''}`} aria-label=${`${item.name}: ${taken}`} @click=${(e: Event) => this.take(id, offer, e)}>${taken}</button>`}
       ${editable ? html`<sw-dropdown block label=${label} placeholder=${mt('notChosen')} .items=${this.options([id], false)} .value=${placed ? (at ?? TOP) : ''} @change=${(e: CustomEvent<{ id: string }>) => this.feed([id], e.detail.id)}></sw-dropdown>` : html`<span>${placed ? (at ? this.nameOf(at) : mt('fromOutside')) : mt('notChosen')}</span>`}
     </div>`;
   }

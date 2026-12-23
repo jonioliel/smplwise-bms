@@ -423,6 +423,13 @@ export class McOverview extends LitElement {
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-sm);
       }
+      /* a state is a word and not a number: it ends with dots where it does not fit, and the hint of the tile says all of it */
+      .tile:is([data-s='silent'], [data-s='never'], [data-s='paused']) b {
+        max-inline-size: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .tile[data-s='never'],
       .tile[data-s='paused'] {
         background: transparent;
@@ -732,7 +739,7 @@ export class McOverview extends LitElement {
         ${phone || diff === null ? nothing : html`<div class="pair"><i style="inline-size:${((s.today ?? 0) / max) * 100}%"></i><i class="prev" style="inline-size:${((s.before ?? 0) / max) * 100}%"></i>${slim ? nothing : html`<span>${diff ? mt(diff > 0 ? 'moreThan' : 'lessThan', { n: Math.abs(diff) }) : mt('sameAs')}</span>`}</div>`}</div>
       ${phone ? html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}</div>`
         : html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}
-          ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${m.name} tabindex="-1"></a>`)}</div>`}</div>
+          ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} tabindex="-1"></a>`)}</div>`}</div>
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
           ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
       ${phone && below && !(s.several && s.said?.today.of === 'units') ? html`<p class="mains beside" data-below title=${hint}><span>${mt('useToday')}: ${below}</span></p>` : nothing}
@@ -820,7 +827,7 @@ export class McOverview extends LitElement {
       key: id, label, kind: 'num' as const,
       render: (r: Record<string, unknown>) => {
         const x = f(m(r));
-        return x === null ? html`<span style="color:var(--sw-text-3)" title=${whyNot(read(m(r), why), why)}>–</span>` : html`<span style="direction:ltr;unicode-bidi:isolate;${HEAD}${x === 0 ? ';color:var(--sw-text-3);font-weight:400' : ''}">${text(x)}</span>`;
+        return x === null ? html`<span style="color:var(--sw-text-3)" title=${whyNot(read(m(r), why), why)} role="img" aria-label=${whyNot(read(m(r), why), why)}>–</span>` : html`<span style="direction:ltr;unicode-bidi:isolate;${HEAD}${x === 0 ? ';color:var(--sw-text-3);font-weight:400' : ''}">${text(x)}</span>`;
       },
     });
     const mid: TableColumn[] = values === 'power'
@@ -839,14 +846,14 @@ export class McOverview extends LitElement {
       { key: 'state', label: mt('state'), kind: 'status', render: (r) => {
         const alert = alertsText(this.alerts.get(m(r).id) ?? []);
         const s = m(r).status;
-        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>` : nothing}</span>`;
+        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert && tight && values === 'energy' ? html`<span role="img" aria-label=${alert} title=${alert} style="display:inline-flex;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon></span>` : alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>` : nothing}</span>`;
       } },
       ...(tight ? [] : [{ key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) || isOld(m(r)) ? whyNot(read(m(r), 'power'), 'power') : nothing}>${this.when(m(r))}</span>` } satisfies TableColumn]),
     ];
   }
   private pf(m: ControlMeter): TemplateResult {
     const r = read(m, 'power_factor');
-    if (r.value === null || num(m, 'apparent_power') === 0) return r.value === null ? val(r, 'power_factor') : html`<span style="color:var(--sw-text-3)" title=${mt('pfNoLoad')}>–</span>`;
+    if (r.value === null || num(m, 'apparent_power') === 0) return r.value === null ? val(r, 'power_factor') : html`<span style="color:var(--sw-text-3)" title=${mt('pfNoLoad')} role="img" aria-label=${mt('pfNoLoad')}>–</span>`;
     return html`<span style="direction:ltr;${HEAD}">${show('power_factor', r.value)}</span><span style="color:var(--sw-text-3);font-size:var(--sw-fs-xs);margin-inline-start:0.5em">${mt(r.value < 0 ? 'cap' : 'ind')}</span>`;
   }
 
@@ -898,7 +905,7 @@ export class McOverview extends LitElement {
     const heat = this.q.values !== 'quality';
     return html`<div class="tiles" style="grid-template-columns:repeat(${Math.max(grid.cols, Math.floor(this.box.w / 180))},minmax(0,1fr));grid-template-rows:repeat(${grid.rows},minmax(0,3.9rem))" data-mc-tiles>
       ${cells.slice(from, from + grid.per).map(({ g, m }) => {
-        if (!m) return html`<div class="tlabel"><span class="cut">${g.label}</span><small>${mt('metersN', { n: g.meters.length })}</small></div>`;
+        if (!m) return html`<div class="tlabel"><span class="cut" title=${g.label}>${g.label}</span><small>${mt('metersN', { n: g.meters.length })}</small></div>`;
         const s = this.st(m);
         const l = this.lead(m);
         const k = heat && l ? 4 + 40 * Math.sqrt(Math.max(0, Math.min(1, l.v / top))) : 4;
@@ -920,10 +927,11 @@ export class McOverview extends LitElement {
       const m = l.meter;
       const s = this.st(m);
       const lead = this.lead(m);
+      const more = [s === 'alert' ? alertsText(this.alerts.get(m.id) ?? []) : m.customer, this.when(m)].filter(Boolean).join(', ');
       const v = s === 'silent' || s === 'paused' ? stateChip(m) : s === 'never' ? html`<span class="chip">${mt('ph_never')}</span>`
         : values === 'phases' ? html`<span class="v three">${PHASES.map((p) => val(read(m, 'current', p), 'current'))}<span class="u">A</span></span>`
           : html`<span class="v ${s === 'alert' ? 'bad' : s === 'old' ? 'mut' : ''}"><span class="num">${lead?.text ?? '–'}${lead?.unit ? html`<span class="u">${lead.unit}</span>` : nothing}</span></span>`;
-      return html`<a class="row" href=${meterHref(m.id)}><span class="who"><b class="cut">${m.name}</b><small class="cut">${[s === 'alert' ? alertsText(this.alerts.get(m.id) ?? []) : m.customer, this.when(m)].filter(Boolean).join(', ')}</small></span>${v}</a>`;
+      return html`<a class="row" href=${meterHref(m.id)}><span class="who"><b class="cut" title=${m.name}>${m.name}</b><small class="cut" title=${more}>${more}</small></span>${v}</a>`;
     })}</div>`;
   }
 
