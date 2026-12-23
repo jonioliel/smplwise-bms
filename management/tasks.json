@@ -49047,5 +49047,53 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "METER-SETTINGS-2790",
+    "title": "One time until a meter is not reporting, a time of its own for a meter, and how long the electricity data is kept with what a shorter time deletes",
+    "epic": "UX",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-2780",
+      "METER-CONTROL-SERVER-2780",
+      "HISTORY-SIZE-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Without a change every meter is judged as before; The list, the control page, the measurements, the alert and the bill use one time, and the meter's own time when it has one; A shorter time names the date before which it deletes and asks before it is saved; The size is estimated by the number of the meters, beside the free space and what the main database keeps"
+    ],
+    "requirement_ids": [
+      "R-METER-SETTINGS-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-SETTINGS-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/energy_meters.py",
+      "frontend/src/screens/electricity/settings-retention.ts",
+      "frontend/src/screens/electricity/settings-alerts.ts",
+      "frontend/src/electricity/silent-dialog.ts",
+      "docs/user-guide/he/53-meter-control_HE.md",
+      "docs/changes/METER-SETTINGS-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-SETTINGS-2790.md",
+      "docs/design/evidence/METER-SETTINGS-2790/"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

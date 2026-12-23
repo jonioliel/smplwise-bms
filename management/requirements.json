@@ -21559,5 +21559,21 @@
     "test_ids": [
       "AT-METERS-RATIO-2790-1"
     ]
+  },
+  {
+    "id": "R-METER-SETTINGS-2790-1",
+    "title": "One time until a meter is not reporting, a time of its own for a meter, and how long the electricity data is kept with what a shorter time deletes",
+    "statement": "Without a change every meter is judged as before; The list, the control page, the measurements, the alert and the bill use one time, and the meter's own time when it has one; A shorter time names the date before which it deletes and asks before it is saved; The size is estimated by the number of the meters, beside the free space and what the main database keeps",
+    "task_ids": [
+      "METER-SETTINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SETTINGS-2790-1"
+    ]
   }
 ]
