@@ -113,9 +113,10 @@ SLOW_HOLD_S = float(os.environ.get("SW_DB_SLOW_HOLD_S", "3"))  # a longer write-
 # the janitor truncates the WAL file once it grew past this (at a quiet moment); also SQLite's journal_size_limit
 WAL_TRUNCATE_BYTES = int(float(os.environ.get("SW_DB_WAL_TRUNCATE_MB", "64")) * 1024 * 1024)
 # the app's own handle: from this many pages in the WAL on a commit copies them into the file by itself, inside the write lock, and waits for the
-# disk. SQLite's default is 1000 (4 MB). The janitor copies them every 30 s outside the lock; but the count only starts again when nobody wrote
-# during its copy, so the limit lies above WAL_TRUNCATE_BYTES, where the janitor cuts the file: its turn always comes first (HISTORY-DELETE-2800)
-WAL_COPY_PAGES = WAL_TRUNCATE_BYTES * 5 // 4 // 4096
+# disk. SQLite's default is 1000 (4 MB). The janitor copies them every 30 s outside the lock, and the limit lies above WAL_TRUNCATE_BYTES, where it
+# cuts the file: its turn always comes first (HISTORY-DELETE-2800). SW_DB_WAL_COPY_PAGES=1000 is the way back
+WAL_COPY_PAGES = int(os.environ.get("SW_DB_WAL_COPY_PAGES") or WAL_TRUNCATE_BYTES * 5 // 4 // 4096)
+COPY_AGAIN = 4  # PASSIVE checkpoints in a row at most; the later ones copy only what was written during the one before
 CHECKPOINT_BUSY_S = 0.5  # how long a TRUNCATE checkpoint waits for readers before it gives up until the next tick
 SCRUB_READER_WAIT_S = 0.5  # Database.scrub_wal: how long the TRUNCATE checkpoint after a wipe waits for open readers (then: pending, retried)
 # SW_DB_WRITE_GATE=0 turns the FIFO write gate off (SQLite's own busy handler alone, as before 2026-09-29): an
@@ -1286,7 +1287,12 @@ class Database:
         conn = sqlite3.connect(self.path, timeout=0.2, isolation_level=None, check_same_thread=False)
         try:
             try:
-                busy, frames, done = conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+                before = None
+                for _ in range(COPY_AGAIN):  # until nobody wrote meanwhile: only then the next writer starts the WAL again from its head
+                    busy, frames, done = conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+                    if busy or frames != done or (before is not None and frames <= before):
+                        break
+                    before = frames
             except sqlite3.OperationalError as exc:
                 if not is_busy(exc):
                     raise

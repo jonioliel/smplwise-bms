@@ -5,12 +5,13 @@ Measured before: the lock was held for the whole deletion and for the copy of it
 from __future__ import annotations
 
 import datetime as dt
+import sqlite3
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
-from smplwise import audit
+from smplwise import audit, db as db_mod
 from smplwise.db import WAL_COPY_PAGES, WAL_TRUNCATE_BYTES, Database
 from smplwise.services import device_activity, events_derive, ha_history
 
@@ -207,3 +208,32 @@ def test_the_activity_goes_on_at_the_next_pass_and_not_a_quarter_of_an_hour_late
     with db.connection() as conn:
         activity(conn, 100, 700)
     assert [device_activity.prune_db(db) for _ in range(4)] == [{"expired": n, "per_entity": 0, "over_cap": 0} for n in (300, 300, 100)] + [None]
+
+
+def test_the_copy_goes_on_until_nobody_wrote_meanwhile(tmp_path, monkeypatch):
+    """SQLite starts the WAL again only when all of it was copied. Whoever writes during the copy would keep it growing, up to the size at
+    which the janitor has to cut it inside the write lock."""
+    app = Database(tmp_path / "app.db", pool=True)
+    app.migrate()
+    with app.connection() as conn:
+        conn.execute("CREATE TABLE filler(x BLOB)")
+        conn.executemany("INSERT INTO filler VALUES (zeroblob(4000))", [()] * 300)
+    real, copies = sqlite3.connect, []
+
+    class Beside(sqlite3.Connection):
+        def execute(self, sql, *a):
+            out = super().execute(sql, *a)
+            if "wal_checkpoint(PASSIVE)" in sql:
+                copies.append(sql)
+                if len(copies) == 1:  # the feed, while the first copy runs
+                    with app.connection() as conn:
+                        conn.execute("INSERT INTO filler VALUES (NULL)")
+            return out
+
+    monkeypatch.setattr(db_mod.sqlite3, "connect", lambda *a, **kw: real(*a, **{"factory": Beside, **kw}))
+    app.checkpoint()
+    monkeypatch.undo()
+    assert 2 <= len(copies) <= 4
+    with app.connection() as conn:
+        conn.execute("INSERT INTO filler VALUES (NULL)")
+    assert app.checkpoint()["frames"] < 20, "the WAL started again"
