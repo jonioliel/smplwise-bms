@@ -8,7 +8,8 @@ Rules held here, on the caller's write transaction:
 * the same customer is asked about before he is saved twice, and a suggested match links nobody until somebody answers.
 * a purged resident leaves his customer; a private customer without bills goes with his last resident.
 Who sees and changes what: `Reach`. The tenants' part follows the building's `tenants.*` permissions and the billing part the
-installation's `energy.*` ones, so a customer card never shows more than the two screens it joins."""
+installation's `energy.*` ones, and a page of the bills that is closed to somebody is closed here too (`BillsViewer`), so a customer card never
+shows more than the two screens it joins."""
 from __future__ import annotations
 
 import json
@@ -25,7 +26,7 @@ from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
 from ..rbac import INSTALLATION, Principal, require
 from . import energy_billing as eb
-from . import water_settings
+from . import page_access, page_routes, water_settings
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
 from .tenants import settings_doc as tenants_settings
 from .tenants.access import Viewer
@@ -116,18 +117,49 @@ def is_sure(reasons: list[str]) -> bool:
 
 # ---------------------------------------------------------------- who sees and changes what
 
+_BILLS = {"energy": "/energy/bills", "water": "/infra/water/bills"}  # the routes of the bills' screens and of the meters', by the module of a permission
+_METERS = {"energy": "/energy/meters", "water": "/infra/water/meters"}
+
+
+class BillsViewer(Viewer):
+    """The residents' viewer, who also knows which screens of the bills are open to this person (services/page_access.py). The customers are
+    reached from the residents' page too, so the route of the request does not say it."""
+
+    @cached_property
+    def _routes(self) -> frozenset[str]:
+        return page_access.routes_open(self.conn, self.principal, (*_BILLS.values(), *_METERS.values()))
+
+    def bills_open(self, permission: str) -> bool:
+        """Whether what `energy.*` / `water.*` opens of the bills is open to this person by the pages."""
+        return _BILLS[permission.partition(".")[0]] in self._routes
+
+    def meters_open(self, module: str) -> bool:
+        """The same for the meters and what they counted, which have screens of their own."""
+        return _METERS[module] in self._routes
+
+
 class Reach:
     """One caller inside one request."""
 
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
-        self.conn, self.principal, self.viewer = conn, principal, Viewer(conn, principal)
+        self.conn, self.principal, self.viewer = conn, principal, BillsViewer(conn, principal)
         self.tenants = tenants_settings.module_on(conn)
-        self.bills_view = self.viewer.holds_installation("energy.view") or self.viewer.holds_installation("energy.bills")
-        self.bills_edit = self.viewer.holds_installation("energy.manage")
-        self.bills_contact = self.bills_edit or self.viewer.holds_installation("energy.bills")
+        self.bills_view = self.holds("energy.view") or self.holds("energy.bills")
+        self.bills_edit = self.holds("energy.manage")
+        self.bills_contact = self.bills_edit or self.holds("energy.bills")
         self._once = False
         self._all: dict[str, list[tuple[Any, str | None]]] | None = None
         self._gone: set[str] | None = None
+
+    def holds(self, permission: str) -> bool:
+        """A permission of the bills' side (`energy.*`, `water.*`), for the whole installation, while its screens are open to this person."""
+        return self.viewer.holds_installation(permission) and self.viewer.bills_open(permission)
+
+    def needs(self, permission: str) -> None:
+        """As `holds`, with the audited 403: of the permission, or of the closed page."""
+        require(self.conn, self.principal, permission, INSTALLATION)
+        if not self.viewer.bills_open(permission):
+            page_access.enforce(self.conn, self.principal, page_routes.API_PREFIX + _BILLS[permission.partition(".")[0]])
 
     @contextmanager
     def every_customer(self) -> Iterator[None]:
@@ -184,7 +216,7 @@ class Reach:
 
     def edits_bills(self) -> None:
         """A billing customer is linked or opened (services/customer_doors.Door: also by whoever keeps the water's customers)."""
-        require(self.conn, self.principal, "energy.manage", INSTALLATION)
+        self.needs("energy.manage")
 
     def customer(self, customer_id: str) -> dict[str, Any]:
         row = self.conn.execute(f"{_SQL} WHERE c.id = ?", (customer_id,)).fetchone()
@@ -226,11 +258,11 @@ class Reach:
         for building_id in sorted(places):
             require(self.conn, self.principal, TENANTS_MANAGE, ("building", building_id))
         if not places or set(fields) - set(self.changes(c)):
-            require(self.conn, self.principal, "energy.manage", INSTALLATION)
+            self.needs("energy.manage")
 
     def gives_bills(self) -> bool:
         """As `set_contact` asks, only asked."""
-        return all(self.viewer.holds_installation(p) for p in bill_permissions(self.conn))
+        return all(self.holds(p) for p in bill_permissions(self.conn))
 
 
 def bills_in_use(conn: sqlite3.Connection) -> bool:
@@ -488,7 +520,7 @@ def set_contact(reach: Reach, customer_id: str, card_id: str, sees_bills: bool |
     reach.edits(_card_building(reach, card_id))
     if sees_bills:
         for permission in bill_permissions(reach.conn):
-            require(reach.conn, reach.principal, permission, INSTALLATION)
+            reach.needs(permission)
     reach.conn.execute("INSERT INTO customer_contacts(customer_id, card_id, sees_bills, created_at) VALUES (?, ?, ?, ?) "
                        "ON CONFLICT(customer_id, card_id) DO UPDATE SET sees_bills = COALESCE(?, sees_bills), bills_until = CASE WHEN ? THEN bills_until END",
                        (customer_id, card_id, int(bool(sees_bills)), now_iso(), None if sees_bills is None else int(sees_bills), sees_bills is None))
@@ -535,7 +567,7 @@ def create(reach: Reach, body: Mapping[str, Any]) -> str:
     conn, eid = reach.conn, body.get("energy_customer_id")
     places = body.get("holdings") or []
     if not places or eid:
-        require(conn, reach.principal, "energy.manage", INSTALLATION)
+        reach.needs("energy.manage")
     for h in places:
         _may_hold(reach, h.get("unit_id"), h.get("floor_id"))
     for card_id in body.get("contacts") or []:
@@ -593,7 +625,7 @@ def reopen_billing(reach: Reach, c: Mapping[str, Any]) -> None:
 
 def open_billing(reach: Reach, c: Mapping[str, Any], revision: int) -> None:
     """His first account: a billing customer with a number of its own, made of the details he has."""
-    require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     _fresh(c, revision)
     if c["billing_closed"]:
         reopen_billing(reach, c)
@@ -614,7 +646,7 @@ def _answer_no(conn: sqlite3.Connection, energy_customer_id: str, unit_id: str, 
 def suggestions(reach: Reach) -> list[dict[str, Any]]:
     """Billing customers without a customer that look like the people of a unit: by phone and by name; a unit number in the address only
     makes one of these stronger. Nothing is linked here. The surest first."""
-    require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     conn = reach.conn
     if not reach.tenants:
         return []
@@ -664,7 +696,7 @@ def _waiting(conn: sqlite3.Connection, unit_id: str | None = None) -> dict[str, 
 
 def answers(reach: Reach, items: list[dict[str, Any]]) -> list[str | None]:
     """The answers to several suggestions: all of them are saved, or none. Returns the customer of each (None: "not the same")."""
-    require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     for a in items:
         unit = reach.conn.execute("SELECT f.building_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id = ? AND u.deleted_at IS NULL",
                                   (a["unit_id"],)).fetchone()

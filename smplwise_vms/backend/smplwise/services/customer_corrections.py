@@ -19,7 +19,7 @@ from typing import Any
 from ..db import now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import register, t
-from ..rbac import INSTALLATION, require
+from ..rbac import require
 from . import account_span, customers
 from . import customer_doors as doors
 from . import customer_turnover as turnover
@@ -108,7 +108,7 @@ def change_stay(reach: Reach, settings: Any, c: Mapping[str, Any], holding_id: s
     reach.place(h["building_id"])
     in_use = customers.bills_in_use(conn)
     if in_use:
-        require(conn, reach.principal, "energy.manage", INSTALLATION)
+        reach.needs("energy.manage")
     customers._fresh(c, revision)
     days = {k: patch[k] for k in ("starts_on", "ends_on") if k in patch and patch[k] != h[k]}
     after = {**h, **days}
@@ -126,7 +126,7 @@ def change_stay(reach: Reach, settings: Any, c: Mapping[str, Any], holding_id: s
         if "starts_on" in days:
             moves = _moved_accounts(reach, media, c, h, after["starts_on"], accounts, patch.get("accounts"))
         for medium in sorted({a.medium.name for a in moves}):
-            require(conn, reach.principal, f"{medium}.manage", INSTALLATION)
+            reach.needs(f"{medium}.manage")
     with customers._whole(conn):
         customers.change_holding(reach, c, holding_id, revision, days)
         for a in moves:
@@ -192,7 +192,7 @@ def _billed(reach: Reach, stop: list[tuple[Any, sqlite3.Row]]) -> ApiError:
     """Which bills: those that were issued first. Their number only to whoever may see the bills."""
     bills = []
     for m, b in stop:
-        p, sees = turnover._period(b), reach.viewer.holds_installation(f"{m.name}.bills")
+        p, sees = turnover._period(b), reach.holds(f"{m.name}.bills")
         bills.append({"medium": m.name, "id": b["id"] if sees else None, "number": b["number"] if sees else None, "starts_on": p.start.isoformat(),
                       "ends_on": p.last_day.isoformat(), "state": b["state"]})
     bills.sort(key=lambda b: (b["state"] == "draft", b["starts_on"], b["medium"]))
@@ -208,7 +208,7 @@ def separate(reach: Reach, c: Mapping[str, Any], revision: int, name: str, kind:
     """One customer becomes two again: he keeps the places and the people, under `name`; the billing customer is by itself, as before the
     match, with its number, accounts, bills and readings. Whoever was given the bills of the wrong customer sees them no more."""
     conn, eid = reach.conn, c["energy_customer_id"]
-    require(conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     held, people = customers.holdings(conn, c["id"]), customers.contacts(conn, c["id"])
     for building_id in sorted({x["building_id"] for x in (*held, *people) if x["building_id"]}):
         require(conn, reach.principal, TENANTS_MANAGE, ("building", building_id))

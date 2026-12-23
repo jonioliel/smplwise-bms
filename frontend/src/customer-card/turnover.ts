@@ -5,11 +5,11 @@
  */
 import { html, nothing } from 'lit';
 import '../components/sw-icon';
-import { energyAccess } from '../electricity/access';
+import { billsAccess } from '../electricity/access';
 import { tr } from '../i18n/msg/customer-card';
 
 export const canTurnover = (residents: boolean): boolean => {
-  const energy = energyAccess();
+  const energy = billsAccess();
   return residents && energy.manage && energy.bills;
 };
 

@@ -28,9 +28,13 @@ BILLS_SHOWN = 60
 
 
 def _open(reach: Reach, permission: str) -> list[str]:
-    """The utilities whose screens this caller may open with `<module>.<permission>`."""
-    return [u for u, (module, _) in UTILITIES.items()
-            if reach.viewer.holds_installation(f"{module}.{permission}") and (u != "water" or water_settings.enabled(reach.conn))]
+    """The utilities whose screens this caller may open with `<module>.<permission>`: the bills, or (`view`) the meters and the consumption."""
+    def holds(module: str) -> bool:
+        if permission == "view":
+            return reach.viewer.holds_installation(f"{module}.view") and reach.viewer.meters_open(module)
+        return reach.holds(f"{module}.{permission}")
+
+    return [u for u, (module, _) in UTILITIES.items() if holds(module) and (u != "water" or water_settings.enabled(reach.conn))]
 
 
 def _last_day(period_end: str) -> str:

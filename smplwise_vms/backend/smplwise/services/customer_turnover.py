@@ -24,7 +24,7 @@ from ..audit import audit
 from ..db import get_setting, new_id, now_iso, set_setting
 from ..errors import ApiError, conflict, not_found
 from ..i18n import lang_of, localize, register, t
-from ..rbac import INSTALLATION, require
+from ..rbac import require
 from . import account_span, customers
 from . import energy_billing as eb
 from . import energy_billing_provider as readings
@@ -166,13 +166,13 @@ def _allow(reach: Reach, building_id: str | None, media: set[str]) -> None:
     require(reach.conn, reach.principal, TENANTS_MANAGE, ("building", building_id))
     for medium in ("energy", *sorted(media - {"energy"})):
         for action in ("manage", "bills"):
-            require(reach.conn, reach.principal, f"{medium}.{action}", INSTALLATION)
+            reach.needs(f"{medium}.{action}")
 
 
 def _may(reach: Reach, building_id: str | None, media: set[str]) -> bool:
     """As `_allow`, only asked."""
     return (building_id is not None and reach.viewer.holds(TENANTS_MANAGE, building_id)
-            and all(reach.viewer.holds_installation(f"{m}.{a}") for m in media | {"energy"} for a in ("manage", "bills")))
+            and all(reach.holds(f"{m}.{a}") for m in media | {"energy"} for a in ("manage", "bills")))
 
 
 # ================================================================ the plan
@@ -315,7 +315,7 @@ def _seen(reach: Reach, accounts: list[_Account]) -> list[_Account]:
 
 
 def _sees_medium(reach: Reach, medium: str) -> bool:
-    return any(reach.viewer.holds_installation(f"{medium}.{a}") for a in ("view", "manage", "bills"))
+    return any(reach.holds(f"{medium}.{a}") for a in ("view", "manage", "bills"))
 
 
 def _billing(reach: Reach, nxt: Mapping[str, Any] | None) -> str | None:
@@ -839,7 +839,7 @@ def _view(reach: Reach, record: Mapping[str, Any], customer_id: str) -> dict[str
             row = conn.execute(f"SELECT state, total FROM {m.KIND.table} WHERE id = ?", (a["bill"],)).fetchone()
             out = {"medium": a["m"], "account_id": a["id"], "bill_id": a["bill"], "period": _days(per.Period(*(_day(d) for d in a["days"]))),
                    "state": row["state"] if row else None}
-            finals.append({**out, "total": row["total"]} if row and reach.viewer.holds_installation(f"{a['m']}.bills") else out)
+            finals.append({**out, "total": row["total"]} if row and reach.holds(f"{a['m']}.bills") else out)
         mine = a["new"] or (a["into"] or {}).get("id")
         if side == "entering" and mine and mine not in [o["account_id"] for o in opened]:
             row = m.get_account_any(conn, mine)
