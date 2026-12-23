@@ -2,6 +2,7 @@
 is the same as before: when the oldest hour is from, how many hours there are, and since when a meter has a history."""
 from __future__ import annotations
 
+import random
 import sqlite3
 
 import pytest
@@ -83,16 +84,51 @@ def test_an_archive_that_brings_older_hours_is_seen(store, tmp_path):
     assert store.oldest()["hours"] == START and store.first_at(["a"]) == START
 
 
-def test_what_was_read_before_a_deletion_is_not_kept_after_it(store):
-    """The settings page reads while the nightly deletion runs."""
+@pytest.mark.parametrize("ask", [lambda s: s.oldest(), lambda s: s.held(), lambda s: s.first_at(["a"])], ids=["oldest", "held", "first_at"])
+def test_what_was_read_before_a_deletion_is_not_kept_after_it(store, monkeypatch, ask):
+    """A page has the file open, and the nightly deletion runs to its end before the page asks for the first hours. What the page says that once can be old;
+    what is kept in memory may not be."""
     fill(store, "a", 0, 9)
     sum_up(store, 10)
+    ids = mh._ids
 
-    class Slow(list):
-        def __iter__(self):
-            yield from super().__iter__()
-            store.prune(detail_before=0, hours_before=START + 6 * H)  # after the meters are known, before the answer is kept
+    def then_the_night(conn):
+        found = ids(conn)  # from here on the page reads the file as it is now
+        monkeypatch.setattr(mh, "_ids", ids)
+        store.prune(detail_before=0, hours_before=START + 6 * H)
+        return found
 
-    with store._read("test") as conn:
-        store._first_hours(conn, Slow([1]))
-    assert store.oldest()["hours"] == START + 6 * H
+    monkeypatch.setattr(mh, "_ids", then_the_night)
+    ask(store)
+    assert mh._ids is ids and store.oldest()["hours"] == START + 6 * H
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_whatever_happens_the_answers_are_those_of_the_file(store, tmp_path, seed):
+    """Readings, sums, deletions and imports in any order."""
+    rnd = random.Random(seed)
+    clock = low = 0
+    for step in range(25):
+        what = rnd.choice(["add", "add", "sum", "sum", "prune", "import", "import_replace"])
+        if what == "add":
+            first = clock + rnd.randint(0, 2)
+            fill(store, rnd.choice("abcd"), first, first + rnd.randint(0, 3))
+        elif what == "sum":
+            clock += rnd.randint(1, 6)
+            sum_up(store, clock)
+        elif what == "prune":
+            low = max(low, clock - rnd.randint(2, 15))
+            store.prune(detail_before=START + low * H, hours_before=START + low * H)
+        else:
+            other = mh.MeasureStore(tmp_path / f"other{step}.db")
+            first = max(0, clock - rnd.randint(0, 30))
+            fill(other, rnd.choice("abcd"), first, first + rnd.randint(0, 5))
+            sum_up(other, first + 8)
+            other.copy_to(tmp_path / f"archive{step}.db")
+            store.import_file(tmp_path / f"archive{step}.db", set("abcd"), replace=what == "import_replace")
+        with store._read("test") as conn:
+            kept = {m: conn.execute("SELECT MIN(h), MAX(h) FROM hours WHERE m = ?", (i,)).fetchone() for m, i in mh._ids(conn).items()}
+        kept = {m: span for m, span in kept.items() if span[0] is not None}
+        assert store.oldest()["hours"] == (min(a for a, _b in kept.values()) * H if kept else None), (step, what)
+        assert store.held()["hours"] == sum(b - a + 1 for a, b in kept.values()), (step, what)
+        assert {m: store.first_at([m]) for m in kept} == {m: a * H for m, (a, _b) in kept.items()}, (step, what)

@@ -311,11 +311,12 @@ class MeasureStore:
                 out.setdefault(names[m], {})[b] = v
         return out
 
-    def _first_hours(self, conn: sqlite3.Connection, meters: Iterable[int]) -> dict[int, int]:
+    def _first_hours(self, conn: sqlite3.Connection, meters: Iterable[int], seen: int) -> dict[int, int]:
         """{meter: the first hour that is kept of it}, without the meters that have none. The old end of the table is read once for each meter, and again
-        after hours were deleted: on a computer that just started every meter costs reads of the disk (METER-SETTINGS-OLDEST-2800)."""
+        after hours were deleted: on a computer that just started every meter costs reads of the disk (METER-SETTINGS-OLDEST-2800). `seen`: `_changed`
+        from before `conn` was opened, because the connection goes on reading the file as it was then."""
         with self._first_lock:
-            known, seen = self._first, self._changed
+            known = self._first
         wanted = list(meters)
         found = {m: int(h) for m in wanted if m not in known and (h := conn.execute("SELECT MIN(h) FROM hours WHERE m = ?", (m,)).fetchone()[0]) is not None}
         if found:
@@ -326,9 +327,10 @@ class MeasureStore:
 
     def first_at(self, exts: Sequence[str]) -> int | None:
         """The oldest thing kept of these meters."""
+        seen = self._changed
         with self._read("first") as conn:
             ids = _ids(conn)
-            hours = self._first_hours(conn, [ids[e] for e in exts if e in ids]).values()
+            hours = self._first_hours(conn, [ids[e] for e in exts if e in ids], seen).values()
             detail = conn.execute("SELECT MIN(ts) FROM detail").fetchone()[0] if any(e in ids for e in exts) else None
         found = [h * HOUR_S for h in hours] or ([int(detail)] if detail is not None else [])
         return min(found) if found else None
@@ -341,8 +343,9 @@ class MeasureStore:
 
     def oldest(self) -> dict[str, int | None]:
         """When the first reading and the first hour that are still kept are from, in seconds; None = there is none (METER-SETTINGS-2790)."""
+        seen = self._changed
         with self._read("oldest") as conn:
-            hour = min(self._first_hours(conn, _ids(conn).values()).values(), default=None)
+            hour = min(self._first_hours(conn, _ids(conn).values(), seen).values(), default=None)
             return {"detail": conn.execute("SELECT MIN(ts) FROM detail").fetchone()[0], "hours": None if hour is None else hour * HOUR_S}
 
     def held(self) -> dict[str, int]:
@@ -350,9 +353,10 @@ class MeasureStore:
         in a big one (counting half a gigabyte takes seconds on a small computer)."""
         if self.file_bytes() < COUNT_UP_TO:
             return self.counts()
+        seen = self._changed
         with self._read("held") as conn:
             hours = sum(int(conn.execute("SELECT MAX(h) FROM hours WHERE m = ?", (m,)).fetchone()[0] or first) - first + 1
-                        for m, first in self._first_hours(conn, _ids(conn).values()).items())
+                        for m, first in self._first_hours(conn, _ids(conn).values(), seen).items())
             pages, free, size = (int(conn.execute(f"PRAGMA {p}").fetchone()[0]) for p in ("page_count", "freelist_count", "page_size"))
         return {"detail": max(0, ((pages - free) * size - hours * HOUR_ROW_BYTES) // DETAIL_ROW_BYTES), "hours": hours}
 

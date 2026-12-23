@@ -15,13 +15,16 @@ of the table, which nothing else reads, so on a computer that just started each 
 | A meter that has no hour yet | That meter, until it has one |
 | The server started | All the meters, once |
 
-A reading of the page that runs together with a deletion does not leave the old answer in memory.
+A page that runs together with a deletion does not leave the old answer in memory. The number of the changes is read before the page opens the file, because an open
+file goes on showing the hours of before the deletion. What the page says that once can be old, and the next one is right.
 
 The same numbers serve `oldest()`, `held()` (in a big file) and `first_at()` (the page of a meter).
 
 ## Tests
 
-`tests/test_meter_oldest_2800.py`. Two of the five fail without the change; the others say that the answers are the same.
+`tests/test_meter_oldest_2800.py`. Without the change the old end is read again every time, and that test fails. With the number of the changes read after the
+file was opened, three more fail: a deletion in the middle of each of `oldest()`, `held()` and `first_at()`. The others say that the answers are the same, also
+after readings, sums, deletions and imports in any order.
 
 ## Register rows
 
