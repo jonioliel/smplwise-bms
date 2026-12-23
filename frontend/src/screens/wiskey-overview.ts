@@ -57,6 +57,7 @@ import { tr } from '../i18n/msg/wiskey';
 import { doorFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
+import { askedDoor } from '../access-control/door-question';
 import { can as capCan, canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { counted } from '../i18n/core';
 
@@ -145,7 +146,7 @@ function ttsText(s: IntercomTtsStatus): string {
 }
 
 function lockLabel(station: IntercomStation, lock: IntercomLock): string {
-  return station.locks.length > 1 ? lock.name || tr('מנעול {n}', { n: lock.physical_index }) : '';
+  return station.locks.length > 1 ? askedDoor(station.locks, lock.physical_index, (n) => tr('מנעול {n}', { n })) : '';
 }
 
 const DEMO: IntercomOverview = {
@@ -871,7 +872,7 @@ export class WiskeyOverview extends LitElement {
           </div>`
         : nothing}
       <div class="row">
-        ${(this.canOpen(s) ? locks : []).map((l) => {
+        ${repeat(this.canOpen(s) ? locks : [], (l) => l.physical_index, (l) => {
           const name = lockLabel(s, l);
           const key = `${s.id}/${l.physical_index}`;
           const held = this.isHeld(key);

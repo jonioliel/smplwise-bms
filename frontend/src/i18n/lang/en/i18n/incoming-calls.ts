@@ -15,6 +15,8 @@ export const en = {
     door: 'Open door',
     doorNamed: 'Open {name}',
     doorAsk: 'Open {name}?',
+    doorAskAt: 'Open {door} at {station}?',
+    doorNumber: 'Lock {n}',
     doorYes: 'Open',
     doorNo: 'Cancel',
     doorSending: 'Sending…',

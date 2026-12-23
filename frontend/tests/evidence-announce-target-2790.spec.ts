@@ -31,6 +31,13 @@ async function shot(page: Page, info: TestInfo, name: string) {
 const dialog = (page: Page) => page.locator(`${SCREEN} wk-announce-dialog`);
 const chip = (page: Page, key: string) => dialog(page).locator(`[data-wk-target="${key}"]`);
 
+/** Sending waits for the list of speech engines, which is read after the dialog opens: press only a button that answers. */
+async function pressSend(page: Page) {
+  const button = dialog(page).locator('[data-wk-announce-send]');
+  await expect(button).not.toHaveAttribute('disabled', '');
+  await button.click();
+}
+
 /** The question's own button answers after a moment (a double tap on "send" is one gesture). */
 async function confirmSend(page: Page) {
   const button = dialog(page).locator('[data-wk-announce-confirm-send]');
@@ -91,7 +98,7 @@ test.describe('the announcement goes to what was chosen', () => {
     await all.click();
     await expect(chip(page, 'all')).toHaveAttribute('aria-pressed', 'true');
     await dialog(page).locator('[data-wk-announce-message]').fill('בדיקה');
-    await dialog(page).locator('[data-wk-announce-send]').click();
+    await pressSend(page);
     const ask = dialog(page).locator('[data-wk-announce-confirm]');
     await expect(ask).toContainText('כל התחנות');
     await expect(ask).toContainText('5 תחנות');
@@ -123,7 +130,7 @@ test.describe('the announcement goes to what was chosen', () => {
     await page.locator(`${SCREEN} [data-wk-announce]`).click();
     await chip(page, 'place:floor:f0').click();
     await dialog(page).locator('[data-wk-announce-message]').fill('הודעה לקומה');
-    await dialog(page).locator('[data-wk-announce-send]').click();
+    await pressSend(page);
     const ask = dialog(page).locator('[data-wk-announce-confirm]');
     await expect(ask).toContainText('קומת קרקע');
     await expect(ask).toContainText('3 תחנות');
@@ -132,7 +139,7 @@ test.describe('the announcement goes to what was chosen', () => {
     await expect(ask).toHaveCount(0);
     await expect(dialog(page).locator('[data-wk-announce-message]')).toHaveValue('הודעה לקומה');
     expect(mock.spoken).toHaveLength(0);
-    await dialog(page).locator('[data-wk-announce-send]').click();
+    await pressSend(page);
     await confirmSend(page);
     await expect(dialog(page).locator('[data-wk-announce-result]')).toContainText('3 תחנות');
     expect(mock.spoken.map((s) => s.station).sort()).toEqual(['gate', 'lobby', 'park']);
@@ -143,7 +150,7 @@ test.describe('the announcement goes to what was chosen', () => {
     await page.locator(`${SCREEN} [data-wk-announce]`).click();
     await chip(page, 'all').click();
     await dialog(page).locator('[data-wk-announce-message]').fill('בדיקה');
-    await dialog(page).locator('[data-wk-announce-send]').click();
+    await pressSend(page);
     const ask = dialog(page).locator('[data-wk-announce-confirm]');
     await expect(ask).toContainText('5 תחנות');
     goOffline(mock, 'park');
@@ -159,6 +166,7 @@ test.describe('the announcement goes to what was chosen', () => {
     await page.locator(`${SCREEN} [data-wk-announce]`).click();
     await chip(page, 'all').click();
     await dialog(page).locator('[data-wk-announce-message]').fill('בדיקה');
+    await expect(dialog(page).locator('[data-wk-announce-send]')).not.toHaveAttribute('disabled', '');
     await dialog(page).locator('[data-wk-announce-send]').dblclick();
     await expect(dialog(page).locator('[data-wk-announce-confirm]')).toContainText('5 תחנות');
     await expect(dialog(page).locator('[data-wk-announce-confirm-send]')).not.toHaveAttribute('disabled', '');
@@ -175,7 +183,7 @@ test.describe('the announcement goes to what was chosen', () => {
     await chip(page, 'station:lobby').click();
     await dialog(page).locator('[data-wk-announce-message]').fill('בדיקה');
     await expect(dialog(page).locator('[data-wk-announce-send]')).toContainText('לובי');
-    await dialog(page).locator('[data-wk-announce-send]').click();
+    await pressSend(page);
     await expect(dialog(page).locator('[data-wk-announce-result]')).toContainText('ההכרזה נשלחה');
     expect(mock.spoken.map((s) => s.station)).toEqual(['lobby']);
   });
@@ -194,6 +202,32 @@ test.describe('a door question says which door', () => {
     await expect(sentence).toContainText('מנעול 2');
     await shot(page, info, 'door-stations');
     await page.locator(`${SCREEN} [data-wk-release-cancel]`).click();
+    expect(mock.released).toHaveLength(0);
+  });
+
+  test('the stations screen: a button stays its own door while the capabilities of the station arrive', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const caps = ['video', 'snapshot', 'audio_receive', 'talk', 'relays', 'writes_users', 'writes_cards', 'writes_pin', 'writes_qr', 'writes_schedules', 'events'];
+    const mock = newMock({ stations: twoDoors() });
+    await installStationsMock(page, mock);
+    await page.route('**/api/v1/access-control/station-capabilities', async (route) => {
+      await held;
+      const stations = mock.stations.map((s) => ({
+        station_id: s.id, provider: 'hikvision', provider_known: true, schema_known: true, model: 'synthetic', firmware: 'synthetic', checked_at: '2026-10-12T08:00:00Z', relay_count: 1, event_types: [],
+        capabilities: Object.fromEntries(caps.map((c) => [c, { state: 'supported', source: 'observed', requires_call: null }])), read_only: false, health_source: 'hikvision_health_get',
+      }));
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ mode: 'reported', reason: null, fetched_at: '2026-10-12T08:05:00Z', stale: false, stations }) });
+    });
+    await openStations(page);
+    await ready(page);
+    const doors = page.locator(`${SCREEN} [data-wk-station="lobby"] [data-wk-door^="lobby/"]`);
+    await expect(doors).toHaveCount(2);
+    const [first, second] = await Promise.all([doors.nth(0).elementHandle(), doors.nth(1).elementHandle()]);
+    release();
+    await expect(doors).toHaveCount(1); // the station reports one relay
+    expect(await first!.evaluate((b) => [b.isConnected, b.getAttribute('data-wk-door')])).toEqual([true, 'lobby/1']);
+    expect(await second!.evaluate((b) => [b.isConnected, b.getAttribute('data-wk-door')])).toEqual([false, 'lobby/2']); // gone, never another door's
     expect(mock.released).toHaveLength(0);
   });
 

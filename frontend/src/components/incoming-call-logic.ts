@@ -7,6 +7,7 @@
  * hidden on this device, a ringing call whose station drawer is already open is left to the drawer, the call this user answered
  * keeps its controls, and "answer" talks from here only when the station's media offers talk - otherwise it opens the station.
  */
+import { askedDoor } from '../access-control/door-question';
 import { ApiError } from '../api/client';
 import { actionOutcome } from '../api/intercom';
 import type { ActiveCalls, CallLogRow, IncomingCall } from '../api/intercom-calls';
@@ -71,10 +72,22 @@ export function pollDelay(enabled: boolean, socketUp: boolean, anyCall: boolean)
   return socketUp ? 20_000 : 4_000;
 }
 
-/** The doors a banner offers (named when a station has more than one). */
-export function doorLabel(lock: { physical_index: number; name: string | null }, count: number, t: IncomingCallText): string {
-  return count > 1 ? fill(t.banner.doorNamed, { name: lock.name || String(lock.physical_index) }) : t.banner.door;
+type CallLock = IncomingCall['locks'][number];
+
+/** ANNOUNCE-TARGET-2790: what this call's buttons and questions call one of its doors ('' = the only door, and it has no name). */
+export const callDoor = (locks: readonly CallLock[], index: number, t: IncomingCallText): string => askedDoor(locks, index, (n) => fill(t.banner.doorNumber, { n }));
+
+/** The doors a banner offers (which one, when a station has more than one). */
+export function doorLabel(lock: CallLock, locks: readonly CallLock[], t: IncomingCallText): string {
+  return locks.length > 1 ? fill(t.banner.doorNamed, { name: callDoor(locks, lock.physical_index, t) }) : t.banner.door;
 }
+
+/** The question before a door opens: which door, and at which station when it has more than one. */
+export function doorQuestion(call: Pick<IncomingCall, 'locks' | 'station_name'>, index: number, t: IncomingCallText): string {
+  const door = callDoor(call.locks, index, t);
+  return call.locks.length > 1 ? fill(t.banner.doorAskAt, { door, station: call.station_name }) : fill(t.banner.doorAsk, { name: door || call.station_name });
+}
+
 
 // ---------------------------------------------------------------- the call log
 
