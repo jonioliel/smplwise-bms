@@ -93,7 +93,16 @@ multiplies the counter with the ratio of today although the life is counted with
 
 ## Tests
 
-The results of this head are written here when they have run; until then: NOT_RUN on it.
+Not finished. On the workstation, one file at a time:
+
+| What | Head | Result |
+| --- | --- | --- |
+| the row, with the identity of the twelve recorded bills: `test_meters_ratio_2790` | `1fb07554b` (with 2.79 at `b6295bba8`) | 26 passed |
+| the day of a replacement, the backups and what stands around a correction: `test_meters_ratio_swap_2790` | `800b30ffe`, before 2.79 was merged again | 17 passed, 4 failed: one fault of the row, fixed since (a window that ends inside the quarter hour of the replacement), and three wrong expectations of the tests |
+
+The twelve bills were recorded again on the code of 2.79 without this row: the numbers of all of them and the words of each page are the ones of the first record.
+
+NOT_RUN on this head: `test_meters_ratio_swap_2790` after its fixes, the same tests on the code before them, the neighbours, the browser tests, the types and the lint.
 
 ## For the merge
 
