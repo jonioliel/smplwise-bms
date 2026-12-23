@@ -1,6 +1,7 @@
 # METER-TOTALS-2790 - the same number on every screen
 
-Row `METER-TOTALS-2790`, version 2.79, the server side. Branch `pilot/METER-TOTALS-2790` on `pilot/METER-RESTORE-KEEP-2790` (`70d5a5986`). No migration.
+Row `METER-TOTALS-2790`, version 2.79, the server side. Branch `pilot/METER-TOTALS-2790` on `pilot/METER-RESTORE-KEEP-2790` (`70d5a5986`), with 2.78.0 (`e7b0db713`) and
+`pilot/TRAIN-2790` (`b2a9838cf`) merged into it. No migration.
 The screens and the mockup are row `ELEC-ONE-PLACE-2790`.
 
 The electricity of a building was added up in several places, each by a rule of its own: the meters page added the units, the control page read the
@@ -123,8 +124,9 @@ The screens still compute their sums until `ELEC-ONE-PLACE-2790` lands. This row
 10. **A tree that is not finished** never counts twice. A meter marked as main whose own place was not saved, beside another main of its building, makes that building
     `several_mains` also when it is known what the meter feeds. Before, both were added.
 11. **Yesterday until this hour** goes by the clock on the wall, also on the two days of the year that have 23 or 25 hours.
+12. **A month before with no reading at all** is a dash in the monthly report. It was 0 kWh.
 
-A site without a mark, without a tree and without a silent meter sees the same totals as before.
+A site whose main meter reports, or that has none, sees the same totals as before (compared below).
 
 ## How it is computed
 
@@ -153,3 +155,55 @@ and takes it from the sums now. `GET /energy/meters` keeps the read of that row,
 ## Rollback
 
 No migration and nothing new is stored. An older version shows its own sums again.
+
+## Time
+
+107 meters with 60 days of readings, on the test server while other jobs ran on it, five calls each, median. "Before" is `pilot/TRAIN-2790` (b2a9838cf), "after"
+the merge (03b8d0ae0), in turn and twice, so each cell has two numbers.
+
+| read | before | after |
+|---|---|---|
+| `GET /energy/meters` | 101 ms, 94 ms | 84 ms, 96 ms |
+| `GET /energy/control` | 100 ms, 80 ms | 161 ms, 155 ms |
+| the electricity of the monthly report | 95 ms, 157 ms | 202 ms, 155 ms |
+| `GET /energy/totals` | | 176 ms, 151 ms |
+| `GET /energy/totals`, 8 days by the hour | | 232 ms, 248 ms |
+| `GET /energy/totals`, 29 days by the day | | 234 ms, 245 ms |
+| `GET /energy/totals`, 60 days without points | | 355 ms, 391 ms |
+
+The control page is slower than before: it reads the month of every meter too now, and computes the sums. Without METER-READ-SPEED-2790 the same reads took 466 ms
+(meters), 510 ms (control) and 472 ms (totals).
+
+## Tests
+
+All on the test server unless it says otherwise.
+
+- **On the merge with `pilot/TRAIN-2790`:** 26 files, 645 passed, 0 failed. The row: `test_meter_parts_2790` 42, `test_meter_totals_2790` 33, `test_meter_totals_bills_2790` 2,
+  `test_damaged_file_closed_2790` 1. With them the reading speed 14, the control page 35 and 30, the restore 8, the ratio 14, the history 37 and 33, the bills, the monthly
+  report, the page routes, and the generated types against `scripts/gen_wire_types.py`.
+- **Neighbours, before the merges** (967e7207a): 138 files. 135 passed at once (6 tests in them are skipped). The two of the English texts failed because the copy on the server lacked a file, and passed
+  on the merge with 2.78 (17 tests). `test_get_routes_read_conn` was stopped after 371 tests that passed, because it filled the memory of the server; its 38 tests of
+  electricity passed in a run of their own, the rest of it is NOT_RUN on this branch.
+- **On the workstation (Windows):** `test_damaged_file_closed_2790` 1, `test_meter_control_review_2780` 30, `test_meter_control_server_2780` 35, `test_meter_totals_2790` 31 (before
+  the test of the one read was added), `test_meter_totals_bills_2790` 2: all passed.
+- **Red first:** the tests of the row against the code before it (3d9668a87): `test_meter_parts_2790`, `test_meter_totals_2790` and `test_meter_totals_bills_2790` cannot be imported, 11 tests of the control page fail.
+- **Before against after:** eleven sites (no main, one main, several, a tree, a partial tree, paused and silent meters), the control page, the list and the monthly report
+  field by field against b2a9838cf. Nine are the same but for change 12. The other two are the silent main (change 1) and the several mains (change 2).
+- **At random:** buildings made at random against their true sum. 450 of them are in `test_meter_parts_2790`; some thousands more ran outside the repository, also with meters that
+  were taken out, replaced and connected in the middle.
+- NOT_RUN: the full gate, the browser tests, a real site.
+
+## Registry lines (for `management/*.json`; this row does not edit them)
+
+`management/tasks.json`, row `METER-TOTALS-2790`:
+
+* `title`: `One place on the server that adds the electricity meters: the same sum, its units, its difference and what is missing, on every screen and in the monthly report`
+* `status`: `REVIEW`
+* `branch`: `pilot/METER-TOTALS-2790`
+* `evidence`: `docs/changes/METER-TOTALS-2790.md`
+
+`management/test_catalog.json`, row `AT-METER-TOTALS-2790-1`:
+
+* title: `The same building has the same sum in GET /energy/totals, on the control page and in the monthly report; a silent, replaced or late main meter; a bill that does not change`
+* `status`: `NOT_RUN` as a catalog record (the branch runs are above; the release gate is the proof)
+* test files: `smplwise_vms/backend/tests/test_meter_parts_2790.py`, `test_meter_totals_2790.py`, `test_meter_totals_bills_2790.py`, `test_damaged_file_closed_2790.py`
