@@ -106,7 +106,7 @@ for (const lang of ['he', 'en'] as const) {
         await expect(question).toBeVisible();
         shown.add((await question.getAttribute('data-same-question')) ?? '');
         if (!i) {
-          await whole(page, ask.locator('.body'));
+          await whole(page, question);
           await shot(page, '02-same-first-of-four', lang);
         }
         const before = `${sent.length} ${await question.getAttribute('data-same-question')}`;
