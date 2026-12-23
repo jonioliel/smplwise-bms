@@ -19,8 +19,8 @@ function said(t: EnergyTotal, has: Place): string {
   return gap < 0 ? tr('ביחידות {n}, {g} יותר מהראשי', { n, g: fmtInt(-gap) }) : tr('ביחידות {n}, הפרש {g}', { n, g: fmtInt(gap) });
 }
 
-/** What stands under the number: what the units measured and the difference, or why the number is of the units. '' = nothing to add. A number stays on the line of its word. */
-export const belowText = (t: EnergyTotal, has: Place): string => said(t, has).replace(/ (?=\d)/g, '\u00a0');
+/** What stands under the number: what the units measured and the difference, or why the number is of the units. '' = nothing to add. A number stays on the line of its word; after a comma the line may end. */
+export const belowText = (t: EnergyTotal, has: Place): string => said(t, has).replace(/([^,]) (?=\d)/g, '$1\u00a0');
 /** What is not whole in it, beside the difference: a main meter whose units stand for it (another building of the site has one that measures), or that
  * stopped in the middle, and units without a number. */
 export function lackParts(t: EnergyTotal): string[] {

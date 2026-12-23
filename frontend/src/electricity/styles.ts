@@ -217,6 +217,7 @@ export const elecCss = css`
     flex-wrap: wrap;
     column-gap: 0.9em;
     overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .tile .below > span {
     position: relative;

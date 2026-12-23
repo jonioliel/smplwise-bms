@@ -100,7 +100,7 @@ for (const lang of ['he', 'en']) {
       await expect(page.locator('sw-home [data-below]')).toContainText('2,384', { timeout: 60_000 });
       const home = await dots(page);
       expect(home.inText, 'the page has something to part').toBeGreaterThan(0);
-      expect([...home.begins, ...home.cut], `home ${width}`).toEqual([]);
+      expect.soft({ begins: home.begins, cut: home.cut }, `home ${width}`).toEqual({ begins: [], cut: [] });
       expect(await noSideScroll(page)).toBe(true);
     }
   });
@@ -119,7 +119,7 @@ for (const lang of ['he', 'en']) {
         const list = await dots(page);
         expect(list.sentences, `${data} ${width}`).toBe(2);
         if (!data) expect(list.inText, 'the building has a unit without a number').toBeGreaterThan(0);
-        expect([...list.begins, ...list.cut], `meters ${data} ${width}`).toEqual([]);
+        expect.soft({ begins: list.begins, cut: list.cut }, `meters ${data} ${width}`).toEqual({ begins: [], cut: [] });
         expect(await noSideScroll(page), `${data} ${width}`).toBe(true);
       }
     }
