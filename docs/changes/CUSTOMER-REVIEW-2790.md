@@ -1,7 +1,7 @@
 # CUSTOMER-REVIEW-2790 - a customer lets go of a place when the place, or the customer, goes
 
 Behind `customers.enabled` (off). Base: CUSTOMERS-2790 and CUSTOMER-FIXUPS-2790. No migration.
-Rules: `services/customer_places.py`, `services/customers.py`. Tests: `tests/test_customer_review_2790.py`,
+Rules: `services/customer_places.py`, `services/customers.py`. Tests: `tests/test_customer_review_2790.py`, `tests/test_hours_of_meters_2790.py`,
 `frontend/tests/customer-review-2790.spec.ts`, `frontend/tests/customer-review-structure-2790.spec.ts`.
 
 ## 1. The rules
@@ -66,6 +66,11 @@ back. In a restore that merges, only the units the archive brought are touched.
   one is it the answer about all of them. The question closes when the page behind it is left.
 - An account from a day in the past: the form says which days are over already, because the automatic run makes no bill for them
   (`accounts[].by_hand` of `POST /customers/preview`: `from`, `to`, both included).
+
+### 1.7 The hours of several meters
+
+`EnergyStore.hours` answers each meter by itself. The chart of the electricity compares the main meter with the units; the chart of the water
+adds up what its meters measured, and an hour in which none of them was read stays empty (`tests/test_hours_of_meters_2790.py`).
 
 ## 2. Limits
 
