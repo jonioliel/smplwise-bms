@@ -39,6 +39,11 @@ from smplwise.services.tenants.model import MANAGE as TENANTS_MANAGE
 
 svc = cs
 
+
+def _in_lists(reach: Reach, c: Mapping[str, Any]) -> bool:
+    """CUSTOMER-REVIEW-2790: a removed number whose residents are not in use is in no list; the rule is in tests/test_customer_review_2790.py."""
+    return reach.sees(c) and not reach.gone(c)
+
 # ---------------------------------------------------------------- services/customers.py
 def sees(self, c: Mapping[str, Any]) -> bool:
     return self.bills_view or any(self.building(h["building_id"]) for h in holdings(self.conn, c["id"]))
@@ -69,7 +74,7 @@ def _reasons(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
     rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
     want = plain_name(q or "")
-    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c)]
+    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and _in_lists(reach, c)]
 
 
 def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) -> list[dict[str, Any]]:
@@ -80,7 +85,7 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
             out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
     for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
-        if reach.sees(r):
+        if _in_lists(reach, r):
             out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
     found = []
     for cid, eid, row in out:
@@ -151,7 +156,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
         v = svc._holding_view(h, today)
         if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
             places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
-    rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c)]
+    rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if _in_lists(reach, c)]
     if reach.bills_view:
         rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()]
@@ -222,7 +227,7 @@ def _same(reach: Door, plan: Plan, skip: Iterable[str], door: str) -> list[dict[
                           "places": places(), **({k: shown[k] for k in ("phone", "email", "tax_id") if k in shown} if reach.bills_contact else {})})
 
     for c in conn.execute(f"{cs._SQL} ORDER BY c.rowid").fetchall():
-        if not reach.sees(c):
+        if not _in_lists(reach, c):
             continue
         shown = {**cs.details(reach, c), **({"tax_id": c["tax_id"]} if c["kind"] == "company" else {})}
         more = ["phone"] * (c["id"] in by_contact) + ["person"] * (c["id"] in tied) + ["unit"] * (door != RESIDENTS and holders == {c["id"]})
