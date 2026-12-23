@@ -285,6 +285,17 @@ export class McChart extends LitElement {
     const live = this.lines.filter((l) => l.tone !== 'soft');
     const gaps = this.gapsOf(this.base.map((p) => ({ t: p.t, v: live.some((l) => near(l.points, p.t)?.v != null) ? 0 : null })));
     const ends = named && right > 20 ? this.endNames(Y, top, top + plotH) : [];
+    // the lowest and the highest reading, each with its words over or under its dot
+    const marks = this.marks && stats && stats.max.v - stats.min.v > 1e-6 ? [
+      { p: stats.max, text: mt('maxAt', { v: F(stats.max.v) }), dy: -9 },
+      { p: stats.min, text: mt('minAt', { v: F(stats.min.v) }), dy: Y(stats.min.v) + 18 > top + plotH ? -9 : 16 },
+    ].map(({ p, text, dy }) => {
+      const half = text.length * 3.4;
+      return { x: X(p.t), y: Y(p.v), text, half, at: Math.min(left + plotW - half, Math.max(left + half, X(p.t))), line: Y(p.v) + dy };
+    }) : [];
+    // "no readings" stands in the middle of its gap, and above or below it where one of the two is written there
+    const none = mt('noReads');
+    const lineOf = (x: number) => [0.5, 0.3, 0.7, 0.15, 0.85].map((part) => top + plotH * part).find((y) => marks.every((m) => Math.abs(m.at - x) > m.half + none.length * 3.4 + 4 || Math.abs(m.line - y) > 15)) ?? top + plotH / 2;
     const hotPt = this.hot >= 0 ? this.base[this.hot] : undefined;
     const say = [this.label, ...live.map((l) => {
       const s = statsOf(l.points.map(({ t, v }) => ({ t, v })));
@@ -298,14 +309,14 @@ export class McChart extends LitElement {
         <defs><pattern id="none" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="var(--sw-border-strong)"></rect></pattern></defs>
         ${ticks.map((t, i) => svg`<line class="grid" x1=${left} x2=${left + plotW} y1=${Y(t)} y2=${Y(t)}></line>${i % every ? nothing : svg`<text x=${left - 8} y=${Y(t) + 4} text-anchor="end">${tickText[i]}</text>`}`)}
         ${timesOf(this.from, this.to, plotW).map((t) => svg`<text x=${Math.min(left + plotW - 14, Math.max(left + 14, X(t)))} y=${H - 4} text-anchor="middle">${this.to - this.from <= TWO_DAYS ? clock(t) : dayMonth(t)}</text>`)}
-        ${gaps.map((g) => svg`<rect x=${X(g.from)} y=${top} width=${Math.max(2, X(g.to) - X(g.from))} height=${plotH} fill="url(#none)"></rect>${X(g.to) - X(g.from) > 90 ? svg`<text class="name halo" x=${(X(g.from) + X(g.to)) / 2} y=${top + plotH / 2} text-anchor="middle">${mt('noReads')}</text>` : nothing}`)}
+        ${gaps.map((g) => svg`<rect x=${X(g.from)} y=${top} width=${Math.max(2, X(g.to) - X(g.from))} height=${plotH} fill="url(#none)"></rect>${X(g.to) - X(g.from) > 90 ? svg`<text class="name halo" x=${(X(g.from) + X(g.to)) / 2} y=${lineOf((X(g.from) + X(g.to)) / 2)} text-anchor="middle">${none}</text>` : nothing}`)}
         ${[...this.lines].reverse().map((l) => svg`<g class=${l.tone === 'soft' ? 'soft' : `t${l.tone}`}>
           ${runs(l.points).map((r) => svg`${this.band && l.tone !== 'soft' && r[0]?.lo !== undefined ? svg`<path class="wash" d=${`${path(r, (p) => p.hi ?? (p.v as number))}${back(r, (p) => p.lo ?? (p.v as number))}Z`}></path>` : nothing}
             ${this.small && l === first ? svg`<path class="wash" d=${`${path(r, (p) => p.v as number)}L${X(r.at(-1)?.t ?? 0)} ${Y(lo)}L${X(r[0]?.t ?? 0)} ${Y(lo)}Z`}></path>` : nothing}
             ${r.length > 1 ? svg`<path class="line" d=${path(r, (p) => p.v as number)}></path>` : svg`<circle class="dot" r="3" cx=${X(r[0]?.t ?? 0)} cy=${Y(r[0]?.v as number)}></circle>`}`)}
           ${l.tone !== 'soft' ? runs(l.points).slice(-1).map((r) => svg`<circle class="dot" r="4.5" cx=${X(r.at(-1)?.t ?? 0)} cy=${Y(r.at(-1)?.v as number)}></circle>`) : nothing}</g>`)}
         ${this.refs.map((r) => svg`<line class="ref" x1=${left} x2=${left + plotW} y1=${Y(r.v)} y2=${Y(r.v)}></line><text class="mark halo" x=${left + 6} y=${Y(r.v) - 5}>${r.label}</text>`)}
-        ${this.marks && stats && stats.max.v - stats.min.v > 1e-6 ? svg`<g class="t1">${this.mark(X(stats.max.t), Y(stats.max.v), mt('maxAt', { v: F(stats.max.v) }), -9, left, plotW)}${this.mark(X(stats.min.t), Y(stats.min.v), mt('minAt', { v: F(stats.min.v) }), Y(stats.min.v) + 18 > top + plotH ? -9 : 16, left, plotW)}</g>` : nothing}
+        ${marks.map((m) => svg`<g class="t1"><circle class="dot" r="4" cx=${m.x} cy=${m.y}></circle><text class="mark halo" x=${m.at} y=${m.line} text-anchor="middle">${m.text}</text></g>`)}
         ${ends.map((e) => svg`<g class="t${e.tone}">${Math.abs(e.y - e.at) > 3 ? svg`<path class="cross" d=${`M${left + plotW + 6} ${e.at}L${left + plotW + 13} ${e.y}`}></path>` : nothing}<text class="name" x=${left + plotW + 15} y=${e.y + 4}>${e.name.length > room ? `${e.name.slice(0, room - 1)}…` : e.name}</text></g>`)}
         ${hotPt ? svg`<line class="cross" x1=${X(hotPt.t)} x2=${X(hotPt.t)} y1=${top} y2=${top + plotH}></line>${this.lines.map((l) => {
           const p = near(l.points, hotPt.t);
@@ -314,11 +325,6 @@ export class McChart extends LitElement {
       </svg>
       ${hotPt ? this.tip(hotPt, X(hotPt.t), W, F) : nothing}<span class="sr" role="status">${this.said}</span>
     </div>`;
-  }
-
-  private mark(x: number, y: number, text: string, dy: number, left: number, plotW: number) {
-    const half = text.length * 3.4;
-    return svg`<circle class="dot" r="4" cx=${x} cy=${y}></circle><text class="mark halo" x=${Math.min(left + plotW - half, Math.max(left + half, x))} y=${y + dy} text-anchor="middle">${text}</text>`;
   }
 
   /** Spans without a reading, up to the next point that has one. */

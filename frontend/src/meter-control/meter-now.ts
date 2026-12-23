@@ -507,7 +507,12 @@ export class McMeterNow extends LitElement {
     const p = shown(m, 'power') ?? 0;
     const q = shown(m, 'reactive_power') ?? 0;
     const s = shown(m, 'apparent_power') ?? 1;
-    const W = 160;
+    // thousands of kvar are written beside the triangle, so it leaves them the room (240 is the whole drawing; a letter takes 7)
+    const beside = `${showLoad(q)} kvar`;
+    const W = Math.min(160, 240 - 22 - beside.length * 7);
+    // a word under or over a short side does not start outside the drawing
+    const mid = (at: number, text: string) => Math.max(at, text.length * 3.5);
+    const [over, under] = [`${showLoad(s)} kVA`, `${showLoad(p)} kW`];
     // power that is given back has the same triangle; its number says the minus
     const x = (Math.abs(p) / s) * W + 14;
     // a small reactive part keeps its true angle: the drawing is to scale
@@ -518,9 +523,9 @@ export class McMeterNow extends LitElement {
     const H = h + 48;
     return html`<svg class="tri" viewBox="0 0 240 ${H}" role="img" aria-label=${mt('triSay', { p: show('power', p), q: show('reactive_power', q), s: show('apparent_power', s) })}>
       ${svg`<path d=${`M14 ${y0}H${x}V${y1}Z`}></path><line x1="14" y1=${y0} x2=${x} y2=${y1}></line><line x1=${x} y1=${y0} x2=${x} y2=${y1}></line><line class="p" x1="14" y1=${y0} x2=${x} y2=${y0}></line>
-      <text x=${x + 8} y=${(y0 + y1) / 2 + 4}>${showLoad(q)} kvar</text>
-      <text x=${x / 2} y=${up ? Math.max(14, y1 + (y0 - y1) / 2 - 12) : y1 - h / 2 + 24} text-anchor="middle">${showLoad(s)} kVA</text>
-      <text x=${x / 2 + 7} y=${up ? y0 + 18 : y0 - 9} text-anchor="middle">${showLoad(p)} kW</text>`}</svg>`;
+      <text x=${x + 8} y=${(y0 + y1) / 2 + 4}>${beside}</text>
+      <text x=${mid(x / 2, over)} y=${up ? Math.max(14, y1 + (y0 - y1) / 2 - 12) : y1 - h / 2 + 24} text-anchor="middle">${over}</text>
+      <text x=${mid(x / 2 + 7, under)} y=${up ? y0 + 18 : y0 - 9} text-anchor="middle">${under}</text>`}</svg>`;
   }
 
   // ---- the 25 values

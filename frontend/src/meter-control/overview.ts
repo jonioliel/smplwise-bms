@@ -51,6 +51,10 @@ export class McOverview extends LitElement {
   @state() private page = 1;
   @state() private rowH = 37;
   @state() private headH = 37;
+  /** What gave way in a table that is wider than its card, one step at a time: 1 the words of an alert (its mark says them), 2 the line of the
+   * day and the hour of the reading, 3 the hour beside the state of a late meter. The language and the numbers decide it, so it is measured. */
+  @state() private give = 0;
+  private gave = '';
   private readonly box = new BoxController(this, '.list');
   private readonly side = new BoxController(this, '.main');
   /** The page of the floors; 0 = the one of the chosen floor. */
@@ -613,6 +617,12 @@ export class McOverview extends LitElement {
       const wanted = Number(this.params.get('page'));
       this.page = wanted > 0 ? wanted : 1;
     }
+    // another width, page or language starts from everything again
+    const what = `${this.box.w} ${document.documentElement.lang} ${this.params}`;
+    if (what !== this.gave) {
+      this.gave = what;
+      this.give = 0;
+    }
   }
 
   private st(m: ControlMeter): Look {
@@ -734,7 +744,7 @@ export class McOverview extends LitElement {
     const to = now();
     // one cell for every meter, in the order of the building; a site of hundreds says the number alone
     const wall = this.meters.length <= 240;
-    return html`<section class="band" ?data-tight=${this.layout === 'mid' && this.tight} ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
+    return html`<section class="band" ?data-tight=${this.layout === 'mid' && this.narrow} ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
       <div class="cell load"><div><span class="lbl">${mt('loadNow')}${s.computed && load !== null ? calc(phone) : nothing}</span>
           <span class="num big ${s.load === null && load !== null ? 'mut' : ''}">${load === null ? '–' : showLoad(load)}<span class="u">kW</span></span>
           ${phone ? nothing : html`<span class="sub">${say}</span>`}</div>
@@ -820,14 +830,19 @@ export class McOverview extends LitElement {
     return readText(m, this.q.values === 'power' ? m.powerReadAt : m.detailReadAt);
   }
 
-  private get tight(): boolean {
+  /** The width of a tablet held upright. */
+  private get narrow(): boolean {
     return this.box.w > 0 && this.box.w < 840;
+  }
+  private get tight(): boolean {
+    return this.narrow || this.give > 1;
   }
   private columns(): TableColumn[] {
     const { values } = this.q;
     const wide = this.layout === 'wide';
     // a tablet held upright: the values stay, the little line of the day goes, and the hour of the reading is written only beside a meter whose reading is not fresh
-    const { tight } = this;
+    const { tight, give } = this;
+    const sign = (text: string, icon: string, ink: string) => html`<span role="img" aria-label=${text} title=${text} style="display:inline-flex;color:var(${ink})"><sw-icon name=${icon} size="14"></sw-icon></span>`;
     const m = (r: Record<string, unknown>) => (r as Row).m;
     const v = (key: ValueKey, slot: '' | '1' | '2' | '3' = '', label = '') => ({ key: `${key}${slot}`, label: label || `${mt(`s_${key}` as MeterControlKey)}${UNITS[key] ? `, ${unitOf(key)}` : ''}`, kind: 'num' as const, render: (r: Record<string, unknown>) => val(read(m(r), key, slot), key) });
     const n = (id: string, label: string, f: (x: ControlMeter) => number | null, text: (x: number) => string, why: ValueKey) => ({
@@ -853,7 +868,7 @@ export class McOverview extends LitElement {
       { key: 'state', label: mt('state'), kind: 'status', render: (r) => {
         const alert = alertsText(this.alerts.get(m(r).id) ?? []);
         const s = m(r).status;
-        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert && tight && values === 'energy' ? html`<span role="img" aria-label=${alert} title=${alert} style="display:inline-flex;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon></span>` : alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>` : nothing}</span>`;
+        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert && give ? sign(alert, 'warning', '--sw-warning-text') : alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? (give > 2 ? sign(this.when(m(r)), 'clock', '--sw-text-3') : html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>`) : nothing}</span>`;
       } },
       ...(tight ? [] : [{ key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) || isOld(m(r)) ? whyNot(read(m(r), 'power'), 'power') : nothing}>${this.when(m(r))}</span>` } satisfies TableColumn]),
     ];
@@ -884,6 +899,8 @@ export class McOverview extends LitElement {
       const h = Math.max(...rows);
       if (h > 10 && Math.abs(h - this.rowH) > 0.6) this.rowH = h;
       if (head > 10 && Math.abs(head - this.headH) > 0.6) this.headH = head;
+      const wide = root.querySelector('table')?.offsetWidth ?? 0;
+      if (this.give < 3 && wide > root.host.clientWidth + 1) this.give += 1;
     });
   }
 
