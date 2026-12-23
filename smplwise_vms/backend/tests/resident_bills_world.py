@@ -9,6 +9,7 @@ it was given. The day is 10 December 2026, noon. Every name, number and address 
 from __future__ import annotations
 
 import datetime as dt
+import json
 from dataclasses import dataclass, field
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -166,6 +167,25 @@ class World:
 
     def switch(self, on: bool) -> None:
         self.g.put_settings(values={"bills.enabled": on})
+
+    def after_leaving(self, days: int) -> None:
+        """For how many days whoever left goes on seeing the bills of his stay (0: a new installation's)."""
+        self.g.put_settings(values={"bills.days_after_leaving": days})
+
+    def also_on_card(self, card: str, unit: str, since: str) -> None:
+        """One more unit on this person's card."""
+        self.sql("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES (?, ?, ?, ?, ?)",
+                 f"x{unit}"[:32], self.g.cards[card]["id"], unit, since, f"{since}T08:00:00Z")
+
+    def holds(self, customer: str, unit: str, since: str, until: str | None = None) -> None:
+        """One more unit of the customer."""
+        self.api("POST", f"/customers/{self.customers[customer]['id']}/holdings", {"unit_id": unit, "starts_on": since, **({"ends_on": until} if until else {})})
+
+    def counts(self, name: str, *meters: str) -> None:
+        """The account adds these meters up."""
+        self.sql("UPDATE energy_accounts SET formula_json = ? WHERE id = ?", json.dumps({"op": "+", "args": [{"m": m} for m in meters]}), self.accounts[name]["id"])
+        for m in meters:
+            self.sql("INSERT OR IGNORE INTO energy_account_meters(account_id, meter_id) VALUES (?, ?)", self.accounts[name]["id"], m)
 
     # ------------------------------------------------------------ the resident's side
     def sign_in(self, card: str, phone: str, building: str = "building") -> dict[str, Any]:
