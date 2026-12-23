@@ -287,6 +287,7 @@ def part_g(rg, rg_off):
 
 # --------------------------------------------------------------------------------------- Part E: the checks that cost seconds first
 SCAN = "import fs from 'node:fs';\nimport { test, expect } from '@playwright/test';\ntest('no key without its English', () => { expect(fs.readdirSync('src')).toBeTruthy(); });\n"
+NAMED = "import { readFileSync } from 'node:fs';\nimport { test, expect } from '@playwright/test';\ntest('the strip is a tablist', () => { expect(readFileSync('src/a.ts', 'utf8')).toContain('tablist'); });\n"
 PAGE = "import fs from 'node:fs';\nimport { test } from '@playwright/test';\ntest('t', async ({ page }) => { fs.readdirSync('src'); await page.goto('/'); });\n"
 PLAIN = "import { test } from '@playwright/test';\ntest('t', async ({ page }) => { await page.goto('/'); });\n"
 PIXEL = "import { test, expect } from '@playwright/test';\ntest('pixel-stable: a', async ({ page }) => { await expect(page).toHaveScreenshot('a.png'); });\n"
@@ -296,7 +297,7 @@ def fake_frontend():
     fe = TMP / "wt" / "frontend"
     (fe / "tests").mkdir(parents=True, exist_ok=True)
     for name, text in {"unit-scan-a.spec.ts": SCAN, "unit-scan-b.spec.ts": SCAN.replace("fs.readdirSync('src')", "String('git ls-files')"),
-                       "unit-scan-slow.spec.ts": SCAN, "unit-with-page.spec.ts": PAGE, "evidence-scan.spec.ts": SCAN,
+                       "unit-scan-slow.spec.ts": SCAN, "unit-named.spec.ts": NAMED, "unit-with-page.spec.ts": PAGE, "evidence-scan.spec.ts": SCAN,
                        "layout-noscroll-1.spec.ts": PLAIN, "layout-other.spec.ts": PLAIN, "pixel-a.spec.ts": PIXEL}.items():
         (fe / "tests" / name).write_text(text, encoding="utf-8")
     snap = fe / "tests" / "pixel-a.spec.ts-snapshots"
@@ -340,15 +341,16 @@ def part_e():
     (TMP / "logs").mkdir(exist_ok=True)
     rg = engine("e")
     cls = rg.classify(fe, "L")
-    costs = {"unit-scan-a.spec.ts": 4.0, "unit-scan-b.spec.ts": 2.4, "unit-scan-slow.spec.ts": 400.0}
+    costs = {"unit-scan-a.spec.ts": 4.0, "unit-scan-b.spec.ts": 2.4, "unit-named.spec.ts": 1.5, "unit-scan-slow.spec.ts": 400.0}
     st = rg.pick_static(cls, costs)
-    check("E the static specs: unit specs that read the source tree and use no page, cheap by the recorded cost", sorted(st) == ["unit-scan-a.spec.ts", "unit-scan-b.spec.ts"], sorted(st))
+    check("E the static specs: unit specs that read the source and use no page, cheap by the recorded cost", sorted(st) == ["unit-named.spec.ts", "unit-scan-a.spec.ts", "unit-scan-b.spec.ts"], sorted(st))
+    check("E the scanners of the whole tree are taken before the readers of one named file, whatever they cost", list(st) == ["unit-scan-b.spec.ts", "unit-scan-a.spec.ts", "unit-named.spec.ts"], list(st))
     check("E a new one nobody timed is in too", "unit-scan-slow.spec.ts" in rg.pick_static(cls, {}))
     os.environ["GATE_EARLY_STATIC"] = "0"
     check("E GATE_EARLY_STATIC=0: they run in the pool as before", rg.pick_static(cls, costs) == {})
     del os.environ["GATE_EARLY_STATIC"]
     js = rg.plan_early_jobs(cls, st, costs, "early_static_")
-    check("E one short job, not wider than four workers", [j["names"] for j in js] == [sorted(st)] and js[0]["label"].startswith("early_static_") and js[0]["workers"] <= 4, js)
+    check("E one short job, not wider than four workers", [sorted(j["names"]) for j in js] == [sorted(st)] and js[0]["label"].startswith("early_static_") and js[0]["workers"] <= 4, js)
 
     rg.prior_costs = lambda: dict(costs)
     rounds, end, _ = run_pool_of(rg, fe, ())
@@ -377,9 +379,12 @@ def part_e():
 
     real = HERE.parent.parent / "frontend"
     if (real / "tests").is_dir():
-        got = rg.pick_static(rg.classify(real, "L"), {})
+        at = rg.classify(real, "L")
+        got = rg.pick_static(at, {n: 2.0 for n in at["rest"]})
         want = {"unit-i18n-en-ratchet-2490.spec.ts", "unit-no-native-dialogs.spec.ts"}
         check("E this tree: the two static specs that were red in the 2.77 gate run first", want <= set(got), sorted(got)[:60])
+        want = {"unit-i18n-en-ratchet-2490.spec.ts", "unit-empty-state-icons.spec.ts", "unit-i18n-cal-elec-completeness.spec.ts", "unit-a11y-r4-leftovers-2380.spec.ts"}
+        check("E this tree: the four static specs that were red in the 2.78 gate run first", want <= set(got), sorted(want - set(got)))
 
 
 # ------------------------------------------------------------------------------------------------------------ Part W: wiring
