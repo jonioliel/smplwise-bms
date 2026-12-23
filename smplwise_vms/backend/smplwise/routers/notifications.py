@@ -442,7 +442,7 @@ def all_deliveries(principal: Principal = Depends(current_principal_ro), conn: s
             raise field_error("since חייב להיות זמן UTC.", ["since"], legacy={"field": "since"}) from None
     rows = store.all_deliveries(conn, status, channel, since, limit)
     sources = Sources(conn, principal)
-    if sources.limited:  # PAGE-ACCESS-2770-SWEEP: a row carries the title of its notification - the camera's or the recorder's name
+    if sources.narrowed:  # PAGE-ACCESS-2770-SWEEP: a row carries the title of its notification - the camera's or the recorder's name
         shown: dict[str, bool] = {}
         for r in rows:
             nid = r["notification_id"]

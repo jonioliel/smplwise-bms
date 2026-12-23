@@ -16,7 +16,7 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal, Protocol, Sequence
+from typing import Any, Callable, Iterable, Literal, Protocol, Sequence
 from zoneinfo import ZoneInfo
 
 from . import energy_calibration as cal
@@ -24,6 +24,7 @@ from . import energy_counter as ec
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
+from . import meter_measurements as measurements
 from .timeutil import parse_utc, site_zone_name, zone
 
 Coverage = Literal["full", "partial", "none"]
@@ -231,15 +232,19 @@ class EnergyProvider:
 
     def _calibrated(self, meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:
         """The store's consumption of [a, b) with the factor of each calibration segment applied (Decimal, rounded half up once)."""
+        with self.store.reading(tz=self.tz, interval_floor=floor) as read:
+            return self._calibrated_by(read, meter_id, a, b)
+
+    def _calibrated_by(self, read: Callable[[str, int, int], dict[str, Any]], meter_id: str, a: int, b: int) -> dict[str, Any]:
         segs = self.segments(meter_id)
         if cal.all_identity(segs, a, b):
-            return self.store.consumption(meter_id, a, b, tz=self.tz, interval_floor=floor)
+            return read(meter_id, a, b)
         exact = Decimal(0)
         cov = 0
         known = False
         source = "intervals"
         for x, y, s in cal.pieces(segs, a, b):
-            r = self.store.consumption(meter_id, x, y, tz=self.tz, interval_floor=floor)
+            r = read(meter_id, x, y)
             if r["source"] == "daily":
                 source = "daily"
             if r["wh"] is not None:
@@ -248,9 +253,11 @@ class EnergyProvider:
                 cov += int(r["covered_s"])
         return {"wh": cal.round_int(exact) if known else None, "covered_s": min(cov, max(0, b - a)), "total_s": max(0, b - a), "source": source}
 
-    def consumption_live(self, meter_id: str, start: int, end: int) -> int | None:
-        """Calibrated Wh of [start, end) from the quarter-hour buckets (the meters screen's today / month)."""
-        return self._calibrated(meter_id, start, end, None)["wh"]
+    def consumption_live_many(self, asks: Iterable[tuple[str, int, int]]) -> list[int | None]:
+        """Calibrated Wh of each (meter, start, end) from the quarter-hour buckets (today, yesterday and the month on the meters screens), in
+        the order they were asked and in one read of the store (METER-READ-SPEED-2790)."""
+        with self.store.reading(tz=self.tz, interval_floor=None) as read:
+            return [self._calibrated_by(read, m, a, b)["wh"] for m, a, b in asks]
 
     def physical_at(self, meter_id: str, ts: int | None, raw_wh: int | None) -> int | None:
         if ts is None or raw_wh is None:
@@ -307,21 +314,24 @@ class EnergyProvider:
     def statuses(self, meter_ids: Sequence[str]) -> dict[str, MeterStatus]:
         stale = self._stale_s()
         info = self.store.cursor_info(meter_ids)
+        reads = measurements.last_reads(self.conn)
         now = self.now()
         out: dict[str, MeterStatus] = {}
         for mid in meter_ids:
             row = meters.get(self.conn, mid)
             c = info.get(mid)
             seen = c.seen_ts if c else None
+            # METERS-EASY-CONNECT-2780: a meter that says when it was read reports as of that reading, not as of the last look at its value
+            reported = min(seen, int(reads[mid])) if seen is not None and mid in reads else seen
             if row is None or row["status"] == "retired":
                 state: MeterState = "retired"
             elif row["status"] == "paused":
                 state = "paused"
-            elif seen is not None and now - seen <= stale:
+            elif reported is not None and now - reported <= stale:
                 state = "reporting"
             else:
                 state = "not_reporting"
-            out[mid] = MeterStatus(mid, state, _dt(seen), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale // 60)
+            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale // 60)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:

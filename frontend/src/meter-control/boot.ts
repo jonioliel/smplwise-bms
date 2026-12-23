@@ -1,0 +1,33 @@
+/**
+ * METER-CONTROL-2780: starts the electricity screen on the invented building (building.ts), in the development server and in the tests. Fetched only
+ * there and only for an address with `?mockup=` (screens/infra-electricity.ts), so nothing of it is in a build of the product.
+ *   ?mockup=meters         the building, on every page of the area
+ *   ?mockup=meters-today   the same building in the pages as they were before meter control
+ *   &data=worst | one      the names and the loads that break a screen; a building of one meter
+ *   &data=notree           the same building before anybody said which meter feeds which
+ *   &data=extreme          METERS-A11Y-EXTREME-2790: what real installations have and an invented one forgets (fixtures.ts `extreme`)
+ */
+import { html, type TemplateResult } from 'lit';
+import { INFRA_ELECTRICITY_PAGES } from '../shell/nav';
+import { mt } from '../i18n/meter-control';
+import { useBuilding } from './building';
+import { FLOORS, extreme, keepOnly, worstNames } from './fixtures';
+import { controlStore } from './store';
+
+const FOLDED = 'sw.elec.meters.collapsed';
+
+/** Returns the mark of the mockup, for the head of the page. */
+export async function startMockup(search: string): Promise<TemplateResult> {
+  const q = new URLSearchParams(search);
+  const data = q.get('data');
+  if (data === 'worst') worstNames();
+  if (data === 'one') keepOnly(1);
+  if (data === 'extreme') extreme();
+  useBuilding({ placed: data !== 'notree' });
+  // twelve floors with a unit for each meter: the tree of the meters page opens folded, as a person who works with it would leave it
+  if (localStorage.getItem(FOLDED) === null) localStorage.setItem(FOLDED, JSON.stringify(FLOORS));
+  if (q.get('mockup') === 'meters-today') INFRA_ELECTRICITY_PAGES.splice(INFRA_ELECTRICITY_PAGES.findIndex((p) => p.id === 'control'), 1);
+  // the lines are read with the first answer, so a picture never catches the page before them
+  else await controlStore.load().then(() => controlStore.loadLines());
+  return html`<span slot="actions" data-mockup style="padding:0.2rem 0.65rem;border-radius:var(--sw-r-pill);background:var(--sw-warning-soft);color:var(--sw-warning-text);font-size:var(--sw-fs-xs);font-weight:var(--sw-fw-semibold);white-space:nowrap">${mt('demo')}</span>`;
+}

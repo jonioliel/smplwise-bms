@@ -2,10 +2,19 @@
 each state_changed) is kept with HA's change time and the VMS receipt time, for a bounded retention. The historical
 map asks "what was the state at t": known only when a recorded state covers t — either the next recorded change
 comes after t, or t is within the forward-fill bound of the last confirmation. Before the history began, or when
-nothing bounds the gap, the answer is unknown with the reason, never the last value dressed up as current."""
+nothing bounds the gap, the answer is unknown with the reason, never the last value dressed up as current.
+
+HISTORY-SIZE-2790 - the one exception to "every state": the numbers of a connected electricity meter (its counter and its measurements,
+`energy_meters` / `energy_meter_sensors`). A hundred meters change more than a thousand sensors at every reading, their history is kept
+whole in files of their own (`energy.db`, `measure.db`), and no bill reads this table. Here such a sensor keeps the LAST value of every
+hour, or of every five minutes when it was ever placed on a map (the map at an instant then shows a value at most five minutes old, with
+its time). Kept always: the first value, the newest one, every state that is no number (unavailable, unknown), the last number before it
+and the first one after it - so an outage has its real length. `record` replaces the newest row instead of adding one. What older versions
+stored stays until it is RETENTION_DAYS old."""
 from __future__ import annotations
 
 import datetime as dt
+import math
 import sqlite3
 from typing import Any
 
@@ -14,6 +23,9 @@ from .timeutil import iso_utc, parse_utc
 
 RETENTION_DAYS = 30
 FORWARD_FILL_MAX_S = 24 * 3600
+METER_STEP_MIN = 60     # minutes; a divisor of 60
+METER_MAP_STEP_MIN = 5  # the same for a sensor that stands, or once stood, on a map
+ROW_BYTES = 205         # one row with its part of the two indexes, measured (scripts/measure_ha_history.py)
 
 
 def _norm(value: str | None) -> str | None:
@@ -25,15 +37,48 @@ def _norm(value: str | None) -> str | None:
         return None
 
 
+def _is_number(state: Any) -> bool:
+    try:
+        return math.isfinite(float(state))
+    except (TypeError, ValueError):
+        return False
+
+
+def replaced(before: Any, state: Any, at: str, following: Any, following_at: str, minutes: int) -> bool:
+    """The rule for a number of a meter: does the following change take the place of this one? When both are in the same step of the clock and
+    the change before this one is a number too (else this one tells when an outage ended)."""
+    return (at[:13] == following_at[:13] and int(at[14:16]) // minutes == int(following_at[14:16]) // minutes
+            and _is_number(before) and _is_number(state) and _is_number(following))
+
+
+def meter_step(conn: sqlite3.Connection, entity_id: str) -> int | None:
+    """How many minutes one row of this entity stands for; None = every change is kept (all but the numbers of a connected meter). The
+    sensor that tells when a meter was read is no measurement, and the sensors of a removed meter have no other history."""
+    if not conn.execute("""SELECT EXISTS (SELECT 1 FROM energy_meter_sensors s JOIN energy_meters m ON m.id = s.meter_id
+                                          WHERE s.source_ref = ? AND s.role <> 'diagnostics' AND m.status <> 'retired')
+                               OR EXISTS (SELECT 1 FROM energy_meters WHERE source_ref = ? AND status <> 'retired')""", (entity_id, entity_id)).fetchone()[0]:
+        return None
+    placed = conn.execute("SELECT EXISTS (SELECT 1 FROM map_anchors WHERE resource_type = 'ha_entity' AND resource_id = ?)", (entity_id,)).fetchone()[0]
+    return METER_MAP_STEP_MIN if placed else METER_STEP_MIN
+
+
 def record(conn: sqlite3.Connection, st: dict[str, Any]) -> bool:
     """Store one HA state object if it is new for the entity (same change time = already known). Returns True when stored."""
     eid = st.get("entity_id")
     if not eid:
         return False
     changed = _norm(st.get("last_changed")) or now_iso()
-    last = conn.execute("SELECT state, changed_at FROM ha_state_history WHERE entity_id = ? ORDER BY changed_at DESC, id DESC LIMIT 1", (eid,)).fetchone()
-    if last and last["changed_at"] == changed and last["state"] == st.get("state"):
+    state = st.get("state")
+    rows = conn.execute("SELECT id, state, changed_at FROM ha_state_history WHERE entity_id = ? ORDER BY changed_at DESC, id DESC LIMIT 2", (eid,)).fetchall()
+    if rows and rows[0]["changed_at"] == changed and rows[0]["state"] == state:
         return False
+    if len(rows) == 2 and rows[0]["changed_at"] <= changed:
+        change = (rows[1]["state"], rows[0]["state"], rows[0]["changed_at"], state, changed)
+        if replaced(*change, METER_STEP_MIN):  # the lookup below is only for a number that changed twice within an hour
+            step = meter_step(conn, eid)
+            if step and replaced(*change, step):
+                conn.execute("UPDATE ha_state_history SET state = ?, changed_at = ?, recorded_at = ? WHERE id = ?", (state, changed, now_iso(), rows[0]["id"]))
+                return True
     conn.execute("INSERT INTO ha_state_history(entity_id, state, changed_at, recorded_at) VALUES (?, ?, ?, ?)", (eid, st.get("state"), changed, now_iso()))
     return True
 
@@ -193,3 +238,11 @@ def prune(conn: sqlite3.Connection, days: int = RETENTION_DAYS) -> int:
 def prune_db(db: Database, days: int = RETENTION_DAYS) -> int:
     with db.connection() as conn:
         return prune(conn, days)
+
+
+def meters_estimate(conn: sqlite3.Connection) -> dict[str, int]:
+    """What the numbers of the connected meters come to in this table once RETENTION_DAYS are full, for a page that shows the volume."""
+    steps = [step for r in conn.execute("SELECT source_ref FROM energy_meter_sensors UNION SELECT source_ref FROM energy_meters").fetchall()
+             if (step := meter_step(conn, r[0]))]
+    rows = sum(RETENTION_DAYS * 24 * 60 // step for step in steps)
+    return {"days": RETENTION_DAYS, "sensors": len(steps), "rows": rows, "bytes": rows * ROW_BYTES}

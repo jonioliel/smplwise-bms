@@ -825,6 +825,17 @@ def restore_dependents(conn: sqlite3.Connection, tables: list[str]) -> list[str]
     return out
 
 
+def _set_aside(conn: sqlite3.Connection, kept: list[str], tables: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """METER-RESTORE-KEEP-2790: the current rows of the kept tables (KEEP_WHEN_ABSENT, not in the archive) that hang off a table a `replace` restore
+    empties. Not emptying them is not enough: deleting the parents takes their rows along (ON DELETE CASCADE). They are put back once the
+    archive's rows are in, and a row whose parent did not come back is settled like a dependent's (`_settle_dependents`)."""
+    edges = [(child, parent) for child, parent, action in _fk_edges(conn) if action == "CASCADE" and child in kept]
+    lost = set(tables) - set(kept)
+    while more := {child for child, parent in edges if parent in lost} - lost:
+        lost |= more
+    return {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t}").fetchall()] for t in kept if t in lost}
+
+
 def _fk_violations(conn: sqlite3.Connection, tables: list[str]) -> set[tuple[Any, ...]]:
     out: set[tuple[Any, ...]] = set()
     for t in tables:
@@ -1031,6 +1042,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         settings_invalid = _drop_invalid_settings(data)  # CORE-04: before anything is deleted
         _tenants_backup.rekey_cards(settings.data_dir, data)  # TENANTS-CORE-2690: the residents' number hashes under THIS box's key
         kept_current = [t for t in tables if t in KEEP_WHEN_ABSENT and t not in data]
+        aside = _set_aside(conn, kept_current, tables) if mode == "replace" else {}
+        _energy_backup.keep_what_is_not_said(conn, data, aside)
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
         fk_check: list[str] = []
@@ -1042,6 +1055,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             # restore instead of on every statement, and the rows that still point nowhere are settled (_settle_dependents).
             fk_dependents = set(restore_dependents(conn, tables))
             fk_check = [*tables, *sorted(fk_dependents)]
+            fk_dependents |= set(aside)
             fk_baseline = _fk_violations(conn, fk_check)
             conn.execute("PRAGMA defer_foreign_keys = ON")  # this transaction only: SQLite switches it off at COMMIT / ROLLBACK
             for t in reversed(tables):  # children before parents; a table missing from the archive is emptied too
@@ -1068,6 +1082,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         for t in tables:
             if t in data:
                 counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY))
+            elif t in aside:
+                _insert_rows(conn, t, aside[t], replace=False)
         door_blocks_disarmed = door_blocks_sanitised + (_disarm_restored_blocks(conn) if "door_automations" in tables else 0)
         if door_history is not None:
             _put_back_door_history(conn, *door_history)

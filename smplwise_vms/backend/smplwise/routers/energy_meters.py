@@ -30,6 +30,9 @@ from ..services import energy_meters as meters
 from ..services import energy_meters_store as mstore
 from ..services import energy_settings as es
 from ..services import energy_store as st
+from ..services import meter_connect as mc
+from ..services import meter_history as mh
+from ..services import meter_places as mp
 from ..services.energy_provider import EnergyProvider, coverage_of
 from ..services.timeutil import parse_utc
 from ..wire import energy_meters as W, wire
@@ -108,11 +111,16 @@ def _month_start(p: EnergyProvider, now: int) -> int:
     return st.day_bounds(st.local_date(now, p.tz).replace(day=1), p.tz)[0]
 
 
-def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, accounts_count: int = 0) -> dict[str, Any]:
-    today_wh = month_wh = None
-    if row["status"] != "retired":
-        today_wh = p.consumption_live(row["id"], _today_start(p, now), now)
-        month_wh = p.consumption_live(row["id"], _month_start(p, now), now)
+def _used(p: EnergyProvider, rows: list[sqlite3.Row], now: int) -> dict[str, tuple[int | None, int | None]]:
+    """{meter: (Wh today, Wh this month)}, read for all of them at once; a retired meter is not in it."""
+    ids = [r["id"] for r in rows if r["status"] != "retired"]
+    day, month = _today_start(p, now), _month_start(p, now)
+    wh = iter(p.consumption_live_many([(i, start, now) for i in ids for start in (day, month)]))
+    return {i: (next(wh), next(wh)) for i in ids}
+
+
+def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, places: mp.Reader, used: dict[str, tuple[int | None, int | None]], accounts_count: int = 0) -> dict[str, Any]:
+    today_wh, month_wh = used.get(row["id"], (None, None))
     seg = ecal.segment_at(p.segments(row["id"]), now)
     return {
         "id": row["id"], "display_name": row["display_name"], "source_kind": row["source_kind"], "source_ref": row["source_ref"], "unit": row["unit"],
@@ -124,6 +132,8 @@ def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, accou
         "month_kwh": _kwh(month_wh), "accounts_count": accounts_count,
         # EL6: the calibration in force now (null = none); readings and kWh above are already on the physical meter's scale
         "calibration": None if seg.identity else {"factor": ecal.factor_text(seg.factor), "offset_kwh": _kwh(seg.offset_wh), "effective_date": seg.effective_date},
+        # METERS-EASY-CONNECT-2780: readings and kWh above already carry the ratio
+        "ratio": row["ratio"], "main": bool(row["is_main"]), "place": places.out(row["place_floor_id"], row["place_unit_id"]),
     }
 
 
@@ -133,15 +143,15 @@ def _epoch_out(e: sqlite3.Row) -> dict[str, Any]:
             "reason": e["reason"], "note": e["note"]}
 
 
-def _one(request: Request, conn: sqlite3.Connection, meter_id: str, *, detail: bool = False) -> dict[str, Any]:
+def _one(request: Request, conn: sqlite3.Connection, principal: Principal, meter_id: str, *, detail: bool = False) -> dict[str, Any]:
     p = _provider(request, conn)
     row = meters.require(conn, meter_id)
     now = p.now()
-    used = meters.accounts_using(conn, meter_id)
-    out = _meter_out(p, row, p.statuses([meter_id])[meter_id], now, len(used))
+    accounts = meters.accounts_using(conn, meter_id)
+    out = _meter_out(p, row, p.statuses([meter_id])[meter_id], now, mp.Reader(conn, principal), _used(p, [row], now), len(accounts))
     if detail:
         out["epochs"] = [_epoch_out(e) for e in meters.epochs(conn, meter_id)]
-        out["used_in"] = used
+        out["used_in"] = accounts
     return out
 
 
@@ -165,18 +175,19 @@ def list_meters(request: Request, include_retired: bool = Query(False), building
     ids = [r["id"] for r in rows]
     statuses = p.statuses(ids)
     counts = meters.accounts_counts(conn, ids)
-    now = p.now()
-    out: dict[str, Any] = {"items": [_meter_out(p, r, statuses[r["id"]], now, counts[r["id"]]) for r in rows], "stale_after_minutes": int(es.value(conn, "energy.stale_after_minutes"))}
+    now, places = p.now(), mp.Reader(conn, principal)
+    used = _used(p, rows, now)
+    out: dict[str, Any] = {"items": [_meter_out(p, r, statuses[r["id"]], now, places, used, counts[r["id"]]) for r in rows], "stale_after_minutes": int(es.value(conn, "energy.stale_after_minutes"))}
     bf = building_filter.prepare(conn, building)
     if bf is not None:
-        building_filter.apply(bf, out["items"], [bf.place(areas=[m["area_id"]]) for m in out["items"]], out, "items")
+        building_filter.apply(bf, out["items"], [bf.place(areas=[m["area_id"]], floors=[(m["place"] or {}).get("floor_id")]) for m in out["items"]], out, "items")
     return out
 
 
 @router.get("/energy/meters/{meter_id}", **wire(W.EnergyMeter))
 def get_meter(meter_id: str, request: Request, principal: Principal = Depends(_viewer), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """One meter with its counter lives (epochs) and the accounts that use it (energy.view)."""
-    return _one(request, conn, meter_id, detail=True)
+    return _one(request, conn, principal, meter_id, detail=True)
 
 
 class MeterCreate(_Body):
@@ -198,7 +209,7 @@ def create_meter(request: Request, principal: Principal = Depends(_manager), raw
         raise
     audit(conn, actor=principal, action="energy.meter.create", decision="allowed", resource_type="energy_meter", resource_id=mid, request_id=_rid(request),
           details={"unit": verdict.unit, "verdict": verdict.code})
-    out = _one(request, conn, mid, detail=True)
+    out = _one(request, conn, principal, mid, detail=True)
     out["warning"] = verdict.message if verdict.verdict == "warning" else None
     return out
 
@@ -209,6 +220,10 @@ class MeterPatch(_Body):
     area_id: str | None = Field(None, max_length=80)
     max_kw: float | None = Field(None, gt=0, le=10000)
     status: Literal["active", "paused"] | None = None
+    # METERS-EASY-CONNECT-2780: a main / feeder meter; the place (the two together: a floor alone = a shared meter, both null = none)
+    main: bool | None = None
+    floor_id: str | None = Field(None, max_length=80)
+    unit_id: str | None = Field(None, max_length=80)
 
 
 @router.patch("/energy/meters/{meter_id}", **wire(W.EnergyMeter))
@@ -218,7 +233,10 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     require(conn, principal, MANAGE, INSTALLATION)
     fields = body.model_dump(exclude_unset=True)
     revision = fields.pop("revision")
-    before = meters.get(conn, meter_id)
+    before = meters.require(conn, meter_id)
+    fields = mp.patch(conn, principal, fields, before)
+    if "main" in fields:
+        fields["is_main"] = fields.pop("main")
     changed = meters.update(conn, meter_id, revision, fields)
     if changed:
         details: dict[str, Any] = {"fields": changed}
@@ -227,7 +245,7 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
             details["name_to"] = meters.require(conn, meter_id)["display_name"]
         audit(conn, actor=principal, action="energy.meter.update", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
               details=details)
-    return _one(request, conn, meter_id, detail=True)
+    return _one(request, conn, principal, meter_id, detail=True)
 
 
 @router.delete("/energy/meters/{meter_id}", **wire(W.EnergyMeter))
@@ -236,7 +254,7 @@ def retire_meter(meter_id: str, request: Request, revision: int = Query(ge=1), p
     require(conn, principal, MANAGE, INSTALLATION)
     meters.retire(conn, meter_id, revision)
     audit(conn, actor=principal, action="energy.meter.retire", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request))
-    return _one(request, conn, meter_id, detail=True)
+    return _one(request, conn, principal, meter_id, detail=True)
 
 
 class MeterReplace(_Body):
@@ -245,6 +263,7 @@ class MeterReplace(_Body):
     old_final_reading_kwh: float | None = Field(None, ge=0, le=1e9)
     new_start_reading_kwh: float | None = Field(None, ge=0, le=1e9)
     new_source_ref: str | None = Field(None, min_length=3, max_length=255, pattern=r"^[a-z_][a-z0-9_]*\.[A-Za-z0-9_]+$")
+    ratio: float | None = Field(None, gt=0, le=10000)  # METERS-EASY-CONNECT-2780: the new meter's transformer ratio (none = as it was)
     note: str | None = Field(None, max_length=500)
     # FIX-UTIL3-2571 (review CU3-03): the replacement goes through although the preview warned (outlier / recent counter reset)
     confirm: bool = False
@@ -255,13 +274,23 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     at = _instant(body.at, "at", now)
     if at > now + dt.timedelta(minutes=5):
         raise ApiError(422, "validation", "מועד ההחלפה בעתיד.", details={"fields": ["at"]})
-    final_wh = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
-    start_wh = None if body.new_start_reading_kwh is None else int(round(body.new_start_reading_kwh * 1000))
     p = _provider(request, conn)
     row = meters.require(conn, meter_id)
     meters._check_revision(row, body.revision)  # a stale screen is told so first (the checks below read the current counter life)
+    # METERS-EASY-CONNECT-2780: both readings are typed off the face of a meter; each is multiplied by the ratio of its own meter
+    face_final = None if body.old_final_reading_kwh is None else int(round(body.old_final_reading_kwh * 1000))
+    final_wh = None if face_final is None else ecal.primary_wh(face_final, float(row["ratio"]), "old_final_reading_kwh")
+    ratio = mc.new_ratio(conn, row, body.new_source_ref, body.ratio)
+    start_wh = None if body.new_start_reading_kwh is None else ecal.primary_wh(int(round(body.new_start_reading_kwh * 1000)), ratio, "new_start_reading_kwh")
     # FIX-UTIL3-2571 (CU3-03 / CU3-16): billed span, explicit instant before the latest reading, power cap, monotonic, daily-use judgement
     chk = ecal.replacement_checks(conn, p.store, p.tz, row, at=int(at.timestamp()), final_wh=final_wh, explicit_at=body.at is not None)
+    chk["ratio"] = ratio
+    if start_wh is not None and (ratio != 1 or row["ratio"] != 1):
+        shown = meters.shown_wh(conn, body.new_source_ref or row["source_ref"])
+        if shown is not None and not body.new_source_ref and face_final is not None and abs(shown - face_final) <= 1000:
+            shown = None  # the source still shows the old meter
+        chk["start"] = ecal.start_check(start_wh=start_wh, shown_wh=None if shown is None else ecal.primary_wh(shown, ratio), ratio=ratio, plan=chk["plan"],
+                                        at=int(at.timestamp()), now=int(now.timestamp()))
     return at, final_wh, start_wh, chk, p
 
 
@@ -287,15 +316,20 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     require(conn, principal, MANAGE, INSTALLATION)
     at, final_wh, start_wh, chk, p = _replace_prepare(request, conn, meter_id, body)
     at_s = int(at.timestamp())
-    if chk["plan"] is not None and chk["plan"].warnings and not body.confirm:
+    preview = ecal.replacement_preview(chk, at=at_s)
+    if preview["needs_confirm"] and not body.confirm:
+        if chk["plan"] is None or not chk["plan"].warnings:
+            raise ApiError(409, "replacement_needs_confirm", "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.", details={"preview": preview})
         raise ApiError(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
-                       details={"preview": ecal.replacement_preview(chk, at=at_s)})
+                       details={"preview": preview})
     at_iso = _iso(at)
     # EL6: the old meter's final reading is typed from the physical meter (kept so on the epoch); the store gets it on the counter's
     # own scale through the calibration in force just before the replacement. The new counter life starts uncalibrated.
     counter_final = chk["counter_final"]
     epoch_id, reason = meters.replace(conn, meter_id, body.revision, at=at_iso, final_wh=final_wh, start_wh=start_wh, new_ref=body.new_source_ref,
-                                      note=body.note, actor=principal.user_id)
+                                      note=body.note, actor=principal.user_id, ratio=chk["ratio"])
+    if reason == "source_changed":
+        mc.follow_device(conn, meter_id, str(body.new_source_ref))
     meter = meters.require(conn, meter_id)
     res = p.store.start_epoch(meter_id, at=at_s, epoch_id=epoch_id, tz=p.tz, final_wh=counter_final, start_wh=start_wh,
                               max_kw=float(meter["max_kw"]), epoch_lo=chk["lo"])
@@ -310,10 +344,10 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
                 p.store.undo_epoch_final(meter_id, ts=at_s - 1, raw_wh=int(counter_final or 0), epoch_lo=chk["lo"], tz=p.tz)
             raise
     audit(conn, actor=principal, action="energy.meter.replace", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
-          details={"reason": reason, "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
+          details={"reason": reason, "ratio": meter["ratio"], "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
                    "final_reading_id": reading_id, "final_effect": plan.reason if plan is not None else None,
-                   "confirmed": [c for c, _t in plan.warnings] if plan is not None and body.confirm else []})
-    return _one(request, conn, meter_id, detail=True)
+                   "confirmed": [x["code"] for x in preview["warnings"]]})
+    return _one(request, conn, principal, meter_id, detail=True)
 
 
 def _typed(v: float | None) -> str:
@@ -556,7 +590,12 @@ def _settings_out(request: Request, conn: sqlite3.Connection, principal: Princip
     counts = store.counts()
     n_meters = mstore.live_meter_count(conn)
     est = es.estimate(n_meters, int(vals["energy.raw_retention_days"]), int(vals["energy.interval_retention_months"]), int(vals["energy.bill_retention_years"]))
-    storage = {"energy_db_bytes": store.file_bytes(), "classes": {
+    kept, measure_bytes = mh.asked(settings_of(request), lambda h: (h.held(), h.file_bytes()) if h else ({"detail": 0, "hours": 0}, 0))  # METER-CONTROL-SERVER-2780
+    taken = mh.estimate(n_meters, int(vals["energy.measure_detail_days"]), int(vals["energy.measure_summary_months"]))
+    est = {**est, **taken, "total_bytes": est["total_bytes"] + sum(taken.values())}
+    storage = {"energy_db_bytes": store.file_bytes(), "measure_db_bytes": measure_bytes, "classes": {
+        "measure_detail": {"rows": kept["detail"], "bytes_estimate": kept["detail"] * mh.DETAIL_ROW_BYTES},
+        "measure_summary": {"rows": kept["hours"], "bytes_estimate": kept["hours"] * mh.HOUR_ROW_BYTES},
         "raw": {"rows": counts["readings"], "bytes_estimate": counts["readings"] * es.RAW_ROW_BYTES},
         "intervals": {"rows": counts["intervals"], "bytes_estimate": counts["intervals"] * es.INTERVAL_ROW_BYTES},
         "daily": {"rows": counts["daily"], "bytes_estimate": counts["daily"] * es.DAILY_ROW_BYTES},

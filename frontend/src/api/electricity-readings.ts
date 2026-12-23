@@ -29,7 +29,7 @@ export type ManualReading = Pick<
   Wire.EnergyManualReading,
   | 'id' | 'read_at' | 'value_wh' | 'typed_value' | 'typed_unit' | 'system_kwh' | 'system_exact' | 'deviation_kwh' | 'effect' | 'message' | 'note'
   | 'created_at' | 'created_by_name' | 'voided_at' | 'voided_by_name' | 'void_reason' | 'can_undo' | 'undo_until'
-> & { value_kwh: number; effect_reason: EffectReason };
+> & { value_kwh: number; effect_reason: EffectReason; ratio?: number | null };
 
 /** A calibration from a date on: physical = factor x counter + offset (`factor` is decimal text). */
 export type Calibration = Pick<
@@ -139,8 +139,16 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 function demoError(status: number, code: string, user_message: string, details: Record<string, unknown> = {}): never {
   throw new ApiError(status, { code, user_message, retryable: false, correlation_id: 'demo', details });
 }
+/** METER-CONTROL-2780 (mockup): the logs and the counters of another invented building (src/meter-control/building.ts), only in the mockup's address. */
+interface ReadingsBuilding {
+  log(meterId: string): ReadingLog;
+  /** What the system counter showed at that time; null = the meter did not report then. */
+  counter(meterId: string, readAt: string): number | null;
+}
+let building: ReadingsBuilding | null = null;
+export const demoReadingsBuilding = (b: ReadingsBuilding): void => void (building = b);
 const dlog = (id: string) => {
-  if (!demoLogs.has(id)) demoLogs.set(id, fixtureReadingLog(id));
+  if (!demoLogs.has(id)) demoLogs.set(id, building ? building.log(id) : fixtureReadingLog(id));
   return demoLogs.get(id)!;
 };
 
@@ -154,11 +162,11 @@ const demo: ReadingsAdapter = {
     const live = log.items.filter((r) => !r.voided_at);
     const before = live.filter((r) => r.read_at < body.read_at).sort((a, b) => (a.read_at < b.read_at ? 1 : -1))[0];
     if (before && kwh < before.value_kwh) return demoError(422, 'reading_not_monotonic', tr('הקריאה נמוכה מקריאה ידנית קודמת של אותו מונה.'), { fields: ['value'] });
-    const sys = id === 'm8' ? null : 1000;
-    const reason: EffectReason = id === 'm8' ? 'open_gap' : 'reported';
+    const sys = building ? building.counter(id, body.read_at) : id === 'm8' ? null : 1000;
+    const reason: EffectReason = sys === null ? 'open_gap' : 'reported';
     const r: ManualReading = {
       id: body.dry_run ? null : `r${Date.now()}`, read_at: body.read_at, value_kwh: kwh, value_wh: Math.round(kwh * 1000), typed_value: body.value, typed_unit: body.unit, system_kwh: sys,
-      system_exact: sys != null, deviation_kwh: sys == null ? null : Math.round((kwh - sys) * 1000) / 1000, effect: id === 'm8' ? 'allocation' : 'record', effect_reason: reason,
+      system_exact: sys != null, deviation_kwh: sys == null ? null : Math.round((kwh - sys) * 1000) / 1000, effect: sys === null ? 'allocation' : 'record', effect_reason: reason,
       // i18n-keep: demo data: invented names, as the api demo stores
       message: TEXT[reason], note: body.note ?? null, created_at: new Date().toISOString(), created_by_name: 'דנה', voided_at: null, voided_by_name: null, void_reason: null,
       can_undo: true, undo_until: new Date(Date.now() + 86_400_000).toISOString(),

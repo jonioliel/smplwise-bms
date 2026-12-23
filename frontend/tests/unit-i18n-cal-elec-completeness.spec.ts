@@ -51,6 +51,10 @@ function readArea(area: string, module: string): AreaSource {
   return out;
 }
 
+/** RELEASE-2780-TRAIN: two names of the parts of an account moved to nav-labels.ts with their tab row, after the UI of 2.78 was built. They leave
+ * the table with the next build (2.79); a text that is used again, or is gone from the table, must leave this list. */
+const LEAVE_WITH_THE_NEXT_BUILD: Record<string, string[]> = { calendars: [], electricity: [] };
+
 for (const { area, module, tr } of AREAS) {
   test(`${area}: every tr() text has its English, and the table holds no text the area does not use`, () => {
     const src = readArea(area, module);
@@ -59,7 +63,9 @@ for (const { area, module, tr } of AREAS) {
     expect(src.used.size).toBeGreaterThan(300);
     const missing = [...src.used].filter(([k]) => !(k in tr.en)).map(([k, f]) => `${f}: ${k}`);
     expect(missing, `add the English to src/i18n/${module}.ts`).toEqual([]);
-    const unused = Object.keys(tr.en).filter((k) => !src.used.has(k));
+    const leaving = LEAVE_WITH_THE_NEXT_BUILD[area] ?? [];
+    expect(leaving.filter((k) => src.used.has(k) || !(k in tr.en)), 'take it off LEAVE_WITH_THE_NEXT_BUILD').toEqual([]);
+    const unused = Object.keys(tr.en).filter((k) => !src.used.has(k) && !leaving.includes(k));
     expect(unused, `not used by src/${area}/*: remove from src/i18n/${module}.ts`).toEqual([]);
   });
 

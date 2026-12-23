@@ -57,6 +57,7 @@ class HandoverSummary(ExactModel):
     can_generate: bool
     can_configure: bool
     last_report: HandoverLastReport | None
+    partial: bool = False  # CAMERA-DENY-REPORTS-2780: the register, the issues and the document leave something out for this reader (absent: nothing)
 
 
 class HandoverSettingsAnswer(ExactModel):

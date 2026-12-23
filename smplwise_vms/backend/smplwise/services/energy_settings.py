@@ -52,6 +52,20 @@ for _s in (
     SettingSpec("energy.draft_retention_days", 30, "int", MANAGE, 7, 365, label_he="טיוטות (ימים)"),
     SettingSpec("energy.stale_after_minutes", 60, "int", MANAGE, 15, 1440, label_he="מונה לא מדווח אחרי (דקות)"),
     SettingSpec("energy.include_history_in_backup", False, "bool", BACKUP, label_he="לכלול את נתוני המונים בגיבוי"),
+    # METER-CONTROL-SERVER-2780: the history of power, voltage, current and power factor, and the limits of the meters' alerts
+    SettingSpec("energy.measure_detail_days", 90, "int", CONFIGURE, 1, 366, label_he="מדידות מפורטות (ימים)"),
+    SettingSpec("energy.measure_summary_months", 26, "int", CONFIGURE, 1, 120, label_he="סיכום מדידות לשעה (חודשים)"),
+    SettingSpec("energy.alert_voltage_nominal", 230, "int", MANAGE, 100, 500, label_he="מתח נקוב (וולט)"),
+    SettingSpec("energy.alert_voltage_pct", 10, "int", MANAGE, 1, 30, label_he="סטייה מותרת במתח (אחוזים)"),
+    SettingSpec("energy.alert_spread_pct", 40, "int", MANAGE, 5, 200, label_he="הפרש זרם בין פאזות (אחוזים)"),
+    SettingSpec("energy.alert_spread_min_a", 5, "int", MANAGE, 0, 1000, label_he="הפרש זרם נבדק מזרם של (אמפר)"),
+    SettingSpec("energy.alert_pf_min_pct", 92, "int", MANAGE, 50, 100, label_he="מקדם הספק נמוך מתחת ל־ (אחוזים)"),
+    SettingSpec("energy.alert_pf_min_kva", 2, "int", MANAGE, 0, 1000, label_he="מקדם הספק נבדק מעומס של (kVA)"),
+    SettingSpec("energy.alert_gap_pct", 5, "int", MANAGE, 1, 100, label_he="הפרש בין מונה למונים שהוא מזין (אחוזים)"),
+    SettingSpec("energy.alert_gap_min_kw", 1, "int", MANAGE, 0, 1000, label_he="הפרש נבדק מעומס של (kW)"),
+    SettingSpec("energy.alert_start_minutes", 10, "int", MANAGE, 0, 120, label_he="התראה מתחילה אחרי (דקות)"),
+    SettingSpec("energy.alert_end_minutes", 10, "int", MANAGE, 0, 120, label_he="התראה מסתיימת אחרי (דקות)"),
+    SettingSpec("energy.alert_keep_months", 12, "int", MANAGE, 1, 120, label_he="התראות שהסתיימו (חודשים)"),
 ):
     register(_s)
 

@@ -58,7 +58,7 @@ import { doorFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
 import { askedDoor } from '../access-control/door-question';
-import { can as capCan, canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { can as capCan, canCall, canDoor, capsNoteAt, capsView, isReadOnly, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 import { counted } from '../i18n/core';
 
 /** WisKey's door filter (wiskey-v4-overview.ts `WiskeyDoorFilter`). */
@@ -74,7 +74,8 @@ const POSTER_MS = 60_000;
 const STILL_TEXT: Record<Exclude<IntercomCameraAccess, 'ready'> | 'offline', string> = {
   offline: tr('העמדה אינה מחוברת - אין תמונה עדכנית'),
   unavailable: tr('אין תמונה מהמצלמה כרגע'),
-  no_credentials: tr('לא הוגדרו פרטי גישה למצלמות העמדות (הגדרות ה־Add-on)'),
+  // STATION-AKUVOX-NO-ACCOUNT-2780: the card that really holds the account (screens/system-setup.ts renderWiskeyCard), not the platform's options
+  no_credentials: tr('לא הוגדר חשבון וידאו לעמדה. מגדירים בהגדרות ‹ חיבורים ‹ "מצלמות עמדות WisKey"'),
   no_host: tr('WisKey לא מסר את כתובת העמדה, ולכן אין ממנה תמונה'),
   no_media: tr('שרת המדיה לא הוגדר, ולכן אין תמונות מצלמה'),
   // AKUVOX-MEDIA-2700: the station's camera through the system's own camera (no host from WisKey)
@@ -777,11 +778,13 @@ export class WiskeyOverview extends LitElement {
         <span class="ic"><sw-icon name=${s.online ? 'door' : 'offline'} size=${18}></sw-icon></span>
         <div class="title">
           <b title=${s.name}>${s.name}</b>
-          <small>${!s.online && s.last_seen
-            ? html`${t('last_seen')}: <bdi>${formatLocalTime(s.last_seen, uiLocale(), zone)}</bdi>`
-            : t('access_by_permissions')}</small>
+          <div class="sub">
+            <sw-badge kind=${kind} ?filled=${status === 'ringing'} data-wiskey-door-badge=${status} label=${t(status)}></sw-badge>
+            <small>${!s.online && s.last_seen
+              ? html`${t('last_seen')}: <bdi>${formatLocalTime(s.last_seen, uiLocale(), zone)}</bdi>`
+              : t('access_by_permissions')}</small>
+          </div>
         </div>
-        <sw-badge kind=${kind} ?filled=${status === 'ringing'} data-wiskey-door-badge=${status} label=${t(status)}></sw-badge>
       </div>
       ${status === 'ringing' ? html`<div class="ring" role="status"><sw-icon name="bell" size=${14}></sw-icon>${t('ringing')}</div>` : nothing}
       ${this.renderStill(s)}
@@ -849,9 +852,12 @@ export class WiskeyOverview extends LitElement {
     const tts = this.ttsStatus[s.id];
     const ttsTone: Tone = tts?.state === 'closed' ? 'warn' : 'ok';
     // STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): the capabilities could not be read - say so where the doors are decided
-    const capsUnread = s.lock_enabled && s.locks.length && this.canOpen(s) ? capsNote(this.caps) : '';
+    const capsUnread = s.lock_enabled && s.locks.length && this.canOpen(s) ? capsNoteAt(this.caps, s.id) : '';
     // AKUVOX-READONLY-2610: no call control and no announcement at a station Arx connects read only (its doors are gated above)
     const calls = this.canAct() && canCall(this.caps, s.id).allowed;
+    const doors = this.canOpen(s) ? locks : [];
+    // STATION-AKUVOX-NO-ACCOUNT-2780: such a station offers nothing here - no divider with an empty row under it
+    if (isReadOnly(this.caps, s.id) && !doors.length && !result && !tts) return nothing;
     return html`<div class="actions" data-wiskey-actions=${s.id}>
       ${capsUnread ? html`<p class="muted" role="note" data-wiskey-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${capsUnread}</p>` : nothing}
       ${(ringing || inCall) && calls
@@ -872,7 +878,7 @@ export class WiskeyOverview extends LitElement {
           </div>`
         : nothing}
       <div class="row">
-        ${repeat(this.canOpen(s) ? locks : [], (l) => l.physical_index, (l) => {
+        ${repeat(doors, (l) => l.physical_index, (l) => {
           const name = lockLabel(s, l);
           const key = `${s.id}/${l.physical_index}`;
           const held = this.isHeld(key);
@@ -1037,12 +1043,13 @@ export class WiskeyOverview extends LitElement {
       min-inline-size: 0;
     }
     .title b {
-      /* R5-SECURITY: the station's name is the card's display line - 17/800 in the heading ink. STATION-LIVE-TOGGLE-2770 (owner 21.12:
-         the name was cut although there was room): it wraps to a second line before it is cut, and the whole name is its tooltip */
+      /* R5-SECURITY: the station's name is the card's display line - 17/800 in the heading ink. STATION-AKUVOX-NO-ACCOUNT-2780: it has the
+         head's whole width (the state badge sits on the small text's line under it, so a wrapped name gets shorter and the card does not
+         grow by a line); three lines hold any real name, and the whole name is its tooltip */
       display: -webkit-box;
       -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
       overflow: hidden;
       overflow-wrap: anywhere;
       font-size: var(--sw-fs-2xl);
@@ -1053,6 +1060,16 @@ export class WiskeyOverview extends LitElement {
     }
     .title small {
       font-size: var(--sw-fs-sm);
+    }
+    .title .sub {
+      /* running text, not a flex row: a text that does not fit beside the badge (the last contact of an offline station) starts beside it and
+         wraps under it, instead of moving whole to a line of its own and making the card a line taller.
+         The badge is 5 px taller than the text line it joined: that much goes into the space under the head, so the card keeps its height */
+      margin-block-end: -5px;
+    }
+    .title .sub sw-badge {
+      margin-inline-end: var(--sw-s-2);
+      vertical-align: middle;
     }
     small,
     .muted {
