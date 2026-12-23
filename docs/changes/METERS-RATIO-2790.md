@@ -58,6 +58,28 @@ on the code before this row (`tests/fixtures/bill_ratio_2790.json`) are the same
 By restoring the backup taken before the upgrade, as for every version. An older version must not run over this database once a ratio was corrected: it
 multiplies the counter with the ratio of today although the life is counted with the one it began with, and would count the difference as consumption.
 
+## Tests
+
+Run on the test server (Linux, the shared slots), on `e0283dd8f` (`3d3e698f8` merged); the two rows of neighbours ran on `23a8212ab`, before four small fixes, the 82 screens too. Nothing of it touched a real meter, a site or the lab.
+
+| What | Result |
+| --- | --- |
+| the new server tests on the code before the row (`3d3e698f8`) | 26 failed, 1 passed (the one that counts the queries of a meter without a ratio); the bills without a ratio were already equal to the record there |
+| the row: `test_meters_ratio_2790`, `test_meters_place_water_2790`, with the identity of the twelve recorded bills | 27 passed |
+| the row before it, the restore, the upgrade: `test_meters_ratio_2780`, `test_meters_easy_connect_2780`, `test_meter_restore_keep_2790`, `test_meter_control_upgrade_2780`, `test_schema_probes_2440` | 125 passed |
+| direct neighbours 1: `test_energy_api`, `_manual_readings`, `_store`, `_integration`, `_billing_api`, `_billing_engine`, `_bill_opening_reading`, `_elecbill77`, `test_util3_replace_2571`, `test_wire_consumption_2450` | 168 passed |
+| direct neighbours 2: `test_water_meters_s1`, `test_util_a_water_2570`, `test_insight215_waste`, `test_util3_report_2571`, `test_energy_bill_pdf_pipeline`, `test_meter_read_speed_2790`, `test_meter_history_server_2780`, `test_meter_control_review_2780`, `test_cal_bill_2580_billing`, `test_i18n_sysnotes_2630`, `test_error_contract_inventory_2490`, `test_router_sql_ratchet_2620` | 180 passed, 1 skipped, 1 failed: `test_migration_numbers_contiguous`, because `0263` and `0264` are other rows |
+| `0265` in a trial merge with `CUSTOMERS-2790` (`0263`, `0264`): the numbers, the guard, the upgrades, `test_water_meters_s1`, `test_meters_ratio_2790` | first run 93 passed, 3 failed (0265 had no rollback note; an answer of a whole zero), both fixed; the second run is **still running** |
+| the screens of the row and of connecting meters: `meters-ratio-2790`, `unit-meters-ratio-2790`, `evidence-meters-ratio-2790`, `meters-easy-connect-2780`, `unit-meters-connect-2780` (each size is set in the test: 1440, 820 and 390 wide) | 53 passed |
+| the screens of meters, readings and bills: `electricity-meters`, `electricity-readings`, `electricity-bills`, `electricity-meter-rename`, `layout-electricity-meters`, `elec-existing-abilities-2780`, `unit-water-nav` (desktop project) | 82 passed |
+| types (source, tests), eslint of the changed files, unused exports, design ratchet, generated wire types | all pass, no count above the baseline |
+
+A failure of the first run was a fault of the row and not of a test: a meter whose ratio had been corrected and that was then replaced inside a quarter hour lost part of that
+quarter hour. It is fixed (`energy_meter_epochs.counted`) and has a test of its own.
+
+**NOT_RUN on this branch, covered by the full gate of 2.79:** the other energy, tariff, ledger, water billing and alert, backup, report and wire tests; the other i18n tests;
+the pixel baselines; the electricity, water and layout specs in the `tablet` and `mobile` projects; the PDF as a file (the page it is printed from is compared).
+
 ## For the merge
 
 - **The numbers.** `0263` is `CUSTOMERS-2790` and `0264` is `UNIT-TYPES-2780`. On this branch alone they are missing, so the two checks that the sequence has no gap
