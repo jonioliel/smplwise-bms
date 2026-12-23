@@ -22503,5 +22503,37 @@
     "test_ids": [
       "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
     ]
+  },
+  {
+    "id": "R-PAY-DETAILS-CONFIRM-2800-1",
+    "title": "A change of the bank account, the payment link or the free words of the bills is confirmed, old beside new",
+    "statement": "The server saves a change of the payee, the bank, the branch, the account, the payment link or the free words only with a confirmation of exactly that change, unless the setting says it is only logged; The setting asks (default), asks and tells the main administrator, or only logs; its own change is always logged, and only whoever manages the billing settings changes it; The settings screen shows every changed detail old beside new, and a refused question saves nothing; A restored backup that brings other details is logged, and told by the setting that was there before it",
+    "task_ids": [
+      "PAY-DETAILS-CONFIRM-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAY-DETAILS-CONFIRM-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-PAPER-HOW-TO-PAY-2800-1",
+    "title": "The printed electricity and water bill says how to pay, as on the day it was issued",
+    "statement": "How to pay is sealed into a bill when it is issued and printed after the sum; a bill issued before keeps its paper to the letter; It is not printed when the setting is off, nothing is to pay, or the bill corrects a paid one; the setting prints by default; The usual bill stays on the same number of pages in both PDF layouts, and the longest details stay inside the sheet",
+    "task_ids": [
+      "BILL-PAPER-HOW-TO-PAY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PAPER-HOW-TO-PAY-2800-1"
+    ]
   }
 ]
