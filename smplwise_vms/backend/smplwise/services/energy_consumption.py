@@ -6,6 +6,7 @@ window is billed up to its last report; the next bill of the account starts exac
 late is billed once - in the next bill - never lost and never twice. Decimal Wh; nothing is estimated."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -113,6 +114,26 @@ def _consumptions(provider: BillingReadings, meter_id: str, windows: list[tuple[
     return [provider.consumption(meter_id, a, b) for a, b in windows]
 
 
+QUARTER_S = 900
+
+
+def _quarter(at: dt.datetime) -> dt.datetime:
+    return at - dt.timedelta(seconds=at.timestamp() % QUARTER_S)
+
+
+def between(provider: BillingReadings, meter_id: str, a: dt.datetime, b: dt.datetime) -> Any:
+    """`consumption` of a window whose edge may be the instant of a turnover (TURNOVER-HOUR-AND-CARD-2800). The readings are kept by quarter
+    hours, and one that is cut is split by time. Whoever leaves gets the rounded part before the instant, and whoever enters the rest of
+    the same quarter, so the two always add up to what was measured, to the watt-hour."""
+    qa, qb = _quarter(a), _quarter(b)
+    c = provider.consumption(meter_id, a, b)
+    if (qa, qb) == (a, b):
+        return c
+    parts = [(times, provider.consumption(meter_id, x, y).wh) for times, x, y in ((1, qa, qb), (1, qb, b), (-1, qa, a)) if x < y]
+    known = [times * int(wh) for times, wh in parts if wh is not None]
+    return dataclasses.replace(c, wh=max(0, sum(known))) if known and c.wh is not None else c
+
+
 def reading_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Anchor:
     """What a meter showed at `at`, as an opening reading of a bill says it: reading / interpolated / none."""
     return _anchor(at, provider.reading_at(meter_id, at))
@@ -134,6 +155,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     EL5 (time-of-use): `carried_bounds` = [carried_from, ..., bounds[0]] splits the carried energy by those instants into
     `carried_pieces_wh` (so each part can take the band of the time it was used) instead of adding it to piece 0."""
     w_start, w_end = bounds[0], bounds[-1]
+    cut = {at for at in (w_start, w_end) if _quarter(at) != at}  # the hour of a turnover: every other edge of a bill is a midnight
     stopped = stop_at is not None and stop_at < w_end
     if stopped:
         w_end = max(stop_at, w_start)
@@ -168,8 +190,8 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         events += list(getattr(c, "events", ()) or ())
     wins = [(i, bounds[i], min(bounds[i + 1], until)) for i in range(len(pieces))]
     wins = [w for w in wins if w[2] > w[1]]
-    for (i, _a, _b), c in zip(wins, _consumptions(provider, meter_id, [(a, b) for _i, a, b in wins])):
-        pieces[i] += _wh(c)
+    for (i, a, b), c in zip(wins, _consumptions(provider, meter_id, [(a, b) for _i, a, b in wins])):
+        pieces[i] += _wh(between(provider, meter_id, a, b) if a in cut or b in cut and not stopped else c)
         partial = partial or getattr(c, "coverage", "full") != "full"
         events += list(getattr(c, "events", ()) or ())
     gaps: list[tuple[dt.datetime, dt.datetime]] = []

@@ -4,7 +4,7 @@ the uniform 404 of routers/customers.py."""
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import Field, StrictBool, StrictStr, model_validator
@@ -20,6 +20,8 @@ from ._common import rid as _rid
 from .customers import Day, Id, Name, SwitchFirstRoute, _Body, _Details
 
 router = APIRouter(route_class=SwitchFirstRoute)
+
+Clock = Annotated[StrictStr, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 
 
 class ResidentIn(_Body):
@@ -50,6 +52,15 @@ class NextIn(_Details):
         return self
 
 
+class TypedIn(_Body):
+    """What a person read on a meter: where the last bill ends (`closing`) or where the next account begins (`opening`), when the two are not the
+    same instant. In the unit of the bill (kWh, m3)."""
+    medium: Literal["energy", "water"]
+    meter_id: Id
+    side: Literal["closing", "opening"] = "closing"
+    value: StrictStr = Field(pattern=r"^\d{1,12}(\.\d{1,3})?$")
+
+
 class AccountRef(_Body):
     medium: Literal["energy", "water"]
     id: Id
@@ -58,13 +69,20 @@ class AccountRef(_Body):
 class TurnoverIn(_Body):
     """`starts_on`: the first day of who enters (required with `next`). `ends_on`: the last day of who leaves; without it, the day before
     `starts_on`. `accounts`: which accounts pass on; without it, all of them when this is the only place he holds. `leaving`: the residents
-    who leave with him; without it, all of his people in this place."""
+    who leave with him; without it, all of his people in this place.
+    TURNOVER-HOUR-AND-CARD-2800: `ends_time` / `starts_time`, HH:MM of the installation's clock, when the place passes inside a day; without
+    `ends_on` he leaves in the instant the next one enters. `ends_later` / `starts_later`: the second of an hour that came twice."""
     holding_id: Id
     starts_on: Day | None = None
+    starts_time: Clock | None = None
+    starts_later: StrictBool = False
     ends_on: Day | None = None
+    ends_time: Clock | None = None
+    ends_later: StrictBool = False
     next: NextIn | None = None
     accounts: list[AccountRef] | None = Field(None, max_length=50)
     leaving: list[Id] | None = Field(None, max_length=200)
+    typed: list[TypedIn] = Field(default_factory=list, max_length=200)
 
     @model_validator(mode="after")
     def _days(self) -> TurnoverIn:
@@ -72,15 +90,20 @@ class TurnoverIn(_Body):
             raise ValueError("starts_on goes with next")
         if self.starts_on is None and self.ends_on is None:
             raise ValueError("ends_on")
-        if self.starts_on is not None and self.ends_on is not None and self.ends_on >= self.starts_on:
+        if (self.starts_time and self.starts_on is None) or (self.ends_time and self.ends_on is None):
+            raise ValueError("an hour goes with its day")
+        if self.starts_on is not None and self.ends_on is not None and self.ends_on >= self.starts_on and not (self.starts_time or self.ends_time):
             raise ValueError("ends_on is before starts_on")
+        if len({(x.medium, x.meter_id, x.side) for x in self.typed}) < len(self.typed):
+            raise ValueError("a meter is typed twice")
         return self
 
 
 class TurnoverSave(TurnoverIn):
-    """The same body, with the `plan` of the preview the person approved."""
+    """The same body, with the `plan` of the preview the person approved. `reason`: needed when a typed reading is far from the measured one."""
     plan: StrictStr = Field(min_length=16, max_length=80)
     accept_missing: StrictBool = False
+    reason: StrictStr | None = Field(None, max_length=300)
     client_request_id: StrictStr = Field(min_length=8, max_length=80)
 
 

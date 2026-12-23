@@ -9,7 +9,10 @@ import { placeText } from './words';
 
 type Medium = TurnoverAccount['medium'];
 export const day = (iso: string): string => fmtDate(iso);
-export const span = (d: Pick<TurnoverDays, 'from' | 'to'>): string => (d.from === d.to ? day(d.from) : tr('{from} עד {to}', { from: day(d.from), to: day(d.to) }));
+/** A day, and the hour in it when there is one. */
+export const at = (iso: string, time?: string | null): string => (time ? tr('{date} בשעה {time}', { date: day(iso), time }) : day(iso));
+export const span = (d: Pick<TurnoverDays, 'from' | 'to' | 'from_time' | 'to_time'>): string =>
+  d.from === d.to && !d.from_time && !d.to_time ? day(d.from) : tr('{from} עד {to}', { from: at(d.from, d.from_time), to: at(d.to, d.to_time) });
 export const emptyText = (n: number): string => (n === 1 ? tr('יום ריק אחד') : tr('{n} ימים ריקים', { n }));
 export const money = (x: string | number): string => `${f2(x)} ₪`;
 const figure = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });

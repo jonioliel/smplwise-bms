@@ -23,20 +23,19 @@ from . import customers
 from .tenants.activity import Actor
 
 _RESIDENTS_KEEP = ("name", "phone", "email")
-_NOT_OVER = "(h.ends_on IS NULL OR h.ends_on >= :today)"
 
 
 def _on(conn: sqlite3.Connection, unit: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The stays, of today and later, in a unit: its own and those of its whole floor."""
-    return [dict(r) for r in conn.execute(f"SELECT h.* FROM customer_holdings h WHERE (h.unit_id = :unit OR h.floor_id = :floor) AND {_NOT_OVER} ORDER BY h.rowid",
-                                          {"unit": unit["id"], "floor": unit["floor_id"], "today": customers._today(conn)}).fetchall()]
+    return [dict(r) for r in conn.execute(f"SELECT h.* FROM customer_holdings h WHERE (h.unit_id = :unit OR h.floor_id = :floor) AND {customers.NOT_OVER} ORDER BY h.rowid",
+                                          {"unit": unit["id"], "floor": unit["floor_id"], **customers.today_now(conn)}).fetchall()]
 
 
 def held_units(conn: sqlite3.Connection) -> set[str]:
     """The units that have a customer of their own, today or later; none while the customers are switched off."""
     if not customers.enabled(conn):
         return set()
-    return {r[0] for r in conn.execute(f"SELECT h.unit_id FROM customer_holdings h WHERE h.unit_id IS NOT NULL AND {_NOT_OVER}", {"today": customers._today(conn)}).fetchall()}
+    return {r[0] for r in conn.execute(f"SELECT h.unit_id FROM customer_holdings h WHERE h.unit_id IS NOT NULL AND {customers.NOT_OVER}", customers.today_now(conn)).fetchall()}
 
 
 def names(conn: sqlite3.Connection, stays: Iterable[Mapping[str, Any]]) -> list[str]:
@@ -55,7 +54,7 @@ def _end(conn: sqlite3.Connection, stays: Iterable[Mapping[str, Any]]) -> int:
         if h["starts_on"] and h["starts_on"] >= today:
             conn.execute("DELETE FROM customer_holdings WHERE id = ?", (h["id"],))
         else:
-            conn.execute("UPDATE customer_holdings SET ends_on = ?, updated_at = ? WHERE id = ?",
+            conn.execute("UPDATE customer_holdings SET ends_on = ?, ends_at = NULL, updated_at = ? WHERE id = ?",
                          ((date.fromisoformat(today) - timedelta(days=1)).isoformat(), now_iso(), h["id"]))
         customers._touch(conn, h["customer_id"])
         n += 1
@@ -88,11 +87,6 @@ def unit_removed(conn: sqlite3.Connection, unit: Mapping[str, Any], actor: Actor
 
 # ---------------------------------------------------------------- two units become one
 
-def _meet(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
-    return (a["ends_on"] is None or b["starts_on"] is None or b["starts_on"] <= a["ends_on"]) and (
-        b["ends_on"] is None or a["starts_on"] is None or a["starts_on"] <= b["ends_on"])
-
-
 def _sides(conn: sqlite3.Connection, unit: Mapping[str, Any], into: Mapping[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The stays of only one of the two units; a customer of their whole floor holds both already."""
     here, there = _on(conn, unit), _on(conn, into)
@@ -103,7 +97,7 @@ def _sides(conn: sqlite3.Connection, unit: Mapping[str, Any], into: Mapping[str,
 def two_customers(conn: sqlite3.Connection, unit: Mapping[str, Any], into: Mapping[str, Any]) -> tuple[list[str], list[str]] | None:
     """The names on each side when the two units belong to different customers at the same time."""
     here, there = _sides(conn, unit, into)
-    pairs = [(h, o) for h in here for o in there if h["customer_id"] != o["customer_id"] and _meet(h, o)]
+    pairs = [(h, o) for h in here for o in there if h["customer_id"] != o["customer_id"] and customers.meet(h, o)]
     return (names(conn, [h for h, _ in pairs]), names(conn, [o for _, o in pairs])) if pairs else None
 
 
@@ -112,15 +106,20 @@ def unit_merged(conn: sqlite3.Connection, unit: Mapping[str, Any], into: Mapping
     here, there = _sides(conn, unit, into)
     today, now = customers._today(conn), now_iso()
     for h in here:
-        if not any(o["customer_id"] != h["customer_id"] and _meet(h, o) for o in there):
+        if not any(o["customer_id"] != h["customer_id"] and customers.meet(h, o) for o in there):
             goes_on = {**h, "starts_on": max(h["starts_on"] or today, today)}
-            own = next((o for o in there if o["customer_id"] == h["customer_id"] and _meet(goes_on, o)), None)
+            if goes_on["starts_on"] != h["starts_on"]:
+                goes_on["starts_at"] = None
+            own = next((o for o in there if o["customer_id"] == h["customer_id"] and customers.meet(goes_on, o)), None)
             if own is None:
-                conn.execute("INSERT INTO customer_holdings(id, customer_id, unit_id, floor_id, starts_on, ends_on, together, created_at, updated_at) "
-                             "VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)", (new_id(), h["customer_id"], into["id"], goes_on["starts_on"], h["ends_on"], h["together"], now, now))
+                conn.execute("INSERT INTO customer_holdings(id, customer_id, unit_id, floor_id, starts_on, ends_on, starts_at, ends_at, together, created_at, updated_at) "
+                             "VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)",
+                             (new_id(), h["customer_id"], into["id"], goes_on["starts_on"], h["ends_on"], goes_on["starts_at"], h["ends_at"], h["together"], now, now))
             elif own["unit_id"]:
-                conn.execute("UPDATE customer_holdings SET starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?",
-                             (own["starts_on"] and min(own["starts_on"], goes_on["starts_on"]), own["ends_on"] and h["ends_on"] and max(own["ends_on"], h["ends_on"]), now, own["id"]))
+                first = min((x["starts_on"], x["starts_at"] or "") for x in (own, goes_on)) if own["starts_on"] else (None, "")
+                last = max((x["ends_on"], x["ends_at"] or "~") for x in (own, h)) if own["ends_on"] and h["ends_on"] else (None, "~")  # "~": the whole day
+                conn.execute("UPDATE customer_holdings SET starts_on = ?, ends_on = ?, starts_at = NULLIF(?, ''), ends_at = NULLIF(?, '~'), updated_at = ? WHERE id = ?",
+                             (first[0], last[0], first[1], last[1], now, own["id"]))
             _log(conn, actor, "holding.unit_merged", h["customer_id"], holding=h["id"], unit=unit["id"], into=into["id"])
         if h["unit_id"]:
             _end(conn, [h])
@@ -148,4 +147,4 @@ def billing_removed(conn: sqlite3.Connection, bills: Mapping[str, Any]) -> int:
         conn.execute("UPDATE energy_customers SET phone = ?, email = ? WHERE id = ?", (bills["phone"], bills["email"], bills["id"]))
         customers._touch(conn, row["id"])
         return 0
-    return _end(conn, conn.execute(f"SELECT h.* FROM customer_holdings h WHERE h.customer_id = :id AND {_NOT_OVER}", {"id": row["id"], "today": customers._today(conn)}).fetchall())
+    return _end(conn, conn.execute(f"SELECT h.* FROM customer_holdings h WHERE h.customer_id = :id AND {customers.NOT_OVER}", {"id": row["id"], **customers.today_now(conn)}).fetchall())

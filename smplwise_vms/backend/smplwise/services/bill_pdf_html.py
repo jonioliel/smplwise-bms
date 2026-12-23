@@ -91,6 +91,10 @@ def typed(text: str, inner: str = "") -> str:
     return f'<span class="l">{inner}</span>' if "L" in kinds and not kinds & {"R", "AL"} else inner
 
 
+def _moment(d: date, time: str) -> str:
+    return f"{num(dmy(d))} בשעה {num(time)}" if time else num(dmy(d))
+
+
 def rng(a: date, b: date) -> str:
     """A date range read right-to-left from the first date to the last, like the approved mockup."""
     return f"{num(dmy(a))} - {num(dmy(b))}"
@@ -365,7 +369,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     if cust.account_name:
         cust_lines.append(f"חשבון: {typed(cust.account_name)}")
     per_lines = ["<b>תקופת החיוב</b>",
-                 f"{num(dmy(s.period_start))} - {num(dmy(s.period_end))} ({counted(s.days, 'ימים')})"]
+                 f"{_moment(s.period_start, s.start_time)} - {_moment(s.period_end, s.end_time)} ({counted(s.days, 'ימים')})"]
     if s.tariff_name:
         per_lines.append(f"תעריף: {typed(s.tariff_name)}")
     if s.due_date:

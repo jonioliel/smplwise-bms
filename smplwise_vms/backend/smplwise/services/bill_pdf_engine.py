@@ -206,7 +206,8 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
               f"חשבון: {cust.account_name}" if cust.account_name else ""):
         if t:
             write(t)
-    write(f"תקופת החיוב: {dmy(s.period_start)} - {dmy(s.period_end)} ({counted(s.days, 'ימים')})", 10, True)
+    begins, ends = (f"{dmy(d)} בשעה {t}" if t else dmy(d) for d, t in ((s.period_start, s.start_time), (s.period_end, s.end_time)))
+    write(f"תקופת החיוב: {begins} - {ends} ({counted(s.days, 'ימים')})", 10, True)
     if s.tariff_name:
         write(f"תעריף: {s.tariff_name}")
     if s.due_date:

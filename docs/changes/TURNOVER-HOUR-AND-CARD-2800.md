@@ -1,6 +1,6 @@
 # TURNOVER-HOUR-AND-CARD-2800: a resident card for whoever enters, and the day and the hour of a turnover
 
-Status: the first part (the resident card, and the first day of a card) is written. The second part (the hour) is not in this document yet.
+Status: in development. Sections 1 and 2 are the first part, section 3 is the hour.
 
 ## 1. The resident card of whoever enters
 
@@ -44,7 +44,39 @@ residents' screen before the upgrade.
 Not changed: messages of the building go to its residents also before their first day, and so does the link to the app when somebody sends
 it. A copy of the person's own data names an extra unit that waits.
 
+## 3. The day and the hour of a turnover
+
+A turnover may have an hour. Without one everything is as in 2.79, to the letter: the same settings rows, the same bills, the same answers.
+
+* Only the instant is kept (UTC): `customer_holdings.starts_at` / `ends_at` (migration `customer_holding_hours`), and for a billing account one settings
+  row, `customers.account_hours.<energy|water>.<account id>`. The day of the turnover is the last one of the first bill and the first one of the
+  second, and each bill computes its own part of it every time it is computed. A bill that was issued does not change.
+* A quarter of an hour is the smallest measured part. An instant inside one divides it by the time, and the two parts are a whole: whoever leaves
+  gets the rounded part and whoever enters gets the rest, so the two bills together have exactly what the meter counted that day.
+* An account that has an hour shows it on the bill: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
+  a day that is split between two customers.
+* Two customers can hold a place on one day only when their hours do not overlap.
+* **A reading somebody typed** is compared with the measurement and stays with the turnover. The bill follows the measurement. A difference of more
+  than 1% of what the meter counted on that day, or 5 kWh / 0.5 m3 (whichever is more), needs a reason, and the server asks for it too. When the
+  meter was silent around that hour, the preview offers the manual reading that exists since the energy module; that one decides the split.
+* **The clock is moved back:** the hour came twice, and the window asks which one is meant. An hour that was skipped is refused.
+* Quarter hours are kept for the time the owner chose (26 months unless changed), and after that a day has only its total. The quarter hours of a day that was split are not deleted with
+  the rest (`account_span.split_days`, `EnergyStore.prune`), so the part of each customer is always computed from the measurement, also when a
+  reading is corrected later. That is 96 small rows for a meter. A turnover that is told after the day has lost them cannot have an hour, and
+  the preview says so. A day whose quarter hours are not there is not known, never nothing.
+  The page "data retention" says that these days are not deleted, when there are any (`storage.split_days` of `GET /energy/settings`).
+* **Backup:** the quarter hours of these days go with every archive (`energy/split-days.json`, `water/split-days.json`), as the daily totals do,
+  also when the history is not included. A merge fills only what is missing here; a replacement takes the archive's, unless a quarter hour here
+  covers more. An archive without such days has no new file in it.
+
+Code: `services/turnover_hour.py`, `services/account_span.py` (`Span.starts_at` / `ends_at`), `energy_consumption.between`, `energy_billing.py`,
+`water_billing.py`, `energy_store.py`, `customers.py` (`meet`), `customer_restore.py`; the window: `customer-card/turnover-dialog.ts`, `turnover-logic.ts`.
+
+**Going back to 2.79:** 2.79 does not know the hour. After a turnover with one it bills the whole day of the turnover to both customers in any bill
+that is computed there, and it deletes the quarter hours of that day with the rest. Bills that were issued do not change.
+
 ## Tests
 
+`tests/test_bill_hours_2800.py`, `tests/test_turnover_hour_2800.py`, `tests/test_turnover_hour_restore_2800.py`, `tests/test_turnover_hour_keeps_2800.py`, `frontend/tests/turnover-hour-2800.spec.ts`, `unit-turnover-hour-2800.spec.ts`,
 `tests/test_turnover_card_2800.py`, `tests/test_resident_first_day_2800.py`, `frontend/tests/customer-turnover-2780.spec.ts`,
 `unit-customer-turnover-2780.spec.ts`, `unit-resident-2690.spec.ts`, `evidence-resident-2690.spec.ts`. Results are added when they ran.

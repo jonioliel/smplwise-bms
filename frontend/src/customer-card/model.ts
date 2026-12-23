@@ -23,6 +23,10 @@ export interface Holding extends Period {
   what: string;
   where: string;
   whole?: boolean;
+  /** HH:MM, of a stay that begins or ends inside a day. `left`: it ended at that hour, today too. */
+  fromTime?: string;
+  untilTime?: string;
+  left?: boolean;
   /** The unit in the building's own screen. */
   href?: string;
 }
@@ -156,7 +160,7 @@ export function owedOf(c: Pick<Customer, 'owed' | 'bills'>): { toPay: number; op
   return c.owed ?? { toPay: toPay(mine), open: unpaid(mine).length, late: mine.some((b) => b.state === 'late') };
 }
 
-export const isRunning = (p: Period, today: string): boolean => p.from <= today && (p.until === null || p.until >= today);
+export const isRunning = (p: Period & Pick<Partial<Holding>, 'left'>, today: string): boolean => !p.left && p.from <= today && (p.until === null || p.until >= today);
 
 /** The last day of whoever left every place he had; '' while he holds one, waits for one, or never had one. */
 export const lastDay = (list: readonly Holding[], today: string): string =>

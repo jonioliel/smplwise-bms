@@ -33,17 +33,32 @@ export interface ResidentAsk {
   card_id?: string;
   name?: string;
 }
+/** What a person read on a meter where the last bill ends (`closing`), or where the next account begins when that is another moment. */
+export interface TypedAsk {
+  medium: 'energy' | 'water';
+  meter_id: string;
+  side: 'closing' | 'opening';
+  value: string;
+}
+/** TURNOVER-HOUR-AND-CARD-2800: `ends_time` / `starts_time` (HH:MM) when the place passes inside a day; `.._later`: the second of an hour that
+ * came twice that night. */
 export interface TurnoverAsk {
   holding_id: string;
   starts_on?: string;
+  starts_time?: string;
+  starts_later?: boolean;
   ends_on?: string;
+  ends_time?: string;
+  ends_later?: boolean;
   next?: NextAsk;
   accounts?: AccountRef[];
   leaving?: string[];
+  typed?: TypedAsk[];
 }
-/** The same choices with the `plan` of the preview somebody looked at. */
+/** The same choices with the `plan` of the preview somebody looked at. `reason`: why a typed reading is far from the measured one. */
 export interface TurnoverSaveAsk extends TurnoverAsk {
   plan: string;
+  reason?: string;
   accept_missing: boolean;
   client_request_id: string;
 }

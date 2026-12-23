@@ -343,6 +343,12 @@ NOTES: dict[str, tuple[str, str]] = {
     # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
     "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",
                    "Final bill: the usage is charged until {day}, and the account is closed after that day."),
+    # TURNOVER-HOUR-AND-CARD-2800: a day that is split between the one who left and the one who entered
+    "bill.final_at": ("חשבון סופי: הצריכה מחויבת עד {at}, ואחרי השעה הזו החשבון סגור.",
+                      "Final bill: the usage is charged until {at}, and the account is closed after that hour."),
+    "bill.begins_at": ("החשבון מתחיל ב-{at}. מה שנצרך לפני כן באותו יום לא נכלל בו.", "The bill begins on {at}. What was used earlier that day is not in it."),
+    "bill.split_by_time": ("השעה {at} היא באמצע רבע שעה של מדידה, ולכן הצריכה של אותו רבע שעה חולקה לפי הזמן.",
+                           "{at} is inside a measured quarter of an hour, so the usage of that quarter was split by time."),
     "bill.final_last_reading": ("המונה {name} לא דיווח עד סוף התקופה. החשבון נסגר לפי הקריאה האחרונה שהתקבלה, ב-{at}.",
                                 "Meter {name} did not report until the end of the period. The account is closed by the last reading that was received, "
                                 "on {at}."),

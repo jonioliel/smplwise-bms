@@ -70,6 +70,12 @@ too, because a meter passes on whole) and `leaving` (card ids; without it all of
 2.79. `{}`: the server proposes. `{"make": false}`: none. `{"card_id": "card-7"}`: this card of the building is the same person and gets
 the place. `{"name": "..."}`: who is registered for a business; without a name a business gets no card.
 
+A turnover inside a day (TURNOVER-HOUR-AND-CARD-2800): `ends_time` and `starts_time`, `HH:MM` of the installation's clock, beside `ends_on` and
+`starts_on`. Without `ends_on` who leaves is gone in the instant the next one enters, so `starts_on` and `starts_time` are enough. In a night when
+the clock is moved back an hour comes twice: `ends_later` / `starts_later` mean the second time. An hour that a night skipped is refused (422).
+`typed`: what a person read on the meters, `[{"medium": "energy", "meter_id": "m-1", "side": "closing", "value": "1140.5"}]`, in the unit of the
+bill; `side` `opening` only when the two are not the same instant. All of these may be left out, and then everything is whole days, as in 2.79.
+
 Answer:
 
 ```json answer:TurnoverPreview
@@ -109,9 +115,14 @@ the same person, in the buildings this reader reads. `can_link`: the card is in 
 `first_period_start` (the first day of the stay: an account without bills is moved to it) and `auto_mode`. `accounts[].paused`: a person
 paused it before. It has no `final`, `opens` or `continues`.
 
+Only of a turnover inside a day, and never null there: `ends_time`, `starts_time`, and `from_time` / `to_time` of `empty` and of the periods of a
+bill. The day that is split is then `ends_on` and `starts_on` both. `twice`: which of the two hours came twice that night. Only for a meter that was
+in `typed`: `meters[].typed.closing` / `.opening` with `value`, `difference` from the measured reading, `limit` and `large`.
+
 | `blockers` | |
 |---|---|
-| `day_not_over` | The last day has not ended yet, so there is no last reading. |
+| `day_not_over` | The last day has not ended yet, or its hour has not come, so there is no last reading. |
+| `hour_not_kept` | The day of the hour is kept only as a total by now (after 26 months), so it cannot be split. The turnover can be told without an hour. |
 | `billed_after` | An issued bill of who leaves (`bill_id`, `days`) covers days after the last day. A person cancels it (`POST .../bills/{id}/void`) and asks for a new preview; the days until the last day then go into the final bill. Or another day. A correction keeps the days of its bill, so it does not help here. |
 | `draft_after` | A draft of who leaves (`bill_id`, `days`) covers days after the last day, also one the automatic run made. A person deletes it and asks for a new preview. Or another day. |
 | `correction_after` | The same with the draft of a correction. `text` names the bill it was to correct. When that bill was issued and not cancelled, it is in the list too (`billed_after` or `paid_after`). |
@@ -139,6 +150,7 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `account_continues` | Who enters has an account (`account_id`) that counts the same meters. The confirmation means: go on with it, open no second one. Without the confirmation nothing is saved. |
 | `account_paused` | A paused account (`account_id`) with a meter that no other account bills. It is closed with the rest: the days it did not bill stay without a bill, and nothing is opened from it. To bill, a person activates it first. |
 | `draft_waits` | A draft a person made (`bill_id`, `days`) of days before the final bill was never issued. A draft over days of an issued bill cannot be issued and is not here, so a correction is, only when the bill it was to correct was cancelled. The screen offers to open it. It is kept after the turnover. |
+| `reading_differs` | What was typed for a meter is far from the measurement: more than 1% of what the meter counted on that day, or 5 kWh / 0.5 m3, whichever is more. The bill follows the measurement. The save needs `reason`. |
 | `unbilled_before` | `days` are on no bill, and the final one does not cover them: between two bills, before the first one, or more than a year before the last day. One for each stretch of days. They can be billed on the closed account later, by hand. |
 
 | `permanent` | |
@@ -151,6 +163,7 @@ paused it before. It has no `final`, `opens` or `continues`.
 | `notes` | Only to be read: nothing is asked, and `ready` does not depend on them. |
 |---|---|
 | `card_elsewhere` | Who enters has a resident card (`card_id`) in another building this reader reads. A card belongs to one building, so a separate one is made. |
+| `reading_compared` | What was typed for a meter, beside the measurement. The difference is allowed. |
 | `contact_moves` | A card (`card_id`) that enters is on the card of who leaves today, and moves to the next customer (`people[].passes` = `moves`). |
 | `bills_until` | A card that receives the bills of who leaves does not go with them: it enters with the next customer (`people[].passes` = `both`) or stays in the place. It sees the bills of the days of the stay, up to the last day. |
 
@@ -175,6 +188,9 @@ Answer (201), and one item of the list:
  "opened": [],
  "undo": {"possible": true, "why": [], "permanent": [{"code": "phones_disconnected", "text": "הטלפונים שנותקו לא יחוברו מחדש.", "card_id": "card-1"}]}}
 ```
+
+`reason` (up to 300 characters) goes with the same body when a typed reading is far from the measured one (`meters[].typed`, `large`). Without it the save is
+refused: 409 `turnover_reason`, with the sentences in `details.missing`. It stays with the turnover, and is shown on the card of who left.
 
 On the card of who entered, `side` is `entering`, `opened` has the accounts of the place (`existing`: he had it before, and it went on),
 and `finals` and `customer` are empty. After the save the

@@ -237,7 +237,7 @@ export const en = {
   'לא חובה': 'Optional',
   'קריאת פתיחה - {name}': 'Opening reading - {name}',
   'מה הראה המונה ב-': 'What the meter showed on ',
-  'בשעה 00:00. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.': 'at 00:00. The usage from then until the first recorded reading is added to the bill.',
+  'בשעה {time}. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.': 'at {time}. The usage from then until the first recorded reading is added to the bill.',
   // FIX-CU5-2573 (CU5-01): the opening reading never adds consumption that is already measured
   'אם חלק מהזמן הזה כבר נמדד במערכת, תתווסף רק הצריכה שלפני המדידה הראשונה; אם הוא כולו נמדד, לא תתווסף צריכה והקריאה לא תישמר.': 'If part of that time is already measured in the system, only the usage before the first measurement is added; if all of it is measured, nothing is added and the reading is not saved.',
   'קריאה (קוט״ש)': 'Reading (kWh)',

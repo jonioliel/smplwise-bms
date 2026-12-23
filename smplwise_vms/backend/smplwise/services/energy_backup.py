@@ -4,6 +4,8 @@
   FILE_COLUMNS are merged into backup's lists the same way.
 - Every archive carries `energy/daily.json` (the daily totals keyed by meter id; small, kept as long as bills), so a
   restore without the time-series still shows history and the bill chart.
+- TURNOVER-HOUR-AND-CARD-2800: and `energy/split-days.json`, the quarter hours of the days that are split between two customers, when
+  there are any: a daily total cannot say what each of them used.
 - With the setting `energy.include_history_in_backup` (default off: the file can be hundreds of MB) the archive also
   carries `energy/energy.db`, a consistent copy made with the SQLite online backup API.
   METER-CONTROL-SERVER-2780: with the same setting the archive carries `energy/measure.db`, the history of the measurements
@@ -18,6 +20,7 @@ import logging
 import sqlite3
 import tempfile
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +45,7 @@ RESTORABLE_ROOTS = ("energy/bills/", "energy/assets/")
 # METER-RESTORE-KEEP-2790: what an archive written before the column does not say of a meter (migration 0261; its own time: METER-SETTINGS-2790).
 METER_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id", "stale_after_minutes"), "water_meters": ("floor_id", "unit_id")}
 DAILY_MEMBER = "energy/daily.json"
+SPLIT_MEMBER = "energy/split-days.json"
 DB_MEMBER = "energy/energy.db"
 MAX_DB_BYTES = 4 * 1024 * 1024 * 1024
 
@@ -117,15 +121,41 @@ def _restore_measurements(settings: Any, z: zipfile.ZipFile, allowed: set[str], 
             out["measurements_refused"] = str(exc)[:80]
 
 
-def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool) -> dict[str, Any]:
+def split_days(conn: sqlite3.Connection) -> dict[str, list[tuple[str, int, int]]]:
+    """The days of electricity and of water whose quarter hours go with every archive (services/account_span.split_days)."""
+    from . import account_span
+    from .timeutil import site_zone
+
+    there = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()}
+    return {m: account_span.split_days(conn, m, site_zone(conn)) if f"{m}_account_meters" in there else [] for m in ("energy", "water")}
+
+
+def add_split(store: st.EnergyStore, z: zipfile.ZipFile, member: str, days: Sequence[tuple[str, int, int]]) -> dict[str, Any]:
+    rows = store.export_split(days) if days else []
+    if rows:
+        z.writestr(member, json.dumps(rows))
+    return {"split_days": len(rows)} if rows else {}
+
+
+def restore_split(store: st.EnergyStore, z: zipfile.ZipFile, member: str, names: set[str], allowed: set[str], replace: bool) -> dict[str, Any]:
+    if member not in names:
+        return {}
+    try:
+        rows = json.loads(z.read(member).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return {}
+    return {"split_quarters": store.import_split(rows, allowed, replace)} if isinstance(rows, list) else {}
+
+
+def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = ()) -> dict[str, Any]:
     """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part)."""
-    info = _add_counters(settings, z, with_history=with_history)
+    info = _add_counters(settings, z, with_history=with_history, split=split)
     if with_history and _add_measurements(settings, z):
         info["measurements"] = True
     return info
 
 
-def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool) -> dict[str, Any]:
+def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]]) -> dict[str, Any]:
     path = Path(settings.data_dir) / st.FILE_NAME
     if not path.exists():
         return {"daily": 0, "history": False}
@@ -133,7 +163,7 @@ def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool) -> d
         store = st.store_for(settings)
         rows = store.export_daily()
         z.writestr(DAILY_MEMBER, json.dumps(rows, ensure_ascii=False))
-        info: dict[str, Any] = {"daily": len(rows), "history": False}
+        info: dict[str, Any] = {"daily": len(rows), "history": False, **add_split(store, z, SPLIT_MEMBER, split)}
         if with_history:
             with tempfile.TemporaryDirectory() as tmp:
                 copy = Path(tmp) / "energy.db"
@@ -172,4 +202,5 @@ def restore_from_zip(settings: Any, z: zipfile.ZipFile, names: set[str], *, allo
             rows = []
         if isinstance(rows, list):
             out["daily"] = store.import_daily(rows, allowed_meters, replace)
+        out |= restore_split(store, z, SPLIT_MEMBER, names, allowed_meters, replace)
     return out

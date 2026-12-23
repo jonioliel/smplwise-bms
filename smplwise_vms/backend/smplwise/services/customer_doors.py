@@ -161,7 +161,7 @@ def _put(reach: Door, plan: Plan, places: Iterable[dict[str, Any]]) -> None:
     today = cs._today(reach.conn)
     for h in places:
         over = cs.overlapping(reach.conn, h)
-        gone = [o for o in over if h["starts_on"] is None and o["ends_on"] is not None and o["ends_on"] < today]
+        gone = [o for o in over if h["starts_on"] is None and o["ends_on"] is not None and (o["ends_on"] < today or cs.left(o))]
         plan.left = plan.left or bool(gone)
         h = {**h, "over": [o for o in over if o not in gone]}
         plan.places.append(h)
@@ -221,6 +221,8 @@ def _held_now(reach: Door, customer_ids: list[str]) -> dict[str, list[dict[str, 
     out: dict[str, list[dict[str, Any]]] = {}
     for h in reach.conn.execute(f"{cs._HOLDING_SQL} WHERE h.customer_id IN ({_marks(customer_ids)}) AND (h.ends_on IS NULL OR h.ends_on >= ?) "
                                 "ORDER BY h.ends_on IS NOT NULL, h.ends_on DESC, h.rowid", (*customer_ids, cs._today(reach.conn))).fetchall():
+        if cs.left(h):
+            continue
         if reach.bills_edit or reach.building(h["building_id"]):
             out.setdefault(h["customer_id"], []).append({k: h[k] for k in PLACE if k != "unit_name"})
     return out

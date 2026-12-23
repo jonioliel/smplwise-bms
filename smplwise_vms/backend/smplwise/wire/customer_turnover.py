@@ -16,10 +16,12 @@ Medium = Literal["energy", "water"]
 
 
 class TurnoverDays(ExactModel):
-    """Local calendar days, both ends included."""
+    """Local calendar days, both ends included. `from_time` / `to_time` (HH:MM): only when it begins or ends inside a day."""
     from_: str = Field(alias="from")
     to: str
     days: int
+    from_time: str | None = None
+    to_time: str | None = None
 
 
 class TurnoverIssue(ExactModel):
@@ -59,7 +61,7 @@ class TurnoverPlace(ExactModel):
 
 
 class TurnoverReading(ExactModel):
-    """A meter at local midnight of a day. `kind`: reading (measured then) / interpolated (between two reports) / last_report (the meter did
+    """A meter at local midnight of a day, or at the hour of the turnover. `kind`: reading (measured then) / interpolated (between two reports) / last_report (the meter did
     not report until then; `at` is its last report) / first_reading / pruned / none."""
     at: str | None
     value: str | None
@@ -73,14 +75,31 @@ class TurnoverManual(ExactModel):
     unit: Literal["kWh", "m3"]
 
 
+class TurnoverTyped(ExactModel):
+    """What a person read on the meter. `difference` from the measured reading (null: nothing was measured then) and what is allowed (`limit`), in the
+    unit of the bill. `large`: the save needs a reason."""
+    value: str
+    difference: str | None
+    limit: str | None
+    large: bool
+
+
+class TurnoverTypedSides(ExactModel):
+    closing: TurnoverTyped | None = None
+    opening: TurnoverTyped | None = None
+
+
 class TurnoverMeter(ExactModel):
     """`closing`: where the final bill ends. `opening`: where the next account starts (null when nobody enters). They are one reading when
-    there is no empty day between the two. `manual`: offered when the closing or the opening reading is missing."""
+    there is no empty day between the two. `manual`: offered when the closing or the opening reading is missing, and in a turnover inside a
+    day also when the meter was quiet at that hour: a typed reading then decides how what was used between its two reports is split.
+    `typed`: only when the request had a reading of this meter."""
     meter_id: str
     name: str
     closing: TurnoverReading | None
     opening: TurnoverReading | None
     manual: TurnoverManual | None
+    typed: TurnoverTypedSides | None = None
 
 
 class TurnoverFinal(ExactModel):
@@ -188,7 +207,9 @@ class TurnoverPreview(ExactModel):
     """What the action would do. Nothing was written. `plan` goes back with the action: when anything of this changed in between, the action
     is refused (409 `turnover_changed`) and the person looks again.
     `blockers`: the action is refused as long as one is there. `missing`: it needs `accept_missing: true`. `permanent`: what an undo does
-    not bring back. `notes`: only to be read; nothing is asked. `resident`: only when `next.resident` was sent."""
+    not bring back. `notes`: only to be read; nothing is asked. `resident`: only when `next.resident` was sent. `ends_time` / `starts_time`:
+    only of a turnover inside a day; that day is then `ends_on` and `starts_on` both. `twice`: which of the two came twice that night (the
+    clock was moved back), so the person says which one."""
     plan: str
     ready: bool
     customer: TurnoverWho
@@ -196,6 +217,9 @@ class TurnoverPreview(ExactModel):
     place: TurnoverPlace
     ends_on: str
     starts_on: str | None
+    ends_time: str | None = None
+    starts_time: str | None = None
+    twice: list[Literal["ends_time", "starts_time"]] | None = None
     empty: TurnoverDays | None
     accounts: list[TurnoverAccount]
     people: list[TurnoverPerson]
@@ -238,7 +262,8 @@ class TurnoverUndo(ExactModel):
 
 class Turnover(ExactModel):
     """A turnover that was done. `side` says whose card asked: the finals belong to who left and the opened accounts to who entered, so each
-    list is empty on the other's card, and so is the other's name (null)."""
+    list is empty on the other's card, and so is the other's name (null). `reason`: what was written about a typed reading that was far from
+    the measured one, on the card of who left."""
     id: str
     created_at: str
     side: Literal["leaving", "entering"]
@@ -247,6 +272,9 @@ class Turnover(ExactModel):
     place: TurnoverPlace | None
     ends_on: str
     starts_on: str | None
+    ends_time: str | None = None
+    starts_time: str | None = None
+    reason: str | None = None
     finals: list[TurnoverBill]
     opened: list[TurnoverOpened]
     undo: TurnoverUndo

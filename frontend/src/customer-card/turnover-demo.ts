@@ -16,7 +16,11 @@ const NAMED = { he: 'דירה 412', en: 'Apartment 412', ar: 'شقة 412', ru: '
 const KNOWN = { card_id: 'p7', name: 'רוני שדה', unit_id: 'u305', unit_label: '305', unit_name: { he: 'דירה 305', en: 'Apartment 305', ar: 'شقة 305', ru: 'Квартира 305' }, building_name: 'מגדל האלה', can_link: true };
 const LONG = 'אלכסנדרה ויסנייבסקה-קובלצ׳יק ושות׳, ייבוא ושיווק (2009) בע״מ';
 
-const days = (from: string, to: string): TurnoverDays => ({ from, to, days: daysInclusive(from, to) });
+const days = (from: string, to: string, fromTime?: string, toTime?: string): TurnoverDays =>
+  ({ from, to, days: daysInclusive(from, to), ...(fromTime ? { from_time: fromTime } : {}), ...(toTime ? { to_time: toTime } : {}) });
+/** The clock is moved back on this night at 02:00, so every minute from 01:00 comes twice. */
+const TWICE = '2026-10-25';
+const cameTwice = (day: string, time?: string): boolean => day === TWICE && !!time?.startsWith('01:');
 const head = (id: string, name: string, number: string, phone: string, kind = 'person'): CustomerHead => ({ id, kind, name, revision: 1, billing: number ? { id: `e-${id}`, customer_number: number, closed: false } : null, phone });
 
 /** The source of the examples. `state`: what the preview finds. */
@@ -63,14 +67,23 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     const midnight = (d: string) => `${d}T00:00:00+02:00`;
     if (ask.accounts && !ask.accounts.some((a) => a.id === id)) return { medium, id, name, chosen: false, paused: false, final: null, meters: [], replaces: [], empty: null, opens: null, continues: null };
     const month = `${endsOn.slice(0, 7)}-01`;
+    const [out, into] = [ask.ends_time, start ? ask.starts_time : undefined];
+    const beside = (side: 'closing' | 'opening', measured: string) => {
+      const said = ask.typed?.find((x) => x.meter_id === meter && x.side === side);
+      if (!said) return {};
+      const [off, limit] = [Number(said.value) - Number(measured), power ? 5 : 0.5];
+      return { [side]: silent ? { value: said.value, difference: null, limit: null, large: false } : { value: said.value, difference: off.toFixed(3), limit: limit.toFixed(3), large: Math.abs(off) > limit } };
+    };
+    const typed = { ...beside('closing', power ? '84210.000' : '1184.200'), ...beside('opening', power ? '84212.300' : '1184.200') };
     return {
       medium, id, name, chosen: true, paused: false, continues: null,
-      final: { period: days(month, endsOn), quantity: power ? (worst ? '92843.10' : silent ? '194.40' : '206.00') : '5.50', unit, total: power ? (worst ? '128430.55' : silent ? '194.68' : '206.30') : '44.20', bill_id: null },
+      final: { period: days(month, endsOn, undefined, out), quantity: power ? (worst ? '92843.10' : silent ? '194.40' : '206.00') : '5.50', unit, total: power ? (worst ? '128430.55' : silent ? '194.68' : '206.30') : '44.20', bill_id: null },
       meters: [{
         meter_id: meter, name: power ? 'מונה חשמל 412' : 'מונה מים 412',
-        closing: silent ? { at: `${addDays(endsOn, -1)}T09:20:00+02:00`, value: '84198.400', kind: 'last_report' } : { at: midnight(addDays(endsOn, 1)), value: power ? '84210.000' : '1184.200', kind: 'reading' },
-        opening: !start ? null : silent ? { at: null, value: null, kind: 'none' } : { at: midnight(start), value: power ? '84212.300' : '1184.200', kind: 'reading' },
+        closing: silent ? { at: `${addDays(endsOn, -1)}T09:20:00+02:00`, value: '84198.400', kind: 'last_report' } : { at: out ? `${endsOn}T${out}:00+02:00` : midnight(addDays(endsOn, 1)), value: power ? '84210.000' : '1184.200', kind: 'reading' },
+        opening: !start ? null : silent ? { at: null, value: null, kind: 'none' } : { at: into ? `${start}T${into}:00+02:00` : midnight(start), value: power ? (gap ? '84212.300' : '84210.000') : '1184.200', kind: 'reading' },
         manual: silent ? { path: `/energy/meters/${meter}/manual-readings`, read_at: midnight(start ?? addDays(endsOn, 1)), unit } : null,
+        ...(Object.keys(typed).length ? { typed } : {}),
       }],
       replaces: worst && power ? [{ bill_id: 'd-1', period: days(month, addDays(month, 27)), total: '241.10' }] : [],
       empty: gap ? { period: gap, quantity: silent ? null : power ? '2.30' : '0.00', unit } : null,
@@ -91,7 +104,10 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
   const view = (ask: TurnoverAsk): TurnoverPreview => {
     const endsOn = ask.ends_on ?? addDays(DEMO_TODAY, -1);
     const start = ask.starts_on ?? null;
-    const gap = start && addDays(endsOn, 1) < start ? days(addDays(endsOn, 1), addDays(start, -1)) : null;
+    const [out, into] = [ask.ends_time, start ? ask.starts_time : undefined];
+    const [left, came] = [out ? `${endsOn} ${out}` : `${addDays(endsOn, 1)} 00:00`, start ? `${start} ${into ?? '00:00'}` : ''];
+    const gap = start && left < came ? days(out ? endsOn : addDays(endsOn, 1), into ? start : addDays(start, -1), out, into) : null;
+    const twice = [...(cameTwice(endsOn, out) ? ['ends_time' as const] : []), ...(start && cameTwice(start, into) ? ['starts_time' as const] : [])];
     const known = customers.find((c) => c.id === ask.next?.customer_id);
     const folk = people(ask);
     const resident = residentOf(ask, known?.name ?? ask.next?.name ?? '', known?.phone ?? ask.next?.phone ?? '', folk);
@@ -99,10 +115,20 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     const blockers: TurnoverIssue[] = state !== 'blocked' && !worst ? [] : [
       { code: 'billed_after', text: `חשבון 2026-0412 כבר הופק וכולל ימים אחרי ${fmtDate(endsOn)}. חשבון שהופק לא משתנה: יש לתקן או לבטל אותו, או לבחור יום אחר.`, medium: 'energy', account_id: 'a-e412', bill_id: 'b-77' },
     ];
+    const accounts = [account('energy', ask, endsOn, gap), account('water', ask, endsOn, gap)];
+    for (const a of accounts) {
+      for (const m of a.meters) {
+        for (const side of ['closing', 'opening'] as const) {
+          const x = m.typed?.[side];
+          if (x?.large) missing.push({ code: 'reading_differs', medium: a.medium, account_id: a.id, meter_id: m.meter_id, text: `על המונה "${m.name}" הוקלד ${x.value}, והמדידה היא ${m[side]?.value ?? ''}. ההפרש הוא ${(x.difference ?? '').replace('-', '')} ${a.medium === 'water' ? 'מ״ק' : 'קוט״ש'}, יותר מהמותר (${x.limit ?? ''}). החשבון הוא לפי המדידה. אפשר לתקן את מה שהוקלד, או לכתוב סיבה ולהמשיך.` });
+        }
+      }
+    }
     return {
       plan: JSON.stringify(ask).length.toString(16).padStart(64, '0'), ready: !missing.length && !blockers.length, customer: { id: 'c2', name: leaver },
       next: ask.next ? { id: ask.next.customer_id ?? null, name: known?.name ?? ask.next.name ?? '', opens_billing: !known?.billing } : null, place, ends_on: endsOn, starts_on: start, empty: gap,
-      accounts: [account('energy', ask, endsOn, gap), account('water', ask, endsOn, gap)], people: folk, ...(resident ? { resident } : {}), same: [], blockers, missing,
+      ...(out ? { ends_time: out } : {}), ...(into ? { starts_time: into } : {}), ...(twice.length ? { twice } : {}),
+      accounts, people: folk, ...(resident ? { resident } : {}), same: [], blockers, missing,
       notes: folk.flatMap((p) => (p.passes ? [
         { code: 'contact_moves', card_id: p.card_id, text: `הכרטיס של ${p.name} רשום היום אצל ${leaver}, ויעבור אל ${known?.name ?? ask.next?.name ?? ''}.` },
         { code: 'bills_until', card_id: p.card_id, text: `הכרטיס של ${p.name} לא עובר עם ${leaver}, ולכן החשבונות של ${leaver} יישארו פתוחים לו רק עד ${fmtDate(endsOn)}.` },
@@ -128,6 +154,7 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
       const v = last ?? view(ask);
       const done: Turnover = {
         id: 't-1', created_at: `${DEMO_TODAY}T10:00:00+02:00`, side: 'leaving', customer: { id, name: leaver }, next: null, place, ends_on: v.ends_on, starts_on: v.starts_on, opened: [],
+        ...(v.ends_time ? { ends_time: v.ends_time } : {}), ...(v.starts_time ? { starts_time: v.starts_time } : {}), ...(ask.reason ? { reason: ask.reason } : {}),
         finals: v.accounts.flatMap((a) => (a.final ? [{ medium: a.medium, account_id: a.id, bill_id: `new-${a.id}`, period: a.final.period, state: 'draft' as const, total: a.final.total }] : [])),
         undo: { possible: true, why: [], permanent: v.permanent },
       };

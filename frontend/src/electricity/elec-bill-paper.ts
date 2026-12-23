@@ -262,7 +262,7 @@ export class ElecBillPaper extends LitElement {
           <div class="two">
             <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />חשבון: ${typed(s.account.name)}</div>
             <div class="bx">
-              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))} עד תאריך ${n(fmtDate(s.period.to))} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
+              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))}${s.period.from_time ? html` בשעה ${n(s.period.from_time)}` : nothing} עד תאריך ${n(fmtDate(s.period.to))}${s.period.to_time ? html` בשעה ${n(s.period.to_time)}` : nothing} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
             </div>
           </div>
           <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>

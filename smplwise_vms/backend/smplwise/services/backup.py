@@ -611,7 +611,7 @@ def restorable(rel: str | None) -> bool:
 
 
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
-              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS) -> Path:
+              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
     left out and the manifest says so (`sensitive.state = omitted`)."""
@@ -643,10 +643,10 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
                 missing.append(ref)
         from . import energy_backup  # CR-023: daily totals always, the energy.db copy only when the setting asks for it
 
-        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history)
+        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()))
         from . import water_backup  # CR-WATER78: daily totals whenever water.db exists, the file only when the setting asks for it
 
-        water = water_backup.add_to_zip(settings, z, with_history=water_history)
+        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()))
         if sealed is not None:
             z.writestr(sens.MEMBER, sealed[1])
         manifest = {
@@ -753,14 +753,14 @@ def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", incl
         sens.password_bytes(backup_password, min_chars)  # refuse a weak / oversized password before the snapshot is taken
     return {"data": snapshot(conn, include_access, include_audit, include_events), "kind": kind, "schema": schema_version(conn), "note": note,
             "energy_history": energy_backup.include_history(conn), "water_history": water_backup.include_history(conn),
-            "backup_password": backup_password, "min_chars": min_chars}
+            "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn)}
 
 
 def write_prepared(settings: Settings, prepared: dict[str, Any]) -> dict[str, Any]:
     """CORE-05: the archive of a `prepare` snapshot - no database connection is used here."""
     p = prepared
     out = write_zip(settings, p["data"], p["kind"], p["schema"], p["note"], energy_history=p["energy_history"], water_history=p["water_history"],
-                    backup_password=p["backup_password"], min_chars=p["min_chars"])
+                    backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"])
     return entry(out)
 
 
@@ -1442,7 +1442,8 @@ def pre_upgrade(settings: Settings) -> Path | None:
             if stored == __version__:
                 return None
             data = snapshot(conn)
-            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}")
+            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}",
+                            split=_energy_backup.split_days(conn))
         finally:
             conn.close()
         prune(settings)

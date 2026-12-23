@@ -116,6 +116,8 @@ export interface EnergySettings extends Record<RetentionKey, number> {
   disk_free_bytes: number | null;
   /** What the state history (the main database) keeps of the meters, for a fixed time; null = the server does not say. */
   state_history: Wire.EnergyStateHistory | null;
+  /** Days that are split between two customers (TURNOVER-HOUR-AND-CARD-2800): their quarter hours are never deleted. */
+  split_days: number;
   meter_count: number;
   /** Per key: may this caller change it (retention classes need system.configure, drafts energy.manage). */
   editable: Record<RetentionKey, boolean>;
@@ -305,6 +307,7 @@ function wireSettings(w: WireSettings, meterCount: number): EnergySettings {
     unnamed: KEYS.filter((k) => (w.values[`energy.${k}`] ?? w.values[k]) === undefined),
     disk_free_bytes: w.storage?.disk_free_bytes ?? null,
     state_history: w.storage?.state_history ?? null,
+    split_days: w.storage?.split_days ?? 0,
     meter_count: w.storage?.estimate?.meters ?? meterCount,
     editable: Object.fromEntries(KEYS.map((k) => [k, !!(w.editable?.[`energy.${k}`] ?? w.editable?.[k])])) as EnergySettings['editable'],
     ranges: Object.fromEntries(KEYS.map((k) => [k, range(k)])) as EnergySettings['ranges'],
