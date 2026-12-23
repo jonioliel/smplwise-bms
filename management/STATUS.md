@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-23T05:35:10.089270+00:00
+Generated: 2026-12-23T05:35:41.809789+00:00
 
 Tasks: 1156 | Requirements: 1272 | Tests: 1289 | Screens: 32
 
@@ -9,11 +9,11 @@ No VMS implementation or hardware test is implied by this planning registry.
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 23
+- BACKLOG: 22
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 543
+- REVIEW: 544
 
 ## Release scope counts
 - BETA: 20
@@ -1193,7 +1193,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SCREEN-FIXES-2780](tasks/SCREEN-FIXES-2780.md) | V2 | REVIEW | Results announced with the state that proves them; the committee's review names the building; the file import fits its height | — |
 | [ACCESS-NAMES-AUTOMATIONS-2780](tasks/ACCESS-NAMES-AUTOMATIONS-2780.md) | V2 | REVIEW | Names instead of codes on the users page, and answers that fit an installation before its first sync | — |
 | [SMALL-FINDINGS-2780](tasks/SMALL-FINDINGS-2780.md) | V2 | REVIEW | Five small faults: the bridge key's times, save answers on an empty installation, the user list message, a permission that does not exist, the import steps | ACCESS-NAMES-AUTOMATIONS-2780 |
-| [SMALL-FINDINGS-ROW-2790](tasks/SMALL-FINDINGS-ROW-2790.md) | V2 | BACKLOG | The compact state row: the tile keeps its size, the heading and the hint start together | SMALL-FINDINGS-2780 |
+| [SMALL-FINDINGS-ROW-2790](tasks/SMALL-FINDINGS-ROW-2790.md) | V2 | REVIEW | The compact state row: the tile keeps its size, the heading and the hint start together | SMALL-FINDINGS-2780 |
 | [RELEASE-2780-TRAIN](tasks/RELEASE-2780-TRAIN.md) | V2 | DONE | Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes | — |
 | [TRUE-RESULTS-2780](tasks/TRUE-RESULTS-2780.md) | V2 | REVIEW | Every result is announced with the state that proves it; an inquiry is sent from a browser that keeps nothing | SCREEN-FIXES-2780, RESIDENT-SAME-PERSON-2780 |
 | [STATION-AKUVOX-NO-ACCOUNT-2780](tasks/STATION-AKUVOX-NO-ACCOUNT-2780.md) | V2 | REVIEW | A station's picture without an Arx video account, and only the actions a station supports | STATION-LIVE-TOGGLE-2770 |

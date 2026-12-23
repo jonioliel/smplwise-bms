@@ -47816,7 +47816,7 @@
     "test_ids": [
       "AT-SMALL-FINDINGS-ROW-2790-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P3",
     "model_policy": {
