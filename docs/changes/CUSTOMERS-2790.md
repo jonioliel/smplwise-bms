@@ -100,12 +100,19 @@ belong in the release notes:
 
 ## 5. Tests
 
-See the table at the end of the run. The new ones of this branch:
+The new ones of this branch:
 
 - `smplwise_vms/backend/tests/test_customers_2790.py`: one name for a unit in every answer; one person from a new customer in the electricity,
   through the water, the residents, a unit of the site's own type, a turnover in the middle of a month, an empty place, the next customer and
   the final bill, to the card of whoever left; and the bills with the switch turned off again.
-- `frontend/tests/customers-2790.spec.ts`, `frontend/tests/unit-customers-2790.spec.ts`: the row of a turnover on the card.
+- `smplwise_vms/backend/tests/test_customer_restore_merge_2790.py`: a backup from before a turnover, merged and replaced: no draft over the last
+  day of whoever left, one customer in a place, an undone turnover stays undone, half a row of an archive, and the refusal in words. On the code
+  before the fix the cases of the three findings fail.
+- `smplwise_vms/backend/tests/test_turnover_seal_2790.py` (row TURNOVER-SEAL-2790): the issue of a bill checks the days of its customer by itself, and
+  a draft over the last day stops the turnover.
+- `frontend/tests/customers-2790.spec.ts`, `frontend/tests/unit-customers-2790.spec.ts`: the row of a turnover on the card, and the key of the
+  turnover on a phone for a customer with one unit (it was missing there; found by the walk through the screens as one person).
+- `frontend/tests/unit-restore-left-out-2790.spec.ts`: the sentence of the backup screen about what a merge left out.
 - `frontend/tests/customer-turnover-2780.spec.ts`, "where the reader is".
 - `smplwise_vms/backend/tests/test_tickets_naming.py`: the customers group of texts is held to the naming rule.
 

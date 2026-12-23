@@ -47,11 +47,13 @@ export async function turned(page: Page, customer: string, items: Turnover[] | '
   });
   return sent;
 }
+/** What is fetched when it is first opened, like the card and the window of the turnover: a busy machine served such a file after 7 seconds. */
+export const FIRST = { timeout: 20_000 };
 /** The card of a customer of the bills, at his units (a phone opens one part at a time). */
 export async function card(page: Page, id: string, scheme: 'light' | 'dark' = 'light') {
   await gotoApp(page, at(`/infra/electricity/customers/e-${id}`, scheme));
   const view = page.locator('customer-card-view');
-  await expect(view).toBeVisible();
+  await expect(view).toBeVisible(FIRST);
   if (test.info().project.name === 'mobile') await view.locator('[data-open="units"]').click();
   await expect(view.locator('[data-part="units"]')).toBeVisible();
   return view.locator('[data-part="units"]');
@@ -84,7 +86,7 @@ export async function limited(page: Page, lang: 'he' | 'en' = 'he', scheme: 'lig
   });
   await gotoApp(page, at('/infra/electricity/customers/e-c1', scheme));
   const view = page.locator('customer-card-view');
-  await expect(view).toBeVisible();
+  await expect(view).toBeVisible(FIRST);
   if (test.info().project.name === 'mobile') await view.locator('[data-open="people"]').click();
   else if (!(await view.locator('[data-part="people"]').isVisible())) await view.getByRole('tab').nth(1).click();
   return sent;
