@@ -17,7 +17,7 @@ export const amount = (x: string | number, unit: 'kWh' | 'm3'): string => (unit 
 export const mediumIcon = (m: Medium): IconName => (m === 'water' ? 'drop' : 'bolt');
 export const mediumText = (m: Medium): string => (m === 'water' ? tr('מים') : tr('חשמל'));
 
-export const placeLine = (p: Pick<TurnoverPlace, 'unit_id' | 'label' | 'kind' | 'floor_name' | 'building_name'>): string =>
+export const placeLine = (p: Pick<TurnoverPlace, 'unit_id' | 'unit_name' | 'label' | 'floor_name' | 'building_name'>): string =>
   [placeText(p), p.unit_id ? p.floor_name : '', p.building_name].filter(Boolean).join(' · ');
 
 /** A meter at the midnight of a day. */

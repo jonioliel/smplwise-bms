@@ -600,6 +600,263 @@ def test_a_customer_that_exists_enters(w):
     assert after["billing"]["customer_number"] and after["holdings"][0]["starts_on"] == "2026-09-15" and len(w.accounts(after)) == 1
 
 
+# ================================================================ whoever enters has an account already, and accounts that rest
+
+def ruth(w, first: str | None = "2026-09-15", meter: str = "[מונה 5]", **more) -> tuple[dict, dict | None]:
+    """A customer who exists, with an account on the meter of the unit before the turnover is told; and the body that lets her in."""
+    known = w.customer("רות אלמוג", contacts=[w.g.cards[NEW]["id"]])
+    return {"customer_id": known["id"], "contacts": []}, w.account(known, meter, "חשמל רות", first=first, **more) if first else None
+
+
+def live(w, name: str = "רות אלמוג") -> list[dict]:
+    return w.accounts(w.next_card(name))
+
+
+def set_account(w, aid: str, expect: int = 200, base: str = f"{API}/energy", **change) -> dict:
+    return w.ask("PATCH", f"{base}/accounts/{aid}", {"base_revision": w.ask("GET", f"{base}/accounts/{aid}")["revision"], **change}, expect=expect)
+
+
+def twin(w, aid: str, name: str) -> None:
+    """A second account on the same meters, from before the rule that refuses one."""
+    with w.db.connection() as conn:
+        row = {**dict(conn.execute("SELECT * FROM energy_accounts WHERE id = ?", (aid,)).fetchone()), "id": "twin", "name": name}
+        conn.execute(f"INSERT INTO energy_accounts({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+        conn.execute("INSERT INTO energy_account_meters SELECT 'twin', meter_id FROM energy_account_meters WHERE account_id = ?", (aid,))
+
+
+def next_month(w) -> list[tuple]:
+    """October came and the automatic run passed: the bills of who entered."""
+    from smplwise.services import energy_billing as eb
+
+    with w.db.connection() as conn:  # the rows were written by the real clock
+        conn.execute("UPDATE energy_accounts SET created_at = '2026-09-17T09:00:00Z'")
+    w.r.linear("m5", utc(2026, 9, 17, 10), utc(2026, 10, 6, 9), 2_141_000, 1000)
+    w.clock.at = utc(2026, 10, 6, 9)
+    eb.auto_generate(w.db)
+    return [(b["period"]["from"], b["period"]["to"], b["total"]) for b in w.bills(w.next_card("רות אלמוג"))]
+
+
+def test_an_account_the_next_customer_has_already_goes_on_and_no_second_one_is_opened(w):
+    nxt, acc = ruth(w)
+    p = w.preview(next=nxt)
+    assert p["ready"] is False and p["blockers"] == [] and codes(p["missing"]) == ["account_continues"], "asked, never decided in silence"
+    said = p["missing"][0]
+    assert "חשמל רות" in said["text"] and "15.09.2026" in said["text"] and (said["medium"], said["account_id"]) == ("energy", acc["id"])
+    assert p["accounts"][0]["opens"] is None
+    assert p["accounts"][0]["continues"] == {"account_id": acc["id"], "name": "חשמל רות", "first_period_start": "2026-09-15", "auto_mode": "draft"}
+    before = w.dump()
+    assert codes(w.save(next=nxt, expect=409)["details"]["missing"]) == ["account_continues"] and w.dump() == before, "stopped, unless a person says so"
+    done = w.save(next=nxt, accept=True)
+    assert [a["id"] for a in live(w)] == [acc["id"]]
+    mine = w.ask("GET", w.url(customer=w.next_card("רות אלמוג")))["items"][0]["opened"]
+    assert [(o["account_id"], o["existing"]) for o in mine] == [(acc["id"], True)]
+    assert next_month(w) == [("2026-09-15", "2026-09-30", "226.56")], "16 x 24 x 0.5000 and VAT, once"
+    assert done["finals"][0]["total"] == "198.24"
+
+
+@pytest.mark.parametrize("first", ["2026-09-01", "2026-09-20"])
+def test_an_account_without_bills_begins_on_the_day_its_customer_enters(w, first):
+    nxt, acc = ruth(w, first)
+    before = w.state()
+    assert w.preview(next=nxt)["accounts"][0]["continues"]["first_period_start"] == "2026-09-15"
+    done = w.save(next=nxt, accept=True, leaving=[])
+    assert live(w)[0]["first_period_start"] == "2026-09-15"
+    r = w.c.post(f"{API}/energy/accounts/{acc['id']}/bills", json={"period": {"from": "2026-09-01", "to": "2026-09-16"}, "client_request_id": uuid.uuid4().hex})
+    assert (r.status_code, r.json()["code"]) == (409, "account_passed_on"), "the days before are of who left"
+    w.undo(done)
+    assert live(w)[0]["first_period_start"] == first and w.state() == before
+
+
+@pytest.mark.parametrize("case", ["billed", "part_of_the_meters", "two_of_them"])
+def test_an_account_that_cannot_go_on_stands_in_the_way_until_it_rests(w, case):
+    if case == "part_of_the_meters":
+        w.meter("m9", "מונה 9")
+        set_account(w, w.acc["id"], formula={"text": "[מונה 5] + [מונה 9]"})
+    nxt, acc = ruth(w, "2026-09-01")
+    if case == "billed":
+        w.issue(w.draft(acc["id"], {"from": "2026-09-01", "to": "2026-09-10"}))
+    if case == "two_of_them":
+        twin(w, acc["id"], "חשמל רות ב")
+    p = w.preview(next=nxt)
+    assert codes(p["blockers"]) == ["account_in_the_way"] and "חשמל רות" in p["blockers"][0]["text"] and p["accounts"][0]["opens"] is None
+    for i in {b["account_id"] for b in p["blockers"]}:
+        set_account(w, i, status="paused")
+    p = w.preview(next=nxt)
+    assert p["blockers"] == [] and p["accounts"][0]["opens"]["first_period_start"] == "2026-09-15"
+    w.save(next=nxt, accept=True)
+    assert [a["first_period_start"] for a in live(w) if a["status"] == "active"] == ["2026-09-15"]
+
+
+def test_a_bill_of_the_account_that_went_on_keeps_the_turnover(w):
+    nxt, acc = ruth(w)
+    done = w.save(next=nxt, accept=True)
+    assert done["undo"]["possible"] is True
+    w.issue(w.draft(acc["id"], {"from": "2026-09-15", "to": "2026-09-16"}))
+    assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
+
+
+def test_two_accounts_of_who_leaves_on_one_meter_never_become_two_of_the_next(w):
+    twin(w, w.acc["id"], "חשמל 5 ב")
+    p = w.preview()
+    assert codes(p["blockers"]) == ["counted_twice"] and "חשמל 5" in p["blockers"][0]["text"] and "חשמל 5 ב" in p["blockers"][0]["text"]
+    left = w.save(next=None, starts_on=None, ends_on="2026-09-14", accept=True)
+    w.undo(left)
+    assert {a["id"]: a["status"] for a in w.accounts(w.old)} == {w.acc["id"]: "active", "twin": "active"}, "the undo gives back what was there"
+    set_account(w, "twin", status="paused")
+    w.save(accept=True)
+    assert len(live(w, NEW)) == 1
+
+
+@pytest.mark.parametrize("base", [f"{API}/energy", WATER])
+def test_a_customer_has_one_active_account_on_a_meter(w, water, base):
+    mine = {f"{API}/energy": w.acc, WATER: w.water}[base]
+    old = w.ask("GET", f"{base}/accounts/{mine['id']}")
+    body = {"name": "עוד אחד", "customer_id": w.old["billing"]["id"], "formula": {"ast": old["formula"]["ast"]}, "tariff_id": old["tariff"]["id"], "period_months": 1,
+            "period_anchor_day": 1, "first_period_start": "2026-09-01"}
+    refused = w.ask("POST", f"{base}/accounts", body, expect=409)
+    assert refused["code"] == "account_exists" and refused["details"]["account_id"] == mine["id"] and mine["name"] in refused["message"]
+    set_account(w, mine["id"], base=base, status="paused")
+    second = w.ask("POST", f"{base}/accounts", body, expect=201)
+    assert set_account(w, mine["id"], base=base, status="active", expect=409)["code"] == "account_exists", "nor by waking the one that rested"
+    other = w.customer("רות אלמוג")
+    third = w.ask("POST", f"{base}/accounts", {**body, "customer_id": other["billing"]["id"]}, expect=201)
+    assert set_account(w, third["id"], base=base, customer_id=w.old["billing"]["id"], expect=409)["code"] == "account_exists", "nor by moving one"
+    set_account(w, second["id"], base=base, name="שם אחר")
+    set_switch(w.db, "customers.enabled", False)
+    w.ask("POST", f"{base}/accounts", body, expect=201)
+
+
+def test_a_meter_that_is_shared_or_taken_off_is_not_counted_twice(w):
+    """A main meter less the unit's own, beside the unit's own: each kWh is charged once. The same for two halves."""
+    w.meter("m1", "מונה ראשי")
+    w.account(w.old, "[מונה ראשי] - [מונה 5]", name="שאר הקומה")
+    other = w.customer("רות אלמוג")
+    w.account(other, "[מונה 5] * 0.5", name="חצי")
+    w.account(other, "[מונה 5] * 0.5", name="חצי שני")
+    r = w.c.post(f"{API}/energy/accounts", json={"name": "עוד", "customer_id": other["billing"]["id"], "formula": {"text": "[מונה 5] * 0.5"}, "tariff_id": w.tariff,
+                                                 "period_months": 1, "period_anchor_day": 1, "first_period_start": "2026-09-01"})
+    assert (r.status_code, r.json()["code"]) == (409, "account_exists")
+    p = w.preview()
+    assert p["blockers"] == [] and [a["opens"]["name"] for a in p["accounts"]] == ["חשמל 5", "שאר הקומה"]
+
+
+def test_an_account_that_rests_is_said_and_is_closed_with_the_others(w):
+    set_account(w, w.acc["id"], status="paused")
+    before = w.state()
+    p = w.preview()
+    a = p["accounts"][0]
+    assert (a["id"], a["paused"], a["chosen"], a["final"], a["opens"]) == (w.acc["id"], True, True, None, None)
+    assert [(i["code"], i["account_id"]) for i in p["missing"]] == [("account_paused", w.acc["id"])] and p["next"]["opens_billing"] is False
+    assert "חשמל 5" in p["missing"][0]["text"] and "14.09.2026" in p["missing"][0]["text"]
+    done = w.save(accept=True, leaving=[])
+    assert done["finals"] == [] and w.next_card()["billing"] is None
+    assert set_account(w, w.acc["id"], status="active", expect=409)["code"] == "account_passed_on"
+    r = w.c.post(f"{API}/energy/accounts/{w.acc['id']}/bills", json={"period": {"from": "2026-09-15", "to": "2026-09-16"}, "client_request_id": uuid.uuid4().hex})
+    assert (r.status_code, r.json()["code"]) == (409, "account_passed_on"), "never the days of the next customer"
+    w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-14"})  # his own days can still be billed by hand
+    draft = next(b for b in w.bills(w.old) if b["state"] == "draft")
+    w.ask("DELETE", f"{API}/energy/bills/{draft['id']}?row_version={draft['row_version']}", expect=204)
+    w.undo(done)
+    assert w.state() == before
+    set_account(w, w.acc["id"], status="active")
+    assert w.preview()["ready"] is True
+
+
+def test_an_account_that_rests_beside_the_one_that_is_billed_is_closed_too(w):
+    set_account(w, w.acc["id"], status="paused")
+    now = w.account(w.old, "[מונה 5]", name="חשמל 5 חדש", first="2026-09-01")
+    p = w.preview()
+    assert {a["id"]: (a["paused"], bool(a["final"]), bool(a["opens"])) for a in p["accounts"]} == {w.acc["id"]: (True, False, False), now["id"]: (False, True, True)}
+    assert p["missing"] == [] and p["ready"] is True, "the meter is billed by the other one"
+    w.save()
+    assert set_account(w, w.acc["id"], status="active", expect=409)["code"] == "account_passed_on" and len(live(w, NEW)) == 1
+
+
+def test_an_account_that_rests_passes_on_with_the_meter_when_only_the_other_was_chosen(w):
+    w.ask("POST", f"{URL}/{w.old['id']}/holdings", {"unit_id": w.ids["a9"], "starts_on": "2026-01-01"})
+    set_account(w, w.acc["id"], status="paused")
+    now = w.account(w.old, "[מונה 5]", name="חשמל 5 חדש", first="2026-09-01")
+    pick = {"accounts": [{"medium": "energy", "id": now["id"]}]}
+    assert {a["id"]: a["chosen"] for a in w.preview(**pick)["accounts"]} == {w.acc["id"]: True, now["id"]: True}
+
+
+def test_an_account_that_rested_opens_none_for_who_enters_later(w):
+    set_account(w, w.acc["id"], status="paused")
+    now = w.account(w.old, "[מונה 5]", name="חשמל 5 חדש", first="2026-09-01")
+    w.save(next=None, starts_on=None, ends_on="2026-09-10")
+    p = w.preview()
+    assert p["ready"] is True and {a["id"]: bool(a["opens"]) for a in p["accounts"] if a["chosen"]} == {now["id"]: True}
+    w.save()
+    assert len(live(w, NEW)) == 1
+
+
+@pytest.mark.parametrize("alone", [True, False])
+def test_the_mark_together_is_of_two_who_are_there_and_not_of_the_place(w, alone):
+    """Ruth shared the unit with Dana. Whoever enters instead of her shares it only while Dana is still there."""
+    unit = w.ids["a5"]
+    second = w.customer("רות אלמוג", billing=False, holdings=[{"unit_id": unit, "starts_on": "2026-02-01", "together": True}])
+    if alone:
+        w.save(next=None, starts_on=None, ends_on="2026-09-10", accept=True)
+    body = {"holding_id": second["holdings"][0]["id"], "starts_on": "2026-09-15", "next": {"name": "גיא שקד", "contacts": []}}
+    p = w.ask("POST", w.url("/preview", second), body)
+    w.ask("POST", w.url("", second), {**body, "plan": p["plan"], "accept_missing": True, "client_request_id": uuid.uuid4().hex}, expect=201)
+    assert w.next_card("גיא שקד")["holdings"][0]["together"] is (not alone)
+
+
+def test_whoever_enters_while_the_other_stays_shares_the_unit(w):
+    w.customer("רות אלמוג", billing=False, holdings=[{"unit_id": w.ids["a5"], "starts_on": "2026-02-01", "together": True}])
+    w.save()
+    assert w.next_card()["holdings"][0]["together"] is True
+
+
+def test_a_customer_who_joined_since_is_not_written_over_by_the_undo(w):
+    done = w.save()
+    w.customer("רות אלמוג", billing=False, holdings=[{"unit_id": w.ids["a5"], "starts_on": "2026-09-16", "together": True}])
+    state = w.ask("GET", w.url())["items"][0]["undo"]
+    assert (state["possible"], codes(state["why"])) == (False, ["changed_since"]) and w.undo(done, expect=409)["code"] == "turnover_kept"
+
+
+def test_a_contact_of_another_unit_can_enter(w):
+    eli = w.g.cards["אלי מזרחי"]
+    p = w.preview(next={"name": "חברה לדוגמה", "kind": "company", "contacts": [eli["id"]]})
+    assert [(x["name"], x["unit_label"], x["action"]) for x in p["people"] if x["side"] == "entering"] == [("אלי מזרחי", "9", "stay")]
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_draft_a_person_made_is_still_billed_after_the_turnover(w, turned):
+    """An older draft by hand is removed after a month. On an open account the automatic run makes those days again; a closed account has no
+    such run, so its draft waits for a person."""
+    from smplwise.services import energy_billing as eb
+
+    with w.db.connection() as conn:
+        conn.execute("UPDATE energy_accounts SET created_at = '2026-07-20T09:00:00Z'")
+    w.ask("POST", f"{API}/energy/bills/{w.august['id']}/void", {"row_version": w.august["row_version"], "reason": "טעות"})
+    hand = w.draft(w.acc["id"], AUGUST)
+    if turned:
+        p = w.preview()
+        assert [(i["code"], i["bill_id"], i["days"]["to"]) for i in p["missing"]] == [("draft_waits", hand["id"], "2026-08-31")]
+        assert "חשמל 5" in p["missing"][0]["text"] and "01.08.2026" in p["missing"][0]["text"]
+        w.save(accept=True)
+    w.clock.at = utc(2026, 10, 6, 9)
+    eb.auto_generate(w.db)
+    w.clock.at = utc(2027, 1, 25, 9)
+    eb.retention(w.db, None, now=w.clock.at)
+    eb.auto_generate(w.db)
+    august = [b for b in w.bills(w.old) if b["state"] == "draft" and b["period"]["from"] == "2026-08-01"]
+    assert [(b["period"]["to"], b["id"] == hand["id"]) for b in august] == [("2026-08-31", turned)]
+
+
+def test_a_correction_that_was_left_is_cleaned_away_also_after_a_turnover(w):
+    """Its days are on the bill it was to correct."""
+    from smplwise.services import energy_billing as eb
+
+    fix = w.ask("POST", f"{API}/energy/bills/{w.august['id']}/correct", {"client_request_id": uuid.uuid4().hex}, expect=None)
+    assert fix.get("state") == "draft", fix
+    w.save(accept=True)
+    eb.retention(w.db, None, now=utc(2027, 1, 25, 9))
+    assert [b["state"] for b in w.bills(w.old) if b["period"]["from"] == "2026-08-01"] == ["issued"]
+
+
 # ================================================================ the undo
 
 def test_the_undo_gives_everything_back(w):
@@ -628,6 +885,27 @@ def test_a_bill_issued_to_who_entered_keeps_the_turnover_too(w):
     assert (mine["possible"], codes(mine["why"]), mine["permanent"]) == (False, ["other_card"], []), "his card says nothing of who left"
     w.issue(w.draft(w.accounts(w.next_card())[0]["id"], {"from": "2026-09-15", "to": "2026-09-16"}))
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
+
+
+@pytest.mark.parametrize("whose", ["leaving", "entering"])
+def test_a_bill_that_was_cancelled_does_not_hold_the_turnover(w, whose):
+    """A cancelled bill asks nobody for money. It stays on the list with its number, and the undo gives everything else back."""
+    first = w.draft(w.acc["id"], {"from": "2026-09-01", "to": "2026-09-14"})
+    done = w.save(leaving=[])
+    if whose == "leaving":
+        bill = w.issue(w.ask("GET", f"{API}/energy/bills/{done['finals'][0]['bill_id']}"))
+    else:
+        bill = w.issue(w.draft(w.accounts(w.next_card())[0]["id"], {"from": "2026-09-15", "to": "2026-09-16"}))
+    assert codes(w.undo(done, expect=409)["details"]["why"]) == ["bill_issued"]
+    w.ask("POST", f"{API}/energy/bills/{bill['id']}/void", {"row_version": bill["row_version"], "reason": "ההחלפה נרשמה בטעות"})
+    now = w.ask("GET", w.url())["items"][0]["undo"]
+    assert (now["possible"], now["why"]) == (True, [])
+    w.undo(done)
+    kept = w.ask("GET", f"{API}/energy/bills/{bill['id']}")
+    assert (kept["state"], kept["number"], kept["snapshot"]) == ("void", bill["number"], bill["snapshot"])
+    assert [a["status"] for a in w.accounts(w.old)] == ["active"] and w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] is None
+    [back] = [b for b in w.bills(w.old) if b["state"] == "draft"]
+    assert back["period"] == first["period"] and NEW not in [c["name"] for c in w.ask("GET", URL)["items"]]
 
 
 def test_what_was_changed_by_hand_since_is_not_overwritten(w):
@@ -811,6 +1089,66 @@ def test_an_account_that_rests_ends_with_the_stay(w):
     w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{card['holdings'][0]['id']}", {"revision": card["revision"], "ends_on": "2026-09-10"})
     w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": w.ask("GET", f"{API}/energy/accounts/{w.acc['id']}")["revision"], "status": "paused"})
     assert on_card(w, w.old) == [("power", "מונה 5", "2026-01-01", "2026-09-10")]
+
+
+def moved_in(w, base: str, first: str | None = "2026-09-11") -> dict:
+    """Ruth is in the unit from `first`, after Dana left on 10 September; nobody used the turnover. Her account counts the same meter."""
+    hold = w.old["holdings"][0]["id"]
+    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{hold}", {"revision": w.ask("GET", f"{URL}/{w.old['id']}")["revision"], "ends_on": "2026-09-10"})
+    other = w.customer("רות אלמוג", holdings=[{"unit_id": w.ids["a5"], "starts_on": first}] if first else [])
+    if base == WATER:
+        old = w.ask("GET", f"{WATER}/accounts/{w.water['id']}")
+        return w.ask("POST", f"{WATER}/accounts", {"name": "מים רות", "customer_id": other["billing"]["id"], "tariff_id": old["tariff"]["id"], "auto_mode": "off",
+                                                   "formula": {"text": old["formula"]["text"]}, "period_months": 1, "period_anchor_day": 1, "first_period_start": "2026-09-11"}, expect=201)
+    return w.account(other, "[מונה 5]", "חשמל רות", first="2026-09-11")
+
+
+@pytest.mark.parametrize("known_day", [True, False])
+@pytest.mark.parametrize("base", [f"{API}/energy", WATER])
+def test_the_history_of_an_account_begins_when_its_customer_entered(w, water, base, known_day):
+    """An account that was opened without a turnover, on a meter that counted for whoever was there before: the days before are not in its
+    history, in the comparison, nor in the chart on the paper. The same when nobody wrote down when she entered."""
+    account = moved_in(w, base, "2026-09-11" if known_day else None)
+    month_is_over(w)
+    got = w.ask("GET", f"{base}/accounts/{account['id']}/history")
+    assert [p["from"] for p in got["periods"]][:1] == ["2026-09-11"], [p["from"] for p in got["periods"]]
+    if base != WATER:
+        assert got["comparison"]["previous"] == [] and got["comparison"]["same_period_last_year"] is None
+    bill = w.draft(account["id"], {"from": "2026-09-11", "to": "2026-09-30"}, base)
+    assert (bill["snapshot"].get("history") or {"previous": []})["previous"] == []
+
+
+def test_the_first_day_that_was_typed_late_can_still_be_corrected(w):
+    """Only what is shown is cut: nothing is written, so an innocent correction is not refused."""
+    account = moved_in(w, f"{API}/energy")
+    fixed = w.ask("PATCH", f"{API}/energy/accounts/{account['id']}", {"base_revision": account["revision"], "first_period_start": "2026-09-05"})
+    assert fixed["first_period_start"] == "2026-09-05"
+
+
+def test_an_account_nobody_was_before_keeps_its_whole_history(w):
+    """She holds the unit since January and the account was opened in September: August is hers."""
+    w.r.add_meter("m8", "מונה מחסן")
+    w.r.linear("m8", AUG1, NOW, 0, 1000)
+    account = w.account(w.old, "[מונה מחסן]", "מחסן", first="2026-09-01")
+    month_is_over(w)
+    assert w.ask("GET", f"{API}/energy/accounts/{account['id']}/history")["periods"][0]["from"] == "2026-08-01"
+    set_switch(w.db, "customers.enabled", False)
+    assert w.ask("GET", f"{API}/energy/accounts/{account['id']}/history")["periods"][0]["from"] == "2026-08-01"
+
+
+@pytest.mark.parametrize("url", ["energy/meters/m5/series", "energy/meters/m5/readings", "energy/consumption?meter_ids=m5&from=2026-09-01T00:00:00Z&to=2026-09-10T00:00:00Z",
+                                 "infra/water/meters/{water}/series", "infra/water/meters/{water}/readings",
+                                 "infra/water/consumption?meter_ids={water}&from=2026-09-01T00:00:00Z&to=2026-09-10T00:00:00Z"])
+def test_the_readings_of_a_meter_know_no_customer_and_are_for_the_staff_only(w, water, url):
+    """They are read for the whole site, with its own permission: neither a manager of the residents nor a resident gets them."""
+    known_meter(w)
+    path = f"{API}/{url.format(water=w.water_meter)}"
+    assert w.c.get(path).status_code == 200
+    assert w.c.get(path, headers=as_user(manager_of(w))).status_code == 403
+    noam = w.g.pair(PHONE_D)
+    w.g.session(noam)
+    r = w.g.get(noam, path)
+    assert r.status_code in (401, 403, 404) and "kwh" not in r.text and "m3" not in r.text
 
 
 # ================================================================ the paper of a final bill

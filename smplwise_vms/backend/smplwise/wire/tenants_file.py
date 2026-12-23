@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from . import ExactModel
-from .tenants import TenantCard, UnitKind
+from .tenants import TenantCard, UnitKind, UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset({"GET /tenants/cards/{card_id}/file/export", "GET /tenants/units/{unit_id}/file/export"})
@@ -35,6 +35,7 @@ class TenantFileCan(ExactModel):
 class TenantFileCard(TenantCard):
     """The core's card view (masked number per the committee settings; the management's fields null for others) and its place."""
     unit_label: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     floor_id: str
     floor_name: str
     building_id: str
@@ -45,6 +46,7 @@ class TenantFileUnitRef(ExactModel):
     """The card's unit and how many live residents it has (the apartment file shows them all)."""
     id: str
     label: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     residents: int
 
 
@@ -65,6 +67,8 @@ class TenantFileUnit(ExactModel):
     id: str
     label: str
     kind: UnitKind  # TENANTS-UNIT-KIND-PARKING-2740: the one unit-kind type (it was its own copy of the list)
+    type: str | None = None  # UNIT-TYPES-2780
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     floor_id: str
     floor_name: str
     building_id: str
@@ -127,6 +131,7 @@ class TenantFileRow(ExactModel):
     means: str | None = None
     reported_by_card: bool | None = None
     unit_label: str | None = None
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     urgent: bool | None = None
     reach: str | None = None
     delivered_at: str | None = None

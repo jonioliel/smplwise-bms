@@ -38,7 +38,7 @@ test.describe('TENANTS-PAY-2690 residents\' payments section', () => {
       ],
     });
     expect(out?.charges.map((c) => c.id)).toEqual(['r1']);
-    expect(Object.keys(out!.charges[0]).sort()).toEqual(['amount_minor', 'building', 'can_report', 'currency', 'due_date', 'id', 'notice', 'pay_link', 'payee', 'period', 'state', 'title', 'unit']);
+    expect(Object.keys(out!.charges[0]).sort()).toEqual(['amount_minor', 'building', 'can_report', 'currency', 'due_date', 'id', 'notice', 'pay_link', 'payee', 'period', 'state', 'title', 'unit', 'unit_name']);
     expect(cleanAnswer(null)).toBeNull();
     expect(cleanAnswer({ charges: 'x' })).toBeNull();
   });

@@ -4,7 +4,10 @@
  */
 import type { CellState, Means, Recurrence, Split } from './payments-logic';
 import type { TenantChargePreviewUnit } from '../api/generated/wire-tenants-payments';
+import type { TenantsStructure } from '../api/generated/wire-tenants';
+import type { TenantUnitType } from '../api/generated/wire-tenants-unit-types';
 import { tr } from '../i18n/msg/tenants-payments';
+import { typeWord, wordsOfKind } from './unit-types-logic';
 
 export function stateText(s: CellState): string {
   switch (s) {
@@ -32,29 +35,21 @@ export function recurrenceText(r: Recurrence): string {
   return r === 'monthly' ? tr('חודשית') : tr('חד-פעמית');
 }
 
-export function kindText(k: string): string {
-  switch (k) {
-    case 'apartment': return tr('דירות');
-    case 'shop': return tr('חנויות');
-    case 'office': return tr('משרדים');
-    case 'storage': return tr('מחסנים');
-    case 'parking': return tr('חניות');
-    case 'vacant': return tr('פנויות');
-    default: return k;
+/** UNIT-TYPES-2780: a demand is priced by what a unit behaves like; people read what this building's units of the kind are called
+ * (unit-types-logic.ts `wordsOfKind`). */
+export function kindWord(kind: string, form: 'one' | 'many', types: readonly TenantUnitType[], building: Pick<TenantsStructure, 'floors'> | null): { text: string; full: string } {
+  if (kind === 'vacant') {
+    const word = form === 'many' ? tr('פנויות') : tr('יחידה פנויה');
+    return { text: word, full: word };
   }
+  return wordsOfKind(kind, form, types, new Set((building?.floors ?? []).flatMap((f) => f.units.filter((u) => u.kind === kind).map((u) => u.type))));
 }
 
-/** TENANTS-PAY-BY-SIZE-2730: one unit of a kind ("דירה"), for the amount of each kind. */
-export function kindOne(k: string): string {
-  switch (k) {
-    case 'apartment': return tr('דירה');
-    case 'shop': return tr('חנות');
-    case 'office': return tr('משרד');
-    case 'storage': return tr('מחסן');
-    case 'parking': return tr('חניה');
-    case 'vacant': return tr('יחידה פנויה');
-    default: return k;
-  }
+/** UNIT-TYPES-2780: beside a unit whose type is not the kind it is priced as: "חדר 304 · כמו דירה". */
+export function behavesText(kind: string, types: readonly TenantUnitType[]): string {
+  if (kind === 'vacant') return tr('יחידה פנויה');
+  const word = typeWord(types, kind);
+  return word && tr('כמו {kind}', { kind: word });
 }
 
 /** TENANTS-PAY-BY-SIZE-2730: the three ways of a demand's amount, as the form offers them. */

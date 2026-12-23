@@ -72,8 +72,8 @@ meter on its gateway, when it says one. `yesterday_kwh` = yesterday until this h
 it feeds none or has no value now. `alerts` = the kinds that stand on the meter; the alerts themselves are in the answer's `alerts`.
 
 `summary.source`: `main` = the total is read from the main meter (or from several main meters that nothing feeds); `meters` = there is no one main meter,
-so it is the sum of the meters that nothing feeds. `power_kw` is null when a main meter has no value now (`power_reason: "not_reporting"`) and when nothing
-measures power (`"no_power"`). In a sum of meters, `missing` says how many have no value now. `"several_mains"` (added 22.12, after the review): more than one
+so it is the sum of the meters that nothing feeds; it may hold the main meter of one building and the meters of another that has none. `power_kw` is null when
+a main meter in it has no value now (`power_reason: "not_reporting"`), also in such a sum, and when nothing measures power (`"no_power"`). In a sum of meters, `missing` says how many have no value now. `"several_mains"` (added 22.12, after the review): more than one
 meter of a building is marked as main and the tree does not say how they stand to one another. Then `source` and every number of the building are null,
 `meter_ids` is empty, and the page asks for the tree. The meters themselves are answered as always.
 
@@ -219,7 +219,10 @@ the alerts always. Only a person with `energy.view` can get one, whoever is chos
 - **The building.** One main meter, or the meters at the top of the saved tree, give the load of the building. With neither, it is the sum of all the
   meters. A board is never added to the meter that feeds it. A meter that feeds others is in the tree also when nobody placed the meter itself. Several
   meters marked as main in one building that the tree says nothing of give no sum (`power_reason: "several_mains"`), and so does one beside a main that is
-  in the tree: nobody knows which feeds which. Mains of different buildings, by the floor chosen for them, are added.
+  in the tree: nobody knows which feeds which. Mains of different buildings, by the unit or the floor chosen for them, are added.
+- **A site of several buildings.** The meters of a building without a main meter are added to the main meter of another building. A meter with no building counts
+  as behind the main. While it is not known in which building a main meter is (no floor, and the tree puts nothing with a floor under it), it may feed them all,
+  so nothing is added to it.
 - **The monthly report of the building** sums by the same rule (`meter_tree.tops`): the main meter and the meters behind it are not added together. Without a
   mark and without a tree the report is what it was, to the last field. A month from the main meter is not compared with a month without it.
 - **A damaged `measure.db`** stops nothing: it is renamed to `measure.db.damaged-<time>`, said once in the log, and a new history begins. It is never deleted;
@@ -274,13 +277,17 @@ together a day costs 210.7 MB in 92,210 writes, with the readings of one moment 
 
 ## Tests
 
-Row, 22.12.2026, test runner: 134 tests passed, 0 failed (`test_meter_control_server_2780.py` 35, `test_meter_history_server_2780.py` 37,
-`test_meter_alerts_server_2780.py` 30, `test_meter_control_upgrade_2780.py` 9, `test_meter_control_review_2780.py` 23). The meters in them are simulated; nothing was run against real meters or an
+Row, 22.12.2026, test runner: 141 tests passed, 0 failed (`test_meter_control_server_2780.py` 35, `test_meter_history_server_2780.py` 37,
+`test_meter_alerts_server_2780.py` 30, `test_meter_control_upgrade_2780.py` 9, `test_meter_control_review_2780.py` 30). The meters in them are simulated; nothing was run against real meters or an
 installed add-on.
 
 After the corrections of the independent review (a damaged history, the tree that is not complete, several mains, the monthly report, the beginning of an alert that
 could not be written): 57 files of the electricity, the bills, the backup, the databases, the migrations, the translations, the monthly report and the wire
 models, 939 tests on the runner: 934 passed, 5 skipped, 0 failed.
+
+After the last correction (a site of several buildings), 23.12.2026: 36 files of the meters, the electricity, the bills, the reports and the wire models, 1,653 tests
+on the runner: 1,652 passed, 1 skipped, 0 failed. The page of a site of one building is identical to the one before that correction, to the last field, in 11 cases
+(with and without a main, places, a whole tree and a part of one, several mains, a paused meter, a main that is silent).
 
 Before them, with the neighbours (electricity, bills, notifications, translations, backup, migrations, page access, wire models, water, health): 128 files, 2,478 tests, the
 last run of each file. 2,471 passed, 5 were skipped or are expected failures, 2 failed for the place they ran in:

@@ -49,8 +49,9 @@ export function customerFrom(card: CustomerCard, parts: CustomerParts): Customer
     bills: [...(parts.bills?.items ?? []).map(bill), ...(parts.dues ?? []).map(due)],
     inquiries: (parts.inquiries ?? []).map((i) => ({ id: i.id, kind: 'ticket' as const, title: i.subject, when: i.created_at, open: i.open, href: inquiryHref(i.id) })),
     access: [], power: last('power'), water: last('water'), accounts: { power: 0, water: 0 },
-    meters: parts.meters.map((m) => ({ id: m.id, utility: m.utility === 'water' ? 'water' as const : 'power' as const, name: m.name, href: meterHref(m, card.billing?.id) })),
+    meters: parts.meters.map((m) => ({ id: m.id, utility: m.utility === 'water' ? 'water' as const : 'power' as const, name: m.name, href: meterHref(m, card.billing?.id), from: m.starts_on, ...(m.ends_on ? { until: m.ends_on } : {}) })),
     ...(parts.bills ? { owed: { toPay: Number(parts.bills.to_pay), open: parts.bills.open, late: parts.bills.late > 0 } } : {}),
+    ...(card.elsewhere ? { elsewhere: true } : {}),
     without,
   };
 }

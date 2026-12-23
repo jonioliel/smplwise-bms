@@ -1,6 +1,7 @@
 /** CUSTOMER-CARD-2780: the shared words and figures of the customer card's screens. */
 import { fmtDate, f2 } from '../electricity/elec-format';
 import { tr } from '../i18n/msg/customer-card';
+import { unitName, type UnitWords } from '../i18n/unit-name';
 import { ROLE_TEXT } from '../tenants/residents-words';
 import type { IconName } from '../components/sw-icon';
 import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Utility } from './model';
@@ -14,13 +15,9 @@ export const day = (iso: string): string => fmtDate(iso);
 export const spanText = (p: Period): string => (!p.from ? (p.until ? tr('עד {to}', { to: day(p.until) }) : tr('יום הכניסה לא נרשם')) : p.until ? tr('{from} עד {to}', { from: day(p.from), to: day(p.until) }) : tr('מ־{from}', { from: day(p.from) }));
 export const kindText = (c: Pick<Customer, 'kind'>): string => (c.kind === 'company' ? tr('עסק') : tr('אדם פרטי'));
 export const numberText = (c: Pick<Customer, 'number'>): string => (c.number ? tr('לקוח {n}', { n: c.number }) : tr('עוד בלי מספר לקוח'));
-const KIND_WORD: Record<string, string> = { apartment: tr('דירה'), shop: tr('חנות'), office: tr('משרד'), storage: tr('מחסן'), parking: tr('חניה') };
-/** The name of a place on the server's answer: the unit by what it is and its number, or the whole floor. The one place that says it. */
-export function placeText(h: { unit_id: string | null; label: string | null; kind: string | null; floor_name: string | null }): string {
-  if (!h.unit_id) return h.floor_name ?? tr('קומה');
-  const word = KIND_WORD[h.kind ?? ''] ?? tr('יחידה');
-  const label = h.label ?? '';
-  return label.startsWith(word) ? label : tr('{type} {n}', { type: word, n: label });
+/** The name of a place on the server's answer: the unit as it is called everywhere (i18n/unit-name.ts), or the whole floor. The one place that says it. */
+export function placeText(h: { unit_id: string | null; unit_name: UnitWords | null; label: string | null; floor_name: string | null }): string {
+  return h.unit_id ? unitName({ unit_name: h.unit_name, unit_label: h.label }) || tr('יחידה') : (h.floor_name ?? tr('קומה'));
 }
 /** The icon of a place by its kind; a whole floor has its own. */
 const PLACE_ICONS: Record<string, IconName> = { apartment: 'home', shop: 'shop', room: 'bed', office: 'building', storage: 'box', parking: 'car', floor: 'floor' };

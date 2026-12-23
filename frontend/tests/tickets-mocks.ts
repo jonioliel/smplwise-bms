@@ -33,7 +33,7 @@ export interface TicketsMockOptions {
   extraPerms?: string[];
   /** TENANTS-ANSWERS-B-2690 Q29: every ticket was opened from a resident's inquiry (the detail's `resident` block; null phone = the
    * viewer may not see the building's numbers) */
-  resident?: { name: string; unit: string; building: string; phone_masked: string | null };
+  resident?: { name: string; unit: string; unit_name?: { he: string; en: string; ar: string; ru: string }; building: string; phone_masked: string | null };
 }
 
 export interface TicketsMock {

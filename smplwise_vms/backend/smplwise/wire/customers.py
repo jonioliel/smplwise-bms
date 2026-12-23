@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
+from .unit_name import UnitName
 
 NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
@@ -40,6 +41,7 @@ class CustomerHolding(ExactModel):
     floor_id: str | None
     label: str | None
     kind: str | None
+    unit_name: UnitName | None
     floor_name: str | None
     building_id: str | None
     building_name: str | None
@@ -77,6 +79,7 @@ class CustomerSuggestion(ExactModel):
     unit_id: str
     label: str
     kind: str
+    unit_name: UnitName | None
     floor_name: str
     building_id: str
     building_name: str

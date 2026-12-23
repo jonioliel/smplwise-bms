@@ -58,9 +58,14 @@ export class ElecCustomersPage extends ElecBase {
     .linked > customer-list-view, .linked > customer-card-page, .linked > customer-match-page { flex: 1 1 0; min-block-size: 0; }
   `];
 
+  /** The bills; with the customer card on also whoever keeps the customers (shell/nav.ts infraPageNeeds). */
+  private get opens(): boolean {
+    const perms = energyAccess();
+    return perms.bills || (customersOn() && perms.manage);
+  }
   connectedCallback() {
     super.connectedCallback();
-    if (energyAccess().bills) void this.loadList();
+    if (this.opens) void this.loadList();
     if (customersOn()) void Promise.all([import('../customer-card/list-view'), import('../customer-card/card-page'), import('../customer-card/match-page'), import('../customer-card/create-dialog')]).then(() => this.requestUpdate());
   }
   willUpdate(ch: Map<string, unknown>) {
@@ -221,8 +226,8 @@ export class ElecCustomersPage extends ElecBase {
 
   render() {
     const perms = energyAccess();
-    if (perms.bills && customersOn()) return html`<div class="page linked" data-elec="customers" data-state=${this.st}>${this.linked()}</div>`;
-    if (!perms.bills) return html`<div class="page" data-elec="customers" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה ללקוחות'))}</div>`;
+    if (this.opens && customersOn()) return html`<div class="page linked" data-elec="customers" data-state=${this.st}>${this.linked()}</div>`;
+    if (!this.opens) return html`<div class="page" data-elec="customers" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה ללקוחות'))}</div>`;
     const list = this.list.filter((c) => customerMatches(c, this.q));
     let body;
     if (this.st === 'loading') body = skeleton(5);

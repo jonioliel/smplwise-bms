@@ -257,7 +257,9 @@ def test_the_gate_lists_every_unit_of_the_person(g):
     p = resident(g)
     me = g.get(p, "/api/me").json()
     assert me["cards"][0]["unit"] == "5"
-    assert me["cards"][0]["units"] == [{"id": g.ids["a5"], "label": "5", "extra": False}, {"id": g.ids["a6"], "label": "6", "extra": True}]
+    units = me["cards"][0]["units"]
+    assert [(u["id"], u["label"], u["extra"]) for u in units] == [(g.ids["a5"], "5", False), (g.ids["a6"], "6", True)]
+    assert [u["name"]["he"] for u in units] == ["דירה 5", "דירה 6"], "each by its own name (UNIT-TYPES-2780)"
 
 
 def test_a_new_inquiry_may_name_an_extra_unit_and_only_the_persons_own(g):

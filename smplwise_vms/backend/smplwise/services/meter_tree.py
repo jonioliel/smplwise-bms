@@ -17,7 +17,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..rbac import Principal
 from . import energy_meters as em
-from .meter_places import Reader, _norm
+from .meter_places import Places, Reader, _norm
 
 
 @dataclass
@@ -85,8 +85,22 @@ SEVERAL = "several_mains"
 
 
 def buildings_of(conn: sqlite3.Connection) -> dict[str, str]:
-    """{meter: the building of the floor that was chosen for it}, for the meters somebody placed."""
-    return {r[0]: r[1] for r in conn.execute("SELECT m.id, f.building_id FROM energy_meters m JOIN floors f ON f.id = m.floor_id AND f.deleted_at IS NULL")}
+    """{meter: the building of the unit or the floor that was chosen for it}, for the meters somebody placed."""
+    places = Places(conn)
+    return {r[0]: at[0].building_id for r in conn.execute("SELECT id, floor_id, unit_id FROM energy_meters") if (at := places.of(r[1], r[2])) is not None}
+
+
+def _beside(rows: Sequence[sqlite3.Row], said: set[str], tree: Tree, homes: Mapping[str, str]) -> list[sqlite3.Row]:
+    """The ordinary meters the tree says nothing of, in a building that has no main meter and no meter that feeds others: nothing at the top holds them.
+    None of them while the building of such a meter is unknown: it may be theirs."""
+    held: set[str] = set()
+    for r in rows:
+        if r["is_main"] or tree.children.get(r["id"]):
+            known = {homes[i] for i in (r["id"], *tree.children.get(r["id"], ())) if i in homes}
+            if not known:
+                return []
+            held |= known
+    return [r for r in rows if not r["is_main"] and r["id"] not in said and r["id"] in homes and homes[r["id"]] not in held]
 
 
 def tops(rows: Sequence[sqlite3.Row], tree: Tree, homes: Mapping[str, str], *, paused: bool = False) -> tuple[str | None, list[str]]:
@@ -95,8 +109,9 @@ def tops(rows: Sequence[sqlite3.Row], tree: Tree, homes: Mapping[str, str], *, p
 
     With a tree these are the meters at its top; a meter that feeds others is in it even when nobody placed the meter itself. Meters marked
     as main that the tree says nothing of may feed one another or stand side by side, and nobody knows which: more than one of a building,
-    or one beside a main that is in the tree, gives (SEVERAL, []) and no sum. Mains of different buildings are added. `paused`: a paused
-    meter counts too (what was used in a month, as against the load now)."""
+    or one beside a main that is in the tree, gives (SEVERAL, []) and no sum. Mains of different buildings are added, and so are the ordinary meters
+    of a building without a main. A meter with no building counts as behind the main. `paused`: a paused meter counts too (what was used in a
+    month, as against the load now); a main always does."""
     here = {r["id"] for r in rows}
     said = {r["id"] for r in rows if tree.configured and (r["id"] in tree.parent or tree.children.get(r["id"]))}
     top = [r for r in rows if r["id"] in said and tree.above(r["id"]) not in here]
@@ -107,11 +122,10 @@ def tops(rows: Sequence[sqlite3.Row], tree: Tree, homes: Mapping[str, str], *, p
         if len(mains) > 1 and (None in where or len(set(where)) < len(mains)):
             return SEVERAL, []
         top = mains if len(mains) == len(loose) else top + loose
-    elif not top:
-        top = list(rows)
+    top = top + _beside(rows, said, tree, homes) if top else list(rows)
     source = "main" if all(r["is_main"] or tree.children.get(r["id"]) for r in top) else "meters"
     if source == "meters" and not paused:
-        top = [r for r in top if r["status"] == "active"]
+        top = [r for r in top if r["status"] == "active" or r["is_main"]]
     return (source, [r["id"] for r in top]) if top else (None, [])
 
 

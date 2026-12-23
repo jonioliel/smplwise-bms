@@ -50,7 +50,8 @@ export interface TypedFloor extends TenantFloor {
 const row = (floor: string, type: TypeKey, from: number, n: number): TypedUnit[] =>
   Array.from({ length: n }, (_, i) => {
     const label = String(from + i);
-    return { id: `u${label}`, floor_id: floor, label, type: TYPES[type].word, typeKey: type, kind: TYPES[type].kind, entrance: '', sort_order: i, cards: 0, state: 'occupied', revision: 1 };
+    const name = unitName({ type: TYPES[type].word, label }); // the example has one language, that of the page
+    return { id: `u${label}`, floor_id: floor, label, unit_name: { he: name, en: name, ar: name, ru: name }, type: TYPES[type].word, typeKey: type, kind: TYPES[type].kind, entrance: '', sort_order: i, cards: 0, state: 'occupied', revision: 1 };
   });
 
 /** What stands where. Who is in it comes from the customers alone (`FLOORS`, `unitCustomer`, `reachOf`), so no two screens can differ. */
@@ -68,7 +69,9 @@ const FREE: ReadonlySet<string> = new Set(['u407', 'u306', 'u203', 'u101', 'u102
 export const unitById = (id: string): TypedUnit | undefined => PLAN.flatMap((f) => f.units).find((u) => u.id === id);
 export const floorOf = (id: string): TypedFloor | undefined => PLAN.find((f) => f.units.some((u) => u.id === id));
 /** "apartment 412", "shop 12", "room 304": the unit's own type and number. */
-export const unitName = (u: Pick<TypedUnit, 'type' | 'label'>): string => tr('{type} {n}', { type: u.type, n: u.label });
+export function unitName(u: Pick<TypedUnit, 'type' | 'label'>): string {
+  return tr('{type} {n}', { type: u.type, n: u.label });
+}
 const named = (type: TypeKey, n: number | string): string => unitName({ type: TYPES[type].word, label: String(n) });
 
 /** A unit or a whole floor of this building, held from a day: its name, its floor and its type are read from the plan. */

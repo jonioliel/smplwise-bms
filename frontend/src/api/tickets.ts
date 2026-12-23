@@ -8,6 +8,7 @@
  */
 import { api, apiUrl, get, patch, post, put, resourceUrl, upload } from './client';
 import { isApi } from './session';
+import type { UnitWords } from '../i18n/unit-name';
 import { lazy, lazyAdapter } from './demo-load';
 import type { TicketLang, TicketName } from '../tickets/naming';
 import type { CostMode, TicketCostBlock } from './tickets-costs';
@@ -184,7 +185,7 @@ export interface TicketDetail extends Omit<TicketItem, 'excerpt'> {
   resident?: TicketResident | null;
 }
 
-interface TicketResident { inquiry_id: string; name: string; unit: string; building: string; removed: boolean; phone_masked: string | null }
+interface TicketResident { inquiry_id: string; name: string; unit: string; unit_name?: UnitWords | null; building: string; removed: boolean; phone_masked: string | null }
 
 interface RfqOrigin { id: string | null; number: number; ref: string; work_from: string | null; work_to: string | null; siblings: { id: string; number: number }[];
   /** RFQ-VENDOR-UPLOAD (contract 19.10): the awarded vendor's files the work order references - [] without tickets.costs.view */

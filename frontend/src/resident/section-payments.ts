@@ -14,7 +14,7 @@
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { registerSection, type SectionCtx } from './registry';
-import { dateText, fill, localeOf, text, type Lang, type Words } from './text';
+import { dateText, fill, localeOf, text, unitNameOf, unitOf, type Lang, type UnitName, type Words } from './text';
 
 type State = 'unpaid' | 'late' | 'reported' | 'paid' | 'exempt';
 type Means = 'transfer' | 'cash' | 'cheque' | 'app' | 'other';
@@ -29,6 +29,7 @@ interface ResidentCharge {
   state: State;
   notice: 'before' | 'due_today' | 'late' | null;
   unit: string;
+  unit_name?: UnitName;
   building: string;
   payee: string;
   pay_link: string;
@@ -46,8 +47,8 @@ const WALLET = 'M3 7.5A1.5 1.5 0 0 1 4.5 6h13A1.5 1.5 0 0 1 19 7.5V9h1.5v6H19v1.
 /** The words of this section, Hebrew and English side by side (the page's own table belongs to its row). */
 export const PAY_WORDS = {
   tab: { he: 'תשלומים', en: 'Payments' },
-  title: { he: 'התשלומים של הדירה', en: 'Your apartment\'s payments' },
-  lead: { he: 'כאן רואים מה הוועד ביקש ומה מצב התשלום של הדירה. התשלום עצמו נעשה מחוץ לאפליקציה.', en: 'What the committee asked for and where your apartment stands. The payment itself happens outside the app.' },
+  title: { he: 'התשלומים שלי', en: 'My payments' },
+  lead: { he: 'כאן רואים מה הוועד ביקש ומה מצב התשלום שלכם. התשלום עצמו נעשה מחוץ לאפליקציה.', en: 'What the committee asked for and where you stand. The payment itself happens outside the app.' },
   empty: { he: 'אין דרישות תשלום', en: 'No payment requests' },
   emptyBody: { he: 'כשהוועד יבקש תשלום, הוא יופיע כאן.', en: 'When the committee asks for a payment, it appears here.' },
   off: { he: 'מעקב התשלומים לא פעיל בבניין', en: 'Payment tracking is off in this building' },
@@ -56,7 +57,6 @@ export const PAY_WORDS = {
   failed: { he: 'הנתונים לא נטענו. נסו שוב.', en: 'The data did not load. Try again.' },
   retry: { he: 'לנסות שוב', en: 'Try again' },
   offline: { he: 'אין חיבור - מוצג המצב שנשמר.', en: 'No connection - showing what was saved.' },
-  unitLine: { he: '{building} · דירה {unit}', en: '{building} · Apt {unit}' },
   due: { he: 'לתשלום עד {date}', en: 'Due {date}' },
   unpaid: { he: 'לא שולם', en: 'Unpaid' },
   late: { he: 'באיחור', en: 'Late' },
@@ -136,7 +136,7 @@ export function cleanAnswer(raw: unknown): ChargesAnswer | null {
   const charges = (raw as ChargesAnswer).charges.filter((c) => c && typeof c.id === 'string' && states.has(c.state) && Number.isInteger(c.amount_minor)).map((c) => ({
     id: c.id, title: String(c.title ?? ''), amount_minor: c.amount_minor, currency: String(c.currency ?? 'ILS'), due_date: String(c.due_date ?? ''),
     period: String(c.period ?? ''), state: c.state, notice: c.notice === 'before' || c.notice === 'due_today' || c.notice === 'late' ? c.notice : null,
-    unit: String(c.unit ?? ''), building: String(c.building ?? ''), payee: String(c.payee ?? ''), pay_link: String(c.pay_link ?? ''), can_report: c.can_report === true,
+    unit: String(c.unit ?? ''), unit_name: unitNameOf(c.unit_name), building: String(c.building ?? ''), payee: String(c.payee ?? ''), pay_link: String(c.pay_link ?? ''), can_report: c.can_report === true,
   }));
   return { charges, can_report: (raw as ChargesAnswer).can_report === true };
 }
@@ -248,7 +248,7 @@ function chargeCard(ctx: SectionCtx, c: ResidentCharge, allowed: boolean): HTMLE
     h('div', { class: 'card-head' }, icon(WALLET), h('h2', { class: 'grow' }, c.title), stateTag(ctx, c.state)),
     h('ul', { class: 'facts' },
       h('li', null, h('b', null, moneyOf(c.amount_minor, c.currency, ctx.lang)), h('span', null, say(ctx, 'due', { date: dayOf(ctx.lang, c.due_date) }))),
-      h('li', null, h('span', null, say(ctx, 'unitLine', { building: c.building, unit: c.unit }))),
+      h('li', null, h('span', null, `${c.building} · ${unitOf(ctx.lang, c.unit_name, c.unit)}`)),
       c.payee ? h('li', null, h('span', { class: 'label' }, say(ctx, 'payee')), h('span', null, c.payee)) : null,
       c.pay_link ? h('li', { attrs: { 'data-pay-link': '' } }, h('span', { class: 'label' }, say(ctx, 'link')), h('span', { attrs: { dir: 'ltr' } }, c.pay_link)) : null),
     c.pay_link && c.state !== 'paid' && c.state !== 'exempt' ? h('div', { class: 'actions' }, h('button', {
@@ -295,28 +295,30 @@ function render(ctx: SectionCtx): Node {
 
 // ---------------------------------------------------------------- TENANTS-MULTI-UNIT: the unit picker
 
-/** The picker's value of a row: its building and unit (each unit of the person has its own rows). */
-export function unitKey(c: Pick<ResidentCharge, 'building' | 'unit'>): string {
-  return `${c.building}|${c.unit}`;
+type UnitOf = Pick<ResidentCharge, 'building' | 'unit' | 'unit_name'>;
+/** The picker's value of a row: its building and unit (each unit of the person has its own rows). UNIT-TYPES-2780: by the unit's name -
+ * a room and a shop may carry the same number. */
+export function unitKey(c: UnitOf): string {
+  return `${c.building}|${c.unit_name?.he ?? c.unit}`;
 }
 
 /** The distinct units of the rows, in the order they first appear. */
-export function unitsOf(charges: readonly Pick<ResidentCharge, 'building' | 'unit'>[]): { key: string; building: string; unit: string }[] {
-  const out: { key: string; building: string; unit: string }[] = [];
-  for (const c of charges) if (!out.some((u) => u.key === unitKey(c))) out.push({ key: unitKey(c), building: c.building, unit: c.unit });
+export function unitsOf(charges: readonly UnitOf[]): (UnitOf & { key: string })[] {
+  const out: (UnitOf & { key: string })[] = [];
+  for (const c of charges) if (!out.some((u) => u.key === unitKey(c))) out.push({ key: unitKey(c), building: c.building, unit: c.unit, unit_name: c.unit_name });
   return out;
 }
 
 let unitPick: string | null = null;
 
 /** All units, or one of them: shown only when the rows belong to more than one unit. */
-function unitPicker(ctx: SectionCtx, units: { key: string; building: string; unit: string }[], pick: string | null): HTMLElement {
+function unitPicker(ctx: SectionCtx, units: ReturnType<typeof unitsOf>, pick: string | null): HTMLElement {
   const buildings = new Set(units.map((u) => u.building));
   const btn = (key: string | null, label: string) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': pick === key ? 'true' : 'false', 'data-unit-pick': key ?? 'all' },
     on: { click: () => { unitPick = key; ctx.rerender(); } } }, label);
   return h('div', { class: 'seg wide', attrs: { role: 'group', 'aria-label': text(ctx.lang, 'unitPick'), 'data-unit-picker': '' } },
     btn(null, text(ctx.lang, 'unitAll')),
-    ...units.map((u) => btn(u.key, buildings.size > 1 ? `${u.building} · ${u.unit}` : text(ctx.lang, 'unitLine', { unit: u.unit }))));
+    ...units.map((u) => btn(u.key, `${buildings.size > 1 ? `${u.building} · ` : ''}${unitOf(ctx.lang, u.unit_name, u.unit)}`)));
 }
 
 /** Forget what this section holds in memory (a sign-out, a test). */

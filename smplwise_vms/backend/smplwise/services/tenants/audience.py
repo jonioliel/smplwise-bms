@@ -20,6 +20,7 @@ import sqlite3
 from typing import Any
 
 from . import gate_devices  # noqa: F401 - registers the device counter (row GATE) before the first count
+from .gate_unit_names import add_names
 from .model import CARD_ROLES, COMMITTEE_ROLES, FieldInvalid
 from .registry import device_counts
 
@@ -86,7 +87,7 @@ def _with_devices(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list
     counts = device_counts(conn, [c["id"] for c in cards])
     for c in cards:
         c["devices"] = counts.get(c["id"], 0)
-    return cards
+    return add_names(conn, cards)
 
 
 def resolve_cards(conn: sqlite3.Connection, card_ids: list[str]) -> list[dict[str, Any]]:
@@ -135,7 +136,7 @@ def _linked(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], ro
 def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any]) -> list[dict[str, Any]]:
     """The live cards the (clean) rule selects, in the building picture's order (floor level, unit, name). Each item carries what
     the channel plan needs - the card row of services/tenants/store (`phone` / `phone_key` stay on the server; the views never copy
-    them) plus `unit_label`, `floor_id`, `level` and `devices` (active paired phones of the card's number)."""
+    them) plus `unit_label`, `unit_name` (UNIT-TYPES-2780), `floor_id`, `level` and `devices` (active paired phones of the card's number)."""
     sql = f"{_CARDS} AND f.building_id = ?"
     args: list[Any] = [building_id]
     places: list[str] = []

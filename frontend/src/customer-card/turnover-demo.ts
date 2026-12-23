@@ -11,6 +11,7 @@ import { addDays, daysInclusive } from '../format/day-key';
 export type DemoState = 'preview' | 'missing' | 'blocked' | 'worst';
 export const DEMO_TODAY = '2026-12-22';
 const HOLDING = 'h412';
+const NAMED = { he: 'דירה 412', en: 'Apartment 412', ar: 'شقة 412', ru: 'Квартира 412' };
 const LONG = 'אלכסנדרה ויסנייבסקה-קובלצ׳יק ושות׳, ייבוא ושיווק (2009) בע״מ';
 
 const days = (from: string, to: string): TurnoverDays => ({ from, to, days: daysInclusive(from, to) });
@@ -20,14 +21,14 @@ const head = (id: string, name: string, number: string, phone: string, kind = 'p
 export function demoTurnovers(state: DemoState): TurnoverSource {
   const worst = state === 'worst';
   const leaver = worst ? LONG : 'נועה ברקת';
-  const place: TurnoverPlace = { holding_id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה' };
+  const place: TurnoverPlace = { holding_id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', unit_name: NAMED, floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה' };
   const customers = [
     head('c2', leaver, '1067', '050-555-0171'), head('c5', 'אופק מזור', '1077', '050-555-0177'), head('c6', 'סטודיו אופק', '1083', '050-555-0183', 'company'),
     head('c7', 'ענבר גלים דפוס', '1055', '050-555-0155', 'company'), head('c8', 'תמר ניב', '', '050-555-0168'), head('c9', 'רועי אשכול', '1091', '050-555-0191'), head('c10', 'גליה שקד', '1096', '050-555-0196'),
   ];
   const card: CustomerCard = {
     id: 'c2', kind: 'person', name: leaver, revision: 3, billing: { id: 'e-c2', customer_number: '1067', closed: false }, phone: '050-555-0171',
-    holdings: [{ id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה', starts_on: '2026-03-01', ends_on: null, running: true, together: false }],
+    holdings: [{ id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', unit_name: NAMED, floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה', starts_on: '2026-03-01', ends_on: null, running: true, together: false }],
     contacts: ['נועה ברקת', 'איתן ברקת', 'חיה דרורי'].map((name, i) => ({ card_id: `p${i + 1}`, name, role: i === 2 ? 'owner' : 'renter', unit_id: 'u412', left: false, sees_bills: i === 0 })), elsewhere: false,
   };
   let last: TurnoverPreview | null = null;
@@ -35,7 +36,7 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
   let linked = false;
 
   const people = (ask: TurnoverAsk): TurnoverPerson[] => {
-    const row = (id: string, name: string, side: TurnoverPerson['side'], action: TurnoverPerson['action']): TurnoverPerson => ({ card_id: id, name, unit_id: 'u412', unit_label: '412', side, action });
+    const row = (id: string, name: string, side: TurnoverPerson['side'], action: TurnoverPerson['action']): TurnoverPerson => ({ card_id: id, name, unit_id: 'u412', unit_label: '412', unit_name: NAMED, side, action });
     const leaves = (id: string, name: string, usual: boolean) => row(id, name, 'leaving', (ask.leaving ? ask.leaving.includes(id) : usual) ? 'disconnect' : 'stay');
     const enters = (id: string, name: string) => (ask.next?.contacts?.includes(id) ? [row(id, name, 'entering', 'start')] : []);
     return [leaves('p1', leaver, true), leaves('p2', 'איתן ברקת', true), ...(linked ? [leaves('p8', 'ליאור שחף', true)] : []), leaves('p3', 'חיה דרורי', false), ...enters('p9', 'עומר דגן'), ...enters('p8', 'ליאור שחף')];
@@ -48,10 +49,10 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     const [id, meter, name] = power ? ['a-e412', 'm-e412', 'חשמל - 412'] : ['a-w412', 'm-w412', 'מים - 412'];
     const start = ask.starts_on ?? null;
     const midnight = (d: string) => `${d}T00:00:00+02:00`;
-    if (ask.accounts && !ask.accounts.some((a) => a.id === id)) return { medium, id, name, chosen: false, final: null, meters: [], replaces: [], empty: null, opens: null };
+    if (ask.accounts && !ask.accounts.some((a) => a.id === id)) return { medium, id, name, chosen: false, paused: false, final: null, meters: [], replaces: [], empty: null, opens: null, continues: null };
     const month = `${endsOn.slice(0, 7)}-01`;
     return {
-      medium, id, name, chosen: true,
+      medium, id, name, chosen: true, paused: false, continues: null,
       final: { period: days(month, endsOn), quantity: power ? (worst ? '92843.10' : silent ? '194.40' : '206.00') : '5.50', unit, total: power ? (worst ? '128430.55' : silent ? '194.68' : '206.30') : '44.20', bill_id: null },
       meters: [{
         meter_id: meter, name: power ? 'מונה חשמל 412' : 'מונה מים 412',

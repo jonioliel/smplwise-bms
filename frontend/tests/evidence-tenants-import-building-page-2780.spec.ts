@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
 
 // SCREEN-FIXES-2780: the building's picture of the tenants file import pages by the height it has, like the structure editor's
 // (TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760, docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md). It paged by a fixed
@@ -15,7 +16,7 @@ import { settle } from './helpers/settle';
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-import-building-page-2780.spec.ts --workers=1
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../test-results/tenants-import-building-page-2780');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) }); // UNIT-TYPES-2780: every unit carries its type and name
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 type Lang = 'he' | 'en';
@@ -95,6 +96,7 @@ async function install(page: Page, lang: Lang, data: Data) {
         inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true } });
     }
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(data));
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/import/preview') return json(route, preview(data));
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });

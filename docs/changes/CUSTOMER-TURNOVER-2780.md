@@ -25,7 +25,7 @@ the customer card's row. Built on CUSTOMER-CARD-2780. No migration.
 | `POST /customers/{customer_id}/turnovers/preview` | Computes everything and writes nothing. |
 | `POST /customers/{customer_id}/turnovers` | Does it: the same body, with `plan`, `accept_missing` and `client_request_id`. |
 | `GET /customers/{customer_id}/turnovers` | What was done on this customer's card, and whether it can still be undone. |
-| `POST /customers/{customer_id}/turnovers/{turnover_id}/undo` | Back to how it was, as long as no bill of it was issued. |
+| `POST /customers/{customer_id}/turnovers/{turnover_id}/undo` | Back to how it was, as long as no bill of it stands. A cancelled bill does not hold it, and stays on the list with its number. |
 
 Models: `smplwise/wire/customer_turnover.py`; types: `frontend/src/api/generated/wire-customer-turnover.ts`. Every text of an answer comes
 in the reader's language; the screen decides by `code`, never by the text.
@@ -71,7 +71,7 @@ Answer:
 {"plan": "3f0c9a51d2b84e6f7a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef", "ready": false,
  "customer": {"id": "c-1", "name": "דוגמה ישנה"},
  "next": {"id": null, "name": "דוגמה חדשה", "opens_billing": true},
- "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "floor_name": "קומה 3",
+ "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "floor_name": "קומה 3",
            "building_id": "b-1", "building_name": "בניין לדוגמה"},
  "ends_on": "2026-09-14", "starts_on": "2026-09-16", "empty": {"from": "2026-09-15", "to": "2026-09-15", "days": 1},
  "accounts": [
@@ -83,8 +83,8 @@ Answer:
                 "manual": {"path": "/energy/meters/m-1/manual-readings", "read_at": "2026-09-15T21:00:00Z", "unit": "kWh"}}],
     "replaces": [], "empty": {"period": {"from": "2026-09-15", "to": "2026-09-15", "days": 1}, "quantity": null, "unit": "kWh"},
     "opens": {"name": "חשמל 12", "first_period_start": "2026-09-16", "tariff_name": "תעריף לדוגמה", "auto_mode": "draft"}}],
- "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "side": "leaving", "action": "disconnect"},
-            {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "side": "entering", "action": "start"}],
+ "people": [{"card_id": "card-1", "name": "דוגמה ישנה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "leaving", "action": "disconnect"},
+            {"card_id": "card-2", "name": "דוגמה חדשה", "unit_id": "u-1", "unit_label": "12", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "side": "entering", "action": "start"}],
  "same": [], "blockers": [],
  "missing": [{"code": "no_opening_reading", "text": "אין קריאה של המונה \"מונה 12\" ליום הכניסה, 16.09.2026.", "medium": "energy",
               "account_id": "a-1", "meter_id": "m-1"}],
@@ -134,7 +134,7 @@ Answer (201), and one item of the list:
 ```json answer:Turnover
 {"id": "t-1", "created_at": "2026-09-17T08:00:00Z", "side": "leaving",
  "customer": {"id": "c-1", "name": "דוגמה ישנה"}, "next": null,
- "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "floor_name": "קומה 3",
+ "place": {"holding_id": "h-1", "unit_id": "u-1", "floor_id": null, "label": "12", "kind": "apartment", "unit_name": {"he": "דירה 12", "en": "Apartment 12", "ar": "شقة 12", "ru": "Квартира 12"}, "floor_name": "קומה 3",
            "building_id": "b-1", "building_name": "בניין לדוגמה"},
  "ends_on": "2026-09-14", "starts_on": "2026-09-16",
  "finals": [{"medium": "energy", "account_id": "a-1", "bill_id": "bill-9", "period": {"from": "2026-09-01", "to": "2026-09-14", "days": 14},
@@ -146,7 +146,7 @@ Answer (201), and one item of the list:
 On the card of who entered, `side` is `entering`, `opened` has the new accounts, and `finals` and `customer` are empty. After the save the
 screen of the next customer is found by `GET /customers` (the new customer's card), never through the old one's.
 
-`undo.why` (when `possible` is false): `bill_issued` (a bill of it was issued), `changed_since` (the place, an account or the stay was
+`undo.why` (when `possible` is false): `bill_issued` (a bill of it was issued and not cancelled), `changed_since` (the place, an account or the stay was
 changed by hand since, or a later turnover of the same place comes first), `not_allowed`, and always on the card of who entered
 `other_card`: the undo is on the card of who left.
 
@@ -176,18 +176,22 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **The account's name** is on the bills of the next customer, so a name that carries a name of who left is written anew from the place.
 - **Audit**: `customers.turnover` and `customers.turnover.undo`, one row for each of the two customers, with ids, dates and codes only. No row
   names the other customer; the id of the turnover joins the two, and it opens nothing by itself.
-
 - **The paper of the final bill** (electricity and water): its title says "final bill", its first note says until which day it charges, and
   for a meter that went silent it says by which reading the account was closed, with the date, instead of promising a next bill. Hebrew
   and English, like every note of a bill; the title is Hebrew, as on every bill. The words are decided when the bill is computed
   (`compute(final=...)` in the action, and afterwards by the last day of the account), so a draft that is computed again and a correction
   keep them, and the draft that comes back with an undo is a regular one. A regular bill did not change by a letter.
 - **The days of a meter on the customer card** (`GET /customers/{id}/parts`, `meters[].starts_on` / `ends_on`): the meter goes on counting
-  for the next customer. After a turnover these are the days of the account. Without one the meter begins with the account, or with the
-  stay it was opened in, and ends with the last stay once the customer holds no place and the account rests or the meter is on an open
+  for the next customer. After a turnover these are the days of the account. Without one the meter begins as described below for an
+  account without a turnover, and ends with the last stay once the customer holds no place and the account rests or the meter is on an open
   account of somebody else. The strip of a unit (`GET /customers/units/{unit_id}`) has only the meters that count for him today. The chart
   itself is read from the meter, so the screen asks for these days only.
-
+- **An account that was opened without a turnover** (`account_span.own`). Its history, the comparison and the chart on the paper begin when
+  its customer entered: with the stay the account was opened in, or with the account's first day when a meter was on an earlier account of
+  somebody else. The same day is the first day of the meter on the customer card. Nothing is written, so the first day of the account can
+  still be corrected; and while the customers are off nothing is cut.
+- **The readings of a meter** (`series`, `readings`, `consumption`, electricity and water) are read for the whole site with its own
+  permission and know no customer. A test holds that neither a manager of the residents nor a resident gets them.
 - **A resident of the next customer who was registered before the turnover.** A card made in a held unit joins the unit's customer
   (CUSTOMER-TWO-DOORS-2780). When `next.contacts` names it, it moves to the next customer and is not on the card of who left any more; the
   undo puts it back. A contact who was given the bills of who left keeps them, and stays on that card too.
@@ -214,9 +218,19 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - electricity: 1 kWh an hour, 1 to 14 September = 14 x 24 = 336.00 kWh x 0.5000 = 168.00, with VAT 198.24;
 - water: 0.020 m3 an hour, the same days = 336 x 0.020 = 6.720 m3; water 67.20 + VAT 12.10, sewage 33.60 + VAT 6.05: 118.95.
 
-Run on the test server on 22 December 2026: this file on 79c585abe, 78 passed; 97 neighbouring files (bills, meters, customers,
-residents, backup, wire types, texts) 2662 passed, 5 skipped, 0 failed. About 74 of them ran on cbfd36525, which differs in one Hebrew
-sentence and in the recorded statements. Not run: the browser tests, the whole suite and the gate.
+First part (2324c03af), on the test server on 22 December 2026: 78 passed here, and 97 neighbouring files (bills, meters, customers,
+residents, backup, wire types, texts) 2662 passed, 5 skipped, 0 failed.
+
+Second part (the paper of a final bill, the days of a meter, an account without a turnover, a cancelled bill), 22 and 23 December 2026: this
+file 103 passed and `test_customer_parts_2780.py` 16 passed. 105 neighbouring files: 2927 passed, 5 skipped, 1 failed. The failure is
+`test_migration_numbers_contiguous`: this branch has migration 0263 without 0261 and 0262, which are in the release train, and the sequence
+closes when the branch is merged there. 31 of the neighbouring files ran before the two lines about a cancelled bill were added. The new
+tests were red before the code; the last six on a copy of fe3a5fa54.
+
+`tests/fixtures/regular_bill_2780_golden.json` holds four regular bills, electricity and water, with meters that reported and with silent
+ones, recorded from the code before the change. `SW_REGULAR_BILL_GOLDEN_WRITE=1` writes it again, on purpose only.
+
+Not run: the browser tests, the whole suite and the gate.
 
 `tests/fixtures/bill_ledger_b_sql_golden.json` was recorded again on purpose. The one difference is the read of
 `customers.account.<energy|water>.<id>` before a draft is written, inside the write transaction: 42 lines added, none removed or changed.

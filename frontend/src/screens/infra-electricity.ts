@@ -7,7 +7,8 @@ import '../components/sw-state-panel';
 import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../electricity/access';
-import { tabStyleOf, INFRA_ELECTRICITY_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, infraPageTabs } from '../shell/nav';
+import { setMeterLive } from '../meter-control/live';
+import { tabStyleOf, INFRA_ELECTRICITY_PAGES, INFRA_MONEY_PAGES, INFRA_TABS, infraPageNeeds, infraPageTabs } from '../shell/nav';
 import { describeError } from '../api/client';
 import { isApi } from '../api/session';
 import { navigate } from '../router';
@@ -36,6 +37,9 @@ interface PageDef {
 /** TABSET-293: ids, labels and the money flag come from the tab registry (shell/nav.ts INFRA_ELECTRICITY_PAGES), which the tabs editor
  * lists as `infra.electricity`; this screen adds the element of each page. */
 const electricityPages = (): PageDef[] => INFRA_ELECTRICITY_PAGES.map((p) => ({ id: p.id as ElectricityPage, label: p.label, tag: `elec-${p.id}-page`, money: INFRA_MONEY_PAGES.includes(p.id) }));
+
+/** Whether this viewer may open a page: a page of money asks for the bills, and the customers also for whoever keeps them (shell/nav.ts). */
+const opensTo = (p: PageDef, a: EnergyAccess): boolean => !p.money || infraPageNeeds('electricity', p.id).some((n) => (n === 'energy.manage' ? a.manage : a.bills));
 
 /** The page a route names (`#/infra/electricity/<page>`); the meters page by default. */
 export function pageOf(segments: readonly string[]): ElectricityPage {
@@ -153,9 +157,13 @@ export class InfraElectricity extends LitElement {
   }
 
   private touch(): void {
+    if (BEFORE) setMeterLive(null, true);
     if (this.touched || BEFORE || (MOCKUP && !this.mockupMark) || !this.access.view) return;
     this.touched = true;
-    void import('../meter-control/start').then((m) => new m.ControlTouches(this)).catch(() => (this.touched = false));
+    void import('../meter-control/start').then((m) => new m.ControlTouches(this)).catch(() => {
+      this.touched = false;
+      setMeterLive(null, true); // no tree will come: the totals are those of the list alone
+    });
   }
   /** The meter control page comes when it is opened: the other pages of the area do not wait for it. */
   private loadControl(): void {
@@ -167,7 +175,7 @@ export class InfraElectricity extends LitElement {
   }
 
   private pages(): PageDef[] {
-    return electricityPages().filter((p) => !p.money || this.access.bills);
+    return electricityPages().filter((p) => opensTo(p, this.access));
   }
 
   render() {
@@ -180,7 +188,7 @@ export class InfraElectricity extends LitElement {
     // AUDIT30-E2: no area row of one tab here any more (the lone "מוני חשמל" chip only repeated the page title); the navigation draws the
     // area row itself once it holds two or more tabs
     let body;
-    if (!this.access.view || (def.money && !this.access.bills)) {
+    if (!this.access.view || !opensTo(def, this.access)) {
       body = html`<sw-state-panel state="forbidden" data-elec=${page} data-state="forbidden"></sw-state-panel>`;
     } else if (page === 'control' && !customElements.get(def.tag)) {
       if (!this.pageError) this.loadControl();

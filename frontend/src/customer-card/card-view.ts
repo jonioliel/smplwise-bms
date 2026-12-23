@@ -5,13 +5,15 @@ import '../components/sw-segmented';
 import '../components/sw-state-panel';
 import './meter-use';
 import './use-bars';
+import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { IconName } from '../components/sw-icon';
 import { CUSTOMER_CARD_PARTS, configureTabs } from '../shell/nav';
 import { residentsCss } from '../tenants/residents-styles';
 import { tr } from '../i18n/msg/customer-card';
 import { CustomerScreen } from './base';
-import { billsInOrder, holdingsInOrder, isRunning, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
+import { billsInOrder, holdingsInOrder, isRunning, lastDay, lastUse, owedOf, unpaid, type Bill, type CardPart, type Contact, type Customer, type Holding, type Inquiry } from './model';
 import { customerCss } from './styles';
+import { lastTurns, turnedRow, type TurnCan } from './turned-row';
 import { turnoverKey } from './turnover';
 import { billTitle, day, inquiryIcon, kindText, money, monthText, numberText, placeKindIcon, reachText, roleText, spanText, stateText, stateTone, taxText, utilityIcon, whereText, whole } from './words';
 
@@ -26,8 +28,11 @@ export interface CardCan {
   account: boolean;
   /** Another customer may come in his place: from here with one unit of his ('here'), else from the unit itself ('unit'), and the card says so. */
   turnover?: 'here' | 'unit' | '';
+  /** What a place that passed on still lets him do. */
+  turned?: TurnCan;
 }
 const NOTHING: CardCan = { edit: false, places: false, account: false };
+const NO_TURNS: TurnCan = { next: false, bill: () => false };
 
 /**
  * CUSTOMER-CARD-2780 `<customer-card-view>`: everything about one customer in one place - what he holds and since when, his people, what is
@@ -40,6 +45,8 @@ export class CustomerCardView extends CustomerScreen {
   @property({ attribute: false }) customer: Customer | null = null;
   @property() today = '';
   @property({ attribute: false }) can: CardCan = NOTHING;
+  /** CUSTOMERS-2790: the places of his that passed on, the newest first; each stands under its unit. */
+  @property({ attribute: false }) turns: readonly Turnover[] = [];
   /** A phone's open part ('' : the hub); a tablet's pair follows it. */
   @property() open: Part | '' = '';
   @state() private utility: 'power' | 'water' = 'power';
@@ -48,10 +55,11 @@ export class CustomerCardView extends CustomerScreen {
 
   private strip(c: Customer) {
     const phone = this.layout === 'phone';
+    const left = c.elsewhere ? '' : lastDay(c.holdings, this.today);
     return html`<section class="panel strip" data-customer=${c.id}>
       ${c.kind === 'company' ? html`<span class="face" aria-hidden="true"><sw-icon name="building" size="24"></sw-icon></span>` : html`<sw-avatar decorative name=${c.name} size="48"></sw-avatar>`}
       <div class="id"><h2 title=${c.name}>${c.name}</h2>
-        <p><span>${kindText(c)}</span><span class="num">${numberText(c)}</span>${phone || !c.since ? nothing : html`<span>${tr('לקוח מ־{from}', { from: day(c.since) })}</span>`}${taxText(c) && !phone ? html`<span>${taxText(c)}</span>` : nothing}</p></div>
+        <p><span>${kindText(c)}</span><span class="num">${numberText(c)}</span>${phone || !c.since ? nothing : html`<span data-since>${left ? tr('לקוח מ־{from} עד {to}', { from: day(c.since), to: day(left) }) : tr('לקוח מ־{from}', { from: day(c.since) })}</span>`}${taxText(c) && !phone ? html`<span>${taxText(c)}</span>` : nothing}</p></div>
       ${this.layout === 'wide' ? html`<div class="reach">
         ${c.phone ? html`<span><sw-icon name="phone" size="15"></sw-icon><bdi dir="ltr">${c.phone}</bdi></span>` : nothing}
         ${c.email ? html`<span title=${c.email}><sw-icon name="mail" size="15"></sw-icon><bdi dir="ltr">${c.email}</bdi></span>` : nothing}</div>` : nothing}
@@ -99,15 +107,27 @@ export class CustomerCardView extends CustomerScreen {
     return href ? html`<a class="well ${tone}" role="listitem" href=${href}>${inside}</a>` : html`<div class="well ${tone}" role="listitem">${inside}</div>`;
   }
 
+  private withTurns(rows: readonly Holding[]): (Holding | Turnover)[] {
+    const turns = lastTurns(this.turns);
+    const at = (h: Holding) => turns.filter((t) => t.place?.holding_id === h.id);
+    return [...rows.flatMap((h) => [h, ...at(h)]), ...turns.filter((t) => !rows.some((h) => h.id === t.place?.holding_id))];
+  }
   private units(c: Customer) {
     const rows = holdingsInOrder(c.holdings, this.today);
     const now = rows.filter((h) => isRunning(h, this.today)).length;
-    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', this.add(tr('יחידה'), 'card-add-unit'))}
-      ${this.can.turnover === 'unit' ? html`<p class="hintline" data-turnover-hint>${tr('להחלפת לקוח באחת היחידות, פותחים את היחידה.')}</p>` : nothing}
-      ${rows.length ? this.list('units', rows, (h: Holding) => {
+    const hint = tr('להחלפת לקוח באחת היחידות, פותחים את היחידה.');
+    const says = this.can.turnover === 'unit';
+    const tall = this.layout === 'phone';
+    // on a wide card it stands in the title row, so it never takes the room of a unit
+    const short = says && !tall ? html`<small class="hint" data-turnover-hint title=${hint}>${tr('להחלפת לקוח פותחים יחידה')}</small>` : nothing;
+    return html`${this.head('floor', tr('יחידות'), now ? String(now) : '', html`${short}${this.add(tr('יחידה'), 'card-add-unit')}`)}
+      ${says && tall ? html`<p class="hintline" data-turnover-hint>${hint}</p>` : nothing}
+      ${rows.length || this.turns.length ? this.list('units', this.withTurns(rows), (x: Holding | Turnover) => {
+        if ('undo' in x) return turnedRow(x, this.can.turned ?? NO_TURNS, (s) => this.say('card-turned', s));
+        const h = x;
         const on = isRunning(h, this.today);
         return this.row(h.href, html`<sw-icon name=${placeKindIcon(h.type)} size="18"></sw-icon>
-          <div class="tx"><b title=${h.what}>${h.what}</b><small>${h.where} · ${spanText(h)}</small></div>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}`, on ? '' : 'past');
+          <div class="tx"><span class="ttl"><b title=${h.what}>${h.what}</b>${on ? nothing : html`<span class="tag">${tr('הסתיים')}</span>`}</span><small>${h.where} · ${spanText(h)}</small></div>`, on ? '' : 'past');
       }) : this.nothingHere('floor', tr('הלקוח לא משויך ליחידה. שיוך יציג כאן גם את הדיירים והפניות.'))}`;
   }
 

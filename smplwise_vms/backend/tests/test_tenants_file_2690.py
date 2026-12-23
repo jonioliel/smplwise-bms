@@ -521,7 +521,7 @@ def test_f1_after_a_move_to_another_building_its_manager_sees_no_row_and_no_text
     assert act["rows"] and "סוד של בניין א" not in blob(act), act["rows"]
     assert not any(r["action"].startswith(("inquiry.", "pair.", "card.updated")) for r in act["rows"]), act["rows"]
     moved = [r for r in act["rows"] if r["action"] == "card.moved"]
-    assert len(moved) == 1 and moved[0]["about"] == "— → 1", moved
+    assert len(moved) == 1 and moved[0]["about"] == "— → דירה 1", moved
     det = part(g, "details", user="bob")
     assert [r["action"] for r in det["rows"]] == ["card.moved"], det["rows"]
     assert {x["id"]: x["count"] for x in file_of(g, user="bob")["parts"]}["activity"] == act["total"]
@@ -529,7 +529,7 @@ def test_f1_after_a_move_to_another_building_its_manager_sees_no_row_and_no_text
     assert "סוד של בניין א" not in text and "פנייה חדשה" not in text
     every = part(g, "activity", user="olga", limit=50)
     assert "סוד של בניין א" in blob(every) and any(r["action"] == "card.updated" for r in every["rows"])
-    assert [r["about"] for r in every["rows"] if r["action"] == "card.moved"] == ["5 → 1"]
+    assert [r["about"] for r in every["rows"] if r["action"] == "card.moved"] == ["דירה 5 → דירה 1"]
 
 
 def test_f2_showing_a_number_is_limited_per_user_and_every_show_is_still_logged(g, monkeypatch):

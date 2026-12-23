@@ -29,7 +29,7 @@ const at = (door: 'electricity' | 'water'): string => (door === 'water' ? 'infra
 export const serverDoors: DoorSource = {
   buildings: async () => (await tenantsSummary()).buildings,
   floors: async (building) => [...(await tenantsStructure(building)).floors].sort((a, b) => b.level - a.level).map((f) => ({
-    id: f.id, name: f.name, units: f.units.map((u) => ({ id: u.id, name: placeText({ unit_id: u.id, label: u.label, kind: u.kind, floor_name: f.name }), free: u.state !== 'occupied' })),
+    id: f.id, name: f.name, units: f.units.map((u) => ({ id: u.id, name: placeText({ ...u, unit_id: u.id, floor_name: f.name }), free: u.state !== 'occupied' })),
   })),
   preview: previewCustomer,
   number: async (door) => (await get<{ customer_number: string }>(`${at(door)}/next-number`)).customer_number,

@@ -28,7 +28,7 @@ const skeletonCard = (n = 6) => html`<div class="card" aria-busy="true">${Array.
  * תשתיות › מים › לקוחות (CR-WATER78 section 16, D11): the electricity customers (elec-customers.ts) - the SHARED customer card - as a table
  * (מספר, שם, כתובת / יחידה, טלפון, דוא״ל, חשבונות, יתרה פתוחה), search, a new customer, and the customer card in a sheet (the fields, the
  * customer's water accounts, the recent bills, save and delete). A customer with accounts (water or electricity) cannot be deleted - the
- * server refuses, the card says so. water.bills for the page; water.manage to create and edit.
+ * server refuses, the card says so. water.bills for the page (with the customer card on also water.manage); water.manage to create and edit.
  */
 /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the customers as the shared sw-table - the name is the row's link (its tab stop:
  * `no-focus-rows`; a click anywhere on the row opens the card too), the number / phone / e-mail as LTR isolates, the counts and the
@@ -68,7 +68,11 @@ export class WaterCustomersPage extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.stop = onWaterAccess((a) => (this.access = a));
-    if (this.access.bills) void this.loadList();
+    if (this.opens) void this.loadList();
+  }
+  /** The bills; with the customer card on also whoever keeps the customers (shell/nav.ts infraPageNeeds). */
+  private get opens(): boolean {
+    return this.access.bills || (customersOn() && this.access.manage);
   }
   disconnectedCallback() {
     this.stop?.();
@@ -205,7 +209,7 @@ export class WaterCustomersPage extends LitElement {
   }
 
   render() {
-    if (!this.access.bills) return html`<sw-state-panel state="forbidden" data-water="customers" data-state="forbidden"></sw-state-panel>`;
+    if (!this.opens) return html`<sw-state-panel state="forbidden" data-water="customers" data-state="forbidden"></sw-state-panel>`;
     const q = this.q.trim();
     const list = this.list.filter((c) => customerMatches(c, q, [c.address]));
     const head = html`<div class="row head">

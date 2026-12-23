@@ -8,7 +8,7 @@ import '../components/sw-page';
 import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
 import { canSettings, onWaterAccess, refreshWaterVisibility, waterAccess, type WaterAccess } from '../water/access';
-import { tabStyleOf, INFRA_SETTINGS_HREF, INFRA_WATER_MANAGE_PAGES, INFRA_WATER_MONEY_PAGES, INFRA_WATER_PAGES, infraPageTabs } from '../shell/nav';
+import { tabStyleOf, INFRA_SETTINGS_HREF, INFRA_WATER_MANAGE_PAGES, INFRA_WATER_MONEY_PAGES, INFRA_WATER_PAGES, infraPageNeeds, infraPageTabs } from '../shell/nav';
 import { isApi } from '../api/session';
 import { navigate } from '../router';
 import { TabsModeController } from '../shell/tabs-mode';
@@ -45,8 +45,8 @@ function waterPageOf(segments: readonly string[]): WaterPage {
 }
 
 /** Whether this viewer may open a page (the row offers only these; a deep link to another one shows the lock panel). */
-function pageAllowed(p: Pick<PageDef, 'money' | 'manage'>, a: WaterAccess): boolean {
-  return a.view && (!p.money || a.bills) && (!p.manage || canSettings(a));
+function pageAllowed(p: Pick<PageDef, 'id' | 'money' | 'manage'>, a: WaterAccess): boolean {
+  return a.view && (!p.money || infraPageNeeds('water', p.id).some((n) => (n === 'water.manage' ? a.manage : a.bills))) && (!p.manage || canSettings(a));
 }
 
 /**

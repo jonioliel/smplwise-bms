@@ -10,17 +10,20 @@ import type { MeterRange } from '../electricity/meter-card-base';
 import { TabsModeController } from '../shell/tabs-mode';
 import { waterZone } from '../water/access';
 import { waterBarChart, type Bar } from '../water/ui';
-import { zonedParts } from '../water/zone-time';
+import { zonedDayKey, zonedParts } from '../water/zone-time';
 import { tr } from '../i18n/msg/customer-card';
-import type { MeterLink } from './model';
+import { askedOf, type MeterLink } from './model';
 import { meterUseHref } from './routes';
-import { whole } from './words';
+import { day, whole } from './words';
 
 const RANGES: readonly { value: MeterRange; label: string; step: '1h' | '1d'; days: number }[] = [
   { value: 'hours', label: tr('24 שעות'), step: '1h', days: 1 },
   { value: 'days', label: tr('30 ימים'), step: '1d', days: 30 },
   { value: 'months', label: tr('12 חודשים'), step: '1d', days: 365 },
 ];
+
+/** The same meter may have counted for him in two periods, each with its own row. */
+const keyOf = (m: MeterLink): string => `${m.id}/${m.from ?? ''}`;
 
 /** The points of a meter (kWh or cubic metres) as the chart's bars: an hour, a day, or the sum of a month, by the installation's clock. */
 export function barsOf(range: MeterRange, points: readonly { t: string; v: number }[], zone: string): Bar[] {
@@ -35,7 +38,8 @@ export function barsOf(range: MeterRange, points: readonly { t: string; v: numbe
 
 /**
  * CUSTOMER-CARD-2780 `<customer-meter-use>`: the consumption of one of the customer's meters on the bar chart the meter cards already have,
- * with their three ranges and from their own series. It keeps no figure of its own; the meter's name leads to its page.
+ * with their three ranges and from their own series, for the days on which the meter counted for him. It keeps no figure of its own; a meter
+ * that still counts for him leads to its page, and one that ended says until when and leads nowhere: what it shows today is somebody else's.
  */
 @customElement('customer-meter-use')
 export class CustomerMeterUse extends LitElement {
@@ -45,10 +49,11 @@ export class CustomerMeterUse extends LitElement {
   @state() private range: MeterRange = 'months';
   @state() private bars: Bar[] | null = null;
   @state() private failed = false;
-  @state() private wide = 640;
+  @state() private room = { w: 640, h: 170 };
   private seq = 0;
   private asked = '';
   private ro?: ResizeObserver;
+  private measured: Element | null = null;
   private readonly tabsMode = new TabsModeController(this, 'area');
 
   static styles = [elecCss, css`
@@ -56,6 +61,7 @@ export class CustomerMeterUse extends LitElement {
     .top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sw-s-1h) var(--sw-s-3); flex: none; min-inline-size: 0; }
     .top sw-dropdown { min-inline-size: 0; max-inline-size: 100%; }
     .nm { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-sm); }
+    .until { flex: none; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
     .to { display: inline-flex; align-items: center; gap: var(--sw-s-1h); min-inline-size: 0; color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); font-size: var(--sw-fs-sm); text-decoration: none; }
     .to span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .to sw-icon { flex: none; }
@@ -68,8 +74,13 @@ export class CustomerMeterUse extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.ro = new ResizeObserver(([e]) => (this.wide = Math.round(e?.contentRect.width || 640)));
-    this.ro.observe(this);
+    this.ro = new ResizeObserver(([e]) => {
+      const w = Math.round(e?.contentRect.width || 640);
+      const h = Math.min(240, Math.max(72, Math.round(e?.contentRect.height || 170)));
+      if (w !== this.room.w || h !== this.room.h) this.room = { w, h };
+    });
+    this.measured = null;
+    this.requestUpdate();
   }
 
   disconnectedCallback() {
@@ -77,12 +88,21 @@ export class CustomerMeterUse extends LitElement {
     super.disconnectedCallback();
   }
 
+  /** The chart is drawn in the size of its own box, so its labels keep their size. */
+  protected updated() {
+    const box = this.renderRoot.querySelector('.plot');
+    if (box === this.measured) return;
+    this.ro?.disconnect();
+    if (box) this.ro?.observe(box);
+    this.measured = box;
+  }
+
   private get meter(): MeterLink | undefined {
-    return this.meters.find((m) => m.id === this.picked) ?? this.meters[0];
+    return this.meters.find((m) => keyOf(m) === this.picked) ?? this.meters[0];
   }
 
   protected willUpdate() {
-    const key = `${this.meter?.id ?? ''}/${this.range}`;
+    const key = `${this.meter ? keyOf(this.meter) : ''}/${this.meter?.until ?? ''}/${this.range}`;
     if (key !== this.asked) void this.load(key);
   }
 
@@ -94,8 +114,11 @@ export class CustomerMeterUse extends LitElement {
     this.bars = null;
     this.failed = false;
     if (!m || !range) return;
-    const to = new Date();
-    const from = new Date(to.getTime() - range.days * 86_400_000);
+    const { from, to } = askedOf(m, range.days, new Date(), waterZone());
+    if (from >= to) {
+      this.bars = [];
+      return;
+    }
     try {
       const points = m.utility === 'water'
         ? (await water.series(m.id, range.step, from.toISOString(), to.toISOString())).map((i) => ({ t: i.start, v: (i.litres ?? 0) / 1000 }))
@@ -112,16 +135,21 @@ export class CustomerMeterUse extends LitElement {
     if (!this.bars.length) return html`<p class="none">${tr('אין קריאות בתקופה הזו.')}</p>`;
     const unit = m.utility === 'water' ? tr('מ״ק') : tr('קוט״ש');
     const said = (v: number) => (v < 10 ? String(Math.round(v * 10) / 10) : whole(v));
-    return waterBarChart(this.bars.map((b) => ({ ...b, title: `${b.label}: ${said(b.value)} ${unit}` })), tr('צריכת "{meter}", {range}', { meter: m.name, range: RANGES.find((r) => r.value === this.range)?.label ?? '' }), said, this.wide);
+    return waterBarChart(this.bars.map((b) => ({ ...b, title: `${b.label}: ${said(b.value)} ${unit}` })), tr('צריכת "{meter}", {range}', { meter: m.name, range: RANGES.find((r) => r.value === this.range)?.label ?? '' }), said, this.room.w, this.room.h, true);
+  }
+
+  /** His last day with this meter has passed. */
+  private ended(m: MeterLink): boolean {
+    return !!m.until && m.until < zonedDayKey(new Date(), waterZone());
   }
 
   render() {
     const m = this.meter;
     if (!m) return nothing;
-    const link = html`${this.meters.length > 1 ? nothing : html`<b class="nm" title=${m.name}>${m.name}</b>`}<a class="to" data-meter href=${meterUseHref(m)} title=${tr('הצריכה של המונה "{meter}"', { meter: m.name })}><sw-icon name=${m.utility === 'water' ? 'drop' : 'bolt'} size="15"></sw-icon><span>${tr('לצריכה המלאה')}</span></a>`;
+    const link = html`${this.meters.length > 1 ? nothing : html`<b class="nm" title=${m.name}>${m.name}</b>`}${this.ended(m) ? html`<span class="until" data-until>${tr('עד {to}', { to: day(m.until ?? '') })}</span>` : html`<a class="to" data-meter href=${meterUseHref(m)} title=${tr('הצריכה של המונה "{meter}"', { meter: m.name })}><sw-icon name=${m.utility === 'water' ? 'drop' : 'bolt'} size="15"></sw-icon><span>${tr('לצריכה המלאה')}</span></a>`}`;
     return html`<div class="top">
-        ${this.meters.length > 1 ? html`<sw-dropdown ?tall=${this.tall} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${tr('מונה')} .value=${m.id}
-          .items=${this.meters.map((x) => ({ id: x.id, label: x.name }))} @change=${(e: CustomEvent<{ id: string }>) => (this.picked = e.detail.id)}></sw-dropdown>` : nothing}${link}<span class="sp"></span>
+        ${this.meters.length > 1 ? html`<sw-dropdown ?tall=${this.tall} dd-style=${this.tabsMode.ddStyle} dd-size=${this.tabsMode.ddSize} dd-ring=${this.tabsMode.ddRing} dd-panel=${this.tabsMode.ddPanel} label=${tr('מונה')} .value=${keyOf(m)}
+          .items=${this.meters.map((x) => ({ id: keyOf(x), label: this.ended(x) ? tr('{meter}, עד {date}', { meter: x.name, date: day(x.until ?? '') }) : x.name }))} @change=${(e: CustomEvent<{ id: string }>) => (this.picked = e.detail.id)}></sw-dropdown>` : nothing}${link}<span class="sp"></span>
         <sw-segmented size="sm" label=${tr('תקופה')} .options=${RANGES.map((r) => ({ value: r.value, label: r.label, attrs: { 'data-range': r.value } }))} .value=${this.range} @change=${(e: CustomEvent<{ value: string }>) => (this.range = e.detail.value as MeterRange)}></sw-segmented>
       </div><div class="plot">${this.plot(m)}</div>`;
   }

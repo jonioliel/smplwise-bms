@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installTicketsMock, url, SKINS, type TicketsMock, type TicketsMockOptions } from './tickets-mocks';
 import { appReady } from './helpers/app-ready';
+import { nameOf } from './helpers/unit-types';
 
 // TKUI1 (2.6.0) evidence: the v5 request drawer from the REAL build against the mock layer (fake data) - the status block, the one sentence,
 // the role-resolved primary, the four tabs, the three sizes and the phone sheets, the full page, the settings rows, the default tab and the
@@ -68,14 +69,14 @@ test.describe('TKUI1 drawer evidence', () => {
   // TENANTS-ANSWERS-B-2690 Q29: a request opened from a resident's inquiry names the resident and the apartment; the number only masked,
   // and only for a viewer the server sent it to
   test('a request opened from a resident inquiry names the resident and the apartment', async ({ page }) => {
-    await go(page, '/tickets/all?t=0000000000000a01', { resident: { name: 'דנה לדוגמה', unit: '5', building: 'בניין הדקל', phone_masked: '050-•••-••01' } });
+    await go(page, '/tickets/all?t=0000000000000a01', { resident: { name: 'דנה לדוגמה', unit: '5', unit_name: nameOf('apartment', '5'), building: 'בניין הדקל', phone_masked: '050-•••-••01' } });
     await d(page).locator('[data-tab-panel="overview"]').waitFor();
     const line = d(page).locator('[data-ticket-resident]');
     await expect(line).toContainText('דנה לדוגמה · דירה 5');
     await expect(line).toContainText('בניין הדקל');
     await expect(line).toContainText('••01'); // bidi() may isolate the number's run: the parts, not one string
     await shot(page, 'resident');
-    await go(page, '/tickets/all?t=0000000000000a01', { resident: { name: 'דנה לדוגמה', unit: '5', building: 'בניין הדקל', phone_masked: null } });
+    await go(page, '/tickets/all?t=0000000000000a01', { resident: { name: 'דנה לדוגמה', unit: '5', unit_name: nameOf('apartment', '5'), building: 'בניין הדקל', phone_masked: null } });
     await d(page).locator('[data-tab-panel="overview"]').waitFor();
     await expect(d(page).locator('[data-ticket-resident]')).toContainText('דנה לדוגמה · דירה 5');
     await expect(d(page).locator('[data-ticket-resident]')).not.toContainText('••'); // no number for a viewer the server sent none
