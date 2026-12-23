@@ -10,8 +10,9 @@ import { lazyAdapter } from './demo-load';
 export interface EnergyTotal {
   /** The number a screen says. */
   total: number | null;
-  /** `main`: what the meter at the top measured. `units`: the meters that feed no other, without a main meter or when it has no number. */
+  /** `main`: what the meters at the top measured; where one has no number, the units behind it stand for it. `units`: the meters that feed no other, alone. */
   of: 'main' | 'units' | null;
+  /** null while a main meter is not in the total. */
   main: number | null;
   units: number | null;
   /** total - units, only when `of` is `main`; it can be below zero. */
@@ -19,6 +20,8 @@ export interface EnergyTotal {
   missing: number;
   units_missing: number;
   behind: number;
+  /** A main meter was connected after the period began and measured less than the units behind it: they are in the total. */
+  late?: boolean;
 }
 export interface EnergyTotals {
   reason: 'no_meters' | 'several_mains' | null;

@@ -37,6 +37,15 @@ test('no number of the main meter, or nobody said which main feeds which: the su
   const silent = of([m('top', null, true), m('a', 60), m('b', 38)]);
   expect(silent.today).toMatchObject({ total: 98, of: 'units', main: null, gap: null, missing: 1 });
   expect(below(silent)).toBe('סכום היחידות. המונה הראשי לא מדווח');
+  // another building of the site keeps its main meter; the units stand only for the silent one
+  const two = of([m('t1', 300, true), m('a', 290), m('t2', null, true, 'b2'), m('b', 180, false, 'b2')]);
+  expect(two.today).toMatchObject({ total: 480, of: 'main', main: null, units: 470, gap: 10, missing: 1 });
+  expect([below(two), lackText(two.today)]).toEqual(['נמדד ביחידות 470, הפרש 10', 'יש מונה ראשי שלא מדווח']);
+  // a main meter that was connected in the middle of the month
+  const late = { ...silent.today, total: 6500, units: 6500, missing: 0, late: true };
+  expect(belowText(late, { top: true, several: false })).toBe('סכום היחידות. המונה הראשי חובר באמצע התקופה');
+  // main meters nobody placed in another building: no difference can be said
+  expect(belowText({ ...two.today, gap: null }, { top: true, several: true })).toBe('נמדד ביחידות 470');
   const several = of([m('one', 300, true), m('two', 180, true), m('a', 60)]);
   expect(several).toMatchObject({ reason: 'several_mains', today: { total: 60, of: 'units', main: null, gap: null } });
   expect(below(several)).toBe('סכום היחידות');

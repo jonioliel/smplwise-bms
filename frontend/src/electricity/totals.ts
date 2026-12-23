@@ -9,12 +9,19 @@ import { fmtInt } from './format';
 /** What stands under the number: what the units measured and the difference, or why the number is of the units. '' = nothing to add. */
 export function belowText(t: EnergyTotal, has: { top: boolean; several: boolean }): string {
   if (t.total === null) return '';
-  if (t.of === 'units') return has.several ? tr('סכום היחידות') : has.top ? tr('סכום היחידות. המונה הראשי לא מדווח') : '';
-  if (t.units === null || t.gap === null) return '';
+  if (t.of === 'units') return has.several ? tr('סכום היחידות') : t.late ? tr('סכום היחידות. המונה הראשי חובר באמצע התקופה') : has.top ? tr('סכום היחידות. המונה הראשי לא מדווח') : '';
+  if (t.units === null) return '';
+  // another building of the site has several main meters nobody placed: no difference can be said
+  if (t.gap === null) return has.several ? tr('נמדד ביחידות {n}', { n: fmtInt(t.units) }) : '';
   // the difference of the two numbers as they are written, so the reader's own sum agrees
   const gap = Math.round(t.total) - Math.round(t.units);
   const n = fmtInt(t.units);
   return gap < 0 ? tr('נמדד ביחידות {n}, {g} יותר מהראשי', { n, g: fmtInt(-gap) }) : tr('נמדד ביחידות {n}, הפרש {g}', { n, g: fmtInt(gap) });
 }
-/** The units that have no number in it, beside the difference. */
-export const lackText = (t: EnergyTotal): string => (t.of !== 'main' || !t.units_missing || t.gap === null ? '' : t.units_missing === 1 ? tr('אין נתון ממונה אחד') : tr('אין נתון מ־{n} מונים', { n: t.units_missing }));
+/** What is not whole in it, beside the difference: a main meter whose units stand for it (another building of the site has one that measures), units without a number. */
+export function lackText(t: EnergyTotal): string {
+  if (t.of !== 'main' || t.gap === null) return '';
+  const top = t.late ? tr('מונה ראשי חובר באמצע התקופה') : t.main === null ? tr('יש מונה ראשי שלא מדווח') : '';
+  const units = !t.units_missing ? '' : t.units_missing === 1 ? tr('אין נתון ממונה אחד') : tr('אין נתון מ־{n} מונים', { n: t.units_missing });
+  return [top, units].filter(Boolean).join(' · ');
+}

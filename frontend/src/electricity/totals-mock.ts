@@ -1,5 +1,6 @@
 /**
- * ELEC-ONE-PLACE-2790: the sums of the meters without a backend: the server's rule (docs/changes/METER-TOTALS-2790.md) over the demo's own meters. Fetched only by
+ * ELEC-ONE-PLACE-2790: the sums of the meters without a backend: the server's rule (docs/changes/METER-TOTALS-2790.md) over the demo's own meters,
+ * without what the demo does not have: a meter that was connected or taken out in the middle, and main meters nobody placed in one building of several. Fetched only by
  * the demo (api/electricity-totals.ts).
  */
 import { controlApi } from '../api/electricity-control';
@@ -40,15 +41,16 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
   const several = loose.some((a) => tops.some((b) => a !== b && together(a, b)));
   const rest = units.filter((m) => !tops.some((t) => covers(t, m)));
   const period = (of: (m: M) => number | null, from?: EnergyTotal['of']): EnergyTotal => {
-    const main = sum(tops.map(of));
-    const silent = lacks(tops, of);
-    const said = from ?? (!several && tops.length && main !== null && !silent ? 'main' : 'units');
+    const silent = tops.filter((m) => of(m) === null);
+    const said = from ?? (!several && silent.length < tops.length ? 'main' : 'units');
     const below = sum(units.map(of));
-    const total = said === 'main' ? sum([main, ...rest.map(of)]) : below;
+    // the units behind a main meter without a number stand for it; the other main meters stay
+    const counted = said === 'main' ? [...tops, ...rest, ...units.filter((m) => silent.some((t) => covers(t, m)))] : units;
+    const total = sum(counted.map(of));
     return {
-      total, of: total === null ? null : said, main: several || silent ? null : main, units: below, gap: said === 'main' && total !== null && below !== null ? total - below : null,
-      missing: silent + lacks(said === 'main' ? rest : units, of), units_missing: lacks(units, of),
-      behind: (said === 'main' ? [...tops, ...rest] : units).filter((m) => m.status === 'stale' && of(m) !== null).length,
+      total, of: total === null ? null : said, main: several || silent.length ? null : sum(tops.map(of)), units: below, gap: said === 'main' && total !== null && below !== null ? total - below : null,
+      missing: lacks([...new Set([...tops, ...counted])], of), units_missing: lacks(units, of),
+      behind: counted.filter((m) => m.status === 'stale' && of(m) !== null).length,
     };
   };
   if (!list.length) return { reason: 'no_meters', main_ids: [], unit_ids: [], now: null, today: NONE, yesterday: NONE, month: NONE };

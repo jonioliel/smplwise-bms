@@ -32,6 +32,15 @@ One rule, worked out on the server (`docs/changes/METER-TOTALS-2790.md`), read b
 The difference on the screen is of the two numbers as they are written, so the reader's own sum agrees. Units that measured more than the main meter (it
 was connected in the middle of the month) are said in words, not as a number below zero. A unit without a number is said beside the difference.
 
+When the main meter cannot give the number, the units behind it stand for it and the screen says why:
+
+| what happened | what stands beside the number |
+|---|---|
+| the main meter is silent | "סכום היחידות. המונה הראשי לא מדווח" |
+| it was connected in the middle of the period and measured less than the units | "סכום היחידות. המונה הראשי חובר באמצע התקופה" |
+| several main meters that nobody placed | "סכום היחידות", and the line that leads to the tree |
+| the same in one building of a site, while another building has its main meter | the units and the difference of the site, and "יש מונה ראשי שלא מדווח" |
+
 | screen | what it reads | where |
 |---|---|---|
 | the meters page | `GET /energy/totals?building=&area=` | the two tiles, for the building and the place that are chosen |
@@ -57,7 +66,8 @@ Also corrected:
 | several main meters that nobody placed in the tree | the sum of the units, and it says so | a dash, as in 2.78 |
 | the numbers over the list follow the chosen area | yes | always the whole building |
 
-The first two are two constants on the server. In 2.78 the third is already so.
+The first two are two constants on the server. In 2.78 the control page followed the chosen place already, and the meters page did not: with a floor chosen
+its list was of the floor and its tiles were of the whole building.
 
 ## 4. Tests
 
