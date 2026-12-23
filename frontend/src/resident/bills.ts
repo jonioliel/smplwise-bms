@@ -113,7 +113,7 @@ const CSS = `.bl-rows{display:flex;flex-direction:column}
 .bl-ic{display:grid;place-items:center;flex:none;inline-size:2.5rem;block-size:2.5rem;border-radius:var(--sw-r-sm);background:var(--sw-accent-soft);color:var(--sw-accent-text)}
 .bl-row .grow{flex:1 1 7.5rem}
 .bl-row b{display:block;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
-.bl-row small{overflow-wrap:anywhere;font-size:.875rem;line-height:1.35;color:var(--sw-text-2)}
+.note{overflow-wrap:anywhere}.bl-row small{overflow-wrap:anywhere;font-size:.875rem;line-height:1.35;color:var(--sw-text-2)}
 .bl-row small.late{color:var(--sw-warning);font-weight:600}
 .bl-sum{flex:none;margin-inline-start:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bl-row>.flip{inline-size:1.125rem;block-size:1.125rem;color:var(--sw-text-3)}
