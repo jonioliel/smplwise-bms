@@ -21,7 +21,7 @@ const LEFT: Turnover = {
 };
 const ENTERED: Turnover = {
   ...LEFT, id: 't2', side: 'entering', customer: null, next: { id: 'c2', name: 'נועה ברקת' }, place: place('h1', 'u412', '412'), ends_on: '2026-02-28', starts_on: '2026-03-01', finals: [],
-  opened: [{ medium: 'energy', account_id: 'a2', name: 'חשמל 412', first_period_start: '2026-03-01', by_hand: null }], undo: { possible: false, why: [{ code: 'other_card', text: 'הביטול נעשה מהכרטיס של הלקוח שעזב.' }], permanent: [] },
+  opened: [{ medium: 'energy', account_id: 'a2', name: 'חשמל 412', first_period_start: '2026-03-01', existing: false, by_hand: null }], undo: { possible: false, why: [{ code: 'other_card', text: 'הביטול נעשה מהכרטיס של הלקוח שעזב.' }], permanent: [] },
 };
 
 interface Sent { line: string; body: unknown }
@@ -127,7 +127,7 @@ test.describe('a turnover after its window was closed', () => {
   test('days of who entered that no run will ever bill get their draft from the card', async ({ page }) => {
     await bills(page);
     const days = { from: '2026-03-01', to: '2026-03-31', days: 31 };
-    const sent = await turned(page, 'c2', [{ ...ENTERED, opened: [{ medium: 'energy', account_id: 'a2', name: 'חשמל 412', first_period_start: '2026-03-01', by_hand: days }] }]);
+    const sent = await turned(page, 'c2', [{ ...ENTERED, opened: [{ medium: 'energy', account_id: 'a2', name: 'חשמל 412', first_period_start: '2026-03-01', existing: false, by_hand: days }] }]);
     await card(page, 'c2');
     const row = await rowOf(page, 't2');
     await expect(row).toContainText(`אין עדיין חשבון לימים ${fmtDate('2026-03-01')} עד ${fmtDate('2026-03-31')}`);
