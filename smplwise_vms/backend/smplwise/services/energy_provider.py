@@ -64,7 +64,7 @@ class MeterStatus:
 class MeterEvent:
     at: dt.datetime
     kind: str          # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
-    detail_wh: int | None
+    detail_wh: int | None  # reset: what the counter showed; rebase: what it showed above a 0 and was not counted (None: a drop)
 
 
 @dataclass(frozen=True)
@@ -276,6 +276,11 @@ class EnergyProvider:
         ts = max([t for t in (c.seen_ts, c.last_ts) if t is not None], default=None)
         return _dt(ts)
 
+    def held(self, meter_id: str) -> bool:
+        """METER-FALSE-READING-2790: a reading of the meter waits for the next one to say whether it was real."""
+        c = self.store.cursor_info([meter_id]).get(meter_id)
+        return c is not None and c.held
+
     def calibrations(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[cal.Segment]:
         """The non-identity calibration segments that overlap [start, end) (bill notes)."""
         a, b = _ts(start), _ts(end)
@@ -430,7 +435,10 @@ class EnergyProvider:
                 continue  # replacement rows: reported from the epochs below
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
-                    out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
+                    detail = value if kind == "reset" else self.store.uncounted(meter_id, ts) if kind == "rebase" else None
+                    if kind == "rebase" and detail is not None:
+                        detail = cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(detail))
+                    out.append(MeterEvent(_dt(ts), kind, detail))
         for e in meters.epochs(self.conn, meter_id):
             if e["reason"] == "first":
                 continue

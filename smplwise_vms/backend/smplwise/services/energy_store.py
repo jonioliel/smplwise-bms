@@ -135,6 +135,7 @@ class CursorInfo:
     last_value_wh: int | None
     unavailable: bool
     epoch_id: str | None
+    held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
 
 
 def schema_version_of(conn: sqlite3.Connection) -> int:
@@ -266,7 +267,6 @@ class EnergyStore:
         stored_ts = cur["stored_ts"]
         due = (
             cur["last_ts"] is None
-            or cur["held_ts"] is not None
             or stored_ts is None
             or (s.value_wh != cur["stored_value_wh"] and s.ts - stored_ts >= MIN_STORE_GAP_S)
             or s.ts - stored_ts >= HEARTBEAT_S
@@ -662,7 +662,10 @@ class EnergyStore:
                 row = self._cursor(conn, mid) if mid is not None else None
                 if row is None:
                     continue
-                out[ext] = CursorInfo(row["seen_ts"], row["seen_value_wh"], row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"])
+                # METER-FALSE-READING-2790: while a reading is held nobody knows what the meter says, so its last report is the last accepted one
+                sure = row["held_ts"] is None
+                out[ext] = CursorInfo(row["seen_ts" if sure else "last_ts"], row["seen_value_wh" if sure else "last_value_wh"], row["last_ts"], row["last_value_wh"],
+                                      bool(row["unavailable"]), row["epoch_id"], not sure)
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:
@@ -841,6 +844,15 @@ class EnergyStore:
             rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
                                 (mid, start, end, EVENT_FLAGS)).fetchall()
         return [(r[0], r[1], r[2]) for r in rows]
+
+    def uncounted(self, ext_id: str, ts: int) -> int | None:
+        """METER-FALSE-READING-2790: what the counter showed above a 0 when it was rebased at `ts`, and was not counted. None: it was rebased after a drop."""
+        with self.db.connection(mode="read", label="energy.uncounted") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            last = "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) {} 0 ORDER BY ts DESC LIMIT 1"
+            held = conn.execute(last.format("!="), (mid, ts, ec.F_GLITCH)).fetchone()
+            before = conn.execute(last.format("="), (mid, held["ts"], NOT_ACCEPTED)).fetchone() if held is not None else None
+        return int(held["value_wh"]) if before is not None and before["value_wh"] == 0 and held["value_wh"] > 0 else None
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first
