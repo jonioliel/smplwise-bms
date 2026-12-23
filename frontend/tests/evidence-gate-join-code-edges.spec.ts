@@ -142,7 +142,7 @@ async function makeCode(page: Page, o: Opts = {}) {
 async function makeCodeOn(page: Page, calls: Awaited<ReturnType<typeof install>>, o: Opts = {}) {
   await gotoApp(page, screenUrl());
   await expect(scr(page)).toBeVisible({ timeout: 30_000 });
-  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Apartment' : 'הדירה', { exact: true }).click();
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Unit' : 'היחידה', { exact: true }).click();
   await expect(card(page).locator('[data-tenants-card="c-held"]')).toBeVisible();
   await settle(page);
   calls.readsBeforeJoin = calls.cardReads.length;

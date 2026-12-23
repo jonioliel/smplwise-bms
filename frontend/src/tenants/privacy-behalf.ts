@@ -18,6 +18,7 @@ import {
   BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfIsFormer, behalfIsPurged, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody,
   type BehalfChannel, type BehalfDraft, type BehalfKind, type BehalfScope,
 } from './privacy-behalf-logic';
+import { unitName } from '../i18n/unit-name';
 
 /** What the tab hears once a request was recorded (or the open one answered): its words and the person's name. */
 export interface BehalfRecorded { outcome: ReturnType<typeof behalfOutcome>; name: string }
@@ -191,14 +192,13 @@ export class TenantsPrivacyBehalf extends LitElement {
     const kind = this.building()?.kind;
     const former = this.scope === 'former';
     if (!rows.length) return html`<p class="hint" data-behalf-none>${this.q.trim()
-      ? tr('לא נמצא {resident} בשם או בדירה האלה.', { resident: tenantsWordFor(former ? 'formerResident' : 'resident', kind).toLowerCase() })
+      ? tr('לא נמצא {resident} בשם או ביחידה האלה.', { resident: tenantsWordFor(former ? 'formerResident' : 'resident', kind).toLowerCase() })
       : tr('אין {residents} בבניין הזה.', { residents: tenantsWordFor(former ? 'formerResidents' : 'residents', kind).toLowerCase() })}</p>`;
-    const unit = tenantsWordFor('unit', this.building()?.kind); // first in its part of the line: keeps its capital
     return html`<fieldset class="picks" data-behalf-results>
       <legend>${tr('בחירת {resident}', { resident: tenantsWordFor(former ? 'formerResident' : 'resident', kind).toLowerCase() })}</legend>
       ${rows.map((r) => html`<label class="pick" data-card=${r.id} ?data-picked=${r.id === this.cardId}>
         <input type="radio" name="behalf-card" .checked=${r.id === this.cardId} @change=${() => { this.cardId = r.id; this.confirmed = false; this.error = ''; if (behalfIsPurged(r)) this.kind = 'erase'; }}>
-        <b>${this.nameOf(r)}</b><span>${unit} ${r.unit_label}${r.floor_name ? ` · ${r.floor_name}` : ''}</span><span class="grow"></span>
+        <b>${this.nameOf(r)}</b><span>${unitName(r)}${r.floor_name ? ` · ${r.floor_name}` : ''}</span><span class="grow"></span>
         ${behalfIsFormer(r) ? html`<span class="tag" data-former>${behalfIsPurged(r) ? tr('הפרטים נמחקו') : tenantsWordFor('formerResident', kind)}</span>`
           : r.app.state === 'paired' ? html`<span class="tag" data-has-app>${tr('יש אפליקציה')}</span>` : nothing}
       </label>`)}
@@ -223,7 +223,7 @@ export class TenantsPrivacyBehalf extends LitElement {
           .options=${[{ value: 'current', label: tenantsWordFor('residents', b?.kind), attrs: { 'data-scope': 'current' } },
             { value: 'former', label: tenantsWordFor('formerResidents', b?.kind), attrs: { 'data-scope': 'former' } }]}
           @change=${(e: CustomEvent<SegmentedChange>) => this.pickScope(String(e.detail.value) as BehalfScope)}></sw-segmented>
-        <sw-field type="search" .value=${this.q} label=${tr('חיפוש {resident}', { resident })} placeholder=${tr('שם או דירה')} data-behalf-search
+        <sw-field type="search" .value=${this.q} label=${tr('חיפוש {resident}', { resident })} placeholder=${tr('שם או יחידה')} data-behalf-search
           @input=${(e: Event) => this.typed((e.target as HTMLElement & { value: string }).value)} @search-clear=${() => this.typed('')}></sw-field>
         ${this.results()}
         <sw-segmented size="sm" block label=${tr('סוג הבקשה')} value=${this.kind} data-behalf-kind

@@ -135,6 +135,7 @@ class CursorInfo:
     last_value_wh: int | None
     unavailable: bool
     epoch_id: str | None
+    held: bool = False  # METER-FALSE-READING-2790: a reading waits for the next one to say whether it was real
 
 
 def schema_version_of(conn: sqlite3.Connection) -> int:
@@ -266,7 +267,6 @@ class EnergyStore:
         stored_ts = cur["stored_ts"]
         due = (
             cur["last_ts"] is None
-            or cur["held_ts"] is not None
             or stored_ts is None
             or (s.value_wh != cur["stored_value_wh"] and s.ts - stored_ts >= MIN_STORE_GAP_S)
             or s.ts - stored_ts >= HEARTBEAT_S
@@ -662,7 +662,10 @@ class EnergyStore:
                 row = self._cursor(conn, mid) if mid is not None else None
                 if row is None:
                     continue
-                out[ext] = CursorInfo(row["seen_ts"], row["seen_value_wh"], row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"])
+                # METER-FALSE-READING-2790: a held reading may be false; what is shown then, and since when, is ec.reported's answer
+                held = row["held_ts"] is not None
+                seen = ec.reported(ec.CounterState(row["last_ts"], row["last_value_wh"], row["held_ts"], row["held_value_wh"])) if held else (row["seen_ts"], row["seen_value_wh"])
+                out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held)
         return out
 
     def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:
@@ -786,13 +789,17 @@ class EnergyStore:
 
     def daily(self, ext_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """{local date: (wh, covered_s, day_s)} for start <= date < end (only dates with a row)."""
+        return self.daily_many([ext_id], start, end)[ext_id]
+
+    def daily_many(self, ext_ids: Iterable[str], start: dt.date, end: dt.date) -> dict[str, dict[dt.date, tuple[int, int, int]]]:
+        """`daily` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
+        out: dict[str, dict[dt.date, tuple[int, int, int]]] = {}
         with self.db.connection(mode="read", label="energy.daily") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return {}
-            rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
-                                (mid, start.isoformat(), end.isoformat())).fetchall()
-        return {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+            for ext in ext_ids:
+                rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
+                                    (self._mid(conn, ext, create=False), start.isoformat(), end.isoformat())).fetchall()
+                out[ext] = {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+        return out
 
     def first_daily(self, ext_id: str) -> dt.date | None:
         with self.db.connection(mode="read", label="energy.first_daily") as conn:
@@ -834,13 +841,50 @@ class EnergyStore:
 
     def events(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Raw rows inside [start, end) that carry an event flag: [(ts, value_wh, flags)]."""
+        return self.events_many([ext_id], start, end)[ext_id]
+
+    def events_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, list[tuple[int, int, int]]]:
+        """`events` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
         with self.db.connection(mode="read", label="energy.events") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return []
-            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
-                                (mid, start, end, EVENT_FLAGS)).fetchall()
-        return [(r[0], r[1], r[2]) for r in rows]
+            return {ext: self._events(conn, ext, start, end) for ext in ext_ids}
+
+    def marks_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, tuple[list[tuple[int, int, int]], list[tuple[int, int, int, int | None]]]]:
+        """`events` and `steps` of each of these meters, in one opening of the store, however many they are."""
+        with self.db.connection(mode="read", label="energy.marks") as conn:
+            return {ext: (self._events(conn, ext, start, end), self._steps(conn, ext, start, end)) for ext in ext_ids}
+
+    def _events(self, conn: sqlite3.Connection, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
+        return [(r[0], r[1], r[2]) for r in conn.execute(
+            "SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
+            (self._mid(conn, ext_id, create=False), start, end, EVENT_FLAGS)).fetchall()]
+
+    def steps(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
+        """METER-FALSE-READING-2790: the jumps that were counted and the rebases inside [start, end): [(ts, flags, the accepted value before, the held
+        value that a later reading confirmed)]. The energy of a jump ends with the held reading, so `ts` is the second before it, whenever it was
+        confirmed. The value is None, and `ts` the confirming reading, when no held reading is kept. A counter that began again while a jump of up to a
+        tenth was waiting takes the answer with it: that jump is here too, as one that was not counted."""
+        with self.db.connection(mode="read", label="energy.steps") as conn:
+            return self._steps(conn, ext_id, start, end)
+
+    def _steps(self, conn: sqlite3.Connection, ext_id: str, start: int, end: int) -> list[tuple[int, int, int, int | None]]:
+        mid = self._mid(conn, ext_id, create=False)
+        if mid is None:
+            return []
+        last = "(SELECT {} FROM readings x WHERE x.meter_id = r.meter_id AND x.ts < r.ts AND (x.flags & {}) {} 0 ORDER BY x.ts DESC LIMIT 1)"
+        rows = conn.execute(
+            f"""SELECT r.ts, r.flags, {last.format("x.ts", NOT_ACCEPTED, "=")} AS t0, {last.format("x.value_wh", NOT_ACCEPTED, "=")} AS p,
+                       {last.format("x.ts", ec.F_GLITCH, "!=")} AS th, {last.format("x.value_wh", ec.F_GLITCH, "!=")} AS hv
+                FROM readings r WHERE r.meter_id = ? AND r.ts >= ? AND (r.flags & ?) != 0
+                  AND r.ts <= COALESCE((SELECT MIN(ts) FROM readings WHERE meter_id = r.meter_id AND ts >= ? AND (flags & ?) = 0), ?) ORDER BY r.ts""",
+            (mid, start, ec.F_JUMP_ACCEPTED | ec.F_REBASE | ec.F_RESET, end, NOT_ACCEPTED, end)).fetchall()  # the first accepted one after the end confirms what was held at the end
+        out = [(r["th"] - 1, r["flags"], r["p"], r["hv"]) if r["th"] is not None and r["th"] > r["t0"] else (r["ts"], r["flags"], r["p"], None)
+               for r in rows if r["t0"] is not None and not r["flags"] & ec.F_RESET]
+        for r in rows:
+            if r["t0"] is not None and r["flags"] & ec.F_RESET and not r["flags"] & ec.F_MANUAL and (up := conn.execute(
+                    "SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts > ? AND ts < ? AND (flags & ?) != 0 AND value_wh > ? AND value_wh <= ? ORDER BY value_wh DESC LIMIT 1",
+                    (mid, r["t0"], r["ts"], ec.F_GLITCH, r["p"], int(r["p"] * (1 + ec.JUMP_FRACTION)))).fetchone()) is not None:
+                out.append((up["ts"] - 1, ec.F_REBASE, r["p"], up["value_wh"]))
+        return sorted(x for x in out if start <= x[0] < end)
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

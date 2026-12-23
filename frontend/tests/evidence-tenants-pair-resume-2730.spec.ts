@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
+import { named } from './helpers/unit-types';
 
 // TENANTS-GATE-PAIR-RESUME-2730: the resident card's "resume pairing" key (#/tenants/residents), every project (desktop 1440x900,
 // tablet 1024x768, phone 390x844), against a mocked API: a held number - the card names the end of the hold and offers the key; the
@@ -14,7 +15,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/TENANTS-GATE-PAIR-RESUME-2730');
 const NOW = '2026-12-19T10:00:00Z';
 const HELD_UNTIL = '2026-12-20T08:30:00Z'; // 20.12 10:30 in the specs' zone (Asia/Jerusalem)
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 
 interface Opts {
   canManage?: boolean;
@@ -137,7 +139,7 @@ async function open(page: Page, o: Opts = {}) {
   const calls = await install(page, o);
   await gotoApp(page, screenUrl());
   await expect(scr(page)).toBeVisible({ timeout: 30_000 });
-  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Apartment' : 'הדירה', { exact: true }).click();
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Unit' : 'היחידה', { exact: true }).click();
   await expect(card(page).locator('[data-tenants-card="c-held"]')).toBeVisible();
   return calls;
 }

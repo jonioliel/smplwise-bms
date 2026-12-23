@@ -6,6 +6,7 @@ import { installGeneratorMock, url } from './generator-mocks';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 import { settle } from './helpers/settle';
 import { installMfaMock } from './mfa-screens-mocks';
+import { named, unitTypes } from './helpers/unit-types';
 
 // SMALL-FINDINGS-2780, on the REAL build against a mocked backend, Hebrew and English, on a computer, a tablet and a phone:
 //  1. the one-line state row (<sw-state-panel compact>): its tile keeps its own width whatever the words beside it are (the loading circle is
@@ -152,9 +153,10 @@ async function openImport(page: Page, lang: Lang) {
       can: { view: true, manage: true, structure: true, phones: false, file: false, file_export: false, reveal: false, messages_send: false, messages_urgent: false, receipts: false, inbox: false,
         inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true } });
     }
+    if (p === 'tenants/unit-types') return json(route, unitTypes()); // UNIT-TYPES-2780: read with the building
     if (p === 'tenants/buildings/b1/structure/editor') {
-      return json(route, { building_id: 'b1', building_name: 'בניין הדקל', site_kind: 'residential', revision: 'r1', can_edit: true, can_manage: true, units: 6, cards: 0, floors,
-        limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 } });
+      return json(route, named({ building_id: 'b1', building_name: 'בניין הדקל', site_kind: 'residential', revision: 'r1', can_edit: true, can_manage: true, units: 6, cards: 0, floors,
+        limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 } }));
     }
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });

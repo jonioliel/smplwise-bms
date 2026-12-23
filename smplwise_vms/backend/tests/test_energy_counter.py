@@ -45,14 +45,16 @@ def test_long_gap_counts_the_whole_delta_marked_spread():
 
 
 def test_reset_to_zero_counts_energy_since_restart():
-    st, spans, flags, events = feed([(T0, 500_000), (T0 + 60, 500_040), (T0 + 120, 30)])
-    assert energy(spans) == 40 + 30
-    assert flags[-1] & ec.F_RESET and events[-1][1] == "reset" and st.last_value_wh == 30
+    # METER-FALSE-READING-2790: one low reading is no restart yet; the reading after it (+15) says so
+    st, spans, flags, events = feed([(T0, 500_000), (T0 + 60, 500_040), (T0 + 120, 30), (T0 + 180, 45)])
+    assert energy(spans) == 40 + 30 + 15
+    assert flags[-1] & ec.F_RESET and events[-1][1] == "reset" and st.last_value_wh == 45
 
 
 def test_reset_to_small_value_below_ten_percent():
-    st, spans, flags, _e = feed([(T0, 900_000), (T0 + 600, 50_000)], max_kw=1000)
-    assert flags[-1] & ec.F_RESET and energy(spans) == 50_000
+    # METER-FALSE-READING-2790: confirmed by the reading after it (+500)
+    st, spans, flags, _e = feed([(T0, 900_000), (T0 + 600, 50_000), (T0 + 660, 50_500)], max_kw=1000)
+    assert flags[-1] & ec.F_RESET and energy(spans) == 50_000 + 500
 
 
 def test_small_dip_is_noise_and_ignored():

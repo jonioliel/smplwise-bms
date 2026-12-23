@@ -128,10 +128,13 @@ def test_a_deny_of_another_permission_or_of_a_place_without_cameras_takes_nothin
     places = _places(w)
     with w.db.connection() as conn:  # the second floor loses its camera: the place is empty
         conn.execute("UPDATE map_anchors SET effective_to = ? WHERE floor_id = ?", (now_iso(), places["f2"]))
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('liveonly', 'שידור חי', ?, ?, ?)", (json.dumps(["video.live"]), now_iso(), now_iso()))
     bind(w.c, w.settings, "dana", "site_admin", "installation", "*")
-    _deny(w, "dana", "viewer", "camera", w.cams["לובי"])  # live video of one camera, not the report
+    _deny(w, "dana", "liveonly", "camera", w.cams["לובי"])  # live video of one camera alone, not the report
     _deny(w, "dana", "site_admin", "floor", places["f2"])
     assert set(_reads(w, cert, as_user("dana")).values()) == {200}
+    _deny(w, "dana", "viewer", "camera", w.cams["לובי"])  # CAMERA-DENY-REST-2790: this role carries the camera list, so its deny takes the camera
+    assert set(_reads(w, cert, as_user("dana")).values()) == {403}
 
 
 # ================================================================ allowed, read only

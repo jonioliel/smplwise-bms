@@ -3,16 +3,17 @@ import {
   FLOORS_PER_PAGE, csvCell, defaultNumbering, errorRowsCsv, errorsFileName, floorsPage, importRows, moveTargets, nextLevel, numberingExample, pageOfFloor, planRows,
   planTags, storedRows, wizardInput, type WizardForm,
 } from '../src/tenants/structure-logic';
-import { STRUCTURE_TEXT_KEYS, kindWord, sw, tw } from '../src/i18n/tenants-structure';
+import { STRUCTURE_TEXT_KEYS, sw, tw } from '../src/i18n/tenants-structure';
 import { en } from '../src/i18n/lang/en/i18n/tenants-structure';
 import type { TenantsEditorFloor, TenantsImportRow, TenantsStructurePlan } from '../src/api/tenants-structure';
+import { nameOf } from './helpers/unit-types';
 
 // TENANTS-STRUCT-2690 (docs/changes/TENANTS-STRUCT-2690.md): the structure editor's pure logic in Node - the quick start's request,
 // the picture's rows (stored and planned), the floors' paging, the plan's tags, the moves, the file of rows with errors, and the words
 // in both site kinds. The server's rules are tests/test_tenants_structure_2690.py and tests/test_tenants_import_2690.py.
 
 const unit = (id: string, label: string, cards = 0, kind: 'apartment' | 'shop' | 'vacant' = 'apartment') =>
-  ({ id, floor_id: 'f', label, kind, entrance: '', sort_order: 0, cards, state: cards ? 'occupied' : 'empty', revision: 1 }) as const;
+  ({ id, floor_id: 'f', label, kind, type: kind === 'vacant' ? null : kind, unit_name: nameOf(kind === 'vacant' ? null : kind, label), entrance: '', sort_order: 0, cards, state: cards ? 'occupied' : 'empty', revision: 1 }) as const;
 const FLOORS: TenantsEditorFloor[] = [
   { id: 'f0', name: 'קרקע', level: 0, cards: 0, removable: false, units: [unit('u1', '1')] },
   { id: 'f2', name: 'קומה 2', level: 2, cards: 3, removable: false, units: [unit('u2', '2', 3), unit('u3', '3')] },
@@ -53,15 +54,14 @@ test('a tall building pages its floors and the page follows the chosen floor', (
 });
 
 test('the quick start asks for the default, the top floor and the ground floor, and names new floors by level', () => {
-  expect(wizardInput(FORM, FLOORS)).toEqual({ per_floor: 4, default_kind: 'apartment', numbering: 'run', start: 1, add_floors: [], exceptions: [] });
+  expect(wizardInput(FORM, FLOORS)).toEqual({ per_floor: 4, numbering: 'run', start: 1, add_floors: [], exceptions: [] });
   const withTop = wizardInput({ ...FORM, topCount: 2, ground: 'shops', addFloors: [{ level: 3, name: 'קומה 3' }] }, FLOORS);
   expect(withTop.add_floors).toEqual([{ level: 3, name: 'קומה 3' }]);
   // the ground floor (level 0) becomes shops; the top floor is the new floor 3 (named by level, it is not in the tree yet)
-  expect(withTop.exceptions).toEqual([{ floor_id: 'f0', count: 4, kind: 'shop' }, { level: 3, count: 2, kind: null }]);
-  expect(wizardInput({ ...FORM, ground: 'none' }, FLOORS).exceptions).toEqual([{ floor_id: 'f0', count: 0, kind: null }]);
+  expect(withTop.exceptions).toEqual([{ floor_id: 'f0', count: 4, type: 'shop' }, { level: 3, count: 2 }]);
+  expect(wizardInput({ ...FORM, ground: 'none' }, FLOORS).exceptions).toEqual([{ floor_id: 'f0', count: 0 }]);
   // a top count equal to the default is no exception; a building without a level-0 floor ignores the ground choice
   expect(wizardInput({ ...FORM, topCount: 4, ground: 'shops' }, FLOORS.filter((f) => f.level)).exceptions).toEqual([]);
-  expect(wizardInput(FORM, FLOORS, 'office').default_kind).toBe('office');
 });
 
 test('the numbering example and the next floor level', () => {
@@ -80,7 +80,8 @@ test('the plan tags say only what happens; a kind change is not counted twice wi
 });
 
 test('an import preview adds its new floors and units to the picture, marked new, and removes nothing', () => {
-  const rows = importRows(FLOORS, { floors_new: [{ level: 4, name: 'קומה 4' }], units_new: [{ level: 4, label: '41', kind: 'apartment' }, { level: 2, label: '2א', kind: 'shop' }] });
+  const rows = importRows(FLOORS, { floors_new: [{ level: 4, name: 'קומה 4' }], units_new: [
+    { level: 4, label: '41', kind: 'apartment', type: 'apartment', unit_name: nameOf('apartment', '41') }, { level: 2, label: '2א', kind: 'shop', type: 'shop', unit_name: nameOf('shop', '2א') }] });
   expect(rows.map((r) => [r.level, r.fresh])).toEqual([[4, true], [2, false], [1, false], [0, false]]);
   expect(rows[0].units.map((u) => [u.label, u.mark])).toEqual([['41', 'new']]);
   expect(rows[1].units.map((u) => [u.label, u.mark])).toEqual([['2', ''], ['3', ''], ['2א', 'new']]);
@@ -124,9 +125,7 @@ test('the words follow the site kind, and every Hebrew text has an English one',
   expect(sw('units', 'commercial', 'he')).toBe('יחידות');
   expect(sw('cards', 'mixed', 'he')).toBe('כרטיסי דייר');
   expect(tw('perFloor', 'commercial', undefined, 'he')).toBe('יחידות בקומה');
-  expect(tw('blocked', 'residential', { label: '23', n: 2 }, 'he')).toContain('יש בה 2 כרטיסי דייר');
-  expect(kindWord('apartment', 'commercial')).toBe('יחידה');
-  expect(kindWord('shop', 'residential')).toBe('חנות');
+  expect(tw('blocked', 'residential', { unit: 'דירה 23', n: 2 }, 'he')).toContain('יש שם 2 כרטיסי דייר');
   const missing = STRUCTURE_TEXT_KEYS.filter((k) => !(k in en));
   expect(missing).toEqual([]);
   expect(Object.keys(en).filter((k) => !(STRUCTURE_TEXT_KEYS as string[]).includes(k))).toEqual([]);

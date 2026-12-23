@@ -41,7 +41,8 @@ A paused meter is never counted as missing. If it has a number for the period, t
  "now": {"total": 20.0, "of": "main", "main": 20.0, "units": 18.5, "gap": 1.5, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
  "today": {"total": 300.0, "of": "main", "main": 300.0, "units": 290.0, "gap": 10.0, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
  "yesterday": {"total": 285.0, "of": "main", "main": 285.0, "units": 276.0, "gap": 9.0, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
- "month": {"total": 6100.0, "of": "main", "main": 6100.0, "units": 5890.0, "gap": 210.0, "missing": 0, "units_missing": 0, "behind": 0, "late": false}}
+ "month": {"total": 6100.0, "of": "main", "main": 6100.0, "units": 5890.0, "gap": 210.0, "missing": 0, "units_missing": 0, "behind": 0, "late": false},
+ "main_silent_since": null}
 ```
 
 - `now` is the load in kW, null when no meter measures power. The others are kWh.
@@ -49,6 +50,9 @@ A paused meter is never counted as missing. If it has a number for the period, t
 - `yesterday` is yesterday until this time of day, of the same meters that made `today`, so the two can be compared.
 - `reason`: `no_meters`, or `several_mains`: main meters of one building that the tree does not put above or beside one another. Nobody knows what they
   measured together, so `main` and `gap` are null and `total` has the units of that building. Another building of the site keeps its main meter.
+- `main_silent_since` (may be left out: null; ELEC-VIRTUAL-METER-2790): the last report of a main meter that ceased to report, the first to cease when there are
+  several. Null when they all report, and when one of them never did. The screens show a dash for a silent main meter, and `total`, the sum of the units, under it as a
+  virtual meter.
 
 ### Where it is
 

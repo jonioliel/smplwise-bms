@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
-from .tenants import TenantUnit, UnitKind
+from .tenants import TenantUnit, UnitKind, UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset({"GET /tenants/import/template"})  # TENANTS-IMPORT-TEMPLATE-2740: an xlsx / csv file
@@ -22,6 +22,7 @@ class TenantsEditorFloor(ExactModel):
     cards: int
     removable: bool  # review F-03: an empty floor this screen added - offered for removal (the removal checks that nothing else uses it)
     units: list[TenantUnit]
+    default_type: str | None = None  # UNIT-TYPES-2780: the type a new unit gets on this floor; null = the building's
 
 
 class TenantsEditorLimits(ExactModel):
@@ -48,6 +49,8 @@ class TenantsStructureEditor(ExactModel):
     cards: int
     floors: list[TenantsEditorFloor]
     limits: TenantsEditorLimits
+    default_type: str | None = None  # UNIT-TYPES-2780: the type a new unit gets in this building; null = nobody chose one: `fallback_type`
+    fallback_type: str = "apartment"
 
 
 class TenantsPlanUnit(ExactModel):
@@ -60,6 +63,9 @@ class TenantsPlanUnit(ExactModel):
     action: Literal["create", "keep", "change", "remove", "blocked"]
     from_label: str | None
     from_kind: UnitKind | None
+    type: str | None  # UNIT-TYPES-2780: what it is called, beside what it behaves like
+    from_type: str | None
+    unit_name: UnitName
 
 
 class TenantsPlanFloor(ExactModel):
@@ -173,12 +179,24 @@ class TenantsImportUnit(ExactModel):
     level: int
     label: str
     kind: UnitKind
+    type: str | None  # UNIT-TYPES-2780
+    unit_name: UnitName
 
 
 class TenantsImportDependency(ExactModel):
     """TENANTS-IMPORT-SAME-FILE-UNITS-2730: an extra unit that this file creates - its label and the line of the row that creates it."""
     unit: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     row: int
+
+
+class TenantsImportUnknownKind(ExactModel):
+    """UNIT-TYPES-2780: a word of the file's type column that is no unit type, once per word, with the rows that say it. `type`: what the
+    caller answered (`kind_map`; a type or `vacant`), null while it waits for an answer; `suggestion`: the type the word looks like."""
+    word: str
+    rows: int
+    type: str | None
+    suggestion: str | None
 
 
 class TenantsImportRow(ExactModel):
@@ -187,6 +205,7 @@ class TenantsImportRow(ExactModel):
     row: int
     floor: str
     unit: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780: a good row's unit as the screens will call it
     name: str
     phone_masked: str | None
     role: str | None
@@ -213,6 +232,7 @@ class TenantsImportPreview(ExactModel):
     can_apply: bool
     floors_new: list[TenantsImportFloor]
     units_new: list[TenantsImportUnit]
+    unknown_kinds: list[TenantsImportUnknownKind] = []
     rows: list[TenantsImportRow]
     rows_shown: int
 
