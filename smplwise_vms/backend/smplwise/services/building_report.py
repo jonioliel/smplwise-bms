@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 from ..count_form import fmt
 from . import building_report_extra as extra
 from . import insights_common as ic
+from . import meter_tree
 from .building_report_extra import LABELS_EXTRA
 
 E = html.escape
@@ -44,7 +45,7 @@ LABELS: dict[str, dict[str, str]] = {
            "door": "דלת", "unexplained": "לא מוסברות", "openings": "פתיחות", "unverifiable": "לא ניתן לאמת", "not_configured": "לא הוגדרו זוגות דלת",
            "events": "אירועים", "minutes": "דקות", "camera": "מצלמה / מקליט", "recorder": "מקליט",
            "empty_room": "דלוק בחדר ריק", "after_hours": "דלוק בשעות הלילה", "anomalies": "חריגות צריכה בלילה", "night": "לילה",
-           "change": "שינוי", "none": "אין", "no_data": "אין נתונים בחודש הזה", "min_u": "דק׳", "h_u": "שע׳",
+           "change": "שינוי", "none": "אין", "no_data": "אין נתונים בחודש הזה", "energy_several_mains": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן אין סכום לבניין.", "min_u": "דק׳", "h_u": "שע׳",
            "partial_history": "חלקי: נתוני מצבים זמינים רק מ-{d}", "no_history": "אין נתוני מצבים לחודש הזה (נשמרים {n} ימים)",
            "s_tickets": "{o} בקשות נפתחו · {c} בקשות נסגרו · {e} בקשות פתוחות", "s_energy": "{k} קוט״ש · {d} מול חודש קודם",
            "s_elevators": "{m} דקות השבתה", "s_generator": "{n} התראות ({c} קריטיות)", "s_generator_runs": "{r} הפעלות · {h} שעות עבודה",
@@ -77,7 +78,7 @@ LABELS: dict[str, dict[str, str]] = {
            "door": "Door", "unexplained": "Unexplained", "openings": "Openings", "unverifiable": "Cannot verify", "not_configured": "No door pairs are set",
            "events": "Events", "minutes": "Minutes", "camera": "Camera / recorder", "recorder": "Recorder",
            "empty_room": "On in an empty room", "after_hours": "On at night", "anomalies": "Night consumption anomalies", "night": "Night",
-           "change": "Change", "none": "None", "no_data": "No data this month", "min_u": "min", "h_u": "h",
+           "change": "Change", "none": "None", "no_data": "No data this month", "energy_several_mains": "Several meters are marked as main, and it is not known which feeds which. So there is no total for the building.", "min_u": "min", "h_u": "h",
            "partial_history": "Partial: state history only from {d}", "no_history": "No state history for this month (kept {n} days)",
            "s_tickets": "{o} opened · {c} closed · {e} open", "s_energy": "{k} kWh · {d} vs previous month",
            "s_elevators": "{m} minutes down", "s_generator": "{n} alerts ({c} critical)", "s_generator_runs": "{r} runs · {h} run hours",
@@ -164,6 +165,18 @@ def tickets(conn: sqlite3.Connection, principal: Any, lo: int, hi: int, now_ts: 
             "truncated": len(ids) >= TICKET_SCAN}
 
 
+def _counted(conn: sqlite3.Connection, have: list[sqlite3.Row], homes: dict[str, str]) -> tuple[str | None, set[str]]:
+    """The meters whose sum is the consumption of the building in one month, by the rule of the meter control page (meter_tree.tops), and what
+    they are. `have`: the meters something is known of in that month. Without a main meter and without a tree: all of them.
+    A main retired since is counted beside the main that took its place."""
+    gone = {m["id"] for m in have if m["is_main"] and m["status"] == "retired"}
+    rows = [m for m in have if m["id"] not in gone] or have
+    source, ids = meter_tree.tops(rows, meter_tree.load(conn, [m["id"] for m in rows if m["status"] != "retired"]), homes, paused=True)
+    if any(m["is_main"] and m["id"] in ids for m in rows):
+        return "main", {*ids, *gone}  # also when the meters of a building without a main are in it
+    return source, set(ids)
+
+
 def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int) -> dict[str, Any]:
     if store is None:
         return {"available": False, "meters": []}
@@ -178,31 +191,50 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
         p1 = min(d0, p0 + dt.timedelta(days=days))
         ly1 = ly0 + dt.timedelta(days=days)
     out = []
-    per_day: dict[dt.date, float] = {}  # MONTHLY-REPORT-EMAIL-2650: the month's total per local day (the PDF's column chart)
+    by_day: dict[str, dict[dt.date, float]] = {}
     # FIX-UTIL3-2571 (review CU3-24): a meter retired during or after the month still counted in it - its energy stays in the month's total
-    for m in conn.execute("SELECT id, display_name FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name", (ic.iso(lo),)).fetchall():
+    rows = conn.execute("SELECT id, display_name, status, is_main FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name", (ic.iso(lo),)).fetchall()
+    for m in rows:
         def kwh(a: dt.date, b: dt.date, days_out: dict[dt.date, float] | None = None) -> tuple[float | None, float]:
-            rows = store.daily(m["id"], a, b)
+            used = store.daily(m["id"], a, b)
             days = max(1, (b - a).days)
-            wh = sum(r[0] for r in rows.values() if r[1] > 0)
-            cov = sum(min(1.0, r[1] / max(1, r[2])) for r in rows.values()) / days
+            wh = sum(r[0] for r in used.values() if r[1] > 0)
+            cov = sum(min(1.0, r[1] / max(1, r[2])) for r in used.values()) / days
             if days_out is not None:
-                for day, r in rows.items():
+                for day, r in used.items():
                     if r[1] > 0:
                         days_out[day] = days_out.get(day, 0.0) + r[0] / 1000
-            return (round(wh / 1000, 1) if rows else None), round(cov * 100)
-        cur, cov = kwh(d0, d1, per_day)
+            return (round(wh / 1000, 1) if used else None), round(cov * 100)
+        cur, cov = kwh(d0, d1, by_day.setdefault(m["id"], {}))
         prev, _ = kwh(p0, p1)
         ly, _ = kwh(ly0, ly1)
         out.append({"name": m["display_name"], "kwh": cur, "prev_kwh": prev, "last_year_kwh": ly, "coverage": cov})
-    tot = round(sum(x["kwh"] or 0 for x in out), 1)
-    ptot = round(sum(x["prev_kwh"] or 0 for x in out), 1)
+    # METER-CONTROL-SERVER-2780: a main meter and the meters behind it are never added together
+    homes = meter_tree.buildings_of(conn)
+
+    def total(key: str) -> tuple[str | None, set[str], float | None]:
+        source, ids = _counted(conn, [m for m, x in zip(rows, out) if x[key] is not None], homes)
+        return source, ids, None if source == meter_tree.SEVERAL else round(sum(x[key] for m, x in zip(rows, out) if m["id"] in ids), 1)
+
+    source, ids, tot = total("kwh")
+    before, _, ptot = total("prev_kwh")
+    alike = tot is not None and ptot is not None and {source, before} != {"main", "meters"}  # one month from the main meter, the other without it
+    per_day: dict[dt.date, float] = {}  # MONTHLY-REPORT-EMAIL-2650: the month's total per local day (the PDF's column chart)
+    for m in rows:
+        for day, k in by_day[m["id"]].items() if m["id"] in ids else ():
+            per_day[day] = per_day.get(day, 0.0) + k
     daily, d = [], d0
     while d < d1:
         daily.append({"date": d.isoformat(), "kwh": round(per_day[d], 1) if d in per_day else None})
         d += dt.timedelta(days=1)
     return {"available": True, "meters": out, "total_kwh": tot, "prev_total_kwh": ptot,
-            "change_pct": round((tot - ptot) / ptot * 100, 1) if ptot else None, "daily": daily}
+            "change_pct": round((tot - ptot) / ptot * 100, 1) if ptot and alike else None, "daily": daily,
+            **({"total_reason": source} if source == meter_tree.SEVERAL else {})}
+
+
+def no_total(d: dict[str, Any], lang: str) -> str:
+    """Why the electricity section shows no total, or ''."""
+    return f'<p class="sub">{E(LABELS[lang]["energy_several_mains"])}</p>' if d.get("total_reason") == meter_tree.SEVERAL else ""
 
 
 def elevators(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
@@ -451,7 +483,8 @@ def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
             t = fmt(L["s_tickets"], o=d["opened"], c=d["closed"], e=d["open_end"])
         elif s == "energy":
             ch = d.get("change_pct")
-            t = L["s_energy"].format(k=_num(d.get("total_kwh")), d="—" if ch is None else f"{ch:+.1f}%") if d.get("available") else L["no_data"]
+            t = (L["energy_several_mains"] if d.get("total_reason") else L["s_energy"].format(k=_num(d.get("total_kwh")), d="—" if ch is None else f"{ch:+.1f}%")) if d.get("available") \
+                else L["no_data"]
         elif s == "elevators":
             t = fmt(L["s_elevators"], m=d["down_min"])
         elif s == "generator":
@@ -535,7 +568,7 @@ def section_html(s: str, d: dict[str, Any], lang: str) -> str:
         if not d.get("available"):
             return f'<p class="sub">{E(L["no_data"])}</p>'
         body = _kpis([("total", d["total_kwh"]), ("prev", d["prev_total_kwh"]), ("change", "—" if d["change_pct"] is None else f'{d["change_pct"]:+.1f}%')], L)
-        return body + _table([L["meter"], L["kwh"], L["prev"], L["last_year"], L["coverage"]],
+        return body + no_total(d, lang) + _table([L["meter"], L["kwh"], L["prev"], L["last_year"], L["coverage"]],
                              [[E(m["name"]), _n(m["kwh"]), _n(m["prev_kwh"]), _n(m["last_year_kwh"]), f'<span class="n">{m["coverage"]}%</span>'] for m in d["meters"]], L)
     if s == "elevators":
         return _table([L["elevator"], L["fault_min"], L["out_min"], L["fire_min"], L["coverage"]],

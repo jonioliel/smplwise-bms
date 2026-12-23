@@ -2,8 +2,9 @@
 station drawer, the home screen - every path that names the go2rtc stream `smplwise_wiskey_<station>`).
 
 The order:
-1. HOST - the station host WisKey reported with the served `overview` (server-side only, intercom_sync.station_host): the station's own
-   source with SMPLWISE's credentials (wiskey_camera.credentials):
+1. HOST - the station host WisKey reported with the served `overview` (server-side only, intercom_sync.station_host), when Arx has a video
+   account that applies to the station (STATION-AKUVOX-NO-ACCOUNT-2780: wiskey_camera.has_account - the station's own, else the shared
+   one): the station's own source with SMPLWISE's credentials (wiskey_camera.credentials):
    a. the RTSP route WisKey publishes on the row (candidate of 16.12, AKUVOX_ARX_MEDIA_WIRE_HE.md; intercom_sync.station_media):
       `media.rtsp` {scheme, port, path} for the live video and the still (taken from that stream), after Arx's own checks;
    b. no published RTSP route: the path of the station's maker on port 554 (go2rtc.station_rtsp_path): Hikvision - and any maker Arx
@@ -27,14 +28,19 @@ The order:
    the machine go2rtc runs on), and right before go2rtc is given it, the foreign-stream rule (`admit`: its path must not name another
    go2rtc stream - an alias of go2rtc's RTSP restream the address check cannot know; compared by the exact name, so station `st1` may
    not name `smplwise_wiskey_st10` either).
-2. HA - no host, but the station names a Home Assistant camera entity (`camera_entity`) that is in Arx's catalogue (present, enabled)
+2. HA - no host, or no account for it, but the station names a Home Assistant camera entity (`camera_entity`) that is in Arx's catalogue (present, enabled)
    and is not an NVR channel (ha_camera_streams.enable's checks: `eligible`), and the bridge can answer `stream_source` (installed,
    paired, >= ha_camera_streams.BRIDGE_REQUIRED): that entity's stream source, read through the bridge exactly as
    services/ha_camera_streams.py reads a standalone camera's (the same transport, the same source policy and refusal codes, and on top
    the foreign-stream rule), registered IN GO2RTC'S MEMORY under the station's own stream name (go2rtc's GetOrPatch through a frame
    grab, as the HOST path - no go2rtc configuration write). No Arx credential is needed on this path. WisKey sends no host for an
    Akuvox station today (nor for a Hikvision one on its non-administrator channel), so this is what shows its camera.
-3. neither: `no_host` (`bridge_too_old` when the bridge is there but older than the stream-source service); `no_media_route` for a
+   STATION-AKUVOX-NO-ACCOUNT-2780: WisKey rc.27 publishes an Akuvox station's host and RTSP route, so "no host" alone no longer says that
+   Arx cannot reach the station by itself: without an account it cannot. The choice is made on every request (`route`), so an account
+   added or removed while Arx runs changes it at once - under the station's one stream name, never a second stream. An account whose
+   stored password cannot be opened is an account: the path stays 1. and fails closed.
+3. neither: `no_credentials` for a station with a host and no account (whatever the bridge's version: the account is what an administrator
+   can set here); `no_host` (`bridge_too_old` when the bridge is there but older than the stream-source service); `no_media_route` for a
    contract row without a media route (above): 503 `intercom_camera_no_media_route` on the still and live video, `unavailable` in the
    entry center's `camera_access` (its own words for "no picture from the camera right now").
 
@@ -64,7 +70,8 @@ refused with 422 `intercom_station_id_unsupported` on every path (the still, liv
 Cleanup (`reconcile`, run by the janitor; `frame` / `stream` revoke on the way): a station stream go2rtc holds is deleted - by exact
 name, inside `smplwise_wiskey_` only, never a leased (`.w10.`) or probe stream - once nothing wants it: the station left WisKey's
 overview, its camera changed or went, the camera left the catalogue or became an NVR channel, the bridge can no longer be used, a host
-appeared (the station's own source takes the name; for a contract row: a media route appeared) or a station without a host holds no
+appeared or an account for it did (the station's own source takes the name; for a contract row: a media route appeared), Arx's account
+for the station was removed (`no_account`: the stream still holds it) or a station without a host holds no
 read this process may serve (a host WisKey stopped sending - Arx's credentials do not stay in go2rtc - or a read of an earlier run; a
 media route WisKey withdrew from a contract row: `no_media_route`), or the identity it was read as no longer may
 (the opt-in turned off, that person lost `sources.configure`). `held` answers False for such a stream at once. Each removal is audited
@@ -75,7 +82,7 @@ log line, an audit row, the database, an API answer or an error. This process ke
 registration (`go2rtc._REGISTERED`). GET /media/streams shows such a station stream's source as the scheme only (go2rtc.redact_source).
 
 Tests: tests/test_akuvox_media_2700.py, tests/test_akuvox_media_contract_2700.py, tests/test_akuvox_media_review_2700.py,
-tests/test_akuvox_media_nomedia_2700.py (fake WisKey overview, fake go2rtc, fake bridge transport; made-up addresses only)."""
+tests/test_akuvox_media_nomedia_2700.py, tests/test_station_akuvox_no_account_2780.py (fake WisKey overview, fake go2rtc, fake bridge transport; made-up addresses only)."""
 from __future__ import annotations
 
 import hashlib
@@ -100,6 +107,7 @@ log = logging.getLogger("smplwise.station_camera")
 
 HOST, HA, NO_HOST, BRIDGE_TOO_OLD = "host", "ha", "no_host", "bridge_too_old"
 NO_MEDIA_ROUTE = "no_media_route"  # AKUVOX-MEDIA-NOMEDIA-2700: a contract row with a host but no media route (no_media_now)
+NO_ACCOUNT = "no_credentials"  # STATION-AKUVOX-NO-ACCOUNT-2780: a host, but no Arx account for it and no way through Home Assistant
 READY, NEEDS_ADMIN = "ready", "needs_admin"
 UNAVAILABLE = "unavailable"  # camera_access of NO_MEDIA_ROUTE: the entry center's "no picture from the camera right now"
 AUDIT_ACTION = "intercom.station_camera.source"
@@ -175,6 +183,22 @@ def own_host(settings: Settings, station_id: str) -> str | None:
     """The host the station's own source is built from: WisKey's host, None without one or when `no_media_now` (one copy). Every path
     that decides on the station's own source asks this one; `sources_with` checks the same rule again on the copy it builds from."""
     return _own(facts(settings, station_id))
+
+
+def direct(conn: Any, settings: Settings, station_id: str, *, account: bool | None = None) -> bool:
+    """STATION-AKUVOX-NO-ACCOUNT-2780: whether the station is shown from its own source now - it has a host of its own (`own_host`) and an
+    Arx account applies to it. The one rule behind `route`, the still, the live video and the cleanup. `account`: a
+    wiskey_camera.has_account the caller already has."""
+    return _direct(conn, settings, station_id, facts(settings, station_id), account)
+
+
+def _direct(conn: Any, settings: Settings, station_id: str, f: intercom_sync.SourceFacts | None, account: bool | None = None) -> bool:
+    """`direct` on one copy's facts."""
+    from . import wiskey_camera
+
+    if not _own(f):
+        return False
+    return wiskey_camera.has_account(conn, settings, station_id) if account is None else account
 
 
 def no_media_route() -> ApiError:
@@ -280,23 +304,31 @@ def eligible(conn: Any, entity_id: str) -> bool:
         return False
 
 
-def route(conn: Any, settings: Settings, station: dict[str, Any], *, bridge: str | None = None) -> str:
-    """HOST | HA | BRIDGE_TOO_OLD | NO_HOST | NO_MEDIA_ROUTE for one served station (`bridge`: a bridge_state the caller already has).
-    A contract row without a media route (no_media_now) is not HOST: its Home Assistant camera stays the fallback, else NO_MEDIA_ROUTE."""
+def route(conn: Any, settings: Settings, station: dict[str, Any], *, bridge: str | None = None, account: bool | None = None) -> str:
+    """HOST | HA | BRIDGE_TOO_OLD | NO_HOST | NO_MEDIA_ROUTE | NO_ACCOUNT for one served station (`bridge` / `account`: a bridge_state /
+    wiskey_camera.has_account the caller already has). A contract row without a media route (no_media_now) is not HOST: its Home
+    Assistant camera stays the fallback, else NO_MEDIA_ROUTE. STATION-AKUVOX-NO-ACCOUNT-2780: a host without an Arx account is not HOST
+    either: the Home Assistant camera, else NO_ACCOUNT."""
     f = facts(settings, station["id"])  # one copy for the whole decision
-    if _own(f):
+    if _direct(conn, settings, station["id"], f, account):
         return HOST
-    gap = NO_MEDIA_ROUTE if _no_route(f) else NO_HOST
+    unaccounted = bool(_own(f))
+    gap = NO_ACCOUNT if unaccounted else NO_MEDIA_ROUTE if _no_route(f) else NO_HOST
     entity = station.get("camera_entity")
     if not entity or not eligible(conn, entity):
         return gap
     state = bridge if bridge is not None else bridge_state(conn, settings)
-    return HA if state == "ok" else BRIDGE_TOO_OLD if state == "too_old" else gap
+    return HA if state == "ok" else BRIDGE_TOO_OLD if state == "too_old" and not unaccounted else gap
 
 
 def require_ha(conn: Any, settings: Settings, station: dict[str, Any]) -> None:
-    """For a station without a host: ApiError unless the Home Assistant path can be used (the codes the still route answers)."""
+    """For a station that is not shown from its own source (`direct`): ApiError unless the Home Assistant path can be used (the codes the
+    still route answers)."""
     r = route(conn, settings, station)
+    if r == NO_ACCOUNT:
+        from . import wiskey_camera
+
+        raise wiskey_camera.not_configured()
     if r == BRIDGE_TOO_OLD:
         from . import ha_camera_streams as hls
 
@@ -436,10 +468,10 @@ def _reader_ok(conn: Any, rec: _Rec) -> bool:
     return bool(rec.read_by) and not si.is_local(rec.read_by) and not hls.reread_blocked(conn, {"enabled_by": rec.read_by})
 
 
-def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec) -> str | None:
+def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec, *, bridge: str | None = None, account: bool | None = None) -> str | None:
     """None while the Home Assistant source registered under the station's stream may still be served, else why not (the reason a
-    removal records)."""
-    if own_host(settings, station["id"]):  # a contract row without a media route keeps its Home Assistant fallback
+    removal records). `bridge` / `account`: what the caller already asked (as `route`)."""
+    if direct(conn, settings, station["id"], account=account):  # a contract row without a media route, and a host without an account, keep the fallback
         return "host_reported"
     entity = station.get("camera_entity")
     if not entity:
@@ -448,32 +480,33 @@ def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec) 
         return "camera_changed"
     if not eligible(conn, entity):
         return "camera_not_allowed"
-    if bridge_state(conn, settings) != "ok":
+    if (bridge if bridge is not None else bridge_state(conn, settings)) != "ok":
         return "bridge_unavailable"
     if not _reader_ok(conn, rec):
         return "reader_revoked"
     return None
 
 
-def held(conn: Any, settings: Settings, station: dict[str, Any]) -> bool:
+def held(conn: Any, settings: Settings, station: dict[str, Any], *, bridge: str | None = None, account: bool | None = None) -> bool:
     """go2rtc holds a Home Assistant source of this station from an earlier read that may still be served (anyone may then see it, by
     name). False at once when it may not (`_why_not`): the stream itself is removed by `frame` / `stream` / `reconcile`."""
     name = _name_of(station["id"])  # an unsupported station id holds nothing (the overview still answers)
     rec = _registered_rec(name) if name else None
-    return rec is not None and _why_not(conn, settings, station, rec) is None
+    return rec is not None and _why_not(conn, settings, station, rec, bridge=bridge, account=account) is None
 
 
-def access(conn: Any, settings: Settings, station: dict[str, Any], viewer: Principal | None, *, bridge: str | None = None) -> str:
-    """For a station WITHOUT a host of its own (own_host): `ready`, `needs_admin`, `bridge_too_old`, `no_host` or `unavailable` (a
-    contract row without a media route) (wiskey_camera.camera_access)."""
-    r = route(conn, settings, station, bridge=bridge)
+def access(conn: Any, settings: Settings, station: dict[str, Any], viewer: Principal | None, *, bridge: str | None = None,
+           account: bool | None = None) -> str:
+    """For a station that is not shown from its own source (`direct`): `ready`, `needs_admin`, `bridge_too_old`, `no_host`,
+    `no_credentials` or `unavailable` (a contract row without a media route) (wiskey_camera.camera_access)."""
+    r = route(conn, settings, station, bridge=bridge, account=account)
     if r == HOST:
         return READY
     if r == NO_MEDIA_ROUTE:
         return UNAVAILABLE
     if r != HA:
         return r
-    if held(conn, settings, station) or reader(conn, settings, station["camera_entity"], viewer) is not None:
+    if held(conn, settings, station, bridge=bridge, account=account) or reader(conn, settings, station["camera_entity"], viewer) is not None:
         return READY
     return NEEDS_ADMIN
 
@@ -602,8 +635,9 @@ def reconcile(db: Any, settings: Settings, *, force: bool = False) -> dict[str, 
                 if st is None:
                     if _STATION_STREAM_RE.fullmatch(name):
                         verdicts.append((name, "station_gone", None, None))
-                elif not _own(f := facts(settings, st["id"])):  # no host, or a contract row whose media route WisKey withdrew
-                    verdicts.append((name, NO_MEDIA_ROUTE if _no_route(f) else "not_held", st["id"], None))
+                elif not _direct(conn, settings, st["id"], f := facts(settings, st["id"])):
+                    # no host, a contract row whose media route WisKey withdrew, or Arx's account for the station was removed
+                    verdicts.append((name, "no_account" if _own(f) else NO_MEDIA_ROUTE if _no_route(f) else "not_held", st["id"], None))
     for name, why, sid, rec in verdicts:
         if _remove(db, client, name, why, station_id=sid, expect=rec):
             out["deleted"] += 1

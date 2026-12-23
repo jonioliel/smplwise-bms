@@ -135,7 +135,7 @@ def _figure(s: str, d: dict[str, Any], lang: str) -> tuple[str, str, str] | None
     if s == "tickets":
         return extra._num(d["open_end"]), L["open_end"], f'{L["opened"]} {d["opened"]} · {L["closed"]} {d["closed"]}'
     if s == "energy" and d.get("available"):
-        return f'{extra._num(d["total_kwh"])} {L["kwh"]}', L["energy"], change(d.get("change_pct"))
+        return "—" if d["total_kwh"] is None else f'{extra._num(d["total_kwh"])} {L["kwh"]}', L["energy"], change(d.get("change_pct"))
     if s == "water" and d.get("available"):
         return f'{extra._num(d["total_m3"])} {L["m3"]}', L["water"], change(d.get("change_pct"))
     if s == "incidents":
@@ -228,7 +228,8 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
     avg = L["avg_line"]
     if s == "energy" and d.get("available"):
         ch = "—" if d["change_pct"] is None else f'{d["change_pct"]:+.1f}%'
-        out = _kpis([(L["total"], f'{extra._num(d["total_kwh"])} {L["kwh"]}'), (L["prev"], extra._num(d["prev_total_kwh"])), (L["change"], ch)])
+        total = "—" if d["total_kwh"] is None else f'{extra._num(d["total_kwh"])} {L["kwh"]}'
+        out = _kpis([(L["total"], total), (L["prev"], extra._num(d["prev_total_kwh"])), (L["change"], ch)]) + br.no_total(d, lang)
         out += _chart(d.get("daily"), "kwh", f'{L["daily_kwh"]} · {avg}')
         return out + _table([L["meter"], L["kwh"], L["prev"], L["last_year"], L["coverage"]],
                             [[E(m["name"]), _n(m["kwh"]), _n(m["prev_kwh"]), _n(m["last_year_kwh"]), f'<span class="n">{m["coverage"]}%</span>'] for m in d["meters"]])

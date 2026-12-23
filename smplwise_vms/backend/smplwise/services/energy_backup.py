@@ -6,6 +6,8 @@
   restore without the time-series still shows history and the bill chart.
 - With the setting `energy.include_history_in_backup` (default off: the file can be hundreds of MB) the archive also
   carries `energy/energy.db`, a consistent copy made with the SQLite online backup API.
+  METER-CONTROL-SERVER-2780: with the same setting the archive carries `energy/measure.db`, the history of the measurements
+  (services/meter_history.py), restored the same way: known version, only the meters of the restored project.
 - Restore follows the allow-list pattern of services/backup.py: only the allow-listed energy tables and columns, only
   for meter ids that exist in the restored main DB, one energy.db transaction; the archived file is extracted to a temp
   file, opened read-only and must carry a known schema version; anything else in it is ignored."""
@@ -20,14 +22,15 @@ from pathlib import Path
 from typing import Any
 
 from . import energy_store as st
+from . import meter_history as mh
 
 log = logging.getLogger("smplwise.energy")
 
 # The ONE list of electricity tables in the main DB that join the project backup (meters + billing). energy_bill_numbers stays
 # OUT on purpose: the ledger of used bill numbers is never restored or emptied, so a restore can never make a number reusable.
-MAIN_TABLES = ["energy_meters", "energy_meter_epochs", "energy_meter_manual_readings", "energy_meter_calibrations",
+MAIN_TABLES = ["energy_meters", "energy_meter_epochs", "energy_meter_sensors", "energy_meter_manual_readings", "energy_meter_calibrations",
                "energy_customers", "energy_tariffs", "energy_tariff_versions", "energy_vat_rates", "energy_accounts", "energy_account_meters",
-               "energy_bills", "energy_bill_events", "energy_auto_runs", "energy_assets"]
+               "energy_bills", "energy_bill_events", "energy_auto_runs", "energy_assets", "energy_meter_feeds", "energy_meter_alerts"]
 # Issued bills are financial records and accounts reference meters by id: a `replace` restore of an archive written before the
 # electricity module existed keeps the current rows instead of emptying them.
 KEEP_WHEN_ABSENT = frozenset(MAIN_TABLES)
@@ -49,8 +52,49 @@ def include_history(conn: sqlite3.Connection) -> bool:
     return bool(row and row[0] == "true")
 
 
+def _add_measurements(settings: Any, z: zipfile.ZipFile) -> bool:
+    try:
+        store = mh.existing(settings)
+        if store is None:
+            return False
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / mh.FILE_NAME
+            store.copy_to(copy)
+            z.write(copy, mh.DB_MEMBER)
+        return True
+    except Exception:  # noqa: BLE001 - never raises, like the rest
+        log.warning("the measurements were left out of the backup", exc_info=True)
+        return False
+
+
+def _extract(z: zipfile.ZipFile, member: str, dest: Path) -> None:
+    with z.open(member) as src, open(dest, "wb") as dst:
+        while chunk := src.read(1024 * 1024):
+            dst.write(chunk)
+
+
+def _restore_measurements(settings: Any, z: zipfile.ZipFile, allowed: set[str], replace: bool, out: dict[str, Any]) -> None:
+    if z.getinfo(mh.DB_MEMBER).file_size > MAX_DB_BYTES:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / "archived-measure.db"
+        _extract(z, mh.DB_MEMBER, dest)
+        try:
+            out["measurements"] = mh.store_for(settings).import_file(dest, allowed, replace)
+        except (ValueError, sqlite3.Error, OSError) as exc:
+            log.warning("the measurements in the backup were not restored: %s", exc)
+            out["measurements_refused"] = str(exc)[:80]
+
+
 def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool) -> dict[str, Any]:
     """Write the energy members into an open archive. Never raises (a backup is never lost over the energy part)."""
+    info = _add_counters(settings, z, with_history=with_history)
+    if with_history and _add_measurements(settings, z):
+        info["measurements"] = True
+    return info
+
+
+def _add_counters(settings: Any, z: zipfile.ZipFile, *, with_history: bool) -> dict[str, Any]:
     path = Path(settings.data_dir) / st.FILE_NAME
     if not path.exists():
         return {"daily": 0, "history": False}
@@ -82,17 +126,14 @@ def restore_from_zip(settings: Any, z: zipfile.ZipFile, names: set[str], *, allo
         if member.file_size <= MAX_DB_BYTES:
             with tempfile.TemporaryDirectory() as tmp:
                 dest = Path(tmp) / "archived-energy.db"
-                with z.open(DB_MEMBER) as src, open(dest, "wb") as dst:
-                    while True:
-                        chunk = src.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        dst.write(chunk)
+                _extract(z, DB_MEMBER, dest)
                 try:
                     out["history"] = store.import_file(dest, allowed_meters, replace)
                 except (ValueError, sqlite3.Error) as exc:
                     log.warning("energy history in the backup not restored: %s", exc)
                     out["history_refused"] = str(exc)[:80]
+    if mh.DB_MEMBER in names:
+        _restore_measurements(settings, z, allowed_meters, replace, out)
     if DAILY_MEMBER in names and not out["history"]:
         try:
             rows = json.loads(z.read(DAILY_MEMBER).decode("utf-8"))
