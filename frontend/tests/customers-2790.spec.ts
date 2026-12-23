@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { CUSTOMERS } from '../src/customer-card/fixtures';
 import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
+import { residents } from './customer-card-residents-mock';
 import { rowsWire } from './customer-card-wire';
 import { ENTERED, LEFT, card, limited, rowOf, turned } from './customer-turned-mock';
 import { ADMIN } from './page-access-fixtures';
@@ -137,6 +138,19 @@ test('a new customer in the water who replaces somebody: his card opens, as in t
   await form.evaluate((e) => e.dispatchEvent(new CustomEvent('turned', { detail: { id: 'c2' } })));
   await expect(page).toHaveURL(/water\/customers\/e-c2$/);
   await expect(page.locator('water-customers-page customer-card-view')).toBeVisible();
+});
+
+test('the residents: a unit with a customer and without residents is not called empty, as in the turnover', async ({ page }) => {
+  await residents(page, true);
+  let customer = true;
+  await page.route('**/api/v1/tenants/units/u412/cards', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ unit: { id: 'u412', kind: 'apartment' }, cards: [] }) }));
+  await page.route('**/api/v1/customers/overview', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(customer ? rowsWire() : { items: [] }) }));
+  await gotoApp(page, at('/tenants/residents?building=b1&unit=u412'));
+  const empty = page.locator('sw-app tenants-residents [data-empty-unit] b');
+  await expect(empty).toHaveText('אין דיירים', { timeout: 20_000 });
+  customer = false;
+  await page.reload();
+  await expect(empty, 'and without a customer it is empty, as before').toHaveText('היחידה ריקה', { timeout: 20_000 });
 });
 
 test.describe('who receives the bills after a turnover', () => {
