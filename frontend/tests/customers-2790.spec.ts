@@ -1,7 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { CUSTOMERS } from '../src/customer-card/fixtures';
+import type { Customer } from '../src/customer-card/model';
 import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { ENTERED, LEFT, card, rowOf, turned } from './customer-turned-mock';
+import { cardWire } from './customer-card-wire';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
@@ -94,6 +97,48 @@ test.describe('a turnover after its window was closed', () => {
     const units = await card(page, 'c1');
     await expect(units.locator('[data-fit="units"] > *').first()).toBeVisible();
     await expect(page.locator('[data-turned]')).toHaveCount(0);
+  });
+});
+
+test.describe('who receives the bills after a turnover', () => {
+  /** The first contact of the customer sees the bills up to the last day of who left. */
+  async function limited(page: Page): Promise<unknown[]> {
+    await bills(page);
+    await turned(page, 'c1', []);
+    const sent: unknown[] = [];
+    let until: string | null = '2026-09-14';
+    const wire = cardWire(CUSTOMERS.find((x) => x.id === 'c1') as Customer);
+    await page.route('**/api/v1/tenants/units/*/cards', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ unit: null, cards: wire.contacts.map((p) => ({ id: p.card_id, unit_id: p.unit_id, name: p.name, role: p.role })) }) }));
+    await page.route(/\/api\/v1\/customers\/c1(\/contacts)?$/, async (route) => {
+      if (route.request().method() !== 'GET') {
+        sent.push(route.request().postDataJSON());
+        until = null;
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...wire, contacts: wire.contacts.map((p, i) => (i ? p : { ...p, sees_bills: true, bills_until: until })) }) });
+    });
+    await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+    const view = page.locator('customer-card-view');
+    await expect(view).toBeVisible();
+    if (test.info().project.name === 'mobile') await view.locator('[data-open="people"]').click();
+    else if (!(await view.locator('[data-part="people"]').isVisible())) await view.getByRole('tab').nth(1).click();
+    return sent;
+  }
+
+  test('the card says up to which day', async ({ page }) => {
+    await limited(page);
+    await expect(page.locator('customer-card-view [data-part="people"]')).toContainText(`מקבל חשבונות עד ${fmtDate('2026-09-14')}`);
+  });
+
+  test('the limit is taken away from the list of contacts, and the mark stays', async ({ page }) => {
+    const sent = await limited(page);
+    await page.locator('customer-card-view [data-add="card-add-person"]').click();
+    const row = page.locator('customer-card-changes [data-person]').first();
+    await expect(row).toContainText(`עד ${fmtDate('2026-09-14')}`);
+    await row.getByRole('button', { name: 'להסיר את ההגבלה' }).click();
+    await expect.poll(() => sent).toMatchObject([{ sees_bills: true }]);
+    await expect(row.getByRole('button', { name: 'להסיר את ההגבלה' })).toHaveCount(0);
+    await expect(row.locator('sw-checkbox').last()).toHaveJSProperty('checked', true);
   });
 });
 
