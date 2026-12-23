@@ -7,10 +7,11 @@
 import { rnt } from '../i18n/rfq-notify'; // TKRFQ5
 import {
   CATEGORY_LABEL, CATEGORY_ORDER, ESCALATION_AFTER_MIN, SEVERITY_LABEL, WEEKDAYS, clockText, validateEmailBody, deliveryChip, deliveryLine, escalationPreview, filterInbox, isSnoozed, isUnread,
-  lockscreenInputOf, lockscreenText, pushActions, sourceInfo, withChannel,
-  type Category, type Channel, type Delivery, type EmailBody, type EmailSecurity, type EscalationSettings, type InboxFilter, type Notification, type NotifyPolicy, type NotifySettings, type NotifyStats, type PassThrough,
+  lockscreenInputOf, lockscreenText, parseRecipients, pushActions, sourceInfo, withChannel,
+  type Category, type Channel, type Delivery, type EmailBody, type EmailSecurity, type EmailSettings, type EscalationSettings, type InboxFilter, type Notification, type NotifyPolicy, type NotifySettings, type NotifyStats, type PassThrough,
   type PushAction, type Severity, type SourceInfo, type SubjectKind, type Weekday,
 } from '../api/notifications';
+import { ltrIsolate } from '../i18n/bidi';
 import { tr } from '../i18n/msg/components';
 import { bt as boardText } from '../tickets/board-text'; // CR-038: the `ticket` subject kind's labels carry the module's configured name (D33)
 
@@ -266,12 +267,12 @@ export function mailFormError(b: MailBody): 'email_invalid' | null {
 }
 
 /** The outgoing-mail form as typed (strings as in the inputs; `pwEdit` = the password field is open for a new password). */
-export interface MailDraft { linkBase: string; host: string; port: string; security: EmailSecurity; user: string; password: string; pwEdit: boolean; from: string; recipients: string }
+export interface MailDraft { linkBase: string; host: string; port: string; security: EmailSecurity; user: string; password: string; pwEdit: boolean; from: string; recipients: string; byPerson: boolean }
 /** The form as the saved settings fill it (the password is never sent back: an empty field, open only when none is set). */
 export const mailDraftOf = (s: NotifySettings): MailDraft => ({
-  linkBase: (s.email as { link_base?: string }).link_base ?? '', host: s.email.host, port: String(s.email.port), security: s.email.security, user: s.email.user, password: '', pwEdit: !s.email.password_set, from: s.email.from, recipients: s.email.recipients.join(', '),
+  linkBase: (s.email as { link_base?: string }).link_base ?? '', host: s.email.host, port: String(s.email.port), security: s.email.security, user: s.email.user, password: '', pwEdit: !s.email.password_set, from: s.email.from, recipients: s.email.recipients.join(', '), byPerson: s.email.by_person,
 });
-const MAIL_DRAFT_KEYS: (keyof MailDraft)[] = ['linkBase', 'host', 'port', 'security', 'user', 'password', 'pwEdit', 'from', 'recipients'];
+const MAIL_DRAFT_KEYS: (keyof MailDraft)[] = ['linkBase', 'host', 'port', 'security', 'user', 'password', 'pwEdit', 'from', 'recipients', 'byPerson'];
 /** True when the form differs from what `saved` would fill it with: the user typed something not saved yet. */
 export const mailDraftDirty = (draft: MailDraft, saved: NotifySettings | null): boolean => {
   if (!saved) return false;
@@ -284,6 +285,20 @@ export const mailDraftDirty = (draft: MailDraft, saved: NotifySettings | null): 
  * form follows the new settings.
  */
 export const mailDraftAfterReload = (draft: MailDraft, before: NotifySettings | null, after: NotifySettings): MailDraft => (mailDraftDirty(draft, before) ? draft : mailDraftOf(after));
+
+/** What the addresses of the form get (MAIL-BY-PERSON-2800): a line for each that is a person's own, as far as the saved settings know, and one for the rest. */
+export function mailGetsLines(m: Pick<MailDraft, 'recipients' | 'byPerson'>, people: EmailSettings['people']): string[] {
+  const typed = parseRecipients(m.recipients);
+  const own = m.byPerson ? people.filter((p) => typed.some((a) => a.toLowerCase() === p.address.toLowerCase())) : [];
+  const all = tr('מקבלות את כל ההתראות של ההתקנה');
+  if (!own.length) return [all];
+  const lines = own.map((p) => {
+    const at = { address: ltrIsolate(p.address), name: p.names.join(', ') };
+    if (!p.active) return tr('{address}: לא תקבל התראות. הגישה ל־Arx חסומה: {name}', at);
+    return p.names.length > 1 ? tr('{address}: רק התראות שפתוחות לכל המשתמשים האלה: {name}', at) : tr('{address}: רק התראות שפתוחות למשתמש {name}', at);
+  });
+  return typed.length > own.length ? [...lines, tr('שאר הכתובות: כל ההתראות של ההתקנה')] : lines;
+}
 
 /** The sections of הגדרות › התראות (one shown at a time, AUDIT30-I6), in tab order. */
 export const NOTIFY_SECTION_IDS = ['sources', 'quiet', 'esc', 'lock', 'keep', 'mail', 'wa', 'chan', 'log'] as const;

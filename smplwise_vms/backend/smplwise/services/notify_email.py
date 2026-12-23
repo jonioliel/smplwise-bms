@@ -2,8 +2,8 @@
 
 An administrator (`notify.manage`) configures ONE SMTP server in the settings section "דואר יוצא" - host, port, security (`starttls` | `tls`
 | `none`), an optional login, a from address and up to ten recipient addresses - and the SOURCE POLICIES (`channels.email`) decide which
-notifications are mailed (system faults and backups by default). There are no per-user mail preferences, and a recipient address is not a
-user: it is an installation-level address the administrator typed (users carry no address in this system).
+notifications are mailed (system faults and backups by default). There are no per-user mail preferences: a recipient address is an
+installation-level address the administrator typed.
 
 WHAT A MAIL IS: one plain Hebrew message (text + RTL HTML; NOTIFY-RECIPIENT-LANG-2520: English, left-to-right, for an address whose Arx user
 reads English - services/notify_delivery_lang.address_langs) with the type, the place, the severity, the time, a fold count and a link into
@@ -15,6 +15,8 @@ subject built from data is sanitised first.
 WHO MAY BE MAILED ABOUT WHAT (scoping): an installation-level address receives a notification only if at least one of that notification's
 recipients holds `notify.manage` and still passes visibility (services/notify_visibility, checked at planning and again before every retry),
 and never for a PERSONAL subject (`session`, `bulk_job`: another user's sign-in or job). Otherwise the delivery log says `skipped / no_reach`.
+MAIL-BY-PERSON-2800: an address that is the own e-mail of an Arx user gets, of these, only what is open to that user (services/notify_mail_people),
+unless the administrator turned `by_person` off.
 
 THE SECRET: the SMTP password is written only to `<data>/secrets/notify_email` (directory 0700, file 0600, temp file + rename; the same
 policy as `<data>/keys/`), is never part of the settings row, an Arx PROJECT backup (services/backup.py archives tables and plan files only), an API
@@ -60,6 +62,7 @@ from typing import Any, Callable
 from ..count_form import fmt
 from . import brand_assets, notify
 from .delayed_worker import DelayedWorker
+from . import notify_mail_people as mail_people
 from . import notify_settings as nsettings
 from . import secret_files
 from . import white_label
@@ -397,6 +400,7 @@ class MailConfig:
     recipients: tuple[str, ...]
     link_base: str = ""
     password: str | None = field(default=None, repr=False, compare=False)
+    by_person: bool = True
 
 
 def _data_dir_of(conn: Any) -> Path:
@@ -424,17 +428,18 @@ def load_config(conn: Any, data_dir: Path | None = None) -> MailConfig | None:
     if e["user"] and (password is None or e["security"] == "none"):
         return None
     base = _raw(conn).get("link_base")
-    return MailConfig(e["host"], int(e["port"]), e["security"], e["user"], e["from"], tuple(e["recipients"]), base if isinstance(base, str) else "", password)
+    return MailConfig(e["host"], int(e["port"]), e["security"], e["user"], e["from"], tuple(e["recipients"]), base if isinstance(base, str) else "", password,
+                      e["by_person"])
 
 
 def email_view(conn: Any, data_dir: Path) -> dict[str, Any]:
-    """GET /notify/email: the settings block (never the password: `password_set`) plus the optional `link_base`."""
+    """GET /notify/email: the settings block (never the password: `password_set`), the optional `link_base`, and which addresses are of people."""
     base = _raw(conn).get("link_base")
-    return {**nsettings.load(conn, data_dir)["email"], "link_base": base if isinstance(base, str) else ""}
+    return {**nsettings.view(conn, data_dir)["email"], "link_base": base if isinstance(base, str) else ""}
 
 
-_READ_ONLY_KEYS = {"configured", "password_set", "last_test"}
-_WRITABLE_KEYS = {"host", "port", "security", "user", "password", "from", "recipients", "link_base"}
+_READ_ONLY_KEYS = {"configured", "password_set", "last_test", "people"}
+_WRITABLE_KEYS = {"host", "port", "security", "user", "password", "from", "recipients", "link_base", "by_person"}
 
 
 def _invalid(message: str, field_: str) -> nsettings.SettingsInvalid:
@@ -513,12 +518,17 @@ def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id:
     if user and not password and not nsettings.password_set(data_dir):
         raise _invalid("נדרשת סיסמה לשם המשתמש.", "password")
     raw = _raw(conn)
+    by_person = body.get("by_person", mail_people.on(raw))  # absent = unchanged
+    if not isinstance(by_person, bool):
+        raise _invalid("בקשה לא תקינה.", "by_person")
     new = dict(raw)
-    new.update({"host": host, "port": port, "security": security, "user": user, "from": sender, "recipients": clean})
+    new.update({"host": host, "port": port, "security": security, "user": user, "from": sender, "recipients": clean, "by_person": by_person})
     if "link_base" in body:
         new["link_base"] = _valid_link_base(body["link_base"])
     keys = ("host", "port", "security", "user", "from", "recipients", "link_base")
     changed = [k for k in keys if raw.get(k) != new.get(k) and not (k == "link_base" and not raw.get(k) and not new.get(k))]
+    if by_person != mail_people.on(raw):
+        changed.append("by_person")
     conn.execute("UPDATE notify_settings SET email_json = ? WHERE id = 1", (json.dumps(new, ensure_ascii=False),))
     pw_changed = False
     if not user:
@@ -1084,7 +1094,7 @@ class DigestJob:
         if fresh:  # the condition may be over, the policy may have changed: re-check every held item before it is mailed
             try:
                 with db.connection(mode="read", label="notify.email.digest.recheck") as conn:
-                    verdict = {it.delivery_id: _wanted(conn, it.nid, "new", None) for items in fresh.values() for it in items}
+                    verdict = {it.delivery_id: _wanted(conn, it.nid, "new", address) for address, items in fresh.items() for it in items}
             except Exception:  # noqa: BLE001 - a database hiccup: FIX-CD4-2572 (CD4-07) nothing is mailed unchecked - re-hold them, the next pass checks again
                 log.exception("e-mail digest re-check failed")
                 for address, items in fresh.items():
@@ -1131,7 +1141,7 @@ class DigestJob:
         server_down: MailError | None = None
         for address, items in fresh.items():
             rendered = compose_digest(items, tz_name=tz_name, link_base=cfg.link_base if cfg else "", lang=items[-1].lang)  # the address's language when it was last held
-            job = MailJob(address, [(it.delivery_id, it.nid) for it in items], rendered, "digest", "new", 0)
+            job = MailJob(address, [(it.delivery_id, it.nid) for it in items], rendered, "digest", "new", 0, items)
             err = run_job(notifier, job, cfg=cfg, known=server_down)
             handed = {did for did, _nid in job.items}  # FIX-CORE3-2571 (CD3-13): settled, or now owned by its own retry job
             self.ids = [i for i in self.ids if i not in handed]
@@ -1155,12 +1165,12 @@ class MailJob:
     kind: str = "single"                  # single | digest
     mode: str = "new"
     attempt: int = 0                      # attempts already made
-    source: str | None = None             # the policy a retry re-checks (a single mail)
+    held: list[HeldItem] = field(default_factory=list)  # what a digest is made of
 
     def recheck(self, db: Any) -> bool:
         """Before a retry: is it still allowed to go out - configured, the address still a recipient, the notification still wanted, an
         administrator still entitled to see it. The reason of a refusal lands in the delivery log (the row would otherwise stay `retry`)."""
-        reason = None
+        reason, shut = None, []
         try:
             with db.connection(mode="read", label="notify.email.recheck") as conn:
                 cfg = load_config(conn, Path(db.path).parent)
@@ -1169,7 +1179,14 @@ class MailJob:
                 elif self.address.lower() not in [a.lower() for a in cfg.recipients]:
                     reason = "no_reach"
                 elif self.kind == "single":
-                    reason = _wanted(conn, self.items[0][1], self.mode, self.source)
+                    reason = _wanted(conn, self.items[0][1], self.mode, self.address)
+                elif shut := [it.delivery_id for it in self.held if not _open_to(conn, it.nid, self.address)]:  # MAIL-BY-PERSON-2800
+                    if len(shut) == len(self.held):
+                        reason = "no_reach"
+                    else:  # the digest is made again without what was closed since to the person whose address this is
+                        self.held = [it for it in self.held if it.delivery_id not in shut]
+                        self.items = [(it.delivery_id, it.nid) for it in self.held]
+                        self.rendered = compose_digest(self.held, tz_name=_tz(conn), link_base=cfg.link_base, lang=self.held[-1].lang)
         except Exception:  # noqa: BLE001 - a database hiccup: try again at the next slot rather than drop
             log.exception("e-mail retry re-check failed")
             return True
@@ -1177,14 +1194,29 @@ class MailJob:
             for did, nid in self.items:
                 _record(db, [did], "skipped", reason, self.attempt + 1)
             return False
+        if shut:
+            _record(db, shut, "skipped", "no_reach", self.attempt + 1)
         return True
 
     def run_retry(self, notifier: Any) -> None:
         run_job(notifier, self)
 
 
-def _wanted(conn: Any, nid: str, mode: str, source: str | None) -> str | None:
-    """None when the notification still deserves this mail, else the delivery-log reason."""
+def _users_of(conn: Any, nid: str) -> list[str]:
+    return [r[0] for r in conn.execute("SELECT user_id FROM notification_recipients WHERE notification_id = ? ORDER BY added_at, user_id", (nid,)).fetchall()]
+
+
+def _open_to(conn: Any, nid: str, address: str) -> bool:
+    """The notification is still open to the person whose own address this is; True for an address that is nobody's, and when `by_person` is off."""
+    if not mail_people.on(_raw(conn)):
+        return True
+    people = mail_people.of(conn, [address]).get(address)
+    row = conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone() if people is not None else None
+    return people is None or (row is not None and mail_people.as_read(conn, notify._row_note(row), people, _users_of(conn, nid)) is not None)
+
+
+def _wanted(conn: Any, nid: str, mode: str, address: str) -> str | None:
+    """None when the notification still deserves this mail to this address, else the delivery-log reason."""
     row = conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone()
     if row is None:
         return "no_reach"
@@ -1198,8 +1230,7 @@ def _wanted(conn: Any, nid: str, mode: str, source: str | None) -> str | None:
         email_on = False
     if pol is None or not pol["enabled"] or not email_on:
         return "category_off"
-    users = [r[0] for r in conn.execute("SELECT user_id FROM notification_recipients WHERE notification_id = ?", (nid,)).fetchall()]
-    return None if audience_ok(conn, n, users) else "no_reach"
+    return None if audience_ok(conn, n, _users_of(conn, nid)) and _open_to(conn, nid, address) else "no_reach"
 
 
 def audience_ok(conn: Any, n: dict[str, Any], user_ids: list[str], reach_of: Callable[[str], Reach | None] | None = None) -> bool:
@@ -1313,36 +1344,47 @@ class EmailChannel(Channel):
         if cfg is None:
             return [] if d.mode == "resolved" else [Target(self.name, None, "", "skipped", "channel_unavailable")]
         n = d.n
-        users = list(d.users) if d.mode == "escalate" else [r[0] for r in conn.execute("SELECT user_id FROM notification_recipients WHERE notification_id = ? ORDER BY added_at, user_id", (d.nid,)).fetchall()]
-        if not audience_ok(conn, n, users, d.reach):
+        recipients = _users_of(conn, d.nid)
+        if not audience_ok(conn, n, list(d.users) if d.mode == "escalate" else recipients, d.reach):
             return [Target(self.name, None, "", "skipped", "no_reach")]
+        people = mail_people.of(conn, cfg.recipients) if cfg.by_person else {}
+        read = {a: mail_people.as_read(conn, n, people.get(a), recipients, d.reach) for a in cfg.recipients}
+        shut = [Target(self.name, None, mask_address(a), "skipped", "no_reach") for a, mine in read.items() if mine is None]
+        opened = {a: mine for a, mine in read.items() if mine is not None}
+        if not opened:
+            return shut
         resolve_text = d.item.get("text") or (BY_KEY[n["source"]].resolve_text if n.get("source") in BY_KEY else None)
-        # NOTIFY-RECIPIENT-LANG-2520: one mail per language of the configured addresses (an address speaks its matching user's `ui.lang`)
-        langs = address_langs(conn, cfg.recipients)
+        # NOTIFY-RECIPIENT-LANG-2520: one mail per language of the configured addresses (an address speaks its matching user's `ui.lang`);
+        # MAIL-BY-PERSON-2800: and one more for a person who reads the notification without what is closed to them
+        langs = address_langs(conn, opened)
+        texts = {a: langs[a] if mine is n else a for a, mine in opened.items()}
         brand, installer = brand_assets.company_name(conn), white_label.email_line(conn)
         rendered: dict[str, Rendered] = {}
         items: dict[str, HeldItem] = {}
-        for lang in dict.fromkeys(langs.values()):
-            shown = note_in(n, lang)
-            rendered[lang] = compose_notification(shown, mode=d.mode, tz_name=d.tz, link_base=cfg.link_base, resolve_text=resolve_text_in(n.get("source"), resolve_text, lang),
+        for a, text in texts.items():
+            if text in rendered:
+                continue
+            lang = langs[a]
+            shown = note_in(opened[a], lang)
+            rendered[text] = compose_notification(shown, mode=d.mode, tz_name=d.tz, link_base=cfg.link_base, resolve_text=resolve_text_in(n.get("source"), resolve_text, lang),
                                                   brand=brand, installer=installer, lang=lang)
-            items[lang] = HeldItem("", d.nid, oneline(shown.get("title"), 80), oneline(shown.get("place"), 80), n.get("severity") or "info", int(n.get("count") or 1), _mono(), lang)
-        d.scratch["email_rendered"], d.scratch["email_item"], d.scratch["email_langs"] = rendered, items, langs
+            items[text] = HeldItem("", d.nid, oneline(shown.get("title"), 80), oneline(shown.get("place"), 80), n.get("severity") or "info", int(n.get("count") or 1), _mono(), lang)
+        d.scratch["email_rendered"], d.scratch["email_item"], d.scratch["email_texts"] = rendered, items, texts
         if d.held(self.name):
-            return [Target(self.name, None, mask_address(a), "skipped", d.held_reason(self.name)) for a in cfg.recipients]
+            return shut + [Target(self.name, None, mask_address(a), "skipped", d.held_reason(self.name)) for a in opened]
         fold = False
         if d.mode == "escalate":
-            GATE.force(len(cfg.recipients))
-        elif not GATE.allow(len(cfg.recipients)):  # CD2-14: one slot per mail (per address), not per notification
+            GATE.force(len(opened))
+        elif not GATE.allow(len(opened)):  # CD2-14: one slot per mail (per address), not per notification
             if d.mode == "resolved":
-                return [Target(self.name, None, mask_address(a), "skipped", "rate_limited") for a in cfg.recipients]
+                return shut + [Target(self.name, None, mask_address(a), "skipped", "rate_limited") for a in opened]
             fold = True
-        return [Target(self.name, None, mask_address(a), "queued", None, {"address": a, "fold": fold}) for a in cfg.recipients]
+        return shut + [Target(self.name, None, mask_address(a), "queued", None, {"address": a, "fold": fold}) for a in opened]
 
     def send(self, notifier: Any, d: Dispatch, targets: list[Target]) -> None:
         """Runs on the notifier thread: only hands the dispatch to the e-mail worker (no SMTP, no wait)."""
-        batch = _Batch(d.nid, d.mode, d.n.get("source"), d.scratch["email_rendered"], d.scratch["email_item"], [(t.delivery_id, t.data["address"], bool(t.data["fold"])) for t in targets if t.status == "queued"],
-                       d.scratch.get("email_langs") or {})
+        batch = _Batch(d.nid, d.mode, d.scratch.get("email_rendered") or {}, d.scratch.get("email_item") or {}, [(t.delivery_id, t.data["address"], bool(t.data["fold"])) for t in targets if t.status == "queued"],
+                       d.scratch.get("email_texts") or {})
         if not batch.targets:
             return
         with _LOCK:  # CD2-06: handed over = alive in this process; the orphan sweep settles only rows nobody here still holds
@@ -1356,15 +1398,10 @@ class EmailChannel(Channel):
 class _Batch:
     nid: str
     mode: str
-    source: str | None
-    rendered: dict[str, Rendered]           # NOTIFY-RECIPIENT-LANG-2520: the mail per language ("he" always present when an address speaks it)
-    item: dict[str, HeldItem]               # what the digest says, per language
+    rendered: dict[str, Rendered]           # the mail per language, or per address when its person reads it differently
+    item: dict[str, HeldItem]               # what the digest says, by the same key
     targets: list[tuple[str, str, bool]]    # (delivery id, address, held for the digest)
-    langs: dict[str, str] = field(default_factory=dict)  # address -> language (absent = Hebrew)
-
-    def lang_of(self, address: str) -> str:
-        lang = self.langs.get(address, "he")
-        return lang if lang in self.rendered else next(iter(self.rendered))
+    texts: dict[str, str]                   # address -> its key in both
 
 
 def _run_batch(worker: EmailWorker, *, batch: _Batch) -> None:
@@ -1386,14 +1423,14 @@ def _run_batch_rows(worker: EmailWorker, batch: _Batch, done: set[str]) -> None:
     deadline = time.monotonic() + MAX_NOTIFICATION_S
     server_down: MailError | None = None
     for did, address, fold in batch.targets:
-        lang = batch.lang_of(address)
-        it = batch.item[lang]
+        text = batch.texts[address]
+        it = batch.item[text]
         if fold:  # over the rate limit: held for the digest, which names it with a count
             _record(worker.db, [did], "retry", "rate_limited", 0)
             _hold(worker, address, HeldItem(did, batch.nid, it.title, it.place, it.severity, it.count, _mono(), it.lang))
             done.add(did)
             continue
-        job = MailJob(address, [(did, batch.nid)], batch.rendered[lang], "single", batch.mode, 0, batch.source)
+        job = MailJob(address, [(did, batch.nid)], batch.rendered[text], "single", batch.mode, 0)
         known = server_down or (MailError("timeout", True) if time.monotonic() >= deadline else None)
         err = run_job(worker, job, cfg=cfg, known=known, deadline=deadline)
         done.add(did)  # its outcome is recorded (sent / failed, or `retry` with a live job on the heap)
