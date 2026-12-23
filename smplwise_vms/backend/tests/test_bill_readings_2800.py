@@ -307,4 +307,4 @@ def test_a_spike_that_was_dropped_says_nothing(app):
 
 
 def test_a_counter_that_announces_its_restarts_says_nothing(app):
-    assert _steps(app, [(0, 0, "a"), (900, 100, "a"), (1800, 200, "a"), (2700, 300 - 990_000, "b"), (3600, 400 - 990_000, "b")]) == []
+    assert _steps(app, [(0, 0, "a"), (900, 100, "a"), (1800, 200, "a"), (2700, 300 - 999_000, "b"), (3600, 400 - 999_000, "b")]) == []
