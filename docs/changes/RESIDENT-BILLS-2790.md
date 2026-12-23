@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| Branch | `pilot/RESIDENT-BILLS-2790`, from `pilot/CUSTOMER-CARD-2780` (`431c552f0`, merged at `e72a7ffa4`), with `pilot/CUSTOMER-TURNOVER-2780` (`7bdf2514a`, at `5fbf2d4e5`) and `pilot/CUSTOMER-FIXUPS-2790` (`7a7d02da2`, at `ccd2bc310`); the 2.79 train (`0d3dc8c98`) merged at `71412b244`; target version 2.80 (the row keeps its name) |
-| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d`; readings, what was paid, the last day: red tests `f243ea6ad`, code `f16967807`; the mount beside the residents' requests `6dd2969ec`; whose days and place, and a new number: red tests `e56ea7f34` and `3d12ea27a`, code `58b799b0b`; the last day of a mark: red test `4435ae6d4`, code `7839f6c25`; who is told about the mark: red tests `6a7d790a3`, code `2212c16c8`; the unit of a bill: contract `40e3f7445`, red tests `1f1bb107b`, code `89021737c`, two homes `74fbe6ca8` and `63e564789`; an account that changed hands: red tests `50da2a2dc`, code `f1ccb1877`, one function `ba594378c`; the unit held on the days of a bill, closing after leaving, how to pay, whose a correction is: contract `01f9920c3`, red tests `1462e64bf`, code `93bbdeede`, words `97dbebd7d` |
-| Status | server only, off by default. Pushed again on 23.12 for the review. **One test did not run again after its correction: `test_two_people_of_one_customer_in_two_homes_see_each_only_his_own` (its sign-in was in the wrong building, `63e564789`): NOT_RUN.** The gate, tenants core and payments did not run yet on the last code; they wait in the test server's queue |
+| Branch | `pilot/RESIDENT-BILLS-2790`, from `pilot/CUSTOMER-CARD-2780` (`431c552f0`, merged at `e72a7ffa4`), with `pilot/CUSTOMER-TURNOVER-2780` (`7bdf2514a`, at `5fbf2d4e5`) and `pilot/CUSTOMER-FIXUPS-2790` (`7a7d02da2`, at `ccd2bc310`); the 2.79 train merged at `71412b244`, its version commit (`30aaeb8e3`) at `c95074b25`, and `pilot/BILL-CORRECT-CUSTOMER-2800-ONLY` (`074a0f5c2`, the same change as here) at `bbd818457`; target version 2.80 (the row keeps its name) |
+| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d`; readings, what was paid, the last day: red tests `f243ea6ad`, code `f16967807`; the mount beside the residents' requests `6dd2969ec`; whose days and place, and a new number: red tests `e56ea7f34` and `3d12ea27a`, code `58b799b0b`; the last day of a mark: red test `4435ae6d4`, code `7839f6c25`; who is told about the mark: red tests `6a7d790a3`, code `2212c16c8`; the unit of a bill: contract `40e3f7445`, red tests `1f1bb107b`, code `89021737c`, two homes `74fbe6ca8` and `63e564789`; an account that changed hands: red tests `50da2a2dc`, code `f1ccb1877`, one function `ba594378c`; the unit held on the days of a bill, closing after leaving, how to pay, whose a correction is: contract `01f9920c3`, red tests `1462e64bf`, code `93bbdeede`, words `97dbebd7d`; a contact that a merge adds again: red tests `069d20e50`, code `387455f7e`; limits of a person: red tests `3f9d005cb`, code `2d1bf8d01` |
+| Status | server only, off by default; the switch stays off for the installations until the review of the final head. What ran on it, and what did not: the table under Tests |
 | Data | no migration: a report is an event of the bill's own log |
 | Next step | an independent review of this branch; the residents' screens are RESIDENT-BILLS-UI-2800; the tab of the customer card (section "The tab of the customer card") waits to be assigned |
 
@@ -225,8 +225,24 @@ Missing on the server: a read for the staff of what one contact sees. The same c
 | billing, the bill ledger | `ba594378c` | 72 passed, 2 failed: the recorded statements of the retention, recorded again on CUSTOMERS-2790 (`5a233c943`), which is not merged here yet |
 | customers, customer parts, two doors, corrections, restore | `89021737c` | 175 passed, 4 failed: three corrected on CUSTOMERS-2790 (`5a233c943`); `test_taking_apart_needs_both_sides` looks for the digits `0001` in an answer with a random id |
 | the turnover | `89021737c` | 130 passed, 1 failed: it reads a document that was not in the test tree |
+| red: the unit held on the days of a bill, closing after leaving, how to pay | `1462e64bf` | 82 failed, 74 passed |
+| red: a contact that a merge adds again | `069d20e50` | 2 failed |
+| red: the limits of a person, an erased resident's contact | `3f9d005cb` | 4 failed |
+| `test_resident_bills_2790`, `test_resident_bills_office_2790`, `test_bill_pdf_water_2790`, the review's matrix | `2d1bf8d01` | 169 passed |
+| the gate's attack tests; the gate | `2d1bf8d01` | 76 and 46 passed |
+| billing, the bill ledger; water billing, time of use; the bills of 2.79 (`paper`, `history`, `number restore`, `totals`) | `2d1bf8d01` | 74, 41 and 35 passed |
+| the bill's PDF, its pipeline, diagnostics, opening readings | `2d1bf8d01` | 116 passed, 1 skipped (add-on image only) |
+| page access sweep; page routes, router SQL, wire ratchets, singletons; generated types | `2d1bf8d01` | 30 passed; 211 passed; no difference |
+| customers, customer parts, two doors, corrections, customer restore and its merge | `2d1bf8d01` | 263 passed |
+| the turnover | `2d1bf8d01` | 131 passed |
+| tenants core, the resident's file, structure; payments, committee | `2d1bf8d01` | 103 and 65 passed |
+| privacy: `2690`, `behalf_harden`, `departed`, `departed_followups`, `notice_link` | `2d1bf8d01` | 125 passed |
+| backup | `387455f7e` (before the version commit) | 113 passed, with the customer restore |
 
-* Not run: the full gate, and anything in a browser (nothing of the page changed).
+* **Not run on `2d1bf8d01`**, the test server is closed for the gate of 2.79; they run when it opens:
+  `test_restore_erased_2790`, `test_site_delete_customer_2790`, `test_bill_correct_customer_2800` (green on its own branch); `test_backup*`; privacy `on_behalf`, `phone_swap`, `phone_swap_review`; of the application: `tsc`, `eslint`, the unit
+  specs, the residents' editor at three sizes, the build. `tsc` was clean on `387455f7e`.
+* Not run at all: the full gate.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
