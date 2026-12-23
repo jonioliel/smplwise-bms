@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from smplwise import audit, db as db_mod
+from smplwise import audit, db as db_mod, old_rows
 from smplwise.db import WAL_COPY_PAGES, WAL_TRUNCATE_BYTES, Database
 from smplwise.services import device_activity, events_derive, ha_history
 
@@ -276,3 +276,38 @@ def test_what_a_part_needs_is_read_before_the_lock(db, monkeypatch, name):
             for index in indexes:
                 assert sum(f" INDEX {index} (" in p and "=?" in p for p in plans) >= n, f"{index} is read inside the lock"
             assert sum("INTEGER PRIMARY KEY (rowid=?)" in p for p in plans) >= n, "the rows are read inside the lock"
+
+
+def test_a_slow_part_ends_the_pass(db, writes, monkeypatch):
+    """On a busy disk every write takes seconds. Ten parts in a row would then keep everybody waiting for longer than one long deletion did."""
+    monkeypatch.setattr(old_rows, "SLOW", 0.0, raising=False)
+    with db.connection() as conn:
+        history(conn, 40, 250)
+    writes.clear()
+    assert [ha_history.prune_db(db) for _ in range(4)] == [100, 100, 50, 0] and writes == [100, 100, 50]
+
+
+def test_a_slow_part_of_the_activity_goes_on_at_the_next_pass(db, monkeypatch):
+    monkeypatch.setattr(old_rows, "SLOW", 0.0, raising=False)
+    with db.connection() as conn:
+        activity(conn, 100, 150)
+    assert [sum((device_activity.prune_db(db, force=i == 0) or {}).values()) for i in range(3)] == [100, 50, 0]
+
+
+def test_the_wal_is_read_before_the_first_part_and_only_when_something_is_old(tmp_path, monkeypatch):
+    """The WAL is written over from its head in pieces that are not whole pages, so the kernel reads every old page first: inside the lock."""
+    app = Database(tmp_path / "app.db", pool=True)
+    app.migrate()
+    with app.connection() as conn:
+        history(conn, 5, 60)
+    real_connection, real_open, seen = Database.connection, open, []
+    monkeypatch.setattr(Database, "connection", lambda self, mode="write", *a, **kw: (seen.append(mode), real_connection(self, mode, *a, **kw))[1])
+    monkeypatch.setattr("builtins.open", lambda file, *a, **kw: (str(file).endswith("app.db-wal") and seen.append("wal"), real_open(file, *a, **kw))[1])
+    assert ha_history.prune_db(app) == 0 and "wal" not in seen
+    with real_connection(app) as conn:
+        history(conn, 40, 250)
+    seen.clear()
+    assert ha_history.prune_db(app) == 250
+    assert seen.count("wal") == 1 and seen.index("wal") < seen.index("write")
+    with real_connection(app) as conn:  # SQLite's own locks are untouched
+        conn.execute("INSERT INTO settings(key, value) VALUES ('after', '1')")
