@@ -83,11 +83,11 @@ export function cardRows(d: Bills, max = 3): BillRow[] {
 }
 
 /** The units named on the answers, in the order they first appear. A unit is its id: two of one person's units may carry the same name. */
-export function placesOf(rows: readonly { place?: BillPlace | null }[]): BillPlace[] {
+export function placesOf(rows: readonly { place: BillPlace | null }[]): BillPlace[] {
   return [...new Map(rows.flatMap((r) => (r.place ? [[r.place.id, r.place] as const] : []))).values()];
 }
 /** A unit in the page's language, as the gate wrote it: its kind's word and its number. */
-export const placeName = (lang: Lang, p: BillPlace | null | undefined): string => unitOf(lang, p?.name, '');
+export const placeName = (lang: Lang, p: BillPlace | null): string => unitOf(lang, p?.name, '');
 
 const whole = (m: Month): boolean => m.complete && m.quantity !== null && m.period.start === `${m.month}-01` && m.period.end === lastOf(m.month);
 
@@ -108,8 +108,8 @@ export const isRunning = (m: Month, today: string): boolean => m.month === today
  * The month is on no bill yet: the gate says so (`unbilled`), it still runs, or it begins after the last bill of its kind. A stay that is
  * over says nothing by itself: a bill that crosses the day he left is not his to see, so only the gate's own word counts there.
  */
-export function waitsForBill(d: Bills, kind: Kind, place: BillPlace | null | undefined, m: Month, today: string): boolean {
-  const same = (r: { kind: Kind; place?: BillPlace | null }) => r.kind === kind && (!place || !r.place || r.place.id === place.id);
+export function waitsForBill(d: Bills, kind: Kind, place: BillPlace | null, m: Month, today: string): boolean {
+  const same = (r: { kind: Kind; place: BillPlace | null }) => r.kind === kind && (!place || !r.place || r.place.id === place.id);
   if (d.unbilled.some((u) => same(u) && u.period.start <= m.period.end && u.period.end >= m.period.start)) return true;
   if (d.until) return false;
   const last = d.items.filter(same).reduce((end, b) => (b.period.end > end ? b.period.end : end), '');

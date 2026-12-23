@@ -861,7 +861,8 @@ session see, and on which days. It is answered from the database on every reques
 * **The days**: only those on which the person belonged to the customer, whatever the mark still says: the card is of a place the customer held
   (its home unit or an extra unit), from the later of the customer's entry and the person's own, to the earliest of the two exits and the mark's
   own last day (`bills_until`, written when the customer is replaced). As a bill
-  does not say which place it is of, a day on which the customer held a place that is not of the card too is closed. A bill is seen only when its
+  does not say which place it is of, a day on which the customer held a place that is not of the card too is closed. Once every
+  meter of a bill has a place, his own days in that unit decide instead, and a bill of a unit that is not his is closed on every day. A bill is seen only when its
   whole period is inside; a place without an entry date opens nothing; the days before a change of the card's number are closed during the
   watch week (section 11), like every other history of the card.
 * **One refusal.** A bill of another customer, of other days, a draft, a cancelled one, an id that does not exist, the other kind, and an
@@ -874,6 +875,9 @@ session see, and on which days. It is answered from the database on every reques
   first days wait for a bill (whole periods inside the stay). Neither says why, and neither mentions another customer.
 * **Consumption** is a number of the stay's days only. While the customer held one of several places, the readings of his accounts are not
   used, because an account does not say which place it measures: only a sealed bill of his counts.
+* **An account that changed hands.** An account may move to another customer, or begin to count other meters. Its readings are used only from
+  the day after that edit (kept by `services/account_span.py`, else read from the audit log) and only after the last period that was sealed on it for
+  another customer. A sealed bill counts, in the consumption and in the chart of the file, only when it is in this customer's name.
 * **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
   no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
 * **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.
@@ -883,5 +887,5 @@ import test names it for that file only.
 
 **Residual risks.** (1) A wrong entry date on a card or a customer moves the first day seen: the dates are the control, and the watch
 week does not cover them. (2) A person marked by mistake sees the customer's bills until the mark is taken away; every opening is in the
-log. (3) An account moved to another customer keeps its readings: the consumption shown is that of the account as it stands now, on the days of
-the present customer's stay only.
+log. (3) An account that moved before this version, was never billed to the former customer, and whose edit the audit log no longer keeps
+(`audit.retention_days`) is taken for his own on the days of his stay.

@@ -11,7 +11,10 @@ Two active accounts of one customer that count the same meter charge every day o
 while the customers are on.
 
 One settings row per account (`customers.account.<energy|water>.<account id>`): dates only, both ends included. The mark holds also when
-the customers' switch is turned off later."""
+the customers' switch is turned off later.
+
+An account may also move to another customer, or begin to count another meter, by an edit. Nothing in the account says when, so `edited`
+writes the day (`billing.account_since.<energy|water>.<account id>`), whether the customers are on or not, and `since` reads it."""
 from __future__ import annotations
 
 import datetime as dt
@@ -29,6 +32,8 @@ from . import energy_formula as fx
 from . import energy_periods as per
 
 KEY = "customers.account."
+SINCE = "billing.account_since."
+MEANING = ("customer_id", "formula_json")  # whose the account is, and what it counts
 
 register("account_span", {
     "passed_on": ("המקום עבר ללקוח אחר, והחשבון הזה שייך רק לימים של הלקוח שלו.",
@@ -118,6 +123,39 @@ def refuse_change(conn: sqlite3.Connection, medium: str, account: Mapping[str, A
     moves = fields.get("customer_id") not in (None, account["customer_id"])
     if (span.last and (opens or moves)) or (span.first and start and str(start) < span.first.isoformat()):
         raise conflict("account_passed_on", t("account_span.passed_on"), **_days(span))
+
+
+def edited(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any], fields: Mapping[str, Any], now: dt.datetime) -> list[str]:
+    """The fields an edit really changed; a form sends all of them. When the account becomes somebody else's, or counts something else, its
+    readings speak of today's customer and meters from the day after."""
+    changed = sorted(k for k, v in fields.items() if v != account[k])
+    if set(changed) & set(MEANING):
+        set_setting(conn, f"{SINCE}{medium}.{account['id']}", _day_after(now, account["timezone"]))
+    return changed
+
+
+def since(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> str | None:
+    """The first day the readings of an account speak of its customer (`account["customer_id"]`) and of today's meters: after the last
+    period that was sealed on it for somebody else, and after the last edit of whose it is or what it counts. None when neither happened.
+    A bill says by itself whose it is: what was sealed for the customer before that day stays his."""
+    sealed = conn.execute(f"SELECT MAX(period_end) FROM {medium}_bills WHERE account_id = ? AND customer_id != ? AND state IN ('issued', 'sent', 'paid')",
+                          (account["id"], account["customer_id"])).fetchone()[0]
+    return max((day for day in (sealed, _edited_on(conn, medium, account)) if day), default=None)
+
+
+def _edited_on(conn: sqlite3.Connection, medium: str, account: Mapping[str, Any]) -> str | None:
+    """An account that was edited before there was a mark is read from the log, where an edit named also the fields that stayed the same."""
+    mark = get_setting(conn, f"{SINCE}{medium}.{account['id']}")
+    if mark:
+        return mark
+    at = conn.execute(f"SELECT MAX(at) FROM audit_log WHERE resource_type = ? AND resource_id = ? AND action LIKE '%.account.update' AND EXISTS "
+                      f"(SELECT 1 FROM json_each(details_json, '$.fields') WHERE value IN ({', '.join('?' * len(MEANING))}))",
+                      (f"{medium}_account", account["id"], *MEANING)).fetchone()[0]
+    return _day_after(dt.datetime.fromisoformat(at.replace("Z", "+00:00")), account["timezone"]) if at else None
+
+
+def _day_after(at: dt.datetime, zone: str) -> str:
+    return (per.local_date(at, zone) + dt.timedelta(days=1)).isoformat()
 
 
 def counts(account: Mapping[str, Any]) -> dict[str, Decimal]:

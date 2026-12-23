@@ -12,14 +12,15 @@ import sys
 from pathlib import Path
 
 import pytest
-from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
-from tenants_gate_world import API, crid, set_switch
+from resident_bills_world import BEFORE, DANA, ELI, NOV, OCT, PARKING, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, PHONE_PARTNER, SEP, TAX_ID, WATER, build, close
+from tenants_gate_world import API, PHONE_C, crid, set_switch
 
 from smplwise.wire import resident_bills as RW
 from smplwise.wire import tenants_resident as TW
 
 ROOT = Path(__file__).resolve().parents[3]
 NO_SUCH = "0123456789abcdef"
+BINA = "בינה כץ"
 CHILD, PHONE_CHILD = "נועה לוי", "050-000-0107"
 
 
@@ -334,7 +335,7 @@ def test_the_bills_of_the_stay_the_newest_first(w):
     assert got["until"] is None, "she lives there"
     assert got["latest"] == {"electricity": second["id"], "water": None}
     assert got["items"][0] == {
-        "kind": "electricity", "id": second["id"], "number": second["number"], "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
+        "kind": "electricity", "id": second["id"], "number": second["number"], "place": None, "period": {"start": "2026-11-01", "end": "2026-11-30"}, "issued_on": "2026-12-10",
         "due_on": second["due_date"], "quantity": "720.00", "unit": "kwh", "total": "424.80", "state": "to_pay", "corrected": None, "receipt": None, "report": None,
         "can_report": True, "file": True}
 
@@ -467,6 +468,8 @@ def test_an_account_that_was_not_his_yet_is_not_counted(w):
 def test_with_two_places_a_month_is_counted_only_while_he_held_both(w):
     """An account does not say which place it measures, so the days he held one of them only are told by the sealed bills alone."""
     w.api("POST", f"/customers/{w.customers[DANA]['id']}/holdings", {"unit_id": w.g.ids["b1"], "starts_on": "2026-11-10"})
+    w.sql("INSERT INTO tenant_card_units(id, card_id, unit_id, lives_from, created_at) VALUES ('x1', ?, ?, '2026-11-10', '2026-11-10T08:00:00Z')",
+          w.g.cards[DANA]["id"], w.g.ids["b1"])
     w.bill(DANA, OCT)
     w.sign_in(DANA, PHONE_A)
     months = w.get(DANA, "/usage")["items"][0]["months"]
@@ -496,6 +499,222 @@ def test_a_month_without_readings_is_not_zero(w):
     w.readings.m["m1"].readings.clear()
     w.sign_in(DANA, PHONE_A)
     assert [(m["quantity"], m["complete"]) for m in w.get(DANA, "/usage")["items"][0]["months"]] == [(None, False)] * 3
+
+
+# ---------------------------------------------------------------- the unit of a bill
+
+def place_of(answer) -> str | None:
+    return answer["place"] and answer["place"]["id"]
+
+
+def used(w, card: str) -> dict[str | None, list[str]]:
+    """{the unit: its months}, every unit once."""
+    items = w.get(card, "/usage")["items"]
+    assert len({(u["kind"], place_of(u)) for u in items}) == len(items)
+    return {place_of(u): [m["month"] for m in u["months"]] for u in items}
+
+
+def test_a_bill_and_a_consumption_name_the_unit_they_are_of(w):
+    unit, home = w.parking(), w.g.ids["a5"]
+    flat, space = w.bill(DANA, OCT), w.bill(PARKING, OCT)
+    w.sign_in(DANA, PHONE_A)
+    got = {b["id"]: b["place"] for b in w.get(DANA)["items"]}
+    assert got == {flat["id"]: {"id": home, "kind": "apartment", "name": {"he": "דירה 5", "en": "Apartment 5", "ar": "شقة 5", "ru": "Квартира 5"}},
+                   space["id"]: {"id": unit, "kind": "parking", "name": {"he": "חניה 17", "en": "Parking 17", "ar": "موقف 17", "ru": "Парковка 17"}}}
+    assert w.get(DANA, f"/electricity/{space['id']}")["bill"]["place"] == got[space["id"]]
+    assert w.report(DANA, space["id"]).json()["bill"]["place"] == got[space["id"]]
+    me = w.g.get(w.phones[DANA], "/api/me").json()
+    assert {p["id"] for p in got.values()} <= {u["id"] for c in me["cards"] for u in c["units"]}, "nothing he was not told of"
+    assert used(w, DANA) == {home: ["2026-10", "2026-11", "2026-12"], unit: ["2026-10", "2026-11", "2026-12"]}
+    months = {place_of(u): u["months"][0]["quantity"] for u in w.get(DANA, "/usage")["items"]}
+    assert months == {home: "745.00", unit: "372.50"}
+
+
+def test_a_unit_is_named_only_when_every_meter_says_so(w):
+    unit, home = w.parking(), w.g.ids["a5"]
+    flat, space = w.bill(DANA, OCT)["id"], w.bill(PARKING, OCT)["id"]
+    w.sign_in(DANA, PHONE_A)
+
+    def places():
+        return {b["id"]: place_of(b) for b in w.get(DANA)["items"]}
+
+    w.stand("m3", None)
+    assert places() == {flat: home, space: None} and set(used(w, DANA)) == {home, None}
+    w.stand("m1", None)
+    assert places() == {flat: None, space: None}
+    assert [m["quantity"] for m in w.get(DANA, "/usage")["items"][0]["months"]][:1] == ["1117.50"] and set(used(w, DANA)) == {None}, "one item, as one sum"
+    w.stand("m1", None, w.g.ids["floor2"])
+    assert places()[flat] is None, "a meter the whole floor shares is of no unit"
+    w.stand("m1", home)
+    w.sql("UPDATE energy_accounts SET formula_json = ? WHERE id = ?", json.dumps({"op": "+", "args": [{"m": "m1"}, {"m": "m3"}]}), w.accounts[DANA]["id"])
+    w.sql("INSERT INTO energy_account_meters(account_id, meter_id) VALUES (?, 'm3')", w.accounts[DANA]["id"])
+    w.stand("m3", unit)
+    assert set(used(w, DANA)) == {unit, None}, "an account of two units is of neither"
+    w.stand("m3", None, w.g.ids["floor2"])
+    assert home in used(w, DANA), "a shared meter beside his own changes nothing"
+
+
+def test_a_unit_that_is_not_his_any_more_opens_nothing_of_the_days_after(w):
+    unit, home = w.parking(until="2026-10-31"), w.g.ids["a5"]
+    flat = [w.bill(DANA, OCT)["id"], w.bill(DANA, NOV)["id"]]
+    space = [w.bill(PARKING, OCT)["id"], w.bill(PARKING, NOV)["id"]]
+    w.sign_in(DANA, PHONE_A)
+    assert {b["id"]: place_of(b) for b in w.get(DANA)["items"]} == {flat[0]: home, flat[1]: home, space[0]: unit}
+    assert ask_all(w, DANA, space[1]) == nothing_there(w, DANA)
+    assert used(w, DANA) == {home: ["2026-10", "2026-11", "2026-12"], unit: ["2026-10"]}
+    w.sql("DELETE FROM tenant_card_units WHERE unit_id = ?", unit)  # what taking it off the card does
+    assert w.ids(DANA) == flat[::-1], "the bills of the flat are hers as before"
+    for bill in space:
+        assert ask_all(w, DANA, bill) == nothing_there(w, DANA)
+    assert set(used(w, DANA)) == {home}
+    for path in ("", "/usage", f"/electricity/{flat[0]}"):
+        assert unit not in w.g.get(w.phones[DANA], f"/api/bills{path}").text
+
+
+def test_a_bill_whose_meter_stands_in_a_unit_of_somebody_else_is_not_his(w):
+    bill = w.bill(DANA, OCT)["id"]
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [bill]
+    w.stand("m1", w.g.ids["a9"])
+    assert w.ids(DANA) == [] and ask_all(w, DANA, bill) == nothing_there(w, DANA)
+    assert w.get(DANA, "/usage")["items"] == []
+
+
+def test_two_people_of_one_customer_in_two_homes_see_each_only_his_own(w):
+    """An employer who holds both homes, in two buildings, and "receives bills" on both cards."""
+    w.parking()
+    other = w.g.ids["b1"]
+    w.sql("UPDATE customer_holdings SET unit_id = ? WHERE unit_id = (SELECT unit_id FROM tenant_card_units WHERE id = 'p17')", other)
+    w.sql("DELETE FROM tenant_card_units WHERE id = 'p17'")
+    w.stand("m3", other)
+    w.since(BINA, "2026-10-01")
+    w.mark(DANA, BINA)
+    bills = {DANA: w.bill(DANA, OCT)["id"], BINA: w.bill(PARKING, OCT)["id"]}
+    w.sign_in(DANA, PHONE_A)
+    w.sign_in(BINA, PHONE_C, "building_b")
+    for me, neighbour, unit in ((DANA, BINA, w.g.ids["a5"]), (BINA, DANA, other)):
+        assert {b["id"]: place_of(b) for b in w.get(me)["items"]} == {bills[me]: unit}
+        assert set(used(w, me)) == {unit}
+        assert ask_all(w, me, bills[neighbour]) == nothing_there(w, me)
+
+
+def test_a_meter_of_a_unit_that_was_merged_is_of_the_unit_it_became(w):
+    unit, home = w.parking(), w.g.ids["a5"]
+    space = w.bill(PARKING, OCT)["id"]
+    w.sign_in(DANA, PHONE_A)
+    w.sql("DELETE FROM tenant_card_units WHERE unit_id = ?", unit)
+    w.sql("UPDATE customer_holdings SET ends_on = '2026-11-30' WHERE unit_id = ?", unit)
+    w.sql("UPDATE tenant_units SET merged_into = ?, deleted_at = '2026-12-01T08:00:00Z' WHERE id = ?", home, unit)
+    assert ask_all(w, DANA, space) == nothing_there(w, DANA), "both were held, and nobody knows of which one she was"
+    w.holding(DANA, starts_on="2026-12-01")
+    assert {b["id"]: place_of(b) for b in w.get(DANA)["items"]} == {space: home}
+
+
+def test_the_days_without_a_bill_name_their_unit(w):
+    unit = w.parking()
+    for name in (DANA, PARKING):
+        w.opened(name, "2026-11-20T09:00:00Z")
+    w.sign_in(DANA, PHONE_A)
+    assert {place_of(u): u["period"] for u in w.get(DANA)["unbilled"]} == {p: {"start": OCT[0], "end": OCT[1]} for p in (w.g.ids["a5"], unit)}
+
+
+def test_a_water_bill_names_its_unit_too(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    bill = w.water_bill(DANA, OCT)
+    with w.g.db.connection() as conn:
+        meter = conn.execute("SELECT meter_id FROM water_account_meters WHERE account_id = ?", (w.waters[DANA]["id"],)).fetchone()[0]
+    w.stand(meter, w.g.ids["a5"])
+    w.sign_in(DANA, PHONE_A)
+    assert [place_of(b) for b in w.get(DANA)["items"] if b["id"] == bill["id"]] == [w.g.ids["a5"]]
+    assert [place_of(u) for u in w.get(DANA, "/usage")["items"] if u["kind"] == "water"] == [w.g.ids["a5"]]
+
+
+# ---------------------------------------------------------------- an account that was somebody else's, or counted another meter
+
+def month_of(w, card, kind="electricity"):
+    return {m["month"]: (m["quantity"], m["complete"]) for u in w.get(card, "/usage")["items"] if u["kind"] == kind for m in u["months"]}
+
+
+@pytest.mark.parametrize("kind", ["electricity", "water"])
+def test_an_account_that_moved_to_him_brings_nothing_from_before(w, monkeypatch, kind):
+    w.turn_water_on(monkeypatch)
+    accounts, base, bill = (w.accounts, "/energy", w.bill) if kind == "electricity" else (w.waters, WATER, w.water_bill)
+    bill(DANA, OCT), bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    months, unbilled = month_of(w, DANA, kind), [u for u in w.get(DANA)["unbilled"] if u["kind"] == kind]
+    assert months["2026-10"][0] and months["2026-12"][0] and unbilled == []
+    w.hand(accounts[ELI], DANA, base)
+    assert month_of(w, DANA, kind) == months
+    assert [u for u in w.get(DANA)["unbilled"] if u["kind"] == kind] == []
+
+
+def test_only_a_sealed_bill_in_his_own_name_is_his_consumption(w):
+    """Nothing says when the account moved; the bills say whose the days were."""
+    for name in (DANA, ELI):
+        w.bill(name, OCT), w.bill(name, NOV)
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA)
+    w.sql("UPDATE energy_accounts SET customer_id = ? WHERE id = ?", w.customers[DANA]["billing"]["id"], w.accounts[ELI]["id"])
+    after = month_of(w, DANA)
+    assert (after["2026-10"], after["2026-11"]) == (months["2026-10"], months["2026-11"])
+
+
+def test_the_chart_of_an_account_that_moved_to_him_has_nothing_from_before(w):
+    w.bill(ELI, OCT)
+    w.hand(w.accounts[ELI], DANA)
+    bill = w.bill(ELI, NOV)  # of the same account, in the name of דנה now
+    w.sign_in(DANA, PHONE_A)
+    assert w.ids(DANA) == [bill["id"]]
+    w.get(DANA, f"/electricity/{bill['id']}/file")
+    assert w.drawn[-1]["history"]["previous"] == [] and w.drawn[-1]["totals"] == bill["snapshot"]["totals"]
+
+
+def test_the_chart_keeps_the_bills_in_his_own_name(w):
+    w.bill(DANA, OCT)
+    bill = w.bill(DANA, NOV)
+    w.hand(w.accounts[DANA], ELI)
+    w.hand(w.accounts[DANA], DANA)
+    w.sign_in(DANA, PHONE_A)
+    w.get(DANA, f"/electricity/{bill['id']}/file")
+    assert [p["from"] for p in w.drawn[-1]["history"]["previous"]] == [OCT[0]]
+
+
+def test_an_account_that_counts_another_meter_tells_no_days_from_before(w):
+    w.bill(DANA, OCT)
+    w.edit(w.accounts[DANA], formula={"text": "[מונה 9]"})
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA)
+    assert (months["2026-10"], months["2026-11"]) == (("745.00", True), (None, False))
+
+
+@pytest.mark.parametrize("kept", ["mark", "log"])
+def test_the_day_an_account_moved_is_known_from_either_record(w, kept):
+    """The log is kept for a time, and an account that moved before there was a mark is only in the log."""
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA)
+    w.hand(w.accounts[ELI], DANA)
+    if kept == "mark":
+        w.sql("DELETE FROM audit_log")
+    else:
+        w.sql("DELETE FROM settings WHERE key LIKE 'billing.account_since.%'")
+        w.sql("UPDATE audit_log SET at = '2026-12-08T10:00:00Z' WHERE resource_id = ? AND action = 'energy.account.update'", w.accounts[ELI]["id"])
+    after = month_of(w, DANA)
+    assert (after["2026-10"], after["2026-11"]) == (months["2026-10"], months["2026-11"])
+
+
+@pytest.mark.parametrize("kind", ["electricity", "water"])
+def test_an_account_saved_with_nothing_new_goes_on_telling_its_days(w, monkeypatch, kind):
+    """A form sends all of its fields, the customer and the meters too."""
+    w.turn_water_on(monkeypatch)
+    account, base = (w.accounts[DANA], "/energy") if kind == "electricity" else (w.waters[DANA], WATER)
+    w.sign_in(DANA, PHONE_A)
+    months = month_of(w, DANA, kind)
+    now = w.api("GET", f"{base}/accounts/{account['id']}")
+    w.edit(account, base, name="שם אחר", customer_id=w.customers[DANA]["billing"]["id"], formula={"ast": now["formula"]["ast"]})
+    assert month_of(w, DANA, kind) == months and months["2026-10"][0]
+    with w.g.db.connection() as conn:
+        said = conn.execute("SELECT details_json FROM audit_log WHERE resource_id = ? AND action LIKE '%account.update'", (account["id"],)).fetchall()
+    assert [json.loads(r[0])["fields"] for r in said] == [["name"]]
 
 
 # ---------------------------------------------------------------- water

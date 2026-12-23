@@ -74,6 +74,7 @@ export interface ResidentBillRow {
   kind: "electricity" | "water";
   id: string;
   number: string;
+  place: ResidentPlace | null;
   period: ResidentPeriod;
   issued_on: string;
   due_on: string | null;
@@ -233,6 +234,16 @@ export interface ResidentPeriod {
 }
 
 /**
+ * The unit a bill or a consumption is of, always one of this person's own card (`id` as in `ResidentCardUnit`). `kind`: what the unit
+ * behaves like; null for a unit without a type. Wherever a `place` is null the server does not know it for certain: nothing is guessed.
+ */
+export interface ResidentPlace {
+  id: string;
+  name: UnitName;
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | null;
+}
+
+/**
  * TENANTS-ANSWERS-A-2690 (owner Q57): how long the gate waits for a request's body - a JSON body (`request_ms`), a JSON body of a
  * network that sends slowly (`slow_ms`), a photo upload (`upload_ms`). The page waits a little longer than these for an answer, then
  * stops and offers to try again (nothing is half stored: every write carries its request id).
@@ -246,6 +257,7 @@ export interface ResidentTimeouts {
 /** The first days of a new resident that are on no bill yet; a bill of them is made separately. Only his own days. */
 export interface ResidentUnbilled {
   kind: "electricity" | "water";
+  place: ResidentPlace | null;
   period: ResidentPeriod;
 }
 
@@ -254,8 +266,10 @@ export interface ResidentUsage {
   items: ResidentUsageKind[];
 }
 
+/** The consumption of one kind in one place; what is of no certain place is one item of its kind, with `place` null. */
 export interface ResidentUsageKind {
   kind: "electricity" | "water";
+  place: ResidentPlace | null;
   unit: "kwh" | "m3";
   months: ResidentUsageMonth[];
 }

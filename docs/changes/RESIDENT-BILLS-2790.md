@@ -5,8 +5,8 @@
 | | |
 |---|---|
 | Branch | `pilot/RESIDENT-BILLS-2790`, from `pilot/CUSTOMER-CARD-2780` (`431c552f0`, merged at `e72a7ffa4`), with `pilot/CUSTOMER-TURNOVER-2780` (`7bdf2514a`, at `5fbf2d4e5`) and `pilot/CUSTOMER-FIXUPS-2790` (`7a7d02da2`, at `ccd2bc310`); target version 2.80 (the row keeps its name) |
-| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d`; readings, what was paid, the last day: red tests `f243ea6ad`, code `f16967807`; the mount beside the residents' requests `6dd2969ec`; whose days and place, and a new number: red tests `e56ea7f34` and `3d12ea27a`, code `58b799b0b`; the last day of a mark: red test `4435ae6d4`, code `7839f6c25`; who is told about the mark: red tests `6a7d790a3`, code `2212c16c8` |
-| Status | server only, off by default. **Pushed for review on 23.12 before its tests were done: everything after `6dd2969ec` is NOT_RUN yet and waits in the test server's queue; the results below are of the commits named beside them.** |
+| Commits | contract `cd1e20cd4`; red tests `4ce5d7f30`; code `f43e74fdf`; red tests of water and its file `574ef3e6d`, code `01e0c8d19`; one place in two contracts `aafd2f449`; a corrected paid bill and unbilled days: red tests `45b4ebc72`, code `46cc6823d`; readings, what was paid, the last day: red tests `f243ea6ad`, code `f16967807`; the mount beside the residents' requests `6dd2969ec`; whose days and place, and a new number: red tests `e56ea7f34` and `3d12ea27a`, code `58b799b0b`; the last day of a mark: red test `4435ae6d4`, code `7839f6c25`; who is told about the mark: red tests `6a7d790a3`, code `2212c16c8`; the unit of a bill: contract `40e3f7445`, red tests `1f1bb107b`, code `89021737c`, two homes `74fbe6ca8` and `63e564789`; an account that changed hands: red tests `50da2a2dc`, code `f1ccb1877`, one function `ba594378c` |
+| Status | server only, off by default. Pushed again on 23.12 for the review. **One test did not run again after its correction: `test_two_people_of_one_customer_in_two_homes_see_each_only_his_own` (its sign-in was in the wrong building, `63e564789`): NOT_RUN.** The gate, tenants core and payments did not run yet on the last code; they wait in the test server's queue |
 | Data | no migration: a report is an event of the bill's own log |
 | Next step | an independent review of this branch; the residents' screens are RESIDENT-BILLS-UI-2800; the tab of the customer card (section "The tab of the customer card") waits to be assigned |
 
@@ -29,6 +29,9 @@
    too, that is not of this person's card, is closed. The gate works this out by itself on every request.
    A unit that was merged into another is the unit it became, and two periods of one place that follow each other are one stay.
    A mark may have a last day of its own (`customer_contacts.bills_until`, CUSTOMER-TURNOVER-2780): it is included, and nothing after it is open.
+   **Where the meters stand decides, once it is known** (METERS-EASY-CONNECT-2780 keeps it on the meter). When every meter of a bill has a
+   place, the bill is his exactly on his own days in that unit while the customer held it, whatever else the customer held then; a bill of
+   a unit that is not his is not his on any day. A meter that a whole floor shares is of no unit. While one meter has no place, the rule of the days above holds.
    In the week after the card's number was changed only the days after the change count, until a manager confirms that it is the same person.
 5. **Everything else is one answer**: the uniform 404 of the gate, the same bytes for a bill of somebody else, a bill of other days, a
    draft, an id that does not exist and an installation that keeps it off. Whoever has no bills at all gets it from the list as well.
@@ -45,6 +48,10 @@
 11. **The first days of a new resident that wait for a bill are told** (`unbilled`): periods that were over when his account was opened, which
     the automatic run never makes, until a bill of them is issued. Only whole periods inside his own stay, only of an active account that
     begins within 62 days of the entry (an older customer may have been billed outside the system), and without a word on why.
+12. **An account tells only what it measured for this customer.** A billing account may move to another customer or begin to count other
+    meters. Its readings speak of today's customer from the day after such an edit, and never of days that were sealed for somebody else. A
+    sealed bill is his consumption, and a bar of his chart, only when it is in his own name. The day before that is not told as a day
+    that waits for a bill either.
 
 ## The routes
 
@@ -56,7 +63,7 @@ On the residents' gate (`services/tenants/gate_bills.py`), models in `wire/tenan
 | `GET /api/bills` | `ResidentBills`: `since` (the first day of the stay), `until` (its last day, once it is over), the bills newest first (at most 120, `more`), the latest id of each kind, the days that wait for a bill (`unbilled`) |
 | `GET /api/bills/{kind}/{id}` | `ResidentBill`: the bill, its lines, the first and last reading of each meter (without its name), before VAT, VAT |
 | `GET /api/bills/{kind}/{id}/file` | the PDF. 409 `file_unavailable` / `file_failed`, 429 `rate_limited` |
-| `GET /api/bills/usage` | `ResidentUsage`: 13 calendar months at most, each with the days it covers and whether every day was measured |
+| `GET /api/bills/usage` | `ResidentUsage`: for each kind and unit 13 calendar months at most, each with the days it covers and whether every day was measured |
 | `POST /api/bills/{kind}/{id}/report` | `{client_request_id, means?}` -> `ResidentBillReported`: the bill as it is now |
 
 For the management (`routers/resident_bills.py`, pages: the electricity and the water bills): `GET /resident-bills/reports` - what waits,
@@ -68,7 +75,10 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
 * `services/resident_bills.py` computes no money: a bill is read as it was sealed, consumption by `energy_billing.period_kwh` and
   `water_billing.period_m3` (the number of a sealed bill for exactly that month, else the readings). It knows no operator.
 * `services/tenants/gate_bills.py` decides whose bills and which days (`stays`), from the database, on every request.
-* **An account does not say which place it measures.** While a customer held only one of two places (the same place under a new contract
+* **`place`** (on a bill, on consumption, on the days without a bill): `{id, name, kind}` of a unit of his own card, the `id` he already has in
+  `GET /api/me`. Null when the server does not know it for certain: a meter without a place, meters of two units, a shared meter alone.
+  Consumption is one item for a kind and a unit; the accounts of no certain unit are one more item, with `place` null.
+* **An account whose meters have no place does not say which place it measures.** While a customer held only one of two places (the same place under a new contract
   is one place), a month is told by a sealed bill or not at all (`quantity: null`), never by readings.
 * **The file.** Its chart shows periods of the stay only. When nothing has to be left out the stored PDF is sent as it is, else the file is
   drawn from the sealed snapshot; the money, the lines and the short id in the footer are the sealed bill's either way. The stored PDF is
@@ -78,6 +88,11 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
   A water file is drawn on each request; the water screens of the management still print from the browser.
 * Limits a minute: 10 files a phone, 30 an installation, 2 drawn at once; consumption 20 a phone, 60 an installation. The gate's own
   windows come before them.
+* **The day an account changed** (`services/account_span.py`): `edited` keeps it when a save of a billing account really changes its customer
+  or its formula (one settings row, `billing.account_since.<energy|water>.<account id>`), in both media and with the customer card on or off.
+  `since` is the one place of the rule, for whoever shows the past of an account: the later of that day and the end of the last period sealed
+  on it for another customer. An account that changed before this version is read from the audit log. `fields` of `energy.account.update` and
+  `infra.water.account.update` now names only what changed; until now it named every field the form sent.
 * Two new words in the bill's log, `resident_reported` and `resident_report_declined`, shown in the electricity and the water bill screens; four
   in the resident's activity, `bill.opened`, `bill.file`, `bill.reported`, `bill.report_declined` (also in the audit log).
 
@@ -85,18 +100,23 @@ is `POST /energy/bills/{id}/paid` or `POST /infra/water/bills/{id}/paid`, as tod
 
 1. A bill that crosses the entry or the exit is not shown at all: it carries days of somebody else.
 2. When the card is removed at the exit the phone is signed out, so the last bill has to reach the person another way.
-3. Accounts are not linked to units yet, hence the rule of two places above. A person whose customer also holds a parking space, a storage room or
-   another home sees the bills of those days only when that place is on his card too (an extra unit, with its first day). A card that
-   moved keeps nothing of its former place.
+3. While the meters have no place: a person whose customer also holds a parking space, a storage room or another home sees the bills of those
+   days only when that place is on his card too (an extra unit, with its first day). In any case a card that moved, or that a unit was
+   taken off, keeps nothing of the former place: the card does not remember it.
 4. A report does not notify the management by itself; it waits in the list.
 5. A customer without a billing customer, or a person nobody dated and nobody marked, sees nothing.
 6. **The payment of a corrected bill is not carried over, and there is no credit.** The app only avoids asking for the money twice. The full
    solution (a credit note, and the payment moved to the correction) changes the ledger and waits for the owner's decision. Until then the
    file of the correction still prints its full amount and its due date.
-7. No answer names the place of a bill, a meter or a day without a bill, for the reason of limit 3. Where a meter stands comes with
-   METERS-EASY-CONNECT-2780.
+7. The unit of a bill is where its meters stand **today**: nothing records since when. A meter that was given to another unit takes its old bills
+   along, for the name and for who sees them; a meter that really moved has to be registered again. Until the installation gives its meters
+   a place, every `place` is null and nothing else changes.
 8. There is no setting that says how to pay: only the general footer note of the bill, which the file prints.
 9. A report that waited on a bill does not follow it into a correction: the corrected bill is to pay again, and may be reported again.
+10. For an account that was last saved before this version, the log does not say whether the customer or the formula of the form was a new
+    one, so its readings count from the day after that save. Days before it are told by the bills in the customer's own name.
+11. After an account changed its meters the chart of an older file, too, leaves out the bars that come from readings before that day. The
+    stored PDF and the management's copy stay as they are.
 
 ## The screen (a proposal, not built)
 
@@ -170,6 +190,15 @@ Missing on the server: a read for the staff of what one contact sees. The same c
 | the bill's PDF, its pipeline, diagnostics, opening readings | `46cc6823d` | 119 passed, 1 skipped (add-on image only), 3 failed: the water file's expected text, corrected in `b341a161a` and green above |
 | customers, customer parts, two doors | `f16967807` | 114 passed, 1 failed: `test_only_a_stored_due_date_makes_a_bill_late` of CUSTOMER-CARD-2780 reads the server's UTC date and fails between midnight and 02:00; it passed at 23:14 |
 | types of the application; unit specs that read the changed words | `e72a7ffa4` | `tsc` clean; 115 passed |
+| red: the unit of a bill | `1f1bb107b` | 7 failed |
+| red: an account that changed hands | `50da2a2dc` | 9 failed, 1 passed (the guard: bills in his own name stay in the chart) |
+| `test_resident_bills_2790`, `test_bill_pdf_water_2790` | `ba594378c` | 108 passed, 1 failed: the test named under Status |
+| the gate's attack tests | `ba594378c` | 76 passed |
+| page access sweep; page routes, router SQL, wire ratchets, singletons; generated types | `89021737c` | 30 passed; 211 passed; no difference |
+| water billing, time of use; the bill's PDF, its pipeline, diagnostics, opening readings | `ba594378c` | 41 passed; 116 passed, 1 skipped |
+| billing, the bill ledger | `ba594378c` | 72 passed, 2 failed: the recorded statements of the retention, recorded again on CUSTOMERS-2790 (`5a233c943`), which is not merged here yet |
+| customers, customer parts, two doors, corrections, restore | `89021737c` | 175 passed, 4 failed: three corrected on CUSTOMERS-2790 (`5a233c943`); `test_taking_apart_needs_both_sides` looks for the digits `0001` in an answer with a random id |
+| the turnover | `89021737c` | 130 passed, 1 failed: it reads a document that was not in the test tree |
 
 * Not run: the full gate, and anything in a browser (nothing of the page changed).
 

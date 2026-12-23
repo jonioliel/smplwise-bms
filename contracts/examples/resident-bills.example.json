@@ -8,6 +8,7 @@
         "kind": "electricity",
         "id": "0a1b2c3d4e5f4071",
         "number": "2030-02-1007",
+        "place": {"id": "c0a1000000000005", "name": {"he": "דירה 5", "en": "Apartment 5", "ar": "شقة 5", "ru": "Квартира 5"}, "kind": "apartment"},
         "period": {"start": "2030-02-01", "end": "2030-02-28"},
         "issued_on": "2030-03-02",
         "due_on": "2030-03-16",
@@ -25,6 +26,7 @@
         "kind": "water",
         "id": "1b2c3d4e5f604182",
         "number": "2030-02-1007/2",
+        "place": {"id": "c0a1000000000005", "name": {"he": "דירה 5", "en": "Apartment 5", "ar": "شقة 5", "ru": "Квартира 5"}, "kind": "apartment"},
         "period": {"start": "2030-02-01", "end": "2030-02-28"},
         "issued_on": "2030-03-02",
         "due_on": null,
@@ -42,6 +44,7 @@
         "kind": "electricity",
         "id": "2c3d4e5f60714293",
         "number": "2030-01-1007-2",
+        "place": null,
         "period": {"start": "2030-01-16", "end": "2030-01-31"},
         "issued_on": "2030-03-04",
         "due_on": null,
@@ -58,13 +61,14 @@
     ],
     "latest": {"electricity": "0a1b2c3d4e5f4071", "water": "1b2c3d4e5f604182"},
     "more": false,
-    "unbilled": [{"kind": "electricity", "period": {"start": "2030-01-12", "end": "2030-01-15"}}]
+    "unbilled": [{"kind": "electricity", "place": {"id": "c0a1000000000005", "name": {"he": "דירה 5", "en": "Apartment 5", "ar": "شقة 5", "ru": "Квартира 5"}, "kind": "apartment"}, "period": {"start": "2030-01-12", "end": "2030-01-15"}}]
   },
   "ResidentBill": {
     "bill": {
       "kind": "electricity",
       "id": "0a1b2c3d4e5f4071",
       "number": "2030-02-1007",
+      "place": {"id": "c0a1000000000005", "name": {"he": "דירה 5", "en": "Apartment 5", "ar": "شقة 5", "ru": "Квартира 5"}, "kind": "apartment"},
       "period": {"start": "2030-02-01", "end": "2030-02-28"},
       "issued_on": "2030-03-02",
       "due_on": "2030-03-16",
@@ -98,11 +102,20 @@
     "items": [
       {
         "kind": "electricity",
+        "place": {"id": "c0a1000000000005", "name": {"he": "דירה 5", "en": "Apartment 5", "ar": "شقة 5", "ru": "Квартира 5"}, "kind": "apartment"},
         "unit": "kwh",
         "months": [
           {"month": "2030-01", "period": {"start": "2030-01-12", "end": "2030-01-31"}, "quantity": "201.10", "complete": true},
           {"month": "2030-02", "period": {"start": "2030-02-01", "end": "2030-02-28"}, "quantity": "312.40", "complete": true},
           {"month": "2030-03", "period": {"start": "2030-03-01", "end": "2030-03-05"}, "quantity": null, "complete": false}
+        ]
+      },
+      {
+        "kind": "electricity",
+        "place": {"id": "c0a1000000000017", "name": {"he": "חניה 17", "en": "Parking 17", "ar": "موقف 17", "ru": "Парковка 17"}, "kind": "parking"},
+        "unit": "kwh",
+        "months": [
+          {"month": "2030-02", "period": {"start": "2030-02-01", "end": "2030-02-28"}, "quantity": "18.75", "complete": true}
         ]
       }
     ]
