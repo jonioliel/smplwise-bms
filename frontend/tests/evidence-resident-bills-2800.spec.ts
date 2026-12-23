@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Bill, BillPlace, BillRow, Bills, Usage } from '../src/resident/api';
-import { billOf, bills, corrected, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
+import { billOf, bills, corrected, HOW, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800 evidence: the residents' bills from the page's BUILT bundle, under the gate's own headers (its CSP lets no element
 // carry a style), the gate's routes answered from memory. Every screen in Hebrew and English on every size, the worst realistic data, the
@@ -136,7 +136,7 @@ async function open(page: Page, gate: Gate): Promise<string[]> {
 async function shot(page: Page, info: TestInfo, name: string, full = true): Promise<void> {
   const r = await page.evaluate((width) => {
     const small: string[] = [];
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>('main button'))) {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('main button, main a'))) {
       const b = el.getBoundingClientRect();
       if (b.width > 0 && (b.height < 44 || (!el.classList.contains('bl-bar') && b.width < 44))) small.push(`${el.textContent?.trim().slice(0, 24)} ${Math.round(b.width)}x${Math.round(b.height)}`);
     }
@@ -346,13 +346,15 @@ test('worst case: names without a space, a bill by hours with fourteen lines, a 
   const gate = newGate({ bills: d });
   const base = billOf(long);
   const hours = ['פסגה, חורף, ימי חול 17:00 עד 22:00', 'שפל, חורף', 'גבע, אביב וסתיו, ימי שישי וערבי חג 07:00 עד 20:00'];
-  gate.lines = { h1: { ...base, readings: Array.from({ length: 4 }, (_, i) => ({ start: `8421${i}123.456`, end: `8429${i}123.456` })),
+  const how = { payee: 'חברתהניהולוהאחזקהשלמגדלהאלהוהסביבהבע״מ', bank: 'Bartholomew Fitzgerald-Montgomery Mutual Savings Bank', branch: '000-0000', account: 'XX00 0000 0000 0000 0000 0000 0000', link: `https://payments.residents-of-the-northern-towers.example.org/${'a'.repeat(120)}`,
+    phone: '+972-00-000-0000', text: 'בכל תשלום לכתוב את מספר החשבון ואת מספר הדירה.\n\n'.repeat(9).trim() };
+  gate.lines = { h1: { ...base, how_to_pay: how, readings: Array.from({ length: 4 }, (_, i) => ({ start: `8421${i}123.456`, end: `8429${i}123.456` })),
     lines: Array.from({ length: 14 }, (_, i) => ({ ...base.lines[0], label: hours[i % 3], quantity: '112.4', unit_price: '1.7484', amount: i % 2 ? '147236.98' : '196.52', period: i % 4 ? long.period : { start: '2026-12-03', end: '2026-12-29' } })) } };
   await open(page, gate);
   await expect(page.locator('[data-card="bills"]')).toBeVisible();
   await shot(page, info, 'names-home');
   await tap(page, '[data-bill="h1"]');
-  await expect(page.locator('.bl-facts')).toBeVisible();
+  await expect(page.locator('[data-card="how"] li')).toHaveCount(6);
   await shot(page, info, 'names-bill');
   await tap(page, '[data-action="bills-back"]');
   await tap(page, '[data-action="bills-all"]');
@@ -361,6 +363,21 @@ test('worst case: names without a space, a bill by hours with fourteen lines, a 
   await expect(page.locator('[data-card="receipt"]')).toBeVisible();
   await shot(page, info, 'names-receipt');
 });
+
+for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
+  test(`${lang}: how to pay, on a bill to pay and not on a paid one`, async ({ page }, info) => {
+    await open(page, newGate({ lang, lines: Object.fromEntries(STORY.items.map((b) => [b.id, billOf(b, { how_to_pay: b.state === 'to_pay' ? HOW : null })])) }));
+    await tap(page, `[data-bill="${STORY.items[0].id}"]`);
+    await expect(page.locator('[data-card="how"] li')).toHaveCount(6);
+    await expect(page.locator('[data-card="how"] a')).toHaveText('pay.example.org');
+    await shot(page, info, `${lang}-how-to-pay`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, '[data-action="bills-all"]');
+    await tap(page, `[data-bill="${STORY.items[4].id}"]`);
+    await expect(page.locator('[data-card="receipt"]')).toBeVisible();
+    await expect(page.locator('[data-card="how"]')).toHaveCount(0);
+  });
+}
 
 for (const lang of ['ar', 'ru'] as const) {
   test(`${lang}: the bill and the consumption in the resident's language`, async ({ page }, info) => {
