@@ -103,8 +103,9 @@ Each part was red first (`d343efc46`, `5a02fece8`, `11c5cb052`, `c8bbed07c`, `44
 | `playwright.resident-bills.config.ts`: the built page on two phones, a tablet and a desktop, four languages, dark, the worst case at 200% | PC, on the merged code | 52 passed, 4 skipped ("today", needs `SW_BILLS_TODAY`); after the last fix the states and both worst cases on the four, 12 passed; on the last code (`2d49f82a8`) the smallest phone and the desktop, 26 passed, 2 skipped |
 | `resident-bills-desk-2800`, `how-to-pay-2800`, the billing settings of `electricity-accounts` (desktop, tablet, mobile) | PC | 30 passed |
 | the same desk over the water bills, in the whole app (dev server, three sizes) | PC | 3 passed |
-| `unit-resident-bills-2800`, `unit-how-to-pay-2800` (light node run) | PC | 42 and 4 passed |
-| the residents' page unit specs, 256; its neighbours (`resident`, `lang`, `same-person`, `frame-redraw`, `inbox`, the four of the committee) | runner, at `49f517868`, before how to pay | all passed |
+| the unit specs of the residents' page, the residents' module, the customers, electricity, water and i18n, with this row's 42 and 4 | PC, on the last code | 630 passed, 1 skipped (no built operator bundle here) |
+| the neighbours on the built page: `resident`, `lang`, `same-person`, `frame-redraw`, `inbox` | PC, on the last code | 60, 18, 12, 12 and 12 passed |
+| the four of the committee | PC, on the last code | 39, 6, 27 and 15 passed |
 | types: the app, and the test files of this branch with all they import | PC, on the last code | no error |
 | lint of the 33 files this branch changed | PC | 0 errors |
 | design ratchet, unused exports, i18n keys | PC, on the last code | no count above its baseline; no new unused export; none of the 20 keys that lack an English text is of this row |
