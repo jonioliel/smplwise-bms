@@ -60,6 +60,10 @@ a month later than what is deleted at once; it never says less than what is dele
 
 The period of an open draft is kept, as before; the line at the bottom of the page still says so.
 
+The file of the measurements (`measure.db`) is not made smaller after a deletion: it stops growing, and the space serves the next readings. The page says so next to the two times of
+that file. The file of the counters (`energy.db`) is rebuilt at night when a fifth of it is free, as before. Giving the space of `measure.db` back to the disk waits for 2.80, with
+the rebuild of `HISTORY-SIZE-2790`.
+
 ## Not in this row
 
 - The time of the state history (30 days) is a constant for every kind of device. It is shown without a field.

@@ -308,7 +308,7 @@ test.describe('electricity: retention settings', () => {
     expect(sent()).toEqual([{ 'energy.raw_retention_days': 30 }]);
     // the measurements go back 88 days
     await root.locator('[data-retention-input="measure_detail_days"]').fill('10');
-    await expect(root.locator('[data-retention="measure_detail_days"] [data-retention-cut]')).toHaveText(`יימחק מה שלפני ${day(ago(10))}`);
+    await expect(root.locator('[data-retention="measure_detail_days"] [data-retention-cut]')).toHaveText(`יימחק מה שלפני ${day(ago(10))}. המקום בדיסק לא מתפנה, הוא ישמש לקריאות הבאות`);
     await root.locator('[data-retention-save]').click();
     await expect(asked.locator('[data-retention-gone]')).toContainText(day(ago(10)));
     await page.keyboard.press('Escape');

@@ -429,6 +429,7 @@ export const en = {
   // METERS-EASY-CONNECT-2780
   'מונה ראשי': 'Main meter',
   // METER-SETTINGS-2790
+  'המקום בדיסק לא מתפנה, הוא ישמש לקריאות הבאות': 'The space on the disk is not freed, it serves the next readings',
   'מדידות חשמל': 'Electrical measurements',
   'מדידות, כל 5 דקות': 'Measurements, every 5 minutes',
   'סיכום לכל שעה': 'Hourly summary',

@@ -90,7 +90,8 @@ At the top: the space in use now, the most it can be when the times are full (by
 says so.
 
 **A shorter time deletes data.** The date is written next to the field, and a question with the same date comes before it is saved. The data is deleted within the hour and
-cannot be restored. A longer time does not bring back what was deleted.
+cannot be restored. The file of the measurements itself does not get smaller: it stops growing, and the space serves the next readings. A longer time does not bring back
+what was deleted.
 
 ## Who sees what
 

@@ -41,6 +41,9 @@ const ROWS: RowDef[] = GROUPS.flatMap((g) => g.rows);
 /** I18N-EN-SWITCH-2438: the range units (api/electricity-meters.ts writes them in Hebrew) as the interface's language shows them. */
 const UNIT_TEXT: Record<string, string> = { 'ימים': tr('ימים'), 'חודשים': tr('חודשים'), 'שנים': tr('שנים') }; // i18n-keep: keys matched against the units the api writes in Hebrew
 
+/** The file of the measurements is not made smaller after a deletion; the file of the counters is, at night (services/energy_sampler.janitor). */
+const STAYS: ReadonlySet<RetentionKey> = new Set(['measure_detail_days', 'measure_summary_months']);
+
 /**
  * הגדרות › תשתיות › שמירת נתונים (CR-023 section 15, mockups "שמירת נתונים" and "ערך מחוץ לטווח"): how long raw readings, quarter-hour data and bills with
  * their files are kept, with the size in use per class, an estimate for the value being typed, and the range error. The three retention classes
@@ -238,7 +241,7 @@ export class ElecSettingsRetention extends LitElement {
           <sw-field class="fld" unit=${UNIT_TEXT[range.unit] ?? range.unit}><input class="ltr ${err ? 'err' : ''}" inputmode="numeric" data-retention-input=${r.key} aria-label=${r.label} aria-invalid=${err ? 'true' : 'false'} ?disabled=${!this.editable(r)} .value=${this.values[r.key] ?? ''}
             @input=${(e: Event) => { this.saved = false; this.values = { ...this.values, [r.key]: (e.target as HTMLInputElement).value }; }} />
             ${err ? html`<div class="msg" role="alert" slot="message" data-retention-error=${r.key}>${err}</div>` : nothing}</sw-field>
-          ${cut === undefined ? nothing : html`<div class="cut" role="status" data-retention-cut><sw-icon name="warning" size="16"></sw-icon><span>${tr('יימחק מה שלפני {date}', { date: fmtDate(new Date(cut).toISOString()) })}</span></div>`}
+          ${cut === undefined ? nothing : html`<div class="cut" role="status" data-retention-cut><sw-icon name="warning" size="16"></sw-icon><span>${tr('יימחק מה שלפני {date}', { date: fmtDate(new Date(cut).toISOString()) })}${STAYS.has(r.key) ? html`. <span data-retention-space>${tr('המקום בדיסק לא מתפנה, הוא ישמש לקריאות הבאות')}</span>` : nothing}</span></div>`}
         </div>`;
   }
 
