@@ -5,6 +5,7 @@
  * (`backup_password`); without one they are left out (`sensitive.state = 'omitted'`).
  */
 import { apiUrl, del, get, patch, post, upload } from './client';
+import { oneOr } from '../i18n/core';
 import { tr } from '../i18n/msg/api-system';
 import type * as Wire from './generated/wire-consumption';
 
@@ -39,6 +40,19 @@ interface RestoreResult {
   passwords?: { restored: number; kept_current: number; need_reset: string[]; need_reset_count: number; legacy_plaintext: boolean } | null;
   /** OFFBOX-RESTORE-2300: the pre-restore safety backup (null while `backup.safety_before_local_restore` is off). */
   safety_archive?: { name: string; bytes: number; created_at: string } | null;
+  /** CUSTOMERS-2790: what a merge did not add, because today says something else of a place, of an account's days or of a bill. */
+  customers_left_out?: LeftOut;
+}
+
+type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'drafts' | 'accounts', number>>;
+
+/** The end of the restore's message: nothing when the merge added everything. */
+export function leftOutText(l: LeftOut = {}): string {
+  const say = (n: number | undefined, one: string, many: string) => (n ? [oneOr(n, one, many)] : []);
+  const list = [...say(l.turnovers, tr('החלפת לקוח אחת'), tr('החלפות לקוח')), ...say(l.customers, tr('לקוח אחד'), tr('לקוחות')),
+    ...say(l.holdings, tr('שיוך אחד ליחידה'), tr('שיוכים ליחידה')), ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות'))].join(', ');
+  const rest = say(l.accounts, tr('חשבון אחד נוסף מושהה'), tr('חשבונות נוספו מושהים'));
+  return [...(list ? [tr('לא נוספו, כי היום רשום אחרת: {list}', { list })] : []), ...rest].map((s) => ` · ${s}`).join('');
 }
 
 export const KIND_LABEL: Record<string, string> = {

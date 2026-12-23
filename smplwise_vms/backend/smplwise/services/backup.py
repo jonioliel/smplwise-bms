@@ -1049,8 +1049,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         from . import customer_restore
 
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
-        if mode == "merge":
-            customer_restore.leave_out(conn, data)
+        customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()
@@ -1201,7 +1200,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords, "tenants": tenants}
+            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:

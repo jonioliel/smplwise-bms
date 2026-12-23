@@ -3,15 +3,27 @@
 The customers stay, because the archive does not know them (tenants/backup_lists.KEEP_WHEN_ABSENT). The billing customers, the units and the
 residents are the archive's, and whoever was added after it was made is gone. A customer never points at one of these: the link is taken off,
 and his name and details - which lived in the billing customer - stay with him. The card says that his bills are not in the backup that was
-restored (`bills_lost_at`), until he is matched again or gets a billing customer of his own (services/customers._link_billing)."""
+restored (`bills_lost_at`), until he is matched again or gets a billing customer of his own (services/customers._link_billing).
+
+A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today."""
 from __future__ import annotations
 
+import datetime as dt
+import json
 import sqlite3
+from collections import Counter
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from ..audit import audit
 from ..db import now_iso
+from . import account_span
+from . import energy_periods as per
+from .customer_turnover import KEY as TURNOVERS
 from .customers import DETAILS
+
+Archive = dict[str, list[dict[str, Any]]]
+MEDIA = ("energy", "water")
 
 # (the name in the log, the table, the row it points at is gone)
 _LINKS = (("holdings", "customer_holdings", "(unit_id IS NOT NULL AND unit_id NOT IN (SELECT id FROM tenant_units)) OR "
@@ -20,14 +32,178 @@ _LINKS = (("holdings", "customer_holdings", "(unit_id IS NOT NULL AND unit_id NO
           ("answers", "customer_not_same", "energy_customer_id NOT IN (SELECT id FROM energy_customers) OR unit_id NOT IN (SELECT id FROM tenant_units)"))
 
 
-def leave_out(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> None:
-    """A merge only adds: a customer of the archive whose billing customer belongs to another customer by now stays out, with his units and his
-    people. One billing customer has one customer, so his row would not come in and theirs would point at nobody - which refuses the restore."""
-    now = {r[0]: r[1] for r in conn.execute("SELECT energy_customer_id, id FROM customers WHERE energy_customer_id IS NOT NULL").fetchall()}
-    out = {c["id"] for c in data.get("customers", ()) if now.get(c.get("energy_customer_id"), c["id"]) != c["id"]}
-    for table, key in (("customers", "id"), ("customer_holdings", "customer_id"), ("customer_contacts", "customer_id")):
-        if out and table in data:
-            data[table] = [r for r in data[table] if r.get(key) not in out]
+def _rows(data: Archive, table: str) -> list[dict[str, Any]]:
+    return [r for r in data.get(table, ()) if isinstance(r, dict)]
+
+
+def _marks(rows: Iterable[Any], prefix: str) -> dict[str, Any]:
+    """{the rest of the key: the value} of the settings rows under a prefix."""
+    return {str(r["key"])[len(prefix):]: json.loads(r["value"]) for r in rows if str(r["key"]).startswith(prefix)}
+
+
+class _Merge:
+    """What a merge does not bring in. Only rows that are not here count: one that is here stays as it is today anyway."""
+
+    def __init__(self, conn: sqlite3.Connection, data: Archive) -> None:
+        self.conn, self.data = conn, data
+        self.left: Counter[str] = Counter()
+        self.customers = self._ids("customers")
+        settings = conn.execute("SELECT key, value FROM settings WHERE key LIKE 'customers.%'").fetchall()
+        self.turnovers, self.days = _marks(settings, TURNOVERS), _marks(settings, account_span.KEY)
+
+    def _ids(self, table: str) -> set[str]:
+        return {r[0] for r in self.conn.execute(f"SELECT id FROM {table}").fetchall()}
+
+    def new(self, table: str) -> list[dict[str, Any]]:
+        here = self._ids(table)
+        return [r for r in _rows(self.data, table) if r.get("id") not in here]
+
+    def drop(self, table: str, gone: Callable[[dict[str, Any]], bool]) -> None:
+        if table in self.data:
+            self.data[table] = [r for r in self.data[table] if not (isinstance(r, dict) and gone(r))]
+
+    def _customers(self, ids: set[str]) -> None:
+        for table, key in (("customers", "id"), ("customer_holdings", "customer_id"), ("customer_contacts", "customer_id")):
+            self.drop(table, lambda r, key=key: r.get(key) in ids)  # type: ignore[misc]
+
+    def _bills(self, medium: str, ids: set[str]) -> None:
+        self.drop(f"{medium}_bills", lambda r: r.get("id") in ids)
+        for table in (f"{medium}_bill_events", f"{medium}_auto_runs"):
+            self.drop(table, lambda r: r.get("bill_id") in ids)
+        self.left["drafts"] += len(ids)
+
+    def _rest(self, medium: str, account: dict[str, Any]) -> None:
+        """An account whose place is somebody else's today comes in with its bills, and bills nobody by itself."""
+        if account.get("status") == "active":
+            account["status"] = "paused"
+            self.left["accounts"] += 1
+
+    # ------------------------------------------------------------ the parts
+
+    def other_billing(self) -> None:
+        """One billing customer has one customer, so his row would not come in and theirs would point at nobody - which refuses the restore."""
+        now = {r[0]: r[1] for r in self.conn.execute("SELECT energy_customer_id, id FROM customers WHERE energy_customer_id IS NOT NULL").fetchall()}
+        out = {c.get("id") for c in _rows(self.data, "customers") if now.get(c.get("energy_customer_id"), c.get("id")) != c.get("id")}
+        self._customers(out)
+        self.left["customers"] += len(out - self.customers)
+        self.out = out
+
+    def undone(self) -> None:
+        """A turnover that is not here, of a customer who is: he is in the place as today says. Whatever the turnover made stays out with it,
+        as an undo takes it back (customer_turnover._take_back); a bill that was issued is a document and comes in."""
+        said = _marks(({"key": r.get("key"), "value": r.get("value")} for r in _rows(self.data, "settings") if str(r.get("key")).startswith(TURNOVERS)), TURNOVERS)
+        for tid, t in said.items():
+            if tid in self.turnovers or not (t["from"] in self.customers or t["from"] in self.out):
+                continue
+            self.left["turnovers"] += 1
+            self.drop("settings", lambda r, key=TURNOVERS + tid: r.get("key") == key)  # type: ignore[misc]
+            holdings = {h["id"] for h in self.new("customer_holdings") if h["id"] == t["new_holding"]}
+            self.drop("customer_holdings", lambda r, ids=holdings: r.get("id") in ids)  # type: ignore[misc]
+            self.left["holdings"] += len(holdings)
+            self.drop("customer_contacts", lambda r, t=t: r.get("customer_id") == t["to"] and r.get("card_id") in t["contacts"])  # type: ignore[misc]
+            documents = False
+            for a in t["accounts"]:
+                documents |= self._made(a["m"], a)
+            cid = t["to"]
+            if t["next_made"] and not documents and cid not in self.customers and not any(h.get("customer_id") == cid for h in _rows(self.data, "customer_holdings")):
+                eid = next((c.get("energy_customer_id") for c in _rows(self.data, "customers") if c.get("id") == cid), None)
+                self._customers({cid})
+                self.left["customers"] += 1
+                if t["number_made"]:
+                    self.drop("energy_customers", lambda r, eid=eid: r.get("id") == eid)  # type: ignore[misc]
+
+    def _made(self, medium: str, a: dict[str, Any]) -> bool:
+        """The final draft and the next customer's account. Returns whether that account has a bill with a number."""
+        bills = self.new(f"{medium}_bills")
+        self._bills(medium, {b["id"] for b in bills if b.get("state") == "draft" and (b["id"] == a["bill"] or b.get("account_id") == a["new"])})
+        if not a["new"]:
+            return False
+        documents = any(b.get("account_id") == a["new"] and b.get("state") != "draft" for b in bills)
+        if documents:
+            for account in self.new(f"{medium}_accounts"):
+                if account["id"] == a["new"]:
+                    self._rest(medium, account)
+            return True
+        self.drop(f"{medium}_accounts", lambda r: r.get("id") == a["new"])
+        for table in (f"{medium}_account_meters", f"{medium}_auto_runs"):
+            self.drop(table, lambda r: r.get("account_id") == a["new"])
+        self.drop("settings", lambda r: r.get("key") == f"{account_span.KEY}{medium}.{a['new']}")
+        return False
+
+    def held(self) -> None:
+        """A stay over a stay of today in the same place. `together` was said about the two who were there: it lets nobody in beside another one."""
+        said = {h.get("id"): h for h in _rows(self.data, "customer_holdings")}
+        now = [dict(r) for r in self.conn.execute("SELECT * FROM customer_holdings").fetchall()]
+        floors = {u.get("id"): u.get("floor_id") for u in _rows(self.data, "tenant_units")} | dict(self.conn.execute("SELECT id, floor_id FROM tenant_units").fetchall())
+
+        def beside(h: dict[str, Any], o: dict[str, Any]) -> bool:
+            if h.get("unit_id") and o["unit_id"]:
+                same = h["unit_id"] == o["unit_id"]
+            else:
+                same = (h.get("floor_id") or floors.get(h.get("unit_id"))) == (o["floor_id"] or floors.get(o["unit_id"]))
+            return same and (not h.get("ends_on") or not o["starts_on"] or o["starts_on"] <= h["ends_on"]) and (not o["ends_on"] or not h.get("starts_on") or h["starts_on"] <= o["ends_on"])
+
+        out, theirs = set(), set()
+        for h in self.new("customer_holdings"):
+            for o in now:
+                if beside(h, o) and (o["customer_id"] == h.get("customer_id") or not (o["id"] in said and (h.get("together") or said[o["id"]].get("together")))):
+                    out.add(h["id"])
+                    if o["customer_id"] != h.get("customer_id"):
+                        theirs.add(h.get("customer_id"))
+        self.drop("customer_holdings", lambda r: r.get("id") in out)
+        self.left["holdings"] += len(out)
+        billing = {c.get("energy_customer_id") for c in _rows(self.data, "customers") if c.get("id") in theirs} - {None}
+        for medium in MEDIA if billing else ():
+            counted: dict[str, set[str]] = {}
+            for account, meter in self.conn.execute(f"SELECT a.customer_id, m.meter_id FROM {medium}_accounts a JOIN {medium}_account_meters m ON m.account_id = a.id "
+                                                    "WHERE a.status = 'active' AND a.deleted_at IS NULL").fetchall():
+                counted.setdefault(meter, set()).add(account)
+            for account in self.new(f"{medium}_accounts"):
+                meters = [m.get("meter_id") for m in _rows(self.data, f"{medium}_account_meters") if m.get("account_id") == account["id"]]
+                if account.get("customer_id") in billing and any(counted.get(m, set()) - {account["customer_id"]} for m in meters):
+                    self._rest(medium, account)
+
+    def own_days(self) -> None:
+        """The days of an account that is here are the ones of today. A draft that reaches over them is of days that are on the bills of the
+        next customer or of the one before, and one beside the final draft is of days that are in it."""
+        archived = _marks(({"key": r.get("key"), "value": r.get("value")} for r in _rows(self.data, "settings") if str(r.get("key")).startswith(account_span.KEY)), account_span.KEY)
+        for medium in MEDIA:
+            here = self._ids(f"{medium}_accounts")
+            self.drop("settings", lambda r, m=medium, here=here: str(r.get("key")).startswith(f"{account_span.KEY}{m}.") and str(r["key"]).rsplit(".", 1)[1] in here)  # type: ignore[misc]
+            waiting = [dict(r) for r in self.conn.execute(f"SELECT account_id, period_start, period_end FROM {medium}_bills WHERE state = 'draft' AND replaces_bill_id IS NULL").fetchall()]
+            out = set()
+            for b in self.new(f"{medium}_bills"):
+                if b.get("state") != "draft":
+                    continue
+                aid = b.get("account_id")
+                mark = (self.days if aid in here else archived).get(f"{medium}.{aid}")
+                if mark is None:
+                    continue
+                span = account_span.Span(*(dt.date.fromisoformat(d) if d else None for d in mark))
+                days = per.Period(dt.date.fromisoformat(b["period_start"]), dt.date.fromisoformat(b["period_end"]))
+                again = span.last and not b.get("replaces_bill_id") and any(
+                    w["account_id"] == aid and w["period_start"] < b["period_end"] and b["period_start"] < w["period_end"] for w in waiting)
+                if not span.covers(days) or again:
+                    out.add(b["id"])
+            self._bills(medium, out)
+
+    def moved(self) -> None:
+        """A resident who went on to the next customer is not put back on the card of who left."""
+        gone = {(t["from"], m["card"]) for t in self.turnovers.values() for m in t["moved"]}
+        self.drop("customer_contacts", lambda r: (r.get("customer_id"), r.get("card_id")) in gone)
+
+
+def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
+    """A merge only adds rows, so a row that says something else than today about a place, about the days of an account or about whose a bill
+    is stays out: today wins, and no two customers are in one place or pay for one day after it. In place; returns how many there were of
+    each (`accounts`: they came in, and rest)."""
+    m = _Merge(conn, data)
+    m.other_billing()
+    m.undone()
+    m.held()
+    m.own_days()
+    m.moved()
+    return {k: n for k, n in m.left.items() if n}
 
 
 def remember(conn: sqlite3.Connection, kept: list[str]) -> list[dict[str, Any]] | None:
