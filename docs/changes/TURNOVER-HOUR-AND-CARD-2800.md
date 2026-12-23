@@ -104,6 +104,7 @@ The row that boards later adapts itself. What git does not mark:
   meter that was replaced at that very instant gives the last number of the old meter. `meter_window` calls only `closing_on`, for a whole period and for one that stops at the last report.
 * **`Anchor.read_at`** (new, only for a meter that was replaced at the end of the bill): when its last number was read. `energy_billing._face` takes the ratio of that time, so the number
   written on the meter and its ratio are of the meter, and of the moment, the reading came from: never of the meter that replaced it, and not of a ratio that began after the reading.
+  The last reading that is typed when a replacement is written down goes by the same rule since `7ee8cead0`, also when the ratio was corrected from a later day before that.
 * **`EnergyProvider.consumption_many`** passes both to the store: how far back the quarter hours are kept, and the instant that splits a day whose quarter hours are kept for two customers.
 * **`BillSnapshot`** has the hours of the period and the mark of a water bill; its quantities are read by the unit of the bill.
 

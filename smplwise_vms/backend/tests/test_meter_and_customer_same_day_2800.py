@@ -15,10 +15,15 @@ from smplwise.services import energy_sampler
 pytest.importorskip("smplwise.services.meter_ratio", reason="METERS-RATIO-2790 is not in this tree")
 
 
-def swapped(env, ratio: int = 20) -> World:  # noqa: F811
+def swapped(env, ratio: int = 20, corrected: str | None = None) -> World:  # noqa: F811
     """1 kWh an hour until 14:00, half a kWh until 14:05. Then a meter whose number counts 20: 0.2 until 14:15, which is 4 kWh, and 20 kWh an hour.
-    `ratio`: the one that was typed at the replacement."""
+    `ratio`: the one that was typed at the replacement. `corrected`: the ratio was first corrected to 20 from this later day, and only then the replacement
+    was written down."""
     w = World(env, until=local(2026, 9, 15, 14))
+    if corrected:
+        r = w.c.post(f"/api/v1/energy/meters/{w.mid}/ratio", json={
+            "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "effective_date": corrected, "ratio": 20})
+        assert r.status_code == 200, r.text
     noon = 15 * 24 + 14  # the meter began on 31 August
     r = w.c.post(f"/api/v1/energy/meters/{w.mid}/replace", json={
         "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True,
@@ -35,8 +40,9 @@ def swapped(env, ratio: int = 20) -> World:  # noqa: F811
     (14, 7, "352.10"),
     (18, 15, "434.50"),  # four hours of 20 after the quarter hour
 ])
-def test_nothing_is_lost_or_billed_twice_now_and_after_years(env, hour, minute, left):  # noqa: F811
-    w = swapped(env)
+@pytest.mark.parametrize("corrected", [None, "2026-09-16"])
+def test_nothing_is_lost_or_billed_twice_now_and_after_years(env, hour, minute, left, corrected):  # noqa: F811
+    w = swapped(env, corrected=corrected)
     whole = w.month(w.old, SEP1, SEP30)["kwh"]
     w.hand_over(local(2026, 9, 15, hour, minute))
     for now in (local(2026, 10, 2), YEARS_LATER):
