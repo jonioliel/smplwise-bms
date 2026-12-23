@@ -46,4 +46,19 @@ built, the correction has to follow the card that stays.
 
 ## Tests
 
-@TESTS@
+`tests/test_bill_correct_details_2800.py` (electricity and water), `tests/test_bill_correct_customer_2800.py` (from the first part) and the pages in
+`frontend/tests/bill-gaps-2800.spec.ts`. On the runner, 23 December, on this branch:
+
+| what | result |
+|---|---|
+| the new tests before the change (`074a0f5c2` with the clean-up) | 16 failed |
+| the new tests, the first part, the clean-up, the turnover with a correction | 49 passed |
+| the ledger, both billing APIs, the data rules, the time tariffs, the history | 137 passed |
+| the turnover, the seal, the change of an account's customer, the corrections by the customer, the opening reading | 238 passed |
+| contracts, routes, error texts | 138 passed, 1 failed: `test_count_forms_2660`, on four texts of other rows; it fails the same without this change |
+| the pages on desktop, tablet and phone | 24 passed |
+| pixels of the two account pages | 12 passed, no baseline changed |
+| the accounts, the bills and the water pages | 50 passed, 1 skipped |
+| types of the application and of the tests, lint, the static checks | no error |
+
+The full gate did not run (NOT_RUN).

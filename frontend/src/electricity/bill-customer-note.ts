@@ -14,6 +14,6 @@ export function billCustomerNotes(b: Pick<Wire.EnergyBill, 'account_customer' | 
       ? alertBox('warn', html`<span data-account-customer>${tr('הטיוטה על שם {customer}, והחשבון שייך היום ל{now}. לחיוב של {now} מוחקים את הטיוטה ומכינים חדשה.', { customer: b.customer.name ?? '', now: b.account_customer.name })}</span>`)
       : nothing}
     ${changed.length
-      ? alertBox('info', html`<b>${tr('פרטי הלקוח השתנו מאז החיוב המקורי')}</b><ul data-changed-details style="margin:0.4em 0 0;padding-inline-start:1.3em">${changed.map((d) => html`<li data-field=${d.field}>${FIELD[d.field]}: ${value(d, d.was)} ← ${value(d, d.now)}</li>`)}</ul>`)
+      ? alertBox('info', html`<b>${tr('פרטי הלקוח השתנו מאז החיוב המקורי')}</b><ul data-changed-details style="margin:0.4em 0 0;padding-inline-start:1.3em">${changed.map((d) => html`<li data-field=${d.field}>${FIELD[d.field]}: ${value(d, d.was)}, ${tr('ועכשיו')} ${value(d, d.now)}</li>`)}</ul>`)
       : nothing}`;
 }
