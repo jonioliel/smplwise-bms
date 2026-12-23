@@ -8,7 +8,7 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, type Kind } from './bills-logic';
+import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, whenText, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -193,6 +193,8 @@ const ownerOf = (ctx: SectionCtx): string => `${ctx.generation}:${ctx.me.device.
 const live = (ctx: SectionCtx): boolean => ownerOf(ctx) === s.owner;
 const say = (ctx: SectionCtx, key: Key, vars: Record<string, string | number> = {}): string => fill(ctx.t(BILL_WORDS[key]), vars);
 const day = (ctx: SectionCtx, d: string): string => dayText(ctx.lang, d);
+/** The first and the last day of a period, each with its hour when somebody came or left inside it. */
+const edges = (ctx: SectionCtx, p: BillRow['period']) => ({ from: whenText(ctx.lang, p.start, p.start_time), to: whenText(ctx.lang, p.end, p.end_time) });
 const money = (ctx: SectionCtx, total: string): string => (numOf(total) === null ? say(ctx, 'noData') : moneyOf(minorOf(total), 'ILS', ctx.lang));
 const unitsOf = (ctx: SectionCtx, places: BillPlace[]): string => placeNames(ctx.lang, places, (names, n) => say(ctx, 'andMore', { names, n }));
 /** The units beside a row, for a person of more than one: with one unit the page's own head says it on every screen. */
@@ -344,7 +346,7 @@ function row(ctx: SectionCtx, b: BillRow, from: 'home' | 'tab' | 'list'): HTMLEl
 
 function unbilled(ctx: SectionCtx, d: Bills): HTMLElement[] {
   return d.unbilled.map((u) => h('p', { class: 'note', attrs: { 'data-note': 'unbilled' } }, icon(ICONS.clock),
-    h('span', null, `${[say(ctx, u.kind), beside(ctx, u.places)].filter(Boolean).join(' · ')}: ${say(ctx, 'days', { from: day(ctx, u.period.start), to: day(ctx, u.period.end) })}`)));
+    h('span', null, `${[say(ctx, u.kind), beside(ctx, u.places)].filter(Boolean).join(' · ')}: ${say(ctx, 'days', edges(ctx, u.period))}`)));
 }
 
 /** Both kinds by one name, a building that bills only one of them by its own. */
@@ -588,10 +590,10 @@ function months(ctx: SectionCtx, d: Bills, k: UsageKind): HTMLElement {
 function saidOf(ctx: SectionCtx, k: UsageKind, at: number, today: string): string {
   const m = k.months[at];
   if (m.quantity === null) return '';
-  if (isRunning(m, today)) return say(ctx, 'running', { date: day(ctx, m.period.end) });
+  if (isRunning(m, today)) return say(ctx, 'running', { date: edges(ctx, m.period).to });
   if (!m.complete) return say(ctx, 'partly');
   const diff = changeOf(k.months, at);
-  if (diff === null) return periodText(ctx.lang, m.period) === monthText(ctx.lang, m.month) ? '' : say(ctx, 'counted', { from: day(ctx, m.period.start), to: day(ctx, m.period.end) });
+  if (diff === null) return periodText(ctx.lang, m.period) === monthText(ctx.lang, m.month) ? '' : say(ctx, 'counted', edges(ctx, m.period));
   const n = amount(ctx, Math.abs(diff), k.unit);
   return Number(numText('en', Math.abs(diff), k.unit === 'kwh' ? 1 : 2).replace(/,/g, '')) === 0 ? say(ctx, 'even') : say(ctx, diff < 0 ? 'less' : 'moreThan', { n });
 }

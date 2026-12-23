@@ -131,9 +131,12 @@ BillKindName = Literal["electricity", "water"]
 
 
 class ResidentPeriod(ExactModel):
-    """Local calendar days, both included."""
+    """Local calendar days, both included. `start_time` / `end_time` (HH:MM): only when the person came, or left, inside that day
+    (RESIDENT-BILLS-TURNOVER-HOUR-2810); a period of whole days has neither key."""
     start: str
     end: str
+    start_time: str | None = None
+    end_time: str | None = None
 
 
 class ResidentPlace(ExactModel):

@@ -68,7 +68,8 @@ class Kind:
 
 KINDS: dict[str, Kind] = {"electricity": Kind("electricity", "kwh", eb.KIND, eb.period_kwh), "water": Kind("water", "m3", wb.KIND, wb.period_m3)}
 
-Days = tuple[str, str]  # local calendar days, both included
+Days = tuple[str, str]  # local calendar days, both included; a first or a last one that a turnover split has the instant with it (`moment`)
+HOUR = "@"
 
 
 @dataclass(frozen=True)
@@ -141,42 +142,74 @@ def kinds_on(conn: sqlite3.Connection) -> list[Kind]:
 
 # ---------------------------------------------------------------- days
 
+def moment(day: str, instant: str | None) -> str:
+    """A first day that begins, or a last day that ends, at an instant inside it (UTC, as it is stored): the hour of a turnover
+    (RESIDENT-BILLS-TURNOVER-HOUR-2810). Without one it is the whole day. First days sort as they are; last ones by what comes after them
+    (`_next`), since a whole day ends after every hour of it."""
+    return f"{day}{HOUR}{instant}" if instant else day
+
+
 def merged(days: Iterable[Days]) -> tuple[Days, ...]:
-    """The same days without overlaps, in order; a stay that goes on the day after another one ended is one stay."""
+    """The same days without overlaps, in order; a stay that goes on the day after another one ended, or at its very hour, is one stay."""
     out: list[Days] = []
-    for start, end in sorted(d for d in days if d[0] <= d[1]):
+    for start, end in sorted(d for d in days if d[0] < _next(d[1])):
         if out and start <= _next(out[-1][1]):
-            out[-1] = (out[-1][0], max(out[-1][1], end))
+            out[-1] = (out[-1][0], max(out[-1][1], end, key=_next))
         else:
             out.append((start, end))
     return tuple(out)
 
 
 def common(a: Iterable[Days], b: Iterable[Days]) -> tuple[Days, ...]:
-    return merged((max(x[0], y[0]), min(x[1], y[1])) for x in a for y in b)
+    return merged((max(x[0], y[0]), min(x[1], y[1], key=_next)) for x in a for y in b)
 
 
 def without(days: Iterable[Days], holes: Iterable[Days]) -> tuple[Days, ...]:
     out = list(merged(days))
     for a, b in merged(holes):
-        out = [d for start, end in out for d in ([(start, min(end, _before(a)))] if a > EVER else []) + ([(max(start, _next(b)), end)] if b < FOREVER else [])
-               if d[0] <= d[1]]
+        out = [d for start, end in out for d in ([(start, min(end, _before(a), key=_next))] if a > EVER else []) + ([(max(start, _next(b)), end)] if b < FOREVER else [])
+               if d[0] < _next(d[1])]
     return tuple(out)
 
 
-def inside(days: Sequence[Days], start: str, end: str) -> bool:
-    return any(a <= start and end <= b for a, b in days)
+def inside(days: Iterable[Days], start: str, end: str) -> bool:
+    return any(a <= start and _next(end) <= _next(b) for a, b in days)
 
 
 def _next(day: str) -> str:
-    return day if day >= FOREVER else (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+    """When what comes after a last day begins: the day after it, or the hour it ends at."""
+    return day if day >= FOREVER or HOUR in day else (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
 
 
 def _before(day: str) -> str:
-    return (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+    """The last day of whatever ends where a first day begins."""
+    return day if HOUR in day else (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
 
 
 _last = _before  # of a period whose end is the first day after it
+
+
+def day_of(day: str) -> str:
+    return day.partition(HOUR)[0]
+
+
+def _instant(day: str) -> dt.datetime | None:
+    said = day.partition(HOUR)[2]
+    return eb._parse_iso(said) if said else None
+
+
+def _told(days: Days, zone: str) -> dict[str, str]:
+    """wire ResidentPeriod: the days, and the hour of one that is split."""
+    start, end = days
+    return {"start": day_of(start), "end": day_of(end),
+            **{name: at_.astimezone(per.zone(zone)).strftime("%H:%M") for name, at_ in (("start_time", _instant(start)), ("end_time", _instant(end))) if at_}}
+
+
+def _split(span: account_span.Span, days: Days) -> Days:
+    """Whole days of an account as they are its customer's: an account that a turnover opened, or closed, inside a day has only its part of it."""
+    first, last = days
+    return (moment(first, account_span.said(span.starts_at)) if span.first and span.first.isoformat() == first else first,
+            moment(last, account_span.said(span.ends_at)) if span.last and span.last.isoformat() == last else last)
 
 
 # ---------------------------------------------------------------- the unit of a meter
@@ -275,9 +308,17 @@ def _places(conn: sqlite3.Connection, shares: Iterable[Sequence[str]]) -> dict[s
 
 # ---------------------------------------------------------------- the bills of a stay
 
-_ROW = ("id, account_id, customer_id, number, period_start, period_end, issue_date, due_date, total, state, paid_at, paid_ref, "
+_HOURS = ", ".join(f"CASE WHEN json_extract(snapshot_json, '$.period.{time}') IS NOT NULL THEN json_extract(snapshot_json, '$.period.{instant}') END AS {name}"
+                   for time, instant, name in (("from_time", "start_utc", "starts_at"), ("to_time", "end_utc", "ends_at")))  # sealed with the bill
+_ROW = (f"id, account_id, customer_id, number, period_start, period_end, {_HOURS}, json_extract(snapshot_json, '$.period.timezone') AS zone, "
+        "issue_date, due_date, total, state, paid_at, paid_ref, "
         "json_extract(snapshot_json, '$.customer.name') AS customer_name, json_extract(snapshot_json, '$.customer.id') AS sealed_for, "
         "(SELECT json_group_array(json_extract(m.value, '$.meter_id')) FROM json_each(snapshot_json, '$.meters') m) AS meters")
+
+
+def _days_of(row: Mapping[str, Any]) -> Days:
+    """The days of an issued bill, with the hours it was sealed with."""
+    return moment(row["period_start"], row["starts_at"]), moment(_last(row["period_end"]), row["ends_at"])
 
 
 def _seen(stays: Sequence[Stay], row: Mapping[str, Any], standing: Mapping[str, str | None]) -> dict[str, Any] | None:
@@ -285,9 +326,9 @@ def _seen(stays: Sequence[Stay], row: Mapping[str, Any], standing: Mapping[str, 
     another customer than its row is nobody's."""
     if row["state"] not in eb.ISSUED_STATES or not row["number"] or row["sealed_for"] != row["customer_id"]:
         return None
-    at, days = _where(standing, json.loads(row["meters"])), (row["period_start"], _last(row["period_end"]))
+    where, days = _where(standing, json.loads(row["meters"])), _days_of(row)
     return next(({**dict(row), "stay": s, "share": share} for s in stays if s.customer_id == row["customer_id"]
-                 for share in _shares(s, at) if inside(share.billed, *days)), None)
+                 for share in _shares(s, where) if inside(share.billed, *days)), None)
 
 
 def _issued(conn: sqlite3.Connection, kind: Kind, customer_ids: Sequence[str]) -> list[sqlite3.Row]:
@@ -295,8 +336,9 @@ def _issued(conn: sqlite3.Connection, kind: Kind, customer_ids: Sequence[str]) -
                         f"AND state IN ({_SEALED})", (*customer_ids, *eb.ISSUED_STATES)).fetchall()
 
 
-def bills(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> dict[str, Any]:
-    """The bills of these stays, the newest period first, with the newest id of each kind, and the days that wait for a bill."""
+def bills(conn: sqlite3.Connection, stays: Sequence[Stay], today: str, now: str | None = None) -> dict[str, Any]:
+    """The bills of these stays, the newest period first, with the newest id of each kind, and the days that wait for a bill. `now`: the
+    instant (UTC), so that a stay that ended at an hour of today is over."""
     ids = sorted({s.customer_id for s in stays})
     found: list[tuple[Kind, dict[str, Any]]] = []
     for kind in kinds_on(conn):
@@ -305,8 +347,8 @@ def bills(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> dict[s
     found.sort(key=lambda f: (f[1]["period_end"], f[1]["issue_date"], f[1]["number"]), reverse=True)
     latest = {name: next((r["id"] for k, r in found if k.name == name), None) for name in KINDS}
     shown = found[:LIST_MAX]
-    left = max(s.days[-1][1] for s in stays)
-    return {"since": min(s.days[0][0] for s in stays), "until": left if left < today else None,
+    left = max((s.days[-1][1] for s in stays), key=_next)
+    return {"since": day_of(min(s.days[0][0] for s in stays)), "until": day_of(left) if _next(left) <= moment(today, now) else None,
             "items": _views(conn, shown), "latest": latest, "more": len(found) > len(shown), "unbilled": unbilled(conn, stays, today)}
 
 
@@ -315,9 +357,9 @@ def more_with(conn: sqlite3.Connection, kinds: Iterable[Kind], with_: Sequence[S
     days: list[Days] = []
     for kind in kinds:
         standing = _standing(conn, kind)
-        days += [(row["period_start"], _last(row["period_end"])) for row in _issued(conn, kind, sorted({s.customer_id for s in with_}))
+        days += [_days_of(row) for row in _issued(conn, kind, sorted({s.customer_id for s in with_}))
                  if _seen(with_, row, standing) and not _seen(without_, row, standing)]
-    return {"count": len(days), "first": min((a for a, _ in days), default=None), "last": max((b for _, b in days), default=None)}
+    return {"count": len(days), "first": min((day_of(a) for a, _ in days), default=None), "last": max((day_of(b) for _, b in days), default=None)}
 
 
 def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> list[dict[str, Any]]:
@@ -331,13 +373,13 @@ def unbilled(conn: sqlite3.Connection, stays: Sequence[Stay], today: str) -> lis
             for a, at in _accounts(conn, kind, s):
                 began = dt.date.fromisoformat(a["first_period_start"])
                 if a["status"] == "active" and not a["deleted_at"] and any(0 <= (began - dt.date.fromisoformat(e)).days <= NEW_WITHIN_DAYS for e in s.entries):
-                    since = _his_from(conn, kind, a, s.customer_id)
-                    days = [d for d in _never_billed(conn, kind, a, today) if d[0] >= since]
+                    since, span = _his_from(conn, kind, a, s.customer_id), account_span.of(conn, kind.ledger.name, a["id"])
+                    days = [_split(span, d) for d in _never_billed(conn, kind, a, today) if d[0] >= since]
                     for share in _shares(s, at):
                         if not at.elsewhere(share.units):
                             free.setdefault(share.units, []).extend(d for d in days if inside(share.billed, *d))
-        places = _places(conn, free)
-        out += [{"kind": kind.name, "places": [places[u] for u in units], "period": {"start": start, "end": end}} for units, days in free.items() for start, end in merged(days)]
+        places, zone = _places(conn, free), _zone(conn)
+        out += [{"kind": kind.name, "places": [places[u] for u in units], "period": _told(d, zone)} for units, days in free.items() for d in merged(days)]
     return out
 
 
@@ -393,7 +435,7 @@ def _view(kind: Kind, r: Mapping[str, Any], places: Sequence[Mapping[str, Any]],
     if r["state"] == "paid":  # the office confirmed what he said; when it wrote a reference of its own, that one counts, and it is not sent
         receipt = {"paid_on": str(r["paid_at"] or "")[:10], "total": r["total"], "name": r["customer_name"] or "",
                    "means": said["means"] if said and waiting and not r["paid_ref"] else None}
-    return {"kind": kind.name, "id": r["id"], "number": r["number"], "places": list(places), "period": {"start": r["period_start"], "end": _last(r["period_end"])},
+    return {"kind": kind.name, "id": r["id"], "number": r["number"], "places": list(places), "period": _told(_days_of(r), r["zone"]),
             "issued_on": r["issue_date"], "due_on": None if state == "corrected_after_payment" else r["due_date"],
             "quantity": r["quantity"], "unit": kind.unit, "total": r["total"],
             "state": state, "corrected": paid_before if state == "corrected_after_payment" else None, "receipt": receipt,
@@ -405,8 +447,9 @@ def detail(conn: sqlite3.Connection, kind: Kind, row: Mapping[str, Any]) -> dict
     """The bill with its lines, copied field by field from the sealed snapshot (what is not named here is not sent), and how to pay it while
     there is something to pay: today's text, which is no part of the bill."""
     snap = _snapshot(conn, kind, row["id"])
-    qty = kind.ledger.quantity
-    lines = [{"what": ln.get("component") or "energy", "label": (ln.get("band") or {}).get("name_he"), "period": {"start": ln["from"], "end": ln["to"]},
+    qty, (first, last) = kind.ledger.quantity, _days_of(row)
+    lines = [{"what": ln.get("component") or "energy", "label": (ln.get("band") or {}).get("name_he"),
+              "period": _told((first if ln["from"] == day_of(first) else ln["from"], last if ln["to"] == day_of(last) else ln["to"]), row["zone"]),
               "quantity": ln[qty], "unit_price": ln["unit_price_ex_vat"], "amount": ln["amount_ex_vat"], "vat": ln["vat_amount"], "total": ln["total"]}
              for ln in snap["lines"]]
     readings = [{end: (m.get(end) or {}).get(f"reading_{qty}") for end in ("start", "end")} for m in snap.get("meters") or []]
@@ -422,10 +465,10 @@ def _snapshot(conn: sqlite3.Connection, kind: Kind, bill_id: str) -> dict[str, A
 
 # ---------------------------------------------------------------- the file
 
-def _for_resident(snap: dict[str, Any], share: Share, told: account_span.Told) -> tuple[dict[str, Any], bool]:
+def _for_resident(snap: dict[str, Any], share: Share, told: account_span.Told, span: account_span.Span) -> tuple[dict[str, Any], bool]:
     """The sealed bill as a resident's file is drawn from it, and whether anything that is printed was left out: the chart keeps only
     periods that are his in the units of this bill and that the account tells of his customer. The contact details are not printed on a bill
-    and do not travel. The footer still names the sealed bill."""
+    and do not travel. The footer still names the sealed bill. `span`: the hours of the account's turnovers, which its past was read with."""
     mine = copy.deepcopy(snap)
     for key in ("tax_id", "phone", "email"):
         (mine.get("customer") or {}).pop(key, None)
@@ -433,7 +476,7 @@ def _for_resident(snap: dict[str, Any], share: Share, told: account_span.Told) -
 
     def seen(p: Mapping[str, Any]) -> bool:
         bill, days = p.get("source") == "bill", (p["from"], p["to"])
-        return inside(share.billed if bill else share.measured, *days) and told.shows(*days, bill)
+        return inside(share.billed if bill else share.measured, *_split(span, days)) and told.shows(*days, bill)
 
     before = [p for p in hist.get("previous") or [] if not seen(p)]
     year = hist.get("same_period_last_year")
@@ -486,7 +529,7 @@ def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mappi
     bill = bl.get_bill(kind.ledger, conn, row["id"])
     account = dict(conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone())
     told = account_span.told(conn, kind.ledger.name, account, row["customer_id"])
-    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), row["share"], told)
+    mine, cut = _for_resident(json.loads(bill["snapshot_json"]), row["share"], told, account_span.of(conn, kind.ledger.name, account["id"]))
     stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut else None  # a water bill has no stored file
     logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
     return stored, mine, logo
@@ -517,7 +560,7 @@ def hidden(conn: sqlite3.Connection, kinds: Iterable[Kind], people: Mapping[str,
     for kind in kinds:
         standing, found = _standing(conn, kind), {}
         for row in _issued(conn, kind, sorted(people)) if people else []:
-            days = (row["period_start"], _last(row["period_end"]))
+            days = _days_of(row)
             theirs = [ever for now, ever in people[row["customer_id"]] if inside(now.days, *days)]
             if not theirs or row["sealed_for"] != row["customer_id"] or _seen([ever for _now, ever in people[row["customer_id"]]], row, standing) is not None:
                 continue
@@ -574,26 +617,37 @@ def _months(conn: sqlite3.Connection, kind: Kind, readings: Any, accounts: Seque
     names = eb.meter_names(readings)
     formulas = {c.account["id"]: _formula(c.account, names) for c in accounts}
     here = [c for c in accounts if not c.elsewhere] or accounts  # who must say something for a month to be whole
+    open_, zone = {c.account["id"]: _account_days(conn, kind, c.account) for c in accounts}, _zone(conn)
     out: list[dict[str, Any]] = []
     for month in _calendar(today):
         lived = merged(d for c in accounts for d in common(c.his, [month]))
         if not lived:
             continue
-        got = [(c.stay, d, q, whole) for c in accounts for d in common(common(c.his, [month]), [_account_days(c.account)])
+        got = [(c.stay, d, q, whole) for c in accounts for d in common(common(c.his, [month]), [open_[c.account["id"]]])
                for q, whole in [_quantity(conn, kind, readings, formulas[c.account["id"]], c, d)] if q is not None or (c in here and d[1] >= c.since)]
         if not got and not alone:
             continue
         known = [q for _s, _d, q, _whole in got if q is not None]
         covered = all(inside(merged(d for by, d, _q, _whole in got if by is c.stay), *day) for c in here for day in common(c.his, [month]))
-        out.append({"month": month[0][:7], "period": {"start": lived[0][0], "end": lived[-1][1]}, "quantity": str(sum(known)) if known else None,
-                    "complete": bool(got) and covered and all(whole for _s, _d, _q, whole in got)})
+        out.append({"month": month[0][:7], "period": _told((lived[0][0], lived[-1][1]), zone), "quantity": str(sum(known)) if known else None,
+                    "complete": len(lived) == 1 and bool(got) and covered and all(whole for _s, _d, _q, whole in got)})  # two stays: not every day between them is his
     return out
 
 
-def _account_days(account: Mapping[str, Any]) -> Days:
-    """The days the account was open: from its first period until it was deleted."""
+def _account_days(conn: sqlite3.Connection, kind: Kind, account: Mapping[str, Any]) -> Days:
+    """The days the account counts for its customer: from its first period until a turnover closed it, or until it was deleted. After its
+    last day the same meters count for whoever came next, and for this customer only on another account."""
+    span = account_span.of(conn, kind.ledger.name, account["id"])
     closed = per.local_date(eb._parse_iso(account["deleted_at"]), account["timezone"]).isoformat() if account["deleted_at"] else FOREVER
-    return account["first_period_start"], closed
+    first, last = (d.isoformat() if d else None for d in (span.first, span.last))
+    return _split(span, (max(account["first_period_start"], first or EVER), min(closed, last or FOREVER)))
+
+
+def _window(days: Days, zone: str) -> tuple[dt.datetime, dt.datetime]:
+    """The instants the days begin and end at: local midnights, or the hours that split them."""
+    start, end = days
+    return (_instant(start) or per.local_midnight_utc(dt.date.fromisoformat(start), zone),
+            _instant(end) or per.local_midnight_utc(dt.date.fromisoformat(_next(end)), zone))
 
 
 def _calendar(today: str) -> list[Days]:
@@ -615,16 +669,16 @@ def _formula(account: Mapping[str, Any], names: Mapping[str, str]) -> Any:
 
 
 def _quantity(conn: sqlite3.Connection, kind: Kind, readings: Any, formula: Any, counted: _Counted, days: Days) -> tuple[Decimal | None, bool]:
-    """(what the account measured on these days, every day of them was measured): the bill sealed in his name for exactly these days when
-    there is one, else the readings."""
+    """(what the account measured on these days, every day of them was measured): the bill sealed in his name for exactly these days and
+    hours when there is one, else the readings between them."""
     if formula is None:
         return None, False
-    start, end = days
-    key = (start, _next(end))
-    sealed = conn.execute(f"SELECT {kind.ledger.quantity} FROM {kind.ledger.table} WHERE account_id = ? AND customer_id = ? AND period_start = ? AND period_end = ? "
+    key = (day_of(days[0]), _next(day_of(days[1])))
+    sealed = conn.execute(f"SELECT {kind.ledger.quantity}, period_start, period_end, {_HOURS} FROM {kind.ledger.table} WHERE account_id = ? AND customer_id = ? AND period_start = ? AND period_end = ? "
                           f"AND state IN ({_SEALED}) ORDER BY revision DESC LIMIT 1", (counted.account["id"], counted.stay.customer_id, *key, *eb.ISSUED_STATES)).fetchone()
-    period = per.Period(dt.date.fromisoformat(start), dt.date.fromisoformat(_next(end)))
-    got = kind.period(conn, readings if inside(counted.measured, start, end) else NullReadings(), counted.account, period, formula, {key: sealed} if sealed else {})
+    billed = sealed is not None and _days_of(sealed) == days
+    got = kind.period(conn, readings if inside(counted.measured, *days) else NullReadings(), counted.account, per.Period(*(dt.date.fromisoformat(d) for d in key)), formula,
+                      {key: sealed} if billed else {}, None if billed else _window(days, counted.account["timezone"]))
     value = got[kind.ledger.quantity]
     return (Decimal(value) if value is not None else None), value is not None and got["status"] == "measured"
 

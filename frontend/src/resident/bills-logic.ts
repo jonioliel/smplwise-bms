@@ -32,18 +32,27 @@ export function monthText(lang: Lang, month: string): string {
   return bare(new Intl.DateTimeFormat(localeOf(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`)));
 }
 
+/** A day, with the hour in it when the person came or left inside it (RESIDENT-BILLS-TURNOVER-HOUR-2810). */
+export const whenText = (lang: Lang, day: string, time?: string | null): string => dayText(lang, day) + (time ? `, ${time}` : '');
+
+/** Does the period begin, or end, inside a day? */
+const split = (p: Period): boolean => !!(p.start_time || p.end_time);
+
 /** From one day to another; the year once when it is the same one. */
 export function rangeText(lang: Lang, p: Period): string {
-  if (!p.start || !p.end || p.start === p.end) return dayText(lang, p.end) || dayText(lang, p.start);
+  if (!p.start || !p.end || p.start === p.end) {
+    const one = dayText(lang, p.end) || dayText(lang, p.start);
+    return split(p) ? `${one}, ${p.start_time || '00:00'} - ${p.end_time || '24:00'}` : one;
+  }
   const start = p.start.slice(0, 4) === p.end.slice(0, 4)
     ? new Intl.DateTimeFormat(localeOf(lang), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${p.start}T12:00:00Z`)) : dayText(lang, p.start);
-  return `${start} - ${dayText(lang, p.end)}`;
+  return `${start}${p.start_time ? `, ${p.start_time}` : ''} - ${whenText(lang, p.end, p.end_time)}`;
 }
 
-/** A bill's period: a month by its name, any other days by their dates. */
+/** A bill's period: a whole month by its name, any other days by their dates. */
 export function periodText(lang: Lang, p: Period): string {
   const month = `${p.start}`.slice(0, 7);
-  return p.start === `${month}-01` && p.end === lastOf(month) ? monthText(lang, month) : rangeText(lang, p);
+  return p.start === `${month}-01` && p.end === lastOf(month) && !split(p) ? monthText(lang, month) : rangeText(lang, p);
 }
 
 /** A number of the gate; null where none came that can be read: what is missing is said, and never drawn as zero. */
@@ -94,7 +103,7 @@ export function placeNames(lang: Lang, places: readonly BillPlace[], more: (name
   return names.length > 3 ? more(names.slice(0, 2).join(', '), names.length - 2) : new Intl.ListFormat(localeOf(lang)).format(names);
 }
 
-const whole = (m: Month): boolean => m.complete && m.quantity !== null && m.period.start === `${m.month}-01` && m.period.end === lastOf(m.month);
+const whole = (m: Month): boolean => m.complete && m.quantity !== null && m.period.start === `${m.month}-01` && m.period.end === lastOf(m.month) && !split(m.period);
 
 /** How much more (above zero) or less than the month before; null unless both are whole months that were measured on every day. */
 export function changeOf(months: readonly Month[], i: number): number | null {
