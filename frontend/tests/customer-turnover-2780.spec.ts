@@ -307,6 +307,21 @@ test.describe('the action', () => {
   });
 });
 
+test('who left before has his final bill already: the end does not say that none was made', async ({ page }) => {
+  const m = await open(page, 'preview', { set: (x) => {
+    const [preview, save] = [x.source.preview.bind(x.source), x.source.save.bind(x.source)];
+    x.source.preview = async (id, ask) => { const v = await preview(id, ask); return { ...v, accounts: v.accounts.map((a) => ({ ...a, final: a.final && { ...a.final, bill_id: `b-${a.id}` } })) }; };
+    x.source.save = async (id, ask) => ({ ...(await save(id, ask)), finals: [] });
+  } });
+  await fill(page);
+  await look(page);
+  await approve(page).click();
+  const end = page.locator('[data-stage=saved]');
+  await expect(end).toContainText('החשבון הסופי כבר קיים.');
+  await expect(end).not.toContainText('לא נוצר חשבון סופי');
+  expect(calls(m, 'save')).toHaveLength(1);
+});
+
 test.describe('every code of the contract', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'the codes do not depend on the size'));
 
