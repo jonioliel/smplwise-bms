@@ -35,6 +35,8 @@ class MeterWindow:
     reported_to_end: bool = True
     long_gaps: list[tuple[dt.datetime, dt.datetime]] = field(default_factory=list)
     partial: bool = False
+    jumps: list[tuple[dt.datetime, int]] = field(default_factory=list)  # METER-FALSE-READING-2790: jumps of the counter, in the energy
+    uncounted: list[tuple[dt.datetime, int]] = field(default_factory=list)  # and those that are not
     carried_pieces_wh: list[Decimal] | None = None  # EL5: the carried energy split by `carried_bounds` (kept OUT of pieces_wh)
 
     @property
@@ -92,6 +94,12 @@ def data_until(provider: BillingReadings, meter_id: str) -> dt.datetime | None:
     without `data_until` - the test doubles, NullReadings - answers with the last report)."""
     fn = getattr(provider, "data_until", None)
     return fn(meter_id) if fn is not None else provider.last_report_at(meter_id)
+
+
+def is_held(provider: BillingReadings, meter_id: str) -> bool:
+    """METER-FALSE-READING-2790: the meter's last reading may be false, and waits for the next one (the test doubles and NullReadings: never)."""
+    fn = getattr(provider, "held", None)
+    return bool(fn is not None and fn(meter_id))
 
 
 def _consumptions(provider: BillingReadings, meter_id: str, windows: list[tuple[dt.datetime, dt.datetime]]) -> list[Any]:
@@ -195,5 +203,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     else:
         br = provider.reading_at(meter_id, until)
         end = Anchor(until, _value(br), "last_report")
-    resets = sorted({e.at for e in events if getattr(e, "kind", "") in RESET_KINDS and eff_start < e.at <= until})
-    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, carried_pieces)
+    seen = [e for e in events if eff_start < e.at <= until]
+    resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
+    jumps, uncounted = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase"))
+    return MeterWindow(meter_id, pieces, carried, start, end, resets, until >= w_end, gaps, partial, jumps, uncounted, carried_pieces)

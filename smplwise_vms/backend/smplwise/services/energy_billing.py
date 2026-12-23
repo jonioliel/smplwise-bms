@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -41,7 +41,7 @@ from . import energy_pricing as px
 from . import energy_settings as es
 from . import energy_tou as tou
 from .energy_billing_provider import BillingReadings, get_provider
-from .energy_consumption import MeterWindow, data_until, meter_window
+from .energy_consumption import MeterWindow, data_until, is_held, meter_window
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy_billing")
@@ -126,8 +126,11 @@ es.register(es.SettingSpec(SETTINGS_KEY, DEFAULT_SETTINGS, "json", es.MANAGE, re
                            label_he="הגדרות חיוב", own_route="/energy/billing-settings"))
 
 
-def stale_after(conn: sqlite3.Connection, meter_id: str | None = None) -> dt.timedelta:
-    """A meter whose last report is older than this before the period end is 'not reporting': its own time, or energy.stale_after_minutes."""
+def stale_after(conn: sqlite3.Connection, meter_id: str | None = None, held: bool = False) -> dt.timedelta:
+    """A meter whose last report is older than this before the period end is 'not reporting': its own time, or energy.stale_after_minutes. `held`: its
+    last reading waits to be confirmed (METER-FALSE-READING-2790), so a bill that ends after the reading before it says so at once."""
+    if held:
+        return dt.timedelta(0)
     try:
         row = energy_meters.get(conn, meter_id) if meter_id else None
         return dt.timedelta(minutes=energy_meters.silent_minutes(row, es.stale_after_minutes(conn)))
@@ -941,10 +944,25 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
         out.append(bill_note("opening_unknown", note("bill.opening_unknown", name=name), meter_id=mid))
     elif start_kind == "first_reading":
         out.append(first_reading_note(mid, name, w.start.at, tz))
-    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets:
+    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets and not w.uncounted:
         delta = _kwh(w.end.reading_wh - w.start.reading_wh)
         if abs(px.r2(delta) - px.r2(cons)) > Decimal("0.01"):
             out.append(bill_note("reading_difference", note("bill.reading_difference", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))), meter_id=mid))
+    return out
+
+
+JUMPS_SHOWN = 5  # one by one up to here, more of them in one sentence: a meter whose limit is too low jumps at every reading
+
+
+def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str]) -> list[dict[str, Any]]:
+    """METER-FALSE-READING-2790: every jump of the counter that the bill includes, and every one it does not, with its time and amount (both bills)."""
+    out: list[dict[str, Any]] = []
+    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted)):
+        if len(found) > JUMPS_SHOWN:
+            text = note(f"bill.{code}_many_{unit}", name=name, count=len(found), amount=amount(sum(wh for _at, wh in found)), start=_fmt_local(found[0][0], tz), end=_fmt_local(found[-1][0], tz))
+            out.append(bill_note(code, text, meter_id=mid, at=_iso(found[0][0])))
+        else:
+            out += [bill_note(code, note(f"bill.{code}_{unit}", name=name, at=_fmt_local(at, tz), amount=amount(wh)), meter_id=mid, at=_iso(at)) for at, wh in found]
     return out
 
 
@@ -1001,14 +1019,15 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     notes: list[dict[str, Any]] = [final_note(period.last_day)] if final else []
     meters_out: list[dict[str, Any]] = []
     for mid in comp.meter_ids:
-        stale = stale_after(conn, mid)
+        held = is_held(provider, mid)
+        stale = stale_after(conn, mid, held)
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = _kwh(w.wh)
         coef = comp.coefficients[mid]
         last_report = provider.last_report_at(mid)
         known_to = data_until(provider, mid)  # EL6: a manual reading after the last report extends what is known (and billed)
-        if known_to is None or (last_report is not None and last_report > known_to):
+        if known_to is None or (last_report is not None and last_report > known_to and not held):
             known_to = last_report
         manual_fn = getattr(provider, "manual_readings", None)
         manual = manual_fn(mid, w.start.at, w_end + dt.timedelta(seconds=1)) if manual_fn is not None else []
@@ -1044,6 +1063,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
         for r in w.resets:
             notes.append(bill_note("meter_reset", note("bill.meter_reset", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
+        notes.extend(jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))))
         for g0, g1 in w.long_gaps:
             notes.append(bill_note("allocated_by_time", note("bill.allocated_by_time", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))
     if len(pieces) > 1:
