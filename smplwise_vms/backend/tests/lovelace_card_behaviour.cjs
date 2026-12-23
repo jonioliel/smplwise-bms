@@ -104,11 +104,14 @@ globalThis.setInterval = (fn, ms) => {
 };
 globalThis.clearInterval = (id) => intervals.delete(id);
 
+const mounted = new Set(); // what a test leaves on the page is taken off after it: cards listen to the page
 function attach(el) {
+  mounted.add(el);
   el._connected = true;
   if (el.connectedCallback) el.connectedCallback();
 }
 function detach(el) {
+  mounted.delete(el);
   el._connected = false;
   if (el.disconnectedCallback) el.disconnectedCallback();
 }
@@ -429,7 +432,7 @@ const REFUSED = '401: Unauthorized'; // the body of the Supervisor's refusal
 function sleeper() {
   const live = new Map();
   let n = 0;
-  const w = { up: true, broken: false, refuseAll: false, calls: [] };
+  const w = { up: true, broken: false, refuseAll: false, calls: [], lost: { type: 'result', success: false, error: { code: 3, message: 'Connection lost' } } };
   const good = (id) => {
     if (w.refuseAll || !live.has(id) || live.get(id) < clock.now) return false;
     live.set(id, clock.now + 15 * MINUTE);
@@ -457,7 +460,7 @@ function sleeper() {
     panels: PANEL_NEW,
     connection,
     callWS: async (msg) => {
-      if (!w.up) throw { type: 'result', success: false, error: { code: 3, message: 'Connection lost' } };
+      if (!w.up) throw w.lost;
       w.calls.push(msg.type.split('/').pop());
       return answers[msg.type](msg);
     },
@@ -551,8 +554,9 @@ test('back before the session ended: one check, the same frame, no new session',
 });
 
 test('the connection is still down on the return: nothing technical is shown, and the view works when it is back', async () => {
-  for (const [name, both] of [['ready', false], ['online', true]]) {
+  for (const [name, both, lost] of [['ready', false], ['ready', false, 3], ['online', true]]) { // home-assistant-js-websocket rejects with a result message or with the bare 3
     const w = sleeper();
+    if (lost) w.lost = lost;
     const el = await mount({ view: 'events' }, w.hass);
     await w.frame(el);
     w.sleep(20 * MINUTE);
@@ -666,6 +670,7 @@ test('a card that left the dashboard listens to nothing', async () => {
       failed += 1;
       console.log(`FAIL ${name}\n     ${err && err.stack ? err.stack.split('\n').slice(0, 3).join('\n     ') : err}`);
     }
+    for (const el of [...mounted]) detach(el);
   }
   console.log(`${tests.length - failed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
