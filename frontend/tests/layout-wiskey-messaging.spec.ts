@@ -211,7 +211,7 @@ const openBulk = async (p: Page, ids: string[]) => {
   for (const id of ids) await p.locator(`${SCREEN} [data-person-select="${id}"]`).click();
   await p.locator(`${SCREEN} [data-people-bulk-message]`).click();
   await expect(dlg(p).locator('[data-msg-preview]')).toBeVisible().catch(async (e: Error) => {
-    throw new Error(`${e.message}\n\nthe bulk dialog, ${await whatHappened(p)}`);
+    throw new Error(`${e.message}\n\nthe bulk dialog, ${await whatHappened(p).catch((why: Error) => `no log: ${why.message}`)}`);
   });
   await dlg(p).locator('[data-msg-template="closure"]').click();
 };
