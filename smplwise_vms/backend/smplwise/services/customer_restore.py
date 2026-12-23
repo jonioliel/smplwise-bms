@@ -21,10 +21,11 @@ _LINKS = (("holdings", "customer_holdings", "(unit_id IS NOT NULL AND unit_id NO
 
 
 def remember(conn: sqlite3.Connection, kept: list[str]) -> list[dict[str, Any]] | None:
-    """Before the rows are replaced: the details of every customer with a billing customer. None: the archive brings its own customers."""
+    """Before the rows are replaced: the details of every customer with a billing customer, and its revision, which was part of his (`seen`:
+    a form that was opened before the restore never fits again). None: the archive brings its own customers."""
     if "customers" not in kept:
         return None
-    return [dict(r) for r in conn.execute(f"SELECT c.id, {', '.join(f'e.{k}' for k in DETAILS)} FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id").fetchall()]
+    return [dict(r) for r in conn.execute(f"SELECT c.id, e.revision AS seen, {', '.join(f'e.{k}' for k in DETAILS)} FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id").fetchall()]
 
 
 def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> None:
@@ -35,7 +36,7 @@ def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> Non
     gone = {r[0] for r in conn.execute("SELECT id FROM customers WHERE energy_customer_id NOT IN (SELECT id FROM energy_customers)").fetchall()}
     for c in before:
         if c["id"] in gone:
-            conn.execute(f"UPDATE customers SET energy_customer_id = NULL, bills_lost_at = :now, updated_at = :now, revision = revision + 1, "
+            conn.execute(f"UPDATE customers SET energy_customer_id = NULL, bills_lost_at = :now, updated_at = :now, revision = revision + :seen + 1, "
                          f"{', '.join(f'{k} = :{k}' for k in DETAILS)} WHERE id = :id", {**c, "now": now_iso()})
     counts = {"billing": len(gone), **{name: conn.execute(f"DELETE FROM {table} WHERE {lost}").rowcount for name, table, lost in _LINKS}}
     if any(counts.values()):
