@@ -21,3 +21,29 @@ and a write that belongs to the bills is refused with `page_closed`, in the log 
 - One place asks: `services/customers.py` `Reach.holds` and `Reach.needs`, over `BillsViewer.bills_open`. `services/page_access.py` `routes_open`
   gives the answer of the route layer without refusing.
 - The screens: `frontend/src/electricity/access.ts` `billsAccess`, for a customer's card and the turnover.
+
+## 3. CUSTOMER-ERASE-FORMER-2800: an erased resident also leaves the customer he was in before
+
+A resident who is erased, or purged after he left, leaves his customers, and a private customer without bills goes with his last resident. The
+same holds for a private customer that was made from his card, or that he was in before: it goes with him when it has no bills and nobody in
+it, carries his name, and has his number or a log row that he was taken off it (`services/customers.py` `_former`).
+
+What the erasure does not clear: a customer with bills keeps the name and the details on the bills' own customer card, and the bills that were
+issued keep them as they were printed. The window that confirms the erasure says so in one sentence (`frontend/src/tenants/tenants-privacy.ts`).
+
+Not touched: a business, a customer with somebody else in it, whatever has bills, a customer that carries another name by now, one that only
+has the same name, and one that was made after the resident was erased.
+
+## Checks
+
+Each rule had a test that failed on the code before it. On the PC, on `30aaeb8e3` with the three rules:
+
+| What | Result |
+|---|---|
+| `tests/test_customer_restore_removed_2800.py` | 4 passed |
+| `tests/test_customer_page_access_2800.py` | 7 passed |
+| `tests/test_customer_erase_former_2800.py` | 12 passed |
+| Unit specs of the screens (restore message, page access, customers, turnover, privacy, languages) | 207 passed |
+| Types, count forms, waits in specs, design ratchet, wire types | clean |
+| The other customer, page access, restore and privacy tests | NOT_RUN yet |
+| The screens in a browser, a full gate | NOT_RUN |

@@ -733,7 +733,8 @@ def _answer(reach: Reach, energy_customer_id: str, unit_id: str, card_ids: list[
 def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
     """A resident card is purged (an erasure, or the retention after he left; services/tenants/privacy.purge_card, before the card's own
     columns are cleared). He leaves his customers. A private customer without bills goes with his last resident; one that was named after
-    him takes the name of who stays. The details of a billing customer stay: the bills must be kept by law."""
+    him takes the name of who stays. The details of a billing customer stay: the bills must be kept by law. A private customer without bills
+    and without people that was made from his card, or that he was in before, goes with him too (`_former`)."""
     for (cid,) in conn.execute("SELECT customer_id FROM customer_contacts WHERE card_id = ?", (card["id"],)).fetchall():
         conn.execute("DELETE FROM customer_contacts WHERE customer_id = ? AND card_id = ?", (cid, card["id"]))
         c = conn.execute("SELECT * FROM customers WHERE id = ?", (cid,)).fetchone()
@@ -750,3 +751,20 @@ def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
     for cid, was in conn.execute("SELECT id, before_bills FROM customers WHERE before_bills IS NOT NULL").fetchall():  # he was taken off the customer before
         if "phone" in shared(facts(json.loads(was)["was"]), {"phone": card["phone"]}):
             conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
+    for cid in _former(conn, card):
+        conn.execute("DELETE FROM customers WHERE id = ?", (cid,))
+
+
+def _former(conn: sqlite3.Connection, card: Mapping[str, Any]) -> list[str]:
+    """The private customers without bills and without people that are still this resident: his name, with his number or with the log saying
+    that he was taken off. The name alone is not enough, and a customer made after the resident was erased is somebody who is here now."""
+    was_in = {r[0] for r in conn.execute("SELECT resource_id FROM audit_log WHERE action = 'customers.contact.remove' AND json_extract(details_json, '$.card') = ?",
+                                         (card["id"],)).fetchall()}
+    gone_at = conn.execute("SELECT MIN(at) FROM tenant_activity WHERE card_id = ? AND action = 'card.purged'", (card["id"],)).fetchone()[0]
+    out = []
+    for c in conn.execute("SELECT * FROM customers c WHERE kind = 'person' AND energy_customer_id IS NULL AND created_at <= COALESCE(?, created_at) "
+                          "AND NOT EXISTS (SELECT 1 FROM customer_contacts k WHERE k.customer_id = c.id)", (gone_at,)).fetchall():
+        same = shared(facts(dict(c)), {"name": card["name"], "phone": card["phone"]})
+        if "name" in same and ("phone" in same or c["id"] in was_in):
+            out.append(c["id"])
+    return out
