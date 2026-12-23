@@ -888,6 +888,7 @@ session see, and on which days. It is answered from the database on every reques
   than its row is seen by nobody.
 * **The log**: rows of bills in a resident's file are read by whoever keeps the bills of that kind.
 * **A restore** that keeps the customers and brings back older cards ends the mark of every card whose number is another one after it.
+  A merge adds a contact to a card of today without the mark.
 * **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
   no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
 * **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.

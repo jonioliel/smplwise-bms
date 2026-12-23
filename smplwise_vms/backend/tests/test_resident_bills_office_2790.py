@@ -364,7 +364,7 @@ def test_a_card_that_a_merge_adds_brings_its_own_mark(w):
     """The number on it and the mark are of one time."""
     from smplwise.services import customer_restore
 
-    dana, card = w.customers[DANA]["id"], w.g.cards[PARTNER]["id"]
+    dana, card = w.customers[DANA]["id"], w.g.cards[ELI]["id"]
     data = {"customer_contacts": [{"customer_id": dana, "card_id": "not-here", "sees_bills": 1}, {"customer_id": dana, "card_id": card, "sees_bills": 1}, "not a row"]}
     with w.g.db.connection() as conn:
         assert customer_restore.leave_out(conn, data) == {"marks": 1}
