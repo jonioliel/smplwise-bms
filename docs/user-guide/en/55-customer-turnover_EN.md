@@ -27,8 +27,8 @@ You need both sides: `tenants.manage` in the building, `energy.manage` and `ener
 
 | From | How |
 |---|---|
-| The customer card, on a computer or a tablet | "Customer turnover" at the top of the card. Shown when the customer has one place only, and it is a unit |
-| Tenant Relations › Residents, in the unit | "Customer turnover" beside the unit's customer. This is also the way on a phone, and for a customer with several units |
+| The customer card | "Customer turnover" at the top of the card, and on a phone inside "Units". Shown when the customer has one place only, and it is a unit |
+| Tenant Relations › Residents, in the unit | "Customer turnover" beside the unit's customer. This is the way for a customer with several units |
 | The "New customer" form, when the unit you chose has one customer | "Continue to the turnover" |
 | The form of a new resident who replaces the previous customer | "A new customer instead", then "Continue to the turnover" |
 
@@ -57,7 +57,7 @@ are five empty days, not billed.
 Nothing is saved yet. Check:
 
 - **"Final bill"** for each account of whoever leaves: the period, the quantity, the sum and the closing reading. It is marked "Draft". If
-  there already was a draft for this period, the new one replaces it.
+  there already was a draft that ends on the last day, the new one replaces it, and the screen says so.
 - **"New accounts"** for whoever enters: the same meters and the same price, with the opening reading.
 - **"In the app":** who is signed out and who enters. A resident who also has another unit leaves this unit only. Beside everyone who
   leaves there is "Keep" or "Sign out".
@@ -91,6 +91,7 @@ issued and not cancelled, the turnover cannot be undone.**
 |---|---|
 | The last day is not over yet | Choose an earlier day, or come back tomorrow |
 | A bill that covers days after the leaving was issued | "Open it", cancel it on the bills screen, come back and press "Check again". Or choose another day |
+| A draft, or the draft of a correction, covers days after the last day | "Open draft", delete it, come back and press "Check again". The days until the last day go into the final bill. Or choose another day |
 | That bill is already paid | The place can pass only from the day after the bill. The payment for the extra days is settled between the customers, outside the system |
 | Another customer holds the place in this period | Choose other dates |
 | The customer holds more places | Mark which accounts pass on |
@@ -110,8 +111,14 @@ To avoid the case of a paid bill, record the turnover before the bill of the las
 | Whoever enters already has an account on the same meter | That account goes on, and no second one is opened. Check that it is the right one |
 | An account of the leaving customer is paused | It is closed without a final bill. To bill, activate it and press "Check again" |
 | An earlier draft was not issued yet | "Open draft", and issue it. It is kept after the turnover too |
-| More than a year without a bill | The final bill covers the last period only. The days before it need bills of their own |
+| Days that are on no bill, and the final bill does not cover them either | The screen says from which day to which day, one line for each stretch of days. Bill them separately. The same when there was no bill for more than a year: the final bill covers the last period only |
 | The turnover was recorded late, and the first period of whoever enters is already over | After saving, press "Create a draft" beside the days that have no bill. You can also do it later, from the card of whoever entered |
+
+### Every day of a meter is billed to one customer
+
+The system checks this after the turnover too: a draft is checked again when it is issued or worked out again. When it has days that are not
+its own customer's, it is not issued, and the screen says "The place passed to another customer, and this account covers only the days of its
+own customer."
 
 ## The unit stays empty
 
@@ -160,6 +167,22 @@ On a phone the row is inside "Units". A unit that passed on several times shows 
   list with its number.
 - When the place or one of the accounts changed since.
 - From the card of whoever entered. The undo belongs to the card of the customer who left.
+
+## Restoring a backup after a turnover
+
+In a restore that merges, **what is on record today wins**: a customer does not come back to a unit that already passed to another one. The
+message of the restore says "not brought back, because something else is on record today:" and how many of each kind.
+
+| The restore | What happens |
+|---|---|
+| "Merge" | A turnover that was undone does not come back. A draft over days of the next customer does not come back. A customer whose unit somebody else holds today comes back with their bills, without the unit, and an account on a meter that somebody else is billed for today comes back paused |
+| "Replace", with a backup from before version 2.79 | The customers and the turnovers stay. The account of whoever left stays closed, and the turnover can still be undone |
+| "Replace", with a backup of version 2.79 | Everything goes back to the day of the backup, the customers and the turnovers too. A turnover that was made after it is made again |
+
+- A restore that merges is refused as a whole when a customer number in the backup belongs to another customer today. The screen says which
+  number, and nothing is written.
+- An issued bill comes back as it was in the backup, also when it was cancelled later. Check the bills of whoever left after the restore, and
+  cancel again what has to be cancelled.
 
 ## Please note
 
