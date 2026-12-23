@@ -310,7 +310,7 @@ def list_accounts(request: Request, principal: Principal = Depends(_view), conn:
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
     money = _has(conn, principal, BILLS)
     provider = _provider(conn, request)
-    items = [wb.account_dict(conn, provider, r, money) for r in store.accounts(conn, customer_id, q, status)]
+    items = wb.account_dicts(conn, provider, store.accounts(conn, customer_id, q, status), money)
     drafts = store.draft_count(conn) if money else None
     return {"items": items, "summary": {"active": sum(1 for a in items if a["status"] == "active"), "drafts": drafts}}
 

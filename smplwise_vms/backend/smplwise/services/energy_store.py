@@ -786,13 +786,17 @@ class EnergyStore:
 
     def daily(self, ext_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """{local date: (wh, covered_s, day_s)} for start <= date < end (only dates with a row)."""
+        return self.daily_many([ext_id], start, end)[ext_id]
+
+    def daily_many(self, ext_ids: Iterable[str], start: dt.date, end: dt.date) -> dict[str, dict[dt.date, tuple[int, int, int]]]:
+        """`daily` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
+        out: dict[str, dict[dt.date, tuple[int, int, int]]] = {}
         with self.db.connection(mode="read", label="energy.daily") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return {}
-            rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
-                                (mid, start.isoformat(), end.isoformat())).fetchall()
-        return {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+            for ext in ext_ids:
+                rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ? ORDER BY date",
+                                    (self._mid(conn, ext, create=False), start.isoformat(), end.isoformat())).fetchall()
+                out[ext] = {dt.date.fromisoformat(r["date"]): (r["wh"], r["covered_s"], r["day_s"]) for r in rows}
+        return out
 
     def first_daily(self, ext_id: str) -> dt.date | None:
         with self.db.connection(mode="read", label="energy.first_daily") as conn:
@@ -812,6 +816,16 @@ class EnergyStore:
                                 (mid, start, end)).fetchall()
         return [(r[0], r[1], r[2], r[3]) for r in rows]
 
+    def hours(self, ext_ids: Iterable[str], start: int, end: int) -> dict[int, int]:
+        """{start of the hour: wh} of all these meters together, only the hours somebody measured, for start <= bucket < end (CUSTOMERS-SPEED-2790)."""
+        out: dict[int, int] = {}
+        with self.db.connection(mode="read", label="energy.intervals") as conn:
+            for ext in ext_ids:
+                for hour, wh in conn.execute("SELECT bucket / 3600 * 3600, SUM(wh) FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? AND covered_s > 0 GROUP BY 1",
+                                             (self._mid(conn, ext, create=False), start, end)).fetchall():
+                    out[hour] = out.get(hour, 0) + wh
+        return out
+
     def readings(self, ext_id: str, start: int, end: int, limit: int = 500) -> list[tuple[int, int, int]]:
         with self.db.connection(mode="read", label="energy.readings") as conn:
             mid = self._mid(conn, ext_id, create=False)
@@ -823,13 +837,14 @@ class EnergyStore:
 
     def events(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Raw rows inside [start, end) that carry an event flag: [(ts, value_wh, flags)]."""
+        return self.events_many([ext_id], start, end)[ext_id]
+
+    def events_many(self, ext_ids: Iterable[str], start: int, end: int) -> dict[str, list[tuple[int, int, int]]]:
+        """`events` of each of these meters, in one opening of the store (CUSTOMERS-SPEED-2790)."""
         with self.db.connection(mode="read", label="energy.events") as conn:
-            mid = self._mid(conn, ext_id, create=False)
-            if mid is None:
-                return []
-            rows = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
-                                (mid, start, end, EVENT_FLAGS)).fetchall()
-        return [(r[0], r[1], r[2]) for r in rows]
+            return {ext: [(r[0], r[1], r[2]) for r in conn.execute(
+                "SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts >= ? AND ts < ? AND (flags & ?) != 0 ORDER BY ts",
+                (self._mid(conn, ext, create=False), start, end, EVENT_FLAGS)).fetchall()] for ext in ext_ids}
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:
         """Accepted readings (ts, value_wh, flags) with start <= ts < end, plus the last one before `start` and the first

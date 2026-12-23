@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -80,11 +80,19 @@ def phone_digits(raw: str) -> str:
         return ""
 
 
-def _reasons(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
-    """Which facts two customers share: `tax`, `phone`, `name` - the strongest first. An empty field equals nothing."""
-    keys = {"tax": lambda r: re.sub(r"\D", "", r.get("tax_id") or ""), "phone": lambda r: phone_digits(r.get("phone") or ""),
-            "name": lambda r: plain_name(r.get("name") or "")}
-    return [name for name, key in keys.items() if key(a) and key(a) == key(b)]
+# What two customers are compared by, the strongest first. An empty one equals nothing.
+_FACTS: dict[str, Callable[[Mapping[str, Any]], str]] = {
+    "tax": lambda r: re.sub(r"\D", "", r.get("tax_id") or ""), "phone": lambda r: phone_digits(r.get("phone") or ""), "name": lambda r: plain_name(r.get("name") or "")}
+
+
+def facts(r: Mapping[str, Any]) -> dict[str, str]:
+    """`_FACTS` of one customer, read once for a comparison with all the others."""
+    return {k: of(r) for k, of in _FACTS.items()}
+
+
+def shared(mine: Mapping[str, str], other: Mapping[str, Any]) -> list[str]:
+    """Which of these facts another customer has as well."""
+    return [k for k, v in mine.items() if v and v == _FACTS[k](other)]
 
 
 def _alike(field: str, a: str, b: str) -> bool:
@@ -115,6 +123,44 @@ class Reach:
         self.bills_view = self.viewer.holds_installation("energy.view") or self.viewer.holds_installation("energy.bills")
         self.bills_edit = self.viewer.holds_installation("energy.manage")
         self.bills_contact = self.bills_edit or self.viewer.holds_installation("energy.bills")
+        self._once = False
+        self._all: dict[str, list[tuple[Any, str | None]]] | None = None
+        self._gone: set[str] | None = None
+
+    @contextmanager
+    def every_customer(self) -> Iterator[None]:
+        """For a read that passes over all the customers: where they hold places is asked once, and not again for each of them
+        (CUSTOMERS-SPEED-2790). Only around a read: a place that is written inside it would not be seen."""
+        self._once = True
+        try:
+            yield
+        finally:
+            self._once, self._all, self._gone = False, None, None
+
+    def _stays(self, c: Mapping[str, Any]) -> list[tuple[Any, str | None]]:
+        """(the building, the last day) of every stay of his, in the order of `holdings`."""
+        if not self._once:
+            return [(h["building_id"], h["ends_on"]) for h in holdings(self.conn, c["id"])]
+        if self._all is None:
+            self._all = {}
+            for h in self.conn.execute(f"{_HOLDING_SQL} {_NEWEST_FIRST}").fetchall():
+                self._all.setdefault(h["customer_id"], []).append((h["building_id"], h["ends_on"]))
+        return self._all.get(c["id"], [])
+
+    def _buildings(self, c: Mapping[str, Any]) -> set[Any]:
+        """Where he holds a place, or held one."""
+        return {b for b, _ in self._stays(c)}
+
+    def gone(self, c: Mapping[str, Any]) -> bool:
+        """Removed with his billing customer, and nothing is left of him but the old card (services/customer_places.billing_removed): he is in no
+        list, and nobody is asked whether he is the same."""
+        if not c["billing_closed"]:
+            return False
+        if not self._once:
+            return bool(_gone(self.conn, c["id"]))
+        if self._gone is None:
+            self._gone = _gone(self.conn)
+        return c["id"] in self._gone
 
     def building(self, building_id: str | None) -> bool:
         return self.tenants and building_id is not None and self.viewer.holds(TENANTS_VIEW, building_id)
@@ -142,13 +188,13 @@ class Reach:
         return c
 
     def sees(self, c: Mapping[str, Any]) -> bool:
-        return self.bills_view or any(self.building(h["building_id"]) for h in holdings(self.conn, c["id"]))
+        return self.bills_view or any(self.building(b) for b in self._buildings(c))
 
     def keepers(self, c: Mapping[str, Any]) -> set[str]:
         """The buildings that keep his details: where he holds a place, now or later; once he left them all, the last one. A building he left
         keeps his name and the days he was there."""
-        held, today = [h for h in holdings(self.conn, c["id"]) if h["building_id"]], _today(self.conn)
-        return {h["building_id"] for h in held if h["ends_on"] is None or h["ends_on"] >= today} or {h["building_id"] for h in held[:1]}
+        held, today = [(b, ends_on) for b, ends_on in self._stays(c) if b], _today(self.conn)
+        return {b for b, ends_on in held if ends_on is None or ends_on >= today} or {b for b, _ in held[:1]}
 
     def sees_details(self, c: Mapping[str, Any]) -> bool:
         return self.bills_contact or any(self.building(b) and self.viewer.sees_phones(b) for b in self.keepers(c))
@@ -203,10 +249,11 @@ _SQL = ("SELECT c.id, c.kind, e.id AS energy_customer_id, c.bills_lost_at, c.rev
 _HOLDING_SQL = ("SELECT h.*, u.label, u.kind, f.id AS on_floor_id, f.name AS floor_name, f.building_id, b.name AS building_name FROM customer_holdings h "
                 "LEFT JOIN tenant_units u ON u.id = h.unit_id LEFT JOIN floors f ON f.id = COALESCE(h.floor_id, u.floor_id) "
                 "LEFT JOIN buildings b ON b.id = f.building_id")
+_NEWEST_FIRST = "ORDER BY h.ends_on IS NOT NULL, h.ends_on DESC, h.rowid"
 
 
 def holdings(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]:
-    return [dict(r) for r in conn.execute(f"{_HOLDING_SQL} WHERE h.customer_id = ? ORDER BY h.ends_on IS NOT NULL, h.ends_on DESC, h.rowid",
+    return [dict(r) for r in conn.execute(f"{_HOLDING_SQL} WHERE h.customer_id = ? {_NEWEST_FIRST}",
                                           (customer_id,)).fetchall()]
 
 
@@ -216,11 +263,13 @@ def has_people(conn: sqlite3.Connection, customer_id: str) -> bool:
         "SELECT 1 FROM customer_contacts k JOIN tenant_cards t ON t.id = k.card_id WHERE k.customer_id = ? AND t.removed_at IS NULL LIMIT 1", (customer_id,)).fetchone() is not None
 
 
-def is_gone(conn: sqlite3.Connection, c: Mapping[str, Any]) -> bool:
-    """Removed with his billing customer, and nothing is left of him but the old card (services/customer_places.billing_removed): he is in no
-    list, and nobody is asked whether he is the same."""
-    return bool(c["billing_closed"]) and not has_people(conn, c["id"]) and conn.execute(
-        "SELECT 1 FROM customer_holdings WHERE customer_id = ? AND (ends_on IS NULL OR ends_on >= ?) LIMIT 1", (c["id"], _today(conn))).fetchone() is None
+def _gone(conn: sqlite3.Connection, customer_id: str | None = None) -> set[str]:
+    """Whoever holds no place and has no people, of the customers whose billing customer was removed: one of them, or all."""
+    people = "AND NOT EXISTS (SELECT 1 FROM customer_contacts k JOIN tenant_cards t ON t.id = k.card_id WHERE k.customer_id = c.id AND t.removed_at IS NULL)"
+    return {r[0] for r in conn.execute(
+        "SELECT c.id FROM customers c JOIN energy_customers e ON e.id = c.energy_customer_id WHERE e.deleted_at IS NOT NULL AND (:id IS NULL OR c.id = :id) "
+        "AND NOT EXISTS (SELECT 1 FROM customer_holdings h WHERE h.customer_id = c.id AND (h.ends_on IS NULL OR h.ends_on >= :today)) "
+        + (people if tenants_settings.module_on(conn) else ""), {"id": customer_id, "today": _today(conn)}).fetchall()}
 
 
 def contacts(conn: sqlite3.Connection, customer_id: str) -> list[dict[str, Any]]:
@@ -279,7 +328,8 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
     rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
     want = plain_name(q or "")
-    return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c) and not is_gone(reach.conn, c)]
+    with reach.every_customer():
+        return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c) and not reach.gone(c)]
 
 
 # ---------------------------------------------------------------- the same customer, before he is saved twice
@@ -296,12 +346,13 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
         for r in conn.execute("SELECT e.* FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
             out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
-    for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
-        if reach.sees(r) and not is_gone(conn, r):
-            out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
-    found = []
+    with reach.every_customer():
+        for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
+            if reach.sees(r) and not reach.gone(r):
+                out.append((r["id"], r["energy_customer_id"], {"name": r["name"], **details(reach, r)}))
+    found, mine = [], facts(typed)
     for cid, eid, row in out:
-        reasons = _reasons(typed, row)
+        reasons = shared(mine, row)
         if reasons and not {cid, eid} & skip:
             found.append({"id": cid, "energy_customer_id": eid if reach.bills_view else None, "name": row["name"], "reasons": reasons})
     order = {"tax": 4, "phone": 2, "name": 1}
@@ -560,11 +611,12 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
     cards = add_names(conn, [c for c in cards if reach.viewer.holds(TENANTS_MANAGE, c["building_id"])])
     by_phone: dict[str, list[dict[str, Any]]] = {}
     by_name: dict[str, list[dict[str, Any]]] = {}
+    names = {c["id"]: (n, c["name"]) for n, c in enumerate(cards)}
     for c in cards:
         by_phone.setdefault(c["phone"], []).append(c)
         by_name.setdefault(plain_name(c["name"]), []).append(c)
     no = {tuple(r) for r in conn.execute("SELECT energy_customer_id, unit_id FROM customer_not_same").fetchall()}
-    out = []
+    waiting, out = _waiting(conn), []
     for e in conn.execute("SELECT e.* FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                           "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
         units: dict[str, dict[str, Any]] = {}
@@ -577,21 +629,22 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
         for unit_id, s in units.items():
             if (e["id"], unit_id) in no:
                 continue
-            c, holder = s["card"], _waiting(conn, unit_id)
+            c, holder = s["card"], waiting.get(unit_id)
             only_here, differs = joined_details(holder, e) if holder else ([], [])
             reasons = s["reasons"] + (["unit"] if c["label"].lower() in re.findall(r"[^\W_]+", e["address"].lower()) else [])
             out.append({"energy_customer_id": e["id"], "customer_number": e["customer_number"], "name": e["name"], "unit_id": unit_id, "label": c["label"],
                         "kind": c["kind"], "unit_name": c["unit_name"], "floor_name": c["floor_name"], "building_id": c["building_id"], "building_name": c["building_name"],
-                        "card_ids": s["card_ids"], "people": [p["name"] for p in cards if p["id"] in s["card_ids"]], "reasons": reasons,
+                        "card_ids": s["card_ids"], "people": [name for _, name in sorted(names[i] for i in s["card_ids"])], "reasons": reasons,
                         "adds": sorted(only_here), "differs": [{"field": k, "bills": e[k], "residents": holder[k]} for k in differs],
                         "sure": is_sure(reasons) and not set(differs) - {"name"}})
     return sorted(out, key=lambda s: not s["sure"])
 
 
-def _waiting(conn: sqlite3.Connection, unit_id: str) -> sqlite3.Row | None:
-    """The customer of a unit who has no billing customer: the one a match with the unit joins."""
-    return conn.execute("SELECT c.* FROM customer_holdings h JOIN customers c ON c.id = h.customer_id WHERE h.unit_id = ? AND h.ends_on IS NULL "
-                        "AND c.energy_customer_id IS NULL ORDER BY h.rowid LIMIT 1", (unit_id,)).fetchone()
+def _waiting(conn: sqlite3.Connection, unit_id: str | None = None) -> dict[str, sqlite3.Row]:
+    """{unit: its customer who has no billing customer}, of one unit or of all: the one a match with the unit joins, the first when there are more."""
+    rows = conn.execute("SELECT h.unit_id, c.* FROM customer_holdings h JOIN customers c ON c.id = h.customer_id WHERE h.unit_id IS NOT NULL AND h.ends_on IS NULL "
+                        f"AND c.energy_customer_id IS NULL {'AND h.unit_id = ? ' if unit_id else ''}ORDER BY h.rowid DESC", (unit_id,) if unit_id else ()).fetchall()
+    return {r["unit_id"]: r for r in rows}
 
 
 def answers(reach: Reach, items: list[dict[str, Any]]) -> list[str | None]:
@@ -616,7 +669,7 @@ def _answer(reach: Reach, energy_customer_id: str, unit_id: str, card_ids: list[
     if not same:
         _answer_no(conn, energy_customer_id, unit_id, reach.principal.user_id)
         return None
-    holder = _waiting(conn, unit_id)
+    holder = _waiting(conn, unit_id).get(unit_id)
     if holder is not None:
         _link_billing(reach, holder["id"], energy_customer_id)
         for card_id in card_ids:
@@ -642,11 +695,11 @@ def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
             if not stays:
                 conn.execute("DELETE FROM customers WHERE id = ?", (cid,))
                 continue
-            if _reasons(dict(c), {"name": card["name"], "phone": card["phone"]}):
+            if shared(facts(dict(c)), {"name": card["name"], "phone": card["phone"]}):
                 conn.execute(f"UPDATE customers SET {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?", (stays[0]["name"], "", "", "", "", cid))
-        if c["before_bills"] and ((c["kind"] == "person" and not stays) or _reasons(json.loads(c["before_bills"])["was"], {"name": card["name"], "phone": card["phone"]})):
+        if c["before_bills"] and ((c["kind"] == "person" and not stays) or shared(facts(json.loads(c["before_bills"])["was"]), {"name": card["name"], "phone": card["phone"]})):
             conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
         _touch(conn, cid)
     for cid, was in conn.execute("SELECT id, before_bills FROM customers WHERE before_bills IS NOT NULL").fetchall():  # he was taken off the customer before
-        if "phone" in _reasons(json.loads(was)["was"], {"phone": card["phone"]}):
+        if "phone" in shared(facts(json.loads(was)["was"]), {"phone": card["phone"]}):
             conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
