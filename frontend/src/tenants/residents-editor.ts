@@ -79,8 +79,10 @@ export class TenantsResidentEditor extends LitElement {
       .named .cap { flex: none; max-inline-size: 40%; }
       .named :is(sw-segmented, sw-dropdown) { flex: 1; min-inline-size: 0; }
       sw-field[data-date]::part(hint) { display: none; }
-      /* RESIDENT-BILLS-2790: a new number brings a warning of a few lines. The hint that says how to keep the old one has nothing to say then,
-         and the rows stand closer, so that the form is still not taller than its dialog */
+    }
+    /* RESIDENT-BILLS-2790: a new number brings a warning of a few lines. The hint that says how to keep the old one has nothing to say then,
+       and the rows stand closer, so that the form is still not taller than its dialog: on the phone, and on a low screen (1024 x 768) */
+    @media (max-width: 56.1875em), (max-height: 50em) {
       .form[data-new-number] { row-gap: var(--sw-s-1); }
       .form[data-new-number] sw-field[data-phone]::part(hint) { display: none; }
     }
