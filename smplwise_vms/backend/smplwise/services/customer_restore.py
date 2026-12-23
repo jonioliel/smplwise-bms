@@ -19,6 +19,7 @@ from typing import Any
 
 from ..audit import audit
 from ..db import now_iso, set_setting
+from ..i18n import register, t
 from . import account_span
 from . import energy_periods as per
 from .customer_turnover import KEY as TURNOVERS
@@ -33,6 +34,20 @@ _LINKS = (("holdings", "customer_holdings", "(unit_id IS NOT NULL AND unit_id NO
                                             "(floor_id IS NOT NULL AND floor_id NOT IN (SELECT id FROM floors))"),
           ("contacts", "customer_contacts", "card_id NOT IN (SELECT id FROM tenant_cards)"),
           ("answers", "customer_not_same", "energy_customer_id NOT IN (SELECT id FROM energy_customers) OR unit_id NOT IN (SELECT id FROM tenant_units)"))
+
+
+register("customer_restore", {
+    "number_taken": ("השחזור במיזוג נדחה, ושום דבר לא נכתב. מספר לקוח {number} שבגיבוי ניתן היום ללקוח אחר, ולכן החשבונות של הלקוח מהגיבוי נשארים בלי לקוח.",
+                     "The merge was refused and nothing was written. Customer number {number} of the backup belongs to another customer today, so the accounts of the customer in the backup would belong to nobody."),
+})
+
+
+class MergeRefused(ValueError):
+    """The whole merge is refused, with a sentence for the person who asked for it."""
+
+    def __init__(self, user_message: Any) -> None:
+        super().__init__(str(user_message))
+        self.user_message = user_message
 
 
 def _rows(data: Archive, table: str) -> list[dict[str, Any]]:
@@ -104,6 +119,14 @@ class _Merge:
 
     # ------------------------------------------------------------ the parts
 
+    def same_number(self) -> None:
+        """A billing customer whose number is somebody else's today does not come in (the number is unique), and whatever is his would point
+        at nobody. Known; a merge that gives him another number is for 2.80."""
+        taken = {r[0] for r in self.conn.execute("SELECT customer_number FROM energy_customers").fetchall()}
+        for c in self.new("energy_customers"):
+            if c.get("customer_number") in taken and any(r.get("customer_id") == c["id"] for m in MEDIA for r in _rows(self.data, f"{m}_accounts")):
+                raise MergeRefused(t("customer_restore.number_taken", number=c["customer_number"]))
+
     def other_billing(self) -> None:
         """One billing customer has one customer, so his row would not come in and theirs would point at nobody - which refuses the restore."""
         now = {r[0]: r[1] for r in self.conn.execute("SELECT energy_customer_id, id FROM customers WHERE energy_customer_id IS NOT NULL").fetchall()}
@@ -115,24 +138,24 @@ class _Merge:
     def undone(self) -> None:
         """A turnover that is not here, of a customer who is: he is in the place as today says. Whatever the turnover made stays out with it,
         as an undo takes it back (customer_turnover._take_back); a bill that was issued is a document and comes in."""
-        for tid, t in self.their_turnovers.items():
-            if tid in self.turnovers or not (t["from"] in self.customers or t["from"] in self.out):
+        for tid, turned in self.their_turnovers.items():
+            if tid in self.turnovers or not (turned["from"] in self.customers or turned["from"] in self.out):
                 continue
             self.left["turnovers"] += 1
             self.drop("settings", lambda r, key=TURNOVERS + tid: r.get("key") == key)  # type: ignore[misc]
-            holdings = {h["id"] for h in self.new("customer_holdings") if h["id"] == t["new_holding"]}
+            holdings = {h["id"] for h in self.new("customer_holdings") if h["id"] == turned["new_holding"]}
             self.drop("customer_holdings", lambda r, ids=holdings: r.get("id") in ids)  # type: ignore[misc]
             self.left["holdings"] += len(holdings)
-            self.drop("customer_contacts", lambda r, t=t: r.get("customer_id") == t["to"] and r.get("card_id") in t["contacts"])  # type: ignore[misc]
+            self.drop("customer_contacts", lambda r, x=turned: r.get("customer_id") == x["to"] and r.get("card_id") in x["contacts"])  # type: ignore[misc]
             documents = False
-            for a in t["accounts"]:
+            for a in turned["accounts"]:
                 documents |= self._made(a["m"], a)
-            cid = t["to"]
-            if t["next_made"] and not documents and cid not in self.customers and not any(h.get("customer_id") == cid for h in _rows(self.data, "customer_holdings")):
+            cid = turned["to"]
+            if turned["next_made"] and not documents and cid not in self.customers and not any(h.get("customer_id") == cid for h in _rows(self.data, "customer_holdings")):
                 eid = next((c.get("energy_customer_id") for c in _rows(self.data, "customers") if c.get("id") == cid), None)
                 self._customers({cid})
                 self.left["customers"] += 1
-                if t["number_made"]:
+                if turned["number_made"]:
                     self.drop("energy_customers", lambda r, eid=eid: r.get("id") == eid)  # type: ignore[misc]
 
     def _made(self, medium: str, a: dict[str, Any]) -> bool:
@@ -209,7 +232,7 @@ class _Merge:
 
     def moved(self) -> None:
         """A resident who went on to the next customer is not put back on the card of who left."""
-        gone = {(t["from"], m["card"]) for t in self.turnovers.values() for m in t["moved"]}
+        gone = {(x["from"], m["card"]) for x in self.turnovers.values() for m in x["moved"]}
         self.drop("customer_contacts", lambda r: (r.get("customer_id"), r.get("card_id")) in gone)
 
 
@@ -220,6 +243,7 @@ def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     m = _Merge(conn, data)
     m.other_billing()
     m.undone()
+    m.same_number()
     m.held()
     m.own_days()
     m.moved()
@@ -274,14 +298,14 @@ def _own_days_again(conn: sqlite3.Connection) -> dict[str, int]:
         if mark[0]:
             conn.execute(f"UPDATE {medium}_accounts SET first_period_start = :first, revision = revision + 1, updated_at = :now WHERE id = :id AND first_period_start < :first "
                          f"AND NOT EXISTS (SELECT 1 FROM {medium}_bills WHERE account_id = :id AND state != 'void')", {"first": mark[0], "now": now_iso(), "id": aid})
-    for tid, t in _now(conn, TURNOVERS).items():
-        t["accounts"] = [a for a in t["accounts"] if a["id"] in here[a["m"]]]
-        for a in t["accounts"]:
+    for tid, turned in _now(conn, TURNOVERS).items():
+        turned["accounts"] = [a for a in turned["accounts"] if a["id"] in here[a["m"]]]
+        for a in turned["accounts"]:
             a["new"] = a["new"] if a["new"] in here[a["m"]] else None
             a["into"] = a["into"] if a["into"] and a["into"]["id"] in here[a["m"]] else None
             if a["bill"] and not conn.execute(f"SELECT 1 FROM {a['m']}_bills WHERE id = ?", (a["bill"],)).fetchone():
                 a["bill"] = None
-        his = conn.execute("SELECT energy_customer_id FROM customers WHERE id = ?", (t["to"],)).fetchone()
-        t["number_made"] = bool(t["number_made"] and his and his[0])
-        set_setting(conn, TURNOVERS + tid, json.dumps(t))
+        his = conn.execute("SELECT energy_customer_id FROM customers WHERE id = ?", (turned["to"],)).fetchone()
+        turned["number_made"] = bool(turned["number_made"] and his and his[0])
+        set_setting(conn, TURNOVERS + tid, json.dumps(turned))
     return {k: n for k, n in left.items() if n}

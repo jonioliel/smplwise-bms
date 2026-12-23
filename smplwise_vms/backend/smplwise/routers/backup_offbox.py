@@ -612,7 +612,7 @@ def restore_from_copy(body: RestoreFromIn, request: Request, principal: Principa
         from ..db import rollback_and_restart
 
         rollback_and_restart(conn)
-        raise ApiError(409, "restore_refused", tpl("השחזור נדחה: {exc}", exc=exc))
+        raise ApiError(409, "restore_refused", getattr(exc, "user_message", None) or tpl("השחזור נדחה: {exc}", exc=exc))
     meta, result = out["meta"], out["result"]
     audit(conn, actor=principal, action="backup.offbox.restore", decision="allowed", resource_type="backup_offbox_target", resource_id=meta.get("target_id") or "",
           request_id=_rid(request),
