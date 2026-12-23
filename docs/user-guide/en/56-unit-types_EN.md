@@ -101,7 +101,7 @@ In the second way, the customer can be replaced only on the whole floor together
 
 - **After the update** existing units keep their type. On a commercial site a unit that got no other type is called "Unit", as before.
 - **A unit that was marked vacant before the update** is called "Unit" until you choose a type for it, because its earlier type was not kept.
-- **Restoring a backup of an old version on a commercial site:** the units are called "Apartment" until a type is set. "Change the type of
-  several units" fixes it in one go.
+- **Restoring a backup of an old version:** the units get their type by the same rule as in the update, so on a commercial site they are
+  called "Unit". In a restore that merges, only the units the backup added are touched.
 - **Payment by type** counts by "Behaves like". Check before you change that value on a type that is in use.
 - Arabic and Russian: the built-in types have names in both. For a type of your own you write the translation yourself.

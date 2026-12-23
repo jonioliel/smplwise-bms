@@ -77,6 +77,7 @@ the log, one sentence on the backup screen).
 | Merge, after a turnover was undone | The turnover stays out with everything it made: the stay and the account of the next customer, his card when it was made for the turnover, the final draft. |
 | Merge, while somebody else is in the place | The stay does not come back. `together` counts only for the two who were there together. The customer comes back with his bills, and an account of his on a meter that somebody else is charged for today comes back paused. |
 | Merge into an installation that went back to before the turnover | The turnover stays out, because a merge changes no row that is here. A bill of the next customer that was issued is a document: it comes back with him, and his account is paused. The turnover is made again by a person. |
+| Merge, when the number of a customer without accounts was given to another one since | He comes back with his name, details and places, without the number, and the person who restores reads how many came back so (`numbers` in the answer and in the log). Before, his row pointed at a billing customer that was not there, and he had no name. |
 | Replace, with a backup from before the customers (2.78 and older) | The customers stay, and now the days of the accounts and the turnovers stay with them. The account of whoever left is closed again, a draft over the days of the next customer goes, and the undo still works. |
 
 After every restore in the tests: one customer in a place on any day unless they are there together, no day of a meter on the bills of two
@@ -84,11 +85,13 @@ customers, and no two customers with an open account on one meter.
 
 Known, for 2.80:
 
-- A merge is refused as a whole when a billing customer of the archive has a number that was given to another one since. Nothing is written,
-  and the person reads which number it is.
+- A merge is refused as a whole when a billing customer of the archive with accounts has a number that was given to another one since.
+  Nothing is written, and the person reads which number it is.
 - An issued bill of whoever left comes back as it was in the archive, also when it reaches over his last day (it was cancelled after the
   backup and before the turnover). Nobody is charged by itself: his account comes back paused. The way out is to cancel it and to make a
   bill of his own days.
+- The board of the residents, when the card was opened from it for a customer without bills and something was changed there, may show what it had
+  before until a unit is chosen (read in the code, not seen).
 
 ### 3.2 What the check of the days costs in the bills
 
@@ -128,8 +131,49 @@ The new ones of this branch:
 - `frontend/tests/customers-2790.spec.ts`, `frontend/tests/unit-customers-2790.spec.ts`: the row of a turnover on the card, and the key of the
   turnover on a phone for a customer with one unit (it was missing there; found by the walk through the screens as one person).
 - `frontend/tests/unit-restore-left-out-2790.spec.ts`: the sentence of the backup screen about what a merge left out.
-- `frontend/tests/customer-turnover-2780.spec.ts`, "where the reader is".
+- `frontend/tests/customer-turnover-2780.spec.ts`, "where the reader is", and what the end of a turnover says about the final bill when whoever left
+  had it already.
 - `smplwise_vms/backend/tests/test_tickets_naming.py`: the customers group of texts is held to the naming rule.
+
+Four defects were found by going through the screens as one person and by looking at the pictures, and not by a test. Each has a test now that
+failed before the fix:
+
+- A turnover from the card was not in the list around it until the page was loaded again: whoever came in was missing there, and his address opened
+  the old form. The card now tells the screen around it (`customers-changed`), in the electricity and in the water.
+- The end of a turnover said that no final bill was made when it had been made on the day the customer left.
+- On a phone the name of a contact whose bills are limited to a day was cut to one letter by the key beside it.
+- While a turnover was saved or undone, the X and Escape were held but some keys inside the window were not: a manual reading, the next customer, the
+  way to a bill, and "close". Pressed before the server answered they left the window, and the card and the list kept what they had. Now one rule
+  holds all of them (`turnover-dialog.ts` `locked`). The writing on the server does not depend on it.
+
+### 5.1 The migration
+
+A start of the add-on repairs a missing table of a migration that is already recorded. 0264 also writes rows, so the repair writes them only together
+with the column they fill, in one step, and never over a type that somebody chose (`db.py` `_repair_guarded`; `test_customers_2790.py`).
+
+### 5.2 What was run
+
+All on 23 December 2026, on the test server unless a line says otherwise. The head is the one the part ran on. The server
+parts were not run again here on `d0e380a20`: what was joined to the server's code after them (among it the account that does not pass to another
+customer, `b6a633ba3`) was checked in its own row and in CUSTOMER-REVIEW-2790.
+
+| Part | Head | Result |
+|---|---|---|
+| Migrations, the repair of 0264, restore, the seal, the recorded statements | `289aaa7e9` | 347 passed |
+| Upgrade and the start of the database, ten parts | `beedcc266` | all passed |
+| Customers, turnover, corrections, restore | `14439cb36` | 650 passed |
+| Backup | `14439cb36` | 207 passed |
+| Electricity and water billing, nine parts | `14439cb36` | passed, except the two recorded statements re-recorded in `8de12a9f7` (section 3.2) |
+| Unit | `14439cb36` | 7,482 passed, 1 failed on three texts of the 2.79 branch without an English version, corrected there |
+| Card, list and new customer, three sizes | `beedcc266` | 177 passed, 9 skipped |
+| Card, list, water and residents, three sizes | `5d7ad847b` | 167 passed, 9 skipped, 4 failed: one test in three sizes, broken by a helper of the tests in `5d30c8450` and corrected in `pilot/CUSTOMER-REVIEW-2790`; and the close key above |
+| Turnover, the list after it, the reason of a locked approval, three sizes | `d0e380a20` | 188 passed, 154 skipped (written for one size), none failed; the four above among them |
+| Build, types, style of the customers' files | `d0e380a20` | passed |
+| One person through all the screens on a real server, Hebrew: desktop, tablet, phone | `beedcc266` | no errors; it showed the first two defects above |
+| The same in English, desktop | `5d7ad847b` | no errors; both are corrected in it |
+
+NOT_RUN: the screens beside the customers (residents board, join codes, tab rows, the existing electricity screens) on tablet and phone; they are
+covered by the full gate of 2.79. The whole suite was not run on this branch.
 
 ## 6. For the register
 
@@ -151,7 +195,7 @@ The new ones of this branch:
 {"id": "AT-CUSTOMERS-2790-1", "requirement_ids": ["R-CUSTOMERS-2790-1"], "task_ids": ["CUSTOMERS-2790"],
  "title": "One person from a new customer to the card of whoever left; the row of a turnover on the card; one name for a unit; who receives the bills after a turnover", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2790.py", "npx playwright test tests/customers-2790.spec.ts", "npx playwright test -c playwright.unit.config.ts unit-customers-2790"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2790.py smplwise_vms/backend/tests/test_customer_restore_merge_2790.py", "npx playwright test tests/customers-2790.spec.ts", "npx playwright test -c playwright.unit.config.ts unit-customers-2790"],
  "expected": "All tests pass on desktop, tablet and phone", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```

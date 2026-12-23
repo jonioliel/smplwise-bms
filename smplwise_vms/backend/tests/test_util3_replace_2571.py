@@ -169,7 +169,8 @@ def NOW_AT(c, mid) -> int:  # noqa: N802 - the replacement instant as the server
 
 def test_a_final_reading_after_a_recent_counter_reset_needs_a_confirmation(el):
     c, db, store, mid, last = el
-    feed(store, mid, [(LAST + 900, 30_000)])  # the new meter already reports (the store saw a reset)
+    # the new meter already reports (the store saw a reset; METER-FALSE-READING-2790: with its second reading, +0.1 kWh)
+    feed(store, mid, [(LAST + 900, 30_000), (LAST + 1800, 30_100)])
     r = c.post(f"{API}/meters/{mid}/replace", json=_body(c, mid, 230.0))  # +200 kWh over the new meter's 30: would count twice
     assert r.status_code == 409 and r.json()["code"] == "replacement_needs_confirm", r.text
     assert "reset_seen" in [w["code"] for w in r.json()["details"]["preview"]["warnings"]]

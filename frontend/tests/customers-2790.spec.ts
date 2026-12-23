@@ -4,10 +4,11 @@ import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { rowsWire } from './customer-card-wire';
-import { ENTERED, FIRST, LEFT, card, limited, rowOf, turned } from './customer-turned-mock';
+import { ENTERED, FIRST, LEFT, card, limited, noRow, rowOf, turned } from './customer-turned-mock';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
+import { settle } from './helpers/settle';
 
 // CUSTOMERS-2790: the seams between the customer card, the turnover and the unit types - what one part leaves for another (invented customers only).
 //   npx playwright test tests/customers-2790.spec.ts --workers=2
@@ -89,7 +90,7 @@ test.describe('a turnover after its window was closed', () => {
     await turned(page, 'c1', [{ ...LEFT, id: 't9' }, { ...LEFT, starts_on: null, undo: { possible: false, why: [{ code: 'changed_since', text: 'המקום או אחד החשבונות השתנו מאז ההחלפה.' }], permanent: [] } }]);
     await card(page, 'c1');
     await expect(await rowOf(page, 't9')).toBeVisible();
-    await expect(await rowOf(page, 't1')).toHaveCount(0);
+    await noRow(page, 't1');
   });
 
   test('that could not be read leaves the card as it is', async ({ page }) => {
@@ -109,6 +110,37 @@ async function water(page: Page, customers: unknown[] = []) {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill(json(path.endsWith('/status')
       ? { enabled: true, can_view: true, can_manage: true, can_configure: true, can_ack: true, can_bills: true, meters: 1, time_zone: 'Asia/Jerusalem', night_from: '00:00', night_to: '05:00' } : { items: path.endsWith('/customers') ? customers : [] }));
+  });
+}
+
+for (const door of ['electricity', 'water'] as const) {
+  test(`the list of the ${door} knows what was done in the card, without loading the page again`, async ({ page }) => {
+    if (door === 'water') await water(page);
+    else await bills(page);
+    const sent = await turned(page, 'c1', [LEFT]);
+    const there = rowsWire().items[0];
+    const came = { ...there, id: 'n1', energy_customer_id: null, name: 'רות אלמוג' };
+    const json = (items: unknown[]) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) });
+    await page.route('**/api/v1/customers/overview', (route) => route.fulfill(json(sent.length ? [there, came] : [there])));
+    await gotoApp(page, at(`/infra/${door}/customers/e-c1`));
+    await expect(page.locator('customer-card-view')).toBeVisible(FIRST);
+    if (test.info().project.name === 'mobile') await page.locator('customer-card-view [data-open="units"]').click();
+    let answer = () => {};
+    const waits = new Promise<void>((done) => (answer = done));
+    await page.route('**/turnovers/t1/undo', async (route) => {
+      await waits;
+      return route.fallback();
+    });
+    await (await rowOf(page, 't1')).getByRole('button', { name: 'ביטול ההחלפה' }).click();
+    await page.locator('customer-turnover-dialog [data-undo-yes]').click(FIRST);
+    const shut = page.locator('customer-turnover-dialog [data-shut]');
+    await expect(shut, 'the window stays until the server answered: closed before it, the card and the list would keep what they had').toBeDisabled();
+    answer();
+    await shut.click();
+    await expect(page.locator('customer-turnover-dialog sw-dialog')).toHaveCount(0);
+    await page.getByRole('link', { name: 'כל הלקוחות' }).click();
+    await expect(page).toHaveURL(new RegExp(`/infra/${door}/customers$`));
+    await expect(page.getByText('רות אלמוג').filter({ visible: true }).first()).toBeVisible();
   });
 }
 
@@ -196,6 +228,8 @@ test.describe('who receives the bills after a turnover', () => {
     await page.locator('customer-card-view [data-add="card-add-person"]').click();
     const row = page.locator('customer-card-changes [data-person]').first();
     await expect(row).toContainText(`עד ${fmtDate('2026-09-14')}`);
+    await settle(page);
+    for (const text of await row.locator('.tx > *').all()) expect(await text.evaluate((e) => e.scrollWidth - e.clientWidth), 'who it is, and up to when, is read whole').toBeLessThanOrEqual(0);
     await row.getByRole('button', { name: 'להסיר את ההגבלה' }).click();
     await expect.poll(() => sent).toMatchObject([{ sees_bills: true }]);
     await expect(row.getByRole('button', { name: 'להסיר את ההגבלה' })).toHaveCount(0);

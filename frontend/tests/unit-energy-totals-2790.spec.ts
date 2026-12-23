@@ -1,16 +1,17 @@
 import { expect, test } from '@playwright/test';
 import type { Meter } from '../src/api/electricity-meters';
 import type { EnergyTotals } from '../src/api/electricity-totals';
-import { belowText, lackText } from '../src/electricity/totals';
+import { saidOf, saidText } from '../src/electricity/totals';
 import { totalsOf } from '../src/electricity/totals-mock';
 
 // ELEC-ONE-PLACE-2790: one number for a building on every screen, and what stands beside it.
-const m = (id: string, today: number | null, main = false, building = 'b1', status = 'reporting') =>
-  ({ id, main, status, place: { building_id: building }, today_kwh: today, month_kwh: today === null ? null : today * 10 }) as unknown as Meter;
+const m = (id: string, today: number | null, main = false, building = 'b1', status = 'reporting', last: string | null = null) =>
+  ({ id, main, status, last_report_at: last, place: { building_id: building }, today_kwh: today, month_kwh: today === null ? null : today * 10 }) as unknown as Meter;
 const by = (tree: Record<string, string | null>) => (id: string) => tree[id];
 const of = (list: Meter[], tree: Record<string, string | null> = {}, all = list) => totalsOf(list, all, by(tree), () => 1);
 const plain = (s: string) => s.replace(/\u00a0/g, ' ');
-const below = (t: EnergyTotals) => plain(belowText(t.today, { top: t.main_ids.length > 0, several: t.reason === 'several_mains' }));
+const below = (t: EnergyTotals) => plain(saidOf(t, t.today).below);
+const lack = (t: EnergyTotals) => saidOf(t, t.today).lack.join(' · ');
 
 test('a main meter: what it measured is said, with the units and the difference beside it', () => {
   const t = of([m('top', 300, true), m('a', 150), m('b', 140)]);
@@ -34,29 +35,45 @@ test('a board nobody marked as main, three levels, two buildings, no main meter'
   expect(below(none)).toBe('');
 });
 
-test('no number of the main meter, or nobody said which main feeds which: the sum of the units, and it says so', () => {
+test('the main meter does not report: a dash, since when, and the sum of the units as a virtual meter', () => {
+  const at = (t: string) => plain(saidText(saidOf(of([m('top', null, true, 'b1', 'stale', t), m('a', 60), m('b', 38)]), of([m('top', null, true), m('a', 60), m('b', 38)]).today)));
+  const said = saidOf(of([m('top', null, true), m('a', 60), m('b', 38)]), of([m('top', null, true), m('a', 60), m('b', 38)]).today);
+  expect({ ...said, virtual: said.virtual && { ...said.virtual, text: plain(said.virtual.text), kwh: plain(said.virtual.kwh) } }).toEqual({ value: null, below: 'הראשי לא מדווח', lack: [], virtual: { name: 'מונה וירטואלי', text: 'סכום היחידות 98 קוט״ש', kwh: '98 קוט״ש' } });
+  // the hour of today, the day and the hour of another day
+  expect(at(new Date(new Date().setHours(0, 5, 0, 0)).toISOString())).toBe('הראשי לא מדווח מאז 00:05 · מונה וירטואלי · סכום היחידות 98 קוט״ש');
+  expect(at(new Date(2026, 10, 3, 22, 14).toISOString())).toBe('הראשי לא מדווח מאז 03.11 22:14 · מונה וירטואלי · סכום היחידות 98 קוט״ש');
+  // of two main meters that do not report, the first to cease; one that never reported has no hour
+  const two = (a: string | null, b: string | null) => of([m('t1', null, true, 'b1', 'stale', a), m('a', 60), m('t2', null, true, 'b2', 'stale', b), m('b', 38, false, 'b2')]).main_silent_since;
+  expect([two('2026-11-03T20:14:00Z', '2026-11-03T18:00:00Z'), two('2026-11-03T20:14:00Z', null)]).toEqual(['2026-11-03T18:00:00Z', null]);
+  expect(of([m('top', 300, true), m('a', 290)]).main_silent_since).toBe(null);
+  // with no number of a unit there is no virtual meter either
+  const none = of([m('top', null, true), m('a', null)]);
+  expect(saidOf(none, none.today)).toEqual({ value: null, below: '', lack: [], virtual: null });
+});
+
+test('no number of the main meter, or nobody said which main feeds which: the sum is of the units, and it says so', () => {
   const silent = of([m('top', null, true), m('a', 60), m('b', 38)]);
   expect(silent.today).toMatchObject({ total: 98, of: 'units', main: null, gap: null, missing: 1 });
-  expect(below(silent)).toBe('סכום היחידות. הראשי לא מדווח');
+  expect(saidOf(silent, silent.today).value).toBe(null);
   // another building of the site keeps its main meter; the units stand only for the silent one
   const two = of([m('t1', 300, true), m('a', 290), m('t2', null, true, 'b2'), m('b', 180, false, 'b2')]);
   expect(two.today).toMatchObject({ total: 480, of: 'main', main: null, units: 470, gap: 10, missing: 1 });
-  expect([below(two), lackText(two.today)]).toEqual(['ביחידות 470, הפרש 10', 'יש מונה ראשי שלא מדווח']);
+  expect([saidOf(two, two.today).value, below(two), lack(two)]).toEqual([480, 'ביחידות 470, הפרש 10', 'יש מונה ראשי שלא מדווח']);
   // a main meter that was connected in the middle of the month
   const late = { ...silent.today, total: 6500, units: 6500, missing: 0, late: true };
-  expect(plain(belowText(late, { top: true, several: false }))).toBe('סכום היחידות. הראשי חובר באמצע התקופה');
+  expect(saidOf({ ...silent, today: late }, late)).toMatchObject({ value: 6500, below: 'סכום היחידות. הראשי חובר באמצע התקופה', virtual: null });
   // it stopped yesterday: its month is of the days until then, and the units go on
   const stopped = of([m('top', 300, true, 'b1', 'stale'), m('a', 290)]);
-  expect(lackText(stopped.today)).toBe('המונה הראשי הפסיק לדווח');
+  expect([saidOf(stopped, stopped.today).value, lack(stopped)]).toEqual([300, 'המונה הראשי הפסיק לדווח']);
   // the units measured more than a main meter that stopped: they stand for it
   const passed = of([m('top', 250, true, 'b1', 'stale'), m('a', 290)]);
   expect(passed.today).toMatchObject({ total: 290, of: 'units', main: null, gap: null, missing: 1 });
-  expect(below(passed)).toBe('סכום היחידות. הראשי לא מדווח');
+  expect(saidOf(passed, passed.today)).toMatchObject({ value: null, below: 'הראשי לא מדווח', virtual: { name: 'מונה וירטואלי' } });
   // main meters nobody placed in another building: no difference can be said
-  expect(plain(belowText({ ...two.today, gap: null }, { top: true, several: true }))).toBe('ביחידות 470');
+  expect(below({ ...two, reason: 'several_mains', today: { ...two.today, gap: null } })).toBe('ביחידות 470');
   const several = of([m('one', 300, true), m('two', 180, true), m('a', 60)]);
   expect(several).toMatchObject({ reason: 'several_mains', today: { total: 60, of: 'units', main: null, gap: null } });
-  expect(below(several)).toBe('סכום היחידות');
+  expect(saidOf(several, several.today)).toMatchObject({ value: 60, below: 'סכום היחידות', virtual: null });
   expect(of([])).toMatchObject({ reason: 'no_meters', today: { total: null } });
 });
 
@@ -69,6 +86,6 @@ test('a place: the main meter that stands there says nothing of it, unless it is
 test('a unit without a number is said beside the difference; a paused one is not missing', () => {
   const t = of([m('top', 300, true), m('a', 290), m('b', null), m('c', null, false, 'b1', 'paused')]);
   expect(t.today).toMatchObject({ gap: 10, units_missing: 1 });
-  expect(lackText(t.today)).toBe('אין נתון ממונה אחד');
-  expect(lackText(of([m('top', 300, true), m('a', 290), m('b', null), m('c', null)]).today)).toBe('אין נתון מ־2 מונים');
+  expect(lack(t)).toBe('אין נתון ממונה אחד');
+  expect(lack(of([m('top', 300, true), m('a', 290), m('b', null), m('c', null)]))).toBe('אין נתון מ־2 מונים');
 });

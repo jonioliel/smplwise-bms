@@ -128,7 +128,15 @@ export class CustomerCardPage extends LitElement {
 
   /** Taken apart, the number of the bills is somebody else's: the screen around the card moves to his own address (`customer-apart`). */
   private corrected(card: CustomerCard) {
-    if (this.correct === 'apart') this.dispatchEvent(new CustomEvent('customer-apart'));
+    if (this.correct === 'apart') {
+      this.dispatchEvent(new CustomEvent('customer-apart'));
+      void this.load(card);
+    } else this.wrote(card);
+  }
+  /** CUSTOMERS-2790: something was written from the card. The list of the customers around it reads again as well (`customers-changed`): a
+   * turnover brings a customer in and moves a place, and whoever entered is found in the list by the number of his bills. */
+  private wrote(card?: CustomerCard) {
+    this.dispatchEvent(new CustomEvent('customers-changed'));
     void this.load(card);
   }
 
@@ -207,9 +215,9 @@ export class CustomerCardPage extends LitElement {
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
         @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-entry=${() => (this.correct = 'entry')} @card-apart=${() => (this.correct = 'apart')} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
-      <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>
+      <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.wrote(e.detail.card)}></customer-card-changes>
       <customer-card-corrections .card=${this.card} .open=${this.correct} ?tall=${this.layout === 'phone'} @close=${() => (this.correct = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.corrected(e.detail.card)}></customer-card-corrections>
-      ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, at: this.undoing ? 'undo' : '', close: (end) => { this.turning = ''; if (end) void this.load(); } })}`;
+      ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, at: this.undoing ? 'undo' : '', close: (end) => { this.turning = ''; if (end) this.wrote(); } })}`;
   }
 }
 

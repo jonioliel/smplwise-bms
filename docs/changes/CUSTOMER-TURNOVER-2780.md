@@ -191,6 +191,8 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **A draft is checked again when it is issued** (`account_span.refuse_bill` in `bill_ledger.seal`, electricity and water, by hand and by the
   automatic run, inside the transaction of the issue): `account_passed_on` when a day of it belongs to the other customer. The same check
   comes before a new computation of a draft is stored. A correction whose days are all the customer's own is issued as before.
+- **A turnover may be written days later.** The closing and the opening reading are those of midnight at the end of the last day and at the
+  start of the first one, not of the day it is written, and the days between them are on no bill of either account.
 - **Days without a bill are said before the save** (`unbilled_before`, one for each stretch), wherever they are between the first day of the
   account and the final bill.
 - **The days of an account** (`services/account_span.py`, one settings row per account of a turnover). The meter goes on counting for the
@@ -205,9 +207,11 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
   of the save). An edit that changes the customer is refused with `account_other_customer` (409, details: `by`) when the account has a bill
   of somebody else that is not void, a draft too, or when days since its first one are in a stay of its customer. The sentence names a way
   that works: `turnover` when there is a place to turn over, else `new_account` (a last bill, a pause, and a new account from the day
-  after), and for a wrong choice without an issued bill, a new account instead of this one. An account without bills and without a stay is
-  still corrected, every other field is edited as before, and while the customers are off nothing is refused. These two edits are the only
-  way to change the customer of an account: joining two cards of one person, separating them and the restore of a file leave it as it is.
+  after), and for a wrong choice without an issued bill, a new account instead of this one. An account without a stay and without bills, or
+  with void ones only, is still corrected, and its days that were not billed go with it. A customer with a place keeps his account also
+  before its first day. Every other field is edited as before, and while the customers are off nothing is refused. These two edits are the
+  only way to change the customer of an account: joining two cards of one person, separating them and the restore of a file leave it as it
+  is.
 - **An account that went on** gets the same first day as a new one, so it never bills the days of who left. The undo gives back its
   earlier first day, and is refused once a bill of it was issued after the turnover.
 - **A draft a person made** is removed after 30 days when nobody touched it. On an open account the automatic run makes these days again. A
@@ -232,7 +236,7 @@ no longer be computed), `unit_left`, and `link_lost` (a resident's extra unit th
 - **An account that was opened without a turnover** (`account_span.own`). Its history, the comparison and the chart on the paper begin when
   its customer entered: with the stay the account was opened in, or with the account's first day when a meter was on an earlier account of
   somebody else. The same day is the first day of the meter on the customer card. Nothing is written, so the first day of the account can
-  still be corrected; and while the customers are off nothing is cut.
+  still be corrected. With the customers off only the second of the two is known (BILL-PAPER-2790).
 - **The readings of a meter** (`series`, `readings`, `consumption`, electricity and water) are read for the whole site with its own
   permission and know no customer. A test holds that neither a manager of the residents nor a resident gets them.
 - **A resident of the next customer who was registered before the turnover.** A card made in a held unit joins the unit's customer
@@ -295,6 +299,7 @@ Fifth part, TURNOVER-SEAL-2790 (an account does not pass to another customer by 
 what worked. This file 130 passed and `tests/test_turnover_seal_2790.py` 32. The neighbours that edit an account or read its days, 18 files: 397
 passed, 1 failed on a text that is not of this change and is corrected on pilot/CUSTOMERS-2790 (`test_count_forms_2660.py`,
 `customer_corrections.billed`). `unit-fix-fe3-2571-ui.spec.ts`, where the water form shows the sentence: 9 passed, 4 skipped.
+The turnover that is written days later (`-k "days_later or empty_days"` of this file, electricity and water) was added after that run: 2 passed.
 
 NOT_RUN, covered by the full check of 2.79: these 70 files of `tests/` (`test_<name>.py`):
 

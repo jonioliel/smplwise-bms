@@ -47,6 +47,7 @@ register("customers", {
     "billing_taken": ("לקוח החשבונות הזה כבר מחובר ללקוח אחר.", "This billing customer is already linked to another customer."),
     "has_billing": ("ללקוח הזה כבר יש מספר לקוח.", "This customer already has a customer number."),
     "period": ("תאריך הסיום מוקדם מתאריך ההתחלה.", "The end date is before the start date."),
+    "place_gone": ("המקום הזה הוסר, ולכן אי אפשר לרשום אליו לקוח מהיום והלאה.", "This place was removed, so nobody can be registered in it from today on."),
 })
 
 
@@ -434,8 +435,17 @@ def shares(conn: sqlite3.Connection, h: Mapping[str, Any], other: Mapping[str, A
     return met and bool(was["together"] or other["together"])
 
 
+# SITE-DELETE-CUSTOMER-2790: of a stay `h`, that its unit, its floor or its building was removed. The days that are over stay as they were.
+PLACE_GONE = ("NOT EXISTS (SELECT 1 FROM floors f JOIN buildings b ON b.id = f.building_id LEFT JOIN tenant_units u ON u.id = h.unit_id "
+              "WHERE f.id = COALESCE(h.floor_id, u.floor_id) AND f.deleted_at IS NULL AND b.deleted_at IS NULL AND u.deleted_at IS NULL)")
+
+
 def _held(reach: Reach, h: Mapping[str, Any], own_id: str) -> None:
-    """Refuse a holding over another one of the same place and period. His own unit does not keep a customer from taking its whole floor."""
+    """Refuse a holding over another one of the same place and period, or one of today and later in a place that was removed. His own unit does
+    not keep a customer from taking its whole floor."""
+    if (h["ends_on"] is None or h["ends_on"] >= _today(reach.conn)) and reach.conn.execute(
+            f"SELECT {PLACE_GONE} FROM (SELECT ? AS unit_id, ? AS floor_id) h", (h["unit_id"], h["floor_id"])).fetchone()[0]:
+        raise conflict("customer_place_gone", msg("place_gone"))
     row = next((o for o in overlapping(reach.conn, h, own_id) if not shares(reach.conn, h, o, own_id)
                 and not (h["floor_id"] and o["unit_id"] and o["customer_id"] == h["customer_id"])), None)
     if row is not None:
