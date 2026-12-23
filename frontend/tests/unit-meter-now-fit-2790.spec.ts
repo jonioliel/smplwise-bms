@@ -6,7 +6,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-for (const [width, height] of [[1366, 768], [1440, 900], [1920, 1080], [1024, 768], [768, 1024]] as const) {
+for (const [width, height] of [[1366, 768], [1440, 900], [1920, 1080], [1024, 768], [768, 1024], [390, 844], [360, 740]] as const) {
   for (const lang of ['he', 'en']) {
     test(`the values of a meter with an alert, and of one without, are whole: ${width}x${height}, ${lang}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
