@@ -371,7 +371,7 @@ def part_e():
 
     rg.prior_costs = lambda: dict(costs)
     rg.pool_cap_fn = lambda slots: (lambda: 5)
-    rounds, end, _ = run_pool_of(rg, fe, ())
+    rounds, end, out = run_pool_of(rg, fe, ())
     flat = [[n for _, names in r for n in names] for r in rounds]
     check("E four rounds: static, layout, units and tabs, the pool",
           len(flat) == 4 and sorted(flat[0]) == sorted(st) and flat[1] == ["layout-noscroll-1.spec.ts"] and sorted(flat[2]) == sorted(un) and end is None, (flat, end))
@@ -381,6 +381,14 @@ def part_e():
     check("E the pixel job starts first in the pool", rounds[-1][0][0].startswith("pixel"), rounds[-1])
     check("E the report says what the static round did", rg.EARLY["static"]["failures"] == 0 and rg.EARLY["static"]["specs"] == sorted(st) and rg.EARLY["specs"] == ["layout-noscroll-1.spec.ts"], rg.EARLY)
     check("E ... and the third round", rg.EARLY["units"]["failures"] == 0 and rg.EARLY["units"]["specs"] == sorted(un), rg.EARLY)
+
+    # a spec the early stage would take but for its recorded time is named in every run, never dropped in silence
+    left = [["unit-heavy.spec.ts", 500], ["unit-scan-slow.spec.ts", 400]]
+    check("E the specs left to the pool by their recorded time are in the report's data", rg.EARLY.get("left_out") == left, rg.EARLY.get("left_out"))
+    check("E ... in the log", "unit-heavy.spec.ts (500 s)" in out and "unit-scan-slow.spec.ts (400 s)" in out, out[-600:])
+    md = "\n".join(rg.early_md(dict(rg.EARLY)))
+    check("E ... and in the summary of the gate, with their number", "unit-heavy.spec.ts (500" in md and "unit-scan-slow.spec.ts (400" in md and ": 2 " in md, md)
+    check("E ... none left out is said too", "left_out" in rg.EARLY and ": 0" in "\n".join(rg.early_md(dict(rg.EARLY, left_out=[]))))
 
     # a red one is written at once; the short rounds still run, so that one stop gives the whole list; the pool never starts
     seen = []
