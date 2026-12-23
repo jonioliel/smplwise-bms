@@ -14,7 +14,7 @@
  * A list never holds a full number: the masked one (`••••••67`) or nothing; the number is shown only after the logged reveal.
  */
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
-import type { TenantCardApp, TenantResidentRow, TenantsResidentsCounts, TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
+import type { TenantCardApp, TenantResidentRow, TenantsResidentsCounts, TenantsResidentsOverview, TenantsResidentsUnit } from '../api/generated/wire-tenants-residents';
 import type { TenantCardDetail, TenantFloor, TenantsStructure, TenantUnit } from '../api/generated/wire-tenants';
 import type { TenantJoinCode } from '../api/generated/wire-tenants-gate';
 
@@ -97,6 +97,8 @@ export interface TreeInput {
   buildingName: string;
   structure: Pick<TenantsStructure, 'floors'> | null;
   reach: ReadonlyMap<string, Pick<TenantsResidentsUnit, 'reach' | 'cards'>>;
+  /** The people of each floor and of the building, each person once however many units he holds (the units' counts are not added up). */
+  people: { floors: ReadonlyMap<string, number>; building: number };
   openFloor: string;
   selectedUnit: string;
   /** Rows per page under the building row (0 or less = everything on one page, the long lists' `scroll`). */
@@ -115,19 +117,16 @@ interface TreePage {
 /** The tree rows: the building, then every floor from the roof down, the open floor's units under it. Ids: `b:`, `f:`, `u:`. */
 export function treeRows(t: TreeInput): TreePage {
   const body: PlaceRow[] = [];
-  let total = 0;
   for (const f of floorsTopDown(t.structure)) {
     const open = f.id === t.openFloor;
-    const residents = f.units.reduce((n, u) => n + (t.reach.get(u.id)?.cards ?? 0), 0);
-    total += residents;
-    body.push({ id: `f:${f.id}`, kind: 'floor', name: t.floorName(f), depth: 0, count: residents, dot: null, open });
+    body.push({ id: `f:${f.id}`, kind: 'floor', name: t.floorName(f), depth: 0, count: t.people.floors.get(f.id) ?? 0, dot: null, open });
     if (!open) continue;
     for (const u of f.units) {
       const r = t.reach.get(u.id);
       body.push({ id: `u:${u.id}`, kind: 'area', name: t.unitName(u, r?.cards ?? 0), depth: 1, count: r?.cards ?? 0, dot: REACH_DOT[r?.reach ?? 'empty'] });
     }
   }
-  const head: PlaceRow = { id: `b:${t.buildingId}`, kind: 'all', name: t.buildingName, depth: 0, count: total, dot: null };
+  const head: PlaceRow = { id: `b:${t.buildingId}`, kind: 'all', name: t.buildingName, depth: 0, count: t.people.building, dot: null };
   const per = t.perPage > 0 ? t.perPage : Math.max(1, body.length);
   const pages = Math.max(1, Math.ceil(body.length / per));
   const page = Math.min(Math.max(1, Math.floor(t.page) || 1), pages);
@@ -166,6 +165,11 @@ export function treePageOf(t: Omit<TreeInput, 'page'>): number {
 /** The units of the picture by id, with the reach of the overview (a unit the overview does not know yet is empty). */
 export function reachMap(units: readonly TenantsResidentsUnit[] | undefined): Map<string, TenantsResidentsUnit> {
   return new Map((units ?? []).map((u) => [u.id, u]));
+}
+
+/** The people of the tree's floors and of the building, as the server counts them. */
+export function peopleOf(o: Pick<TenantsResidentsOverview, 'floors' | 'counts'> | null | undefined): TreeInput['people'] {
+  return { floors: new Map((o?.floors ?? []).map((f) => [f.id, f.cards])), building: o?.counts.cards ?? 0 };
 }
 
 // ------------------------------------------------------------------------------------------------ the counts

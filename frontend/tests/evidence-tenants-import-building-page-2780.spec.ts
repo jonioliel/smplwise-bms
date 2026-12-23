@@ -47,7 +47,7 @@ function editor(d: Data) {
   const floors = Array.from({ length: d.n }, (_, level) => {
     const [kind, count] = level === 0 ? (['parking', tall ? 24 : 3] as const) : tall && level <= 2 ? (['shop', 8] as const) : (['apartment', 4] as const);
     const id = `f${level}`;
-    return { id, name: level === 0 ? 'קרקע' : d.long && level % 3 === 0 ? `קומת מגורים ומשרדים משותפת ${level}` : `קומה ${level}`, level, removable: false,
+    return { id, name: level === 0 ? 'קרקע' : d.long && level % 3 === 0 ? `קומת מגורים ומשרדים משותפת ${level}` : `קומה ${level}`, level, cards: 1, removable: false,
       units: Array.from({ length: count }, (_u, i) => ({ id: `u${level}-${i}`, label: d.long && i === 1 ? `דירת הגן של האגף המזרחי ${level}${i + 1}` : `${level}${i + 1}`, kind,
         cards: i ? 0 : 1, revision: 1, floor_id: id, entrance: '', sort_order: 0, state: i ? 'empty' : 'occupied', area_centi: null })) };
   });
