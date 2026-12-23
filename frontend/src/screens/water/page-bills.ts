@@ -6,7 +6,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/sw-icon';
 import '../../components/sw-state-panel';
 import '../../electricity/elec-ui'; // elec-dialog (the electricity confirmation dialog)
-import { describeError } from '../../api/client';
+import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
 import { residentBillsOn } from '../../customer-card/switch';
 import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
@@ -40,7 +40,7 @@ const EVENT_KEY: Record<string, WtKey> = { created: 'evCreated', draft: 'evCreat
  * תשתיות › מים › חיובים (CR-WATER78 section 16): the electricity bills (elec-bills-list.ts / elec-bill-page.ts) with water content - the list
  * (the state filter with counts, search, CSV of the shown rows, tiles טיוטות / ממתינים לתשלום / שולמו / באיחור), one bill with the paper
  * (a water line and a sewage line per piece, subtotal, VAT, total), the details and the log, and the lifecycle actions the server offers
- * (recalculate, issue, sent, paid, correct, void, delete draft). The PDF is not built for water yet: the button says so. water.bills only.
+ * (recalculate, issue, sent, paid, correct, void, delete draft), and the PDF, which the server draws at every request. water.bills only.
  */
 @customElement('water-bills-page')
 export class WaterBillsPage extends LitElement {
@@ -61,6 +61,8 @@ export class WaterBillsPage extends LitElement {
   @state() private how: How = 'email';
   @state() private ref = '';
   @state() private busy = false;
+  /** the last PDF request of this bill failed */
+  @state() private pdfFail: { text: string; again: boolean } | null = null;
   @state() private error = '';
   /** the bill (or '' for the list) on screen; null until the first route arrives (a '' start skipped the first list load) */
   private shown: string | null = null;
@@ -84,6 +86,7 @@ export class WaterBillsPage extends LitElement {
     this.shown = id;
     this.dlg = '';
     this.error = '';
+    this.pdfFail = null;
     if (id) void this.loadBill(id);
     else void this.loadList();
   }
@@ -149,6 +152,35 @@ export class WaterBillsPage extends LitElement {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** A draft opens beside the page, an issued bill is saved with its number. */
+  private async pdf(b: Bill) {
+    if (this.busy) return;
+    this.busy = true;
+    this.pdfFail = null;
+    try {
+      const url = URL.createObjectURL(await waterBilling.billPdf(b.id));
+      if (b.state === 'draft') window.open(url, '_blank', 'noopener');
+      else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${b.number ?? b.id}.pdf`;
+        a.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (e) {
+      if (this.shown === b.id) this.pdfFail = { text: describeError(e), again: e instanceof ApiError && e.body.retryable };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private pdfNotice(b: Bill) {
+    const off = b.pdf?.state === 'unavailable';
+    const fail = this.pdfFail ?? (off ? { text: wt('pdfUnavailable'), again: false } : null);
+    if (!fail) return nothing;
+    return html`<div class="alert ${fail.again ? 'err' : 'warn'}" role="alert" data-pdf-error><span class="x" aria-hidden="true">!</span><div>${fail.text}</div>${fail.again ? html`<sw-button size="sm" data-pdf-retry ?disabled=${this.busy} @click=${() => void this.pdf(b)}>${wt('pdfAgain')}</sw-button>` : nothing}</div>`;
   }
 
   private exportCsv(list: BillSummary[]) {
@@ -252,8 +284,8 @@ export class WaterBillsPage extends LitElement {
         ${b.replaces_bill_id && b.snapshot.bill?.replaces ? html`<span class="mut">${wt('replaces', { no: '' })}<a class="lnk num" href=${`#${BASE}/${b.replaces_bill_id}`}>${b.snapshot.bill.replaces.number ?? ''}</a></span>` : nothing}
         ${b.replaced_by_bill_id ? html`<a class="lnk mut" href=${`#${BASE}/${b.replaced_by_bill_id}`}>${wt('replacedBy')}</a>` : nothing}
         <span class="sp"></span>${acts.map(btn)}
-        <button type="button" class="btn" disabled title=${wt('pdfLater')} aria-describedby="wpdf" data-pdf><sw-icon name="download" size="15"></sw-icon>${wt('pdf')}</button></div>
-      <div class="mut" id="wpdf" data-pdf-reason>${wt('pdfLater')}</div>
+        <sw-button icon=${b.state === 'draft' ? 'eye' : 'download'} data-act="pdf" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b)}>${wt(b.state === 'draft' ? 'pdfView' : 'pdfDownload')}</sw-button></div>
+      ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? html`<div class="alert err" role="alert"><span class="x" aria-hidden="true">!</span><div><b>${BILL_STATE.void.label}:</b> ${b.void.reason}</div></div>` : nothing}
       ${this.error && !this.dlg ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
       ${billCustomerNotes(b)}

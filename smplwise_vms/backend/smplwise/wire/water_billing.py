@@ -269,9 +269,9 @@ class WaterBillVoid(WireModel):
 
 
 class WaterBillPdf(WireModel):
-    """The water bill has no PDF yet (stated, never a wrong document)."""
-    state: Literal["unavailable"]
-    error_code: Literal["pdf_later"]
+    """Drawn at every request, never kept: `ready`, or `unavailable` when this installation has no engine for it."""
+    state: Literal["ready", "unavailable"]
+    error_code: Literal["pdf_unavailable"] | None
 
 
 class WaterBill(WaterBillSummary):

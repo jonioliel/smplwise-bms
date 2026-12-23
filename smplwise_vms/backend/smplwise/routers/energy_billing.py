@@ -1041,6 +1041,19 @@ PDF_ERROR_HE = {
 }
 
 
+def pdf_refusal(exc: pdfseam.PdfFailed) -> ApiError:
+    """Why the file of a bill could not be drawn (electricity and water)."""
+    msg = PDF_ERROR_HE.get(exc.code, PDF_ERROR_HE["pdf_render_failed"])
+    if exc.code == "pdf_invalid_snapshot" and exc.field:
+        msg = msg[:-1] + f" (שדה: {exc.field})."
+    return ApiError(exc.status, exc.code, msg, retryable=exc.retryable, details={"field": exc.field} if exc.field else None)
+
+
+def pdf_answer(content: bytes, bill: sqlite3.Row) -> Response:
+    name = (bill["number"] or f"draft-{bill['id']}").replace("/", "_")
+    return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
+
+
 def _pdf_failed(request: Request, bid: str, code: str) -> None:
     """Owner round 6: a PDF failure is visible on the bill (Bill.pdf.state = failed) - recorded as a bill event."""
     try:
@@ -1070,10 +1083,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
             raise ApiError(503, "pdf_unavailable", "הפקת PDF אינה זמינה בגרסה זו.") from None
         except pdfseam.PdfFailed as exc:
             _pdf_failed(request, bid, exc.code)
-            msg = PDF_ERROR_HE.get(exc.code, PDF_ERROR_HE["pdf_render_failed"])
-            if exc.code == "pdf_invalid_snapshot" and exc.field:
-                msg = msg[:-1] + f" (שדה: {exc.field})."
-            raise ApiError(exc.status, exc.code, msg, retryable=exc.retryable, details={"field": exc.field} if exc.field else None) from None
+            raise pdf_refusal(exc) from None
         rel = eb.pdf_rel_path(bill) if watermark is None and bill["state"] in eb.ISSUED_STATES and not bill["pdf_path"] else None
         # CR-PATH-CONFINE-2438 (05:P3-06): the bill id names the file - an id that would leave energy/bills/ stores nothing
         path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", {"pdf_path": rel}) if rel else None
@@ -1090,8 +1100,7 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
                 if store.mark_pdf_stored(w, bid, rel, hashlib.sha256(content).hexdigest()):
                     eb.pdf_event(w, bid, "pdf", None, {"engine": eb.pdf_engine_name()})
     audit(conn, actor=principal, action="energy.bill.pdf", decision="allowed", resource_type="energy_bill", resource_id=bid, request_id=_rid(request), details={"watermark": watermark})
-    name = (bill["number"] or f"draft-{bid}").replace("/", "_")
-    return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
+    return pdf_answer(content, bill)
 
 
 @router.get("/energy/auto-runs", **wire(W.EnergyAutoRuns))
