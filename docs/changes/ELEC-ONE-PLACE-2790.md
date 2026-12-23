@@ -2,9 +2,9 @@
 
 ## State and next step
 
-- **State:** in 2.79 since `fb02b5c4e` (`4ba5b6f60`), together with `METER-TOTALS-2790`. The owner sees the pictures and has not answered the choices of section 3 yet.
+- **State:** in 2.79 since `fb02b5c4e` (`4ba5b6f60`), together with `METER-TOTALS-2790`. The owner answered section 3 on 2026-12-23.
   The branch `pilot/ELEC-ONE-PLACE-2790-PHONE` corrects how the words under a number break into lines on a phone (section 5, "The lines of a phone").
-- **Next step:** merge that branch into `pilot/TRAIN-2790`; the full check of 2.79.
+- **Next step:** the full check of 2.79. That branch is in the train since `1ccbb3fd1`.
 
 No migration, no permission changed. All data in the tests is invented; no site and no device was touched.
 
@@ -36,7 +36,7 @@ When the main meter cannot give the number, the units behind it stand for it and
 
 | what happened | what stands beside the number |
 |---|---|
-| the main meter is silent | "סכום היחידות. הראשי לא מדווח" |
+| the main meter is silent | since `ELEC-VIRTUAL-METER-2790` a dash, "הראשי לא מדווח מאז 22:14", and under it "מונה וירטואלי · סכום היחידות 2,384 קוט״ש" |
 | it was connected in the middle of the period and measured less than the units | "סכום היחידות. הראשי חובר באמצע התקופה" |
 | several main meters that nobody placed | "סכום היחידות", and the line that leads to the tree |
 | the same in one building of a site, while another building has its main meter | the units and the difference of the site, and "יש מונה ראשי שלא מדווח" |
@@ -63,13 +63,13 @@ Also corrected:
 - A main meter that stopped in the middle of the period is said beside the difference: its number is of the days until then while the units go on.
 - The control page: the units of a floor that nobody gave a kind (`place=floor:<id>|`) were the whole floor.
 
-## 3. What waits for the owner
+## 3. What the owner was asked
 
 | question | written here (recommended) | the other way |
 |---|---|---|
-| the main meter is silent | the sum of the units, and it says so | a dash |
-| several main meters that nobody placed in the tree | the sum of the units, and it says so | a dash, as in 2.78 |
-| the numbers over the list follow the chosen area | yes | always the whole building |
+| the main meter is silent | the sum of the units, and it says so | a dash: **chosen on 2026-12-23**, with the sum of the units under it as a virtual meter (`ELEC-VIRTUAL-METER-2790.md`) |
+| several main meters that nobody placed in the tree | the sum of the units, and it says so: **stays**; a setting in 2.80 | a dash, as in 2.78 |
+| the numbers over the list follow the chosen area | yes: **stays**; a setting in 2.80 | always the whole building |
 
 The first two are two constants on the server. In 2.78 the control page followed the chosen place already, and the meters page did not: with a floor chosen
 its list was of the floor and its tiles were of the whole building.

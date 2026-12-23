@@ -206,7 +206,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
     if (e === 'totals') {
       if (!perms.includes('energy.view')) return err(route, 403, 'forbidden', 'אין הרשאה');
       const area = url.searchParams.get('area') ?? '';
-      const all = st.meters.filter((m) => m.status !== 'retired').map((m) => ({ id: m.id, main: !!m.main, place: m.place ?? null, status: m.status === 'paused' ? 'paused' as const : m.state === 'not_reporting' ? 'stale' as const : 'reporting' as const, today_kwh: m.today_kwh, month_kwh: opts.consumptionFails ? null : m.month_kwh, area: m.area_id ?? '_none', floor: `floor:${opts.noFloors ? '_none' : m.floor.id}` }));
+      const all = st.meters.filter((m) => m.status !== 'retired').map((m) => ({ id: m.id, main: !!m.main, place: m.place ?? null, status: m.status === 'paused' ? 'paused' as const : m.state === 'not_reporting' ? 'stale' as const : 'reporting' as const, last_report_at: m.last_report_at, today_kwh: m.today_kwh, month_kwh: opts.consumptionFails ? null : m.month_kwh, area: m.area_id ?? '_none', floor: `floor:${opts.noFloors ? '_none' : m.floor.id}` }));
       return json(route, { ...totalsOf(all.filter((m) => !area || m.area === area || m.floor === area), all, () => undefined, () => null), area: null, range: null, points: null, areas: [] });
     }
     // METER-CONTROL-2780: this server does not answer for the meter control page yet, so the other pages show nothing of it

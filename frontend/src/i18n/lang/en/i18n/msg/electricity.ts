@@ -834,7 +834,12 @@ export const en = {
   'לא מדווח אחרי': 'Not reporting after',
   'מתי המונה נחשב לא מדווח': 'When the meter counts as not reporting',
   'סכום היחידות': 'The sum of the units',
-  'סכום היחידות. הראשי לא מדווח': 'Sum of the units. Main meter not reporting',
+  // ELEC-VIRTUAL-METER-2790
+  'הראשי לא מדווח': 'Main meter not reporting',
+  'הראשי לא מדווח מאז {t}': 'Main meter not reporting since {t}',
+  'מונה וירטואלי': 'Virtual meter',
+  'סכום היחידות {n} קוט״ש': 'sum of the units {n} kWh',
+  '{n} קוט״ש': '{n} kWh',
   'סכום היחידות. הראשי חובר באמצע התקופה': 'Sum of the units. The main meter was connected during this period',
   'מונה ראשי חובר באמצע התקופה': 'A main meter was connected during this period',
   'המונה הראשי הפסיק לדווח': 'The main meter stopped reporting',
