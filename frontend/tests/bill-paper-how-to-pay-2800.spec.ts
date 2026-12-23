@@ -101,13 +101,11 @@ test('paper: the longest details stay on the sheet', async ({ page }, info) => {
 
 for (const lang of ['he', 'en'] as const) {
   test(`paper: the water bill says it too, ${lang}`, async ({ page }, info) => {
-    if (lang === 'en') await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
     await installWaterMock(page, { pay: PAY });
-    await page.goto(waterUrl('/infra/water/bills'));
-    await expect(page.locator('[data-water="bills"][data-state="ready"]')).toBeVisible({ timeout: 90_000 });
-    await page.locator('a[href*="/infra/water/bills/"]').first().click();
+    if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => route.fulfill({ json: { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] } }));
+    await page.goto(waterUrl('/infra/water/bills/b1'));
     const pay = page.locator(`[data-bill-paper] ${box}`);
-    await expect(pay).toBeVisible();
+    await expect(pay).toBeVisible({ timeout: 20_000 });
     expect(await words(pay)).toContain(lang === 'he' ? 'איך משלמים' : 'How to pay');
     for (const v of Object.values(PAY)) await expect(pay).toContainText(v);
     await expect(pay.locator('a')).toHaveCount(0);
