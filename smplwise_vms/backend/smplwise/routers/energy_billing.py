@@ -23,7 +23,7 @@ from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, bill_gaps, customers, how_to_pay
+from ..services import account_span, bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
 from ..services import bill_removed

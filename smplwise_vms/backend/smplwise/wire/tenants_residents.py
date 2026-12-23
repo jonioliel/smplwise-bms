@@ -32,6 +32,12 @@ class TenantsResidentsCounts(ExactModel):
     former: int
 
 
+class TenantsResidentsFloor(ExactModel):
+    """One floor of the picture: its current residents, each once however many of its units he holds (TENANT-COUNT-2800)."""
+    id: str
+    cards: int
+
+
 class TenantsResidentsUnit(ExactModel):
     """One unit of the picture: how its current residents are reached (`empty` without one), their count, the distinct numbers its live
     cards hold (what the per-apartment limit counts) and its former residents."""
@@ -50,6 +56,7 @@ class TenantsResidentsOverview(ExactModel):
     can_manage: bool
     committee: bool
     counts: TenantsResidentsCounts
+    floors: list[TenantsResidentsFloor]
     units: list[TenantsResidentsUnit]
 
 
@@ -71,8 +78,10 @@ class TenantResidentRow(TenantCard):
 
 
 class TenantsResidentsPage(ExactModel):
-    """POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all."""
+    """POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all: `total` rows
+    (a person has one for each of his units), `people` cards."""
     total: int
+    people: int
     offset: int
     limit: int
     rows: list[TenantResidentRow]

@@ -192,6 +192,7 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
     devices = device_counts(conn, [c["id"] for c in live])
     per: dict[str, dict[str, Any]] = {u["id"]: {"current": [], "keys": set(), "former": 0} for u in units}
     counts = {"units": len(units), "cards": 0, "app": 0, "wa": 0, "none": 0, "link_sent": 0, "former": 0}
+    places: list[tuple[str, str]] = []
     for c in all_cards:
         slot = per.get(c["unit_id"])
         if slot is None:
@@ -205,12 +206,13 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
             continue
         channel = _seen_channel(channel_of(c, devices.get(c["id"], 0)), mgmt)
         slot["current"].append(channel)
+        places.append((c["floor_id"], c["id"]))
         if c["extra_unit"]:
             continue  # TENANTS-MULTI-UNIT: the person is in this unit's picture, and counted once (on the home row)
-        counts["cards"] += 1
         counts[channel] += 1
         if channel != "app" and c["link_sent_at"]:
             counts["link_sent"] += 1
+    on_floor, counts["cards"] = store.people(places)
     out_units = []
     for u in units:
         slot = per[u["id"]]
@@ -221,7 +223,7 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
             "limits": {"phones_per_unit": int(v.setting("pairing.phones_per_unit", building_id)),
                        "devices_per_phone": int(v.setting("pairing.devices_per_phone", building_id))},
             "sees_phones": v.sees_phones(building_id), "can_manage": mgmt, "committee": v.committee_bound(building_id),
-            "counts": counts, "units": out_units}
+            "counts": counts, "floors": [{"id": f["id"], "cards": on_floor.get(f["id"], 0)} for f in s["floors"]], "units": out_units}
 
 
 def _seen_channel(channel: str, mgmt: bool) -> str:
@@ -244,12 +246,13 @@ def _seen_status(status: str, mgmt: bool) -> str:
 def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = "", floor_id: str | None = None, unit_id: str | None = None,
            role: str | None = None, channel: str | None = None, consent: str | None = None, status: str = "current", offset: int = 0,
            limit: int = LIMIT_DEFAULT) -> dict[str, Any]:
-    """{total, offset, limit, rows: [(card row, devices, status, channel)]} - the router draws each row."""
+    """{total, people, offset, limit, rows: [(card row, devices, status, channel)]} - the router draws each row. `total`: the rows, one per
+    unit; `people`: how many cards these are."""
     on = today(conn)
     mgmt = v.holds(MANAGE, building_id)
     if not mgmt:  # former residents, the consent and the dates are the management's (CR 7.1, owner decision 15.12)
         if status == "former":
-            return {"total": 0, "offset": offset, "limit": limit, "rows": []}
+            return {"total": 0, "people": 0, "offset": offset, "limit": limit, "rows": []}
         status, consent = "current", None
     rows = _building_cards(conn, building_id, removed=status != "current")
     devices = device_counts(conn, [c["id"] for c in rows if not c["removed_at"]])
@@ -289,4 +292,4 @@ def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = ""
                     continue
         picked.append((c, n, st, ch))
     picked.sort(key=lambda t: _order(t[0]))
-    return {"total": len(picked), "offset": offset, "limit": limit, "rows": picked[offset:offset + limit]}
+    return {"total": len(picked), "people": store.people((c["floor_id"], c["id"]) for c, *_ in picked)[1], "offset": offset, "limit": limit, "rows": picked[offset:offset + limit]}
