@@ -174,6 +174,7 @@ export class CustomerCardChanges extends LitElement {
   private peopleForm(c: CustomerCard) {
     const his = new Map(c.contacts.map((p) => [p.card_id, p]));
     const all = this.people;
+    const givesBills = c.may?.gives_bills ?? true;
     return html`<div class="body">
         ${!all ? (this.error ? nothing : html`<sw-state-panel state="loading" compact></sw-state-panel>`)
           : !all.length ? html`<sw-state-panel state="empty" compact icon="users" heading=${tr('אין דיירים ביחידות של הלקוח')} hint=${tr('הוסיפו כרטיס דייר במסך הדיירים, והוא יופיע כאן.')}></sw-state-panel>`
@@ -182,8 +183,8 @@ export class CustomerCardChanges extends LitElement {
               const mine = his.get(p.id);
               return html`<div class="well" role="listitem" data-person=${p.id}><div class="tx"><b title=${p.name}>${p.name}</b><small>${[cardRoleText(p.role), p.place].filter(Boolean).join(' · ')}</small></div>
                 <sw-checkbox label=${tr('איש קשר: {name}', { name: p.name })} labelHidden ?checked=${!!mine} ?disabled=${this.busy} @change=${(e: Event) => void this.tick(e, () => (checkedOf(e) ? setContact(c.id, p.id) : removeContact(c.id, p.id)))}>${tr('איש קשר')}</sw-checkbox>
-                <sw-checkbox label=${tr('מקבל חשבונות: {name}', { name: p.name })} labelHidden ?checked=${!!mine?.sees_bills} ?disabled=${this.busy || !mine} @change=${(e: Event) => void this.tick(e, () => setContact(c.id, p.id, checkedOf(e)))}>${tr('מקבל חשבונות')}</sw-checkbox></div>`;
-            })}</div>`}${this.problem()}</div>
+                <sw-checkbox label=${tr('מקבל חשבונות: {name}', { name: p.name })} labelHidden ?checked=${!!mine?.sees_bills} ?disabled=${this.busy || !mine || !(givesBills || mine.sees_bills)} @change=${(e: Event) => void this.tick(e, () => setContact(c.id, p.id, checkedOf(e)))}>${tr('מקבל חשבונות')}</sw-checkbox></div>`;
+            })}</div>${givesBills ? nothing : html`<p class="hint" data-no-bills>${tr('מי מקבל חשבונות נקבע על ידי מי שיש לו הרשאה לחשבונות.')}</p>`}`}${this.problem()}</div>
       <div class="acts" slot="footer"><sw-button variant="primary" @click=${() => this.close()}>${tr('סיום')}</sw-button></div>`;
   }
 
@@ -191,8 +192,10 @@ export class CustomerCardChanges extends LitElement {
     const labels: Details = { name: tr('שם'), tax_id: c.kind === 'company' ? tr('מספר עוסק') : tr('מספר זהות'), phone: tr('טלפון'), email: tr('דוא״ל'), address: tr('כתובת') };
     const f = this.form;
     const was: Details = { name: c.name, tax_id: c.tax_id ?? '', phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '' };
-    const changed = DETAILS.filter((k) => f[k].trim() !== was[k]);
-    return html`<div class="body"><div class="two">${DETAILS.map((k) => html`<sw-field label=${labels[k]}><input name=${k} .value=${f[k]} dir=${k === 'name' || k === 'address' ? 'auto' : 'ltr'}
+    const may = c.may?.details;
+    const shown = may ? DETAILS.filter((k) => may.includes(k)) : DETAILS;
+    const changed = shown.filter((k) => f[k].trim() !== was[k]);
+    return html`<div class="body"><div class="two">${shown.map((k) => html`<sw-field label=${labels[k]}><input name=${k} .value=${f[k]} dir=${k === 'name' || k === 'address' ? 'auto' : 'ltr'}
         @input=${(e: Event) => { this.form = { ...f, [k]: (e.target as HTMLInputElement).value }; this.missing = { ...this.missing, [k]: '' }; }} />
         ${this.missing[k] ? html`<span slot="message" class="err" role="alert" data-field-error=${k}>${this.missing[k]}</span>` : nothing}</sw-field>`)}</div>${this.problem()}</div>
       ${this.foot(tr('שמירה'), () => void this.saveDetails(c, changed), !changed.length)}`;

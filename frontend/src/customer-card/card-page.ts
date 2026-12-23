@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
 import './card-changes';
+import './card-corrections';
 import './card-view';
 import { ApiError, describeError } from '../api/client';
 import { turnovers } from '../api/customer-turnover';
@@ -20,6 +21,7 @@ import { zonedDayKey } from '../water/zone-time';
 import { tr } from '../i18n/msg/customer-card';
 import type { Layout } from './base';
 import type { CardChange } from './card-changes';
+import type { CardCorrection } from './card-corrections';
 import type { Customer } from './model';
 import { billHref } from './routes';
 import { customerFrom } from './source';
@@ -36,6 +38,8 @@ export class CustomerCardPage extends LitElement {
   /** Where back goes, and what it is called. */
   @property() back = '';
   @property() backLabel = '';
+  /** The form of the bills' own fields, when the screen around this card has one (the water's); otherwise the electricity's. */
+  @property() form = '';
   /** `unit`: opens on choosing a unit (from the matching). */
   @property() add = '';
   /** Another number: his details were saved outside this page, and it reads them again. */
@@ -45,6 +49,7 @@ export class CustomerCardPage extends LitElement {
   @state() private customer: Customer | null = null;
   @state() private layout: Layout = 'wide';
   @state() private change: CardChange = '';
+  @state() private correct: CardCorrection = '';
   /** The unit whose customer is being replaced, as it was when the dialog opened. */
   @state() private turning = '';
   /** The window opens on the question before the undo of a turnover that was made before. */
@@ -94,6 +99,7 @@ export class CustomerCardPage extends LitElement {
     if (changed.has('customerId')) {
       this.card = this.parts = this.customer = null;
       this.turning = '';
+      this.correct = '';
       this.turns = [];
       void this.load();
     } else if (changed.has('version')) void this.load();
@@ -120,6 +126,12 @@ export class CustomerCardPage extends LitElement {
     }
   }
 
+  /** Taken apart, the number of the bills is somebody else's: the screen around the card moves to his own address (`customer-apart`). */
+  private corrected(card: CustomerCard) {
+    if (this.correct === 'apart') this.dispatchEvent(new CustomEvent('customer-apart'));
+    void this.load(card);
+  }
+
   private onPart(part: string) {
     if (!part && this.opened) {
       window.history.back();
@@ -136,7 +148,8 @@ export class CustomerCardPage extends LitElement {
   /** The details of a customer of the bills are kept in the form he always had (his number, notes, accounts, removing him). */
   private edit() {
     const billing = this.card?.billing;
-    if (billing && energyAccess().bills) window.location.hash = `${href.customer(billing.id)}?edit=1`;
+    if (billing && this.form && waterAccess().manage) window.location.hash = this.form;
+    else if (billing && energyAccess().bills) window.location.hash = `${href.customer(billing.id)}?edit=1`;
     else this.change = 'details';
   }
 
@@ -185,15 +198,17 @@ export class CustomerCardPage extends LitElement {
     const now = this.card.holdings.filter((h) => h.running);
     const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
     const can = {
-      edit: this.card.billing && !this.card.billing.closed ? energy.bills || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
+      edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().manage) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
       account: energy.manage && !this.card.billing?.closed, match: energy.manage,
+      entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
       turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? waterAccess().manage : energy.manage) },
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .open=${this.part} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
-        @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
+        @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-entry=${() => (this.correct = 'entry')} @card-apart=${() => (this.correct = 'apart')} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => void this.load(e.detail.card)}></customer-card-changes>
+      <customer-card-corrections .card=${this.card} .open=${this.correct} ?tall=${this.layout === 'phone'} @close=${() => (this.correct = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.corrected(e.detail.card)}></customer-card-corrections>
       ${turnoverDialog({ unitId: this.turning, customerId: this.card.id, at: this.undoing ? 'undo' : '', close: (end) => { this.turning = ''; if (end) void this.load(); } })}`;
   }
 }
