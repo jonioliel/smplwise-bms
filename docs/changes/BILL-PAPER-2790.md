@@ -23,9 +23,14 @@ tests of the history two were red on b0ae8a36c, and three hold what does not cha
 and are covered by the full check of 2.79.
 
 In the browser `electricity-bills.spec.ts` on the desktop size, on d50d6441b: 21 passed; the bill on the screen did not change after it. The
-test of an address in Latin letters was red on the screen of 17ec90875. The tablet and the phone sizes: NOT_RUN, covered by the full check of
-2.79. The type check of the product had no errors and the lint of the changed files was clean. The type check of the tests had one error, in
+test of an address in Latin letters was red on the screen of 17ec90875. The tablet and the phone ran later, below. The type check of the product had no errors and the lint of the changed files was clean. The type check of the tests had one error, in
 `frontend/tests/customer-card-wire.ts`; it was there before this row, and the line is replaced in 2.78.
+
+Merged on trial with pilot/CUSTOMERS-2790 at c85f46dd0 and the record of statements of 8de12a9f7, on the test server on the same day:
+`electricity-bills.spec.ts` 21 passed on each of the desktop, the tablet and the phone; the four browser files beside it 42; the paper, the
+history, the PDF and the ledger 154 passed, 1 skipped; the turnover, the customer parts and the count forms 267; the bills of electricity
+and water 140. Both type checks and the lint had no errors. The test of two pages failed once before that, when the busy server drew it with
+the simple engine; it asks for the regular one now. The check that comes after that head (b6a633ba3) merges without a conflict: NOT_RUN together.
 
 Looked at, as a PDF of the regular engine (WeasyPrint): a regular bill, a final one, one of three days, a silent meter, a correction, a draft
 without an opening reading, long names, seven meters on two pages, names in English, a price that changed inside the period. Not looked at: a
