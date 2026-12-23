@@ -76,6 +76,14 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 - **Privacy**: a purged resident leaves his customer; a private customer without a number goes with his last resident. The details of a
   billing customer stay with the bills.
 - **Backup**: the four tables travel with the residents' tables; an older archive keeps the current rows.
+- **A backup from before the customers, restored over customers that exist** (`services/customer_restore.py`, two calls in
+  `backup.restore`): the billing customers, the units and the residents are then the archive's. What a customer points at and is not there
+  any more is taken off - the billing customer, a stay in a unit or floor, a contact, an answer of the matching - with one audit row,
+  `customers.restore.after`, that holds four counts and nothing else. His name and details, which lived in the billing customer, stay with
+  him; they stay the bills' side's, so the building's manager is not shown what he was not shown before. The card says that the bills are
+  not in the backup that was restored and offers the matching (`bills_lost` of `/parts`, `customers.bills_lost_at`), until he has a billing
+  customer again. An inquiry is linked through its resident and its unit, so nothing of it is stored on the customer. A turnover and the days
+  of an account are settings, and come back or go with the archive's settings.
 
 ## 3. The product (switch on)
 
@@ -95,11 +103,12 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   and `door-source.ts`. "Is it the same customer?" is asked around every save that can make a second customer, the account wizard included.
 - **"Late"** is only by a stored due date; a bill without one is "to pay". Committee charges are read-only, for the days he held the
   place, and only for whoever may see the payments of that building. Inquiries are of his contacts, or of the unit while he held it.
-- **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780. The key is shown once `customer-card/turnover-dialog.ts` is in the build
-  (`turnover.ts`), to whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit. The form of a
+- **Replacing the customer of a unit** is CUSTOMER-TURNOVER-2780 (server) and CUSTOMER-TURNOVER-UI-2780 (the window, fetched when it is opened,
+  `turnover.ts`). Its key is for whoever manages the residents, the accounts and the bills: in the card with one unit, else from the unit, and
+  the title row of the units says so. The form of a
   new resident never ends a customer: "a new customer instead" opens the same dialog with the name, the phone and the date that were typed.
   Closing it returns to the form as it was; after it saved, the form says so and the resident's card is still to be created, unless he has one
-  in the unit already. While the dialog is not in the build the person can only join. The form of a new customer opens it too, with everything
+  in the unit already. The form of a new customer opens it too, with everything
   that was typed: the units of the floor that are taken on the chosen day carry the name of their customer (one `preview` of the whole floor), so
   nobody fills in a form that would be refused; after it saved, the card of whoever came in opens.
 - **A unit that several customers share** shows all of them, each with the way to his card and, for whoever may, his own key to replace him.
@@ -107,8 +116,19 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
   pages ask for no new permission.
 - **From a meter to its consumption**: the card draws the consumption of each meter (a day, a month, a year) and leads to the full consumption
   on the one page of that meter (`&part=use`).
+- **A meter counts for each customer only in his own days** (`starts_on`, `ends_on` of a meter in `GET /customers/{id}/parts`). The chart asks
+  the meter from the first midnight of those days to the last one, where the building is, so a month of a turnover is split between the two.
+  A meter that ended says until when and has no way to its page, whose values belong to whoever came after. A meter that counted in two periods
+  has a row for each (`askedOf` in `customer-card/model.ts`).
 - **Initials** are those of the whole product (`components/avatar-initials.ts`); a business has the building. With the switch off the list
   keeps its two letters of today.
+- **The way back**: the part that is open on a phone, and the tab on a tablet, are in the address (`?part=`), so Back goes from a part to the
+  card and only then to the list, and whoever comes back from a bill is where he was. The list keeps its page, filter and search while a
+  customer is open, in the memory of the page and never in the address: what is typed there is a name.
+- **The focus** follows whoever works with a keyboard or a screen reader: from a part to the way back and again to its line, to the next
+  pair after a matching, to the step of the form on a phone (which says its number), and to the first field that stops a save, with the reason
+  beside it. Every box of the people of a customer is named after its person, and shows again what the server refused.
+- **Long figures**: an eight-figure amount takes room from its neighbours or goes to the next line; it is never cut and never hides a name.
 - **Tab rows** (the parts of the card on a tablet, the groups of the matching) follow the tab settings of the system.
 - **Hebrew kept on purpose** (`docs/i18n/EN_RATCHET.json`, `keptTotal` 953 -> 960, a raise to review): six names of the three new tab rows in
   `i18n/nav-labels.ts`, a table that holds the four languages side by side, and one matcher of a company's legal suffix in
@@ -118,18 +138,24 @@ invented customers (`00a` customers, `00b` the side sheet, `00c` residents of a 
 
 ## 4. Not built
 
-In 2.78 there is no entry (access) part and no messages part in the card; what a resident sees in the residents' app is 2.79. Also not
+There is no entry (access) part and no messages part in the card yet; what a resident sees in the residents' app is the version after. Also not
 built: the file import through the same path, following a unit that is merged into another, Arabic and Russian texts.
 
 ## 5. Tests
 
 - `smplwise_vms/backend/tests/test_customers_2780.py` (committed before the code: 31 of 32 failed).
 - `smplwise_vms/backend/tests/test_customer_parts_2780.py`: the bills, consumption, charges and inquiries of the card by permission and by days.
+- `smplwise_vms/backend/tests/test_customer_restore_2790.py`: a backup of 2.76, 2.77 and 2.78 restored over customers that exist; every screen
+  opens, what is gone is unlinked and counted, his details stay, and a form that was open before the restore is refused.
+  PC, 2026-12-23: 12 passed at `83a8b36d7`; the nine of them that run for every version all failed on the code before the correction.
 - `frontend/tests/customer-card-off-2780.spec.ts`: with the switch off the customers, the wizard, the residents and the inquiries are as today.
-- `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer
-  a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
+- `frontend/tests/customer-card-on-2780.spec.ts`: with it on the customers, the card, the form of before, the first matching, a new customer,
+  a taken unit and the way to the turnover and back, the days of each customer on one meter, a unit two customers share and the switch in the settings, on the real screens; the pictures of them with `SW_EVIDENCE=1`. Three of its tests
   were written red (server, `ff7436e81`: 7 failed, 2 passed) for what the standing check of the merged branch found missing against 2.77: the
   card after its form saved, the way back after a customer was removed, and the details in a row of the list on a phone.
+- `frontend/tests/customer-card-care-2780.spec.ts`: Back and the focus, the list as it was left, why a form does not save, the names of the
+  boxes, a refusal that is seen, an eight-figure amount at 360 and 768 pixels, a customer with a one-letter name and nothing else, and the card after a
+  restore that lost his bills.
 - `frontend/tests/unit-customer-card-2780.spec.ts`: the rules of `model.ts`, the names of places, the lazy mockup.
 - `frontend/tests/evidence-customer-card-mockup-2780.spec.ts` (`SW_EVIDENCE=1`): the pictures of `docs/design/evidence/CUSTOMER-CARD-2780/`
   and, on each of them, that nothing is cut; demo, worst-case and empty data. `evidence-customer-card-today-2780.spec.ts`: the real
@@ -149,12 +175,12 @@ built: the file import through the same path, following a unit that is merged in
 `management/tasks.json`:
 
 ```json
-{"id": "CUSTOMER-CARD-2780", "title": "One customer behind the bills, the units and the residents: mockup for the owner's approval and the server base (off)", "epic": "TENANTS",
- "phase": "V2", "dependencies": ["PAGE-ACCESS-2770"], "chapters": [], "screens": ["#/mockup/customer-card"], "owner_role": "fullstack",
+{"id": "CUSTOMER-CARD-2780", "title": "One customer behind the bills, the units and the residents: the customer card, the first matching, one creation form (off by default)", "epic": "TENANTS",
+ "phase": "V2", "dependencies": ["PAGE-ACCESS-2770"], "chapters": [], "screens": ["#/infra/electricity/customers", "#/infra/electricity/customers/match", "#/infra/electricity/customers/new", "#/infra/water/customers/new", "#/tenants/residents", "#/system/tenants", "#/mockup/customer-card"], "owner_role": "fullstack",
  "requires_hardware": false,
- "acceptance": ["A mockup outside the menu, lazy, from the product's components, with invented data: the customer card, the ways in, one creation form with two doors, the same-customer question, the first matching, the residents' app; desktop, tablet and phone; Hebrew and English; nothing cut", "The server base behind customers.enabled (off): one customer at a time in a place, one copy of the details, nothing linked without an answer, permissions of both sides, audit, erasure, backup"],
- "requirement_ids": ["R-CUSTOMER-CARD-2780-1", "R-CUSTOMER-CARD-2780-2"], "test_ids": ["AT-CUSTOMER-CARD-2780-1", "AT-CUSTOMER-CARD-2780-2"], "status": "REVIEW", "blocker": null,
- "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0263_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/routers/customers.py", "docs/changes/CUSTOMER-CARD-2780.md"],
+ "acceptance": ["A mockup outside the menu, lazy, from the product's components, with invented data: the customer card, the ways in, one creation form with two doors, the same-customer question, the first matching, the residents' app; desktop, tablet and phone; Hebrew and English; nothing cut", "The server base behind customers.enabled (off): one customer at a time in a place, one copy of the details, nothing linked without an answer, permissions of both sides, audit, erasure, backup", "The real screens behind the same switch: the card with his units, people, bills, consumption and inquiries, the list, the form of before, the matching, the new customer from both sides; with the switch off the screens are as they were", "A backup from before the customers, restored over customers that exist, leaves no customer without a name or pointing at what is gone"],
+ "requirement_ids": ["R-CUSTOMER-CARD-2780-1", "R-CUSTOMER-CARD-2780-2", "R-CUSTOMER-CARD-2780-3"], "test_ids": ["AT-CUSTOMER-CARD-2780-1", "AT-CUSTOMER-CARD-2780-2", "AT-CUSTOMER-CARD-2780-3"], "status": "REVIEW", "blocker": null,
+ "priority": "P1", "deliverables": ["frontend/src/customer-card/*", "smplwise_vms/backend/smplwise/migrations/0263_customers.sql", "smplwise_vms/backend/smplwise/services/customers.py", "smplwise_vms/backend/smplwise/services/customer_parts.py", "smplwise_vms/backend/smplwise/services/customer_restore.py", "smplwise_vms/backend/smplwise/routers/customers.py", "smplwise_vms/backend/smplwise/routers/customer_parts.py", "docs/changes/CUSTOMER-CARD-2780.md"],
  "evidence": ["docs/design/evidence/CUSTOMER-CARD-2780/"],
  "owner": null, "commit": null, "actual_cost_usd": null}
 ```
@@ -174,7 +200,16 @@ built: the file import through the same path, following a unit that is merged in
 {"id": "AT-CUSTOMER-CARD-2780-2", "requirement_ids": ["R-CUSTOMER-CARD-2780-2"], "task_ids": ["CUSTOMER-CARD-2780"],
  "title": "Customers on the server: permissions of both sides, periods, one copy of the details, the first matching, erasure, backup", "kind": "acceptance",
  "preconditions": ["Build tied to a recorded commit"],
- "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2780.py"],
+ "procedure": ["python -m pytest smplwise_vms/backend/tests/test_customers_2780.py smplwise_vms/backend/tests/test_customer_parts_2780.py smplwise_vms/backend/tests/test_customer_restore_2790.py"],
  "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-22.",
+ "commit": null, "environment": null, "evidence": [], "executed_at": null}
+```
+
+```json
+{"id": "AT-CUSTOMER-CARD-2780-3", "requirement_ids": ["R-CUSTOMER-CARD-2780-3"], "task_ids": ["CUSTOMER-CARD-2780"],
+ "title": "Customer card on the real screens: with the switch on, with it off, and the way through it with Back, a keyboard and long values", "kind": "acceptance",
+ "preconditions": ["Build tied to a recorded commit", "SW_BASE_URL of its preview"],
+ "procedure": ["npx playwright test tests/customer-card-on-2780.spec.ts tests/customer-card-off-2780.spec.ts tests/customer-card-care-2780.spec.ts --workers=2"],
+ "expected": "All tests pass on desktop, tablet and phone, in Hebrew and English, light and dark", "status": "NOT_RUN", "notes": "Registered 2026-12-23.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```

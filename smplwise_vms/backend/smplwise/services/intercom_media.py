@@ -364,7 +364,7 @@ class LocalProvider:
             except ApiError as exc:
                 raise Unavailable("no_credentials") from exc
         elif path != scs.HA:  # AKUVOX-MEDIA-2700: no host - the station's Home Assistant camera when the bridge can read its source
-            raise Unavailable(path)  # `no_host` | `bridge_too_old` | `no_media_route` (AKUVOX-MEDIA-NOMEDIA-2700)
+            raise Unavailable(path)  # `no_host` | `bridge_too_old` | `no_media_route` (AKUVOX-MEDIA-NOMEDIA-2700) | `no_credentials` (no account)
         now = time.time()
         raw = {
             "schema": SCHEMA,
@@ -389,12 +389,16 @@ class LocalProvider:
             raise ApiError(409, "intercom_media_profile_unavailable", "האיכות הזו אינה זמינה לעמדה.")
         sid = station["id"]
         name = scs.stream_name(station)  # review N2: a station id that is not a plain station stream name is a 422 code
-        host = scs.own_host(settings, sid)  # AKUVOX-MEDIA-NOMEDIA-2700: None for a contract row without a media route
-        if not host:
-            # AKUVOX-MEDIA-2700: the station's Home Assistant camera, read through the bridge (station_camera_source)
-            path = scs.route(conn, settings, station)
+        path = scs.route(conn, settings, station)
+        if path != scs.HOST:
+            # AKUVOX-MEDIA-2700: the station's Home Assistant camera, read through the bridge (station_camera_source). HOST needs a host
+            # (AKUVOX-MEDIA-NOMEDIA-2700: a contract row without a media route has none) and an account (STATION-AKUVOX-NO-ACCOUNT-2780)
             if path == scs.NO_MEDIA_ROUTE:
                 raise scs.no_media_route()
+            if path == scs.NO_ACCOUNT:
+                from . import wiskey_camera
+
+                raise wiskey_camera.not_configured()
             if path != scs.HA:
                 raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה אינה ידועה.")
             return scs.stream(conn, settings, station, scs.viewer_of(actor))

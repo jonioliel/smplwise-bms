@@ -21,6 +21,7 @@ from . import account_span, water_settings
 from . import customers as svc
 from .customers import Reach
 from .tenants import gate_payments, inquiries, payments, residents
+from .tenants.gate_unit_names import add_names
 
 UTILITIES = {"power": ("energy", "kwh"), "water": ("water", "m3")}
 BILLS_SHOWN = 60
@@ -140,9 +141,9 @@ def _dues(reach: Reach, held: list[dict[str, Any]], today: str) -> list[dict[str
     found = {r["id"]: r for h in mine for r in conn.execute(
         "SELECT cu.*, c.title, c.amount_minor, c.currency, c.building_id, u.label FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id "
         f"JOIN tenant_units u ON u.id = cu.unit_id WHERE {_IN_STAY.format(day='cu.due_date')} AND (c.state = 'open' OR cu.state = 'paid')", _stay(h)).fetchall()}
-    return [{"id": r["id"], "charge_id": r["charge_id"], "title": r["title"], "unit_id": r["unit_id"], "label": r["label"], "due_date": r["due_date"],
-             "amount_minor": payments.row_amount(dict(r), r["amount_minor"]), "currency": r["currency"], "state": gate_payments.shown_state(r["state"], r["due_date"], today)}
-            for r in sorted(found.values(), key=lambda r: (r["due_date"], r["id"]), reverse=True)]
+    return [{"id": r["id"], "charge_id": r["charge_id"], "title": r["title"], "unit_id": r["unit_id"], "label": r["label"], "unit_name": r["unit_name"], "due_date": r["due_date"],
+             "amount_minor": payments.row_amount(r, r["amount_minor"]), "currency": r["currency"], "state": gate_payments.shown_state(r["state"], r["due_date"], today)}
+            for r in add_names(conn, [dict(r) for r in sorted(found.values(), key=lambda r: (r["due_date"], r["id"]), reverse=True)])]
 
 
 def _inquiries(reach: Reach, held: list[dict[str, Any]], people: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
@@ -173,7 +174,7 @@ def parts(reach: Reach, customer_id: str) -> dict[str, Any]:
     held, people, eid = svc.holdings(reach.conn, customer_id), svc.contacts(reach.conn, customer_id), c["energy_customer_id"]
     here = {x["building_id"] for x in (*held, *people) if x["building_id"]}
     return {"can": {"details": reach.may_edit_details(c), "places": reach.bills_edit or any(reach.tenants and reach.viewer.holds(residents.MANAGE, b) for b in here)},
-            "people": _people(reach, people), "bills": _bills(reach, eid, today), "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
+            "people": _people(reach, people), "bills": _bills(reach, eid, today), "bills_lost": reach.bills_view and eid is None and c["bills_lost_at"] is not None, "use": _use(reach, eid), "meters": _meters(reach, eid, held, today), "dues": _dues(reach, held, today),
             "inquiries": _inquiries(reach, held, people)}
 
 
@@ -185,6 +186,7 @@ def unit(reach: Reach, unit_id: str) -> dict[str, Any]:
     if u is None or not reach.building(u["building_id"]):
         raise not_found(svc.msg("not_found"))
     stays = [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} WHERE h.unit_id = ? OR h.floor_id = ? ORDER BY h.ends_on DESC, h.rowid", (unit_id, u["floor_id"])).fetchall()]
+    add_names(conn, stays)
     now = [h for h in stays if svc._holding_view(h, today)["running"]]
     before = next((h for h in stays if h["ends_on"] and h["ends_on"] < today), None)
     c = reach.customer(now[0]["customer_id"]) if now else None
@@ -203,10 +205,10 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
     matched yet (`id` None)."""
     conn, today = reach.conn, svc._today(reach.conn)
     debts, places = owed(reach, today), {}
-    for h in conn.execute(f"{svc._HOLDING_SQL} ORDER BY h.rowid").fetchall():
+    for h in add_names(conn, [dict(r) for r in conn.execute(f"{svc._HOLDING_SQL} ORDER BY h.rowid").fetchall()]):
         v = svc._holding_view(h, today)
         if v["running"] and (reach.bills_edit or reach.building(h["building_id"])):
-            places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "floor_name", "building_name")})
+            places.setdefault(h["customer_id"], []).append({k: v[k] for k in ("unit_id", "floor_id", "label", "kind", "unit_name", "floor_name", "building_name")})
     rows = [(c["id"], c["energy_customer_id"], c["kind"], c["name"]) for c in map(dict, conn.execute(f"{svc._SQL} ORDER BY c.rowid").fetchall()) if reach.sees(c)]
     if reach.bills_view:
         rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "

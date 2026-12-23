@@ -31,7 +31,7 @@ PREFIX = "/api/v1"
 
 # family -> (output file, router modules). One file per family keeps a frontend module's import small and its diff readable.
 FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "Consumption": ("wire-consumption.ts", ("energy_meters", "energy_billing", "water", "water_billing")),
+    "Consumption": ("wire-consumption.ts", ("energy_control", "energy_connect", "energy_meters", "energy_billing", "water", "water_billing")),
     # CR-RESPONSE-MODELS-B-2450: the routers whose SQL moved in CR-ROUTER-SQL-2450, one file per router
     "Events": ("wire-events.ts", ("events",)),
     "Catalog": ("wire-catalog.ts", ("catalog",)),
@@ -198,6 +198,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "CustomerTurnover": ("wire-customer-turnover.ts", ("customer_turnover",)),  # CUSTOMER-TURNOVER-2780: a unit passes to the next customer
     "Tenants": ("wire-tenants.ts", ("tenants",)),  # TENANTS-CORE-2690: Tenant Relations - settings, summary, building picture, resident cards
     "TenantsStructure": ("wire-tenants-structure.ts", ("tenants_structure",)),  # TENANTS-STRUCT-2690: the structure editor and the file import
+    "TenantsUnitTypes": ("wire-tenants-unit-types.ts", ("tenants_unit_types",)),  # UNIT-TYPES-2780: the unit types, the change of many units
     "TenantsResidents": ("wire-tenants-residents.ts", ("tenants_residents",)),  # TENANTS-RESIDENTS-2690: the residents screen's reads
     "ResidentBills": ("wire-resident-bills.ts", ("resident_bills",)),  # RESIDENT-BILLS-2790: the reports residents sent, for whoever keeps the bills
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link

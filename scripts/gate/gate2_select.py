@@ -83,7 +83,7 @@ KEEP_FULL_FRONTEND = [
 ]
 # narrowed hubs (select_tests would run the whole side; gate 2 attributes the change)
 NARROW_MAIN = re.compile(r"^smplwise_vms/backend/smplwise/(main|body_limit|__init__)\.py$")
-NARROW_MIGRATION = re.compile(r"^smplwise_vms/backend/smplwise/migrations(_energy)?/[^/]+$")
+NARROW_MIGRATION = re.compile(r"^smplwise_vms/backend/smplwise/migrations(_energy|_measure)?/[^/]+$")
 NARROW_ROLES = re.compile(r"^smplwise_vms/backend/smplwise/roles\.json$")
 NARROW_SHELL = re.compile(r"^frontend/src/shell/")
 NARROW_DESIGN = re.compile(r"^frontend/src/(design/|styles/(tokens|base|global|theme|index|reset)[^/]*\.ts$)")

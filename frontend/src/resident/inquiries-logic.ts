@@ -5,7 +5,7 @@
  * stores a request id once, so a retry of the same item never makes a second inquiry. No DOM here (tests/unit-resident-inquiries-2690.spec.ts
  * runs it in node).
  */
-import { fill, pick, type Lang, type Words } from './text';
+import { fill, pick, type Lang, type UnitName, type Words } from './text';
 
 type Addressee = 'committee' | 'management';
 type ResidentState = 'sent' | 'seen' | 'answered' | 'in_handling' | 'closed';
@@ -22,7 +22,7 @@ interface InquiryRow {
   unread: boolean;
 }
 /** One unit the resident may write about (TENANTS-MULTI-UNIT: one per unit of each card; `unit_id` absent from an older gate). */
-interface CardOption { card_id: string; unit_id?: string; building: string; unit: string; to: Addressee[] }
+interface CardOption { card_id: string; unit_id?: string; building: string; unit: string; unit_name?: UnitName | null; to: Addressee[] }
 export interface InquiryList { inquiries: InquiryRow[]; options: CardOption[]; photo: boolean; unread: number }
 export interface Message { id: string; author: 'resident' | Addressee; text: string; at: string; photo: { id: string } | null }
 export interface Conversation { inquiry: InquiryRow; messages: Message[] }
@@ -54,6 +54,7 @@ export const W = {
   waiting: { he: 'ממתין לשליחה', en: 'Waiting to be sent' },
   outboxFull: { he: 'יש כבר כמה פניות שממתינות לשליחה. נסו שוב כשהחיבור יחזור.', en: 'Several inquiries are already waiting to be sent. Try again when the connection returns.' },
   failed: { he: 'השליחה לא הצליחה. נסו שוב.', en: 'Sending did not work. Try again.' },
+  notSent: { he: 'השליחה לא הצליחה. השאירו את הדף פתוח ונסו שוב.', en: 'Sending did not work. Leave this page open and try again.' },
   loadFailed: { he: 'לא הצלחנו לטעון את הפניות.', en: 'We could not load your inquiries.' },
   offlineCopy: { he: 'מוצג מה שנשמר בטלפון.', en: 'Showing what this phone saved.' },
   closedNote: { he: 'הפנייה סגורה. אפשר לפתוח פנייה חדשה.', en: 'The inquiry is closed. You can open a new one.' },
@@ -141,7 +142,8 @@ export interface OutboxItem {
   /** the gate path relative to /<prefix>/api/ */
   path: string;
   body: Record<string, unknown>;
-  at: string;
+  /** only on items a phone kept before 2.78; nobody reads it */
+  at?: string;
   /** for the list while it waits */
   subject?: string;
   inquiry?: string;

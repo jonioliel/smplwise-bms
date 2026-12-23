@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
+from .unit_name import UnitName
 
 NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
@@ -40,6 +41,7 @@ class CustomerHolding(ExactModel):
     floor_id: str | None
     label: str | None
     kind: str | None
+    unit_name: UnitName | None
     floor_name: str | None
     building_id: str | None
     building_name: str | None
@@ -50,41 +52,77 @@ class CustomerHolding(ExactModel):
 
 
 class CustomerContact(ExactModel):
-    """`bills_until`: the last day `sees_bills` is good for (a turnover wrote it); null: no end."""
+    """`sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
+    turnover wrote it); null: no end."""
     card_id: str
     name: str
     role: str
     unit_id: str
     left: bool
-    sees_bills: bool
+    sees_bills: bool | None
     bills_until: str | None
 
 
+class CustomerMay(ExactModel):
+    """What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
+    `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong."""
+    details: list[str]
+    gives_bills: bool
+    entry_day: bool
+    separate: bool
+
+
 class CustomerCard(CustomerHead):
-    """`elsewhere`: he also has places or people this caller may not see."""
+    """`elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
+    customer alike."""
     holdings: list[CustomerHolding]
     contacts: list[CustomerContact]
     elsewhere: bool
+    may: CustomerMay | None = None
+    partial: bool = False
+
+
+class CustomerBillsSide(ExactModel):
+    id: str
+    customer_number: str
+    name: str
+
+
+class CustomerSeparated(ExactModel):
+    """Two customers again: the one of the places and the people, and the one of the bills."""
+    customer: CustomerCard
+    billing: CustomerBillsSide
 
 
 class CustomerList(ExactModel):
     items: list[CustomerHead]
 
 
+class CustomerDetailDiffers(ExactModel):
+    """One detail that the two sides write differently. After the match the one of the bills stays."""
+    field: str
+    bills: str
+    residents: str
+
+
 class CustomerSuggestion(ExactModel):
-    """A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree."""
+    """A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree and no detail differs.
+    `adds`: the details only the customer of the unit has, which go over to the bills."""
     energy_customer_id: str
     customer_number: str
     name: str
     unit_id: str
     label: str
     kind: str
+    unit_name: UnitName | None
     floor_name: str
     building_id: str
     building_name: str
     card_ids: list[str]
     people: list[str]
     reasons: list[str]
+    adds: list[str]
+    differs: list[CustomerDetailDiffers]
     sure: bool
 
 

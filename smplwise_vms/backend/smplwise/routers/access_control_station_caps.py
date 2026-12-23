@@ -39,10 +39,10 @@ def station_capabilities(request: Request, auth: ia.Authority = Depends(_reader)
     """The capabilities of the stations the caller sees, as `{mode, reason, fetched_at, stale, fallback, stations}`."""
     entry = caps.snapshot(settings_of(request), auth.principal.user_id)
     in_copy = {s.get("id") for s in intercom_sync.SYNC.stations() if isinstance(s, dict)}
-    # AKUVOX-READONLY-2610: the stations read only NOW (the durable set and the snapshot, the installation switch
-    # `access.akuvox_writes_allowed` applied); a durable read-only station the snapshot does not hold is still answered, read only
+    # AKUVOX-READONLY-2610: the stations read only NOW (the durable set, the makers of the overview rows and the snapshot, the installation
+    # switch `access.akuvox_writes_allowed` applied); such a station the snapshot does not hold is still answered, read only
     settings = settings_of(request)
     allowed = akuvox_readonly.writes_allowed_conn(conn)
     return caps.view(entry, lambda sid: sid in in_copy and auth.station_level(sid) != ia.NONE,
                      technical=lambda sid: auth.station_level(sid) == ia.TECHNICAL, only_when_read_on=caps.only_when_read(conn),
-                     read_only=akuvox_readonly.read_only_ids(settings, allowed=allowed), known=akuvox_readonly.known(settings))
+                     read_only=akuvox_readonly.read_only_ids(settings, allowed=allowed), known=akuvox_readonly.labels(settings))

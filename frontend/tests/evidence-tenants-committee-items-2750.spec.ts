@@ -9,6 +9,7 @@ import type { TenantCommitteeMember, TenantCommitteeView } from '../src/api/gene
 import type {
   TenantCommitteeCandidate, TenantCommitteeChange, TenantCommitteeItem, TenantCommitteePreview,
 } from '../src/api/generated/wire-tenants-committee-items';
+import { named } from './helpers/unit-types';
 
 // TENANTS-COMMITTEE-SCHEDULES-UI-2750 evidence (docs/changes/TENANTS-COMMITTEE-SCHEDULES-UI-2750.md): the schedule values of the
 // "committee and permissions" tab's third column on the REAL build against mocked routes - invented buildings, names and schedules only,
@@ -21,7 +22,8 @@ import type {
 //   npm run build && SW_BASE_URL=http://127.0.0.1:4791/ npx playwright test tests/evidence-tenants-committee-items-2750.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/TENANTS-COMMITTEE-SCHEDULES-UI-2750');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const err = (code: string, msg: string, details: Record<string, unknown> = {}) => ({ code, user_message: msg, retryable: false, correlation_id: 'mock', details });
 const NOW = '2026-12-19T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.committee.manage', 'tenants.committee.approve', 'tenants.committee.expose', 'schedules.view'];

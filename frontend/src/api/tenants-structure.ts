@@ -21,14 +21,14 @@ export type { TenantsBuilding, TenantsSummary } from './generated/wire-tenants';
 export type UnitKind = 'apartment' | 'shop' | 'office' | 'storage' | 'parking' | 'vacant'; // TENANTS-UNIT-KIND-PARKING-2740: + parking
 export type Numbering = 'run' | 'floor' | 'keep';
 
-/** The quick start: `per_floor` units on every floor, exceptions per floor, floors to add to the tree, the numbering. */
+/** The quick start: `per_floor` units on every floor, exceptions per floor, floors to add to the tree, the numbering. UNIT-TYPES-2780: a
+ * unit's type is an exception's `type`, else the floor's or the building's default (the server's). */
 export interface WizardInput {
   per_floor: number;
-  default_kind?: UnitKind;
   numbering?: Numbering;
   start?: number;
   add_floors?: { level: number; name: string }[];
-  exceptions?: { floor_id?: string | null; level?: number | null; count: number; kind?: UnitKind | null }[];
+  exceptions?: { floor_id?: string | null; level?: number | null; count: number; type?: string }[];
 }
 
 interface PlanToken {
@@ -50,13 +50,15 @@ export const addTreeFloor = (buildingId: string, name: string, level: number) =>
 /** Remove an empty floor this screen added to the tree (any other floor is removed in the site tree: 409). */
 export const removeTreeFloor = (floorId: string) => api<TenantsFloorRemoved>(path`tenants/floors/${floorId}`, { method: 'DELETE' });
 
-/** A unit at the end of a floor; without a label it takes the floor's last label with a letter (23 -> 23א). */
-export const addUnit = (floorId: string, label?: string, kind: UnitKind = 'apartment') =>
-  post<TenantsUnitAnswer>('tenants/units', { floor_id: floorId, kind, ...(label ? { label } : {}) });
+/** A unit at the end of a floor, of the floor's (or the building's) default type; without a label it takes the floor's last label with a
+ * letter (23 -> 23א). */
+export const addUnit = (floorId: string, label?: string) => post<TenantsUnitAnswer>('tenants/units', { floor_id: floorId, ...(label ? { label } : {}) });
 
-interface UnitChange {
+export interface UnitChange {
   label?: string;
-  kind?: UnitKind;
+  /** UNIT-TYPES-2780: what the unit is called (a key of GET tenants/unit-types), and whether it is vacant (it keeps its type) */
+  type?: string;
+  vacant?: boolean;
   entrance?: string;
   sort_order?: number;
   floor_id?: string;
@@ -78,9 +80,11 @@ export const copyFloor = (fromFloorId: string, toFloorIds: string[], apply?: Pla
 
 const RAW = { 'Content-Type': 'application/octet-stream' };
 
-/** Read a CSV or Excel file against the building: what it will create and which rows are wrong. Nothing is stored. */
-export const importPreview = (buildingId: string, file: Blob, floorWord: string) =>
-  api<TenantsImportPreview>('tenants/import/preview' + query({ building_id: buildingId, floor_word: floorWord }), { method: 'POST', body: file, headers: RAW });
+/** Read a CSV or Excel file against the building: what it will create and which rows are wrong. Nothing is stored. UNIT-TYPES-2780:
+ * `kinds` answers the type words nobody knew ({word: a type or `vacant`}). */
+export const importPreview = (buildingId: string, file: Blob, floorWord: string, kinds: Readonly<Record<string, string>> = {}) =>
+  api<TenantsImportPreview>('tenants/import/preview' + query({
+    building_id: buildingId, floor_word: floorWord, kind_map: Object.keys(kinds).length ? JSON.stringify(kinds) : null }), { method: 'POST', body: file, headers: RAW });
 
 /** TENANTS-IMPORT-TEMPLATE-2740: the import's template for the building - every column the import reads, named in `lang`, and one
  * sample row it accepts as it is. The server writes the file from the importer's own column names (no list here). */

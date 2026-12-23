@@ -28,6 +28,13 @@ const he = {
   'residents.m': 'דיירים ועסקים',
   'structure.r': 'מבנה הבניין', // TENANTS-STRUCT-2690
   'structure.c': 'מבנה הבניין',
+  // UNIT-TYPES-2780: the pages of the structure editor (tenants/shell.ts TENANTS_STRUCTURE_PAGES), the same for every site kind
+  'structureEdit.r': 'עריכת המבנה',
+  'structureEdit.c': 'עריכת המבנה',
+  'structureTypes.r': 'סוגים',
+  'structureTypes.c': 'סוגים',
+  'structureImport.r': 'ייבוא מקובץ',
+  'structureImport.c': 'ייבוא מקובץ',
   'inquiries.r': 'פניות',
   'inquiries.c': 'פניות',
   'payments.r': 'תשלומים',

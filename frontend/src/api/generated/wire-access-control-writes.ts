@@ -73,16 +73,17 @@ export interface AccessControlWritesPersonArchivePersonTimingDraft {
   periods: Record<string, string>[];
 }
 
+/** The session with the access system as every answer describes it (services/intercom_sync.IntercomState.as_dict). */
 export interface AccessControlWritesPersonArchiveSync {
   state: string;
   connected: boolean;
   last_error: unknown;
   reconnects: number;
-  started_at: string;
-  fetched_at: string;
+  started_at: string | null;
+  fetched_at: string | null;
   refreshes: number;
   sequence: number;
-  wiskey_version: string;
+  wiskey_version: string | null;
 }
 
 /** Set or remove the person's photo (WisKey `users/update` with `photo`): `{photo: "data:image/jpeg;base64,..." | null, revision, sync_now, client_request_id, expires_at}` - a JPEG of at most 512 x 512 and 32 KB, checked here exactly as WisKey */

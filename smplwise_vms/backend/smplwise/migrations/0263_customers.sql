@@ -4,6 +4,9 @@
 -- customers: the apartment or the company (never each person in it). `energy_customer_id`: the billing customer (energy_customers,
 --   shared by electricity and water), set when the first account is opened - only then is there a customer number. From that moment the
 --   name and the details live there and the columns here are empty: one copy, never two.
+--   `before_bills`: what he had here when he was matched with a billing customer that was there already, as JSON ({"was": {field: value},
+--   "filled": [the fields the bills did not have]}). No answer shows it; it gives each side its own again when the match was wrong.
+--   `bills_lost_at`: a backup from before him was restored and his billing customer is not in it (services/customer_restore).
 -- customer_holdings: what he holds and when - one unit, or a whole floor (a unit added to the floor later is his too). Dates are local
 --   calendar days, both ends included. `starts_on` NULL: nobody said since when - then no bill may be shown to a resident of it.
 --   `together`: somebody confirmed that two customers share the place in the same period.
@@ -25,6 +28,8 @@ CREATE TABLE IF NOT EXISTS customers (
   email               TEXT NOT NULL DEFAULT '',
   tax_id              TEXT NOT NULL DEFAULT '',
   address             TEXT NOT NULL DEFAULT '',
+  bills_lost_at       TEXT,
+  before_bills        TEXT,
   created_by          TEXT,
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL,

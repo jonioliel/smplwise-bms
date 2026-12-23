@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from . import ExactModel
+from .unit_name import UnitName
 
 NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
@@ -51,6 +52,7 @@ class TurnoverPlace(ExactModel):
     floor_id: str | None
     label: str | None
     kind: str | None
+    unit_name: UnitName | None
     floor_name: str | None
     building_id: str | None
     building_name: str | None
@@ -146,6 +148,7 @@ class TurnoverPerson(ExactModel):
     name: str
     unit_id: str
     unit_label: str
+    unit_name: UnitName | None
     side: Literal["leaving", "entering"]
     action: Literal["disconnect", "leave_unit", "start", "stay"]
     passes: Literal["moves", "both"] | None

@@ -47,6 +47,12 @@ export interface RuleBody {
  * ./generated/wire-rules.ts: a field the server renames or drops is a compile error here (code review 07:F8 step 2). The server passes a
  * rule's trigger / scope / window / actions through as stored (documents); they keep the body's hand-written shapes above. */
 export interface Rule extends RuleBody, Omit<Wire.AlarmRule, keyof RuleBody> {}
+/** What an editor and a save send of a stored rule: the body alone. `hidden_cameras` (CAMERA-DENY-REPORTS-2780) stays behind - the server
+ * keeps the cameras it did not show. */
+export function ruleBody(r: Rule): RuleBody {
+  const { name, description, enabled, owner, ha_automation_id, trigger, scope, window, cooldown_s, actions } = r;
+  return JSON.parse(JSON.stringify({ name, description, enabled, owner, ha_automation_id, trigger, scope, window, cooldown_s, actions })) as RuleBody;
+}
 export type DryRunRow = Wire.RuleDryRunRow;
 export type DryRunResult = Wire.RuleDryRun;
 export type RuleAlert = Wire.RuleAlertRow;
@@ -68,7 +74,8 @@ export const listRules = () => get<Omit<Wire.AlarmRuleList, 'rules'> & { rules: 
 export const createRule = (body: RuleBody) => post<Rule>('rules', body);
 export const updateRule = (id: string, body: RuleBody & { revision: number }) => patch<Rule>(path`rules/${id}`, body);
 export const deleteRule = (id: string) => del(path`rules/${id}`);
-export const dryRunRule = (rule: RuleBody, hours = 24) => post<DryRunResult>('rules/dry-run', { rule, hours });
+/** `ruleId`: the stored rule being edited, so the run covers its cameras the editor was not shown too. */
+export const dryRunRule = (rule: RuleBody, hours = 24, ruleId: string | null = null) => post<DryRunResult>('rules/dry-run', { rule, hours, ...(ruleId ? { rule_id: ruleId } : {}) });
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by T052 (alarm rules dry run).
 export const dryRunStored = (ruleId: string, hours = 24) => post<DryRunResult>('rules/dry-run', { rule_id: ruleId, hours });
 export const listAlerts = (unacked = false) => get<Wire.RuleAlertList>(`rules/alerts${unacked ? '?unacked=true' : ''}`);

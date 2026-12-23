@@ -43,6 +43,7 @@ export interface TenantPrivacyCard {
   id: string;
   name: string;
   unit: string;
+  unit_name?: UnitName | null;
   removed: boolean;
   purged: boolean;
 }
@@ -127,6 +128,18 @@ export interface TenantRetentionValues {
   activity_sensitive_months: number;
   link_sends_months: number;
   former_resident_days: number;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

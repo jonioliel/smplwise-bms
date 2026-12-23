@@ -10,12 +10,12 @@ import { onTicketNames } from '../tickets/naming';
 // CR-NAV-LABELS-2436 (review 07:F3): every tab label below comes from i18n/nav-labels.ts (the labels only, in all their languages) - not
 // from the fifteen dictionaries that own the rest of each screen's words; tests/unit-nav-labels-2436.spec.ts keeps it so.
 import {
-  navAnnounce, navBt, navCt, navDwt, navHo, navIt, navIx, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
+  navAnnounce, navBt, navCt, navDwt, navHo, navIr, navIt, navIx, navMc, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
 import { customersOn } from '../customer-card/switch';
-import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
+import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_STRUCTURE_PAGES, structureLabel, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
 import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
 import { addressOpen, openPages, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
 
@@ -570,12 +570,13 @@ export function applyTabsConfig(settings: Record<string, unknown> | null | undef
 }
 
 /** THE helper every tab row asks (the shell's area rows and sections, the settings sub-rows): the style of one section's
- * bar - its own override, else the installation's default for its hierarchy level, else the built-in default. `level`
+ * bar - its own override, else the look the section came with (`look`), else the installation's default for its hierarchy level, else the
+ * built-in default. `level`
  * comes from the registry (TAB_SECTIONS) unless a caller names it. */
 export function tabStyleOf(sectionId: string | null, level?: TabLevel): TabStyle {
   const lvl: TabLevel = level ?? TAB_SECTIONS.find((s) => s.id === sectionId)?.level ?? 1;
   const own = sectionId ? TABS_CONFIG[sectionId]?.style : undefined;
-  return own ?? TAB_STYLES[lvl === 1 ? 'level1' : 'level2'] ?? TAB_STYLE_DEFAULTS[lvl === 1 ? 'level1' : 'level2'];
+  return own ?? TAB_SECTIONS.find((s) => s.id === sectionId)?.look ?? TAB_STYLES[lvl === 1 ? 'level1' : 'level2'] ?? TAB_STYLE_DEFAULTS[lvl === 1 ? 'level1' : 'level2'];
 }
 
 export function tabsConfig(): TabsConfig {
@@ -818,6 +819,7 @@ export function kavarnitSegments(api: boolean, can?: Can): KavarnitSegments {
 // ---------------------------------------------------------------------------------------------
 /** CR-023: the infrastructure area ("תשתיות", #/infra/*) with its one sub-tab "מוני חשמל" (water and generators join later), and its settings tab. */
 export const INFRA_METERS_HREF = '#/infra/electricity/meters';
+export const INFRA_CONTROL_HREF = '#/infra/electricity/control'; // METER-CONTROL-2780
 export const INFRA_SETTINGS_HREF = '#/system/infra';
 export const INFRA_GENERATOR_HREF = '#/infra/generator/live';
 /** CR-INFRA-ELEVATORS: the elevators' live list (devices.read; offered only once an elevator is defined). */
@@ -844,14 +846,25 @@ export const INFRA_TABS: TabItem[] = [
  * `infra.generator`) orders and hides them like every other row. */
 export const INFRA_ELECTRICITY_PAGES: TabItem[] = [
   { id: 'meters', label: tr('מונים'), href: INFRA_METERS_HREF },
+  { id: 'control', label: navMc('tab'), href: INFRA_CONTROL_HREF }, // METER-CONTROL-2780
   { id: 'accounts', label: tr('חשבונות'), href: '#/infra/electricity/accounts' },
   { id: 'bills', label: tr('חיובים'), href: '#/infra/electricity/bills' },
   { id: 'customers', label: tr('לקוחות'), href: '#/infra/electricity/customers' },
 ];
+/** METER-CONTROL-2780: the views of the meter control page (`infra.electricity.control`) and the parts of a meter's page (`infra.electricity.meter`), two more rows of
+ * level 2. The page draws them with meter-control/tabs.ts: the configured order, hidden ones, style and presentation mode, like every row. */
+export const INFRA_CONTROL_VIEWS: TabItem[] = (['overview', 'diagram', 'compare', 'alerts'] as const).map((id) => ({ id, label: navMc(id), ...(id === 'overview' || id === 'diagram' ? { short: navMc(`${id}Short`) } : {}) }));
+export const INFRA_METER_PARTS: TabItem[] = (['now', 'charts', 'use', 'readings', 'manage'] as const).map((id) => ({ id, label: navMc(id), ...(id === 'readings' ? { short: navMc('readingsShort') } : {}) }));
 /** The electricity pages that show money (energy.bills). */
 export const INFRA_MONEY_PAGES: readonly string[] = ['bills', 'customers'];
 // GENLOG092-295 (owner Q319): the run log is a registry page too, so the tab editor orders / hides it; the screen still shows it only while its switch is on
 export const INFRA_GENERATOR_PAGES: TabItem[] = (['live', 'alerts', 'charts', 'history', 'log'] as const).map((id) => ({ id, get label() { return navGeneratorPage(id); }, href: `#/infra/generator/${id}` }));
+/** ELEC-ONE-PLACE-2780: the rows inside the electricity and water pages and the infrastructure settings. An address belongs to its page, so an entry has none here. */
+const parts = (ids: readonly Parameters<typeof navIr>[0][]): TabItem[] => ids.map((id) => ({ id, get label() { return navIr(id); } }));
+export const INFRA_ELECTRICITY_ACCOUNT_PARTS: TabItem[] = parts(['status', 'history', 'bills']);
+export const INFRA_WATER_ACCOUNT_PARTS: TabItem[] = parts(['status', 'history', 'bills']);
+export const INFRA_WATER_SETTINGS_PARTS: TabItem[] = [{ id: 'prices', get label() { return navIr('waterPrices'); } }, { id: 'alerts', get label() { return navIr('waterAlerts'); } }];
+export const INFRA_SETTINGS_PARTS: TabItem[] = [...parts(['prices', 'calendar', 'business', 'meter-tree', 'meter-alerts', 'retention', 'generator', 'elevators', 'temperature', 'insights']), { id: 'maintenance', get label() { return navMt('section'); } }];
 /** CUSTOMER-CARD-2780: the rows inside the customer screens - configurable like every tab row (`ui.tabs`: order, hidden, look; a dropdown by
  * the tabs mode). They navigate inside their screen, so an item has no address. Offered in the editor while the customer card is on. */
 export const CUSTOMER_CARD_PARTS: TabItem[] = [
@@ -882,6 +895,14 @@ export const INFRA_WATER_PAGES: TabItem[] = [
 /** The water pages that show money (water.bills) and the managers' page. */
 export const INFRA_WATER_MONEY_PAGES: readonly string[] = ['bills', 'customers'];
 export const INFRA_WATER_MANAGE_PAGES: readonly string[] = ['settings'];
+/** CUSTOMERS-2790: what opens a page of electricity or water, any one of these. With the customer card on, the customers open also to whoever
+ * keeps them (the server lets him read and create one, without an amount); while it is off they stay with the bills, as they were. */
+export function infraPageNeeds(area: 'electricity' | 'water', id: string): readonly string[] {
+  const of = area === 'water' ? 'water' : 'energy';
+  if (id === 'customers' && customersOn()) return [`${of}.bills`, `${of}.manage`];
+  if ((area === 'water' ? INFRA_WATER_MONEY_PAGES : INFRA_MONEY_PAGES).includes(id)) return [`${of}.bills`];
+  return [area === 'water' && INFRA_WATER_MANAGE_PAGES.includes(id) ? 'water.manage' : `${of}.view`];
+}
 
 /** A screen's page row (`infra.electricity` / `infra.generator` / `infra.water`) shaped by `ui.tabs`: the configured order, the hidden pages left out
  * (never all of them), with a backend only - the static demo shows the defaults, like every other row. The caller passes only the pages
@@ -897,12 +918,12 @@ export function infraPageTabs<T extends { id: string }>(section: 'infra.electric
 export function infraEntryHref(tabId: string, can?: Can): string | null {
   const own = (section: string) => isSectionConfigured(section) || pagesLimited();
   if (tabId === 'electricity' && own('infra.electricity')) {
-    const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || can('energy.bills'));
+    const pages = openTabs(INFRA_ELECTRICITY_PAGES).filter((p) => !INFRA_MONEY_PAGES.includes(p.id) || !can || infraPageNeeds('electricity', p.id).some((n) => can(n)));
     return configureTabs('infra.electricity', pages)[0]?.href ?? null;
   }
   if (tabId === 'generator' && own('infra.generator')) return configureTabs('infra.generator', openTabs(INFRA_GENERATOR_PAGES).filter((p) => p.id !== 'log' || GENERATOR_LOG_ON))[0]?.href ?? null;
   if (tabId === 'water' && own('infra.water')) {
-    const pages = openTabs(INFRA_WATER_PAGES).filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || can('water.bills')) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
+    const pages = openTabs(INFRA_WATER_PAGES).filter((p) => (!INFRA_WATER_MONEY_PAGES.includes(p.id) || !can || infraPageNeeds('water', p.id).some((n) => can(n))) && (!INFRA_WATER_MANAGE_PAGES.includes(p.id) || !can || can('water.manage') || can('system.configure')));
     return configureTabs('infra.water', pages)[0]?.href ?? null;
   }
   return null;
@@ -1603,6 +1624,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   [MULTIMEDIA_SETTINGS_HREF]: ['system.configure'],
   // CR-023: energy.view / energy.manage are installation-scope in v1; the settings tab is for managers (prices, business) and system administrators (retention)
   [INFRA_METERS_HREF]: ['energy.view'],
+  [INFRA_CONTROL_HREF]: ['energy.view'], // METER-CONTROL-2780
   [INFRA_GENERATOR_HREF]: ['generator.view'],
   [INFRA_ELEVATORS_HREF]: ['devices.read'],
   [INFRA_TEMPERATURE_HREF]: ['devices.read'],
@@ -1665,7 +1687,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   '#/investigate/playback': ['video.playback'],
   '#/investigate/playback/sync': ['video.playback'],
   '#/investigate/floors/f0/history': ['video.playback'],
-  '#/investigate/reviews': ['events.read', 'analytics.read'], // NN5-F1B: the Frigate review screen's own permission opens it too
+  '#/investigate/reviews': ['events.read'],
   '#/investigate/search': ['events.read'],
   '#/investigate/cases': ['cases.manage'],
   '#/investigate/rules': ['rules.manage'],
@@ -1699,7 +1721,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF, EVIDENCE_LINKS_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_CONTROL_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF, EVIDENCE_LINKS_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope
@@ -2116,6 +2138,8 @@ export interface TabSectionDef {
   /** TABSET-293: whether the editor lists the section right now (an optional area that is switched off is not listed; its stored
    * entry is kept untouched). Absent = always. */
   available?: () => boolean;
+  /** ELEC-ONE-PLACE-2780: a row that had a look of its own before it joined the settings keeps it until somebody chooses another. */
+  look?: TabStyle;
   /** TABSET-293: some of the section's tabs are offered only once the installation has something of their kind (multimedia players
    * and groups, the generator, elevators): the editor says so under the card. */
   offered?: boolean;
@@ -2124,7 +2148,7 @@ export interface TabSectionDef {
 const plain = (items: readonly { id: string; label: string; href?: string }[]): TabItem[] => items.map((i) => ({ id: i.id, label: i.label, href: i.href }));
 
 /** TABSET-293: one registry entry; label and where are read at render time (the document language, the tickets module's own name). */
-function tabSection(id: string, label: () => string, where: () => string, tabs: () => TabItem[], level: TabLevel, extra: Partial<Pick<TabSectionDef, 'bar' | 'available' | 'offered'>> = {}): TabSectionDef {
+function tabSection(id: string, label: () => string, where: () => string, tabs: () => TabItem[], level: TabLevel, extra: Partial<Pick<TabSectionDef, 'bar' | 'available' | 'offered' | 'look'>> = {}): TabSectionDef {
   return { id, get label() { return label(); }, get where() { return where(); }, tabs, level, ...extra };
 }
 
@@ -2143,8 +2167,13 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   tabSection('wiskey', () => tst('wiskeyLabel'), () => tst('wiskeyWhere'), () => plain(WISKEY_TABS), 1),
   tabSection('infra', () => tst('infraLabel'), () => tst('infraWhere'), () => plain(INFRA_TABS), 1, { offered: true }),
   tabSection('infra.electricity', () => tst('infraElectricityLabel'), () => tst('infraElectricityWhere'), () => plain(INFRA_ELECTRICITY_PAGES), 2),
+  tabSection('infra.electricity.control', () => tst('infraControlLabel'), () => tst('infraControlWhere'), () => plain(INFRA_CONTROL_VIEWS), 2), // METER-CONTROL-2780
+  tabSection('infra.electricity.meter', () => tst('infraMeterLabel'), () => tst('infraMeterWhere'), () => plain(INFRA_METER_PARTS), 2),
+  tabSection('infra.electricity.account', () => tst('infraElectricityAccountLabel'), () => tst('infraElectricityAccountWhere'), () => plain(INFRA_ELECTRICITY_ACCOUNT_PARTS), 2, { look: 'pill' }), // ELEC-ONE-PLACE-2780
   tabSection('infra.generator', () => tst('infraGeneratorLabel'), () => tst('infraGeneratorWhere'), () => plain(INFRA_GENERATOR_PAGES), 2),
   tabSection('infra.water', () => tst('infraWaterLabel'), () => tst('infraWaterWhere'), () => plain(INFRA_WATER_PAGES), 2), // CR-WATER78
+  tabSection('infra.water.account', () => tst('infraWaterAccountLabel'), () => tst('infraWaterAccountWhere'), () => plain(INFRA_WATER_ACCOUNT_PARTS), 2, { look: 'pill' }), // ELEC-ONE-PLACE-2780: + the water settings
+  tabSection('infra.water.settings', () => tst('infraWaterSettingsLabel'), () => tst('infraWaterSettingsWhere'), () => plain(INFRA_WATER_SETTINGS_PARTS), 2, { look: 'pill' }),
   // SERVICEIA1-295: level 1 = the sections that have pages on this build; level 2 = the page rows of the sections with two pages or more
   tabSection('tickets', () => tt('area'), () => tst('ticketsWhere', { name: tt('area') }), () => plain(TICKETS_TABS.filter((t) => TICKETS_PAGE_ROWS[t.id as TicketsSection].length > 0)), 1, { available: () => ticketsModuleOn() }),
   ...TICKETS_CONFIGURABLE_SECTIONS.map((sec) => tabSection(`tickets.${sec}`, () => tst('ticketsSectionLabel', { name: tt('area'), section: sectionLabel(sec) }), () => tst('ticketsSectionWhere', { section: sectionLabel(sec) }),
@@ -2155,11 +2184,14 @@ export const TAB_SECTIONS: TabSectionDef[] = [
   // RELEASE-2690-TRAIN (TABSET-293's rule, row TENANTS-CORE-2690's area): the category's tab row while the module is on; its card says
   // "The {name} tabs" like the tickets area, named by the site kind ("קשרי דיירים" / "פרסום")
   tabSection('tenants', () => tenantsAreaLabel(), () => tst('ticketsWhere', { name: tenantsAreaLabel() }), () => plain(TENANTS_TABS), 1, { available: () => tenantsModuleOn() }),
+  // UNIT-TYPES-2780: the pages of the structure editor (editing, types, import) - a level-2 row like every other inner bar
+  tabSection('tenants.structure', () => tst('ticketsSectionLabel', { name: tenantsAreaLabel(), section: structureLabel() }), () => tst('ticketsSectionWhere', { section: structureLabel() }), () => plain(TENANTS_STRUCTURE_PAGES), 2, { available: () => tenantsModuleOn() }),
   tabSection('customers.card', () => tst('customersCardLabel'), () => tst('customersCardWhere'), () => plain(CUSTOMER_CARD_PARTS), 2, { available: customersOn }),
   tabSection('customers.match', () => tst('customersMatchLabel'), () => tst('customersMatchWhere'), () => plain(CUSTOMER_MATCH_GROUPS), 2, { available: customersOn }),
   tabSection('customers.place', () => tst('customersPlaceLabel'), () => tst('customersPlaceWhere'), () => plain(CUSTOMER_PLACE_VIEWS), 2, { available: customersOn }),
   tabSection('system', () => tst('systemLabel'), () => tst('systemWhere'), () => plain(AREA_TABS.system), 1),
   tabSection('system.security', () => tst('systemSecurityLabel'), () => tst('systemSecurityWhere'), () => plain(SECURITY_SETTINGS_TABS), 2),
+  tabSection('system.infra', () => tst('systemInfraLabel'), () => tst('systemInfraWhere'), () => plain(INFRA_SETTINGS_PARTS), 2, { look: 'pill' }), // ELEC-ONE-PLACE-2780
 ];
 
 /** The `ui.tabs` section of the tab row the shell draws under an area's head: in the security area the row is the current
@@ -2194,11 +2226,16 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [WISKEY_TABS, 'wiskey'],
     [MULTIMEDIA_TABS, 'multimedia'], // TABSET-293: the multimedia, infrastructure and tickets rows follow ui.tabs too
     [INFRA_TABS, 'infra'],
+    [INFRA_ELECTRICITY_ACCOUNT_PARTS, 'infra.electricity.account'], // ELEC-ONE-PLACE-2780
+    [INFRA_WATER_ACCOUNT_PARTS, 'infra.water.account'],
+    [INFRA_WATER_SETTINGS_PARTS, 'infra.water.settings'],
+    [INFRA_SETTINGS_PARTS, 'system.infra'],
     [TICKETS_TABS, 'tickets'],
     [TICKETS_REQUESTS_PAGES, 'tickets.requests'], // SERVICEIA1-295: the sections' page rows
     [TICKETS_VENDORS_PAGES, 'tickets.vendors'],
     [TICKETS_SCOPE_TABS, 'tickets.scopes'], // SERVICEIA3-295: the list's scope segment
     [TENANTS_TABS, 'tenants'], // RELEASE-2690-TRAIN: the Tenant Relations category's row
+    [TENANTS_STRUCTURE_PAGES, 'tenants.structure'], // UNIT-TYPES-2780
     [CUSTOMER_CARD_PARTS, 'customers.card'], // CUSTOMER-CARD-2780
     [CUSTOMER_MATCH_GROUPS, 'customers.match'],
     [CUSTOMER_PLACE_VIEWS, 'customers.place'],

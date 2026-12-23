@@ -158,7 +158,8 @@ App and phase B, The gate: limits and timeouts, Resident page and invitation.
 **B. Editing by floor.** Pick a floor and an apartment:
 - **Add an apartment:** it gets a letter, for example 23A, and the neighbours' numbers do not change.
 - **Rename:** the cards and the paired phones stay with the apartment.
-- **Kind:** apartment, shop, office, storage, parking (**from 2.74**) or vacant. An existing unit does not change kind by itself: storage stays storage. A "vacant" apartment cannot hold a card.
+- **Type** (**from 2.78** a list of every unit type, see 2.3): what the unit is called on every screen comes from its type, for example "Room 304" or "Shop 12A". An existing unit does not change type by itself: a storeroom stays a storeroom.
+- **"Vacant"** (**from 2.78** a key beside the type): a state, not a type. A vacant shop is still a shop. A vacant unit cannot hold a card, and a unit with a card cannot be marked vacant.
 - **Area** (**from 2.73**): an "area" field in m² under the apartment's name, with a "save the area" button. The area is used only for a
   payment request by area (chapter 7).
 - **Merge:** the cards of one apartment move to the other. When the same phone is on both, the two cards are folded into one. This can
@@ -168,8 +169,35 @@ App and phase B, The gate: limits and timeouts, Resident page and invitation.
 
 **C. Import a file.** See chapter 3.
 
+**D. Types** (**from 2.78**). See 2.3.
+
 **To check:** a building with several entrances. The quick start has no entrance field. Set the entrance per apartment when editing, or in
 the "entrance" column of the import.
+
+### 2.3 Unit types (from 2.78)
+A mixed building has apartments, shops, a whole leased floor, hotel rooms, storerooms and parking. Every unit has a type, and the type
+says what it is called everywhere: the building, the resident card, messages, inquiries, payments, exports and the residents' app.
+
+**The types that come with the product:** apartment, unit, shop, office, floor, room, storeroom, parking. They cannot be removed, but
+they can be renamed ("Shop" to "Boutique") and given their original name back.
+
+**A type of your own:** **Settings › Tenant Relations › "Unit types" › "New type"**. For the system administrator, or whoever holds the
+Tenant Relations settings right for the whole installation.
+1. **Singular and plural** in Hebrew. English, Arabic and Russian are optional; a language without a translation shows the Hebrew name.
+2. **"Behaves like":** apartment, shop, office, storeroom or parking. Payments by kind, a message's audience and the import count it so.
+   For example, a clinic behaves like an office.
+3. **An icon.**
+4. **Removing:** a type that has units is removed only after choosing the type that replaces it. Cards and payments do not change.
+- Up to 60 types per installation.
+
+**On "Building structure" › "Types":**
+- **"Type of new units":** for the whole building, and for each floor if needed. It applies to units created from now on: by hand, by the
+  quick start and by an import without a type column.
+- **"Change the type of several units":** choose units on several floors, a whole floor or the whole building, then a type, the "vacant"
+  state, or both. It is all or nothing: if one unit cannot change, none does, and the screen says which.
+
+**The number and the name are free:** 304, 12A, "Garden 2". Two units of one building may carry the same number only under different types,
+for example apartment 1 and parking 1.
 
 ---
 
@@ -190,8 +218,8 @@ Building structure › **"Import a file"**. Each import belongs to one building.
 |---|---|---|
 | Building | the building's name | optional; if present it must be the chosen building |
 | **Floor** | a number: 0, 1, -1; also "ground" or "lobby" | required; a missing floor is created |
-| **Apartment** (or unit, shop, office) | the apartment's number or name | required; a missing apartment is created |
-| Kind | apartment, shop, office, storage, parking ("חניה", "חנייה", "מקום חניה", parking; **from 2.74**), vacant | affects a new apartment only. A re-import that calls a storage unit parking keeps it storage and warns. "חניון" (a car park) is not a unit kind |
+| **Unit** (or apartment, shop, office) | the unit's number or name | required; a missing unit is created. When the building has two units of one number, the kind column is needed too |
+| Kind | the name of a unit type from the list (2.3), singular or plural, or "vacant" | affects a new unit only. A re-import that calls a storeroom parking keeps it a storeroom and warns. Empty: the usual type of the floor or the building. An unknown word: see below |
 | **Area** (**from 2.73**, optional) | a positive number in m², for example 85.5 | fills the apartment's area. A wrong value, or another area for the same apartment in two rows, refuses that row only. An empty cell never clears an area |
 | Entrance | the entrance's name | affects a new apartment only |
 | Name (or full name, resident's name) | the resident's name | without a name no card is created |
@@ -211,6 +239,15 @@ Building structure › **"Import a file"**. Each import belongs to one building.
 | 1 | 2 | Example resident B | 05X-XXXXXXX | tenant | |
 | 2 | 5 | Example resident C | 05X-XXXXXXX | owner | 6 |
 | 2 | 6 | | | | |
+
+**A type the product does not know (from 2.78):** the file is not refused. The list "Unknown types" shows beside the preview, and each word
+gets one of these answers:
+- **An existing type.** A similar one is offered first, for example "Maybe Shop".
+- **"Create a new type":** only for people who may manage the types.
+- **"A vacant unit (not a type)".**
+- **"Without these rows".**
+
+Saving opens once every word has an answer. Nothing is saved before that, except a new type you created.
 
 ### 3.3 An extra unit for the same person
 One person may hold several units, for example the owner of two apartments, or a business with two shops.
@@ -406,7 +443,7 @@ Each request picks one way:
 | Way | What you type | How it is computed |
 |---|---|---|
 | **The same amount for all** | one amount | every unit of the audience owes the same. This is the default, and in 2.72 the only way |
-| **By unit kind** | an amount per kind: apartment, shop, office, storage, parking (from 2.74), vacant unit | a kind without an amount is left out of the request |
+| **By unit kind** | an amount per group: apartment, shop, office, storeroom, parking (from 2.74), vacant unit. A type of your own (from 2.78) counts with the type it behaves like, and its name shows in the group's heading | a kind without an amount is left out of the request |
 | **By area (m²)** | a rate per m² | each unit's area from the building structure, times the rate, rounded to a whole shekel (half rounds up). For example 85.50 m² × 12.50 = 1,068.75, so 1,069 |
 
 **The preview:**
@@ -672,7 +709,7 @@ custom role.
 - **From 2.73:** if "Lives here from" is earlier than the day of the move, it becomes the day of the move (7.3).
 - To another building: first remove the card's extra units.
 
-### 11.7 Electricity and water bills when a unit passes to another customer (from 2.78, not published when this was written)
+### 11.7 Electricity and water bills when a unit passes to another customer (from 2.79, not published when this was written)
 - **One action, "replace the customer in a unit":** the account of who leaves closes the day before the entry, and a new account opens for
   who enters. The final bill is a draft until a person issues it.
 - **A bill that was issued and not paid yet,** and covers days after the leaving: cancel it on the bills screen, then do the replacement.

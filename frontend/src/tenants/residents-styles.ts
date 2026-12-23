@@ -80,10 +80,6 @@ export const residentsCss = css`
   button.well[aria-current='true'] { background: var(--sw-accent-soft); }
   .well .tx { flex: 1; min-inline-size: 0; }
   .well .tx b { display: block; color: var(--sw-heading); font-weight: var(--sw-fw-semibold); font-size: var(--sw-fs-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* how many, always whole; the word after it gives way */
-  .well .tx b.count { display: flex; gap: 0.35em; }
-  .well .tx b.count > span:first-child { flex: none; }
-  .well .tx b.count > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
   .well .tx small { display: block; color: var(--sw-text-2); font-size: var(--sw-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list { display: flex; flex-direction: column; gap: var(--sw-s-1h); min-block-size: 0; }
   .num { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; }

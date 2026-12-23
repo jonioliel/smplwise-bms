@@ -9,11 +9,11 @@
  */
 export const COUNT_WORDS = {
   /** Hebrew nouns, masculine, plural + ים */
-  heM: 'אזור דף אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דייר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טלפון טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
+  heM: 'תעריף אזור דף אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דייר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טלפון טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
     + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עסק עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
     + 'תפקיד תריס תשלום ארגומנט זיהוי',
   /** Hebrew nouns, feminine in ה, plural ות */
-  heF: 'אזהרה תצוגה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
+  heF: 'מדידה פאזה אזהרה תצוגה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
     + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה התנעה',
   /** Hebrew nouns, feminine in ית, plural יות */
   heIt: 'מעלית שקופית תבנית תגית תוכנית',
@@ -55,7 +55,7 @@ export const COUNT_WORDS = {
   heNamed: 'אזור בניין דירה דלת חדר יחידה כרטיס מסך מעלית מצלמה מקליט משבצת עמדה עמוד ערוץ קומה תא',
   enNamed: 'apartment area building camera card channel door elevator floor page recorder room screen slot station unit',
   /** English nouns, the singular only (the plural by the usual rules) */
-  en: 'view account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building business byte calendar call camera camera-day card case battery beacon board digit nvr song status '
+  en: 'phase tariff measurement view account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building business byte calendar call camera camera-day card case battery beacon board digit nvr song status '
     + 'category cell change channel character check checkpoint claim class code colour column component condition conditioner connection connector contact copy corner crash date day decision degree department detection device '
     + 'disconnection disk document door download draft duplicate elevator entry error event excursion export failure fault field file fire fix floor gap generator grant group holiday hour id image incident instalment item '
     + 'iteration job key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification number object opening outage package page pair panel part password '

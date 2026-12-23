@@ -15,7 +15,16 @@ export interface CustomerBilling {
   closed: boolean;
 }
 
-/** `elsewhere`: he also has places or people this caller may not see. */
+export interface CustomerBillsSide {
+  id: string;
+  customer_number: string;
+  name: string;
+}
+
+/**
+ * `elsewhere`: he also has places or people this caller may not see. `partial`: some parts are closed to this caller, about every
+ * customer alike.
+ */
 export interface CustomerCard {
   id: string;
   kind: string;
@@ -29,17 +38,29 @@ export interface CustomerCard {
   holdings: CustomerHolding[];
   contacts: CustomerContact[];
   elsewhere: boolean;
+  may?: CustomerMay | null;
+  partial?: boolean;
 }
 
-/** `bills_until`: the last day `sees_bills` is good for (a turnover wrote it); null: no end. */
+/**
+ * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
+ * turnover wrote it); null: no end.
+ */
 export interface CustomerContact {
   card_id: string;
   name: string;
   role: string;
   unit_id: string;
   left: boolean;
-  sees_bills: boolean;
+  sees_bills: boolean | null;
   bills_until: string | null;
+}
+
+/** One detail that the two sides write differently. After the match the one of the bills stays. */
+export interface CustomerDetailDiffers {
+  field: string;
+  bills: string;
+  residents: string;
 }
 
 /** One customer. The contact details are absent for a caller who may not see them. */
@@ -62,6 +83,7 @@ export interface CustomerHolding {
   floor_id: string | null;
   label: string | null;
   kind: string | null;
+  unit_name: UnitName | null;
   floor_name: string | null;
   building_id: string | null;
   building_name: string | null;
@@ -75,7 +97,27 @@ export interface CustomerList {
   items: CustomerHead[];
 }
 
-/** A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree. */
+/**
+ * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
+ * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ */
+export interface CustomerMay {
+  details: string[];
+  gives_bills: boolean;
+  entry_day: boolean;
+  separate: boolean;
+}
+
+/** Two customers again: the one of the places and the people, and the one of the bills. */
+export interface CustomerSeparated {
+  customer: CustomerCard;
+  billing: CustomerBillsSide;
+}
+
+/**
+ * A billing customer that looks like the people of a unit. `reasons`: phone / name / unit; `sure`: two of them agree and no detail differs.
+ * `adds`: the details only the customer of the unit has, which go over to the bills.
+ */
 export interface CustomerSuggestion {
   energy_customer_id: string;
   customer_number: string;
@@ -83,17 +125,32 @@ export interface CustomerSuggestion {
   unit_id: string;
   label: string;
   kind: string;
+  unit_name: UnitName | null;
   floor_name: string;
   building_id: string;
   building_name: string;
   card_ids: string[];
   people: string[];
   reasons: string[];
+  adds: string[];
+  differs: CustomerDetailDiffers[];
   sure: boolean;
 }
 
 export interface CustomerSuggestions {
   items: CustomerSuggestion[];
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
@@ -107,6 +164,7 @@ export interface CustomersRoutes {
   "POST /api/v1/customers/{customer_id}/billing": CustomerCard;
   "POST /api/v1/customers/{customer_id}/holdings": CustomerCard;
   "PATCH /api/v1/customers/{customer_id}/holdings/{holding_id}": CustomerCard;
+  "POST /api/v1/customers/{customer_id}/separate": CustomerSeparated;
   "POST /api/v1/customers/{customer_id}/contacts": CustomerCard;
   "DELETE /api/v1/customers/{customer_id}/contacts/{card_id}": CustomerCard;
 }

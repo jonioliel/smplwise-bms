@@ -67,16 +67,9 @@ export interface CastPutConfig {
   stopped?: number;
   config: Record<string, unknown>;
   relay: CastConfigRelay;
-  bridge: CastPutConfigBridge;
+  bridge: CastConfigBridge;
   ready: boolean;
   reason: string | null;
-}
-
-export interface CastPutConfigBridge {
-  paired: boolean;
-  version: string;
-  required: string;
-  ready: boolean;
 }
 
 export interface CastPutScreen {

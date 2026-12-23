@@ -47,6 +47,7 @@ from . import gate_payments as gp
 from .gate_payments import (FIELD_RULES, IBAN_LENGTHS, iban_spans, looks_like_card, looks_like_card_or_account,  # noqa: F401
                             looks_like_iban, refused_text)
 from . import settings_doc as sd
+from .gate_unit_names import face, names, pick, unit_names
 from .model import UNIT_KINDS, FieldInvalid, clean_text
 
 MANAGE = "tenants.payments.manage"
@@ -190,11 +191,11 @@ def preview(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], 
     """TENANTS-PAY-BY-SIZE-2730: what a new demand would open, before it is sent - every unit of its audience in the screen's order
     with its amount (or why it has none), how many units it charges and the total. The same checks as `create_charge`; writes nothing."""
     f = clean_charge(conn, building_id, fields, on)
-    units = _priced(conn, building_id, f)
+    units, namer = _priced(conn, building_id, f), names(conn)
     priced = [u for u in units if u["problem"] is None]
     return {"split": f["split"], "currency": f["currency"], "count": len(priced), "total_minor": sum(u["amount_minor"] for u in priced),
             "problems": len(units) - len(priced),
-            "units": [{"unit_id": u["id"], "unit_label": u["label"], "unit_kind": u["kind"], "floor_id": u["floor_id"], "floor_name": u["floor_name"],
+            "units": [{"unit_id": u["id"], "unit_label": u["label"], "unit_kind": u["kind"], "unit_type": namer.type_of(u), "unit_name": namer.of(u), "floor_id": u["floor_id"], "floor_name": u["floor_name"],
                        "area_centi": u["area_centi"], "amount_minor": u["amount_minor"], "problem": u["problem"]} for u in units]}
 
 
@@ -228,7 +229,7 @@ def latest_period(conn: sqlite3.Connection, charge: dict[str, Any]) -> str:
     return found[0] if found else gp.period_of(charge["due_date"])
 
 
-_UNIT_ROW_SQL = ("SELECT cu.*, u.label AS unit_label, u.kind AS unit_kind, f.id AS floor_id, f.name AS floor_name, f.level AS floor_level "
+_UNIT_ROW_SQL = ("SELECT cu.*, u.label AS unit_label, u.kind AS unit_kind, u.type_key, f.id AS floor_id, f.name AS floor_name, f.level AS floor_level "
                  "FROM tenant_charge_units cu JOIN tenant_units u ON u.id = cu.unit_id JOIN floors f ON f.id = u.floor_id")
 _ORDER = " ORDER BY f.level DESC, f.sort_order, u.sort_order, u.label, cu.id"
 
@@ -236,6 +237,15 @@ _ORDER = " ORDER BY f.level DESC, f.sort_order, u.sort_order, u.label, cu.id"
 def unit_rows(conn: sqlite3.Connection, charge_id: str, period: str) -> list[dict[str, Any]]:
     """The rows of one period, in the screen's order (from the roof down, then the unit's order)."""
     return [dict(r) for r in conn.execute(f"{_UNIT_ROW_SQL} WHERE cu.charge_id = ? AND cu.period = ?{_ORDER}", (charge_id, period))]
+
+
+def with_names(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """UNIT-TYPES-2780: `unit_type` and `unit_name` on rows of `unit_rows` that are shown or exported (the counts need neither)."""
+    namer = names(conn)
+    for r in rows:
+        unit = {"label": r["unit_label"], "kind": r["unit_kind"], "type_key": r["type_key"]}
+        r["unit_type"], r["unit_name"] = namer.type_of(unit), namer.of(unit)
+    return rows
 
 
 def counts(rows: list[dict[str, Any]], amount_minor: int, on: str) -> dict[str, int]:
@@ -287,12 +297,13 @@ def picture(conn: sqlite3.Connection, building_id: str, rows: list[dict[str, Any
     by_unit = {r["unit_id"]: r for r in rows}
     floors = conn.execute("SELECT id, name, level FROM floors WHERE building_id = ? AND deleted_at IS NULL ORDER BY level DESC, sort_order, name",
                           (building_id,)).fetchall()
-    units = conn.execute("SELECT u.id, u.label, u.kind, u.floor_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? "
+    units = conn.execute("SELECT u.id, u.label, u.kind, u.type_key, u.floor_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? "
                          "AND u.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY u.sort_order, u.label", (building_id,)).fetchall()
     per_floor: dict[str, list[dict[str, Any]]] = {}
+    namer = names(conn)
     for u in units:
         r = by_unit.get(u["id"])
-        per_floor.setdefault(u["floor_id"], []).append({"id": u["id"], "label": u["label"], "kind": u["kind"], "row_id": r["id"] if r else None,
+        per_floor.setdefault(u["floor_id"], []).append({"id": u["id"], "label": u["label"], "kind": u["kind"], **face(namer, u), "row_id": r["id"] if r else None,
                                                         "state": gp.shown_state(r["state"], r["due_date"], on) if r else "none"})
     return [{"id": f["id"], "name": f["name"], "level": int(f["level"] or 0), "units": per_floor.get(f["id"], [])} for f in floors]
 
@@ -304,8 +315,9 @@ def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, 
     units = _priced(conn, building_id, f)
     stuck = [u for u in units if u["problem"] is not None]
     if stuck:  # TENANTS-PAY-BY-SIZE-2730: never a demand that leaves out a unit of its audience without saying so
+        namer = names(conn)
         raise PaymentsError(422, "tenants_split_units", codes=sorted({u["problem"] for u in stuck}),
-                            units=[{"unit_id": u["id"], "unit_label": u["label"], "code": u["problem"]} for u in stuck[:SPLIT_UNITS_MAX]])
+                            units=[{"unit_id": u["id"], "unit_label": u["label"], "unit_name": namer.of(u), "code": u["problem"]} for u in stuck[:SPLIT_UNITS_MAX]])
     # for `kind` / `area` the demand's own amount is its lowest unit amount: a "from" amount for a reader that knows no other way
     amount = f["amount_minor"] if f["split"] == "same" else min(u["amount_minor"] for u in units)
     cid, stamp = new_id(), now_iso()
@@ -416,8 +428,8 @@ def export_table(conn: sqlite3.Connection, charge: dict[str, Any], rows: list[di
     """The header and one line per row, in the screen's order and with the screen's words."""
     lang = lang if lang in EXPORT_HEADER else "he"
     out: list[list[Any]] = [list(EXPORT_HEADER[lang])]
-    for r in rows:
-        out.append([charge["building_name"], r["floor_name"], r["unit_label"], STATE_WORDS[lang][gp.shown_state(r["state"], r["due_date"], on)],
+    for r in with_names(conn, rows):
+        out.append([charge["building_name"], r["floor_name"], pick(r["unit_name"], lang), STATE_WORDS[lang][gp.shown_state(r["state"], r["due_date"], on)],
                     money(row_amount(r, charge["amount_minor"])), charge["currency"], MEANS_WORDS[lang].get(r["means"] or "", ""), r["reference"] or "",
                     gp.local_date(conn, r["decided_at"]) if r["state"] in ("paid", "exempt") else ""])
     return out
@@ -504,11 +516,12 @@ def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str 
     manager = bool(viewer.holds(MANAGE, card["building_id"]))  # who reported: the same rule as the payments screen (security review M2)
     rows = conn.execute("SELECT cu.id, cu.charge_id, cu.period, cu.due_date, cu.state, cu.means, c.title, "
                         "COALESCE(cu.amount_due_minor, c.amount_minor) AS amount_minor, c.currency, "
-                        "u.label AS unit_label, "
+                        "cu.unit_id, u.label AS unit_label, "
                         "EXISTS (SELECT 1 FROM tenant_payment_reports p WHERE p.charge_unit_id = cu.id AND p.card_id = ?) AS by_card "
                         "FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id JOIN tenant_units u ON u.id = cu.unit_id "
                         f"WHERE ({_file_where(card)[0]}) "
                         "ORDER BY cu.due_date DESC, cu.id LIMIT ? OFFSET ?", (card_id, *_file_where(card)[1], size + 1, offset)).fetchall()
+    named = unit_names(conn, [r["unit_id"] for r in rows]) if len(card["units"]) > 1 else {}
     out: list[dict[str, Any]] = []
     for r in rows[:size]:
         item = {"row_id": r["id"], "charge_id": r["charge_id"], "title": r["title"], "period": r["period"], "due_date": r["due_date"],
@@ -517,7 +530,7 @@ def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str 
         if manager:
             item["reported_by_card"] = bool(r["by_card"])
         if len(card["units"]) > 1:  # TENANTS-MULTI-UNIT: a person with several units sees whose unit each row is
-            item["unit_label"] = r["unit_label"]
+            item["unit_label"], item["unit_name"] = r["unit_label"], named.get(r["unit_id"])
         out.append(item)
     return out, (str(offset + size) if len(rows) > size else None)
 

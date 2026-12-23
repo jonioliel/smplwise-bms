@@ -245,6 +245,8 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("temperature", "infra"),  # CR-INFRA-TEMPERATURE 2.9.1: טמפרטורות - units, history, alert log, routing (read-only)
     Mount("elevators", "infra"),  # CR-INFRA-ELEVATORS: מעליות - definitions, sensor mapping, derived live state (view only)
     Mount("generator", "generator"),  # CR-031: גנרטור - devices, live values, history, alerts, routing (view and alerts only)
+    Mount("energy_control", "energy"),  # METER-CONTROL-SERVER-2780: the meter control page - the tree, the history, the alerts
+    Mount("energy_connect", "energy"),  # METERS-EASY-CONNECT-2780: meters found, several connected at once, every measurement of a meter
     Mount("energy_meters", "energy"),  # CR-023 P1: מוני חשמל - meters, readings, consumption, settings
     Mount("shift_handover", "reports"),  # SHIFT-HANDOVER-2640: the shift handover (write, acknowledge, history; on the summary's switch)
     Mount("shift_summary", "reports"),  # CR-SHIFT114: the shift / 24-hour summary (read-only; OFF by default)
@@ -346,6 +348,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants", "tenants", attr="open_router"),
     Mount("tenants", "tenants"),  # units, resident cards, the building picture (the uniform 404 while off)
     Mount("tenants_structure", "tenants"),  # TENANTS-STRUCT-2690: the structure editor - wizard, unit edits, floor copy, file import
+    Mount("tenants_unit_types", "tenants"),  # UNIT-TYPES-2780: the administrator's unit types, the defaults, the type of many units
     Mount("tenants_residents", "tenants"),  # TENANTS-RESIDENTS-2690: the residents screen's building picture and card list (404 while off)
     Mount("tenants_devices", "tenants"),  # TENANTS-GATE-2690: residents' paired phones, the pairing pause, the building's residents' link
     Mount("tenants_messages", "tenants"),  # TENANTS-MSG-2690: messages to residents (preview, send, receipts, reminder, withdraw)

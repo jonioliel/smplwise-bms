@@ -83,7 +83,7 @@ def test_with_the_setting_on_a_sender_who_sees_residents_sees_the_names(g):
     p = preview(g)
     assert p["names"] is True
     people = [x for group in p["not_reached"] for x in group["people"]]
-    assert "נועם לוי" in [x["name"] for x in people] and all(set(x) == {"card_id", "name", "unit"} for x in people)
+    assert "נועם לוי" in [x["name"] for x in people] and all(set(x) == {"card_id", "name", "unit", "unit_name"} for x in people)
     assert "phone_masked" not in json.dumps(p) and "\"phone\"" not in json.dumps(p) and "050" not in json.dumps(p)
     m = send(g)["message"]
     stored = g.rows("SELECT not_reached_json FROM tenant_messages WHERE id = ?", m["id"])[0]["not_reached_json"]

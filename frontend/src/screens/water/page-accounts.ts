@@ -16,6 +16,8 @@ import { waterCss } from '../../water/styles';
 import { AUTO_LABEL, BILL_STATE, accountChip, astOf, fmtIls, fmtM3, periodChange, periodLabel, sumOrNull, termsOf, type Term } from '../../water/billing-format';
 import { fmtDate } from '../../electricity/format';
 import { wt } from '../../water/i18n';
+import { INFRA_WATER_ACCOUNT_PARTS } from '../../shell/nav';
+import { TabRowController } from '../../shell/tab-row';
 import { SkinController } from '../../design/skin';
 import { bubbleChrome } from '../../styles/bubble-chrome';
 import { dateInputLang } from '../../api/day-format';
@@ -88,6 +90,7 @@ const blank = (): Form => ({ name: '', customer_id: '', terms: [{ sign: 1, meter
 @customElement('water-accounts-page')
 export class WaterAccountsPage extends LitElement {
   readonly bubbleSkin = new SkinController(this);
+  private readonly tabRow = new TabRowController(this, 'area');
   @property({ attribute: false }) segments: string[] = [];
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @state() private access: WaterAccess = waterAccess();
@@ -484,8 +487,8 @@ export class WaterAccountsPage extends LitElement {
       <div class="backrow"><a class="btn ghost sm" href=${`#${BASE}`} data-back><sw-icon name="chevronBack" size="13"></sw-icon>${wt('accounts')}</a><b class="h3">${a.name}</b>${chip(accountChip(a))}<span class="sp"></span>
         ${this.access.bills ? html`<sw-button data-create-bill ?disabled=${this.busy} @click=${() => void this.createDraft(a)}>${wt('createBill')}</sw-button>` : nothing}
         ${this.access.manage ? html`<sw-button icon="edit" data-edit @click=${() => navigate(`${BASE}/${a.id}/edit`)}>${wt('edit')}</sw-button>` : nothing}</div>
-      <sw-segmented label=${wt('accounts')} data-acc-tabs style="align-self:flex-start" value=${t} @change=${(e: CustomEvent<SegmentedChange>) => navigate(e.detail.value === 'status' ? `${BASE}/${a.id}` : `${BASE}/${a.id}/${e.detail.value}`)}
-        .options=${[{ value: 'status', label: wt('tabStatus') }, { value: 'history', label: wt('tabHistory') }, ...(this.access.bills ? [{ value: 'bills', label: wt('tabBills') }] : [])]}></sw-segmented>
+      ${this.tabRow.row({ section: 'infra.water.account', label: wt('accounts'), at: t,
+        items: INFRA_WATER_ACCOUNT_PARTS.filter((p) => p.id !== 'bills' || this.access.bills).map((p) => ({ ...p, href: `#${BASE}/${a.id}${p.id === 'status' ? '' : `/${p.id}`}`, attrs: { 'data-tab': p.id } })) })}
       ${this.error && !this.segments.includes('edit') ? html`<div class="alert err" role="alert">${this.error}</div>` : nothing}
       ${t === 'status' ? this.renderStatus(a) : t === 'history' ? this.renderHistory() : this.renderBills()}
     </div>`;

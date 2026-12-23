@@ -165,6 +165,12 @@
        "floor_id": null,
        "label": "14",
        "kind": "shop",
+       "unit_name": {
+        "he": "חנות 14",
+        "en": "Shop 14",
+        "ar": "متجر 14",
+        "ru": "Магазин 14"
+       },
        "floor_name": "Ground floor",
        "building_id": "b-1",
        "building_name": "Oak Tower",
@@ -181,7 +187,8 @@
        "role": "business",
        "unit_id": "u-14",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
@@ -376,6 +383,7 @@
        "floor_id": "f-1",
        "label": null,
        "kind": null,
+       "unit_name": null,
        "floor_name": "Floor 1",
        "building_id": "b-1",
        "building_name": "Oak Tower",
@@ -392,7 +400,8 @@
        "role": "business",
        "unit_id": "u-101",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
@@ -474,6 +483,12 @@
        "floor_id": null,
        "label": "3",
        "kind": "storage",
+       "unit_name": {
+        "he": "מחסן 3",
+        "en": "Storeroom 3",
+        "ar": "مخزن 3",
+        "ru": "Кладовая 3"
+       },
        "floor_name": "Basement",
        "building_id": "b-1",
        "building_name": "Oak Tower",
@@ -488,6 +503,12 @@
        "floor_id": null,
        "label": "22",
        "kind": "parking",
+       "unit_name": {
+        "he": "חניה 22",
+        "en": "Parking 22",
+        "ar": "موقف 22",
+        "ru": "Парковка 22"
+       },
        "floor_name": "Basement",
        "building_id": "b-1",
        "building_name": "Oak Tower",
@@ -504,7 +525,8 @@
        "role": "business",
        "unit_id": "u-3",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
@@ -646,6 +668,12 @@
        "floor_id": null,
        "label": "407",
        "kind": "apartment",
+       "unit_name": {
+        "he": "דירה 407",
+        "en": "Apartment 407",
+        "ar": "شقة 407",
+        "ru": "Квартира 407"
+       },
        "floor_name": "Floor 4",
        "building_id": "b-1",
        "building_name": "Oak Tower",
@@ -662,7 +690,8 @@
        "role": "tenant",
        "unit_id": "u-407",
        "left": false,
-       "sees_bills": false
+       "sees_bills": false,
+       "bills_until": null
       }
      ],
      "elsewhere": false,
@@ -800,6 +829,7 @@
          "floor_id": "f-5",
          "label": null,
          "kind": null,
+         "unit_name": null,
          "floor_name": "Floor 5",
          "building_name": "Oak Tower"
         },
@@ -808,6 +838,12 @@
          "floor_id": null,
          "label": "4",
          "kind": "storage",
+         "unit_name": {
+          "he": "מחסן 4",
+          "en": "Storeroom 4",
+          "ar": "مخزن 4",
+          "ru": "Кладовая 4"
+         },
          "floor_name": "Basement",
          "building_name": "Oak Tower"
         },
@@ -816,6 +852,12 @@
          "floor_id": null,
          "label": "21",
          "kind": "parking",
+         "unit_name": {
+          "he": "חניה 21",
+          "en": "Parking 21",
+          "ar": "موقف 21",
+          "ru": "Парковка 21"
+         },
          "floor_name": "Basement",
          "building_name": "Oak Tower"
         }
@@ -883,6 +925,7 @@
        "floor_id": "f-5",
        "label": null,
        "kind": null,
+       "unit_name": null,
        "floor_name": "Floor 5",
        "building_id": "b-1",
        "building_name": "Oak Tower",
@@ -897,6 +940,12 @@
        "floor_id": null,
        "label": "11",
        "kind": "shop",
+       "unit_name": {
+        "he": "חנות 11",
+        "en": "Shop 11",
+        "ar": "متجر 11",
+        "ru": "Магазин 11"
+       },
        "floor_name": "Ground floor",
        "building_id": "b-1",
        "building_name": "Oak Tower",
@@ -971,6 +1020,12 @@
        "floor_id": null,
        "label": "11",
        "kind": "shop",
+       "unit_name": {
+        "he": "חנות 11",
+        "en": "Shop 11",
+        "ar": "متجر 11",
+        "ru": "Магазин 11"
+       },
        "floor_name": "Ground floor",
        "building_id": "b-1",
        "building_name": "Oak Tower",

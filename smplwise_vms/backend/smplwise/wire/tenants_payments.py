@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
+from .tenants import UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset({"GET /tenants/charges/{charge_id}/export"})
@@ -99,6 +100,8 @@ class TenantChargeUnit(ExactModel):
     unit_id: str
     unit_label: str
     unit_kind: str
+    unit_type: str | None = None  # UNIT-TYPES-2780
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     floor_id: str
     floor_name: str
     period: str
@@ -120,6 +123,8 @@ class TenantChargeCell(ExactModel):
     id: str
     label: str
     kind: str
+    type: str | None = None  # UNIT-TYPES-2780
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     row_id: str | None
     state: Literal["unpaid", "late", "reported", "paid", "exempt", "none"]
 
@@ -167,6 +172,8 @@ class TenantChargePreviewUnit(ExactModel):
     unit_id: str
     unit_label: str
     unit_kind: str
+    unit_type: str | None = None  # UNIT-TYPES-2780
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     floor_id: str
     floor_name: str
     area_centi: int | None

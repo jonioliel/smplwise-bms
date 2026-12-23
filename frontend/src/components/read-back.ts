@@ -1,4 +1,4 @@
-import { html, nothing, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
+import { html, nothing, type LitElement, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
 import './sw-state-panel';
 import { tr } from '../i18n/msg/components';
 
@@ -19,7 +19,12 @@ import { tr } from '../i18n/msg/components';
  *
  *  - `confirm(say, holds)`: reads, and announces when the read succeeded; `holds` (a switch): only if the state read is the one asked for;
  *  - `landed()`: the screen's `load()` calls it whenever it read well, so any later read settles what still waits;
- *  - a new `confirm` replaces the one that waits; a refused action leaves it (what is on the screen is still not confirmed).
+ *  - a new `confirm` replaces the one that waits; a refused action leaves it (what is on the screen is still not confirmed);
+ *  - `forget()`: the screen shows something else now (another request, another item): what waits is not announced on it;
+ *  - the row comes into view when it opens (TRUE-RESULTS-2780): the key pressed may be far below the screen's messages.
+ *
+ * The screen keeps what it shows when a later read fails: an empty list or a missing card is a state nobody read. And a method that says
+ * "done" beside a read that may have failed is found by `tests/unit-announce-after-read-2780.spec.ts`.
  */
 export class ReadBack implements ReactiveController {
   private waits: { say: () => void; holds: () => boolean } | null = null;
@@ -27,6 +32,8 @@ export class ReadBack implements ReactiveController {
   private why = '';
   private open = false;
   private reading: Promise<void> | null = null;
+  /** the row just opened: the next drawing brings it into view */
+  private reveal = false;
 
   constructor(private readonly host: ReactiveControllerHost, private readonly read: () => Promise<string>) {
     host.addController(this);
@@ -35,6 +42,31 @@ export class ReadBack implements ReactiveController {
   hostDisconnected(): void {
     this.waits = null; // a screen that comes back reads anew
     this.open = false;
+  }
+
+  hostUpdated(): void {
+    if (!this.reveal) return;
+    this.reveal = false;
+    const row = (this.host as Partial<LitElement>).renderRoot?.querySelector<LitElement>('[data-unverified]');
+    void row?.updateComplete.then(() => row.scrollIntoView({ block: 'nearest' }));
+  }
+
+  /** Is the row on the screen: a list that is fitted to the viewport measures again when it comes or goes. */
+  get shown(): boolean {
+    return this.open;
+  }
+
+  /** What waits belongs to something the screen no longer shows: it is not announced, and the row goes. */
+  forget(): void {
+    this.waits = null;
+    this.open = false;
+    this.host.requestUpdate();
+  }
+
+  private show(why: string): void {
+    this.why = why;
+    this.reveal ||= !this.open;
+    this.open = true;
   }
 
   /** The action was answered: read, and announce the result with the state that proves it. */
@@ -54,8 +86,7 @@ export class ReadBack implements ReactiveController {
       this.open = false;
       w.say();
     } else {
-      this.why = tr('השרת עדיין מציג את המצב הקודם.');
-      this.open = true;
+      this.show(tr('השרת עדיין מציג את המצב הקודם.'));
     }
     this.host.requestUpdate();
   }
@@ -74,8 +105,7 @@ export class ReadBack implements ReactiveController {
     const failed = await this.read();
     if (!failed || !this.waits) return;
     const cause = failed.replace(/[.\s]+$/, '');
-    this.why = `${cause}. ${tr('הנתונים לא נטענו מחדש, ולכן ייתכן שמוצג כאן המצב שלפני הפעולה.')}`;
-    this.open = true;
+    this.show(`${cause}. ${tr('הנתונים לא נטענו מחדש, ולכן ייתכן שמוצג כאן המצב שלפני הפעולה.')}`);
   }
 
   /** The row, for the screen's messages: nothing while everything said is confirmed. */

@@ -14,7 +14,7 @@ import { h, icon, ICONS, twoStep } from './dom';
 import { consentMode, managedByRefusal, writeRefusal } from './flow';
 import { registerSection, settingsPartsFor, type SectionCtx } from './registry';
 import { takePhonesNext } from './section-home';
-import { LANG_SELF, LANGS, WORDS, dateText, markOf, preliminaryNote, text, type Key, type Lang } from './text';
+import { LANG_SELF, LANGS, WORDS, cardUnits, dateText, markOf, preliminaryNote, text, type Key, type Lang } from './text';
 
 type View = 'main' | 'phones';
 let view: View = 'main';
@@ -149,7 +149,7 @@ function extraParts(ctx: SectionCtx): Node[] {
 function mainView(ctx: SectionCtx): HTMLElement {
   const details = part('details', ICONS.user, say(ctx, 'detailsTitle'),
     h('ul', { class: 'facts' }, ...ctx.me.cards.map((c) => h('li', null, h('b', null, c.name),
-      h('span', null, `${c.building} · ${(c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((unit) => say(ctx, 'unitLine', { unit })).join(' · ')}`)))));
+      h('span', null, `${c.building} · ${cardUnits(ctx.lang, c).join(' · ')}`)))));
   // TENANTS-RESIDENT-LANG-AR-RU-2750: four languages, two to a row; a pick whose pack cannot load
   // (offline) keeps the language and says so. Owner decision 2026-12-20: a preliminary translation's mark under its name, in its own
   // words, and the note while the page speaks it

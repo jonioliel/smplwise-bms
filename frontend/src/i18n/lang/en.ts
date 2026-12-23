@@ -92,7 +92,8 @@ import * as t87 from './en/i18n/msg/screens';
 import * as t88 from './en/i18n/msg/shell';
 import * as t89 from './en/i18n/msg/system-a';
 import * as t90 from './en/i18n/msg/system-b';
-import * as t183 from './en/i18n/msg/customer-card'; // CUSTOMER-CARD-2780 (mockup)
+import * as t185 from './en/i18n/msg/customer-card'; // CUSTOMER-CARD-2780 (mockup)
+import * as t184 from './en/i18n/msg/customer-turnover'; // CUSTOMER-TURNOVER-UI-2780
 import * as t91 from './en/i18n/msg/tenants-committee';
 import * as t92 from './en/i18n/msg/tenants-file';
 import * as t93 from './en/i18n/msg/tenants-link';
@@ -107,6 +108,7 @@ import * as t101 from './en/i18n/notify-matrix';
 import * as t102 from './en/i18n/notify-whatsapp';
 import * as t103 from './en/i18n/nvr-fields';
 import * as t182 from './en/i18n/page-access'; // PAGE-ACCESS-2770 (mockup)
+import * as t183 from './en/i18n/meter-control'; // METER-CONTROL-2780 (mockup)
 import * as t104 from './en/i18n/partners';
 import * as t105 from './en/i18n/passkey-only';
 import * as t106 from './en/i18n/plan-curves';
@@ -278,7 +280,8 @@ export const PACK: LangPack = {
   'i18n/msg/shell': t88,
   'i18n/msg/system-a': t89,
   'i18n/msg/system-b': t90,
-  'i18n/msg/customer-card': t183,
+  'i18n/msg/customer-card': t185,
+  'i18n/msg/customer-turnover': t184,
   'i18n/msg/tenants-committee': t91,
   'i18n/msg/tenants-file': t92,
   'i18n/msg/tenants-link': t93,
@@ -293,6 +296,7 @@ export const PACK: LangPack = {
   'i18n/notify-whatsapp': t102,
   'i18n/nvr-fields': t103,
   'i18n/page-access': t182,
+  'i18n/meter-control': t183,
   'i18n/partners': t104,
   'i18n/passkey-only': t105,
   'i18n/plan-curves': t106,

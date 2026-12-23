@@ -59,6 +59,12 @@ class World:
     def issue(self, bill: dict, base: str = f"{API}/energy") -> dict:
         return self.ask("POST", f"{base}/bills/{bill['id']}/issue", {"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex})
 
+    def stay_ends(self, holding: str, day: str | None) -> None:
+        """A last day without a turnover, as older data has it: by hand it is refused in a place with a meter (CUSTOMER-FIXUPS-2790)."""
+        with self.db.connection() as conn:
+            conn.execute("UPDATE customer_holdings SET ends_on = ? WHERE id = ?", (day, holding))
+            conn.execute("UPDATE customers SET revision = revision + 1 WHERE id = (SELECT customer_id FROM customer_holdings WHERE id = ?)", (holding,))
+
     # ---------------------------------------------------------------- the action
 
     def url(self, tail: str = "", customer: dict | None = None) -> str:
@@ -532,14 +538,14 @@ def test_what_stands_in_the_way(w):
     blocked = w.save(starts_on="2026-08-20", expect=409)
     assert blocked["code"] == "turnover_blocked" and blocked["details"]["blockers"][0]["bill_id"] == w.august["id"]
     other = w.customer("רות אלמוג", billing=False, holdings=[{"unit_id": w.ids["a5"], "starts_on": "2026-12-01", "together": True}])
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{w.old['holdings'][0]['id']}", {"revision": w.ask("GET", f"{URL}/{w.old['id']}")["revision"], "ends_on": "2026-11-30"})
+    w.stay_ends(w.old["holdings"][0]["id"], "2026-11-30")
     with w.db.connection() as conn:
         conn.execute("UPDATE customer_holdings SET together = 0 WHERE customer_id = ?", (other["id"],))
     assert codes(w.preview()["blockers"]) == ["place_held"]
 
 
 def test_a_stay_that_was_to_end_later_ends_on_the_day(w):
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{w.old['holdings'][0]['id']}", {"revision": w.old["revision"], "ends_on": "2026-12-31"})
+    w.stay_ends(w.old["holdings"][0]["id"], "2026-12-31")
     done = w.save()
     assert w.ask("GET", f"{URL}/{w.old['id']}")["holdings"][0]["ends_on"] == "2026-09-14"
     w.undo(done)
@@ -912,7 +918,7 @@ def test_a_bill_that_was_cancelled_does_not_hold_the_turnover(w, whose):
 def test_what_was_changed_by_hand_since_is_not_overwritten(w):
     done = w.save()
     new = w.next_card()
-    w.ask("PATCH", f"{URL}/{new['id']}/holdings/{new['holdings'][0]['id']}", {"revision": new["revision"], "ends_on": "2026-12-31"})
+    w.stay_ends(new["holdings"][0]["id"], "2026-12-31")
     assert codes(w.undo(done, expect=409)["details"]["why"]) == ["changed_since"]
 
 
@@ -1075,7 +1081,7 @@ def test_a_customer_who_left_without_a_turnover(w):
     def card() -> dict:
         return w.ask("GET", f"{URL}/{w.old['id']}")
 
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{hold}", {"revision": card()["revision"], "ends_on": "2026-09-10"})
+    w.stay_ends(hold, "2026-09-10")
     assert on_card(w, w.old) == [("power", "מונה 5", "2026-01-01", None)], "nobody took the meter: it is still billed to her"
     other = w.customer("רות אלמוג", holdings=[{"unit_id": w.ids["a5"], "starts_on": "2026-09-11"}])
     w.account(other, "[מונה 5]", "חשמל רות", first="2026-09-11")
@@ -1087,7 +1093,7 @@ def test_a_customer_who_left_without_a_turnover(w):
 def test_an_account_that_rests_ends_with_the_stay(w):
     known_meter(w)
     card = w.ask("GET", f"{URL}/{w.old['id']}")
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{card['holdings'][0]['id']}", {"revision": card["revision"], "ends_on": "2026-09-10"})
+    w.stay_ends(card["holdings"][0]["id"], "2026-09-10")
     w.ask("PATCH", f"{API}/energy/accounts/{w.acc['id']}", {"base_revision": w.ask("GET", f"{API}/energy/accounts/{w.acc['id']}")["revision"], "status": "paused"})
     assert on_card(w, w.old) == [("power", "מונה 5", "2026-01-01", "2026-09-10")]
 
@@ -1095,7 +1101,7 @@ def test_an_account_that_rests_ends_with_the_stay(w):
 def moved_in(w, base: str, first: str | None = "2026-09-11") -> dict:
     """Ruth is in the unit from `first`, after Dana left on 10 September; nobody used the turnover. Her account counts the same meter."""
     hold = w.old["holdings"][0]["id"]
-    w.ask("PATCH", f"{URL}/{w.old['id']}/holdings/{hold}", {"revision": w.ask("GET", f"{URL}/{w.old['id']}")["revision"], "ends_on": "2026-09-10"})
+    w.stay_ends(hold, "2026-09-10")
     other = w.customer("רות אלמוג", holdings=[{"unit_id": w.ids["a5"], "starts_on": first}] if first else [])
     if base == WATER:
         old = w.ask("GET", f"{WATER}/accounts/{w.water['id']}")

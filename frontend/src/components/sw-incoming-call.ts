@@ -20,7 +20,7 @@ import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { canCall, canDoor, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
@@ -666,7 +666,7 @@ export class SwIncomingCall extends LitElement {
   /** STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): WisKey offers the stations' capabilities but they could not be read - a
    * small note under a call whose doors the gate decides (with the default switch the doors stay exactly as before). */
   protected capsLine(c: IncomingCall): TemplateResult | typeof nothing {
-    const note = c.can_open_door && c.locks.length ? capsNote(this.caps) : '';
+    const note = c.can_open_door && c.locks.length ? capsNoteAt(this.caps, c.station_id) : '';
     return note ? html`<p class="line" role="note" data-call-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${note}</p>` : nothing;
   }
 

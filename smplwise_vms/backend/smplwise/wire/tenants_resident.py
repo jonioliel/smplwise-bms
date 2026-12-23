@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Literal
 
 from . import ExactModel
+from .tenants import UnitName
 
 
 class ResidentDevice(ExactModel):
@@ -22,6 +23,7 @@ class ResidentCardUnit(ExactModel):
     """TENANTS-MULTI-UNIT: one unit of a card - the home unit first (`extra` false), then its extra units."""
     id: str
     label: str
+    name: UnitName | None = None  # UNIT-TYPES-2780
     extra: bool
 
 
@@ -33,6 +35,7 @@ class ResidentCard(ExactModel):
     role: Literal["owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other"]
     building: str
     unit: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     lang: Literal["he", "en"]
     units: list[ResidentCardUnit] = []
 

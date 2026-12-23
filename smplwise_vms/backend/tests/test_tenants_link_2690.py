@@ -385,7 +385,7 @@ def test_preview_shows_who_gets_it_who_got_it_and_who_cannot(g):
     assert "בינה כץ" not in json.dumps(p, ensure_ascii=False), "another building's card is never in the audience"
     for group in (p["gets"], *[c["people"] for c in p["cannot"]]):
         for person in group:
-            assert set(person) == {"card_id", "name", "unit"}, "no number in a preview"
+            assert set(person) == {"card_id", "name", "unit", "unit_name"}, "no phone number in a preview"
     floor = preview(g, {"building_id": g.ids["building"], "floor_ids": [g.ids["floor3"]]})
     assert floor["gets"] == [] and {c["reason"] for c in floor["cannot"]} == {"no_consent", "no_phone"}
     unit = preview(g, {"building_id": g.ids["building"], "unit_ids": [g.ids["a5"]]})
