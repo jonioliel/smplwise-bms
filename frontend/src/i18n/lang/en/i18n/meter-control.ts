@@ -187,7 +187,7 @@ export const en = {
   updated: 'Updated at {t}',
   noPower: 'These meters do not measure power',
   noToday: 'No number for today',
-  severalMains: 'There are several main meters. To show a total, set which meter feeds which',
+  severalMains: 'There are several main meters. Until it is set which meter feeds which, the total is of the units.',
   arrange: 'Arrange the meters',
   noHistory: 'No history was collected yet',
   historyOff: 'History is not available on this system yet',
@@ -351,4 +351,7 @@ export const en = {
   w_customer: 'Dawn Bakery and Sons Trading, Import and Marketing (2019) Ltd.',
   w_short: 'A',
   w_code: 'QF-GF-03/B-EXT.RETAIL_0003',
+  x_long: 'Shop 12 מונה ראשי QF-12/B, cold rooms and the east wing A/C',
+  x_board: 'Rooftop MCC-07/B לוח מכונות, cooling and air of the complex',
+  x_unit: 'Room 304 / East wing',
 };

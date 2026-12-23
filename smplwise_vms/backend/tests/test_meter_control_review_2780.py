@@ -214,19 +214,22 @@ def test_several_mains_without_a_tree_have_no_sum(world, with_a_flat):
         world.put(4, "דירה", total_power="5000")
     world.step(3)
     s = summary(world)
-    assert (s["source"], s["meter_ids"], s["missing"], s["power_reason"]) == (None, [], 0, "several_mains")
-    assert {s[k] for k in EMPTY} == {None}
+    if with_a_flat:  # METER-TOTALS-2790: what the units measured, and why it is not the main
+        assert (s["source"], s["meter_ids"], s["power_kw"], s["missing"], s["totals"]["reason"]) == ("meters", [world.meter[4]], 5.0, 0, "several_mains")
+    else:
+        assert (s["source"], s["meter_ids"], s["missing"], s["power_reason"]) == (None, [], 0, "several_mains")
+        assert {s[k] for k in EMPTY} == {None}
     world.tree({1: None, 2: 1, 3: 1})
     s = summary(world)
     assert (s["source"], s["power_kw"], s["power_reason"]) == ("main", 20.0, None)
 
 
-def test_a_second_main_beside_the_tree_has_no_sum_until_it_is_placed(world):
+def test_a_second_main_beside_the_tree_is_not_added_until_it_is_placed(world):
     world.put(1, "ראשי א", main=True, total_power="20000")
     world.put(2, "ראשי ב", main=True, total_power="12000")
     world.put(3, "דירה", total_power="8000")
     world.tree({1: None, 3: 1})
-    assert (summary(world)["power_kw"], summary(world)["power_reason"]) == (None, "several_mains")
+    assert (summary(world)["power_kw"], summary(world)["totals"]["reason"]) == (8.0, "several_mains")
     world.tree({2: None})
     assert (summary(world)["power_kw"], summary(world)["power_reason"]) == (32.0, None)
 
@@ -266,7 +269,7 @@ def test_the_meters_of_a_building_without_a_main_are_in_the_sum_of_the_site(worl
     world.put(4, read=False)
     world.put(1, total_power="unavailable")
     s = summary(world)
-    assert (s["power_kw"], s["power_reason"]) == (None, "not_reporting"), "a main that is not read is never left out in silence"
+    assert (s["power_kw"], s["missing"], s["totals"]["now"]["of"]) == (26.0, 1, "units"), "a main that is not read is never left out in silence"
 
 
 def test_a_main_whose_building_is_unknown_may_hold_every_meter(world):
@@ -300,6 +303,9 @@ class Days:
         wh = (self.now if a == dt.date(2026, 12, 1) else self.before if a == dt.date(2026, 11, 1) else {}).get(meter_id)
         return {} if wh is None else {a: (wh, 86400, 86400)}
 
+    def cursor_info(self, meter_ids: list[str]) -> dict:
+        return {}
+
 
 def report(db: Database, days: Days) -> dict:
     lo, hi = (int(dt.datetime(*d, tzinfo=TZ).timestamp()) for d in ((2026, 12, 1), (2027, 1, 1)))
@@ -331,7 +337,8 @@ def test_the_report_without_marks_and_without_a_tree_is_as_it_was(site):
         conn.execute("UPDATE energy_meters SET status = 'retired', retired_at = '2026-12-20T00:00:00Z' WHERE id = ?", (gone,))
     e = report(site, Days({a: 100_000, b: 50_000, c: 25_000, gone: 10_000}, {a: 80_000, b: 20_000}))
     assert e["daily"][0] == {"date": "2026-12-01", "kwh": 185.0}
-    assert {k: v for k, v in e.items() if k != "daily"} == {  # to the last field what 2.77 answers
+    assert e["totals"]["total"] == e["totals"]["units"] == 185.0 and e["totals"]["main"] is None  # METER-TOTALS-2790: beside what was there
+    assert {k: v for k, v in e.items() if k not in ("daily", "totals", "prev_totals")} == {  # to the last field what 2.77 answers
         "available": True, "total_kwh": 185.0, "prev_total_kwh": 100.0, "change_pct": 85.0, "meters": [
             {"name": n, "kwh": k, "prev_kwh": p, "last_year_kwh": None, "coverage": 3} for n, k, p in (("א", 100.0, 80.0), ("ב", 50.0, 20.0), ("ג", 25.0, None), ("ד", 10.0, None))]}
 
@@ -352,13 +359,13 @@ def test_the_report_of_a_tree_without_marks_counts_its_top(site):
     assert report(site, Days({board: 300_000, a: 180_000, b: 110_000}))["total_kwh"] == 300.0
 
 
-def test_the_report_of_several_mains_without_a_tree_has_no_total_and_says_why(site):
+def test_the_report_of_several_mains_without_a_tree_adds_the_units_and_says_why(site):
     m1, m2, a = (add_meter(site, n) for n in ("ראשי 1", "ראשי 2", "דירה"))
     mark(site, m1, m2)
     days = Days({m1: 300_000, m2: 100_000, a: 50_000}, {m1: 200_000})
     e = report(site, days)
-    assert (e["total_kwh"], e["change_pct"], e["total_reason"], len(e["meters"])) == (None, None, "several_mains", 3)
-    assert {d["kwh"] for d in e["daily"]} == {None}
+    assert (e["total_kwh"], e["change_pct"], e["total_reason"], len(e["meters"])) == (50.0, None, "several_mains", 3)
+    assert {d["kwh"] for d in e["daily"]} == {50.0, None}
     for lang, said in (("he", "כמה מונים מסומנים כראשיים"), ("en", "Several meters are marked as main")):
         for page in (building_report.section_html("energy", e, lang), building_report_layout.body_of("energy", e, lang)):
             assert said in page and "None" not in page and "— kWh" not in page

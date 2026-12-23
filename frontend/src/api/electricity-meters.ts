@@ -613,19 +613,20 @@ export function totalParts<T extends Pick<Meter, 'id' | 'main' | 'place'>>(list:
   return withoutMain(list.filter((m) => m.main || !feeds.has(m.id))).filter((m) => !m.main || tops.includes(m));
 }
 
+/** The meters of a list by their state. */
+export function countMeters(list: readonly Pick<Meter, 'status'>[]): Pick<MeterSummary, 'reporting' | 'stale' | 'paused' | 'total'> {
+  const count = (s: Meter['status']): number => list.filter((m) => m.status === s).length;
+  const [reporting, stale] = [count('reporting'), count('stale')];
+  return { reporting, stale, paused: list.length - reporting - stale, total: list.length };
+}
+
 export function summarize(list: Meter[], feeder: Feeder = unsaid): MeterSummary {
   const parts = totalParts(list, feeder);
   const sum = (f: (m: Meter) => number | null): number | null => {
     const v = (parts ?? []).map(f).filter((x): x is number => x != null);
     return v.length ? v.reduce((a, b) => a + b, 0) : null;
   };
-  const s: MeterSummary = { today_kwh: sum((m) => m.today_kwh), month_kwh: sum((m) => m.month_kwh), several_mains: !parts, reporting: 0, stale: 0, paused: 0, total: list.length };
-  for (const m of list) {
-    if (m.status === 'reporting') s.reporting += 1;
-    else if (m.status === 'stale') s.stale += 1;
-    else s.paused += 1;
-  }
-  return s;
+  return { today_kwh: sum((m) => m.today_kwh), month_kwh: sum((m) => m.month_kwh), several_mains: !parts, ...countMeters(list) };
 }
 
 /** Estimated size of a retention choice for `n` meters: the server's formula (ELECTRICITY_INTERFACES.md section 6; worst case, a change every minute). */

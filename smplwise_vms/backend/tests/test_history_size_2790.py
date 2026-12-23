@@ -2,15 +2,12 @@
 thinned - the last value of every hour, of every five minutes when the sensor stands on a map - and everything else exactly as before.
 
 What nobody may lose is pinned here: every change of every other entity, the moments a meter went away and came back, the last value and
-its time, what the map, the time scrub, the ticket and the building report read, and that no bill reads this table. Then what was stored
-before: deleted in small parts, to exactly what the new rule would have kept, and the space given back at night. Fake states only."""
+its time, what the map, the time scrub, the ticket and the building report read, and that no bill reads this table. What was stored before
+stays until it is 30 days old. Fake states only."""
 from __future__ import annotations
 
 import datetime as dt
-import random
 import sqlite3
-import threading
-from contextlib import closing
 
 import pytest
 from conftest import png_bytes
@@ -253,180 +250,15 @@ def test_no_bill_reads_the_state_history(world, reads):  # noqa: F811
 
 # ---------------------------------------------------------------- what was stored before
 
-def whole(db: Database) -> list[tuple]:
-    with db.connection(mode="read") as conn:
-        return [tuple(r) for r in conn.execute("SELECT id, entity_id, state, changed_at, recorded_at FROM ha_state_history ORDER BY id")]
-
-
-def thin(db: Database) -> int:
-    removed = 0
-    for _ in range(10_000):
-        out = ha_history.thin_meters(db, budget_s=0)
-        removed += out["removed"]
-        if not out["pending"]:
-            return removed
-    raise AssertionError("never done")
-
-
-def test_the_old_rows_of_a_meter_shrink_to_what_would_have_been_kept(shop):
-    values = [*readings(5), (5 * HOUR + 5, "unavailable"), *readings(2, start=5 * HOUR + 600)]
-    say(shop["db"], "sensor.shop_voltage_l1", values)
-    old(shop["db"], POWER, values)
-    removed = thin(shop["db"])
-    assert kept(shop["db"], POWER) == kept(shop["db"], "sensor.shop_voltage_l1")
-    assert removed == len(values) - len(kept(shop["db"], POWER)) and len(kept(shop["db"], POWER)) == 11
-
-
-def test_nothing_else_is_deleted_not_even_the_counter(shop):
-    for eid, states in ORDINARY.items():
-        old(shop["db"], eid, [(i * 10, states[i % 2]) for i in range(100)])
-    old(shop["db"], COUNTER, readings(1))
-    before = whole(shop["db"])
-    old(shop["db"], POWER, readings(1))
-    assert thin(shop["db"]) == 358
-    assert [r for r in whole(shop["db"]) if r[1] != POWER] == before
-
-
-@pytest.mark.parametrize("placed, chunk", [(False, 3), (True, 3), (False, 50), (True, 5000)])
-def test_any_sequence_ends_the_same_way_whichever_way_it_was_stored(shop, monkeypatch, placed, chunk):
-    monkeypatch.setattr(ha_history, "THIN_ROWS", chunk)
-    pairs = [("sensor.shop_voltage_l1", "sensor.shop_current_l1"), ("sensor.shop_voltage_l2", "sensor.shop_current_l2"), ("sensor.shop_voltage_l3", "sensor.shop_current_l3")]
-    if placed:
-        on_map(shop, *(e for p in pairs for e in p))
-    rnd = random.Random(chunk)
-    for a, b in pairs:
-        at, values = 0, []
-        for _ in range(400):
-            at += rnd.choice([1, 10, 60, 299, 300, 1800, 5000])
-            values.append((at, rnd.choice(["unavailable", "unknown", None]) if rnd.random() < 0.1 else f"{rnd.uniform(1, 9):.2f}"))
-        say(shop["db"], a, values)
-        old(shop["db"], b, rnd.sample(values, len(values)) if chunk == 50 else values)  # and in whichever order it arrived
-    was = {a: kept(shop["db"], a) for a, _ in pairs}
-    thin(shop["db"])
-    for a, b in pairs:
-        assert kept(shop["db"], b) == was[a] == kept(shop["db"], a), "and what is thin already stays as it is"
-
-
-def test_the_cleaning_lets_others_write_and_goes_on_after_a_restart(shop, monkeypatch):
-    monkeypatch.setattr(ha_history, "THIN_ROWS", 100)
-    old(shop["db"], POWER, readings(1))
-    real, writes = Database.connection, []
-
-    def spy(self, *a, **kw):
-        if kw.get("label") == "history.thin":
-            writes.append(self.gate.state()["held"])
-        return real(self, *a, **kw)
-
-    monkeypatch.setattr(Database, "connection", spy)
-    first = ha_history.thin_meters(shop["db"], budget_s=0)
-    assert first["pending"] is True and 0 < first["removed"] <= 100 and writes == [False], "a part a time, the lock free before each"
-    ha_history._reset_for_tests()  # a restart in the middle
-    assert first["removed"] + thin(shop["db"]) == 358
-    ha_history._reset_for_tests()
-    assert thin(shop["db"]) == 0, "nothing is left to do"
-
-
-def test_a_new_value_in_the_middle_of_the_cleaning_is_not_lost(shop, monkeypatch):
-    """The newest row is the one the feed replaces: a part that ended exactly there must not take the old look of it for a row of its own."""
-    values = readings(0.5)
-    monkeypatch.setattr(ha_history, "THIN_ROWS", len(values))
-    old(shop["db"], POWER, values)
-    assert ha_history.thin_meters(shop["db"], budget_s=0)["removed"]
-    say(shop["db"], POWER, [(1800, "9.1")])
-    say(shop["db"], POWER, [(1810, "9.2")])
-    thin(shop["db"])
-    assert kept(shop["db"], POWER) == [values[0], (1810, "9.2")]
-
-
-def test_a_meter_connected_later_is_cleaned_too(shop):
-    assert thin(shop["db"]) == 0
-    old(shop["db"], "sensor.kiosk_power", readings(1))
-    device(shop, "d-kiosk", "Kiosk", {k: v for k, v in three_phase("kiosk").items() if k in ("kiosk_energy", "kiosk_power")})
-    assert thin(shop["db"]) == 0
-    connect(shop, [pick("sensor.kiosk_energy", "Kiosk", sensors=measured(one(shop, "Kiosk")))])
-    assert thin(shop["db"]) >= 357
-
-
-# ---------------------------------------------------------------- the space
-
-@pytest.fixture()
-def night(monkeypatch):
-    monkeypatch.setattr(ha_history, "SPACE_MIN_BYTES", 100_000)
-    monkeypatch.setattr(ha_history, "SPACE_MAX_S", 120)  # a test machine under load is not what is measured here
-    monkeypatch.setattr(ha_history, "_hour", lambda db: 3)
-
-
-def fill(db: Database) -> None:
-    """Ten days of a meter that changes every ten seconds, and some ordinary history."""
-    old(db, POWER, readings(24 * 10))
-    old(db, "binary_sensor.door", [(i * 60, "on" if i % 2 else "off") for i in range(500)])
-
-
-def file_size(db: Database) -> int:
-    db.checkpoint()
-    return db.path.stat().st_size
-
-
-def test_the_space_goes_back_to_the_disk_at_night(shop, night, monkeypatch):
-    fill(shop["db"])
-    before = file_size(shop["db"])
-    monkeypatch.setattr(ha_history, "_hour", lambda db: 12)
-    while ha_history.meters_janitor(shop["db"])["pending"]:
-        pass
-    assert file_size(shop["db"]) == before, "by day the rows go and the file stays"
-    left = whole(shop["db"])
-    with shop["db"].connection(mode="read") as conn:
-        audit = [tuple(r) for r in conn.execute("SELECT rowid, id FROM audit_log ORDER BY rowid")]
-    monkeypatch.setattr(ha_history, "_hour", lambda db: 3)
-    assert ha_history.meters_janitor(shop["db"])["space"]["done"] is True
-    assert file_size(shop["db"]) < before / 2
-    assert whole(shop["db"]) == left
-    with closing(sqlite3.connect(shop["db"].path)) as conn:
-        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok" and conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-        assert conn.execute("SELECT rowid, id FROM audit_log ORDER BY rowid").fetchall() == audit, "the order other tables are read in"
-    assert ha_history.meters_janitor(shop["db"]).get("space") is None, "once a week at most"
-    say(shop["db"], POWER, [(25 * 24 * HOUR, "1.0")])
-
-
-def test_a_busy_database_is_left_alone_and_asked_again(shop, night):
-    fill(shop["db"])
-    thin(shop["db"])
-    before = file_size(shop["db"])
-    with shop["db"].connection():
-        assert ha_history.meters_janitor(shop["db"])["space"]["reason"] == "busy"
-    assert file_size(shop["db"]) == before
-    assert ha_history.meters_janitor(shop["db"])["space"]["done"] is True
-
-
-@pytest.mark.parametrize("why", ["slow", "disk", "dense"])
-def test_the_file_stays_as_it_is_when_it_cannot_be_done_quickly(shop, night, monkeypatch, why):
-    fill(shop["db"])
-    if why != "dense":
-        thin(shop["db"])
-    if why == "slow":
-        monkeypatch.setattr(ha_history, "SPACE_MAX_S", 0)
-    if why == "disk":
-        monkeypatch.setattr("shutil.disk_usage", lambda p: type("U", (), {"free": 1000, "total": 1, "used": 1})())
-    before, left = file_size(shop["db"]), whole(shop["db"])
-    out = ha_history.give_back(shop["db"])
-    assert (out["done"], out["reason"]) == (False, why)
-    assert file_size(shop["db"]) == before and whole(shop["db"]) == left
-    done = threading.Event()
-
-    def write() -> None:
-        say(shop["db"], "binary_sensor.door", [(29 * HOUR, "on")])
-        done.set()
-
-    threading.Thread(target=write).start()
-    assert done.wait(5), "the next writer has its turn"
-
-
-def test_the_housekeeping_pass_runs_it():
-    from smplwise.services import janitors
-
-    names = [s.name for s in janitors.STEPS]
-    step = janitors.STEPS[names.index("ha history meters")]
-    assert names.index("ha history meters") == names.index("ha history prune") + 1 and step.resolve() is ha_history.meters_janitor and step.failure
+def test_what_an_older_version_stored_stays_until_it_is_thirty_days_old(shop):
+    today, day = 30 * HOUR, 24 * HOUR
+    old(shop["db"], POWER, readings(1, start=today - 31 * day))
+    left = readings(1, start=today - 29 * day)
+    old(shop["db"], POWER, left)
+    assert ha_history.prune_db(shop["db"]) == 360
+    assert kept(shop["db"], POWER) == left, "every row of it, also those the rule would not store today"
+    say(shop["db"], POWER, [(today - 60, "7.1"), (today - 50, "7.2"), (today - 40, "7.3")])
+    assert kept(shop["db"], POWER) == [*left, (today - 40, "7.3")]
 
 
 def test_the_example_of_the_change_note_is_the_rule():

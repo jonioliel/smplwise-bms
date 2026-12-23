@@ -1,7 +1,7 @@
 # METERS-RATIO-2790 - the transformer ratio of a meter: one word, a correction from a date, and what is written on the meter
 
 Row `METERS-RATIO-2790`, version 2.79. Branch `pilot/METERS-RATIO-2790`, cut from `pilot/TRAIN-2780` (`85b1fbf5e`) with
-`pilot/METER-RESTORE-KEEP-2790` and `pilot/TRAIN-2790` (`3d3e698f8`, with 2.78.0 as published) merged. Migration `0265` (guarded). It follows `METERS-EASY-CONNECT-2780`.
+`pilot/METER-RESTORE-KEEP-2790` and `pilot/TRAIN-2790` (`837c24234`, with `METER-TOTALS-2790` and `ELEC-ONE-PLACE-2790`) merged. Migration `0265` (guarded). It follows `METERS-EASY-CONNECT-2780`.
 
 2.78 multiplies the readings of a meter behind a current transformer, but a ratio that was typed wrong could only be put right by a false replacement of the
 meter, the replacement did not ask for the ratio of the new meter, and a bill printed only the energy, which cannot be compared with the meter on the wall.
@@ -84,8 +84,6 @@ the pixel baselines; the electricity, water and layout specs in the `tablet` and
 
 - **The numbers.** `0263` is `CUSTOMERS-2790` and `0264` is `UNIT-TYPES-2780`. On this branch alone they are missing, so the two checks that the sequence has no gap
   (`test_water_meters_s1`, `test_migration_numbers_2750`) are red until those rows are in the same tree. In `GUARDED_MIGRATIONS` keep both sides.
-- **`ELEC-ONE-PLACE-2790`** imports `spotOf` and `spotText` from `api/electricity-meters`; they moved to `electricity/unit-name.ts`, because the water pages say the
-  place with the same words. Take the import of that row without the two names and keep the new import line.
 - **`METER-SETTINGS-2790`** adds a button to the same card: keep both, "זמן דיווח" and then "יחס שנאי", before "החלפת מונה". `0266` is that row's.
 - **`BILL-PAPER-2790`** changes the same row of the meters table in `bill_pdf_html.py`: the name is `typed(m.name)` followed by `under(ratio_text(...))`, the two
   readings are followed by `on_meter(...)`. It changes the page of every bill on purpose, so write the recorded pages again

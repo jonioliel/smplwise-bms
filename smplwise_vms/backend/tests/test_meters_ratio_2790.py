@@ -143,6 +143,9 @@ def test_the_consumption_follows_the_corrected_ratio_from_its_date_everywhere(fe
     hist = ok(f["c"].get(f"{E}/accounts/{f['aid']}/history"))["periods"]
     assert [(r["from"], r["kwh"]) for r in hist][-2:] == [("2026-09-01", "1200.00"), ("2026-10-01", "2200.00")]
     assert stored(f) == before, "no stored reading is rewritten"
+    for by, first, last, kwh in (("day", (10, 1), (11, 1), 2200.0), ("hour", (10, 6), (10, 16), 700.0)):  # the sums of every screen (services/meter_totals)
+        page = ok(f["c"].get(f"{E}/totals", params={"from": _z(local(2026, *first)), "to": _z(local(2026, *last)), "by": by}))
+        assert page["range"]["total"] == pytest.approx(kwh, abs=0.05) and sum(x["total"] or 0 for x in page["points"]) == pytest.approx(kwh, abs=0.2), by
     hours = draft(f["c"], account(f["c"], "hours", "[feeder]", f["tou"]), "2026-10-01", "2026-10-31")
     assert hours["kwh"] == "2200.00", "also where the energy is split by the hour"
 

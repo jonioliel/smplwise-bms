@@ -34,6 +34,7 @@ The address keeps the choices, so a link opens the same view or the same meter.
 | "Not reporting" | No reading within the time set for a meter that does not report: 60 minutes unless changed, the same as on the meters page |
 | "computed" | The system calculated it: an imbalance, a board difference, the sum of a floor |
 | "Partial" | The sum lacks meters that were not read |
+| "Units 290, difference 10" beside the use | The main meter measured 300 and the units measured 290. The difference is use that has no meter of its own, or a meter without a number. The meters page, the home page and the monthly report say the same number |
 
 A negative power factor is capacitive. It is not an alert, and the check looks at its size.
 
@@ -113,6 +114,7 @@ Version 2.77 has no mark of a main meter, so its totals count it once more, toge
 |---|---|
 | "This meter has no live values" | Only the energy counter is connected. The add meters wizard connects the other values |
 | "No history was collected yet" | The charts begin when version 2.78 is installed |
-| A dash instead of a total, and "There are several main meters" | Several meters are marked as main and nobody set which feeds which. After they are arranged in **Which meter feeds which** the total is shown |
+| "There are several main meters" | Several meters are marked as main and nobody set which feeds which. Until they are arranged in **Which meter feeds which** the use is the sum of the units, and the load now is a dash |
+| "Sum of the units. Main meter not reporting" | The number is what the units measured, until the main meter reports again |
 | A large board difference | A meter that was not placed, or a consumer without a meter. When the sum is "partial", a meter under the board was not read |
 | "No connection to the infrastructure now" | The values are the last ones received, with their time |

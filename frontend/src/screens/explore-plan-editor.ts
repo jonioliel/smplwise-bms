@@ -72,6 +72,7 @@ import { dayTimeText } from '../api/day-format';
 import { confirmDialog } from '../components/confirm-dialog';
 import { explorePlanEditorStyles } from './explore-plan-editor-css';
 import { ToastController } from '../components/toast-controller';
+import { ReadBack } from '../components/read-back';
 import { tr } from '../i18n/msg/plan-editor';
 import { PinSaveFlight, savedBefore, savePinsOnce } from './pin-save';
 import { counted } from '../i18n/core';
@@ -457,7 +458,8 @@ export class ExplorePlanEditor extends LitElement {
     }
   }
 
-  private async load() {
+  /** '' when the floor was read, else why not (also in `error`). */
+  private async load(): Promise<string> {
     this.error = '';
     try {
       const b = await loadMap(this.floorId || 'f0', true);
@@ -497,10 +499,27 @@ export class ExplorePlanEditor extends LitElement {
       this.undo = [];
       this.redo = [];
       if (this.selectedId && !this.anchors.some((a) => a.id === this.selectedId)) this.selectedId = null;
+      this.back.landed();
+      return '';
     } catch (err) {
-      this.error = describeError(err);
+      return (this.error = describeError(err));
     }
   }
+
+  /** SMALL-FINDINGS-2790: "placed" and "published" are said when the floor reads so. The key of its row reads the floor again, and that
+   * drops what is unsaved: a pin moved meanwhile is saved first (MH3-06). */
+  private readonly back = new ReadBack(this, async () => {
+    if (!(await this.saveFirst())) return this.error || tr('המיקומים נשמרו, חוץ ממה שהוזז בזמן השמירה - הוא עדיין לא נשמר.');
+    const failed = await this.load();
+    if (failed) this.error = ''; // the row says it
+    return failed;
+  });
+  /** The same for the object library ("added", "imported"). */
+  private readonly libraryBack = new ReadBack(this, async () => {
+    const failed = this.bundle ? await this.loadLibraryFor(this.bundle, true) : '';
+    if (failed) this.error = '';
+    return failed;
+  });
 
   // ---- derived ----
 
@@ -1209,10 +1228,11 @@ export class ExplorePlanEditor extends LitElement {
           ? await createAnchor(this.bundle.floorId, { resource_type: 'camera', resource_id: p.camera.id, x, y, rotation_degrees: 0, field_of_view_degrees: 90, ...level })
           : await createAnchor(this.bundle.floorId, { resource_type: 'ha_entity', resource_id: p.entity.entity_id, x, y, rotation_degrees: 0, field_of_view_degrees: null, ...level });
       this.placing = null;
-      await this.load();
-      this.selectedId = a.id;
-      this.tool = 'select';
-      this.flash(tr('{anchorName} הוצב · גרור לדיוק, קבע כיוון בידיות', { anchorName: this.anchorName(a) }), 4000);
+      await this.back.confirm(() => {
+        this.selectedId = a.id;
+        this.tool = 'select';
+        this.flash(tr('{anchorName} הוצב · גרור לדיוק, קבע כיוון בידיות', { anchorName: this.anchorName(a) }), 4000);
+      }, () => !!this.bundle?.anchors.some((x) => x.id === a.id));
     } catch (err) {
       this.error = describeError(err);
     } finally {
@@ -1338,18 +1358,21 @@ export class ExplorePlanEditor extends LitElement {
         this.diff = { ...d, error: this.studio.error };
         return;
       }
-      if (d.mode === 'publish') {
-        await publishVersion(d.version.id);
-        this.toaster.show(tr('הגרסה פורסמה; הצופים רואים אותה עכשיו'), { ms: 0 });
-      } else {
-        await rollbackVersion(d.version.id, d.version.revision, d.data.from?.id ?? null);
-        this.toaster.show(tr('הגרסה שוחזרה ופורסמה מחדש; העוגנים נשמרו'), { ms: 0 });
-      }
-      const done = this.info;
+      const before = this.bundle?.planVersionId;
+      const publish = d.mode === 'publish';
+      if (publish) await publishVersion(d.version.id);
+      else await rollbackVersion(d.version.id, d.version.revision, d.data.from?.id ?? null);
       this.diff = null;
-      await this.load();
-      if (this.bundle) await this.loadStudio(this.bundle, true); // the structure was published with the plan
-      if (this.info === done) this.flash(done, 4000); // its time starts after the reload, as before; a newer message is left alone
+      const studio: Promise<boolean>[] = [];
+      await this.back.confirm(() => {
+        this.flash(publish ? tr('הגרסה פורסמה; הצופים רואים אותה עכשיו') : tr('הגרסה שוחזרה ופורסמה מחדש; העוגנים נשמרו'), 4000);
+        if (this.bundle) studio.push(this.loadStudio(this.bundle, true)); // the structure was published with the plan
+      }, () => {
+        // the editor shows the floor's draft when it has one: then the read cannot show which version the viewers see
+        const b = this.bundle;
+        return publish ? b?.planVersionId !== d.version.id || b.planStatus === 'published' : b?.planStatus !== 'published' || b.planVersionId !== before;
+      });
+      await Promise.all(studio);
     } catch (err) {
       this.diff = { ...d, error: describeError(err) };
       if (err instanceof ApiError && err.status === 409) void this.loadVersions();
@@ -1572,14 +1595,17 @@ export class ExplorePlanEditor extends LitElement {
     }
   }
 
-  private async loadLibraryFor(b: MapBundle) {
-    if (b.source !== 'api') return;
+  /** '' when the library was read, else why not (also in `error`). `fresh`: from the server, not the copy kept in the page. */
+  private async loadLibraryFor(b: MapBundle, fresh = false): Promise<string> {
+    if (b.source !== 'api') return '';
     try {
-      const lib = await loadLibrary(b.catalogRevision);
+      const lib = await loadLibrary(b.catalogRevision, fresh);
       this.library = lib;
       this.libLookup = lookupOf(lib);
+      this.libraryBack.landed();
+      return '';
     } catch (err) {
-      this.error = describeError(err);
+      return (this.error = describeError(err));
     }
   }
 
@@ -2171,11 +2197,12 @@ export class ExplorePlanEditor extends LitElement {
     try {
       const item = await createItem({ based_on: c.basedOn, names: { he: c.nameHe.trim(), en: c.nameEn.trim() }, category: c.category, shape: c.shape, icon: c.icon, color_token: c.color, size: c.size, z_m: c.z, params: c.params });
       this.customDialog = null;
-      await this.loadLibraryFor(b);
-      this.remember(item.id);
-      this.libCategory = 'recent';
-      this.libQ = '';
-      this.flash(tr('הפריט "{he}" נוסף לספרייה', { he: item.names.he }), 4000);
+      await this.libraryBack.confirm(() => {
+        this.remember(item.id);
+        this.libCategory = 'recent';
+        this.libQ = '';
+        this.flash(tr('הפריט "{he}" נוסף לספרייה', { he: item.names.he }), 4000);
+      }, () => !!this.library && !!itemOf(this.library, item.id));
     } catch (err) {
       this.customDialog = { ...c, busy: false, error: describeError(err) };
     }
@@ -2193,8 +2220,7 @@ export class ExplorePlanEditor extends LitElement {
       }
       if (parsed?.format !== 'smplwise-catalog-1' || !Array.isArray(parsed.items)) throw new Error(tr('הקובץ אינו ייצוא של ספרייה מותאמת (smplwise-catalog-1)'));
       const r = await importItems(parsed.items);
-      await this.loadLibraryFor(b);
-      this.flash(tr('{imported} יובאו, {replaced} הוחלפו', { imported: r.imported, replaced: r.replaced }), 4000);
+      await this.libraryBack.confirm(() => this.flash(tr('{imported} יובאו, {replaced} הוחלפו', { imported: r.imported, replaced: r.replaced }), 4000));
     } catch (err) {
       this.error = err instanceof Error && !(err instanceof ApiError) ? err.message : describeError(err);
     }
@@ -5238,7 +5264,7 @@ export class ExplorePlanEditor extends LitElement {
         <sw-button slot="actions" variant="ghost" icon="history" ?disabled=${!this.undo.length} @click=${() => this.doUndo()}>${tr('ביטול שינוי')}</sw-button>
         ${b.planStatus === 'none'
           ? html`<sw-state-panel icon="map" state="empty" heading=${tr('לקומה אין תוכנית')} hint=${tr('העלה תוכנית קודם; אחר כך אפשר להציב מצלמות וישויות.')}><div style="margin-block-start:10px"><sw-button variant="primary" icon="upload" @click=${() => navigate(`/explore/floors/${b.floorId}/import`)}>${tr('העלאת תוכנית')}</sw-button> <sw-button variant="ghost" icon="mail" data-architect-request @click=${() => openArchitectRequest()}>${tr('בקשה לאדריכל')}</sw-button></div></sw-state-panel>`
-          : html`<div class="layout">
+          : html`${this.back.note()}${this.libraryBack.note()}<div class="layout">
               <div class="mapwrap">
                 <div class="bar">
                   <span class="autosave ${dirty ? 'dirty' : ''}"><i></i>${dirty ? tr('{dirty} שינויים לא שמורים', { dirty }) : tr('הכל שמור')}</span>
