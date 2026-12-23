@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { archive, stripMapComment, addonVersion, archiveBase } from './sourcemaps-archive.mjs';
+import { execFileSync } from 'node:child_process';
+import { archive, stripMapComment, addonVersion, archiveBase, placeFor, KEPT } from './sourcemaps-archive.mjs';
 
 function fakeAddon() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sw-maps-'));
@@ -72,6 +73,54 @@ test('dry run changes nothing', () => {
   assert.equal(fs.readFileSync(path.join(addon, 'www', 'assets', 'index-A.js'), 'utf8'), before);
   assert.ok(fs.existsSync(path.join(addon, 'www', 'assets', 'index-A.js.map')));
   assert.ok(!fs.existsSync(path.join(root, 'archive')));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+// ANNOUNCE-CARD-SAVE-2800: the maps of a published version are the only way to read an error of a site that runs it
+test('a published version keeps its maps: a build of a later commit with the same number puts its own apart', () => {
+  const { root, addon } = fakeAddon();
+  const base = path.join(root, 'archive');
+  const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const build = (text) => {
+    fs.writeFileSync(path.join(addon, 'www', 'assets', 'index-A.js.map'), text);
+    const said = [];
+    archive({ addon, base, log: (x) => said.push(x) });
+    return said.join('\n');
+  };
+  const map = (...folder) => fs.readFileSync(path.join(base, ...folder, 'www', 'assets', 'index-A.js.map'), 'utf8');
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'one');
+  build('first');
+  build('last before the release');
+  assert.equal(map('9.8.7'), 'last before the release', 'not published yet: the last build of a version is the released one');
+  git('tag', 'v9.8.7');
+  build('the release commit again');
+  assert.equal(map('9.8.7'), 'last before the release', 'what is there stays, also for the release commit');
+  for (let i = 0; i < KEPT + 2; i++) {
+    git('commit', '-q', '--allow-empty', '-m', `later ${i}`);
+    const said = build(`later ${i}`);
+    assert.match(said, /9\.8\.7 is published/);
+    const own = `9.8.7-${git('rev-parse', 'HEAD').slice(0, 9)}`;
+    assert.equal(map('not-released', own), `later ${i}`);
+    fs.utimesSync(path.join(base, 'not-released', own), 1000 + i, 1000 + i);
+  }
+  assert.equal(map('9.8.7'), 'last before the release');
+  assert.ok(fs.readdirSync(path.join(base, 'not-released')).length <= KEPT + 1, 'only the newest stay');
+  fs.rmSync(path.join(base, '9.8.7'), { recursive: true });
+  build('not the release');
+  assert.ok(!fs.existsSync(path.join(base, '9.8.7')), 'a later commit never stands for a release whose maps are missing');
+  git('checkout', '-q', '--detach', 'v9.8.7');
+  build('from the tag');
+  assert.equal(map('9.8.7'), 'from the tag', 'a build of the release commit puts missing maps back');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('git cannot tell: a folder that is there is not replaced', () => {
+  const { root } = fakeAddon();
+  const at = (v) => placeFor({ base: root, version: v, head: null, release: undefined });
+  assert.equal(at('1.0.0'), path.join(root, '1.0.0'));
+  fs.mkdirSync(path.join(root, '1.0.0'));
+  assert.equal(at('1.0.0'), path.join(root, 'not-released', '1.0.0-unknown'));
   fs.rmSync(root, { recursive: true, force: true });
 });
 

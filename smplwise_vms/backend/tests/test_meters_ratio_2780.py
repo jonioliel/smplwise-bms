@@ -111,8 +111,16 @@ def test_a_reading_of_the_old_meter_keeps_the_old_ratio(w, forty):  # noqa: F811
     assert (read(4, 1000), read(20, 11)) == (40000.0, 220.0)
 
 
-def test_without_a_ratio_every_answer_is_the_one_of_2_77(w):  # noqa: F811
-    assert story(w["c"], w["db"], w["settings"]) == json.loads(GOLDEN.read_text(encoding="utf-8"))
+def test_without_a_ratio_every_answer_is_the_one_of_2_77_but_one(w):  # noqa: F811
+    """One number of the record is not repeated, and the record keeps it (METERS-RATIO-2790): the consumption around the replacement. The old meter has a
+    calibration of 1.02 and was replaced five minutes into a quarter hour. 2.77 divided that quarter hour by time, so a part of what the old meter counted
+    was read without its calibration. By hand, from the numbers on the two meters: 1,002.317 to 1,010.555 on the old one is 8.238 kWh, 125.25 to 126.25 on
+    the new one is 1.000, together 9.238."""
+    record = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    [used] = next(answer for _method, path, _status, answer in (x for x in record if len(x) == 4) if path == "consumption")["items"]
+    assert (used["wh"], used["kwh"]) == (9194, 9.194)
+    used.update(wh=9238, kwh=9.238)
+    assert story(w["c"], w["db"], w["settings"]) == record
 
 
 # ---------------------------------------------------------------- the meter goes on counting

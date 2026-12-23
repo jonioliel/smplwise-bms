@@ -11,7 +11,7 @@ import type { TableColumn } from '../components/sw-table';
 import './system-announce-templates';
 import {
   ANNOUNCE_CATEGORIES, ANNOUNCE_LANGS, ANNOUNCE_QUIET_MODES, ANNOUNCE_SCREEN_RANGE, ANNOUNCE_TRANSLATE_TARGETS, announceAreas, announceConfig, announcePutConfig, announceSpeak, announceTest,
-  type AnnounceArea, type AnnounceConfigAnswer, type AnnounceConfigPatch, type AnnounceLang, type AnnounceQuietMode, type AnnounceSpeaker,
+  type AnnounceArea, type AnnounceConfigAnswer, type AnnounceConfigPatch, type AnnounceQuietMode, type AnnounceSpeaker,
 } from '../api/announcements';
 import { describeError } from '../api/client';
 import { can, isApi, onRemote } from '../api/session';
@@ -125,8 +125,7 @@ export class SystemAnnouncements extends LitElement {
     this.err = '';
     try {
       this.data = await announceConfig();
-      this.areas = can('media.announce') ? (await announceAreas()).areas : [];
-      if (!this.areas.some((a) => a.area_id === this.room)) this.room = this.areas[0]?.area_id ?? '';
+      await this.readAreas();
       this.phase = 'ready';
     } catch (err) {
       this.err = describeError(err);
@@ -141,26 +140,69 @@ export class SystemAnnouncements extends LitElement {
     });
   }
 
-  private async save(patch: AnnounceConfigPatch) {
-    this.err = '';
-    try {
-      this.data = await announcePutConfig(patch);
-      applyAnnounceHidden(this.data.config.enabled); // FIX2200: the הכרזות tab follows the switch at once
-      if (can('media.announce')) this.areas = (await announceAreas()).areas;
-      if (!this.areas.some((x) => x.area_id === this.room)) this.room = this.areas[0]?.area_id ?? '';
-      this.note(announceText().saved);
-    } catch (err) {
-      const msg = describeError(err);
-      await this.load();
-      this.err = msg;
+  /* ANNOUNCE-CARD-SAVE-2800: every change saves at once, so a second one often comes while the first is on its way. They go one after the other, and a
+   * change of a list is worked out at its turn, from the answer of the one before it: no answer takes back a later choice. The last one draws the
+   * screen. A change that was not saved, or got no answer in time, does not hold the others. */
+  private line: Promise<void> = Promise.resolve();
+  private waiting = 0;
+  private answer: AnnounceConfigAnswer | null = null; // the last one, while others wait
+  private kept = 0;
+  private lost = '';
+
+  /** null = nothing new was read. */
+  private inLine(ask: (now: AnnounceConfigAnswer) => Promise<AnnounceConfigAnswer | null>): Promise<void> {
+    this.waiting += 1;
+    this.line = this.line.then(async () => {
+      try {
+        const now = this.answer ?? this.data;
+        if (now) this.answer = (await ask(now)) ?? this.answer;
+      } catch (err) {
+        this.lost ||= describeError(err);
+      }
+      this.waiting -= 1;
+      if (!this.waiting) await this.settle();
+    }).catch((err: unknown) => {
+      this.err = describeError(err); // the line goes on whatever happened
+    });
+    return this.line;
+  }
+
+  private save(change: AnnounceConfigPatch | ((now: AnnounceConfigAnswer) => AnnounceConfigPatch)): Promise<void> {
+    if (!this.waiting) this.err = '';
+    return this.inLine(async (now) => {
+      const next = await announcePutConfig(typeof change === 'function' ? change(now) : change);
+      this.kept += 1;
+      return next;
+    });
+  }
+
+  private async settle() {
+    const { answer, kept, lost } = this;
+    this.answer = null;
+    this.kept = 0;
+    this.lost = '';
+    if (answer) this.data = answer;
+    if (answer && kept) applyAnnounceHidden(answer.config.enabled); // FIX2200: the הכרזות tab follows the switch at once
+    if (lost) {
+      await this.load(); // what is stored, in every field
+      this.err = kept ? `${lost.replace(/\.?$/, '.')} ${announceText().othersSaved}` : lost;
+    } else if (kept) {
+      try {
+        await this.readAreas();
+        this.note(announceText().saved);
+      } catch (err) {
+        this.err = describeError(err);
+      }
     }
   }
 
-  private async toggleSpeaker(s: AnnounceSpeaker, on: boolean) {
-    const cur = new Set(this.data?.config.devices ?? []);
-    if (on) cur.add(s.key);
-    else cur.delete(s.key);
-    await this.save({ devices: [...cur] });
+  private async readAreas() {
+    this.areas = can('media.announce') ? (await announceAreas()).areas : [];
+    if (!this.areas.some((a) => a.area_id === this.room)) this.room = this.areas[0]?.area_id ?? '';
+  }
+
+  private toggleSpeaker(s: AnnounceSpeaker, on: boolean) {
+    void this.save(({ config }) => ({ devices: on ? [...new Set([...config.devices, s.key])] : config.devices.filter((k) => k !== s.key) }));
   }
 
   private pct(e: Event): number | null {
@@ -168,11 +210,16 @@ export class SystemAnnouncements extends LitElement {
     return v === '' ? null : Number(v);
   }
 
-  /** The emergency languages after ticking / unticking `l`: the canonical order, never empty (the last one stays). */
-  private emergencyLangs(l: AnnounceLang, on: boolean): AnnounceLang[] {
-    const cur = this.data?.config.emergency_languages ?? [];
-    const next = ANNOUNCE_LANGS.filter((x) => (x === l ? on : cur.includes(x)));
-    return next.length ? next : [...cur];
+  /** The ticked ones after the box of `x` was changed: the canonical order, never empty (the last one stays, and its box is ticked again). */
+  private ticked<T extends string>(all: readonly T[], x: T, e: Event): (cur: readonly T[]) => T[] {
+    const box = e.target as HTMLInputElement;
+    const on = box.checked;
+    return (cur) => {
+      const next = all.filter((y) => (y === x ? on : cur.includes(y)));
+      if (next.length) return next;
+      box.checked = true;
+      return [...cur];
+    };
   }
 
   private routeAreas(): { id: string; name: string }[] {
@@ -211,7 +258,7 @@ export class SystemAnnouncements extends LitElement {
             ${(['info', 'alert', 'critical'] as const).map((s) => html`<option value=${s} ?selected=${n.min_severity === s}>${t.severity[s]}</option>`)}</select></sw-field></div>
         <div class="row"><span class="lbl">${t.categories}</span>
           <span class="inl">${ANNOUNCE_CATEGORIES.map((c) => html`<label class="pick"><input type="checkbox" data-announce-routing-category=${c} .checked=${n.categories.includes(c)}
-            @change=${(e: Event) => void this.save({ notify: { categories: ANNOUNCE_CATEGORIES.filter((x) => (x === c ? (e.target as HTMLInputElement).checked : n.categories.includes(x))) } })} />${t.category[c]}</label>`)}</span></div>
+            @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; void this.save(({ config }) => ({ notify: { categories: ANNOUNCE_CATEGORIES.filter((x) => (x === c ? on : config.notify.categories.includes(x))) } })); }} />${t.category[c]}</label>`)}</span></div>
       </sw-card>`;
   }
 
@@ -234,7 +281,7 @@ export class SystemAnnouncements extends LitElement {
     const opts = d.screen_options?.screens ?? [];
     const devices = d.screen_options?.devices ?? [];
     const rooms = this.screenAreas();
-    const apply = (key: string, patch: Parameters<typeof patchScreen>[2]) => void this.save({ screens: { targets: screenTargets(patchScreen(opts, key, patch)) } });
+    const apply = (key: string, patch: Parameters<typeof patchScreen>[2]) => void this.save((now) => ({ screens: { targets: screenTargets(patchScreen(now.screen_options?.screens ?? [], key, patch)) } }));
     return html`<sw-card heading=${t.screens} subheading=${t.screensHint} data-announce-screens>
       <div class="row"><span class="lbl">${t.screensEnabled}<span class="muted">${t.screensEnabledHint}</span></span>
         <sw-toggle controlled label=${t.screensEnabled} labelHidden .checked=${sc.enabled} data-announce-screens-enabled @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ screens: { enabled: e.detail.checked } })}></sw-toggle></div>
@@ -272,7 +319,7 @@ export class SystemAnnouncements extends LitElement {
     const when = tc.approval ? new Intl.DateTimeFormat(localeFor(announceLang()), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(tc.approval.at)) : '';
     return html`<sw-card heading=${t.translateCard} subheading=${t.translateHint} data-announce-translate-card>
       <div class="row"><span class="lbl">${t.translateProvider}</span>
-        <sw-field><select data-announce-translate-provider aria-label=${t.translateProvider} @change=${(e: Event) => void this.save({ translate: { provider: (e.target as HTMLSelectElement).value, ...(tc.enabled ? { enabled: false } : {}) } })}>
+        <sw-field><select data-announce-translate-provider aria-label=${t.translateProvider} @change=${(e: Event) => { const provider = (e.target as HTMLSelectElement).value; void this.save(({ config }) => ({ translate: { provider, ...(config.translate?.enabled ? { enabled: false } : {}) } })); }}>
           <option value="off" ?selected=${tc.provider === 'off'}>${t.translateProviderOff}</option>
           <option value="google" ?selected=${tc.provider === 'google'}>${t.translateProviderGoogle}</option>
           <option value="cloud" ?selected=${tc.provider === 'cloud'}>${t.translateProviderCloud}</option></select></sw-field></div>
@@ -282,7 +329,7 @@ export class SystemAnnouncements extends LitElement {
         <sw-toggle controlled label=${t.translateEnabled} labelHidden .checked=${tc.enabled} ?disabled=${!approved && !tc.enabled} data-announce-translate-enabled @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ translate: { enabled: e.detail.checked } })}></sw-toggle></div>
       <div class="row"><span class="lbl">${t.translateTargets}</span>
         <span class="inl">${ANNOUNCE_TRANSLATE_TARGETS.map((l) => html`<label class="pick"><input type="checkbox" data-announce-translate-target=${l} .checked=${tc.targets.includes(l)}
-          @change=${(e: Event) => { const next = ANNOUNCE_TRANSLATE_TARGETS.filter((x) => (x === l ? (e.target as HTMLInputElement).checked : tc.targets.includes(x))); if (next.length) void this.save({ translate: { targets: next } }); else (e.target as HTMLInputElement).checked = true; }} />${t.langName[l]}</label>`)}</span></div>
+          @change=${(e: Event) => { const next = this.ticked(ANNOUNCE_TRANSLATE_TARGETS, l, e); void this.save(({ config }) => ({ translate: { targets: next(config.translate?.targets ?? []) } })); }} />${t.langName[l]}</label>`)}</span></div>
     </sw-card>`;
   }
 
@@ -297,11 +344,7 @@ export class SystemAnnouncements extends LitElement {
     } finally {
       this.busy = '';
     }
-    try {
-      this.data = await announceConfig();
-    } catch {
-      /* the next load shows it */
-    }
+    await this.inLine(() => announceConfig().catch(() => null)); // the history; when it was not read, the next load shows it
   }
 
   private speakerRows(t: ReturnType<typeof announceText>) {
@@ -315,7 +358,7 @@ export class SystemAnnouncements extends LitElement {
     const on = !!this.data?.config.enabled && !!this.data?.config.engine;
     return html`${[...groups].map(([k, rows]) => html`<div class="area">${k}</div>${rows.map((s) => html`
       <div class="row" data-announce-speaker=${s.key}>
-        <label class="pick"><sw-toggle controlled size="sm" labelHidden in-label label=${s.name} .checked=${s.allowed} data-announce-allow @change=${(e: Event) => void this.toggleSpeaker(s, toggled(e))}></sw-toggle>${s.name}</label>
+        <label class="pick"><sw-toggle controlled size="sm" labelHidden in-label label=${s.name} .checked=${s.allowed} data-announce-allow @change=${(e: Event) => this.toggleSpeaker(s, toggled(e))}></sw-toggle>${s.name}</label>
         <sw-button size="sm" data-announce-test ?disabled=${!s.allowed || !on || this.busy !== ''} @click=${() => void this.run(`t:${s.key}`, () => announceTest({ scope: 'device', ref: s.key, language: announceLang() }))}>${t.testAction}</sw-button>
       </div>`)}`)}`;
   }
@@ -340,7 +383,7 @@ export class SystemAnnouncements extends LitElement {
             ${[...new Set([...d.engines, ...(cf.engine ? [cf.engine] : [])])].map((x) => html`<option value=${x} ?selected=${x === cf.engine}>${(d.engine_info ?? []).find((i) => i.entity_id === x)?.name ?? x}</option>`)}</select></sw-field></div>
         <div class="row"><span class="lbl">${t.emergencyLangs}</span>
           <span class="inl">${ANNOUNCE_LANGS.map((l) => html`<label class="pick"><input type="checkbox" data-announce-emergency-lang=${l} .checked=${(cf.emergency_languages ?? []).includes(l)}
-            @change=${(e: Event) => void this.save({ emergency_languages: this.emergencyLangs(l, (e.target as HTMLInputElement).checked) })} />${t.langName[l]}</label>`)}</span></div>
+            @change=${(e: Event) => { const next = this.ticked(ANNOUNCE_LANGS, l, e); void this.save(({ config }) => ({ emergency_languages: next(config.emergency_languages ?? []) })); }} />${t.langName[l]}</label>`)}</span></div>
         <div class="row"><span class="lbl">${t.language}</span>
           <input type="text" data-ltr data-announce-language style="inline-size:100px" .value=${cf.language} @change=${(e: Event) => void this.save({ language: (e.target as HTMLInputElement).value.trim() })} /></div>
         <div class="row"><span class="lbl">${t.limit}</span>
@@ -353,7 +396,7 @@ export class SystemAnnouncements extends LitElement {
       ${this.extraCards(t, cf)}
       ${this.screensCard(t, d)}
       ${this.translateCard(t, d)}
-      <system-announce-templates .templates=${d.templates ?? []} @saved=${(e: CustomEvent<{ templates: AnnounceConfigAnswer['templates'] }>) => { if (this.data) this.data = { ...this.data, templates: e.detail.templates }; this.note(announceText().saved); }}></system-announce-templates>
+      <system-announce-templates .templates=${d.templates ?? []} @saved=${(e: CustomEvent<{ templates: AnnounceConfigAnswer['templates'] }>) => { void this.inLine(async (now) => ({ ...now, templates: e.detail.templates })); this.note(announceText().saved); }}></system-announce-templates>
       <sw-card heading=${t.speakers} subheading=${t.speakersHint}>${this.speakerRows(t)}</sw-card>
       ${this.areas.length ? html`<sw-card heading=${t.say} data-announce-now>
         <div class="row">

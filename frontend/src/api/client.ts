@@ -425,7 +425,7 @@ export async function api<T>(path: string, init: RequestInit = {}, timeoutMs?: n
 /** CR-API-BLOB-2436 (07:F16): an optional abort signal for the helpers. A GET with a signal is never shared with another caller. */
 interface CallOptions {
   signal?: AbortSignal;
-  /** CLIENT-RESILIENCE-2540 (FC-05): this read's own deadline in ms (0 = none; default GET_DEADLINE_MS). */
+  /** CLIENT-RESILIENCE-2540 (FC-05): the own deadline of this read or PUT in ms (0 = none; a read has GET_DEADLINE_MS by default, a PUT none). */
   timeoutMs?: number;
 }
 const withSignal = (init: RequestInit, opts?: CallOptions): RequestInit => (opts?.signal ? { ...init, signal: opts.signal } : init);
@@ -434,7 +434,7 @@ export const get = <T>(path: string, opts?: CallOptions) => api<T>(path, withSig
 export const post = <T>(path: string, body?: unknown, opts?: CallOptions) =>
   api<T>(path, withSignal({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, opts));
 export const patch = <T>(path: string, body: unknown, opts?: CallOptions) => api<T>(path, withSignal({ method: 'PATCH', body: JSON.stringify(body) }, opts));
-export const put = <T>(path: string, body: unknown, opts?: CallOptions) => api<T>(path, withSignal({ method: 'PUT', body: JSON.stringify(body) }, opts));
+export const put = <T>(path: string, body: unknown, opts?: CallOptions) => api<T>(path, withSignal({ method: 'PUT', body: JSON.stringify(body) }, opts), opts?.timeoutMs);
 export const del = (path: string, opts?: CallOptions) => api<void>(path, withSignal({ method: 'DELETE' }, opts));
 export const upload = <T>(path: string, form: FormData) => api<T>(path, { method: 'POST', body: form });
 

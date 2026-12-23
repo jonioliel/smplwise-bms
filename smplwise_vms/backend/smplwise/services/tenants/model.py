@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import Any
+from urllib.parse import urlsplit
 
 MODULE_KEY = "tenants.enabled"
 
@@ -88,6 +89,24 @@ def clean_text(value: Any, field: str, *, max_len: int, required: bool = False, 
     if len(text) > max_len:
         raise FieldInvalid(field, "too_long")
     return text
+
+
+_HOST = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def https_link(text: str) -> bool:
+    """A link that may be shown to residents: one https address of a named host. ASCII only (a foreign-script host in its punycode form), no
+    spaces, quotes or backslash, no user-info before the host (a look-alike such as https://bank.example@other.example), a host name with a
+    dot, an optional port."""
+    if not text.startswith("https://") or not text.isascii() or re.search(r"[\s<>\"'`\\]", text):
+        return False
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        return False
+    host = parts.hostname or ""
+    return parts.scheme == "https" and "@" not in parts.netloc and _HOST.match(host) is not None and parts.netloc.lower() in (host, f"{host}:{port}")
 
 
 def choice(value: Any, field: str, allowed: tuple[str, ...]) -> str:

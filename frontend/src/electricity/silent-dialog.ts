@@ -5,12 +5,13 @@ import '../components/sw-dialog';
 import '../components/sw-field';
 import { ApiError, describeError } from '../api/client';
 import { controlApi } from '../api/electricity-control';
-import { getMeter, setSilentAfter, spotOf, type Meter } from '../api/electricity-meters';
+import { getMeter, setSilentAfter, type Meter } from '../api/electricity-meters';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { tr } from '../i18n/msg/electricity';
 import { elecCss } from './styles';
 import { silentText, silentTimes } from './silent-time';
+import { spotOf } from './unit-name';
 
 /**
  * METER-SETTINGS-2790: the time after which one meter counts as not reporting. From the meter itself (`meters` holds that one), and from the settings,

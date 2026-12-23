@@ -44,7 +44,7 @@ below. The provider never writes.
 | `status` | TEXT | `'active'`, `'paused'`, `'retired'` |
 | `status_reason` | TEXT NULL | `'manual'`, `'unit_changed'`, `'source_missing'`, null |
 | `max_kw` | REAL | plausibility cap for the jump rule (default 100) |
-| `ratio` | REAL | 0261: the current-transformer ratio every reading is multiplied by when it is taken (default 1). For a meter that counts on the secondary side only |
+| `ratio` | REAL | 0261: the transformer ratio in force now, which every reading is multiplied by (default 1). For a meter that counts on the secondary side only |
 | `is_main` | INTEGER | 0261: 1 = a main or feeder meter; the meters behind it are counted by it too, so a sum never takes both |
 | `stale_after_minutes` | INTEGER NULL | METER-SETTINGS-2790: the meter's own time until it is not reporting, 15-20160; NULL = `energy.stale_after_minutes` |
 | `floor_id`, `unit_id` | TEXT NULL | 0261: the place, `floors.id` and `tenant_units.id`. NULL unit = a shared meter, a normal state |
@@ -55,7 +55,11 @@ below. The provider never writes.
 
 One row per counter life: `id`, `meter_id`, `started_at`, `ended_at` (NULL = current), `start_reading_wh`,
 `end_reading_wh`, `reason` (`'first'`, `'replaced'`, `'source_changed'`), `source_ref` (the entity of that epoch), `note`,
-`created_by`, `ratio` (0261: the transformer ratio of a life that ended; NULL = the meter's). `start_reading_wh` and `end_reading_wh` are energy: what
+`created_by`, `ratio` (0261: the transformer ratio the readings of the life are counted with; NULL = the meter's. 0266: also of the life that is
+still open, from its first correction on), `counted` (0266: what its readings are multiplied by before they are stored, where that is not `ratio`: a meter
+that replaces a corrected one is counted on the scale of the one before it), `before_quarter_wh`, `before_day_wh`, `before_estimated` (0266: what the
+quarter hour and the local day of `started_at` held when the life began, that is the part of the meters before it; NULL = not known, which is not 0;
+`before_estimated` = 1: worked out later, without the readings of that quarter hour). `start_reading_wh` and `end_reading_wh` are energy: what
 was typed times the ratio. Bills show both segments of a replaced meter from this table (via `EnergyReadingsProvider.epochs`).
 
 ### 1.3 `energy_meter_sensors` (main DB, 0261)
@@ -63,6 +67,20 @@ was typed times the ratio. Bills show both segments of a replaced meter from thi
 The other measurements of a meter: `(meter_id, role, slot)` -> `source_ref`. `role`: `power`, `reactive_power`, `apparent_power`,
 `power_factor`, `voltage`, `current`, `frequency`, `energy_import`, `energy_export`, `tariff`, `diagnostics` (the sensor that tells when the
 meter was read). `slot`: `''` = the whole meter, `1` `2` `3` `n` = a phase, `12` `23` `31` = between phases, the name of a tariff register.
+
+### 1.4 `energy_meter_ratio_changes` (main DB, 0266)
+
+"From the local midnight of `effective_date` on the transformer ratio is `ratio`", for one counter life (`epoch_id`): `id`, `meter_id`, `epoch_id`,
+`effective_date`, `effective_from` (UTC), `ratio`, `ratio_before`, `note`, `created_by`, `created_at`, `voided_at`, `voided_by`, `void_reason`. A later
+correction from an earlier or the same date voids the ones it takes the place of; a row is never edited or deleted.
+
+Stored readings and intervals are never rewritten: a life goes on being counted with the ratio it began with, and a reading or a consumption is brought to
+the ratio of its own time when it is read (`services/meter_ratio.py`), as a calibration is. `energy_meter_calibrations.ratio` (0266) is the ratio at
+`effective_from` when the calibration was saved, because its offset is energy at that ratio (NULL = the ratio the life is counted with).
+
+A quarter hour or a day in which a meter was replaced holds the energy of both meters. Read it through `energy_calibration.quarter_energy` and `day_energy`
+(or the provider), which divide it by `before_*`; multiplying the whole bucket with one factor is wrong. Where `before_*` is NULL, all of it is read
+with the factor of the meter it began with.
 
 ## 2. Python protocol for billing: `EnergyReadingsProvider`
 
@@ -249,6 +267,8 @@ keeps it; `ui.tabs` accepts any slug section id (`infra`, `infra.electricity`).
   `reading_at`, `daily` / `monthly` / `history_windows` and the status value; it adds `data_until(meter_id)` (the last report or a
   later manual reading - billing bills up to here), `calibrations(...)` and `manual_readings(...)` for bill notes. Providers without
   them (test doubles, `NullReadings`) keep working: billing reads them with `getattr`.
+- The corrections of the transformer ratio (METERS-RATIO-2790) are applied in the same methods, before the calibration. `ratios(meter_id, from, to)` names
+  the corrections inside a period for the notes of a bill; `face_of(meter_id, at, wh)` is the number written on the meter for a reading.
 - History import (backfill): not built (owner round 2, answer 9).
 
 ## 3. REST API of this branch (`/api/v1/energy/...`, router `routers/energy_meters.py`)
@@ -314,8 +334,22 @@ all; a counter that is a meter already answers `exists`. The models are `wire/en
 in `docs/changes/METERS-EASY-CONNECT-2780.md`.
 
 `Meter` gains `ratio`, `main` and `place` (`{floor_id, floor_name, building_id, building_name, unit_id, unit_label, unit_kind} | null`);
-`PATCH /energy/meters/{id}` gains `main`, `floor_id`, `unit_id`; `POST /energy/meters/{id}/replace` gains `ratio` (the ratio belongs to the
-physical meter, so it changes with it and not on a running one).
+`PATCH /energy/meters/{id}` gains `main`, `floor_id`, `unit_id`; `POST /energy/meters/{id}/replace` gains `ratio`, the ratio of the
+new meter. A larger one also raises `max_kw`, the power a reading is judged by, as connecting a meter does; it is never lowered.
+
+The ratio of a meter that goes on counting is corrected from a date on (METERS-RATIO-2790):
+
+| Method | Path | Permission | Body | Answer |
+|---|---|---|---|---|
+| GET | `/energy/meters/{id}/ratio` | energy.manage | - | `{ratio, included, first_date, bills, changes, stays}`: the first date a correction can start on, the issued bills that stand before it, the corrections (newest first), and the day of the replacement when it cannot be corrected any more |
+| POST | `/energy/meters/{id}/ratio` | energy.manage | `{revision, ratio, effective_date, note?, dry_run?}` | `{dry_run, preview, drafts?}`; the preview has the consumption since the date and of each of its months, before and after, the last reading, `max_kw`, how many drafts are computed again, `estimated` (how the quarter hour of a replacement is divided is an estimate) and `calibration` (one in force after the date, which may stand for the same mistake) |
+
+Refused, and nothing is saved: `ratio_billed` (409, the date is inside an issued bill: the message names the bill, the account and the period, `details.first_date`),
+`ratio_before_counter` (422, before the present counter), `ratio_day_gone` (422, the day of the replacement cannot be divided any more: `details.first_date` is the day after), `ratio_same` (409), `ratio_included` (the readings already carry the ratio), `meter_retired`,
+`revision_conflict`. An issued bill is never changed; drafts are computed again.
+
+In the snapshot of a bill `meters[].start` and `meters[].end` have `face_kwh` and `ratio` beside `reading_kwh`, only for a meter with a transformer ratio:
+the number that is written on the meter. Without a ratio the snapshot, the paper and the PDF are byte for byte what they were.
 
 Every reading a person types (`old_final_reading_kwh`, `new_start_reading_kwh`, `manual-readings` `value`) is the number on the face of the meter;
 the server multiplies it by the ratio of that meter, and every reading it answers is energy. `typed_value` keeps what was typed. With a ratio the
@@ -443,6 +477,8 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
 
 ## Change log
 - 2026-12-23 (VIRTUAL-METER-2810): section 3.9, migration `0269_virtual_meters.sql`, the wider limits of a formula that is not of an account.
+- 2026-12-23 (METERS-RATIO-2790): migration `0266_meters_ratio_changes.sql`, section 1.4, correcting the transformer ratio of a running meter, the two parts of a day in which a meter was replaced, the number
+  written on the meter in a bill.
 - 2026-12-23 (METER-SETTINGS-2790): migration `meter_own_time`; `stale_after_minutes` on a meter and `not_reporting_after_seconds` on each measured
   meter; `storage` of the settings adds `oldest_at` per class, `disk_free_bytes` and `state_history`.
 - 2026-12-23 (METER-TOTALS-2790): section 3.8, `GET /energy/totals`, `summary.totals` in `GET /energy/control`.

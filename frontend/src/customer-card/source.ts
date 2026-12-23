@@ -5,6 +5,7 @@
 import type { CustomerBill, CustomerDue, CustomerParts } from '../api/generated/wire-customer-parts';
 import type { CustomerCard, CustomerHolding } from '../api/generated/wire-customers';
 import { tr } from '../i18n/msg/customer-card';
+import { seesMeters } from './meters-access';
 import type { Bill, CardPart, Contact, Customer, Holding, MonthUse } from './model';
 import { billHref, inquiryHref, meterHref, residentHref } from './routes';
 import { cardRoleText, placeText } from './words';
@@ -49,7 +50,8 @@ export function customerFrom(card: CustomerCard, parts: CustomerParts): Customer
     bills: [...(parts.bills?.items ?? []).map(bill), ...(parts.dues ?? []).map(due)],
     inquiries: (parts.inquiries ?? []).map((i) => ({ id: i.id, kind: 'ticket' as const, title: i.subject, when: i.created_at, open: i.open, href: inquiryHref(i.id) })),
     access: [], power: last('power'), water: last('water'), accounts: { power: 0, water: 0 },
-    meters: parts.meters.map((m) => ({ id: m.id, utility: m.utility === 'water' ? 'water' as const : 'power' as const, name: m.name, href: meterHref(m, card.billing?.id), from: m.starts_on, ...(m.ends_on ? { until: m.ends_on } : {}) })),
+    meters: parts.meters.filter((m) => seesMeters(m.utility)).map((m) => ({ id: m.id, utility: m.utility === 'water' ? 'water' as const : 'power' as const, name: m.name, href: meterHref(m, card.billing?.id), from: m.starts_on, ...(m.ends_on ? { until: m.ends_on } : {}) })),
+    ...(parts.meters.some((m) => !seesMeters(m.utility)) ? { useByBill: true } : {}),
     ...(parts.bills ? { owed: { toPay: Number(parts.bills.to_pay), open: parts.bills.open, late: parts.bills.late > 0 } } : {}),
     ...(card.elsewhere ? { elsewhere: true } : {}), ...(card.partial ? { partial: true } : {}),
     ...(parts.bills_lost ? { billsLost: true } : {}),
