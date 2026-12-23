@@ -26,7 +26,7 @@ const RANGES: readonly { value: MeterRange; label: string; step: '1h' | '1d'; da
 const keyOf = (m: MeterLink): string => `${m.id}/${m.from ?? ''}`;
 
 /** The points of a meter (kWh or cubic metres) as the chart's bars: an hour, a day, or the sum of a month, by the installation's clock. */
-export function barsOf(range: MeterRange, points: readonly { t: string; v: number }[], zone: string): Bar[] {
+function barsOf(range: MeterRange, points: readonly { t: string; v: number }[], zone: string): Bar[] {
   const by = new Map<string, number>();
   for (const p of points) {
     const d = zonedParts(new Date(p.t), zone);

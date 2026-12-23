@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -116,14 +116,19 @@ for (const look of LOOKS) {
     await shot(page, `09-new-resident${suffix(look)}`, project);
 
     await page.reload();
+    const joins = await newResident(page, project, 'u412', look, 'עומר ברקת');
+    await expect(joins.locator('customer-of-card [data-joins]'), 'whoever has only the residents adds a person to the customer who is there').toHaveCount(1);
+    await expect(joins.locator('customer-of-card [data-choice]')).toHaveCount(0);
+
+    // another customer in his place is a turnover, with a last bill: for whoever has the bills too
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await residents(page, true, look[0], ['energy.view', 'energy.bills', 'energy.manage']);
+    await page.reload();
     const second = await newResident(page, project, 'u412', look, 'עומר ברקת');
-    // another customer in his place is the turnover's own screen: until it is in the build the person can only join
-    const turnover = existsSync('src/customer-card/turnover-dialog.ts');
-    await expect(second.locator(turnover ? 'customer-of-card [data-choice]' : 'customer-of-card [data-joins]')).toHaveCount(turnover ? 2 : 1);
+    await expect(second.locator('customer-of-card [data-choice]')).toHaveCount(2);
     await second.locator('customer-of-card').scrollIntoViewIfNeeded();
     await seenWhole(second, project);
     await shot(page, `10-second-person${suffix(look)}`, project);
-    if (!turnover) return;
     await second.locator('customer-of-card [data-choice="new"]').click();
     await expect(second.locator('[data-turns]')).toBeVisible();
     await expect(second.locator('[data-save]'), 'the turnover saves, not this form').toHaveCount(0);

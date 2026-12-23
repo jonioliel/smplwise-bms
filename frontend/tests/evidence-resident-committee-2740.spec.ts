@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { named as withNames } from './helpers/unit-types';
+import { settle } from './helpers/settle';
 
 // TENANTS-COMMITTEE-MODE-2740 evidence: committee mode of the residents' page from its BUILT bundle (npm run build:resident ->
 // frontend/dist-resident, or SW_RESIDENT_BUNDLE), served by route interception on an invented https origin with the public listener's
@@ -549,6 +550,7 @@ test.describe('TENANTS-COMMITTEE-PHOTOS-PHONE-2750 a committee inquiry\'s photo 
     const where = await page.locator('[data-view="conv"] .cm-bar small').last().textContent();
     expect(where).toBe('1 מתוך 2');
     // tap to enlarge: the photo alone, as wide as the column, the close button focused
+    await settle(page);
     const small = (await t1.boundingBox())!.width;
     await t1.click();
     const big = page.locator('[data-screen="committee"][data-view="photo"]');
