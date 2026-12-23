@@ -92,6 +92,10 @@ from. Drafts are worked out again.
 day stays as it was. When the replacement is old and its readings are not kept any more, the screen and the bill say that the division of that quarter hour is an estimate.
 When the hourly data is not kept any more either, the correction starts the day after, and the screen says which day stays at the previous ratio.
 
+**A meter with a calibration that was replaced in the middle of a quarter hour (from version 2.80).** The calibration applies exactly to what the old meter counted, and the new
+meter is counted without it. Before, the quarter hour they share was divided by time, and the consumption around the replacement was slightly different. Bills that were
+already issued do not change, and replacements made before 2.80 stay as they were.
+
 **A meter with a calibration.** If a calibration was set to put the same wrong ratio right, set a new one with factor 1 from the same date: otherwise the difference is counted twice. The screen reminds you of it
 before you save.
 

@@ -52,6 +52,10 @@ usage, the charts, the sums, the bills, the report and the waste checks.
 
 An issued bill does not change in any of the three.
 
+A calibrated meter that is replaced from 2.80 on is therefore counted differently from 2.79, also without any ratio: by what each of the two meters counted, and not by the
+time each of them was there. `ratio_story_2780` has such a meter (a calibration of 1.02, replaced five minutes into a quarter hour), and its record of 2.77 says 9.194 kWh. The
+numbers on the two meters say 8.238 + 1.000 = 9.238. The record is kept as it is, and `test_meters_ratio_2780` names this one number as the only one that is not repeated.
+
 A calibration is energy at the ratio of its own date, so it keeps that ratio (`energy_meter_calibrations.ratio`). A calibration that was set because of the wrong
 ratio would now count twice: the preview names one with a factor that is in force after the date of the correction, and does not change it.
 
@@ -113,7 +117,11 @@ NOT_RUN on this head: `test_meters_ratio_swap_2790` after its fixes, the same te
   compared with the ones of this row. The numbers of the bills are still the first record. A later row that changes the page on purpose does the same: put the test and its
   story on the code before that row, run `SW_RECORD_BILL_PAGES=1 pytest tests/test_meters_ratio_2790.py -k same_to_the_letter`, and review the difference.
 - **`RESIDENT-BILLS-2790`** prints a quantity with `s.qty(...)` in the same row and in the plain PDF: keep it, with the additions of this row.
-- `docs/user-guide/GUIDE_ALL_HE.html` and `CHANGELOG.md` are the release train's.
+- `docs/user-guide/GUIDE_ALL_HE.html` and `CHANGELOG.md` are the release train's. The lines of this row for the 2.80 section of `smplwise_vms/CHANGELOG.md`:
+  - יחס שנאי של מונה פעיל אפשר לתקן מתאריך מסוים, בלי להחליף את המונה. לפני השמירה רואים מה ישתנה בצריכה, וחשבון שכבר הופק לא משתנה. - The transformer ratio of a running meter can be corrected from a date on, without replacing the meter. What changes in the consumption is shown before saving, and a bill that was already issued does not change.
+  - מונה עם כיול שמוחלף באמצע רבע שעה, בהחלפה שנעשית מגרסה 2.80: הצריכה של רבע השעה והיום המשותפים מחולקת לפי מה שכל מונה ספר, ולא לפי זמן, ולכן המספר סביב ההחלפה יכול להיות מעט שונה מקודם. חשבונות שכבר הופקו והחלפות שנעשו לפני 2.80 לא משתנים. - A meter with a calibration that is replaced in the middle of a quarter hour, from version 2.80 on: the consumption of the quarter hour and the day they share is divided by what each meter counted and not by time, so the number around the replacement can differ slightly from before. Bills that were already issued, and replacements made before 2.80, do not change.
+  - בחשבון של מונה עם יחס שנאי כתוב ליד כל קריאה גם המספר שעל המונה. - A bill of a meter with a transformer ratio also says, beside each reading, the number on the meter.
+  - דפי המים מציגים את המיקום של המונה, כמו בחשמל. - The water pages show the place of the meter, as electricity does.
 
 ## Registry lines (for `management/*.json`; this row does not edit them)
 

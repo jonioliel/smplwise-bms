@@ -21,6 +21,7 @@ from smplwise.main import create_app
 from smplwise.services import backup
 from smplwise.services import energy_billing as eb
 from smplwise.services import energy_billing_pdf as pdfseam
+from smplwise.services import energy_calibration as cal
 from smplwise.services import energy_provider as ep
 from smplwise.services import energy_store as st
 from smplwise.services.energy_billing_provider import set_provider
@@ -241,6 +242,44 @@ def test_without_the_quarter_hours_the_correction_starts_the_day_after_and_says_
     m.fix("2026-10-13", 80)
     assert share(m) == (None, None, 0), "not known is not written down as zero"
     assert wrong(m.by_hand(OCT, NOV), surfaces(m, OCT, NOV, hours=False)) == {}
+
+
+def test_the_two_parts_of_a_calibrated_meter_are_what_was_counted_also_when_the_customer_changes_that_day(app):
+    """100 Wh a minute on the old meter, with a calibration of 1.02, until 09:07 and 50 Wh a minute on the new one after it. Whatever the minute the day is
+    cut at, nothing is lost and nothing is counted twice, and each side has what was counted in it."""
+    c, db, settings = app
+    m = Meter(app, "feeder", 1, OCT, 1000)
+    m.walk(OCT, 11 * 48 + 18, 48)
+    ok(c.post(f"{E}/meters/{m.id}/calibrations", json={"effective_date": "2026-10-01", "factor": "1.02", "offset_kwh": 0}))
+    nine = local(2026, 10, 12, 9)
+    minute = lambda k: nine + dt.timedelta(minutes=k)  # noqa: E731
+    for k in range(1, 7):
+        m.sample(minute(k), round(1546 + 0.1 * k, 3))
+    m.replace(SWAP, round(1546.7 * 1.02, 3), 0, 1)
+    for k in range(8, 31):
+        m.sample(minute(k), round(0.05 * (k - 7), 3))
+    m.walk(minute(30), 20 * 48, 24)
+    assert (share(m)[0], held(m, SWAP)[0]) == (700, 1100)
+    until = lambda k: 102 * min(k, 7) + 50 * max(0, k - 7)  # noqa: E731 - Wh of the first k minutes, by hand
+    with db.connection() as conn:
+        p = ep.EnergyProvider(conn, st.store_for(settings), now=NOW.timestamp())
+        q = int(nine.timestamp())
+        assert [wh for *_x, wh in cal.shared(p.segments(m.id), q, q + 900, 1100)] == [700, 400]
+        assert cal.quarter_energy(p.segments(m.id), q, 1100) == until(15) == 1114
+        whole = p.consumption(m.id, DAY, DAY + dt.timedelta(days=1)).wh
+        assert whole == cal.round_int(cal.day_energy(p.segments(m.id), int(DAY.timestamp()), int(DAY.timestamp()) + 86400, held(m, SWAP)[1]))
+        for k in range(1, 15):
+            assert [x.wh for x in p.consumption_windows(m.id, [(nine, minute(k)), (minute(k), minute(15))])] == [until(k), 1114 - until(k)], k
+            assert [p.consumption(m.id, a, b).wh for a, b in ((nine, minute(k)), (minute(k), minute(15)))] == [until(k), 1114 - until(k)], k
+            assert sum(p.consumption(m.id, a, b).wh for a, b in ((DAY, minute(k)), (minute(k), DAY + dt.timedelta(days=1)))) == whole, k
+    # the customer passes on the day of the replacement: it is the last day of the one who leaves, or the first day of the one who enters
+    price = tariffs(c)[0]
+    leaves, enters = account(c, "leaves", "[feeder]", price), account(c, "enters", "[feeder]", price)
+    for last, first, by_hand in (("2026-10-11", "2026-10-12", [538.56, 490.72]), ("2026-10-12", "2026-10-13", [573.28, 456.00])):  # 1,029.28 together, both times
+        two = [draft(c, leaves, "2026-10-01", last), draft(c, enters, first, "2026-10-31")]
+        assert [float(b["snapshot"]["meters"][0]["consumption_kwh"]) for b in two] == by_hand, last
+        for b in two:
+            assert c.delete(f"{E}/bills/{b['id']}", params={"row_version": b["row_version"]}).status_code == 204
 
 
 def test_not_known_is_not_zero(app):
