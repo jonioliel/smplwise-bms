@@ -1,8 +1,8 @@
 # CUSTOMER-ROLE-2800 - the built-in role "customer management"
 
 A person who keeps the customers - the residents' side and the electricity and water side together - and nothing else of the installation.
-Base: CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, CUSTOMER-FIXUPS-2790. No migration.
-Rules: `services/customer_rights.py`. Tests: `tests/test_customer_role_2800.py`.
+Base: CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, CUSTOMER-FIXUPS-2790, BILLS-PAGE-ACCESS-2800. No migration.
+Rules: `services/customer_rights.py`. Tests: `tests/test_customer_role_2800.py`, `tests/test_customer_role_pages_2800.py`.
 
 Two stages. **Stage 1 (this document):** the role for the whole installation. **Stage 2:** the role for one building; until it is in, the
 server refuses to give the role for less than the whole installation.
@@ -58,6 +58,17 @@ What an account is made of, by name: `tariffs: [{id, name}]`, `meters: [{id, nam
 A role with one of the two permissions is given for the whole installation only: 422 `scope_not_allowed_for_role` for a site, a building, a
 floor or anything smaller, for an allow and for a block alike, for the built-in role and for a custom one. A custom role that is already given
 for less cannot take one of the two in.
+
+### 1.5 The pages a person was limited to
+
+The permission first, and then the page (PAGE-ACCESS-2770, BILLS-PAGE-ACCESS-2800): `Reach.holds` and `Reach.needs` ask for the permission, or for
+what stands instead of it, and for an open page of the bills. With the pages of the bills closed the role sees no amount, no meter and no usage
+on a customer's card, and a write that belongs to the bills is refused. The electricity and the water are asked apart: while the pages of one of them
+are open, the places and the people of a customer are still kept by the role. With the pages of both closed the two permissions are withdrawn with
+them, like every permission whose pages are all closed (`page_access.Choice.withdrawn`): what is left is `tenants.view`, and nothing is changed.
+
+The role has no page of the meters. What it reads of them on a card, their names and what the last bill counted, goes by the pages of the bills
+(`Reach.reads_use`). Whoever holds `energy.view` or `water.view` goes by the pages of the meters, as before.
 
 ## 2. The screens
 
