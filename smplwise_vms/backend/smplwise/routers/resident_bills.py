@@ -9,6 +9,7 @@ import sqlite3
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, StrictInt
 
 from ..auth import get_conn, get_read_conn, read_gate
 from ..errors import not_found
@@ -63,3 +64,30 @@ def decline_report(kind: Literal["electricity", "water"], bill_id: str, request:
     activity.record(conn, action="bill.report_declined", actor=activity.user(principal, _rid(request)), card_id=card_id or None,
                     detail={"kind": kind, "bill": bill_id})
     return {"items": svc.waiting(conn, _kinds(conn, principal))}
+
+
+# ---------------------------------------------------------------- the days before a new number (RESIDENT-BILLS-PHONE-OK-2800)
+
+class NewNumberIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: StrictInt
+
+
+@router.get("/resident-bills/new-number/{card_id}", **wire(W.BillsNewNumber))
+def new_number(card_id: str, principal: Principal = Depends(_gate), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Whether the bills of the days before a new number on this card are shown to that number, and who may say so."""
+    raise not_found(t("resident_bills.not_found"))
+
+
+@router.post("/resident-bills/new-number/{card_id}/confirm", **wire(W.BillsNewNumber))
+def confirm_new_number(card_id: str, body: NewNumberIn, request: Request, principal: Principal = Depends(_gate),
+                       conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The new number is the same resident's, at any time; not by whoever wrote it."""
+    raise not_found(t("resident_bills.not_found"))
+
+
+@router.post("/resident-bills/new-number/{card_id}/withdraw", **wire(W.BillsNewNumber))
+def withdraw_new_number(card_id: str, body: NewNumberIn, request: Request, principal: Principal = Depends(_gate),
+                        conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """The confirmation is taken back: the days before the number are closed until it is confirmed again."""
+    raise not_found(t("resident_bills.not_found"))

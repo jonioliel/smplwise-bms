@@ -38,6 +38,16 @@ export interface BillReports {
 }
 
 /**
+ * The issued bills of the days before the new number, of the kinds the caller may keep: those that are closed because of it, or that a
+ * confirmation opened. `first` and `last`: their first and last local calendar day, null when there are none. Never an amount.
+ */
+export interface BillsBeforeNumber {
+  count: number;
+  first: string | null;
+  last: string | null;
+}
+
+/**
  * The bills of one customer and one kind that nobody of his is shown in the residents' app, although a person of his is marked to
  * receive them, because nobody can say which of his units they are of. `reason`: `no_place` - a meter of the bill has no unit; `other_unit` - a
  * meter stands in a unit that was not his on the days of the bill. `meters`: those meters, to be given their place.
@@ -57,9 +67,42 @@ export interface BillsHiddenList {
   items: BillsHidden[];
 }
 
+/**
+ * RESIDENT-BILLS-PHONE-OK-2800: whether the bills of the days before a new number on a resident's card are shown to that number.
+ *
+ * `state`: `none` - no number was replaced, nothing is closed; `waiting` - closed until the office confirms it is the same resident;
+ * `confirmed`; `withdrawn` - the confirmation was taken back, closed until it is given again; `open` - nobody confirmed, and the installation
+ * lets them open by themselves (`rule`). `rule` is the setting `bills.new_number`: `office` or `after_week`. `opens_on`: when they open by
+ * themselves (UTC), only while `waiting` under `after_week`.
+ * `number` and `number_before`: two last digits; '' - none; `number_before` null - the log does not have it any more. `changed_by` and `said_by`:
+ * names of users, null when not known. `said_at`: when it was confirmed. `receives_bills`: the card has the mark; without it nothing opens.
+ * `may_confirm` / `may_withdraw`: this caller, now; `why_not`: he wrote the number himself, or it is not known who did.
+ */
+export interface BillsNewNumber {
+  card_id: string;
+  revision: number;
+  rule: "after_week" | "office";
+  state: "confirmed" | "none" | "open" | "waiting" | "withdrawn";
+  opens_on: string | null;
+  changed_at: string | null;
+  changed_by: string | null;
+  number: string;
+  number_before: string | null;
+  said_at: string | null;
+  said_by: string | null;
+  receives_bills: boolean;
+  bills: BillsBeforeNumber;
+  may_confirm: boolean;
+  may_withdraw: boolean;
+  why_not: "writer_unknown" | "wrote_the_number" | null;
+}
+
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface ResidentBillsRoutes {
   "GET /api/v1/resident-bills/reports": BillReports;
   "GET /api/v1/resident-bills/hidden": BillsHiddenList;
   "POST /api/v1/resident-bills/{kind}/{bill_id}/decline": BillReports;
+  "GET /api/v1/resident-bills/new-number/{card_id}": BillsNewNumber;
+  "POST /api/v1/resident-bills/new-number/{card_id}/confirm": BillsNewNumber;
+  "POST /api/v1/resident-bills/new-number/{card_id}/withdraw": BillsNewNumber;
 }

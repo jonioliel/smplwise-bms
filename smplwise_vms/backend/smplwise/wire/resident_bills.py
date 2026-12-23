@@ -58,3 +58,39 @@ class BillsHidden(ExactModel):
 class BillsHiddenList(ExactModel):
     """By the customer's name; only the kinds of bills the caller may keep. Empty when every bill says its unit."""
     items: list[BillsHidden]
+
+
+class BillsBeforeNumber(ExactModel):
+    """The issued bills of the days before the new number, of the kinds the caller may keep: those that are closed because of it, or that a
+    confirmation opened. `first` and `last`: their first and last local calendar day, null when there are none. Never an amount."""
+    count: int
+    first: str | None
+    last: str | None
+
+
+class BillsNewNumber(ExactModel):
+    """RESIDENT-BILLS-PHONE-OK-2800: whether the bills of the days before a new number on a resident's card are shown to that number.
+
+    `state`: `none` - no number was replaced, nothing is closed; `waiting` - closed until the office confirms it is the same resident;
+    `confirmed`; `withdrawn` - the confirmation was taken back, closed until it is given again; `open` - nobody confirmed, and the installation
+    lets them open by themselves (`rule`). `rule` is the setting `bills.new_number`: `office` or `after_week`. `opens_on`: when they open by
+    themselves (UTC), only while `waiting` under `after_week`.
+    `number` and `number_before`: two last digits; '' - none; `number_before` null - the log does not have it any more. `changed_by` and `said_by`:
+    names of users, null when not known. `said_at`: when it was confirmed. `receives_bills`: the card has the mark; without it nothing opens.
+    `may_confirm` / `may_withdraw`: this caller, now; `why_not`: he wrote the number himself, or it is not known who did."""
+    card_id: str
+    revision: int
+    rule: Literal["office", "after_week"]
+    state: Literal["none", "waiting", "confirmed", "withdrawn", "open"]
+    opens_on: str | None
+    changed_at: str | None
+    changed_by: str | None
+    number: str
+    number_before: str | None
+    said_at: str | None
+    said_by: str | None
+    receives_bills: bool
+    bills: BillsBeforeNumber
+    may_confirm: bool
+    may_withdraw: bool
+    why_not: Literal["wrote_the_number", "writer_unknown"] | None
