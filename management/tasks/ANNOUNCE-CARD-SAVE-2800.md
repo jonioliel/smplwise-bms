@@ -2,7 +2,7 @@
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** REVIEW
 
 **Owner role:** fullstack | **Hardware:** False
 
@@ -26,6 +26,10 @@
 - **R-ANNOUNCE-CARD-SAVE-2800-1 / AT-ANNOUNCE-CARD-SAVE-2800-1:** Two choices one after the other are both stored and shown, in whatever order the answers come; A save that failed, or got no answer in its time, does not hold or undo the others, and the screen says so; A build of a commit that is not the release never writes in the maps folder of a published version
 
 ## Deliverables
+- frontend/src/screens/system-announcements.ts
+- frontend/src/api/announcements.ts
+- frontend/src/api/client.ts
+- frontend/scripts/sourcemaps-archive.mjs
 - docs/changes/ANNOUNCE-CARD-SAVE-2800.md
 
 ## Guardrails

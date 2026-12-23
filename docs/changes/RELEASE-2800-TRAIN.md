@@ -24,6 +24,8 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 8 | RESIDENT-BILLS-PHONE-OK-2800 | `2db1da498` | `50acdb325` |
 | 9 | RESIDENT-BILLS-UI-2800 | `0b071dc97` | `41d422a25` |
 | 10 | BILL-PAPER-WATER-2800 | `4324adde3` | `d7b0883c3` |
+| 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
+| 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
 <!-- end of the rows in the train -->
 
 Checks on the merged tree, on the test server:
@@ -52,7 +54,7 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 8 | BILL-DRAFT-CLEANUP-2800 | `23d9bd5d0` | in the train, with 8b |
 | 8b | BILL-CORRECT-CUSTOMER-2800, the rest of it: `pilot/BILL-CORRECT-CUSTOMER-2800-DETAILS` | `f29619916`; approved | in the train; it holds 7 and 8. Only `API_INVENTORY.md`, made again |
 | 9 | RESIDENT-BILLS-PHONE-OK-2800, which holds all of RESIDENT-BILLS-2790 (`eac27cd30`), and RESIDENT-BILLS-UI-2800 with it | `2db1da498`, `0b071dc97`; approved | in the train. `API_INVENTORY.md`, made again, and the three files of its pair with 5 in section 2 |
-| 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
+| 10 | CUSTOMER-ROLE-2800 | `f96c4047f`; approved | in the train. The files of its pairs in section 2, and three decisions on the merged tree: see 4 |
 | free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
 
 Why this order:
@@ -73,6 +75,7 @@ After them, each on a head that holds what it stands on:
 | BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it is in 2.79 (`72d496e0f`) |
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
 | The screen of the office for a new number (RESIDENT-BILLS-PHONE-OK-2800) | 9 | its server part boards with 9; the screen is expected by 25 December, 12:00 |
+| ANNOUNCE-CARD-SAVE-2800 (`bb0137e78`; approved) | any | in the train, clean. The maps of the source of a published version are not replaced by a build of a branch any more |
 | CAMERA-DENY-SESSIONS-2800 | any | stands on 2.79 only |
 | BILL-PAPER-WATER-2800, for the staff (`pilot/BILL-PAPER-WATER-2800-STAFF`, `4324adde3`; approved) | 9 | in the train. `API_INVENTORY.md`, made again, and the imports of `screens/water/page-bills.ts`: `ApiError` of this row with both imports of the residents' bills |
 | BILL-HOW-TO-PAY-2800 | 9 | the PDF files of 5 and 9 |
@@ -163,8 +166,11 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 * **The test that compares every bill letter by letter** stops when METERS-RATIO-2790 and BILL-SAME-DAYS-WARN-2800 are together: it has two accounts on one meter, and such a bill now asks for a confirmation. The second of
   the two adapts the test, and no amount changes.
-* **CUSTOMER-ROLE-2800 boards last and its test asks for a decision on every route,** also on the new ones of the rows before it (days without a bill, before a bill is issued, the ratio, a jump that is taken off).
-  The four routes `days-without-bill` (electricity and water, POST and DELETE) go into `OPENS` of `test_customer_role_2800.py` as `SHUT`.
+* **CUSTOMER-ROLE-2800 on the merged tree.** Its test asks for a decision on every route, also on those of the rows before it. The six new ones are closed to the role: `days-without-bill` (electricity and water, POST and
+  DELETE), and `GET` and `POST` of the ratio of a meter. The screen follows the permission and not the name of the role: "no bill is needed for these days" and its undo are shown to whoever holds the permission of the
+  bills itself for the whole installation (`settles`), and "prepare a draft" stays for the role. Why days stay without a bill is read by whoever sees the bills, in the electricity as in the water. A bill that is
+  not a draft is not changed by the role: `test_a_bill_that_went_out_is_not_changed_by_the_role`. Two tests of `test_resident_bills_office_2790.py` follow both rules of a restore that merges: a person who was
+  taken off the customer stays off, and is counted there and not under the marks. The next row that adds a route:
   The rule: to look follows the permission of the bills; to write is only for whoever may write bills; the ratio of a meter is only for whoever manages meters. A route that the rule does not fit is asked about.
 * **After the bills of the residents board (row 9), these run again on the merged tree,** because they ran on an earlier commit: the turnover, the bills, water, the paper bill and the file of the bill, and the
   security matrix of the residents.
