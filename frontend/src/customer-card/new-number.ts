@@ -41,6 +41,7 @@ export class NewNumberBills extends LitElement {
     .err { flex: none; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); }
     /* on a small screen the card is as tall as the screen: the sentence says by itself that it is about bills, and with the whole width it takes fewer lines */
     @media (max-width: 45em), (max-height: 50em) {
+      :host(:not([name])) .row { padding-block: 0; }
       .row:not([data-new-number='failed']) { grid-template-columns: minmax(0, 1fr) auto; }
       .row:not([data-new-number='failed']) .k { display: none; }
     }
