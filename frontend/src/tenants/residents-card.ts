@@ -58,7 +58,8 @@ export class TenantsResidentCard extends LitElement {
   @state() private joinBusy = false;
   @state() private sameBusy = false;
   @state() private sameError = '';
-  /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills offers the same word, so the row of the watch week does not */
+  /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills is drawn, or not known yet: the word is there, after its question, and not on this
+   *  card's row of the watch week */
   @state() private wordBelow = false;
   /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills is drawn: the lines of the card stand closer, so its last one is still seen. */
   @state() private numberRow = false;
@@ -182,10 +183,12 @@ export class TenantsResidentCard extends LitElement {
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
   }
 
-  private numberSaid({ read, shown, written }: NewNumberSaid) {
+  private numberSaid({ reading, read, shown, written }: NewNumberSaid) {
+    this.wordBelow = reading || shown;
+    if (reading) return;
     this.numberRow = shown;
-    this.wordBelow = !!read && read.bills.count > 0 && (read.may_confirm || read.why_not !== null);
-    if (written) this.fire('card-changed');
+    // written here, or on another screen since this card was read
+    if (written || (read && read.revision !== this.card?.revision)) this.fire('card-changed');
   }
 
   private async samePerson(c: TenantCardDetail) {
