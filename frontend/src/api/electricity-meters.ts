@@ -584,21 +584,21 @@ type Feeder = (id: string) => string | null | undefined;
 const unsaid: Feeder = () => undefined;
 
 /** METER-CONTROL-2780: the meters a total adds up. null = there is no total: two main meters of one building, and nobody said which feeds which, so one
- * may hold what the other measured (the server's rule, `several_mains`). A main meter that another one here feeds is inside it. */
+ * may hold what the other measured (the server's rule, `several_mains`). A main meter that another one here feeds is inside it. A meter that feeds
+ * another one here holds what that one measured, marked as main or not, so it is not added to it. */
 export function totalParts<T extends Pick<Meter, 'id' | 'main' | 'place'>>(list: readonly T[], feeder: Feeder = unsaid): T[] | null {
   const mains = new Set(list.filter((m) => m.main).map((m) => m.id));
-  const inside = (id: string): boolean => {
-    const seen = new Set([id]);
-    for (let up = feeder(id); up && !seen.has(up); up = feeder(up)) {
-      if (mains.has(up)) return true;
-      seen.add(up);
-    }
-    return false;
+  // every meter that feeds it, near or far: also through a meter that is not in the list
+  const above = (id: string): string[] => {
+    const up: string[] = [];
+    for (let at = feeder(id); at && at !== id && !up.includes(at); at = feeder(at)) up.push(at);
+    return up;
   };
-  const tops = list.filter((m) => m.main && !inside(m.id));
+  const feeds = new Set(list.flatMap((m) => above(m.id)));
+  const tops = list.filter((m) => m.main && !above(m.id).some((id) => mains.has(id)));
   const together = (a: T, b: T): boolean => !a.place || !b.place || a.place.building_id === b.place.building_id;
   if (tops.some((a, i) => tops.slice(i + 1).some((b) => together(a, b) && (feeder(a.id) === undefined || feeder(b.id) === undefined)))) return null;
-  return withoutMain(list).filter((m) => !m.main || tops.includes(m));
+  return withoutMain(list.filter((m) => m.main || !feeds.has(m.id))).filter((m) => !m.main || tops.includes(m));
 }
 
 export function summarize(list: Meter[], feeder: Feeder = unsaid): MeterSummary {
