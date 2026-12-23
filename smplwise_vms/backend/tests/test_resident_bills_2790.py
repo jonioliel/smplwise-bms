@@ -297,13 +297,17 @@ def test_a_new_number_ends_the_mark_also_while_the_residents_gate_is_not_built()
 
 
 def test_the_card_says_whether_a_new_number_would_end_the_mark(w):
-    """The editor says so before the change is saved. The management's only, and only while there are customer cards."""
+    """The editor says so before the change is saved. The management's only, and only while there are customer cards; whoever does not see
+    that there are bills is not told who receives them (null, the same for two cards: the customer card's own rule)."""
     path = f"/tenants/cards/{w.g.cards[DANA]['id']}"
     assert w.api("GET", path)["card"]["sees_bills"] is True
     assert w.api("GET", f"/tenants/cards/{w.g.cards[PARTNER]['id']}")["card"]["sees_bills"] is False
-    assert w.api("GET", path, headers=w.g.bind("dor", "tenants_committee"))["card"].get("sees_bills") is None
+    assert "sees_bills" not in w.api("GET", path, headers=w.g.bind("dor", "tenants_committee"))["card"]
+    noa = w.g.bind("noa", "tenants_manager")
+    for card in (DANA, PARTNER):
+        assert w.api("GET", f"/tenants/cards/{w.g.cards[card]['id']}", headers=noa)["card"]["sees_bills"] is None
     set_switch(w.g.db, "customers.enabled", False)
-    assert w.api("GET", path)["card"].get("sees_bills") is None
+    assert "sees_bills" not in w.api("GET", path)["card"]
     set_switch(w.g.db, "customers.enabled", True)
     after = w.api("PATCH", path, {"revision": w.g.card_now(DANA)["revision"], "phone": PHONE_NEW})
     assert after["card"]["sees_bills"] is False
