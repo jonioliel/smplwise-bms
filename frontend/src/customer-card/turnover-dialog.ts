@@ -676,7 +676,7 @@ export class CustomerTurnoverDialog extends LitElement {
   }
 
   private footer() {
-    const close = html`<button type="button" class="pill" data-shut @click=${() => this.shut()}>${tr('סגירה')}</button>`;
+    const close = html`<button type="button" class="pill" data-shut ?disabled=${this.busy === 'undo'} @click=${() => this.shut()}>${tr('סגירה')}</button>`;
     if (this.phase === 'choose') {
       return html`<div class="foot" slot="footer"><div class="sum"></div><div class="keys"><button type="button" class="pill" data-shut @click=${() => this.shut()}>${tr('ביטול')}</button>
         <button type="button" class="pill primary" data-look ?disabled=${!!this.busy} @click=${() => void this.look()}>${this.busy ? tr('מחשבים...') : tr('לתצוגה המקדימה')}</button></div></div>`;
