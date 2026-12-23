@@ -141,8 +141,11 @@ A site without a mark, without a tree and without a silent meter sees the same t
 
 - `METER-READ-SPEED-2790` reads many meters in one read of the store (`EnergyProvider.consumption_live_many`), and changes the same lines. Take its reads, and:
   - the body of `meter_totals.measured` becomes `return p.consumption_live_many([(i, start, end) for i in ids])`: every sum goes through it;
-  - in `routers/energy_meters.py` the end of today and of the month is `meter_totals.until(now)`, not `now`;
-  - `building_report._counted` and `meter_tree.tops`, which that branch still has, are gone: `services/meter_parts.py` replaces them.
+  - `routers/energy_meters.py` (conflict): `_used` and the head of `_meter_out` of that branch, where the end of today and of the month is `meter_totals.until(now)` and
+    not `now`;
+  - `services/meter_control.py` (conflict): the two lines of this branch, `yesterday = ...` and `read = Reading(...)`;
+  - `docs/architecture/ELECTRICITY_INTERFACES.md` (conflict): both parts stay;
+  - the rest merges by itself. `building_report._counted` and `meter_tree.tops` stay out: `services/meter_parts.py` replaces them.
 - `ELEC-ONE-PLACE-2790` has the screens. Its types are the generated ones of this branch.
 
 ## Limits
