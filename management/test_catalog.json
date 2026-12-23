@@ -33340,5 +33340,31 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-CARD-2780-1",
+    "requirement_ids": [
+      "R-CUSTOMER-CARD-2780-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-CARD-2780"
+    ],
+    "title": "Customer card mockup: a resident sees only his own bills, one customer is recognised, a place has its own type and number; Customers on the server: permissions of both sides, periods, one copy of the details, the first matching, erasure, backup; Customer card on the real screens: with the switch on, with it off, and the way through it with Back, a keyboard and long values",
+    "kind": "acceptance",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-customer-card-2780.spec.ts --workers=1",
+      "python -m pytest smplwise_vms/backend/tests/test_customers_2780.py smplwise_vms/backend/tests/test_customer_parts_2780.py smplwise_vms/backend/tests/test_customer_restore_2790.py",
+      "npx playwright test tests/customer-card-on-2780.spec.ts tests/customer-card-off-2780.spec.ts tests/customer-card-care-2780.spec.ts --workers=2"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-23 with the 2.79 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
