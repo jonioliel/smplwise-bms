@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck } from './layout-guard';
 import { installElectricityMock, PERMS, url, type MockOptions } from './electricity-mocks';
 import { demoClocks, demoFound } from '../src/electricity/connect-mock';
+import { settle } from './helpers/settle';
 
 // METERS-EASY-CONNECT-2780: the wizard that connects several meters at once, inside the meters page, against the mock server.
 
@@ -225,6 +226,7 @@ test.describe('connecting several meters', () => {
     await expect(reading.locator('[data-reading-primary]')).toHaveText('40,040 קוט״ש');
     for (const [, width, height] of SIZES) {
       await page.setViewportSize({ width, height });
+      await settle(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
     }
   });
