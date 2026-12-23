@@ -127,6 +127,10 @@ What is known:
 What changed: only a log. The page keeps where each press landed and when the dialog came and went, and a failure prints it with the number
 of people chosen and the line the dialog shows. No wait and no second try was added. The next failure will tell the three apart.
 
+The log was tried on the PC (`SW_LOAD_FETCH="messaging/recipients=8000"`, the bulk part of the test only): the test fails with the same message as
+in the original run, and the log says "chosen: 5; dialogs in the page: 1; its line: loading" and when the dialog came. So a late answer CAN give
+that message; whether it did on that night is not known.
+
 ### 3.5 "Unable to capture screenshot" on the residents' page - a guard that was not installed
 
 The guarded retry of a refused picture (FLAKY-CAPTURE-SCREENSHOT-2490) is installed by the configuration file, and only
