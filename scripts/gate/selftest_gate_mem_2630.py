@@ -461,7 +461,7 @@ def part_w():
     check("W main(): every shard's reservation (SHARD_MB) and the plan's shard_mb from shard_reservations()",
           "res_all = shard_reservations(" in src and "SHARD_MB[x[\"shard\"]], SHARD_WALL[x[\"shard\"]] = mb" in src and "MEM_PLAN.update(shard_mb_all=res_all)" in src)
     check("W the pool's cap and the live profile use each live shard's own reservation",
-          "res = [SHARD_MB.get(k, MEM_PER_SHARD_MB) for k in keys]" in src and 'MEM_PLAN.get("shard_mb_all"))' in src)
+          "res = [SHARD_MB.get(k, MEM_PER_SHARD_MB) for k in keys]" in src and 'MEM_PLAN.get("shard_mb_all"), joint=joint)' in src)
     import engine_sync as es
     check("W install map: runner_queue.py into ~/gate2 and ~, the v1 wrapper into ~, the self-test into ~/gate2; the release check reports runner_queue.py",
           es.INSTALL_MAP.get("runner_queue.py") == ["gate2/runner_queue.py", "runner_queue.py"]

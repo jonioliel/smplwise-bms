@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installElectricityMock, PERMS, url, type MockOptions } from './electricity-mocks';
+import { settle } from './helpers/settle';
 
 // CR-023 electricity UI, the meters half (meters overview, adding meters, retention settings, permission rows): every state, the permission gating,
 // RTL and the phone, against the mock layer (tests/electricity-mocks.ts; fake data). Runs on all three projects (desktop 1440, tablet 1024, mobile 390).
@@ -166,6 +167,7 @@ test.describe('electricity: the meter card', () => {
     await card.locator('[data-range="hours"]').click();
     await expect(card.locator('[data-chart] rect')).toHaveCount(24);
     // MEDIA-polish regression: the bars are SVG elements that paint (an `html` child inside <svg> was an HTML element: the chart drew nothing)
+    await settle(page);
     expect(await card.locator('[data-chart] rect').first().evaluate((el) => el instanceof SVGElement && el.getBoundingClientRect().width > 0)).toBe(true);
     await card.locator('[data-meter-pause]').click();
     await expect(card.locator('[data-meter-status="paused"]')).toBeVisible();

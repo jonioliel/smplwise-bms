@@ -1,1 +1,0 @@
-import{bl as n,bn as a}from"./index-BaZ-K5CK.js";const s=t=>encodeURIComponent(t),o=()=>n("tenants/summary"),c=t=>n(`tenants/buildings/${s(t)}/structure`),r=t=>n(`tenants/units/${s(t)}/cards`),i=()=>n("tenants/settings"),u=t=>a("tenants/settings",t);export{c as a,o as b,r as c,u as s,i as t};

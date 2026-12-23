@@ -7,7 +7,8 @@ restored (`bills_lost_at`), until he is matched again or gets a billing customer
 
 The days of each account and the turnovers stay with the customers (`KEPT_SETTINGS`, `_own_days_again`).
 
-A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today."""
+A `merge` over customers that exist (`leave_out`) adds what is not here, and nothing that says something else than today. Whoever was
+erased does not come in with them (`forget_again`)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -20,10 +21,10 @@ from typing import Any
 from ..audit import audit
 from ..db import now_iso, set_setting
 from ..i18n import register, t
-from . import account_span
+from . import account_span, customer_places
 from . import energy_periods as per
 from .customer_turnover import KEY as TURNOVERS
-from .customers import DETAILS, meet
+from .customers import DETAILS, NOT_OVER, PLACE_GONE, _today, forget_card, meet, today_now
 
 Archive = dict[str, list[dict[str, Any]]]
 TURNED = {"from", "to", "accounts", "new_holding", "contacts", "next_made", "number_made", "moved"}  # what is read of a turnover here
@@ -193,6 +194,20 @@ class _Merge:
         self.drop("settings", lambda r: r.get("key") in [f"{p}{medium}.{a['new']}" for p in (account_span.KEY, account_span.HOURS)])
         return False
 
+    def place_gone(self) -> None:
+        """SITE-DELETE-CUSTOMER-2790: a stay of today or later in a place that was removed. A place that is here is as today says, one that is
+        not comes in as the archive says."""
+        def live(table: str) -> dict[Any, dict[str, Any]]:
+            rows = {r.get("id"): r for r in _rows(self.data, table)} | {r["id"]: dict(r) for r in self.conn.execute(f"SELECT * FROM {table}").fetchall()}
+            return {i: r for i, r in rows.items() if not r.get("deleted_at")}
+
+        buildings, units, today = live("buildings"), live("tenant_units"), _today(self.conn)
+        floors = {i for i, f in live("floors").items() if f.get("building_id") in buildings}
+        out = {h["id"] for h in self.new("customer_holdings") if (not h.get("ends_on") or h["ends_on"] >= today)
+               and (units.get(h["unit_id"], {}).get("floor_id") if h.get("unit_id") else h.get("floor_id")) not in floors}
+        self.drop("customer_holdings", lambda r: r.get("id") in out)
+        self.left["holdings"] += len(out)
+
     def held(self) -> None:
         """A stay over a stay of today in the same place. `together` was said about the two who were there: it lets nobody in beside another one."""
         said = {h.get("id"): h for h in _rows(self.data, "customer_holdings")}
@@ -262,6 +277,7 @@ def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     m.other_billing()
     m.undone()
     m.same_number()
+    m.place_gone()
     m.held()
     m.own_days()
     m.moved()
@@ -287,9 +303,24 @@ def settle(conn: sqlite3.Connection, before: list[dict[str, Any]] | None) -> dic
             conn.execute(f"UPDATE customers SET energy_customer_id = NULL, before_bills = NULL, bills_lost_at = :now, updated_at = :now, revision = revision + :seen + 1, "
                          f"{', '.join(f'{k} = :{k}' for k in DETAILS)} WHERE id = :id", {**c, "now": now_iso()})
     counts = {"billing": len(gone), **{name: conn.execute(f"DELETE FROM {table} WHERE {lost}").rowcount for name, table, lost in _LINKS}}
+    counts["holdings"] += customer_places._end(conn, conn.execute(f"SELECT h.* FROM customer_holdings h WHERE {NOT_OVER} AND {PLACE_GONE}",
+                                                                  today_now(conn)).fetchall())  # the unit or the floor is there, removed
     if any(counts.values()):
         audit(conn, actor=None, action="customers.restore.after", decision="allowed", resource_type="customer", resource_id="*", details=counts)
     return _own_days_again(conn)
+
+
+def forget_again(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
+    """After a merge: a resident who was erased since the archive was made leaves the customers that came in with him, as he left the ones of
+    then (services/customers.forget_card, with the name and the number the archive still has). Returns what went with him, as `leave_out`."""
+    def here() -> Counter[str]:
+        return Counter({k: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for k, table in (("customers", "customers"), ("holdings", "customer_holdings"))})
+
+    erased, before = {r[0] for r in conn.execute("SELECT id FROM tenant_cards WHERE purged_at IS NOT NULL").fetchall()}, here()
+    for card in _rows(data, "tenant_cards"):
+        if card.get("id") in erased and card.get("purged_at") is None:
+            forget_card(conn, {"id": card["id"], "name": card.get("name") or "", "phone": card.get("phone") or ""})
+    return dict(before - here())
 
 
 def _own_days_again(conn: sqlite3.Connection) -> dict[str, int]:

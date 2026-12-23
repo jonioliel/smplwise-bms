@@ -65,6 +65,7 @@ register("customer_turnover", {
                     "There are days after {day} in the draft of \"{name}\" for {first} to {last}. Delete it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
     "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב. אפשר גם לבחור יום אחר.",
                          "There are days after {day} in the correction draft of bill {number}, for {first} to {last}. Delete it on the bills screen and check again. Or choose another day."),
+    "place_gone": ("המקום הזה הוסר, ולכן אף לקוח לא יכול להיכנס אליו.", "This place was removed, so no customer can enter it."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
     "customer_same": ("יש כבר לקוח עם אותם פרטים. זה אותו לקוח?", "There is already a customer with the same details. Is it the same customer?"),
     "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו חשבון.", "The billing card of the entering customer is closed, so no account can be opened on it."),
@@ -402,8 +403,8 @@ def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping
             blockers.append(_issue("customer_same"))
     try:
         customers._held(reach, {**h, "starts_on": when.first.isoformat(), "ends_on": None, "starts_at": account_span.said(when.since), "ends_at": None}, h["id"])
-    except ApiError:
-        blockers.append(_issue("place_held"))
+    except ApiError as e:
+        blockers.append(_issue("place_gone" if e.code == "customer_place_gone" else "place_held"))
     return {**who, "opens_billing": accounts and not billing}, about, same, blockers
 
 

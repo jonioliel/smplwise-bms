@@ -4,11 +4,14 @@
   more, so whatever belonged to a unit on a day still belongs to whoever held it then. Two units of two customers are not merged.
 * A unit is removed: somebody has to say yes to the name of the customer first, and then his stay is over. Where usage is still counted for
   him the last day asks for a last reading, and only the turnover takes one (services/customer_corrections.py says so everywhere).
+* A floor is removed (SITE-DELETE-CUSTOMER-2790), and a building or a site only after its floors: never while somebody holds it or a unit in
+  it. The answer names the customer, for whoever may see him; his stay ends on his card, where the last reading is taken.
 * The billing customer is removed (services/energy_billing.delete_customer, never while he has an account): he lets go of his places. Only
   where his people live he goes on as the customer of the residents' side, with the telephone and the mail that side keeps.
 
 A stay that ends here ends yesterday, so the place is free today; one that would have begun today or later never was. While the customers are
-switched off nobody is asked anything, and no stay is left on a unit that is gone."""
+switched off nobody is asked anything, and no stay is left on a unit or a floor that is gone. His accounts, his bills and his readings stay
+as they are in every case."""
 from __future__ import annotations
 
 import json
@@ -19,10 +22,20 @@ from typing import Any
 
 from ..audit import audit
 from ..db import new_id, now_iso
+from ..errors import conflict
+from ..i18n import register, t
+from ..rbac import Principal
 from . import customers
 from .tenants.activity import Actor
 
 _RESIDENTS_KEEP = ("name", "phone", "email")
+
+register("customer_places", {
+    "floor_held": ("אי אפשר למחוק את הקומה: היא או יחידות בה רשומות על שם {who}. קודם מסיימים את הרישום בכרטיס הלקוח.",
+                   "The floor cannot be deleted: it, or a unit in it, is registered to {who}. End the registration on the customer's card first."),
+    "floor_held_by_somebody": ("אי אפשר למחוק את הקומה: רשום בה לקוח. קודם מסיימים את הרישום במסך הלקוחות.",
+                               "The floor cannot be deleted: a customer is registered in it. End the registration on the customers screen first."),
+})
 
 
 def _on(conn: sqlite3.Connection, unit: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -83,6 +96,30 @@ def unit_removed(conn: sqlite3.Connection, unit: Mapping[str, Any], actor: Actor
     for h in own_stays(conn, unit):
         _end(conn, [h])
         _log(conn, actor, "holding.unit_removed", h["customer_id"], holding=h["id"], unit=unit["id"])
+
+
+# ---------------------------------------------------------------- a floor is removed
+
+def _on_floor(conn: sqlite3.Connection, floor_id: str) -> list[dict[str, Any]]:
+    """The stays, of today and later, of the whole floor and of its units."""
+    return [dict(r) for r in conn.execute(f"SELECT h.* FROM customer_holdings h LEFT JOIN tenant_units u ON u.id = h.unit_id WHERE (h.floor_id = :floor OR u.floor_id = :floor) "
+                                          f"AND {customers.NOT_OVER} ORDER BY h.rowid", {"floor": floor_id, **customers.today_now(conn)}).fetchall()]
+
+
+def check_floor(conn: sqlite3.Connection, principal: Principal, floor_id: str) -> None:
+    """409 floor_held while somebody holds the floor or a unit in it; the names are of the customers this caller may see."""
+    stays = _on_floor(conn, floor_id) if customers.enabled(conn) else []
+    if stays:
+        reach = customers.Reach(conn, principal)
+        rows = [conn.execute(f"{customers._SQL} WHERE c.id = ?", (i,)).fetchone() for i in dict.fromkeys(h["customer_id"] for h in stays)]
+        who = [r["name"] for r in rows if reach.sees(dict(r))]
+        raise conflict("floor_held", t("customer_places.floor_held", who=", ".join(who)) if who else t("customer_places.floor_held_by_somebody"), customers=who)
+
+
+def floor_removed(conn: sqlite3.Connection, floor_id: str, actor: Actor) -> None:
+    for h in _on_floor(conn, floor_id):
+        _end(conn, [h])
+        _log(conn, actor, "holding.floor_removed", h["customer_id"], holding=h["id"], floor=floor_id)
 
 
 # ---------------------------------------------------------------- two units become one
