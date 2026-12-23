@@ -44,6 +44,7 @@ from . import energy_pricing as px
 from . import energy_store as st
 from . import water_meters as wm
 from . import water_settings as ws
+from .customer_span import among
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, data_until, meter_window
 from .energy_provider import coverage_of
@@ -226,17 +227,21 @@ def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
 
 # ====================================================================== customers (the shared card, water's view of it)
 
-def water_accounts_of(conn: sqlite3.Connection, cid: str) -> list[sqlite3.Row]:
-    return conn.execute("SELECT id, name, status FROM water_accounts WHERE customer_id = ? AND deleted_at IS NULL ORDER BY name", (cid,)).fetchall()
+def water_accounts_of(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
+    mine, args = among("id", only)
+    return conn.execute(f"SELECT id, name, status FROM water_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine} ORDER BY name", (cid, *args)).fetchall()
 
 
-def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, money: bool) -> dict[str, Any]:
-    """The shared customer card as the water screens show it: the water accounts count, the open water balance (money only)."""
-    out = eb.customer_dict(conn, row, contact)
+def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, money: bool, only: frozenset[str] | None = None,
+                  only_energy: frozenset[str] | None = None) -> dict[str, Any]:
+    """The shared customer card as the water screens show it: the water accounts count, the open water balance (money only). `only`,
+    `only_energy`: the accounts that are counted (services/customer_span.py); None: all."""
+    out = eb.customer_dict(conn, row, contact, only_energy)
     out["energy_account_count"] = out.pop("account_count")
-    out["account_count"] = len(water_accounts_of(conn, row["id"]))
+    out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
-        open_ = conn.execute("SELECT total FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent')", (row["id"],)).fetchall()
+        mine, args = among("account_id", only)
+        open_ = conn.execute(f"SELECT total FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
         out["open_balance"] = str(px.r2(sum((Decimal(r["total"] or "0") for r in open_), Decimal("0.00"))))
     return out
 

@@ -8,7 +8,7 @@ Rules held here, on the caller's write transaction:
 * the same customer is asked about before he is saved twice, and a suggested match links nobody until somebody answers.
 * a purged resident leaves his customer; a private customer without bills goes with his last resident.
 Who sees and changes what: `Reach`, which asks through `holds` and `keeps`, so that whoever holds the role "customer management" is let in
-everywhere alike (services/customer_rights.py). The tenants' part follows the building's `tenants.*` permissions and the billing part the
+everywhere alike (services/customer_rights.py), for the buildings he holds it for (services/customer_span.py). The tenants' part follows the building's `tenants.*` permissions and the billing part the
 installation's `energy.*` ones, so a customer card never shows more than the two screens it joins."""
 from __future__ import annotations
 
@@ -24,10 +24,11 @@ from ..audit import audit
 from ..db import get_setting, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
-from ..rbac import Principal, require
+from ..rbac import INSTALLATION, Principal, require
 from . import customer_rights as rights
 from . import energy_billing as eb
 from . import water_settings
+from .customer_span import Span
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
 from .tenants import settings_doc as tenants_settings
 from .tenants.access import Viewer
@@ -118,21 +119,56 @@ def is_sure(reasons: list[str]) -> bool:
 # ---------------------------------------------------------------- who sees and changes what
 
 class Reach:
-    """One caller inside one request."""
+    """One caller inside one request. `bills_view`, `bills_edit`, `bills_contact`: the bills' side is open to him, for all the customers or for
+    those of some buildings; which of them is asked about one customer (`reads_bills`, `whole`, `knows`) or one building (`edits_at`)."""
+    READS: tuple[str, ...] = ("energy.view", "energy.bills")
+    EDITS: tuple[str, ...] = ("energy.manage",)
+    KNOWS: tuple[str, ...] = ("energy.manage", "energy.bills")
 
     def __init__(self, conn: sqlite3.Connection, principal: Principal):
         self.conn, self.principal, self.viewer = conn, principal, Viewer(conn, principal)
+        self.span = Span(conn, principal)
         self.tenants = tenants_settings.module_on(conn)
-        self.bills_view = self.holds("energy.view") or self.holds("energy.bills")
-        self.bills_edit = self.holds("energy.manage")
-        self.bills_contact = self.bills_edit or self.holds("energy.bills")
+        self.bills_view, self.bills_edit, self.bills_contact = (any(self.holds(p) for p in of) for of in (self.READS, self.EDITS, self.KNOWS))
         self._once = False
         self._all: dict[str, list[tuple[Any, str | None]]] | None = None
         self._gone: set[str] | None = None
 
     def holds(self, permission: str) -> bool:
-        """A permission of the bills' side for the whole installation, or the one that stands instead of it."""
-        return self.viewer.holds_installation(permission) or rights.opened_by(self.viewer.holds_installation, permission) is not None
+        """A permission of the bills' side for the whole installation, or the one that stands instead of it for one building at least."""
+        return self.span.anywhere(permission)
+
+    def reads_bills(self, c: Mapping[str, Any]) -> bool:
+        """Whether the bills' side of this customer, or a part of it, is this caller's to see."""
+        return self.bills_view and self.span.sees(c["id"], None, *self.READS)
+
+    def knows(self, c: Mapping[str, Any]) -> bool:
+        """As `reads_bills`, of what is written on his bills."""
+        return self.bills_contact and self.span.sees(c["id"], None, *self.KNOWS)
+
+    def edits_part(self, c: Mapping[str, Any]) -> bool:
+        """As `reads_bills`, of what only whoever keeps the billing customers reads."""
+        return self.bills_edit and self.span.sees(c["id"], None, *self.EDITS)
+
+    def whole(self, c: Mapping[str, Any]) -> bool:
+        """Whoever keeps the bills' side of everything this customer has: his details, his days and his match are changed by nobody else there."""
+        return self.bills_edit and self.span.all_of(c["id"], None, *self.EDITS)
+
+    def edits_at(self, building_id: str | None) -> bool:
+        """Whoever keeps the billing customers of this building."""
+        return self.bills_edit and self.span.at(building_id, *self.EDITS)
+
+    def needs_at(self, building_id: str | None, permission: str) -> None:
+        """As `needs`, for what stands in this building."""
+        self.needs(permission)
+        if not self.span.at(building_id, permission):
+            require(self.conn, self.principal, permission, INSTALLATION)
+
+    def needs_whole(self, c: Mapping[str, Any]) -> None:
+        """As `whole`, with the audited 403."""
+        self.needs(self.EDITS[0])
+        if not self.whole(c):
+            require(self.conn, self.principal, self.EDITS[0], INSTALLATION)
 
     def needs(self, permission: str) -> None:
         """As `holds`, with the audited 403."""
@@ -140,7 +176,7 @@ class Reach:
 
     def keeps(self, building_id: str) -> bool:
         """The residents' side of a customer in this building: its residents' manager, or whoever keeps the customers and sees its residents."""
-        return self.viewer.holds(TENANTS_MANAGE, building_id) or self.building(building_id) and self.viewer.holds_installation(rights.MANAGE)
+        return self.viewer.holds(TENANTS_MANAGE, building_id) or self.building(building_id) and self.span.grant(TENANTS_MANAGE, ("building", building_id)) is not None
 
     def needs_keeper(self, building_id: str) -> None:
         """As `keeps`, with the audited 403."""
@@ -196,8 +232,8 @@ class Reach:
         self.needs_keeper(building_id)
 
     def place(self, building_id: str) -> None:
-        """Who may say that a customer holds a place: the building's tenants manager, or whoever keeps the billing customers."""
-        if not self.bills_edit:
+        """Who may say that a customer holds a place: the building's tenants manager, or whoever keeps the billing customers there."""
+        if not self.edits_at(building_id):
             self.edits(building_id)
 
     def edits_bills(self) -> None:
@@ -212,7 +248,7 @@ class Reach:
         return c
 
     def sees(self, c: Mapping[str, Any]) -> bool:
-        return self.bills_view or any(self.building(b) for b in self._buildings(c))
+        return self.reads_bills(c) or any(self.building(b) for b in self._buildings(c))
 
     def keepers(self, c: Mapping[str, Any]) -> set[str]:
         """The buildings that keep his details: where he holds a place, now or later; once he left them all, the last one. A building he left
@@ -221,15 +257,15 @@ class Reach:
         return {b for b, ends_on in held if ends_on is None or ends_on >= today} or {b for b, _ in held[:1]}
 
     def sees_details(self, c: Mapping[str, Any]) -> bool:
-        return self.bills_contact or any(self.building(b) and self.viewer.sees_phones(b) for b in self.keepers(c))
+        return self.knows(c) or any(self.building(b) and self.viewer.sees_phones(b) for b in self.keepers(c))
 
     def changes(self, c: Mapping[str, Any]) -> list[str]:
-        """The fields of his details this caller may change. The residents' managers of all the buildings that keep them have the telephone and the mail,
+        """The fields of his details this caller may change: all of them from the bills' side, for whoever keeps all of him. The residents' managers of all the buildings that keep them have the telephone and the mail,
         whether or not he has bills; what is written on the bills is theirs only while the installation has no billing customer at all."""
-        if self.bills_edit:
+        if self.whole(c):
             return sorted((*DETAILS, "kind"))
         places = self.keepers(c)
-        if not (places and self.tenants and all(self.keeps(b) for b in places)):
+        if not (places and self.tenants and all(self.viewer.holds(TENANTS_MANAGE, b) for b in places)):
             return []
         return ["email", "phone"] if bills_in_use(self.conn) else ["email", "kind", "name", "phone"]
 
@@ -238,17 +274,24 @@ class Reach:
 
     def edits_details(self, c: Mapping[str, Any], fields: Iterable[str]) -> None:
         """As `changes`, with the audited 403."""
-        if self.bills_edit:
+        if self.whole(c):
             return
         places = self.keepers(c)
         for building_id in sorted(places):
             self.needs_keeper(building_id)
         if not places or set(fields) - set(self.changes(c)):
-            self.needs("energy.manage")
+            require(self.conn, self.principal, "energy.manage", INSTALLATION)
 
-    def gives_bills(self) -> bool:
-        """As `set_contact` asks, only asked."""
-        return all(self.holds(p) for p in bill_permissions(self.conn))
+    def gives_bills(self, customer_id: str) -> bool:
+        """As `needs_all_bills`, only asked."""
+        return all(self.span.all_of(customer_id, None, p) for p in bill_permissions(self.conn))
+
+    def needs_all_bills(self, customer_id: str) -> None:
+        """The audited 403 for whoever does not see every bill of this customer: nobody opens to a contact what he may not see himself."""
+        for permission in bill_permissions(self.conn):
+            self.needs(permission)
+            if not self.span.all_of(customer_id, None, permission):
+                require(self.conn, self.principal, permission, INSTALLATION)
 
 
 def bills_in_use(conn: sqlite3.Connection) -> bool:
@@ -310,14 +353,14 @@ def details(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
     do not tell which of them has bills."""
     if not reach.sees_details(c):
         return {}
-    if not reach.bills_contact:
+    if not reach.knows(c):
         return {"phone": c["phone"], "email": c["email"]}
-    return {k: c[k] for k in DETAILS if k != "name" and (k != "tax_id" or c["kind"] != "person" or reach.bills_edit)}
+    return {k: c[k] for k in DETAILS if k != "name" and (k != "tax_id" or c["kind"] != "person" or reach.edits_part(c))}
 
 
 def _head(reach: Reach, c: Mapping[str, Any]) -> dict[str, Any]:
     out = {"id": c["id"], "kind": c["kind"], "name": c["name"], "revision": c["revision"], "billing": None, **details(reach, c)}
-    if c["energy_customer_id"] and reach.bills_view:
+    if c["energy_customer_id"] and reach.reads_bills(c):
         out["billing"] = {"id": c["energy_customer_id"], "customer_number": c["customer_number"], "closed": bool(c["billing_closed"])}
     return out
 
@@ -335,18 +378,19 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
     does not see that he has bills is not told who receives them). `may`: which buttons to show."""
     c = reach.customer(customer_id)
     held, people, today = holdings(reach.conn, customer_id), contacts(reach.conn, customer_id), _today(reach.conn)
-    mine = add_names(reach.conn, [h for h in held if reach.bills_edit or reach.building(h["building_id"])])
+    mine = add_names(reach.conn, [h for h in held if reach.edits_at(h["building_id"]) or reach.building(h["building_id"])])
     seen = [p for p in people if reach.building(p["building_id"])]
-    elsewhere = len(mine) < len(held) or len(seen) < len(people)
-    may = {"details": reach.changes(c), "gives_bills": reach.gives_bills(),
-           "entry_day": bool(mine) and (reach.bills_edit or not bills_in_use(reach.conn) and any(reach.keeps(h["building_id"]) for h in mine)),
-           "separate": reach.bills_edit and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
+    bills, whole = reach.reads_bills(c), reach.whole(c)
+    elsewhere = len(mine) < len(held) or len(seen) < len(people) or bills and not reach.span.all_of(customer_id, None, *reach.READS)
+    may = {"details": reach.changes(c), "gives_bills": reach.gives_bills(customer_id),
+           "entry_day": bool(mine) and (whole or not bills_in_use(reach.conn) and any(reach.keeps(h["building_id"]) for h in mine)),
+           "separate": whole and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
            and all(reach.keeps(x["building_id"]) for x in (*held, *people))}
     return {**_head(reach, c), "holdings": [_holding_view(h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
-                          "sees_bills": bool(p["sees_bills"]) if reach.bills_view else None,
-                          "bills_until": p["bills_until"] if p["sees_bills"] and reach.bills_view else None} for p in seen],
-            "elsewhere": elsewhere, "may": may, **({"partial": True} if elsewhere or not reach.bills_edit else {})}
+                          "sees_bills": bool(p["sees_bills"]) if bills else None,
+                          "bills_until": p["bills_until"] if p["sees_bills"] and bills else None} for p in seen],
+            "elsewhere": elsewhere, "may": may, **({"partial": True} if elsewhere or not whole else {})}
 
 
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
@@ -360,7 +404,7 @@ def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
 
 def billing_details(reach: Reach, e: Mapping[str, Any]) -> dict[str, Any]:
     """The same for a billing customer nobody linked yet: whether he is a person is not known, so his number is told as a person's."""
-    return {k: e[k] for k in DETAILS if k != "name" and (k != "tax_id" or reach.bills_edit)} if reach.bills_contact else {}
+    return {k: e[k] for k in DETAILS if k != "name" and (k != "tax_id" or reach.span.sees(None, e["id"], *reach.EDITS))} if reach.span.sees(None, e["id"], *reach.KNOWS) else {}
 
 
 def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) -> list[dict[str, Any]]:
@@ -369,6 +413,8 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
     if reach.bills_view:
         for r in conn.execute("SELECT e.* FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                               "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
+            if not reach.span.sees(None, r["id"], *reach.READS):
+                continue
             out.append((None, r["id"], {"name": r["name"], **(billing_details(reach, r))}))
     with reach.every_customer():
         for r in conn.execute(f"{_SQL} ORDER BY c.rowid").fetchall():
@@ -378,7 +424,8 @@ def same_as(reach: Reach, typed: Mapping[str, Any], skip: Iterable[str] = ()) ->
     for cid, eid, row in out:
         reasons = shared(mine, row)
         if reasons and not {cid, eid} & skip:
-            found.append({"id": cid, "energy_customer_id": eid if reach.bills_view else None, "name": row["name"], "reasons": reasons})
+            found.append({"id": cid, "energy_customer_id": eid if cid is None or reach.reads_bills({"id": cid}) else None, "name": row["name"],
+                          "reasons": reasons})
     order = {"tax": 4, "phone": 2, "name": 1}
     return sorted(found, key=lambda s: -sum(order[r] for r in s["reasons"]))
 
@@ -496,8 +543,7 @@ def set_contact(reach: Reach, customer_id: str, card_id: str, sees_bills: bool |
     on: nobody gives what he may not see himself."""
     reach.edits(_card_building(reach, card_id))
     if sees_bills:
-        for permission in bill_permissions(reach.conn):
-            reach.needs(permission)
+        reach.needs_all_bills(customer_id)
     reach.conn.execute("INSERT INTO customer_contacts(customer_id, card_id, sees_bills, created_at) VALUES (?, ?, ?, ?) "
                        "ON CONFLICT(customer_id, card_id) DO UPDATE SET sees_bills = COALESCE(?, sees_bills), bills_until = CASE WHEN ? THEN bills_until END",
                        (customer_id, card_id, int(bool(sees_bills)), now_iso(), None if sees_bills is None else int(sees_bills), sees_bills is None))
@@ -520,11 +566,18 @@ def fill_in(conn: sqlite3.Connection, energy_customer_id: str, details: Mapping[
     return eb.update_customer(conn, energy_customer_id, {**fresh, "base_revision": bills["revision"]}) if fresh else []
 
 
+def billing_customer(reach: Reach, energy_customer_id: str) -> sqlite3.Row:
+    """The billing customer somebody named. One of another building is as unknown as one that is nowhere."""
+    return eb.get_customer(reach.conn, energy_customer_id if reach.span.sees(None, energy_customer_id, *reach.EDITS) else "")
+
+
 def _link_billing(reach: Reach, customer_id: str, energy_customer_id: str) -> None:
     """The billing customer holds the details from now on; the copy here is emptied. Nothing is lost: what the bills did not have goes over
     to them, and where the two differ the bills keep theirs and `before_bills` this one. The log has the names of the fields only."""
     reach.edits_bills()
-    bills = eb.get_customer(reach.conn, energy_customer_id)  # 404 for one that is not there or was closed
+    bills = billing_customer(reach, energy_customer_id)  # 404 for one that is not there or was closed
+    if not reach.span.all_of(customer_id, energy_customer_id, *reach.EDITS):  # two halves are joined by whoever keeps both of them whole
+        require(reach.conn, reach.principal, "energy.manage", INSTALLATION)
     if reach.conn.execute("SELECT 1 FROM customers WHERE energy_customer_id = ?", (energy_customer_id,)).fetchone():
         raise conflict("customer_billing_taken", msg("billing_taken"))
     row = reach.conn.execute("SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
@@ -602,7 +655,7 @@ def reopen_billing(reach: Reach, c: Mapping[str, Any]) -> None:
 
 def open_billing(reach: Reach, c: Mapping[str, Any], revision: int) -> None:
     """His first account: a billing customer with a number of its own, made of the details he has."""
-    reach.needs("energy.manage")
+    reach.needs_whole(c)
     _fresh(c, revision)
     if c["billing_closed"]:
         reopen_billing(reach, c)
@@ -643,6 +696,8 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
     waiting, out = _waiting(conn), []
     for e in conn.execute("SELECT e.* FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                           "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id) ORDER BY e.customer_number").fetchall():
+        if not reach.span.all_of(None, e["id"], *reach.EDITS):
+            continue
         units: dict[str, dict[str, Any]] = {}
         phone, name = phone_digits(e["phone"]), plain_name(e["name"])
         for why, people in (("phone", by_phone.get(phone, []) if phone else []), ("name", by_name.get(name, []) if name else [])):
@@ -689,7 +744,7 @@ def _answer(reach: Reach, energy_customer_id: str, unit_id: str, card_ids: list[
     """One answer. Yes: the unit's customer when there is one without a number, else a new one, gets the billing customer
     and the people. He holds the unit since the first of them came - unknown as long as one of the dates is. Returns the customer."""
     conn = reach.conn
-    e = eb.get_customer(conn, energy_customer_id)
+    e = billing_customer(reach, energy_customer_id)
     if not same:
         _answer_no(conn, energy_customer_id, unit_id, reach.principal.user_id)
         return None

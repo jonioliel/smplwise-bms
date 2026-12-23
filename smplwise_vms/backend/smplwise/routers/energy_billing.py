@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ..auth import get_conn, get_read_conn, read_gate, settings_of
+from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
@@ -28,6 +28,7 @@ from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
 from ..services import customer_rights as rights
+from ..services import customer_span
 from ..services import energy_calendar as ecal
 from ..services import energy_formula as fx
 from ..services import energy_limits as limits
@@ -36,6 +37,7 @@ from ..services import energy_periods as per
 from ..services import energy_pricing as px
 from ..services import energy_tou as tou
 from ..services import safe_paths
+from ..services.customer_span import Span
 from ..services.energy_billing_provider import get_provider
 from ..services.energy_consumption import meter_window
 from ..wire import energy_billing as W, wire
@@ -282,26 +284,41 @@ _view = read_gate(_need_any(VIEW, MANAGE, BILLS))
 _manage = read_gate(_need_any(MANAGE))
 _money_read = read_gate(_need_any(MANAGE, BILLS))
 _bills = read_gate(_need_any(BILLS))
+def _part(*permissions: str, alone: tuple[str, ...] = ()):
+    """The gate of a route that whoever keeps the customers is let through too, with the account, the bill or the customer its path names
+    (services/customer_span.let_in)."""
+    def gate(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Principal:
+        customer_span.let_in(conn, principal, "energy", request.path_params, permissions, alone)
+        return principal
+
+    return gate
+
+
 # CUSTOMER-ROLE-2800: the same, also for whoever keeps the customers (services/customer_rights.py). A route takes one of these only when it is decided;
 # the prices, the settings, removing, and an issued bill's paid / void / correct stay with the gates above.
-_accounts_read = read_gate(_need_any(VIEW, MANAGE, BILLS, rights.MANAGE, rights.BILLS))
-_form = read_gate(_need_any(VIEW, MANAGE, rights.MANAGE))
-_keep = read_gate(_need_any(MANAGE, rights.MANAGE))
-_logo = read_gate(_need_any(MANAGE, BILLS, rights.BILLS))
-_issuing = read_gate(_need_any(BILLS, rights.BILLS))
+READS = (VIEW, MANAGE, BILLS)
+_accounts_read = _part(*READS)
+_form = _part(MANAGE, alone=(VIEW,))
+_keep = _part(MANAGE)
+_logo = _part(BILLS, alone=(MANAGE,))
+_issuing = _part(BILLS)
 
 
-def _money(conn: sqlite3.Connection, principal: Principal) -> bool:
-    return rights.has(conn, principal, "energy.bills")
+def _money(conn: sqlite3.Connection, principal: Principal, aid: str) -> bool:
+    """Whether this caller sees the amounts of an account."""
+    return Span(conn, principal).account("energy", aid, BILLS)
 
 
-def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
-    return rights.by_name(conn, principal, BILLS, eb.account_dicts(conn, provider, rows, _money(conn, principal)))
+def _accounts(conn: sqlite3.Connection, principal: Principal, provider: Any, rows: list[sqlite3.Row], span: Span | None = None) -> list[dict[str, Any]]:
+    """The accounts, each with its amounts where this caller may see them."""
+    paid = (span or Span(conn, principal)).accounts("energy", BILLS)
+    shown = {a["id"]: a for money in (True, False) for a in eb.account_dicts(conn, provider, [r for r in rows if (paid is None or r["id"] in paid) is money], money)}
+    return rights.by_name(conn, principal, BILLS, [shown[r["id"]] for r in rows])
 
 
 def _bill(conn: sqlite3.Connection, principal: Principal, bill: sqlite3.Row) -> dict[str, Any]:
     """A bill as this caller gets it, with the actions that are open to them."""
-    return rights.own_actions(conn, principal, BILLS, eb.bill_dict(conn, bill, lang_of(conn, principal)))
+    return rights.own_actions(conn, principal, BILLS, bill, eb.bill_dict(conn, bill, lang_of(conn, principal)))
 
 
 def _tz(conn: sqlite3.Connection) -> str:
@@ -327,9 +344,13 @@ def _user_key(principal: Principal) -> str:
 @router.get("/energy/customers", **wire(W.EnergyCustomerList))
 def list_customers(principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
                    q: str | None = Query(None, max_length=80), limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
-    contact = rights.has(conn, principal, BILLS, MANAGE)
-    total, rows = store.customers_page(conn, q, limit, offset)
-    return {"items": [eb.customer_dict(conn, r, contact) for r in rows], "total": total}
+    span = Span(conn, principal)
+    total, rows = store.customers_page(conn, q, limit, offset, span.billing_customers(*READS))
+    return {"items": [_customer(conn, span, r) for r in rows], "total": total}
+
+
+def _customer(conn: sqlite3.Connection, span: Span, row: sqlite3.Row) -> dict[str, Any]:
+    return eb.customer_dict(conn, row, span.sees(None, row["id"], BILLS, MANAGE), span.accounts("energy", *READS))
 
 
 @router.get("/energy/customers/next-number", **wire(W.EnergyNextNumber))
@@ -341,7 +362,7 @@ def next_number(principal: Principal = Depends(_keep), conn: sqlite3.Connection 
 def create_customer(request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     if customers.enabled(conn):
         saved = save_bills(request, conn, principal, "electricity", _parse(request, raw, CustomerDoor))
-        return {**eb.customer_dict(conn, eb.get_customer(conn, str(saved.billing_id)), True), "customer": saved.customer}
+        return {**_customer(conn, Span(conn, principal), eb.get_customer(conn, str(saved.billing_id))), "customer": saved.customer}
     body = _parse(request, raw, CustomerCreate)
     cid = eb.create_customer(conn, principal.user_id, body.model_dump())
     audit(conn, actor=principal, action="energy.customer.create", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request))
@@ -350,22 +371,21 @@ def create_customer(request: Request, principal: Principal = Depends(_keep), raw
 
 @router.get("/energy/customers/{cid}", **wire(W.EnergyCustomer))
 def get_customer(cid: str, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    bills = _money(conn, principal)
-    contact = bills or rights.has(conn, principal, MANAGE)
-    row = eb.get_customer(conn, cid)
-    out = eb.customer_dict(conn, row, contact)
-    out["accounts"] = [{"id": a["id"], "name": a["name"], "status": a["status"]} for a in store.customer_accounts(conn, cid)]
-    if bills:
-        out["bills"] = [eb.bill_summary(conn, b) for b in store.customer_bills(conn, cid)]
+    span = Span(conn, principal)
+    out = _customer(conn, span, eb.get_customer(conn, cid))
+    out["accounts"] = [{"id": a["id"], "name": a["name"], "status": a["status"]} for a in store.customer_accounts(conn, cid, span.accounts("energy", *READS))]
+    if span.anywhere(BILLS):
+        out["bills"] = [eb.bill_summary(conn, b) for b in store.customer_bills(conn, cid, span.accounts("energy", BILLS))]
     return out
 
 
 @router.patch("/energy/customers/{cid}", **wire(W.EnergyCustomer))
 def patch_customer(cid: str, request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    body = _parse(request, raw, CustomerPatch)
+    body, span = _parse(request, raw, CustomerPatch), Span(conn, principal)
+    customer_span.refuse_shared(conn, principal, span, cid, MANAGE)
     changed = eb.update_customer(conn, cid, body.model_dump(exclude_unset=True))
     audit(conn, actor=principal, action="energy.customer.update", decision="allowed", resource_type="energy_customer", resource_id=cid, request_id=_rid(request), details={"fields": changed})
-    return eb.customer_dict(conn, eb.get_customer(conn, cid), True)
+    return _customer(conn, span, eb.get_customer(conn, cid))
 
 
 @router.delete("/energy/customers/{cid}", status_code=204)
@@ -380,17 +400,20 @@ def delete_customer(cid: str, request: Request, base_revision: int = Query(...),
 @router.get("/energy/accounts", **wire(W.EnergyAccountList))
 def list_accounts(request: Request, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn), customer_id: str | None = Query(None, max_length=64),
                   q: str | None = Query(None, max_length=80), status: Literal["active", "paused"] | None = None) -> dict[str, Any]:
-    return {"items": _accounts(conn, principal, get_provider(conn, settings_of(request)), store.accounts(conn, customer_id, q, status))}
+    span = Span(conn, principal)
+    rows = store.accounts(conn, customer_id, q, status, span.accounts("energy", *READS))
+    return {"items": _accounts(conn, principal, get_provider(conn, settings_of(request)), rows, span)}
 
 
 @router.post("/energy/accounts", status_code=201, **wire(W.EnergyAccount))
 def create_account(request: Request, principal: Principal = Depends(_keep), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     body = _parse(request, raw, AccountCreate)
-    rights.automatic_issue(conn, principal, MANAGE, body.auto_mode)
-    provider = get_provider(conn, settings_of(request))
+    rights.automatic_issue(conn, principal, MANAGE, {"auto_mode": body.auto_mode})
+    provider, span = get_provider(conn, settings_of(request)), Span(conn, principal)
     data = body.model_dump()
     data["formula"] = body.formula.model_dump()
-    aid = eb.create_account(conn, provider, principal.user_id, data, _tz(conn))
+    customer_span.account_body(conn, span, data, MANAGE)
+    aid = eb.create_account(conn, span.readings(provider, "energy", MANAGE), principal.user_id, data, _tz(conn))
     audit(conn, actor=principal, action="energy.account.create", decision="allowed", resource_type="energy_account", resource_id=aid, request_id=_rid(request),
           details={"meters": eb.fx.meter_ids(json.loads(eb.get_account(conn, aid)["formula_json"]))})
     return _accounts(conn, principal, provider, [eb.get_account(conn, aid)])[0]
@@ -408,9 +431,10 @@ def patch_account(aid: str, request: Request, principal: Principal = Depends(_ke
     if body.formula is not None:
         data["formula"] = body.formula.model_dump()
     before = eb.get_account(conn, aid)
-    rights.automatic_issue(conn, principal, MANAGE, body.auto_mode, before["auto_mode"])
-    provider = get_provider(conn, settings_of(request))
-    changed = eb.update_account(conn, provider, aid, data, _tz(conn))
+    rights.automatic_issue(conn, principal, MANAGE, data, before)
+    provider, span = get_provider(conn, settings_of(request)), Span(conn, principal)
+    customer_span.account_body(conn, span, data, MANAGE)
+    changed = eb.update_account(conn, span.readings(provider, "energy", MANAGE, also=fx.meter_ids(json.loads(before["formula_json"]))), aid, data, _tz(conn))
     details: dict[str, Any] = {"fields": changed}
     if "formula_json" in changed:
         details["meters_before"] = fx.meter_ids(json.loads(before["formula_json"]))
@@ -430,7 +454,7 @@ def delete_account(aid: str, request: Request, base_revision: int = Query(...), 
 def account_periods(aid: str, principal: Principal = Depends(_accounts_read), conn: sqlite3.Connection = Depends(get_read_conn),
                     past: int = Query(6, ge=0, le=24), future: int = Query(1, ge=0, le=6)) -> dict[str, Any]:
     acc = eb.get_account(conn, aid)
-    money = _money(conn, principal)
+    money = _money(conn, principal, aid)
     today = _today(acc["timezone"])
     out = []
     for p in per.periods_between(eb.cycle_of(acc), today, past, future, today):
@@ -446,7 +470,7 @@ def account_history(aid: str, request: Request, principal: Principal = Depends(_
     """Consumption per billing period, also for periods without a bill (from the readings with the account formula), and the
     chart comparison of the latest ended period (previous periods, same period last year). energy.view; money only with energy.bills."""
     acc = eb.get_account(conn, aid)
-    return eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal))
+    return eb.account_history(conn, get_provider(conn, settings_of(request)), acc, past, _money(conn, principal, aid))
 
 
 @router.get("/energy/accounts/{aid}/status", **wire(W.EnergyAccountStatus))
@@ -473,7 +497,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_a
                       "reporting": m["reported_to_end"] or (m["last_report_at"] is not None and m["last_report_at"] >= eb._iso(eb.now_utc() - eb.stale_after(conn, m["meter_id"])))} for m in snap["meters"]]
     shown = [n for n in snap["notes"] if n["code"] not in ("meter_not_reporting", "opening_first_reading", "reading_difference", "readings_pruned")]
     out["notes"] = eb.note_texts(shown, lang_of(conn, principal))  # I18N-SYSNOTES-2631: `text` in the reader's language
-    if _money(conn, principal):
+    if _money(conn, principal, aid):
         out["amount_so_far"] = snap["totals"]["total"]
     return out
 
@@ -493,10 +517,16 @@ def _last_full_month(tz: str) -> per.Period:
     return per.Period(prev, first)
 
 
+def _formed_of(request: Request, conn: sqlite3.Connection, principal: Principal) -> Any:
+    """The readings a formula is checked over: of the meters this caller may make an account of (services/customer_span.py)."""
+    provider = get_provider(conn, settings_of(request))
+    return provider if _has(conn, principal, VIEW) else Span(conn, principal).readings(provider, "energy", MANAGE)
+
+
 @router.post("/energy/formula/check", **wire(W.EnergyFormulaCheck))
 def formula_check(request: Request, principal: Principal = Depends(_form), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     body = _parse(request, raw, FormulaCheck)
-    provider = get_provider(conn, settings_of(request))
+    provider = _formed_of(request, conn, principal)
     out: dict[str, Any] = {"ok": False, "ast": None, "text": None, "sentence_he": None, "meter_ids": [], "coefficients": {}, "errors": [], "warnings": [], "preview": None}
     try:
         comp = eb.formula_from_input(provider, body.formula.model_dump())
@@ -505,6 +535,8 @@ def formula_check(request: Request, principal: Principal = Depends(_form), raw: 
         return out
     api = eb.formula_api(provider, comp.ast)
     out.update({"ok": True, **api, "coefficients": {m: fx._dec_str(c) for m, c in comp.coefficients.items()}, "warnings": comp.warnings})
+    if not any(rights.itself(conn, principal, p) for p in (VIEW, MANAGE)):
+        return out  # CUSTOMER-ROLE-2800: whether it can be computed, and not what the meters counted
     tz = body.timezone if body.timezone and per.valid_zone(body.timezone) else _tz(conn)
     p = per.Period(body.period.from_, body.period.to + dt.timedelta(days=1)) if body.period else _last_full_month(tz)
     if p.end <= p.start or p.days > per.MAX_PERIOD_DAYS:
@@ -537,7 +569,7 @@ def formula_preset(request: Request, principal: Principal = Depends(_form), raw:
         ast = fx.preset(body.preset, body.meter_ids, body.main_meter_id, body.percent)
     except fx.FormulaError as e:
         raise eb.formula_error(e, "preset") from None
-    api = eb.formula_api(get_provider(conn, settings_of(request)), ast)
+    api = eb.formula_api(_formed_of(request, conn, principal), ast)
     return {"ast": ast, "text": api["text"], "sentence_he": api["sentence_he"]}
 
 
@@ -835,8 +867,9 @@ def list_bills(principal: Principal = Depends(_issuing), conn: sqlite3.Connectio
                customer_id: str | None = Query(None, max_length=64), state: Literal["draft", "issued", "sent", "paid", "void"] | None = None,
                from_: dt.date | None = Query(None, alias="from"), to: dt.date | None = None, q: str | None = Query(None, max_length=80),
                limit: int = Query(200, ge=1, le=500), offset: int = Query(0, ge=0)) -> dict[str, Any]:
-    rows, total, counts = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, from_=from_, to=to, q=q, limit=limit, offset=offset)
-    return {"items": [eb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "revision": enotify.state(conn)["revision"]}
+    mine = Span(conn, principal).accounts("energy", BILLS)
+    rows, total, counts = store.bills_page(conn, account_id=account_id, customer_id=customer_id, state=state, from_=from_, to=to, q=q, limit=limit, offset=offset, only=mine)
+    return {"items": [eb.bill_summary(conn, r) for r in rows], "total": total, "counts": counts, "revision": enotify.state(conn, mine)["revision"]}
 
 
 def _etag_matches(header: str | None, etag: str) -> bool:
@@ -851,7 +884,7 @@ def bills_state(request: Request, principal: Principal = Depends(_issuing), conn
     when any bill is created, edited, issued, paid, voided, deleted or gets its stored PDF. It is also the ETag (`"<revision>"`): a poll that sends
     it back in If-None-Match gets an empty 304 and nothing else is read. Money-free; energy.bills like the rest of the bills. Declared before
     /energy/bills/{bid}."""
-    body = enotify.state(conn)
+    body = enotify.state(conn, Span(conn, principal).accounts("energy", BILLS))
     etag = f'"{body["revision"]}"'
     headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
     if _etag_matches(request.headers.get("if-none-match"), etag):
@@ -910,6 +943,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
     bill = eb.get_bill(rconn, bid)
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     acc = eb.get_account(rconn, bill["account_id"])
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     with limits.recompute(request.app, _user_key(principal), bid):  # ELECBILL77: per user + installation window, and one computation per bill at a time
@@ -921,6 +955,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
 
 @router.delete("/energy/bills/{bid}", status_code=204)
 def delete_bill(bid: str, request: Request, row_version: int = Query(...), principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    rights.on_draft(conn, principal, BILLS, eb.get_bill(conn, bid))
     eb.delete_draft(conn, bid, row_version, principal, _rid(request))
     return Response(status_code=204)
 
@@ -933,6 +968,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         if bill["issue_request_id"] and bill["issue_request_id"] == body.client_request_id:
             return _bill(rconn, principal, bill)  # a double click: the same issued bill
         raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
+    rights.on_draft(rconn, principal, BILLS, bill)
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
     acc = eb.get_account(rconn, bill["account_id"])
