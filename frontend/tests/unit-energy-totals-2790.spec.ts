@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Meter } from '../src/api/electricity-meters';
-import { belowText, lackText, totalsOf, type EnergyTotals } from '../src/electricity/totals';
+import type { EnergyTotals } from '../src/api/electricity-totals';
+import { belowText, lackText } from '../src/electricity/totals';
+import { totalsOf } from '../src/electricity/totals-mock';
 
 // ELEC-ONE-PLACE-2790: one number for a building on every screen, and what stands beside it.
 const m = (id: string, today: number | null, main = false, building = 'b1', status = 'reporting') =>

@@ -305,7 +305,7 @@ export class SwHome extends LitElement implements P3Host {
         const [scenes, alerts, energy] = await Promise.all([
           mods.has('scenes') || mods.has('lights') ? loadScenes() : Promise.resolve([] as HScene[]),
           mods.has('alerts') ? loadAlerts() : Promise.resolve([] as HAlert[]),
-          mods.has('energy') ? loadEnergy(this.meterKeep()) : Promise.resolve(null),
+          mods.has('energy') ? this.energyOf() : Promise.resolve(null),
         ]);
         this.data = { ...this.data, scenes, alerts, energy };
         if (!this.isConnected) return; // FE-LEAK-TEXTKEY-2435: left the page while loading - start nothing (a reconnect loads again)
@@ -322,14 +322,14 @@ export class SwHome extends LitElement implements P3Host {
     }
   }
 
-  /** MULTI-BUILDING-HOME-2500 (Q67): the meters of the chosen building (a meter serving two buildings counts in each, with its note). */
-  private meterKeep(): ((area: string | null) => string | null) | undefined {
-    if (!this.data?.buildings?.length) return undefined;
-    return (area) => { const b = this.bldOf([area]); return b.show ? b.note : null; };
+  /** MULTI-BUILDING-HOME-2500 (Q67): the electricity of the chosen building (a meter serving two buildings counts in each, with its note). */
+  private energyOf(): ReturnType<typeof loadEnergy> {
+    if (!this.data?.buildings?.length) return loadEnergy();
+    return loadEnergy(this.bld && this.bld !== ALL ? this.bld : null, (area) => this.bldOf([area]).note);
   }
 
   private async reloadEnergy() {
-    const energy = await loadEnergy(this.meterKeep());
+    const energy = await this.energyOf();
     if (this.data) this.data = { ...this.data, energy };
   }
 
@@ -1364,7 +1364,7 @@ export class SwHome extends LitElement implements P3Host {
     const cams = r ? this.d.cameras.filter((c) => r.cams.includes(c.id)) : this.d.cameras;
     if (cams.length && mods.has('cameras')) { const bad = cams.filter((c) => !c.ok).length; out.push(['cameras', tr('מצלמות'), 'cam', r ? (bad ? tr('לא זמינה') : tr('חי')) : bad ? tr('{v1} מתוך {length}', { v1: cams.length - bad, length: cams.length }) : cams.length + tr(' פועלות'), '']); }
     if (!r && mods.has('intercom') && this.visitors.length) out.push(['doors', tr('אינטרקום'), 'phone', tr('{length} ביקורים', { length: this.visitors.length }), '', 'intercom']);
-    if (!r && this.d.energy && this.d.energy.today.length && mods.has('energy')) out.push(['energy', tr('חשמל'), 'bolt', html`<span class="num">${num1(this.d.energy.today.reduce((a, b) => a + b, 0))}</span> ${tr('קוט״ש')}`, '']);
+    if (!r && this.d.energy && this.d.energy.today.length && mods.has('energy')) out.push(['energy', tr('חשמל'), 'bolt', html`<span class="num">${num1(this.d.energy.total ?? 0)}</span> ${tr('קוט״ש')}`, '']);
     if (!r && this.panels.length && mods.has('security')) {
       // HONEST-STATES-2540 (SCR-09): an unavailable / unknown panel is never "דרוך" (green); home-v3-words.securityChip says why
       const c = securityChip(this.panels);
@@ -1422,7 +1422,7 @@ export class SwHome extends LitElement implements P3Host {
       const n = onCount(this.visRooms());
       body = html`<a class="cover" href=${this.href('lights')} aria-label="${tr('אורות')}"></a><div class="wg-c"><span class="wg-k">${hi('bulb', n ? 'lit' : '')}${tr('אורות בבית')}</span><b class="mid">${lightsText(n)}</b></div>${this.houseOffShown() ? html`<button class="hbtn" data-act="allOff" ?disabled=${!n}>${hi('power')}<span class="bt">${this.bName() ? offLabel(this.bName()) : tr('כבה הכל')}</span></button>` : nothing}`;
     } else {
-      const t = (this.d.energy?.today ?? []).reduce((a, b) => a + b, 0);
+      const t = this.d.energy?.total ?? 0;
       body = html`<a class="cover" href=${this.href('energy')} aria-label=${tr('חשמל היום: {v1} קוט״ש', { v1: t.toFixed(1) })}></a><div class="wg-c en1"><span class="wg-k">${hi('bolt')}<span class="clamp1">${tr('חשמל היום')}</span></span><b class="mid num">${t.toFixed(1)}</b><span class="muted">${tr('קוט״ש')}</span></div>`;
     }
     return html`<div class=${cls} data-ft=${f.t} data-fid=${f.id ?? ''} data-ix=${at ? String(ix) : nothing} style=${at ? cellArea(at) : nothing}>${body}${ed}</div>`;
@@ -1618,7 +1618,7 @@ export class SwHome extends LitElement implements P3Host {
     const br = E.byRoom;
     const brMax = Math.max(...br.map((b) => b[1]), 0.1);
     const weekday = zoneFormat(uiLocale(), { weekday: 'long' }).format(this.now);
-    return html`${this.head(html`${day ? tr('היום') : tr('השבוע')}: <span class="num">${num1(tot)}</span> ${tr('קוט״ש')}`, html`${usualSame > 0 ? (diff === 0 ? tr('כמו ביום רגיל') : ((w) => (w.pct ? html`<span class="num">${w.pct}</span> ${w.words}` : w.words))(diffWords(diff, day ? tr('מ{weekday} רגיל', { weekday }) : tr('משבוע רגיל')))) : ''}${day && E.below ? html`<span data-below>${usualSame > 0 ? ' · ' : ''}${E.below}</span>` : nothing}${this.price != null ? html` ${tr('· בערך')} <span class="num" data-energy-cost>₪${(tot * this.price).toFixed(2)}</span>` : nothing}`, html`${this.p3.energyActs()}${this.seg('period', [['day', tr('היום')], ['week', tr('השבוע')]], this.period, tr('תקופה'))}`)}
+    return html`${this.head(html`${day ? tr('היום') : tr('השבוע')}: <span class="num">${num1(day ? E.total ?? tot : tot)}</span> ${tr('קוט״ש')}`, html`${usualSame > 0 ? (diff === 0 ? tr('כמו ביום רגיל') : ((w) => (w.pct ? html`<span class="num">${w.pct}</span> ${w.words}` : w.words))(diffWords(diff, day ? tr('מ{weekday} רגיל', { weekday }) : tr('משבוע רגיל')))) : ''}${day && E.below ? html`<span data-below>${usualSame > 0 ? ' · ' : ''}${E.below}</span>` : nothing}${this.price != null ? html` ${tr('· בערך')} <span class="num" data-energy-cost>₪${(tot * this.price).toFixed(2)}</span>` : nothing}`, html`${this.p3.energyActs()}${this.seg('period', [['day', tr('היום')], ['week', tr('השבוע')]], this.period, tr('תקופה'))}`)}
       <div class="en-body"><section class="tile pane chart" aria-label=${tr('צריכה לפי ') + (day ? tr('שעה') : tr('יום'))}><div class="bar"><h2>${day ? tr('לפי שעה') : tr('לפי יום')}</h2><div class="legend"><span><i class="k today"></i>${day ? tr('היום') : tr('השבוע')}</span><span><i class="k usual"></i>${day ? tr('יום רגיל') : tr('שבוע רגיל')}</span></div></div>
         <div class="plot" style=${`--n:${rows.length}`} @pointerover=${this.tipOver} @pointerleave=${this.tipOff} @focusin=${this.tipOver} @focusout=${this.tipOff}><div class="yax">${ticks.map((v) => html`<span style=${`bottom:${v / top * 100}%`}><em class="num">${v}</em></span>`)}</div>
           <div class="cols">${rows.map((r) => html`<div class=${'col' + (r[1] == null ? ' future' : '')} tabindex="0" data-tip=${`${r[0]}|${r[1] == null ? '' : r[1].toFixed(1)}|${r[2].toFixed(1)}`}>${r[1] == null ? nothing : html`<i class="b" style=${`height:${Math.max(1.5, r[1] / top * 100)}%`}></i>`}<i class="u" style=${`bottom:${r[2] / top * 100}%`}></i></div>`)}</div>
