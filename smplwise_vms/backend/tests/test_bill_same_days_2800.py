@@ -157,7 +157,7 @@ def test_issue_stops_once_then_issues_and_keeps_who_and_when(w):
     r = _issue(w, d)
     assert r.status_code == 409 and r.json()["code"] == "issue_needs_confirmation", r.text
     seen = _days(w, d)
-    assert {k: r.json()["details"][k] for k in ("billed", "readings", "unchecked_until", "revision")} == seen
+    assert {k: r.json()["details"][k] for k in seen} == seen
     assert w.c.get(f"{API}/bills/{d['id']}").json()["state"] == "draft"
     assert _issue(w, d, "another-list").json()["code"] == "issue_needs_confirmation"
     ok = _issue(w, d, seen["revision"])
