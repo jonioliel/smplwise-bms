@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-23T08:59:09.486843+00:00
+Generated: 2026-12-23T09:26:36.461332+00:00
 
-Tasks: 1206 | Requirements: 1322 | Tests: 1339 | Screens: 32
+Tasks: 1210 | Requirements: 1326 | Tests: 1343 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 52
+- BACKLOG: 53
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 564
+- REVIEW: 567
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 237
+- V2: 241
 - V3: 3
 
 ## Blockers
@@ -1231,6 +1231,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [TURNOVER-LOCK-REASON-2790](tasks/TURNOVER-LOCK-REASON-2790.md) | V2 | REVIEW | A locked approval of a customer turnover says why on every screen size | CUSTOMER-TURNOVER-UI-2780, CUSTOMER-REVIEW-2790 |
 | [METER-PLACE-EMPTY-2790](tasks/METER-PLACE-EMPTY-2790.md) | V2 | REVIEW | An empty list of places of a meter says why and leads to the sites or the floors, with one click back | METERS-EASY-CONNECT-2780 |
 | [BILL-NUMBER-RESTORE-2790](tasks/BILL-NUMBER-RESTORE-2790.md) | V2 | REVIEW | A bill number that was used is not given again after a restore to a new installation, across electricity and water | — |
+| [ELEC-VIRTUAL-METER-2790](tasks/ELEC-VIRTUAL-METER-2790.md) | V2 | REVIEW | A main meter that does not report is a dash, with the sum of the units under it as a virtual meter | ELEC-ONE-PLACE-2790, METER-TOTALS-2790 |
+| [METER-FALSE-READING-2790](tasks/METER-FALSE-READING-2790.md) | V2 | REVIEW | A reset or a jump of a meter counts only after a new reading goes on from it, electricity and water | METER-CONTROL-SERVER-2780, METER-READ-SPEED-2790, METER-SETTINGS-2790 |
+| [METER-ORACLE-2790](tasks/METER-ORACLE-2790.md) | V2 | REVIEW | The counting of the meters is checked against invented meters whose right total is known | METER-FALSE-READING-2790 |
 | [RESIDENT-BILLS-2790](tasks/RESIDENT-BILLS-2790.md) | V2 | BACKLOG | A resident's electricity and water bills in the residents' app: bills, file, consumption by month, "I paid" (server, off) | CUSTOMER-CARD-2780, RESIDENT-SAME-PERSON-2780, TURNOVER-SEAL-2790 |
 | [RESIDENT-BILLS-UI-2800](tasks/RESIDENT-BILLS-UI-2800.md) | V2 | BACKLOG | A resident's electricity and water bills on the residents' page: the card, one bill, all bills, consumption by month | RESIDENT-BILLS-2790, RESIDENT-SAME-PERSON-2780 |
 | [BILL-SAME-DAYS-WARN-2800](tasks/BILL-SAME-DAYS-WARN-2800.md) | V2 | BACKLOG | Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye | TURNOVER-SEAL-2790 |
@@ -1253,11 +1256,12 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-TOTALS-CHOICE-2800](tasks/METER-TOTALS-CHOICE-2800.md) | V2 | BACKLOG | The settings choose what is shown for several main meters that are not arranged, and for a floor | METER-TOTALS-2790, ELEC-ONE-PLACE-2790 |
 | [BILL-HOW-TO-PAY-2800](tasks/BILL-HOW-TO-PAY-2800.md) | V2 | BACKLOG | A bill that is not paid says how to pay, with the words and the payment details of the settings | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |
 | [CUSTOMER-SEPARATE-DETAILS-2800](tasks/CUSTOMER-SEPARATE-DETAILS-2800.md) | V2 | BACKLOG | Taking apart a wrong match says which details were changed since, and with whom they stayed | CUSTOMER-FIXUPS-2790 |
-| [METER-LEVEL-MEMORY-2800](tasks/METER-LEVEL-MEMORY-2800.md) | V2 | BACKLOG | A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low | METER-SETTINGS-2790 |
+| [METER-LEVEL-MEMORY-2800](tasks/METER-LEVEL-MEMORY-2800.md) | V2 | BACKLOG | A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low | METER-SETTINGS-2790, METER-FALSE-READING-2790 |
 | [BILL-CORRECT-CUSTOMER-2800](tasks/BILL-CORRECT-CUSTOMER-2800.md) | V2 | BACKLOG | The correction of a bill keeps the customer of the original bill | CUSTOMER-TURNOVER-2780, TURNOVER-SEAL-2790 |
 | [CUSTOMER-RESTORE-CONTACT-2800](tasks/CUSTOMER-RESTORE-CONTACT-2800.md) | V2 | BACKLOG | A contact who was removed does not come back when a backup is merged | CUSTOMERS-2790 |
 | [BILLS-PAGE-ACCESS-2800](tasks/BILLS-PAGE-ACCESS-2800.md) | V2 | BACKLOG | A bills page that is closed to a person closes the bills everywhere | CUSTOMER-CARD-2780 |
 | [METER-BELL-DEFAULT-2800](tasks/METER-BELL-DEFAULT-2800.md) | V2 | BACKLOG | The bell message about a meter that does not report is on from the start for a system administrator | METER-SETTINGS-2790 |
 | [BILL-ADDRESS-APPROVAL-2800](tasks/BILL-ADDRESS-APPROVAL-2800.md) | V2 | BACKLOG | A new telephone or mail for the bills waits for approval when whoever wrote it has no permission for bills | CUSTOMER-FIXUPS-2790 |
-| [METER-REPLACE-START-2800](tasks/METER-REPLACE-START-2800.md) | V2 | BACKLOG | A meter is replaced only with a start reading that a person read | METERS-EASY-CONNECT-2780, METER-SETTINGS-2790 |
+| [METER-REPLACE-START-2800](tasks/METER-REPLACE-START-2800.md) | V2 | BACKLOG | A meter is replaced only with a start reading that a person read | METERS-EASY-CONNECT-2780, METER-SETTINGS-2790, METER-FALSE-READING-2790 |
 | [PRE-UPGRADE-COPY-2800](tasks/PRE-UPGRADE-COPY-2800.md) | V2 | BACKLOG | The copy before an upgrade: a failure is shown on the health page, the partial file is removed, and the cleaning never deletes the copy just made | — |
+| [BILL-JUMP-HOLD-2800](tasks/BILL-JUMP-HOLD-2800.md) | V2 | BACKLOG | A bill that holds a jump of a meter that was counted stays a draft until a person approves it | METER-FALSE-READING-2790, BILL-SAME-DAYS-WARN-2800 |

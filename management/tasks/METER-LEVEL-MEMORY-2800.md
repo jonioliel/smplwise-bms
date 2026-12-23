@@ -6,7 +6,7 @@
 
 **Owner role:** backend | **Hardware:** False
 
-**Dependencies:** METER-SETTINGS-2790
+**Dependencies:** METER-SETTINGS-2790, METER-FALSE-READING-2790
 
 **Chapters:** 
 

@@ -49434,6 +49434,134 @@
     "actual_cost_usd": null
   },
   {
+    "id": "ELEC-VIRTUAL-METER-2790",
+    "title": "A main meter that does not report is a dash, with the sum of the units under it as a virtual meter",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "ELEC-ONE-PLACE-2790",
+      "METER-TOTALS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "When the main meter does not report, its number is a dash and the screen says since when; Under it stands the sum of the units, named a virtual meter; The meters page, the control page and the home page say the same"
+    ],
+    "requirement_ids": [
+      "R-ELEC-VIRTUAL-METER-2790-1"
+    ],
+    "test_ids": [
+      "AT-ELEC-VIRTUAL-METER-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/electricity/totals.ts",
+      "smplwise_vms/backend/smplwise/services/meter_totals.py",
+      "docs/changes/ELEC-VIRTUAL-METER-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/ELEC-VIRTUAL-METER-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-FALSE-READING-2790",
+    "title": "A reset or a jump of a meter counts only after a new reading goes on from it, electricity and water",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-SERVER-2780",
+      "METER-READ-SPEED-2790",
+      "METER-SETTINGS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A single reading that does not fit the sequence is not counted as consumption; A reset or a jump counts only after a new reading that goes on from it, and a reset that the meter announces only when its number is possible in the time that passed; A jump is written with its quantity and with a note on the bill, whether it was counted or not; Meters that report as they should give the same bills as before; The same rule in electricity and in water"
+    ],
+    "requirement_ids": [
+      "R-METER-FALSE-READING-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-FALSE-READING-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P0",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/energy_counter.py",
+      "docs/changes/METER-FALSE-READING-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-FALSE-READING-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-ORACLE-2790",
+    "title": "The counting of the meters is checked against invented meters whose right total is known",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-FALSE-READING-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "The total of a healthy meter is the truth, at most one reading late, and at no moment is more counted than was used; For every other kind of meter the number of cases that fail is written with its reason, and it only goes down; The product does not change"
+    ],
+    "requirement_ids": [
+      "R-METER-ORACLE-2790-1"
+    ],
+    "test_ids": [
+      "AT-METER-ORACLE-2790-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/meter_oracle.py",
+      "smplwise_vms/backend/tests/test_meter_oracle_2790.py",
+      "docs/changes/METER-ORACLE-2790.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-ORACLE-2790.md"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
     "id": "RESIDENT-BILLS-2790",
     "title": "A resident's electricity and water bills in the residents' app: bills, file, consumption by month, \"I paid\" (server, off)",
     "epic": "TENANTS",
@@ -50357,7 +50485,8 @@
     "epic": "ENERGY",
     "phase": "V2",
     "dependencies": [
-      "METER-SETTINGS-2790"
+      "METER-SETTINGS-2790",
+      "METER-FALSE-READING-2790"
     ],
     "chapters": [],
     "screens": [],
@@ -50386,7 +50515,7 @@
       "docs/changes/METER-LEVEL-MEMORY-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It stands on METER-FALSE-READING-2790, which is not in the registry yet"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
     ],
     "owner": null,
     "commit": null,
@@ -50601,7 +50730,8 @@
     "phase": "V2",
     "dependencies": [
       "METERS-EASY-CONNECT-2780",
-      "METER-SETTINGS-2790"
+      "METER-SETTINGS-2790",
+      "METER-FALSE-READING-2790"
     ],
     "chapters": [],
     "screens": [],
@@ -50632,7 +50762,7 @@
       "docs/changes/METER-REPLACE-START-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It stands on METER-FALSE-READING-2790, which is not in the registry yet"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
     ],
     "owner": null,
     "commit": null,
@@ -50670,6 +50800,48 @@
       "smplwise_vms/backend/smplwise/services/backup.py",
       "smplwise_vms/backend/tests/test_pre_upgrade_copy_2800.py",
       "docs/changes/PRE-UPGRADE-COPY-2800.md"
+    ],
+    "evidence": [
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-JUMP-HOLD-2800",
+    "title": "A bill that holds a jump of a meter that was counted stays a draft until a person approves it",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-FALSE-READING-2790",
+      "BILL-SAME-DAYS-WARN-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An automatic bill with a jump that was counted is not issued by itself: it stays a draft and says why; A person sees the day and the quantity of the jump and approves the bill, or does not; A bill without a jump is issued as before; The same in electricity and in water"
+    ],
+    "requirement_ids": [
+      "R-BILL-JUMP-HOLD-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-JUMP-HOLD-2800-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/bill_ledger.py",
+      "docs/changes/BILL-JUMP-HOLD-2800.md"
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.80. Not started"

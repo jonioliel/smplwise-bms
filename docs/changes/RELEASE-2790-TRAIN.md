@@ -13,9 +13,10 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 * **Migrations:** 0263 (customers), 0264 (unit types), 0265 (a reporting time of one meter). The numbers follow the order
   of release, after 0262 of 2.78. **A gap would be skipped for ever on an installation**, because the backup compares the highest number: when a row with a
   migration does not board, the numbers after it move down before the train is closed. The reporting time boarded first (row 11) as 0266 and was given 0265 (`f78978d6d`) when
-  METERS-RATIO-2790 moved to 2.80. The train has a gap until 0263 and 0264, which come with the customers, are in it. [FILL: the migrations that boarded, without a gap]
-* **Going back to 2.78.0:** by restoring the backup taken before the upgrade. After a unit passed to another customer in 2.79 there is no other way: 2.78 does not know the last day of the
-  customer who left, so it is not started on the same data. Before the upgrade a manual backup is downloaded and the free space is checked. Said in the CHANGELOG, in
+  METERS-RATIO-2790 moved to 2.80. The customers brought 0263 and 0264 (`525206949`): 0263, 0264 and 0265 are in the train, without a gap.
+* **Going back to 2.78.0:** the add-on is restored from the backup that Home Assistant made before the upgrade. Without one, the automatic issuing of bills is turned off, 2.78.0 is installed and the `auto-pre-upgrade` copy is restored at once.
+  After a unit passed to another customer in 2.79 there is no other way, and no bill is made before the restore has ended: 2.78 does not know the last day of the customer who left. Restoring that copy over
+  data that was upgraded already was run on invented data by the work on UPGRADE-PROOF-2790 (as reported; its document is not in the train). Before the upgrade a manual backup is downloaded and the free space is checked. Said in the CHANGELOG, in
   `docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md` (chapters 2, 3 and 5) and in the guide pages 60 and 83 (`pilot/GUIDES-2790`).
 * **Off after the upgrade:** the customer card, behind its setting in Tenant Relations. The unit types work wherever Tenant Relations is in use.
 
@@ -38,6 +39,12 @@ rebase, no force, no stash. No install, no site, meter or device contact.
 | 13 | METERS-RATIO-WORD-2790 | `b08d6b515` | `a5cd8a401` |
 | 14 | METER-PLACE-EMPTY-2790 | `28612e831` | `7a7d976e1` |
 | 15 | BILL-NUMBER-RESTORE-2790 | `91e3f9335` | `6c7852298` |
+| 16 | The customers: CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, TURNOVER-SEAL-2790, CUSTOMER-FIXUPS-2790, CUSTOMERS-2790, CUSTOMER-REVIEW-2790, CUSTOMERS-SPEED-2790, UNIT-TYPES-2780 | `b6e475899` | `525206949` |
+| 17 | TURNOVER-LOCK-REASON-2790, with the last corrections of the turnover window | `d0e380a20` | `6fe9a8e06` |
+| 18 | BILL-PAPER-2790 | `c7e9610a7` | `072d9dffd` |
+| 19 | ELEC-VIRTUAL-METER-2790 | `d64be9d52` | `7515bbd4f` |
+| 20 | METER-FALSE-READING-2790 | `786cc4613` | `98a4c26da` |
+| 21 | METER-ORACLE-2790 | `21f047275` | `7fe7b947f` |
 <!-- end of the contents -->
 
 With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as published (`3d3e698f8`), and two texts of the electricity that nothing used (`e7997d117`).
@@ -47,18 +54,6 @@ With them: the last test fixes of the 2.78 train (`31174acb5`), 2.78.0 as publis
 <!-- waiting rows -->
 | Row | Branch | Stands on |
 |---|---|---|
-| CUSTOMER-CARD-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch; migration 0263 |
-| CUSTOMER-TWO-DOORS-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
-| CUSTOMER-TURNOVER-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
-| CUSTOMER-TURNOVER-UI-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
-| TURNOVER-SEAL-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMER-TURNOVER-2780; its document is the fourth part of that row's |
-| CUSTOMER-FIXUPS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
-| CUSTOMERS-2790 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch |
-| CUSTOMER-REVIEW-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790 |
-| TURNOVER-LOCK-REASON-2790 | `pilot/TURNOVER-LOCK-REASON-2790` | CUSTOMER-REVIEW-2790; it comes as one head with the last correction of the customers, the button that closes the turnover window (`b6d4aae06`) |
-| CUSTOMERS-SPEED-2790 | `pilot/CUSTOMER-REVIEW-2790` | CUSTOMERS-2790, METER-READ-SPEED-2790 |
-| UNIT-TYPES-2780 | `pilot/CUSTOMER-REVIEW-2790` | The customers: board together, as one branch; migration 0264 |
-| BILL-PAPER-2790 | `pilot/BILL-PAPER-2790` | CUSTOMER-TURNOVER-2780 |
 | GUIDES-2790 | `pilot/GUIDES-2790` | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790; text only. After it: `python scripts/build_guide.py` |
 <!-- end of the waiting rows -->
 
@@ -85,19 +80,25 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 * SMALL-FINDINGS-ROW-2790: [FILL: the refresh of the pixel pictures that hold the state row: the run, how many changed, and that each was looked at]
 <!-- entry checks of the waiting rows -->
 * TURNOVER-SEAL-2790: test server: its 32 tests and 18 of the change of the customer of an account, electricity and water, and the 130 of CUSTOMER-TURNOVER-2780 passed; the turnover screen on the desktop with its unit file: 104 passed, 1 skipped.
-* CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. [FILL: the last round on the head that is merged, with the correction of the second review]
-* CUSTOMER-REVIEW-2790: [FILL: its document had no results when this was written]
-* TURNOVER-LOCK-REASON-2790: [FILL: its spec on the joined head]
+* CUSTOMERS-2790: with the six rows under it: the runs of each row are in its own document. The last round of all of them together is in `CUSTOMER-REVIEW-2790.md`, section 3.
+* CUSTOMER-REVIEW-2790: test server, at `637ab95f1`, `572828f0a`, `c9233b494` and `8b4a46039`: 425, 251, 309 (2 skipped), 557, 143, 35 and 907 (2 skipped) on the server side; one failure, of a test that ran in a
+  copy without git and passed in a checkout. In the browser every screen of the customers: desktop 197, tablet 120, phone 121 passed; 416 unit tests. NOT_RUN in its document: the full gate and real data.
+* TURNOVER-LOCK-REASON-2790: test server, on `d0e380a20`, the one head of the customers with it: its 6 tests passed; with `customer-turnover-2780` and `customers-2790` in three sizes 188 passed, 154 skipped. Build, types and lint are clean.
 * CUSTOMERS-SPEED-2790: test server: its own tests and the files of the customers, the energy, the water, the meters and the bills pass; 35 answers are the same as before, byte for byte. One route of the
   recordings answered "busy" at a load of 30 and passes by itself. The wire models ran to 92%, then the time limit; no failure up to there.
+* ELEC-VIRTUAL-METER-2790: test server, `80f897167`: `elec-one-number-2790` desktop 13, tablet 12, phone 16 passed; what the meter pages could do before 22, 21 and 21; the home page and the meters page 69, 23 and 22;
+  58 unit tests of the sums, 12 of the control and 51 of the texts and the design; the server 164 on `263b04862`, unchanged after it. NOT_RUN there: the pixel pictures, the full check, a real site.
 * METERS-RATIO-WORD-2790: its 32 tests and 111 neighbours passed; types and lint 0.
 * METER-SETTINGS-2790: test server: 135 on the server side, 255 unit tests (1 skipped), 18 on the invented building, 23 of the meters page, passed; types, lint, ratchets and the count forms are clean.
+* METER-FALSE-READING-2790: its document does not hold the numbers of its own runs; METER-ORACLE-2790 stands on it and measures it from the outside.
+* METER-ORACLE-2790: 64 tests, as the merge says: 1,560 invented meters from a fixed seed, electricity and water, whose right total is known before the counter sees them. No healthy meter may fail; for each other
+  kind the exact number that fails today is written with its reason, and it only goes down. Tests only; the product does not change.
 * METER-PLACE-EMPTY-2790: test server: the interface before the change failed 19 of its tests and with it 21 passed, in four window sizes, Hebrew and English; 37 and 26 (2 skipped) of the meters, 17 in each of three
   sizes of what the screens could do before, 154 neighbours. The unit tests: 7,434 passed, 36 skipped, 1 failed in a form this change does not touch (`unit-local-user-create-2438`), its second run is not in its document.
 * BILL-NUMBER-RESTORE-2790: test server: its 13 tests; with the ledger, the billing, the water, the homes and the utility billing 113 passed, and 211 in eleven more files of bills, PDF, calendar and restore. Two recorded
   statement traces of electricity were written again: two reads of the water bills when a number is chosen.
 * BILL-PAPER-2790: its 13 tests passed on a workstation. The direct neighbours, 37 files on the test server at `f349f540d`: 622 passed; five tests of two files failed there and passed after a
-  correction (`db1adf7cd`). [FILL: the PDF looked at as a file]
+  correction (`db1adf7cd`). The PDF of the regular engine was looked at: ten kinds of a bill, in its document.
 * ANNOUNCE-TARGET-2790: test server, `d1569cf0c`: 45 of the new spec in three sizes, 30 of the announcement, 62 of the doors (18 skipped), 22 of the home screen, passed; 166 unit tests
   passed and 1 failed (the English ratchet, two keys of METERS-A11Y-EXTREME-2790 that are corrected there); four pictures of the announcement dialog were refreshed and looked at. Three tests of the
   home screen failed once on a workstation on 2.77.0 with this change, and passed here; the cause is not established.
@@ -110,11 +111,11 @@ deletion of old history (2.80). The other rows of 2.80 are in the registry on `p
 ## 2. Conflicts and their resolution
 
 One so far: METER-RESTORE-KEEP-2790 and HISTORY-SIZE-2790 each added a first line to the change log of `docs/architecture/ELECTRICITY_INTERFACES.md`. Both sides
-stayed. The other merges up to `272f8ed8f` have an empty `git show --remerge-diff`. [FILL: the merges after it]
+stayed. The other merges up to `272f8ed8f` have an empty `git show --remerge-diff`. So have the merges after it up to `7fe7b947f`, except `7515bbd4f`: it met `GUIDE_ALL_HE.html`, which is built again from the pages.
 
 Known before the merge, from the rows' documents:
 
-* **`GUARDED_MIGRATIONS`:** both sides are kept. The two checks that the sequence has no gap are red on the train until 0263 and 0264 are in it.
+* **`GUARDED_MIGRATIONS`:** both sides are kept: 0264 and 0265 are both in the list on the merged tree.
 * Generated files (the wire types, the API inventory, the built UI, the guide) are made again on the merged tree and never merged by hand.
 
 ## 3. Checks (real runs, test server)
@@ -143,6 +144,8 @@ Known before the merge, from the rows' documents:
 * The browser suites on the merged tree: each row ran its own and its neighbours' on its branch; the gate runs them all.
 * A real meter, a real gateway, a real site, a real customer and a small computer. Everything was tested on invented data only.
 * Four load runs of FLAKY-LOAD-2790. A green gate shows that those tests still pass, and not that the failure under load is gone.
+* A meter that begins again under a load above the limit that was set for it: the readings that waited at that moment are not counted, a known difference from 2.78 (METER-FALSE-READING-2790), and
+  the bill does not always say all of it.
 * [FILL: what the last merges leave open]
 
 ## 6. The release gate and the publish ([FILL: date])

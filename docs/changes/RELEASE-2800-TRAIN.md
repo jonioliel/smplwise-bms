@@ -3,8 +3,8 @@
 Trial merges of 2026-12-23, 10:00 to 10:55. Only git: `git merge-tree`, nothing was checked out, no merge was kept or pushed. **No test ran on a merged tree** (NOT_RUN). The heads move; the
 table says which ones were read.
 
-**The base** is what 2.79 is expected to be: `pilot/TRAIN-2790` at `6c7852298`, the customers `d0e380a20`, BILL-PAPER-2790 `c7e9610a7`, METER-FALSE-READING-2790 `8c2c80a60`, ELEC-VIRTUAL-METER-2790
-`80f897167`. They merge with one another without a conflict, except the generated `GUIDE_ALL_HE.html`.
+**The base** was what 2.79 was expected to be: `pilot/TRAIN-2790` at `6c7852298`, the customers `d0e380a20`, BILL-PAPER-2790 `c7e9610a7`, METER-FALSE-READING-2790 `8c2c80a60`, ELEC-VIRTUAL-METER-2790
+`80f897167`. All of them are in the train now (`7fe7b947f`), with METER-ORACLE-2790, which left this list.
 
 ## 1. The order
 
@@ -16,17 +16,18 @@ The row that boards later adapts itself. Every row first merges the train as it 
 | 2 | NAV-SHIFT-FONT-2800 | `67e37342d` | clean |
 | 3 | TENANT-COUNT-2800 | `7ef0139b3` | 3 files, against UNIT-TYPES-2780 |
 | 4 | HISTORY-DELETE-2800 | `160e2e9a0` | `db.py` |
-| 5 | METER-ORACLE-2790 (the check against invented meters) | `c28341576` | clean |
-| 6 | METERS-RATIO-2790, migration 0266 | `800b30ffe` | 5 files, against 2.79 only |
-| 7 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
-| 8 | BILL-DRAFT-CLEANUP-2800 with BILL-CORRECT-CUSTOMER-2800 | `83240fa56` (red tests, no change yet) | clean today |
+| 5 | METERS-RATIO-2790, migration 0266 | `800b30ffe` | 5 files, against 2.79 only |
+| 6 | BILL-SAME-DAYS-WARN-2800 | `acf08af9c` | 7 files |
+| 7 | BILL-CORRECT-CUSTOMER-2800, as a small branch of its own | its red test is in `83240fa56` | not read apart |
+| 8 | BILL-DRAFT-CLEANUP-2800 | `83240fa56` (red tests, no change yet) | clean today |
 | 9 | RESIDENT-BILLS-2790 and RESIDENT-BILLS-UI-2800, as one: the second branch holds the first | `1462e64bf`, `e05078105` | 4 files |
 | 10 | CUSTOMER-ROLE-2800 | `bbb66ec78` (red tests, no change yet) | clean today; see 4 |
 | free | DOOR-NAMES-AND-STALE-2800 | `65f0d26d7` | clean; of the files of the others it touches only `error_text_en.json`, and boards when it is ready |
 
 Why this order:
 
-* METER-ORACLE-2790 before every row that touches the counting, so that each of them is measured by it.
+* METER-ORACLE-2790 is in 2.79 already, so every row that touches the counting is measured by it on its own branch.
+* BILL-CORRECT-CUSTOMER-2800 before the bills of the residents: they show a bill to the customer that it names.
 * METERS-RATIO-2790 before the other bill rows. It changes the most shared files (35 of the server and of the meter screens), it is the only one with a migration, and its branch holds the train already.
   Boarding last it would conflict in about twice as many files (9 were counted).
 * BILL-SAME-DAYS-WARN-2800 before the bills of the residents: the reverse is no harder for git (one file between the two), and what is said before a bill is issued has to be there before residents see bills.
@@ -36,15 +37,16 @@ After them, each on a head that holds what it stands on:
 
 | Row | After | Why |
 |---|---|---|
-| BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions |
+| BILLS-PAGE-ACCESS-2800, CUSTOMER-RESTORE-CONTACT-2800 | 9, 10 | the same routes and the same permissions. RESTORE-ERASED-2790 meets the second one; it may still board 2.79 |
 | BILL-ADDRESS-APPROVAL-2800 (waits for the owner) | 10 | needs the permission of the bills |
-| BILL-HOW-TO-PAY-2800, BILL-PAPER-WATER-2800 | 9 | the PDF files of 6 and 9 |
-| METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5, 6 | the counter and the store of the readings |
-| METER-REPLACE-START-2800 | 6 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 6 |
-| VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 6 | the totals and their demo data |
-| TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-SEPARATE-DETAILS-2800 | 8, 10 | the turnover and the card |
+| BILL-HOW-TO-PAY-2800, BILL-PAPER-WATER-2800 | 9 | the PDF files of 5 and 9 |
+| BILL-JUMP-HOLD-2800 | 6 | what is said before a bill is issued, and the automatic bill that stays a draft (`auto_held`), are there |
+| METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
+| METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
+| VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
+| TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 10 | the turnover and the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
-| PRE-UPGRADE-COPY-2800 | 6 | `services/backup.py` is changed by 6 |
+| PRE-UPGRADE-COPY-2800 | 5 | `services/backup.py` is changed by 5 |
 | MAIL-BY-PERSON-2800, A11Y-EXTREME-2800 | any | no branch to read yet |
 
 ## 2. The conflicts and how each is solved

@@ -6,7 +6,7 @@
 
 **Owner role:** fullstack | **Hardware:** False
 
-**Dependencies:** METERS-EASY-CONNECT-2780, METER-SETTINGS-2790
+**Dependencies:** METERS-EASY-CONNECT-2780, METER-SETTINGS-2790, METER-FALSE-READING-2790
 
 **Chapters:** 
 
