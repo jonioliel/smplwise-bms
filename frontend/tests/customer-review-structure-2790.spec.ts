@@ -116,11 +116,13 @@ for (const lang of ['he', 'en'] as const) {
       await pick('u3');
       await s.locator('[data-merge]').click();
       await s.locator('[data-ask-yes]').click();
-      const note = s.locator('[data-structure-note]');
+      const note = s.locator('[data-ask-why]');
       await expect(note).toContainText('אופק עיצוב');
       await expect(note).toContainText('דפוס גלים');
       await still();
       await shot(page, '02-merge-of-two-customers', lang);
+      await note.locator('[data-ask-no]').click();
+      await expect(note).toHaveCount(0);
     });
   });
 }

@@ -51,8 +51,9 @@ const TABLET_MQ = '(min-width: 48em) and (max-width: 79.9375em)';
  * many units (structure-types.ts). */
 type Mode = 'edit' | 'types' | 'import';
 type Step = 'wizard' | 'building' | 'floor';
-/** `held`: the server said whose unit it is (`who`); a yes removes it and ends his stay there. */
-type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor' | 'held'; key: string; who?: string } | null;
+/** `held`: the server said whose unit it is (`who`); a yes removes it and ends his stay there. `why`: the server did not do what was asked;
+ * it is said where the question was, because a phone does not show the note beside it. */
+type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor' | 'held'; key: string; who?: string; why?: string } | null;
 /** What held the focus before a new layout: the element, the shadow root it is in (this screen's or the picture's), a selector to find it
  * drawn anew, and a field's caret. */
 type FocusMark = { el: HTMLElement; root: ShadowRoot; sel: string | null; range: [number, number] | null };
@@ -673,6 +674,8 @@ export class TenantsStructure extends LitElement {
         // where the cards go (`moveTo`) is kept: the yes sends it again
         this.ask = { what: 'held', key: this.unitKey, who: ((err.body.details as { customers?: string[] } | undefined)?.customers ?? []).join(', ') };
         this.blocked = null;
+      } else if (this.ask && this.ask.what !== 'floor') {
+        this.ask = { ...this.ask, why: describeError(err) };
       } else {
         this.note = describeError(err);
       }
@@ -838,6 +841,7 @@ export class TenantsStructure extends LitElement {
   private dropUnit(key: string, moveTo?: string, customerLeaves = false) {
     const u = this.unit(key);
     if (!u?.id) return;
+    this.moveTo = moveTo ?? '';
     return this.write(async () => {
       const r = await removeUnit(u.id as string, u.revision, moveTo, customerLeaves);
       const to = moveTo ? unitName(this.stored.flatMap((f) => f.units).find((x) => x.id === moveTo)) : '';
@@ -1119,6 +1123,8 @@ export class TenantsStructure extends LitElement {
     if (!u) return nothing;
     const i = f.units.indexOf(u);
     const next = f.units[i + 1];
+    const no = html`<sw-button size="sm" variant="ghost" data-ask-no @click=${() => { this.ask = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button>`;
+    if (ask.why) return html`<div class="box stop" role="alert" data-ask-why><p>${ask.why}</p><div class="foot">${no}</div></div>`;
     const text = ask.what === 'merge' && next ? this.t(customersOn() ? 'mergeAskCustomer' : 'mergeAsk', { a: unitName(next), b: unitName(u) })
       : ask.what === 'held' ? this.t('heldAsk', { unit: unitName(u), who: ask.who ?? '' }) : this.t('removeAsk', { unit: unitName(u) });
     const yes = () => (ask.what === 'merge' ? this.merge(u.key) : ask.what === 'held' ? this.dropUnit(u.key, this.moveTo || undefined, true) : this.dropUnit(u.key));
@@ -1126,7 +1132,7 @@ export class TenantsStructure extends LitElement {
       <p class="note">${text}</p>
       <div class="foot"><sw-button size="sm" variant=${ask.what === 'merge' ? 'primary' : 'danger'} ?disabled=${this.busy} data-ask-yes
           @click=${() => void yes()}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
-        <sw-button size="sm" variant="ghost" data-ask-no @click=${() => { this.ask = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button></div></div>`;
+        ${no}</div></div>`;
   }
 
   render() {
