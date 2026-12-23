@@ -90,7 +90,7 @@ class CounterProfile:
     reset_abs: int = RESET_ABS_WH
     noise_abs: int = NOISE_ABS_WH
     cap_slack: int = CAP_SLACK_WH
-    most: float = 10_000.0  # the highest limit a meter can be given (kW): a pace above it is no measurement, and proves nothing
+    most: float = 10_000.0  # the highest limit a meter can be given (kW): a pace that it would not accept is no measurement, and proves nothing
 
 
 ENERGY = CounterProfile()
@@ -266,8 +266,8 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
     if not out.accepted or state.last_ts is None or state.last_value_wh is None:
         return out
     if out.flags & F_PROVEN:
-        pace = proven_pace(state.last_ts, state.last_value_wh, ts, value_wh)
-        if pace <= profile.most:
+        pace = proven_pace(state.last_ts, state.last_value_wh, ts, value_wh, profile)
+        if pace is not None:
             out.state = new = replace(new, proven=(ts, max(pace, state.proven[1] if state.proven is not None else 0.0)))
     wh = sum(x.wh for x in out.spans)
     levels = () if out.flags & F_LAST_RESET else tuple((then, level, counted + wh) for then, level, counted in state.levels if ts - then <= REMEMBER_S)
@@ -277,9 +277,10 @@ def process(state: CounterState, ts: int, value_wh: int, max_kw: float, last_res
     return out
 
 
-def proven_pace(t0: int, p: int, ts: int, value_wh: int) -> float:
-    """What the meter measured over [t0, ts], in the unit of the limit (kW, or litres an hour)."""
-    return (value_wh - p) / (ts - t0) * 3.6
+def proven_pace(t0: int, p: int, ts: int, value_wh: int, profile: CounterProfile) -> float | None:
+    """What the meter measured over [t0, ts], in the unit of the limit (kW, or litres an hour): the highest limit at most, and None above what that one accepts."""
+    pace = (value_wh - p) / (ts - t0) * 3.6
+    return min(pace, profile.most) if pace <= CAP_FACTOR * profile.most else None
 
 
 def _judge(state: CounterState, ts: int, value_wh: int, max_kw: float, last_reset: str | None, profile: CounterProfile) -> Outcome:

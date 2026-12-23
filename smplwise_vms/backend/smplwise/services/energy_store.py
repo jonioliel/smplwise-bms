@@ -337,8 +337,8 @@ class EnergyStore:
         p = conn.execute("SELECT ts, value_wh, flags FROM readings WHERE meter_id = ? AND ts > ? AND (flags & ?) != 0 ORDER BY ts DESC LIMIT 1",
                          (mid, state.last_ts - ec.REMEMBER_S, ec.F_PROVEN | ec.F_MANUAL)).fetchone()  # a meter that was replaced since proved nothing yet
         if p is not None and p["flags"] & ec.F_PROVEN and (b := conn.execute(f"SELECT ts, value_wh FROM readings WHERE {ok} AND ts < ? ORDER BY ts DESC LIMIT 1", (mid, p["ts"])).fetchone()) is not None:
-            pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"])
-            proven = (p["ts"], pace) if pace <= self.profile.most else None
+            pace = ec.proven_pace(b["ts"], b["value_wh"], p["ts"], p["value_wh"], self.profile)
+            proven = None if pace is None else (p["ts"], pace)
         return replace(state, moved=state.last_ts if moved is None else min(moved, state.last_ts), levels=tuple(levels), run=tuple(run), proven=proven)
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
