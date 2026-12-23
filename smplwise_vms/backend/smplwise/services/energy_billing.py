@@ -773,12 +773,14 @@ def update_account(conn: sqlite3.Connection, provider: BillingReadings, aid: str
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
     account_span.refuse_change(conn, KIND.name, row, f)  # CUSTOMER-TURNOVER-2780
     account_span.refuse_second(conn, KIND.name, row, f)
+    changed = account_span.edited(conn, KIND.name, row, f, now_utc())
     if f:
         sets = ", ".join(f"{k} = ?" for k in f)
         conn.execute(f"UPDATE energy_accounts SET {sets}, revision = revision + 1, updated_at = ? WHERE id = ?", (*f.values(), now_iso(), aid))
+        account_span.moved(conn, KIND.name, row, changed, now_utc())
     if meters is not None:
         _set_account_meters(conn, aid, meters)
-    return sorted(f)
+    return changed
 
 
 def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> int:
@@ -1096,11 +1098,14 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     names = {mid: names_all.get(mid, mid) for mid in comp.meter_ids}
     if replaces is not None:
         history = json.loads(replaces["snapshot_json"]).get("history")
-        history = {**history, "current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": totals["kwh"]}} if history else None
+        if history:  # a new paper: whatever the first one told of somebody else is not told again
+            history = {**account_span.told(conn, KIND.name, account, customer["id"]).chart(history),
+                       "current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": totals["kwh"]}}
     else:
         history = None
     if history is None:
-        history = compute_history(conn, provider, account, period, comp, totals["kwh"])
+        his = {**account, "customer_id": customer["id"]}
+        history = compute_history(conn, provider, his, period, comp, totals["kwh"], account_span.told(conn, KIND.name, his, customer["id"]))
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     snapshot = {
@@ -1353,22 +1358,25 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
     return {**base, "kwh": str(kwh), "status": "measured" if complete else "partial", "source": "readings"}
 
 
-def compute_history(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, period: per.Period, comp: fx.Compiled, current_kwh: str | None) -> dict[str, Any]:
+def compute_history(conn: sqlite3.Connection, provider: BillingReadings, account: Mapping[str, Any], period: per.Period, comp: fx.Compiled, current_kwh: str | None,
+                    told: account_span.Told) -> dict[str, Any]:
     """Owner round 3: up to 12 previous periods and the same period last year - from issued bills of the account when one
-    covers exactly that period, else from the readings store's long-term totals; missing data stays null (never invented)."""
+    covers exactly that period, else from the readings store's long-term totals; missing data stays null (never invented).
+    `told`: what of the past is of the account's customer."""
     try:
         cycle = cycle_of(account)
     except (TypeError, ValueError):
         cycle = None
     span = account_span.own(conn, KIND.name, account)  # CUSTOMER-TURNOVER-2780: the same meter counted for somebody else before
-    wanted = span.clip(per.previous_like(period, cycle, HISTORY_PERIODS))
+    wanted = told.clip(span.clip(per.previous_like(period, cycle, HISTORY_PERIODS)))
     ly_period = per.same_period_last_year(period)
     sealed, _shown = bl.period_bills(KIND, conn, account["id"], [*wanted, ly_period])  # one read for the 13 periods (04:F26)
     previous = [period_kwh(conn, provider, account, p, comp, sealed) for p in wanted]
     # trim leading entries that have no data at all (before the account / the meters existed)
     while previous and previous[0]["kwh"] is None:
         previous.pop(0)
-    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed) if span.covers(ly_period) else {"kwh": None}
+    tell_year = span.covers(ly_period) and told.shows(ly_period.start.isoformat(), ly_period.last_day.isoformat())
+    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed) if tell_year else {"kwh": None}
     return {"current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": current_kwh},
             "previous": previous, "same_period_last_year": last_year if last_year["kwh"] is not None else None}
 
@@ -1391,7 +1399,8 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
         return out
     rows: list[dict[str, Any]] = []
     ended = [p for p in per.previous_like(ref, cycle, past) if p.end <= today]  # only ended periods
-    ended = account_span.own(conn, KIND.name, account).clip(ended)  # CUSTOMER-TURNOVER-2780
+    told = account_span.told_office(conn, KIND.name, account)
+    ended = told.clip(account_span.own(conn, KIND.name, account).clip(ended))  # CUSTOMER-TURNOVER-2780
     sealed, shown = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
     for p in ended:
         entry = period_kwh(conn, provider, account, p, comp, sealed)
@@ -1403,7 +1412,7 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
     out["periods"] = rows
     if rows:
         latest = per.Period(_date(rows[-1]["from"]), _date(rows[-1]["to"]) + dt.timedelta(days=1))
-        out["comparison"] = compute_history(conn, provider, account, latest, comp, rows[-1]["kwh"])
+        out["comparison"] = compute_history(conn, provider, account, latest, comp, rows[-1]["kwh"], told)
     return out
 
 
