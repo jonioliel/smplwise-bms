@@ -8,6 +8,7 @@ import { ENTERED, FIRST, LEFT, card, limited, noRow, rowOf, turned } from './cus
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
 import { at } from './page-access-mock';
+import { settle } from './helpers/settle';
 
 // CUSTOMERS-2790: the seams between the customer card, the turnover and the unit types - what one part leaves for another (invented customers only).
 //   npx playwright test tests/customers-2790.spec.ts --workers=2
@@ -227,6 +228,7 @@ test.describe('who receives the bills after a turnover', () => {
     await page.locator('customer-card-view [data-add="card-add-person"]').click();
     const row = page.locator('customer-card-changes [data-person]').first();
     await expect(row).toContainText(`עד ${fmtDate('2026-09-14')}`);
+    await settle(page);
     for (const text of await row.locator('.tx > *').all()) expect(await text.evaluate((e) => e.scrollWidth - e.clientWidth), 'who it is, and up to when, is read whole').toBeLessThanOrEqual(0);
     await row.getByRole('button', { name: 'להסיר את ההגבלה' }).click();
     await expect.poll(() => sent).toMatchObject([{ sees_bills: true }]);
