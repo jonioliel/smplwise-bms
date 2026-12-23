@@ -362,40 +362,48 @@ export class McMeterNow extends LitElement {
         grid-template-columns: minmax(0, 1.05fr) repeat(3, minmax(0, 0.76fr)) minmax(0, 1.3fr);
         grid-template-rows: auto repeat(6, minmax(1.9rem, 1fr));
       }
-      :host([layout='phone']) .mx.big {
-        grid-template-columns: auto repeat(3, minmax(max-content, 1fr)) auto;
+      /* a phone, and a tablet held upright: by the width of the card */
+      :host(:not([layout='wide'])) .mxs {
+        container-type: inline-size;
       }
-      :host([layout='phone']) .mx.big span[role] {
-        line-height: 1.15;
-      }
-      /* a long word and its unit take two lines before a number leaves the card */
-      :host([layout='phone']) .mx.big span[role='rowheader'] {
-        flex-wrap: wrap;
-        align-content: center;
-        gap: 0 var(--sw-s-1);
-        font-size: var(--sw-fs-xs);
-      }
-      :host([layout='phone']) .mx.big span.sum {
-        font-size: var(--sw-fs-sm);
-      }
-      :host([layout='phone']) .mx.big span[role='cell']:not(.sum) {
-        padding-inline: 0.1rem;
-        font-size: var(--sw-fs-xs);
-      }
-      /* one line, or its row makes all the rows taller and the page moves */
-      :host([layout='phone']) .mx.big .sum.nil {
-        font-size: var(--sw-fs-xs);
-      }
-      /* a counter of eight figures takes the room its neighbours leave */
-      :host([layout='phone']) .whole {
-        grid-template-columns: repeat(3, minmax(max-content, 1fr));
-        column-gap: var(--sw-s-2);
-      }
-      :host([layout='phone']) .whole.big small {
-        font-size: var(--sw-fs-xs);
-      }
-      :host([layout='phone']) .whole.big b {
-        font-size: var(--sw-fs-md);
+      @container (max-width: 29rem) {
+        :host(:not([layout='wide'])) .mx.big {
+          grid-template-columns: auto repeat(3, minmax(max-content, 1fr)) auto;
+        }
+        :host(:not([layout='wide'])) .mx.big span[role] {
+          padding-inline: 0.2rem;
+          font-size: var(--sw-fs-sm);
+          line-height: 1.15;
+        }
+        /* a long word and its unit take two lines before a number leaves the card */
+        :host(:not([layout='wide'])) .mx.big span[role='rowheader'] {
+          flex-wrap: wrap;
+          align-content: center;
+          gap: 0 var(--sw-s-1);
+          font-size: var(--sw-fs-xs);
+        }
+        :host(:not([layout='wide'])) .mx.big span.sum {
+          font-size: var(--sw-fs-sm);
+        }
+        :host(:not([layout='wide'])) .mx.big span[role='cell']:not(.sum) {
+          padding-inline: 0.1rem;
+          font-size: var(--sw-fs-xs);
+        }
+        /* one line, or its row makes all the rows taller and the page moves */
+        :host(:not([layout='wide'])) .mx.big .sum.nil {
+          font-size: var(--sw-fs-xs);
+        }
+        /* a counter of eight figures takes the room its neighbours leave */
+        :host(:not([layout='wide'])) .whole {
+          grid-template-columns: repeat(3, minmax(max-content, 1fr));
+          column-gap: var(--sw-s-2);
+        }
+        :host(:not([layout='wide'])) .whole.big small {
+          font-size: var(--sw-fs-xs);
+        }
+        :host(:not([layout='wide'])) .whole.big b {
+          font-size: var(--sw-fs-md);
+        }
       }
       :host([layout='phone']) .mx .nil {
         font-size: var(--sw-fs-xs);
@@ -491,10 +499,10 @@ export class McMeterNow extends LitElement {
       const noLoad = key === 'power_factor' && shown(m, key, slot) !== null && shown(m, 'apparent_power', slot) === 0;
       return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
     };
-    // "1,325.41" and "−761.32" beside each other: on a phone long numbers are written smaller, with all their digits
-    const big = this.layout === 'phone' && phases.length > 1 && rows.some((key) => key !== 'current' && phases.some((s) => show(key, shown(m, key, s)).length > 6));
+    // "1,325.41" and "−761.32" beside each other: in a narrow card long numbers are written smaller, with all their digits
+    const big = this.layout !== 'wide' && phases.length > 1 && rows.some((key) => key !== 'current' && phases.some((s) => show(key, shown(m, key, s)).length > 6));
     const counters = (['frequency', 'energy_import', 'energy_export'] as const).filter((key) => m.values[`${key}:`]);
-    const far = this.layout === 'phone' && counters.some((key) => show(key, shown(m, key)).length > 10);
+    const far = this.layout !== 'wide' && counters.some((key) => show(key, shown(m, key)).length > 10);
     const title = mt(phases.length ? 'byPhase' : 'allNow');
     return html`<section class="mxs"><h3>${title}</h3>
       <div class="mx ${big ? 'big' : ''}" role="table" aria-label=${title} data-mc-matrix style=${phases.length < 3 ? `grid-template-columns:minmax(0,1.25fr) repeat(${phases.length + 1},minmax(0,1fr));grid-template-rows:auto repeat(${rows.length},minmax(2.1rem,3.4rem))` : nothing}>
