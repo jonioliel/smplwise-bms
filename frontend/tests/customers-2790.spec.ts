@@ -112,6 +112,17 @@ async function water(page: Page, customers: unknown[] = []) {
   });
 }
 
+test('the card of a customer with one unit opens the turnover, on a phone as well', async ({ page }) => {
+  await bills(page);
+  await turned(page, 'c2', []);
+  await card(page, 'c2');
+  const key = page.locator('customer-card-view [data-turnover]');
+  await expect(key).toHaveText('החלפת לקוח');
+  await expect(key).toHaveCount(1);
+  await key.click();
+  await expect(page.locator('customer-turnover-dialog [data-stage="choose"]')).toBeVisible();
+});
+
 test('the customers of the water: where each one is, and whoever has no bills yet, as in the electricity', async ({ page }) => {
   const [c2] = CUSTOMERS.filter((c) => c.id === 'c2');
   await water(page, [{ id: 'e-c2', customer_number: c2?.number, name: c2?.name, revision: 1, account_count: 1, energy_account_count: 1, address: '', phone: '', email: '', tax_id: '', notes: '', open_balance: '0.00' }]);
