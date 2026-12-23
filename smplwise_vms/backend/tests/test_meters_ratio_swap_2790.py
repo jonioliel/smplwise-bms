@@ -434,6 +434,39 @@ def test_the_record_of_a_replacement_says_the_ratio_and_the_limit_of_before(app)
     assert (said["ratio_before"], said["ratio"]) == (60, 100) and said["max_kw_before"] <= said["max_kw"]
 
 
+@pytest.mark.parametrize("old,new", [(60, 80), (80, 60), (1, 40)])
+def test_a_replacement_written_down_after_a_later_correction_reads_the_old_meter_with_the_ratio_it_had(app, old, new):
+    """The meter and its transformers were replaced on 31.10 at 18:07. First the ratio was corrected from 1.11, and only then the replacement was written
+    down, with its time. The last reading of the old meter is 0.25 above the one before it, whatever the ratio is now."""
+    m, at = Meter(app, "feeder", old, OCT, 100), local(2026, 10, 31, 18, 7)
+    m.walk(OCT, 30 * 48 + 24, 1)
+    m.fix("2026-11-01", new)
+    final = round(m.face[1] + 0.25, 3)
+    said = ok(m.c.post(f"{E}/meters/{m.id}/replace/preview", json={"revision": m.revision(), "at": _z(at), "old_final_reading_kwh": final, "new_start_reading_kwh": 0,
+                                                                   "ratio": new}))
+    assert (said["final"]["added_kwh"], said["warnings"], said["needs_confirm"]) == (0.25 * old, [], False)
+    m.lives = [(OCT, [(OCT, old)])]  # the old meter was taken out before the correction began
+    m.replace(at, final, 0, new)
+    m.walk(at, 30, 1)
+    true = m.by_hand(OCT, NOV)
+    assert wrong(true, surfaces(m, OCT, NOV) | {k: float(b["kwh"]) for k, b in bills(m, tariffs(app[0]), "2026-10-01", "2026-10-31").items()}) == {}
+
+
+def test_a_correction_from_the_day_of_a_replacement_says_the_ratio_of_the_new_meter(app):
+    """That day begins with the old meter, which had another ratio. Asked again it is the same, and it is not saved twice."""
+    m = Meter(app, "feeder", 1, OCT, 100)
+    m.walk(OCT, 11 * 48 + 18, 1)
+    m.replace(SWAP, m.face[1] + 0.1, 0, 40)
+    m.walk(SWAP, 48, 1)
+    assert m.fix("2026-10-12", 40, 409)["error"]["code"] == "ratio_same"
+    assert m.fix("2026-10-12", 80, dry_run=True)["preview"]["ratio_before"] == 40
+    m.fix("2026-10-12", 80)
+    assert m.fix("2026-10-12", 80, 409)["error"]["code"] == "ratio_same"
+    m.fix("2026-10-12", 1)
+    log = ok(m.c.get(f"{E}/meters/{m.id}/ratio"))["changes"]
+    assert [(x["ratio_before"], x["ratio"], x["voided_at"] is None) for x in log] == [(80, 1, True), (40, 80, False)]
+
+
 @pytest.mark.parametrize("seed", range(4))
 def test_random_stories_add_up(app, seed):
     """Corrections from any day of the meter, the one it was put in too; resets; a replacement with any ratio."""
