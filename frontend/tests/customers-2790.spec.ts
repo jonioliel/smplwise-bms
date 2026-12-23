@@ -129,7 +129,7 @@ test('the last 24 hours in the card: the hour that has begun again is a bar of i
     const url = new URL(route.request().url());
     if (url.searchParams.get('step') !== '1h') return route.fallback();
     const first = Math.floor(Date.parse(url.searchParams.get('from') ?? '') / 3_600_000); // the server answers from the beginning of the hour
-    const items = Array.from({ length: 25 }, (_, i) => ({ t: new Date((first + i) * 3_600_000).toISOString(), kwh: 1 }));
+    const items = Array.from({ length: 25 }, (_, i) => ({ start: new Date((first + i) * 3_600_000).toISOString(), kwh: 1 }));
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) });
   });
   await gotoApp(page, at('/infra/electricity/customers/e-c7'));
