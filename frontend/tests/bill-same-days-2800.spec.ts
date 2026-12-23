@@ -21,8 +21,7 @@ const elecDialog = async (page: Page, sameDays: Ctl['sameDays']) => {
   await page.locator('[data-act="issue"]').click();
   return page.locator('[data-dialog="issue"]');
 };
-/** The dialog fits its window: nothing in it has to be scrolled. */
-/** What scrolls in the dialog, and by how much. */
+/** What has to be scrolled in the dialog, and by how much: nothing. */
 const scrolls = async (page: Page) => {
   await settle(page);
   return page.locator('[data-dialog="issue"]').evaluate((d) => {

@@ -122,6 +122,44 @@ def test_one_shared_day_is_listed_and_neighbouring_periods_are_not(w):
     assert _days(w, _draft(w, after["id"], {"from": "2026-10-01", "to": "2026-10-01"}))["billed"] == []
 
 
+def _hours(w: W, bill: dict, **times: str | None) -> dict:
+    """The bill as a turnover with an hour leaves it: `from_time`, `to_time` (local) of a period that begins or ends inside a day."""
+    with w.db.connection() as conn:
+        snapshot = json.loads(conn.execute("SELECT snapshot_json FROM energy_bills WHERE id = ?", (bill["id"],)).fetchone()[0])
+        snapshot["period"].update({k: v for k, v in times.items() if v})
+        conn.execute("UPDATE energy_bills SET snapshot_json = ? WHERE id = ?", (json.dumps(snapshot), bill["id"]))
+    return bill
+
+
+UNTIL_12, FROM_12 = {"from": "2026-09-01", "to": "2026-09-12"}, {"from": "2026-09-12", "to": "2026-09-16"}
+
+
+@pytest.mark.parametrize("until,since,shared", [
+    ("14:00", "14:00", False),  # the one who left and the one who entered: each has his own hours of the 12th
+    ("14:00", "15:00", False),
+    ("14:00", "13:00", True),   # one hour is on both
+    ("14:00", None, True),      # the second bill has the whole day
+    (None, "14:00", True),
+])
+def test_a_day_that_a_turnover_split_at_an_hour_is_compared_by_its_hours(w, until, since, shared):
+    a, b = _two(w, MAIN, MAIN)
+    _hours(w, _issued(w, a["id"], UNTIL_12), to_time=until)
+    got = _days(w, _hours(w, _draft(w, b["id"], FROM_12), from_time=since))["billed"]
+    assert [(i["from"], i["to"]) for i in got] == ([("2026-09-12", "2026-09-12")] if shared else [])
+
+
+@pytest.mark.parametrize("share,listed", [("50%", False), ("60%", True)])
+def test_whoever_shares_the_meter_meets_only_one_of_the_two_at_a_time(w, share, listed):
+    """Half of the meter was billed to the one who left until 14:00, and half to the one who entered from then on."""
+    a, b = _two(w, "50% * " + MAIN, "50% * " + MAIN)
+    left = _hours(w, _issued(w, a["id"], UNTIL_12), to_time="14:00")
+    entered = _hours(w, _issued(w, b["id"], FROM_12), from_time="14:00")
+    third = add_account(w, a["customer"]["id"], a["tariff"]["id"], f"{share} * {MAIN}", name="חשבון שלישי")
+    got = _days(w, _draft(w, third["id"], {"from": "2026-09-01", "to": "2026-09-16"}))["billed"]
+    each_his_own = [(left["id"], "2026-09-01", "2026-09-12"), (entered["id"], "2026-09-12", "2026-09-16")]
+    assert [(i["bill_id"], i["from"], i["to"]) for i in got] == (each_his_own if listed else [])
+
+
 def test_a_bill_that_cannot_be_issued_is_refused_and_not_asked(w):
     """Its own account billed a part of the days, and another account all of them: only the first is said, because no confirmation helps."""
     a, b = _two(w, MAIN, MAIN)

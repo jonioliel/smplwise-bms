@@ -123,10 +123,12 @@ def account(c: sqlite3.Connection, kind: str, aid: str, *, auto_mode: str = "dra
 
 
 def bill_row(c: sqlite3.Connection, kind: str, bid: str, aid: str, p: per.Period, *, state: str = "draft", number: str | None = None,
-             updated: str = "2026-10-01T00:00:00Z", revision: int = 1, pdf_path: str | None = None) -> None:
+             updated: str = "2026-10-01T00:00:00Z", revision: int = 1, pdf_path: str | None = None, meters: tuple[str, str] = ("m1", "m2")) -> None:
     extra = ", pdf_path" if kind == "energy" else ""
     vals = ", ?" if kind == "energy" else ""
-    params: tuple = (bid, aid, revision, p.start.isoformat(), p.end.isoformat(), state, json.dumps(snap(revision), ensure_ascii=False), updated, updated, number)
+    sealed = snap(revision)
+    sealed["meters"] = [{**m, "meter_id": mid} for m, mid in zip(sealed["meters"], meters, strict=True)]
+    params: tuple = (bid, aid, revision, p.start.isoformat(), p.end.isoformat(), state, json.dumps(sealed, ensure_ascii=False), updated, updated, number)
     if kind == "energy":
         params += (pdf_path,)
     c.execute(f"INSERT INTO {TABLE[kind]}(id, account_id, customer_id, revision, period_start, period_end, state, origin, {QTY[kind]}, total, snapshot_json, "
@@ -288,7 +290,8 @@ def _scenario_auto(c: sqlite3.Connection, kind: str, monkeypatch) -> dict[str, l
     account(c, kind, "a-late", created="2026-10-20T00:00:00Z")  # created during October: September is never generated
     account(c, kind, "a-bump", created="2026-08-21T00:00:00Z")
     account(c, kind, "a-race", created="2026-08-22T00:00:00Z")
-    bill_row(c, kind, "x-issued", "a-exists", SEP, state="issued", number=f"2026-09-{CN}")
+    # its number is the one that a-issue would get; other meters, so the days are not billed twice (BILL-SAME-DAYS-WARN-2800)
+    bill_row(c, kind, "x-issued", "a-exists", SEP, state="issued", number=f"2026-09-{CN}", meters=("m3", "m4"))
     plan = {("a-draft", "2026-10-01"): "vat", ("a-draft", "2026-11-01"): "boom", ("a-bump", "2026-09-01"): "bump",
             ("a-race", "2026-09-01"): "race"}
     _patch_compute(monkeypatch, kind, plan, c)

@@ -86,15 +86,18 @@ test('a jump that stops nothing says so: one, and many', () => {
   expect([many.rows.length, many.more]).toEqual([2, 'ועוד 3']);
 });
 
-test('other bills and readings together: two lines of each', () => {
-  expect(billedText(found(...Array.from({ length: 6 }, (_, i) => item({ bill_id: `x${i}` }))), 'energy', BOTH)).toMatchObject({ rows: { length: 2 }, more: 'ועוד 4' });
-  expect(readingsText(Array.from({ length: 3 }, () => step()), 'energy', BOTH).more).toBe('ועוד 1');
-});
-
 test('many steps: three lines and how many are left', () => {
   const t = readingsText(Array.from({ length: 8 }, () => step()), 'energy');
   expect(t.rows).toHaveLength(3);
   expect(t.more).toBe('ועוד 5');
+});
+
+test('both said together: two lines of each and how many are left', () => {
+  const t = billedText(found(...Array.from({ length: 6 }, (_, i) => item({ bill_id: `x${i}` }))), 'energy', BOTH);
+  expect([t.rows.length, t.more]).toEqual([2, 'ועוד 4']);
+  expect(t.lead).toContain('ב־6 חשבונות אחרים');
+  const r = readingsText(Array.from({ length: 3 }, () => step()), 'water', BOTH);
+  expect([r.rows.length, r.more]).toEqual([2, 'ועוד 1']);
 });
 
 test('days whose readings were deleted: one sentence', () => {

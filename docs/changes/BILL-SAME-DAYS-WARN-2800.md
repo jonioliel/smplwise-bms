@@ -1,6 +1,6 @@
 # BILL-SAME-DAYS-WARN-2800 - what is said before a bill is issued
 
-Electricity and water. Base: TURNOVER-SEAL-2790 and METER-FALSE-READING-2790 on TRAIN-2790. No migration.
+Electricity and water. Base: TURNOVER-SEAL-2790 and METER-FALSE-READING-2790 on TRAIN-2790, merged with `pilot/TRAIN-2800` at `073f0764b`. No migration.
 BILL-JUMP-HOLD-2800 changes which steps of a meter are asked about (1.2) and adds a reason; where the two differ, that document holds.
 Rules: `services/before_issue.py`, `services/bill_same_days.py`, `services/bill_readings.py`. Screens: `frontend/src/electricity/before-issue*.ts`.
 
@@ -19,6 +19,7 @@ whole meter, the other bills and those days are named.
 | 30% and 70% of one meter; six shares of 17% (1.02, the rounding of whole percents) | no |
 | A whole meter twice; 50% and 60%; an overlap of one day | yes, with exactly the days that are over |
 | Periods that only touch | no |
+| A day that a turnover split at an hour (`period.from_time`, `period.to_time` of the bill): each bill has its own hours of it | no; an hour that is on both, or the whole day beside a part of it: yes |
 | A void bill, a draft, the bill that a correction replaces | not counted |
 | A meter that a formula takes off (a main meter less a sub-meter) | not counted: it is not charged by that bill |
 | Electricity against water | never compared |
@@ -44,7 +45,8 @@ that jumped, also when a later reading confirmed it after the bill ended; for a 
 the day it was first sent. A step belongs to a bill when some of the time it was counted over is in the bill.
 
 What counts as such a step is decided once, where the readings are counted (`services/energy_counter.py`, METER-FALSE-READING-2790): the warning
-reads the flags that are left on the readings and the reading that is held, and has no rule of its own. A restart that was counted at once, by an
+reads the flags that are left on the readings and the reading that is held, and has no rule of its own. The note on the bill and the question
+before it name the same moment and the same quantity. A restart that was counted at once, by an
 earlier version, is told from its own reading. Ordinary, and therefore not said: a spike that was dropped, a restart that the source of the meter
 announces (`last_reset`), a meter that was replaced (the bill shows it already).
 
