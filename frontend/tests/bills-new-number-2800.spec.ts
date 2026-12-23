@@ -27,6 +27,7 @@ const whole = async (page: Page, r: Locator) => {
     let up: Element | null = (el.getRootNode() as ShadowRoot).host;
     while (up && !(up as HTMLElement).matches('.rcard, .panel, [data-part]')) up = up.parentElement ?? (up.getRootNode() as ShadowRoot).host ?? null;
     const card = up!.getBoundingClientRect();
+    if (up!.matches('.rcard') && up!.scrollHeight > up!.clientHeight + 1) return `the card is cut by ${up!.scrollHeight - up!.clientHeight} px`;
     return mine.width > 0 && mine.left >= card.left - 1 && mine.right <= card.right + 1 && mine.bottom <= card.bottom + 1 && [...el.querySelectorAll<HTMLElement>('.v, button')].every((x) => x.scrollWidth <= x.clientWidth + 1);
   }), 'nothing of the row is cut').toBe(true);
 };
