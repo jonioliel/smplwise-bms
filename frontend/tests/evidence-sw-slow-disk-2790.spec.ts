@@ -6,7 +6,8 @@ import { gotoApp } from './helpers/app-ready';
 // FLAKY-LOAD-2790: the service worker keeps a copy of every file it fetches (pwa/sw.ts), and the page must not wait for the copy. On a busy
 // disk the page got its file only once the copy was written, so a screen whose file was still being stored stayed empty for seconds (the
 // 2.77 gate: `layout-alarm-stats-2670` at its second page load, the first one the worker controls); and a copy that could not be written
-// at all (no room left) failed the file itself. The REAL build and its real worker, whose Cache.put is made slow, or to fail, from here.
+// at all (no room left) failed the file itself, as did a store that cannot be opened: it is named after the release, so a full disk can refuse
+// it right after an update. The REAL build and its real worker, whose Cache.put (or caches.open) is made slow, or to fail, from here.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-sw-slow-disk-2790.spec.ts --project=desktop
 const LIST = '/?design=a&skin=classic&scheme=light#/devices/building';
 const STATS = '/?design=a&skin=classic&scheme=light#/investigate/incidents?view=stats';
@@ -28,12 +29,19 @@ test.describe('the service worker\'s copies never hold the page', () => {
     test.skip(info.project.name !== 'desktop', 'nothing here depends on the size');
   });
 
-  for (const [what, how] of [['a disk that never finishes the copy', 'never'], ['no room for the copy', 'refused']] as const) {
+  for (const [what, how] of [['a disk that never finishes the copy', 'never'], ['no room for the copy', 'refused'], ['no store can be opened', 'closed']] as const) {
     test(`${what}: the next screen opens`, async ({ page, context }) => {
       const worker = await controlledPage(page, context);
       await worker.evaluate((mode) => {
         const g = globalThis as unknown as { __puts: number };
         g.__puts = 0;
+        if (mode === 'closed') {
+          CacheStorage.prototype.open = function () {
+            g.__puts += 1;
+            return Promise.reject(new DOMException('no room', 'QuotaExceededError'));
+          };
+          return;
+        }
         Cache.prototype.put = function () {
           g.__puts += 1;
           return mode === 'never' ? new Promise<void>(() => undefined) : Promise.reject(new DOMException('no room', 'QuotaExceededError'));
