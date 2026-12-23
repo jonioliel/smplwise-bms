@@ -148,8 +148,10 @@ def test_no_existing_role_gains_a_tenants_permission_and_system_admin_holds_them
     from smplwise.rbac import ROLES
 
     new_roles = {"tenants_manager", "tenants_committee", "tenants_treasurer"}
+    # CUSTOMER-ROLE-2800: "customer management" reads the residents and holds nothing else of theirs; a further permission has to be decided here
+    assert {p for p in ROLES["customers_manager"] if p.startswith("tenants.")} == {"tenants.view"}
     for role, perms in ROLES.items():
-        if role in new_roles or role == "system_admin":
+        if role in new_roles or role in ("system_admin", "customers_manager"):
             continue
         assert not [p for p in perms if p.startswith("tenants.")], role
     assert TENANTS_PERMISSIONS <= set(ROLES["system_admin"])
