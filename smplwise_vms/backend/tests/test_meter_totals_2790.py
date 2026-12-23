@@ -97,6 +97,8 @@ def test_every_screen_shows_the_same_number_at_the_same_moment(world):
 def test_a_silent_main_shows_the_units_and_says_what_is_missing(world):
     house(world)
     run(world, 12, USE)
+    assert world.get(TOTALS)["main_silent_since"] is None
+    last = iso(world.at)
     world.put(1, read=False)
     world.at += dt.timedelta(hours=3)
     for n in (2, 3, 4):
@@ -106,6 +108,7 @@ def test_a_silent_main_shows_the_units_and_says_what_is_missing(world):
     assert number(s["totals"]["now"]) == (19.0, "units", None, 19.0, None, 1, 0, 0)
     assert (s["source"], s["power_kw"], s["power_reason"], s["missing"], set(s["meter_ids"])) == ("meters", 19.0, None, 1, {world.meter[n] for n in (2, 3, 4)})
     assert s["totals"]["today"]["of"] == "main" and s["totals"]["today"]["behind"] == 1, "it has a number for the day, up to its last report"
+    assert s["totals"]["main_silent_since"] == world.get(TOTALS)["main_silent_since"] == last
 
 
 def test_yesterday_is_of_the_meters_that_made_today(world):
@@ -136,7 +139,7 @@ def test_no_meters_and_no_numbers_are_an_answer_and_not_a_zero(world):
     t = world.get(TOTALS)
     assert (t["reason"], t["main_ids"], t["unit_ids"], t["now"], t["areas"]) == ("no_meters", [], [], None, [])
     assert {number(t[k]) for k in ("today", "yesterday", "month")} == {empty}
-    assert world.control()["summary"]["totals"] == {k: t[k] for k in ("reason", "main_ids", "unit_ids", "now", "today", "yesterday", "month")}
+    assert world.control()["summary"]["totals"] == {k: t[k] for k in ("reason", "main_ids", "unit_ids", "now", "today", "yesterday", "month", "main_silent_since")}
 
 
 def test_a_chosen_place(world):
@@ -342,6 +345,7 @@ def test_a_silent_main_of_one_building_leaves_the_other_as_it_is(world):
     whole, one, two = (world.get(TOTALS, **b)["now"] for b in ({}, {"building": world.ids["building"]}, {"building": "b2"}))
     assert number(whole) == (25.0, "main", None, 24.0, 1.0, 1, 0, 0)
     assert whole["total"] == one["total"] + two["total"] and number(two) == (5.0, "units", None, 5.0, None, 1, 0, 0)
+    assert {world.get(TOTALS, **b)["main_silent_since"] for b in ({}, {"building": "b2"})} == {None}, "its counter reports, only its load is missing"
     s = world.control()["summary"]
     assert (s["power_kw"], s["source"], s["missing"], set(s["meter_ids"])) == (25.0, "meters", 1, {world.meter[1], world.meter[4]})
 

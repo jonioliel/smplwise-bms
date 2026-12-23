@@ -16,6 +16,7 @@ import { createBuilding, createSite, deleteBuilding, deleteImage, deleteSite, im
 import { describeError } from '../api/client';
 import type { Building, Site } from '../api/types';
 import { PhoneWidth } from '../shell/phone';
+import { wayBack } from '../shell/way-back';
 import { multiBuildingOn } from '../api/mapping';
 import { tr } from '../i18n/msg/media';
 import { activateKeydown } from '../components/a11y-keys'; // CR-A11Y-ROWS-2443 (D14): Enter / Space on a clickable row or card
@@ -533,6 +534,7 @@ export class ExploreSites extends LitElement {
     const canCreate = tree.canCreateSite && !this.phone.restricted('structure');
     return html`
       <sw-page heading=${tr('אתרים ומבנים')} subheading=${`${tr('ניהול המיקומים והמבנים שלך')}${tree.source === 'demo' ? tr(' · נתוני הדגמה') : ''}`}>
+        ${wayBack()}
         ${canCreate ? html`<sw-button slot="actions" variant="primary" icon="plus" @click=${() => this.open({ kind: 'site' })}>${tr('אתר חדש')}</sw-button>` : nothing}
         <sw-tabs .items=${[{ id: 'all', label: tr('כל האתרים'), count: tree.sites.length }, { id: 'buildings', label: tr('מבנים'), count: tree.sites.reduce((n, s) => n + (s.buildings?.length ?? 0), 0) }, { id: 'map', label: tr('מפה') }]} .active=${this.tab} @change=${(e: CustomEvent<{ id: string }>) => (this.tab = e.detail.id)}></sw-tabs>
         ${tree.sites.length === 0 && this.tab === 'all'

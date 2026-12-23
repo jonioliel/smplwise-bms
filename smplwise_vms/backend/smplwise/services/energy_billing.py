@@ -59,7 +59,8 @@ STATE_HE = {"draft": "טיוטה", "issued": "הונפק", "sent": "נשלח", "
 # CR-BILL-LEDGER-A-2436: the sealed-bill lifecycle shared with water (services/bill_ledger.py); every name is a constant, never input
 KIND = bl.BillKind(name="energy", table="energy_bills", events_table="energy_bill_events", quantity="kwh", resource_type="energy_bill",
                    audit_prefix="energy.", state_he=STATE_HE, issued_states=ISSUED_STATES, correction_columns="*",
-                   number_tables=("energy_bill_numbers", "energy_bills"), account_table="energy_accounts",
+                   # BILL-NUMBER-RESTORE-2790: the water bills too - after a restore to a new installation the ledger is empty (it is never in a backup)
+                   number_tables=("energy_bill_numbers", "energy_bills", "water_bills"), account_table="energy_accounts",
                    accounts_table="energy_accounts", runs_table="energy_auto_runs", account_resource_type="energy_account", log_word="",
                    pdf_column="pdf_path")
 

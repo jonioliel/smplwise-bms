@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-23T03:06:01.794876+00:00
+Generated: 2026-12-23T09:56:47.981097+00:00
 
-Tasks: 1147 | Requirements: 1263 | Tests: 1280 | Screens: 32
+Tasks: 1181 | Requirements: 1297 | Tests: 1314 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 23
+- BACKLOG: 22
 - BLOCKED: 27
 - DONE: 560
 - IN_PROGRESS: 3
-- REVIEW: 534
+- REVIEW: 569
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 178
+- V2: 212
 - V3: 3
 
 ## Blockers
@@ -1193,7 +1193,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [SCREEN-FIXES-2780](tasks/SCREEN-FIXES-2780.md) | V2 | REVIEW | Results announced with the state that proves them; the committee's review names the building; the file import fits its height | — |
 | [ACCESS-NAMES-AUTOMATIONS-2780](tasks/ACCESS-NAMES-AUTOMATIONS-2780.md) | V2 | REVIEW | Names instead of codes on the users page, and answers that fit an installation before its first sync | — |
 | [SMALL-FINDINGS-2780](tasks/SMALL-FINDINGS-2780.md) | V2 | REVIEW | Five small faults: the bridge key's times, save answers on an empty installation, the user list message, a permission that does not exist, the import steps | ACCESS-NAMES-AUTOMATIONS-2780 |
-| [SMALL-FINDINGS-ROW-2790](tasks/SMALL-FINDINGS-ROW-2790.md) | V2 | BACKLOG | The compact state row: the tile keeps its size, the heading and the hint start together | SMALL-FINDINGS-2780 |
+| [SMALL-FINDINGS-ROW-2790](tasks/SMALL-FINDINGS-ROW-2790.md) | V2 | REVIEW | The compact state row: the tile keeps its size, the heading and the hint start together | SMALL-FINDINGS-2780 |
 | [RELEASE-2780-TRAIN](tasks/RELEASE-2780-TRAIN.md) | V2 | DONE | Release train 2.78.0: every electricity meter on one screen, many meters connected in one action, and fixes | — |
 | [TRUE-RESULTS-2780](tasks/TRUE-RESULTS-2780.md) | V2 | REVIEW | Every result is announced with the state that proves it; an inquiry is sent from a browser that keeps nothing | SCREEN-FIXES-2780, RESIDENT-SAME-PERSON-2780 |
 | [STATION-AKUVOX-NO-ACCOUNT-2780](tasks/STATION-AKUVOX-NO-ACCOUNT-2780.md) | V2 | REVIEW | A station's picture without an Arx video account, and only the actions a station supports | STATION-LIVE-TOGGLE-2770 |
@@ -1202,3 +1202,37 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METER-CONTROL-2780](tasks/METER-CONTROL-2780.md) | V2 | REVIEW | Meter control: every meter with every value, a line diagram, compare, alerts and one page for a meter (owner approval 2026-12-22) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780 |
 | [CAMERA-DENY-REPORTS-2780](tasks/CAMERA-DENY-REPORTS-2780.md) | V2 | REVIEW | The pages of the whole installation follow a deny on a camera | PAGE-ACCESS-2770-SWEEP |
 | [ELEC-METERS-2780](tasks/ELEC-METERS-2780.md) | V2 | REVIEW | The new meter screens join the electricity screens that are there (the meters part of ELEC-ONE-PLACE-2780) | METERS-EASY-CONNECT-2780, METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |
+| [RELEASE-2790-TRAIN](tasks/RELEASE-2790-TRAIN.md) | V2 | REVIEW | Release train 2.79.0: one customer card, one number for the use of a building, a reporting time for a single meter, and fixes | — |
+| [METER-READ-SPEED-2790](tasks/METER-READ-SPEED-2790.md) | V2 | REVIEW | The meters page and the control page read the consumption of all their meters at once | METER-CONTROL-SERVER-2780 |
+| [METER-RESTORE-KEEP-2790](tasks/METER-RESTORE-KEEP-2790.md) | V2 | REVIEW | A backup from before the meter page keeps the tree, the places, the measurements and the ratios of the meters | METER-CONTROL-SERVER-2780, METERS-EASY-CONNECT-2780 |
+| [HISTORY-SIZE-2790](tasks/HISTORY-SIZE-2790.md) | V2 | REVIEW | The state history keeps the numbers of the electricity meters thinned | METER-CONTROL-SERVER-2780 |
+| [SMALL-FINDINGS-2790](tasks/SMALL-FINDINGS-2790.md) | V2 | REVIEW | Four small faults: withheld fields of a person, seven places that said done too early, the words of a refusal, the names in the rollback guide | SMALL-FINDINGS-2780, TRUE-RESULTS-2780 |
+| [FLAKY-LOAD-2790](tasks/FLAKY-LOAD-2790.md) | V2 | REVIEW | Tests that fail only on a busy server: the cause of each, and the app's own files no longer wait for their stored copy | FLAKY-CAPTURE-SCREENSHOT-2490 |
+| [CAMERA-DENY-REST-2790](tasks/CAMERA-DENY-REST-2790.md) | V2 | REVIEW | A deny that takes a camera out of the camera list takes the camera | CAMERA-DENY-REPORTS-2780 |
+| [METER-TOTALS-2790](tasks/METER-TOTALS-2790.md) | V2 | REVIEW | One place on the server that adds the electricity meters: the same sum, its units, its difference and what is missing, on every screen and in the monthly report | METER-CONTROL-SERVER-2780, METER-RESTORE-KEEP-2790 |
+| [ELEC-ONE-PLACE-2790](tasks/ELEC-ONE-PLACE-2790.md) | V2 | REVIEW | How much a building used is one number on the meters page, the control page, the home page and the monthly report, with the units and the difference beside it | METER-TOTALS-2790, ELEC-METERS-2780 |
+| [CUSTOMER-CARD-2780](tasks/CUSTOMER-CARD-2780.md) | V2 | REVIEW | One customer behind the bills, the units and the residents: the customer card, the first matching, one creation form (off by default) | PAGE-ACCESS-2770 |
+| [CUSTOMER-TWO-DOORS-2780](tasks/CUSTOMER-TWO-DOORS-2780.md) | V2 | REVIEW | One creation form, two doors: a customer of the bills and of the residents is one customer from the start (off) | CUSTOMER-CARD-2780 |
+| [CUSTOMER-TURNOVER-2780](tasks/CUSTOMER-TURNOVER-2780.md) | V2 | REVIEW | One action when a unit passes from one customer to the next: last day, final draft, new account, undo (server, off) | CUSTOMER-CARD-2780 |
+| [CUSTOMER-TURNOVER-UI-2780](tasks/CUSTOMER-TURNOVER-UI-2780.md) | V2 | REVIEW | The screen of a unit passing from one customer to the next: choose, preview, approve, drafts and one undo | CUSTOMER-CARD-2780, CUSTOMER-TURNOVER-2780 |
+| [UNIT-TYPES-2780](tasks/UNIT-TYPES-2780.md) | V2 | REVIEW | Unit types: the administrator names what a unit is (apartment, shop, floor, hotel room, storeroom, parking or any name) | TENANTS-STRUCT-2690, TENANTS-UNIT-KIND-PARKING-2740, PAGE-ACCESS-2770 |
+| [CUSTOMER-FIXUPS-2790](tasks/CUSTOMER-FIXUPS-2790.md) | V2 | REVIEW | What was typed wrong about a customer can be put right; a match loses no detail; the same card in the water (off) | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780 |
+| [CUSTOMERS-2790](tasks/CUSTOMERS-2790.md) | V2 | REVIEW | One customer everywhere: the card, both doors, the turnover and the unit types on one branch, with the undo of a closed turnover and one name for a unit (off) | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, UNIT-TYPES-2780, CUSTOMER-FIXUPS-2790 |
+| [CUSTOMER-REVIEW-2790](tasks/CUSTOMER-REVIEW-2790.md) | V2 | REVIEW | A customer lets go of a place when the place, or the customer, goes; the creation form saves what it shows (off) | CUSTOMERS-2790, CUSTOMER-FIXUPS-2790, UNIT-TYPES-2780 |
+| [CUSTOMERS-SPEED-2790](tasks/CUSTOMERS-SPEED-2790.md) | V2 | REVIEW | The customers, their form, the accounts and the water of a period are read in a few questions, however many there are | CUSTOMER-CARD-2780, CUSTOMER-TWO-DOORS-2780, CUSTOMER-TURNOVER-2780, METER-READ-SPEED-2790 |
+| [BILL-PAPER-2790](tasks/BILL-PAPER-2790.md) | V2 | REVIEW | The paper of an electricity bill: columns, quantities, names in English and the second page; the history of an account begins with the account | CUSTOMER-TURNOVER-2780 |
+| [METER-SETTINGS-2790](tasks/METER-SETTINGS-2790.md) | V2 | REVIEW | One time until a meter is not reporting, a time of its own for a meter, and how long the electricity data is kept with what a shorter time deletes | METER-CONTROL-2780, METER-CONTROL-SERVER-2780, HISTORY-SIZE-2790 |
+| [ANNOUNCE-TARGET-2790](tasks/ANNOUNCE-TARGET-2790.md) | V2 | REVIEW | What a person chose does not change under the finger, and a door question says which door | — |
+| [METERS-A11Y-EXTREME-2790](tasks/METERS-A11Y-EXTREME-2790.md) | V2 | REVIEW | Meter control with the numbers of real installations: power given back, many floors, big meters on a phone and a tablet | METER-CONTROL-2780 |
+| [TURNOVER-SEAL-2790](tasks/TURNOVER-SEAL-2790.md) | V2 | REVIEW | Every day of a meter is billed to one customer, also around a turnover | CUSTOMER-TURNOVER-2780 |
+| [GUIDES-2790](tasks/GUIDES-2790.md) | V2 | REVIEW | The guide pages of 2.79, in Hebrew and in English: customers, turnover, unit types, meter settings, announcements | CUSTOMER-REVIEW-2790, ANNOUNCE-TARGET-2790 |
+| [FLAKY-TENANTS-2790](tasks/FLAKY-TENANTS-2790.md) | V2 | REVIEW | The building screen and the file import fit a new window size before it is painted; the tests measure it once the page was told of it | FLAKY-LOAD-2790, TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
+| [METERS-RATIO-WORD-2790](tasks/METERS-RATIO-WORD-2790.md) | V2 | REVIEW | The transformer ratio of a meter has one name on every screen | METERS-EASY-CONNECT-2780 |
+| [TURNOVER-LOCK-REASON-2790](tasks/TURNOVER-LOCK-REASON-2790.md) | V2 | REVIEW | A locked approval of a customer turnover says why on every screen size | CUSTOMER-TURNOVER-UI-2780, CUSTOMER-REVIEW-2790 |
+| [METER-PLACE-EMPTY-2790](tasks/METER-PLACE-EMPTY-2790.md) | V2 | REVIEW | An empty list of places of a meter says why and leads to the sites or the floors, with one click back | METERS-EASY-CONNECT-2780 |
+| [BILL-NUMBER-RESTORE-2790](tasks/BILL-NUMBER-RESTORE-2790.md) | V2 | REVIEW | A bill number that was used is not given again after a restore to a new installation, across electricity and water | — |
+| [ELEC-VIRTUAL-METER-2790](tasks/ELEC-VIRTUAL-METER-2790.md) | V2 | REVIEW | A main meter that does not report is a dash, with the sum of the units under it as a virtual meter | ELEC-ONE-PLACE-2790, METER-TOTALS-2790 |
+| [METER-FALSE-READING-2790](tasks/METER-FALSE-READING-2790.md) | V2 | REVIEW | A reset or a jump of a meter counts only after a new reading goes on from it, electricity and water | METER-CONTROL-SERVER-2780, METER-READ-SPEED-2790, METER-SETTINGS-2790 |
+| [METER-ORACLE-2790](tasks/METER-ORACLE-2790.md) | V2 | REVIEW | The counting of the meters is checked against invented meters whose right total is known | METER-FALSE-READING-2790 |
+| [SCHEDULES-OFF-HINT-2790](tasks/SCHEDULES-OFF-HINT-2790.md) | V2 | REVIEW | The settings of the schedules say that the schedules are off and how to turn them on | — |
+| [SCHED-BAR-FIT-2790](tasks/SCHED-BAR-FIT-2790.md) | V2 | REVIEW | The schedules are fitted again when the bar over them takes a second row | FLAKY-LOAD-2790 |
