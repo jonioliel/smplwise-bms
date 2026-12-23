@@ -34,6 +34,8 @@ async function serve(page: Page, d: Desk, at: string | RegExp = '**/api/v1/**'):
     return json(p.endsWith('/decline') ? { items: d.reports } : {});
   });
 }
+// the first page of a cold dev server takes longer than the default 60 s on a loaded machine
+test.describe.configure({ timeout: 300_000 });
 const desk = 'resident-bills-desk';
 const bills = async (page: Page, d: Desk, ctl = {}) => {
   await serve(page, d);
