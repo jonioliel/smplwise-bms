@@ -86,6 +86,27 @@ After them, each on a head that holds what it stands on:
 
 Every other pair of the rows of the first table merges without a conflict, as read at 10:24.
 
+### TURNOVER-HOUR-AND-CARD-2800 with the rows before it
+
+Read on 2026-12-23 at 17:50, on `d3a44b11d`. It holds 7, 8, 8b and 2.79 (`8ffb75ce7`), where nothing is left to solve. The rows below were merged with it, one after the other, in a tree that is not pushed,
+and the tests of section 4 ran there. This row adapts in all of them.
+
+| Row | Files | What to keep |
+|---|---|---|
+| METERS-RATIO-2790 | `db.py` | both migrations in `GUARDED_MIGRATIONS`; this row takes the next free number (section 5) |
+| | the imports of `routers/energy_meters.py` and `services/energy_billing.py` | all the names: `account_span`, `billing`; `QUARTER_S`, `Anchor`, `between`, `meter_ratio as mr` |
+| | `services/energy_provider.py`, `consumption_many` | `store.reading(.., interval_floor=floor, split=..)`, and `_calibrated_by(read, m, a, b, floor)` |
+| | `services/energy_consumption.py` | `closing_on` of this row reads through `closing_at` of the other one, and the closing `Anchor` keeps the instant that was read (`read_at`) for `face_of`, so that the last number of the old meter is not said with the ratio of the new one |
+| RESIDENT-BILLS-2790 | `services/bill_pdf_model.py` | `start_time`, `end_time` and `water` |
+| CUSTOMER-ROLE-2800 | the recalculation in both billing routers | `rights.on_draft(..)`, then `acc = bl.owned(..)` |
+| | `services/customer_doors.py` | `units_of(..)` of this row with `reach.registers(..)` of the other one |
+| BILL-SAME-DAYS-WARN-2800, BILL-JUMP-HOLD-2800, BILL-JUMP-REMOVE-2800 | `compute` of both utilities | both arguments, `until` and `removals`; `compute_tou` takes `caps` and then `removals` |
+| | `energy_consumption.meter_window` | `measured(a, b, between(..) if the edge is an hour else c)` |
+| | `services/customer_turnover.py`, two places | `view["final"]` with `_billed(..)`, and after it `final_waits` of the other row |
+| | `customer-card/turnover-logic.ts` | `opens` for `draft_waits` and for `final_waits` |
+| | `api/electricity-billing-mock.ts`, `electricity/elec-bill-page.ts`, `tests/wkwater-mocks.ts` | as in the pair with 8b above |
+| A11Y-EXTREME-2800, the part EMPTY-DAYS-SUM-2800 | `customer-card/turnover-dialog.ts`, `turnover-logic.ts`, `turnover-styles.ts` | `line(..)` of this row with its hours, and `counted: this.used(v)` of the other one; `onPress` and `onUseKey` on the window |
+
 ### Generated files
 
 `GUIDE_ALL_HE.html`, `frontend/src/api/generated/wire-*.ts`, `contracts/API_INVENTORY.md`, STATUS, TRACEABILITY and PROJECT_BOARD are never merged by hand. They are made again after each merge, also after a clean one:
@@ -108,6 +129,16 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
   customer card. It will meet NAV-SHIFT-FONT-2800, TENANT-COUNT-2800, BILL-SAME-DAYS-WARN-2800 and RESIDENT-BILLS-UI-2800. It merges the train before it goes on.
 * **A jump of a meter is said in two places:** in a note on the bill (METER-FALSE-READING-2790) and before the bill is issued (BILL-SAME-DAYS-WARN-2800). Both have to name the same day and the same quantity.
   They read the same readings; a test that holds both together was not found in the two branches' documents.
+* **A day that a turnover split at an hour is on two bills** (TURNOVER-HOUR-AND-CARD-2800 with BILL-SAME-DAYS-WARN-2800). `services/bill_same_days.py` compares days, so without a change every first bill
+  after such a turnover asks about "days that were billed", and an automatic one stays a draft. It has to compare the hours too: `period.from_time` and `period.to_time` of the snapshot.
+  Test: `test_turnover_hour_beside_2800.py`, `test_a_day_that_was_split_is_not_billed_twice` and `test_somebody_who_shares_the_meter_meets_only_one_of_them_at_a_time`.
+* **Whoever keeps the customers registers no new resident by a turnover** (TURNOVER-HOUR-AND-CARD-2800 with CUSTOMER-ROLE-2800). The rule is in `services/turnover_card.py` already: a new card needs
+  `tenants.manage` in the building. It must stay there when the role is merged.
+  Test: `test_turnover_hour_beside_2800.py`, `test_whoever_keeps_the_customers_registers_no_resident_by_a_turnover`.
+* **The meter and the customer change on one day** (TURNOVER-HOUR-AND-CARD-2800 with METERS-RATIO-2790). Each cuts the day by its own rule. The second of the two boards only with this test green:
+  `test_meter_and_customer_same_day_2800.py`. Inside one quarter of an hour the split is by the time, and both bills say that it is an estimate.
+* **These tests are in the branch of TURNOVER-HOUR-AND-CARD-2800** with `test_resident_bills_hour_2800.py`. Each is skipped while its other row is not in the tree. In the train with all the rows
+  **none of them may be skipped**: a skip there means that a row was lost.
 * **Recorded answers:** BILL-NUMBER-RESTORE-2790 wrote two statement traces again (`bill_ledger_sql_golden.json`, `bill_ledger_b_sql_golden.json`). A row of the bills that wrote them from an older head
   writes them again after it merges the train.
 * **`test_count_forms_2660.py`** fails in one case also without rows 8 and 8b, as their author says: on four texts of other rows. The release lead checks it on the head of 2.79.
@@ -136,3 +167,4 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 - [ ] Every row has merged the train on its own branch, and ran there
 - [ ] The migrations have no gap
 - [ ] The generated files are made again
+- [ ] The three files of TURNOVER-HOUR-AND-CARD-2800 in section 4 ran on the train, and no test in them was skipped
