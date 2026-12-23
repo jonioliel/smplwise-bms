@@ -48,7 +48,8 @@ After them, each on a head that holds what it stands on:
 | METER-LEVEL-MEMORY-2800, METER-CLOCK-JUMP-2800, METERS-DIRTY-DATA-2800, METER-BELL-DEFAULT-2800 | 5 | the counter and the store of the readings |
 | METER-REPLACE-START-2800 | 5 | `routers/energy_meters.py`, `routers/water.py`, `energy_calibration.py` and both `meter-card.ts`, all of them changed by 5 |
 | VIRTUAL-METER-2800, METER-TOTALS-CHOICE-2800 | 5 | the totals and their demo data |
-| TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the turnover and the card. The first brings its own part of page 55 of the guide |
+| TURNOVER-HOUR-AND-CARD-2800 (`d3a44b11d`) | 5 to 10, and the rows of its table in section 2 | it holds 7, 8 and 8b and adapts to the others. It has a migration (section 5) and brings its own part of page 55 of the guide |
+| CUSTOMER-SEPARATE-DETAILS-2800 | 7, 8, 8b, 10 | the card |
 | HISTORY-SIZE-2800 | 4 | see 3 |
 | PRE-UPGRADE-COPY-2800 | 5 | `services/backup.py` is changed by 5 |
 | MAIL-BY-PERSON-2800, A11Y-EXTREME-2800 | any | no branch to read yet |
@@ -157,6 +158,8 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **No row reserves a number.** A row takes the next free number when it boards, in the same commit: the file name, `GUARDED_MIGRATIONS` in `db.py`, the tests and its document. So a row that does not board
   leaves no gap.
 * When METERS-RATIO-2790 does not board first of the rows with a migration, the one before it takes 0266.
+* TURNOVER-HOUR-AND-CARD-2800 has one, and its file is numbered 0267 on its branch today (`0267_customer_holding_hours.sql`), with no 0266 before it there. It fits only while METERS-RATIO-2790 boards first with 0266 and
+  nothing takes 0267 between them; otherwise it is numbered again when it boards.
 * None of the other branches that were read has a migration. The rows that are not written yet were not asked.
 * `energy.db` and the measurements have series of their own (`migrations_energy`, now E001; `migrations_measure`, now M001), with the same rule. METER-LEVEL-MEMORY-2800 may need E002; then
   `SCHEMA_VERSION` in `energy_store.py` rises with it, because the restore of a backup looks at it.
