@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { guestDoorLabel } from '../src/access-control/door-question';
 import { capsView, LEGACY_VIEW } from '../src/access-control/station-caps-logic';
+import { doorsText } from '../src/access-control/station-permissions-logic';
 import { offeredDoors } from '../src/components/incoming-call-logic';
 
 // DOOR-NAMES-AND-STALE-2800 - a numbered door has one word on every screen ("מנעול N", the word of the button that opens it), a guest
@@ -22,6 +23,11 @@ test('one word for a numbered door, in every language of the product', () => {
   const sentence = /לדלתות \{doors\} יש אוטומציה/;
   const left = sources(SRC).flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((line, i) => (old.test(line) && !sentence.test(line) ? [`${path.relative(SRC, f).replace(/\\/g, '/')}:${i + 1} ${line.trim()}`] : [])));
   expect(left, 'a numbered door is "מנעול N" ("Lock N")').toEqual([]);
+});
+
+test('one lock is said in the singular, several in the plural', () => {
+  expect(doorsText([2])).toBe('מנעול 2');
+  expect(doorsText([1, 2])).toBe('מנעולים 1, 2');
 });
 
 test.describe('the doors of a guest invitation', () => {
