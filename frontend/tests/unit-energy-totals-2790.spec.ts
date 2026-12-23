@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Meter } from '../src/api/electricity-meters';
 import type { EnergyTotals } from '../src/api/electricity-totals';
-import { belowText, lackText } from '../src/electricity/totals';
+import { belowText, lackText, shortText } from '../src/electricity/totals';
 import { totalsOf } from '../src/electricity/totals-mock';
 
 // ELEC-ONE-PLACE-2790: one number for a building on every screen, and what stands beside it.
@@ -54,6 +54,17 @@ test('no number of the main meter, or nobody said which main feeds which: the su
   expect(several).toMatchObject({ reason: 'several_mains', today: { total: 60, of: 'units', main: null, gap: null } });
   expect(below(several)).toBe('סכום היחידות');
   expect(of([])).toMatchObject({ reason: 'no_meters', today: { total: null } });
+});
+
+test('the short line of the control page says the same numbers, and why the number is of the units', () => {
+  const short = (t: EnergyTotals) => plain(shortText(t.today, { top: t.main_ids.length > 0, several: t.reason === 'several_mains' }));
+  expect(short(of([m('top', 2616.78, true), m('a', 2383.61)]))).toBe('ביחידות 2,384, הפרש 233');
+  expect(short(of([m('top', 280, true), m('a', 290)]))).toBe('ביחידות 290, 10 יותר מהראשי');
+  expect(short(of([m('top', null, true), m('a', 60)]))).toBe('סכום היחידות. הראשי לא מדווח');
+  expect(short(of([m('one', 300, true), m('two', 180, true), m('a', 60)]))).toBe('סכום היחידות');
+  expect(short(of([m('a', 60)]))).toBe('');
+  const late = { ...of([m('top', null, true), m('a', 60)]).today, late: true };
+  expect(plain(shortText(late, { top: true, several: false }))).toBe('סכום היחידות. הראשי חובר באמצע');
 });
 
 test('a place: the main meter that stands there says nothing of it, unless it is alone', () => {

@@ -75,12 +75,40 @@ test.describe('the invented building: the meters page and the control page', () 
       const list = await said(page, meters, METERS, data);
       expect(list[0]).toMatch(/\d/);
       const there = await said(page, control, CONTROL, data);
+      expect(there[0]).toBe(list[0]);
+      const same = (s: string | null) => (s ?? '').replace(/\s/g, ' ');
       // on a phone the line about the tree says it already
       if (data === 'notree' && (page.viewportSize()?.width ?? 0) < 700) await expect(page.locator('[data-mc-mains]')).toContainText('הסכום הוא של היחידות');
-      else expect(there[1]).toBe(list[1]);
-      expect(there[0]).toBe(list[0]);
+      else {
+        // the same words in one short line; the whole sentence is its hint
+        expect(same(there[1])).toBe(same(list[1]).split(' · ')[0]!.replace('נמדד ', '').replace('המונה הראשי', 'הראשי'));
+        if (list[1]) expect(same(await page.locator('mc-overview [data-below]').first().getAttribute('title'))).toBe(same(list[1]));
+      }
     });
   }
+
+  test('the list keeps its marks of the alerts, and the way to the meters that do not report', async ({ page }) => {
+    await said(page, 'meters', METERS);
+    for (const mark of ['הפרש בלוח', 'מקדם נמוך']) await expect(page.locator('[data-meter-alert]').filter({ hasText: mark, visible: true }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-tiles] [data-silent-alerts]')).toBeVisible();
+    await expect(page.locator('[data-tiles] [data-silent-alerts]')).toHaveAttribute('href', /view=alerts/);
+  });
+
+  test('what stands beside the number takes no row from the table of the control page', async ({ page }) => {
+    for (const [data, hash] of [['', 'control'], ['mainsilent', 'control'], ['', 'control?dense=1']] as const) {
+      await said(page, hash, CONTROL, data);
+      await expect(page.locator('mc-overview [data-below]')).toBeVisible();
+      const read = async () => ({ band: Math.round((await page.locator('mc-overview .band').boundingBox())?.height ?? 0), foot: (await page.locator('mc-overview .foot').innerText()).replace(/\s+/g, ' ') });
+      await page.waitForTimeout(1500);
+      const [withIt] = [await read()];
+      await page.locator('mc-overview [data-below]').evaluate((e) => { (e as HTMLElement).style.display = 'none'; });
+      await page.waitForTimeout(1500);
+      const without = await read();
+      console.log(`${hash} ${data}: ${JSON.stringify(withIt)} ${JSON.stringify(without)}`);
+      expect(withIt.foot.match(/\d+ \/ \d+/)?.[0], hash).toBe(without.foot.match(/\d+ \/ \d+/)?.[0]);
+      if ((page.viewportSize()?.width ?? 0) >= 700 && !hash.includes('dense')) expect(withIt.band, `${hash} ${data}`).toBeLessThanOrEqual(without.band + 1);
+    }
+  });
 
   test('one kind of units on a floor is its own sum, and no more than the floor', async ({ page }) => {
     const n = (s: string) => Number(s.replace(/,/g, ''));

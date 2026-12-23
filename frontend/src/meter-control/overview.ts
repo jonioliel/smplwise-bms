@@ -12,7 +12,7 @@ import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
 import { buildAreaTree, countMeters, totalParts, type Meter } from '../api/electricity-meters';
-import { belowText, lackText } from '../electricity/totals';
+import { belowText, lackText, shortText } from '../electricity/totals';
 import { TotalsRead } from '../electricity/totals-read';
 import { clock } from './chart';
 import { href } from '../electricity/elec-routes';
@@ -90,7 +90,7 @@ export class McOverview extends LitElement {
       .band {
         flex: none;
         display: grid;
-        grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.15fr);
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1.15fr) minmax(0, 1.3fr) minmax(0, 1.15fr);
         ${cardLook}
       }
       .cell {
@@ -145,6 +145,16 @@ export class McOverview extends LitElement {
       .sub {
         font-size: var(--sw-fs-sm);
         color: var(--sw-text-3);
+      }
+      /* what stands beside today's use: one line that adds nothing to the height of the band */
+      .sub.beside {
+        margin-block-start: calc(-1 * var(--sw-s-1));
+        font-size: var(--sw-fs-xs);
+        line-height: 1.25;
+      }
+      .mains.beside {
+        padding-block: var(--sw-s-1);
+        font-size: var(--sw-fs-xs);
       }
       .load {
         flex-direction: row;
@@ -684,7 +694,10 @@ export class McOverview extends LitElement {
     const s = this.scope();
     const kinds = ALERT_KINDS.map((k) => ({ k, n: s.list.filter((m) => (this.alerts.get(m.id) ?? []).some((a) => a.kind === k)).length })).filter((x) => x.n);
     const phone = this.layout === 'phone';
-    const below = s.said ? [belowText(s.said.today, { top: s.said.main_ids.length > 0, several: s.several }), lackText(s.said.today)].filter(Boolean).join(' · ') : '';
+    // one short line beside today's use, so the table under the band keeps its rows; the whole sentence, and what is not whole in the number, is its hint
+    const has = { top: !!s.said?.main_ids.length, several: s.several };
+    const below = s.said ? shortText(s.said.today, has) : '';
+    const hint = s.said ? [belowText(s.said.today, has), lackText(s.said.today)].filter(Boolean).join(' · ') : '';
     const diff = s.before ? Math.round((((s.today ?? 0) - s.before) / s.before) * 100) : null;
     const max = Math.max(s.today ?? 0, s.before ?? 0, 0.001);
     const reporting = html`<span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.reporting}</span><span class="u">${phone ? `/ ${s.counts.total}` : mt('outOf', { n: s.counts.total })}</span></span>`;
@@ -702,14 +715,14 @@ export class McOverview extends LitElement {
           .lines=${[{ id: 'now', name: mt('today'), tone: 1 as const, points: s.line }, { id: 'prev', name: mt('yesterday'), tone: 'soft' as const, points: s.prev }]}></mc-chart>` : html`<span class="sub none">${s.measured && this.lines ? mt('noHistory') : ''}</span>`}</div>
       <div class="cell"><span class="lbl">${mt('useToday')}</span>
         <span class="big ${phone ? '' : 'mid'}"><span class="num" data-mc-today>${s.today === null ? '–' : fmtInt(s.today)}</span><span class="u">${mt('kwh')}</span></span>
-        ${s.said && s.today === null ? html`<span class="sub">${mt('noToday')}</span>` : nothing}${!phone && below ? html`<span class="sub" data-below>${below}</span>` : nothing}
+        ${s.said && s.today === null ? html`<span class="sub">${mt('noToday')}</span>` : nothing}${!phone && below ? html`<span class="sub beside" data-below title=${hint}>${below}</span>` : nothing}
         ${phone || diff === null ? nothing : html`<div class="pair"><i style="inline-size:${((s.today ?? 0) / max) * 100}%"></i><i class="prev" style="inline-size:${((s.before ?? 0) / max) * 100}%"></i>${slim ? nothing : html`<span>${diff ? mt(diff > 0 ? 'moreThan' : 'lessThan', { n: Math.abs(diff) }) : mt('sameAs')}</span>`}</div>`}</div>
       ${phone ? html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}</div>`
         : html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}
           ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${m.name} tabindex="-1"></a>`)}</div>`}</div>
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
           ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
-      ${phone && below && !(s.several && s.said?.today.of === 'units') ? html`<p class="mains" data-below><span>${mt('useToday')}: ${below}</span></p>` : nothing}
+      ${phone && below && !(s.several && s.said?.today.of === 'units') ? html`<p class="mains beside" data-below title=${hint}><span>${mt('useToday')}: ${below}</span></p>` : nothing}
       ${s.mains || s.several ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt('severalMains')}${this.canManage ? html` <a class="linkbtn" href=${href.settings('meter-tree')}>${mt('arrange')}</a>` : nothing}</span></p>` : nothing}
     </section>`;
   }
