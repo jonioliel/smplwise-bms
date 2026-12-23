@@ -4,7 +4,7 @@ import { applyCustomers } from '../src/customer-card/switch';
 import { lastTurns } from '../src/customer-card/turnover-logic';
 import { en as CARD } from '../src/i18n/lang/en/i18n/msg/customer-card';
 import { en as TURNOVER } from '../src/i18n/lang/en/i18n/msg/customer-turnover';
-import { infraEntryHref, infraPageNeeds } from '../src/shell/nav';
+import { infraEntryHref, infraPageNeeds, tabAllowed } from '../src/shell/nav';
 import { needOf } from '../src/page-access/model';
 
 // CUSTOMERS-2790: the rules between the customers' parts. No page of the app is opened here.
@@ -20,19 +20,32 @@ test('one thing has one name in English: the card and the turnover say every sha
 });
 
 test('the customers page asks what the server asks: the bills, and with the customer card also whoever keeps the customers', () => {
+  const role = ['customers.manage', 'customers.bills']; // CUSTOMER-ROLE-2800: named always, in force only while the customers are on
   for (const [area, bills, manage] of [['electricity', 'energy.bills', 'energy.manage'], ['water', 'water.bills', 'water.manage']] as const) {
     applyCustomers(false);
-    expect(infraPageNeeds(area, 'customers'), 'off: as it was').toEqual([bills]);
-    expect(needOf(`#/infra/${area}/customers`)).toEqual([bills]);
+    expect(infraPageNeeds(area, 'customers'), 'off: the bills').toEqual([bills, 'customers.bills']);
+    expect(needOf(`#/infra/${area}/customers`)).toEqual([bills, 'customers.bills']);
     applyCustomers(true);
-    expect(infraPageNeeds(area, 'customers')).toEqual([bills, manage]);
-    expect(needOf(`#/infra/${area}/customers`), 'the page access editor says the same').toEqual([bills, manage]);
-    expect(infraPageNeeds(area, 'bills'), 'an amount stays with the permission of the amounts').toEqual([bills]);
+    expect(infraPageNeeds(area, 'customers')).toEqual([bills, manage, ...role]);
+    expect(needOf(`#/infra/${area}/customers`), 'the page access editor says the same').toEqual([bills, manage, ...role]);
+    expect(infraPageNeeds(area, 'bills'), 'an amount stays with the permissions of the amounts').toEqual([bills, 'customers.bills']);
     applyCustomers(false);
   }
   expect(infraPageNeeds('electricity', 'meters')).toEqual(['energy.view']);
   expect(infraPageNeeds('water', 'settings')).toEqual(['water.manage']);
   expect(infraEntryHref('electricity', () => true), 'a row nobody configured opens on its built-in page').toBeNull();
+});
+
+test('the role "customer management" opens on the accounts, and on nothing while the customers are off', () => {
+  const holds = (...held: string[]) => (p: string) => held.includes(p);
+  for (const [area, view] of [['electricity', 'energy.view'], ['water', 'water.view']] as const) {
+    const tab = `#/infra/${area}/meters`;
+    applyCustomers(true);
+    expect([tabAllowed(tab, holds('customers.manage')), infraEntryHref(area, holds('customers.manage'))]).toEqual([true, `#/infra/${area}/accounts`]);
+    expect(infraEntryHref(area, holds(view, 'customers.manage')), 'whoever sees the meters opens on them').toBeNull();
+    applyCustomers(false);
+    expect([tabAllowed(tab, holds('customers.manage', 'customers.bills')), infraEntryHref(area, holds('customers.manage', 'customers.bills'))]).toEqual([false, null]);
+  }
 });
 
 test('a place that passed on in two steps is one row: its last step', () => {
