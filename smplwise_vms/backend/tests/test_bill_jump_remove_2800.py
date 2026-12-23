@@ -93,7 +93,7 @@ def test_the_paper_says_how_much_and_when_and_the_log_who_and_why(w):
     d = _off(w, _draft(w, _account(w)["id"]))
     assert "jump_removed" in _codes(d) and "jump_counted" not in _codes(d)
     [said] = [n for n in d["snapshot"]["notes"] if n["code"] == "jump_removed"]
-    assert "400.00" in said["text"] and "400.90" in said["text"] and "10.09.2026" in said["text"]
+    assert "400.00" in said["text_he"] and "400.90" in said["text_he"] and "10.09.2026" in said["text_he"]
     assert FALSE not in json.dumps(d["snapshot"], ensure_ascii=False)
     [event] = [e for e in _events(w, d) if e["action"] == "jump_removed"]
     assert event["actor"]["display_name"] and {k: event["details"][k] for k in ("meter", "kwh", "jump", "reason")} == {"meter": "לוח ראשי", "kwh": "400.00", "jump": "400.90", "reason": FALSE}
@@ -199,7 +199,7 @@ def test_the_readings_of_the_meter_stay(w):
     values = list(w.r.m["m1"].readings)
     d = _off(w, _draft(w, a["id"]))
     [m] = d["snapshot"]["meters"]
-    assert w.r.m["m1"].readings == values and (m["start"]["reading"], m["end"]["reading"]) == ("1000.00", "2050.00") and m["consumption_kwh"] == "650.00"
+    assert w.r.m["m1"].readings == values and (m["start"]["reading_kwh"], m["end"]["reading_kwh"]) == ("1000.000", "2050.000") and m["consumption_kwh"] == "650.00"
     assert _draft(w, _more(w, a, MAIN)["id"])["kwh"] == "1050.00"  # and so does another bill of the same meter
 
 
@@ -248,7 +248,7 @@ def test_a_jump_over_midnight_of_the_period_leaves_both_bills_each_its_own_part(
     [line] = _days(w, sept)["readings"]
     assert line["take_off"] == "400.00" and line["partly"]
     sept = _off(w, sept, line["take_off"])
-    assert float(sept["kwh"]) == pytest.approx(s0 - 200) and [n["text"] for n in sept["snapshot"]["notes"] if n["code"] == "jump_removed" and "200.00" in n["text"] and "401.80" in n["text"]]
+    assert float(sept["kwh"]) == pytest.approx(s0 - 200) and [n["text_he"] for n in sept["snapshot"]["notes"] if n["code"] == "jump_removed" and "200.00" in n["text_he"] and "401.80" in n["text_he"]]
     # October waits for September, and says so
     waits = w.c.get(f"{API}/bills/{octo['id']}").json()
     assert (waits["waits_for"], waits["waits_for_period"]) == ("previous_bill", {"from": "2026-09-01", "to": "2026-09-30"})
@@ -313,7 +313,7 @@ def test_water_from_the_reading_to_the_bill(app):
     after = c.post(f"{WAPI}/bills/{d['id']}/jumps", json=body)
     assert after.status_code == 200, after.text
     after = after.json()
-    assert (after["m3"], after["waits_for"]) == ("12.000", None) and [n["text"] for n in after["snapshot"]["notes"] if n["code"] == "jump_removed" and "3.000" in n["text"]]
+    assert (after["m3"], after["waits_for"]) == ("12.000", None) and [n["text_he"] for n in after["snapshot"]["notes"] if n["code"] == "jump_removed" and "3.000" in n["text_he"]]
     [gone] = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["removed"]
     back = c.post(f"{WAPI}/bills/{d['id']}/jumps", json={**body, "row_version": after["row_version"], "at": gone["at"], "amount": None}).json()
     assert (back["m3"], back["waits_for"]) == ("15.000", "meter_reading")
@@ -323,9 +323,10 @@ def test_water_from_the_reading_to_the_bill(app):
 
 @pytest.mark.parametrize("lost,late", [(0, 0), (1, 0), (2, 0), (3, 0), (0, 5), (2, 5), (0, 30), (1, 30)])
 def test_what_is_taken_off_is_what_the_counter_counted_hour_by_hour(app, lost, late):
-    """`lost`: quarters of an hour in which the false value stood still before it went on; `late`: hours without a reading before it."""
+    """`lost`: quarters of an hour in which the false value stood still before it went on; `late`: hours without a reading before it.
+    400 kWh: more than a limit of 10 kW allows in all of these hours."""
     _c, settings = app
-    store, jump, extra = st.store_for(settings), local(10, 6, 12), 40_000
+    store, jump, extra = st.store_for(settings), local(10, 6, 12), 400_000
     for name, more in (("true", 0), ("false", extra)):
         for ts in range(local(10, 1), local(10, 12) + 1, 900):
             if jump - late * 3600 < ts < jump:
