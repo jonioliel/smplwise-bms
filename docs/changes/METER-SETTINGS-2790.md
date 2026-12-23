@@ -36,6 +36,9 @@ A value that is older than 20 minutes is still "late" for a meter with a long ti
 
 Water meters have a setting of their own (`water.stale_after_minutes`), and are not in this row.
 
+A backup of 2.78 or older does not know the time of a meter. Restoring it keeps the time each meter has now, as `METER-RESTORE-KEEP-2790` does for the place and the main mark
+(`energy_backup.METER_COLUMNS`); a backup of 2.79 brings its own.
+
 ## The answers of the server
 
 Additions only.

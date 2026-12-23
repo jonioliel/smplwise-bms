@@ -6,6 +6,7 @@ import datetime as dt
 import json
 
 import pytest
+import test_meter_restore_keep_2790 as keep
 from conftest import as_user, bind
 from meter_control_world import ENERGY, World, iso, rows
 from test_energy_integration import _draft, rid, world as billing  # noqa: F401 - the fixture
@@ -220,6 +221,21 @@ def test_the_state_history_is_beside_the_files(world):
 
 
 # ---------------------------------------------------------------- the database
+
+def test_a_backup_of_2_78_does_not_take_the_time_of_a_meter_away(world, monkeypatch):
+    """The archive does not know the column. As the place and the main mark, the time stays; an archive that knows it brings its own."""
+    quiet(world, 1, "אחת ליום")
+    quiet(world, 2, "כמו כולם")
+    own(world, 1, 26 * 60)
+    monkeypatch.setattr(keep, "NEW_COLUMNS", {"energy_meters": ("stale_after_minutes",)})
+    times = lambda: dict(keep.table(world, "energy_meters", "id, stale_after_minutes"))  # noqa: E731
+    keep.restore(world, keep.archive(world, no_tables=()))
+    assert times() == {world.meter[1]: 26 * 60, world.meter[2]: None}
+    known = keep.archive(world, old=False)
+    own(world, 1, None)
+    keep.restore(world, known)
+    assert times()[world.meter[1]] == 26 * 60
+
 
 def test_the_migration_is_guarded_and_leaves_every_meter_as_it_was(world):
     [file] = dbmod.MIGRATIONS_DIR.glob("*_meter_own_time.sql")  # its number is set by the order of release, so it is read from the file
