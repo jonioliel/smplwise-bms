@@ -17,7 +17,7 @@ export const HOW: HowToPay = {
   text: 'אפשר גם בצ׳ק בתיבת ההנהלה בלובי.\nבכל תשלום לכתוב את מספר החשבון.', payee: 'נכסי הדוגמה בע״מ', bank: 'בנק הדוגמה', branch: '000', account: '12-0000000', link: 'https://pay.example.org/ela?building=7', phone: '03-0000000',
 };
 /** the unit of the story's resident */
-export const HOME = placeOf('u23', 'דירה 23', 'Apartment 23');
+export const HOME: BillPlace = { ...placeOf('u23', 'דירה 23'), name: { he: 'דירה 23', en: 'Apartment 23', ar: 'شقة 23', ru: 'Квартира 23' } };
 export const wholeMonth = (month: string) => ({ start: `${month}-01`, end: end(month) });
 
 /** Every number of the story adds up: what a quantity costs, line by line, and the readings that follow each other month by month. */
