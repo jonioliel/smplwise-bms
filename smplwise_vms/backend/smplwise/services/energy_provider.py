@@ -249,9 +249,9 @@ class EnergyProvider:
     def _calibrated(self, meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:
         """The store's consumption of [a, b) with the factor of each calibration segment applied (Decimal, rounded half up once)."""
         with self.store.reading(tz=self.tz, interval_floor=floor) as read:
-            return self._calibrated_by(read, meter_id, a, b)
+            return self._calibrated_by(read, meter_id, a, b, floor)
 
-    def _calibrated_by(self, read: Callable[[str, int, int], dict[str, Any]], meter_id: str, a: int, b: int) -> dict[str, Any]:
+    def _calibrated_by(self, read: Callable[[str, int, int], dict[str, Any]], meter_id: str, a: int, b: int, floor: int | None = None) -> dict[str, Any]:
         segs = self.segments(meter_id)
         if cal.all_identity(segs, a, b):
             return read(meter_id, a, b)
@@ -259,15 +259,43 @@ class EnergyProvider:
         cov = 0
         known = False
         source = "intervals"
-        for x, y, s in cal.pieces(segs, a, b):
+        for x, y, s in self._parts(segs, a, b, floor):
             r = read(meter_id, x, y)
             if r["source"] == "daily":
                 source = "daily"
             if r["wh"] is not None:
                 known = True
-                exact += s.energy(int(r["wh"]))
-                cov += int(r["covered_s"])
+                energy, seconds = self._energy_in(segs, x, y, s, r, a, b)
+                exact += energy
+                cov += seconds
         return {"wh": cal.round_int(exact) if known else None, "covered_s": min(cov, max(0, b - a)), "total_s": max(0, b - a), "source": source}
+
+    def _parts(self, segs: Sequence[cal.Segment], a: int, b: int, floor: int | None) -> list[tuple[int, int, cal.Segment | None]]:
+        """[a, b) as it is read from the store: [(from, to, segment)]. Without a segment: a quarter hour or a day that two meters share (cal.swaps). It is
+        read whole, also where [a, b) ends inside it."""
+        out: list[tuple[int, int, cal.Segment | None]] = []
+        at = a
+        for lo, hi in cal.swaps(segs, a, b, self.tz, floor):
+            if at < lo:
+                out.extend(cal.pieces(segs, at, lo))
+            out.append((lo, hi, None))
+            at = max(at, hi)
+        if at < b:
+            out.extend(cal.pieces(segs, at, b))
+        return out
+
+    @staticmethod
+    def _energy_in(segs: Sequence[cal.Segment], x: int, y: int, s: cal.Segment | None, r: dict[str, Any], a: int, b: int) -> tuple[Decimal, int]:
+        """(the energy, the covered seconds) that one read of `_parts` brings to [a, b)."""
+        if s is not None:
+            return s.energy(int(r["wh"])), int(r["covered_s"])
+        energy, inside = Decimal(0), 0
+        for p, q, seg, wh in cal.shared(segs, x, y, int(r["wh"]), day=y - x > st.BUCKET_S):
+            n = min(q, b) - max(p, a)
+            if n > 0:
+                energy += seg.energy(wh if n == q - p else Decimal(wh) * n / (q - p))
+                inside += n
+        return energy, int(r["covered_s"]) if inside == y - x else round(int(r["covered_s"]) * inside / (y - x))
 
     def consumption_live_many(self, asks: Iterable[tuple[str, int, int]]) -> list[int | None]:
         """Calibrated Wh of each (meter, start, end) from the quarter-hour buckets (today, yesterday and the month on the meters screens), in
@@ -279,6 +307,19 @@ class EnergyProvider:
         if ts is None or raw_wh is None:
             return raw_wh
         return cal.segment_at(self.segments(meter_id), ts).physical(raw_wh)
+
+    def read_as_of(self, meter_id: str, ts: int) -> int:
+        """The instant whose ratio the last reading of the counter, from `ts`, is read with: a meter that has been silent since before its ratio was
+        corrected has the ratio of now, and so does its reading. The last reading of a meter that was replaced since is its own."""
+        segs, now = self.segments(meter_id), self.now()
+        a, b = cal.segment_at(segs, ts), cal.segment_at(segs, now)
+        if (a.ratio, a.counted) == (b.ratio, b.counted) or self.ratios(meter_id).at(ts).epoch_id != self.ratios(meter_id).at(now).epoch_id:
+            return ts
+        return now
+
+    def reading_now(self, meter_id: str, ts: int | None, raw_wh: int | None) -> int | None:
+        """The last reading of the counter, from `ts`, as the meter is read now."""
+        return self.physical_at(meter_id, None if ts is None else self.read_as_of(meter_id, ts), raw_wh)
 
     def factor_at(self, meter_id: str, ts: int) -> Decimal:
         return cal.segment_at(self.segments(meter_id), ts).factor
@@ -350,7 +391,7 @@ class EnergyProvider:
                 state = "reporting"
             else:
                 state = "not_reporting"
-            out[mid] = MeterStatus(mid, state, _dt(reported), self.physical_at(mid, seen, c.seen_value_wh) if c else None, stale)
+            out[mid] = MeterStatus(mid, state, _dt(reported), self.reading_now(mid, seen, c.seen_value_wh) if c else None, stale)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:
@@ -405,17 +446,18 @@ class EnergyProvider:
         """`consumption_windows` with calibration: each window cut at the segment edges, ONE read of the buckets for all the parts,
         the factor applied per part; windows that follow each other (a bill's segments) are rounded on the cumulative line, so their
         sum equals the rounded calibrated energy of the whole run (no drift over hundreds of time-of-use segments)."""
-        parts: list[tuple[int, int, cal.Segment, int]] = []
+        parts: list[tuple[int, int, cal.Segment | None, int]] = []
         for i, (a, b) in enumerate(spans):
-            for x, y, s in (cal.pieces(segs, a, b) if b > a else [(a, b, cal.IDENTITY)]):
+            for x, y, s in (self._parts(segs, a, b, None) if b > a else [(a, b, cal.IDENTITY)]):
                 parts.append((x, y, s, i))
         raw = self.store.consumption_windows(meter_id, [(x, y) for x, y, _s, _i in parts])
         exact: list[Decimal | None] = [None] * len(spans)
         cov = [0] * len(spans)
         for (x, y, s, i), r in zip(parts, raw):
             if r["wh"] is not None:
-                exact[i] = (exact[i] or Decimal(0)) + s.energy(int(r["wh"]))
-                cov[i] += int(r["covered_s"])
+                energy, seconds = self._energy_in(segs, x, y, s, r, *spans[i])
+                exact[i] = (exact[i] or Decimal(0)) + energy
+                cov[i] += seconds
         out: list[dict[str, Any]] = []
         run_exact, run_rounded, prev_end = Decimal(0), 0, None
         for i, (a, b) in enumerate(spans):
@@ -540,23 +582,24 @@ class EnergyProvider:
             if m in out:
                 continue
             exact: dict[int, Decimal] = {}
+            segs = self.segments(m)
             for bucket, wh, covered, _quality in self.store.intervals(m, start, end):
                 if covered > 0:
                     hour = bucket - (bucket - start) % 3600
-                    exact[hour] = exact.get(hour, Decimal(0)) + cal.segment_at(self.segments(m), bucket).energy(wh)
+                    exact[hour] = exact.get(hour, Decimal(0)) + cal.quarter_energy(segs, bucket, wh)
             out[m] = {h: cal.round_int(v) for h, v in exact.items()}
         return out
 
     def daily_rows(self, meter_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """The store's daily totals with the calibration factor of each day (calibrations start at a local midnight, so a day has one
-        factor; on the day of a meter replacement the factor in force at the day's start is used)."""
+        factor; the day of a meter replacement is divided between the two meters, cal.shared)."""
         rows = self.store.daily(meter_id, start, end)
         segs = self.segments(meter_id)
         if all(s.identity for s in segs) or not rows:
             return rows
         out: dict[dt.date, tuple[int, int, int]] = {}
         for d, (wh, cov, day_s) in rows.items():
-            out[d] = (cal.round_int(cal.segment_at(segs, st.day_bounds(d, self.tz)[0]).energy(wh)), cov, day_s)
+            out[d] = (cal.round_int(cal.day_energy(segs, *st.day_bounds(d, self.tz), wh)), cov, day_s)
         return out
 
     def daily(self, meter_id: str, start: dt.date, end: dt.date) -> list[tuple[dt.date, int | None]]:

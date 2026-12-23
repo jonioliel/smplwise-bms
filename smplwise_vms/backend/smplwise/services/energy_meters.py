@@ -399,6 +399,12 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     return eid, reason
 
 
+def set_before(conn: sqlite3.Connection, epoch_id: str, quarter_wh: int, day_wh: int, estimated: bool = False) -> None:
+    """METERS-RATIO-2790: what the quarter hour and the local day a counter life begins in held until then (meter_ratio.Before)."""
+    conn.execute("UPDATE energy_meter_epochs SET before_quarter_wh = ?, before_day_wh = ?, before_estimated = ? WHERE id = ?",
+                 (quarter_wh, day_wh, int(estimated), epoch_id))
+
+
 def pause_for_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
     conn.execute("UPDATE energy_meters SET status = 'paused', status_reason = 'unit_changed', revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'active'",
                  (now_iso(), meter_id))

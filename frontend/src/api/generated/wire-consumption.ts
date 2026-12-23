@@ -885,7 +885,8 @@ export interface EnergyRatioDrafts {
 
 /**
  * GET meters/{id}/ratio. `first_date`: the first day a correction may start on; `bills`: the issued bills that hold the days before it;
- * `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1.
+ * `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1. `stays`: the day the meter was put
+ * in, when it cannot be divided between it and the one before it any more - a correction starts the day after, and this day keeps the ratio of before.
  */
 export interface EnergyRatioLog {
   ratio: number;
@@ -893,6 +894,7 @@ export interface EnergyRatioLog {
   first_date: string;
   bills: EnergyRatioBill[];
   changes: EnergyRatioChange[];
+  stays: string | null;
 }
 
 export interface EnergyRatioMonth {
@@ -901,7 +903,11 @@ export interface EnergyRatioMonth {
   after_kwh: number;
 }
 
-/** What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again. */
+/**
+ * What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again.
+ * `estimated`: it begins with the meter, and how the quarter hour of the replacement is divided is an estimate. `calibration`: one with a factor that is
+ * in force after that date - if it was set because of the wrong ratio, the difference counts twice.
+ */
 export interface EnergyRatioPreview {
   ratio: number;
   ratio_before: number;
@@ -915,6 +921,8 @@ export interface EnergyRatioPreview {
   max_kw_before: number;
   max_kw: number;
   drafts: number;
+  estimated: boolean;
+  calibration: EnergyCalibrationInForce | null;
 }
 
 /** The last reading: the number written on the meter, and the energy it stands for with the ratio of today and with the corrected one. */

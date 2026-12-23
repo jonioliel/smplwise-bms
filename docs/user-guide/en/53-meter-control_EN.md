@@ -79,7 +79,7 @@ A meter that is connected through a current transformer counts only a part of th
 is printed on the transformer: 200/5 is 40. The system multiplies, so every consumption and reading on the screens is the real one. A number you type is always the
 number written on the meter.
 
-When the ratio was entered wrong, the meter does not have to be replaced (version 2.79):
+When the ratio was entered wrong, the meter does not have to be replaced (version 2.80):
 
 1. Infrastructure > Electricity meters > Meters, press the meter, **Transformer ratio**.
 2. Type the right ratio and the date it is right from.
@@ -87,6 +87,13 @@ When the ratio was entered wrong, the meter does not have to be replaced (versio
 
 **An issued bill does not change.** When the date falls inside a period that has a bill, the screen names the bill and offers the first date the ratio can be corrected
 from. Drafts are worked out again.
+
+**A meter that was replaced in the middle of a day.** A correction from the day of the replacement applies only to what the new meter counted; what the old meter counted that
+day stays as it was. When the replacement is old and its readings are not kept any more, the screen and the bill say that the division of that quarter hour is an estimate.
+When the hourly data is not kept any more either, the correction starts the day after, and the screen says which day stays at the previous ratio.
+
+**A meter with a calibration.** If a calibration was set to put the same wrong ratio right, set a new one with factor 1 from the same date: otherwise the difference is counted twice. The screen reminds you of it
+before you save.
 
 When a meter with a transformer ratio is replaced, the screen also asks for the ratio of the new meter. In a bill of such a meter, the number written on the meter is
 beside the reading at the start and at the end of the period.

@@ -101,6 +101,28 @@ test.describe('the transformer ratio', () => {
     await expect(dlg(page, '[data-ratio-save]')).toHaveCount(0);
   });
 
+  test('a meter that was replaced, or calibrated: the dialog says what stays, what is an estimate and what may count twice', async ({ page }) => {
+    await card(page, 'm3', { noBills: true });
+    await page.locator(`${CARD} [data-meter-ratio-fix]`).click();
+    await dlg(page, '[data-ratio-value]').fill('40');
+    await expect(dlg(page, '[data-ratio-preview]')).toBeVisible();
+    await expect(dlg(page, '[data-ratio-stays], [data-ratio-estimated], [data-ratio-calibration]')).toHaveCount(0);
+    await card(page, 'm3', { noBills: true, ratioSays: { log: { stays: '2026-12-09' },
+      preview: { estimated: true, calibration: { factor: '1.3333', offset_kwh: null, effective_date: '2026-12-01' } } } });
+    await page.locator(`${CARD} [data-meter-ratio-fix]`).click();
+    await expect(dlg(page, '[data-ratio-stays]')).toContainText('09.12.2026');
+    await dlg(page, '[data-ratio-value]').fill('40');
+    await dlg(page, '[data-ratio-date]').fill('2026-12-10');
+    await expect(dlg(page, '[data-ratio-estimated]')).toContainText('הערכה');
+    await expect(dlg(page, '[data-ratio-calibration]')).toContainText('1.3333');
+    await expect(dlg(page, '[data-ratio-calibration]')).toContainText('01.12.2026');
+    for (const [size, width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await fits(page, `${size}: all three lines`);
+    }
+    await expect(dlg(page, '[data-ratio-save]')).not.toHaveAttribute('disabled', ''); // said, not stopped
+  });
+
   test('replacing a meter: the ratio of the new one is asked only where the old one had one, and goes with the preview and the save', async ({ page }) => {
     const st = await card(page, 'm3', { ratio: RATIO });
     await page.locator(`${CARD} [data-meter-replace]`).click();

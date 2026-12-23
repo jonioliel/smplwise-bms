@@ -7,14 +7,15 @@ with the ratio it began with (`Span.counted`: energy_meter_epochs.counted, else 
 sealed snapshot, and a correction never starts inside one (services/meter_ratio_fix.py).
 
 A meter that replaces a corrected one is counted on the scale of the one before it (`next_life`): both add their energy to the quarter hour of the
-replacement, and one number is read in one way.
+replacement, and one number is read in one way. That quarter hour and that day are divided between the two meters by what they held when the new one
+began (`Before`): a correction from the first day of a new meter does not touch what the old one counted.
 
 energy_meters.ratio is the ratio of now. Without a correction both are the same and nothing here changes a number."""
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
@@ -38,8 +39,25 @@ class Span:
 
 
 @dataclass(frozen=True)
+class Before:
+    """What the quarter hour and the local day of a replacement held when the new meter began to count, in stored Wh."""
+
+    quarter_wh: int
+    day_wh: int
+    estimated: bool = False
+
+
+def before_of(epoch: Any) -> Before | None:
+    """None: not known, for a replacement from before the columns. Nothing counted before it is Before(0, 0)."""
+    if epoch["before_quarter_wh"] is None or epoch["before_day_wh"] is None:
+        return None
+    return Before(int(epoch["before_quarter_wh"]), int(epoch["before_day_wh"]), bool(epoch["before_estimated"]))
+
+
+@dataclass(frozen=True)
 class Line:
     spans: tuple[Span, ...]  # covers all time, in order
+    before: Mapping[int, Before] = field(default_factory=dict)  # by the start of the counter life
 
     @property
     def corrected(self) -> bool:
@@ -57,8 +75,8 @@ class Line:
         return max_kw if last.ratio == last.counted else max_kw * last.counted / last.ratio
 
     def between(self, a: int, b: int) -> list[Span]:
-        """The corrections that begin inside (a, b): the reading of the meter does not go on from the one before them."""
-        return [s for i, s in enumerate(self.spans) if i and s.change_id and a < s.start < b and self.spans[i - 1].epoch_id == s.epoch_id
+        """The corrections that begin in [a, b): the reading of the meter does not go on from the one before them."""
+        return [s for i, s in enumerate(self.spans) if i and s.change_id and a <= s.start < b and self.spans[i - 1].epoch_id == s.epoch_id
                 and self.spans[i - 1].ratio != s.ratio]
 
 
@@ -73,15 +91,19 @@ def changes(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM energy_meter_ratio_changes WHERE meter_id = ? AND voided_at IS NULL ORDER BY effective_from, created_at", (meter_id,)).fetchall()
 
 
-def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None = None) -> Line:
-    """The ratios of one meter over all time. `rows`: corrections to use instead of the saved ones (a correction that is only shown)."""
+def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None = None, before: Mapping[int, Before] | None = None) -> Line:
+    """The ratios of one meter over all time. `rows`: corrections to use instead of the saved ones, `before`: added to what is saved (a correction
+    that is only shown)."""
     rows = changes(conn, meter_id) if rows is None else rows
     meter = conn.execute("SELECT ratio FROM energy_meters WHERE id = ?", (meter_id,)).fetchone()
     now = float(meter["ratio"]) if meter is not None else 1.0
-    lives = conn.execute("SELECT id, started_at, ended_at, ratio, counted FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()
+    lives = conn.execute("SELECT * FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()
     out: list[Span] = []
+    held: dict[int, Before] = {}
     for i, e in enumerate(lives):
         lo = 0 if i == 0 else int(_ts(e["started_at"]) or 0)
+        if i and (b := before_of(e)) is not None:
+            held[lo] = b
         hi = _ts(lives[i + 1]["started_at"]) if i + 1 < len(lives) else None
         began = float(e["ratio"] or now)
         counted = float(e["counted"] or began)
@@ -96,7 +118,7 @@ def line(conn: sqlite3.Connection, meter_id: str, *, rows: Sequence[Any] | None 
                 out.append(replace(cur, end=at))
             cur = Span(at, hi, e["id"], float(c["ratio"]), counted, began, c["id"], float(c["ratio_before"]), c["effective_date"])
         out.append(cur)
-    return Line(tuple(out) or (Span(0, None, None, now, now, now),))
+    return Line(tuple(out) or (Span(0, None, None, now, now, now),), held | dict(before or {}))
 
 
 def corrected(conn: sqlite3.Connection, meter_id: str) -> Line | None:

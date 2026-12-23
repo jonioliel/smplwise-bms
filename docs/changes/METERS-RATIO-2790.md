@@ -1,7 +1,7 @@
 # METERS-RATIO-2790 - the transformer ratio of a meter: one word, a correction from a date, and what is written on the meter
 
-Row `METERS-RATIO-2790`, version 2.79. Branch `pilot/METERS-RATIO-2790`, cut from `pilot/TRAIN-2780` (`85b1fbf5e`) with
-`pilot/METER-RESTORE-KEEP-2790` and `pilot/TRAIN-2790` (`74023d9c7`, with `METER-TOTALS-2790` and `ELEC-ONE-PLACE-2790`) merged. Migration `0265` (guarded). It follows `METERS-EASY-CONNECT-2780`.
+Row `METERS-RATIO-2790`, version 2.80 (it was planned for 2.79). Branch `pilot/METERS-RATIO-2790`, cut from `pilot/TRAIN-2780` (`85b1fbf5e`), with
+`pilot/TRAIN-2790` merged. Migration `0266` (guarded). It follows `METERS-EASY-CONNECT-2780`.
 
 2.78 multiplies the readings of a meter behind a current transformer, but a ratio that was typed wrong could only be put right by a false replacement of the
 meter, the replacement did not ask for the ratio of the new meter, and a bill printed only the energy, which cannot be compared with the meter on the wall.
@@ -29,17 +29,49 @@ every reader (the screens, the bills, the reports) sees one number. A correction
 **An issued bill is never touched.** A date inside a period with an issued bill is refused with the number of the bill, its account and its period, and the
 first date that can be used. Drafts from the date on are computed again, and a note on the bill says from when the ratio changed.
 
-A meter that replaces a corrected one is counted on the scale of the one before it (`energy_meter_epochs.counted`). Both add their energy to the quarter hour
-of the replacement, and nothing says how much of it was whose; on one scale the sum is right. A meter that was never corrected has no such value.
+A meter that replaces a corrected one is counted on the scale of the one before it (`energy_meter_epochs.counted`), so the sum of the quarter hour and of the
+day of the replacement is right as it is stored. A meter that was never corrected has no such value.
 
-A calibration is energy at the ratio of its own date, so it keeps that ratio (`energy_meter_calibrations.ratio`).
+### The day a meter was replaced
+
+The quarter hour and the day of a replacement hold the energy of two meters. When only one of them is corrected, or only one is calibrated, one factor for the
+whole of it is wrong. So a replacement writes down what that quarter hour and that day held before the new meter began: `before_quarter_wh` and
+`before_day_wh` of its counter life. `energy_calibration.shared` gives each meter its part, and `quarter_energy` and `day_energy` are what every reader uses: the
+usage, the charts, the sums, the bills, the report and the waste checks.
+
+- A typed reading or a final reading of the old meter that is added or taken back later moves the two values with what it changed.
+- **Empty is not zero.** A replacement from before these columns, and one that comes back from a backup of 2.78 or 2.79, has empty values: not known. It is read
+  as it always was, all of the quarter hour and of the day with the factor of the meter it began with. The values are worked out when its ratio is corrected
+  from the day it was put in:
+
+| What is still kept of that day | The quarter hour of the replacement | What the person is told |
+| --- | --- | --- |
+| the readings | divided by them, exactly | nothing |
+| the quarter hours, not the readings | divided by the consumption of the quarter hours beside it (`before_estimated` = 1) | the screen says it is an estimate before saving, and so does every bill with that moment in it |
+| only the day | cannot be divided: `ratio_day_gone`, a correction starts the day after | the screen names the day that stays at the previous ratio |
+
+An issued bill does not change in any of the three.
+
+A calibration is energy at the ratio of its own date, so it keeps that ratio (`energy_meter_calibrations.ratio`). A calibration that was set because of the wrong
+ratio would now count twice: the preview names one with a factor that is in force after the date of the correction, and does not change it.
+
+A meter that has been silent since before the date of its correction reads with the ratio it has now, so its reading divided by its ratio is the number on the
+meter. A bill whose period begins on the day of a correction says why it opens on another reading than the one before it closed on. The first date that can be
+corrected is worked out against the exact end of the billed period, also for an account in another time zone.
+
+The record of a replacement (`audit_log`) has the ratio and the limit of before beside the new ones.
 
 `max_kw` is raised by the rule of a new meter when the ratio grows. It is never lowered: a person may have set it.
 
 ## Counter lives from before 2.78
 
 A life that was closed before there were ratios has no ratio of its own and was read with the ratio of the meter of today. After a replacement by a meter with a
-ratio, the consumption of the old meter was multiplied too. `0265` gives those lives the ratio 1, which is what they were counted with.
+ratio, the consumption of the old meter was multiplied too. `0266` gives those lives the ratio 1, which is what they were counted with.
+
+## Backups
+
+An archive of 2.79 or older knows none of this: its lives come back with empty values. An archive of 2.78 with an empty ratio in a life that was replaced gives it the
+ratio 1, as `0266` does. A merge leaves a meter that is already here as it is, and does not take the corrections the archive has for it.
 
 ## The bill
 
@@ -51,6 +83,7 @@ on the code before this row (`tests/fixtures/bill_ratio_2790.json`) are the same
 
 - The charts of power and current (`energy/measure.db`) between the date of a correction and the moment it is saved keep the old ratio.
 - `GET /energy/meters/{id}/readings` answers the stored readings of the counter as they were taken.
+- A meter that was calibrated and replaced in the middle of a day before 2.80 is read as before; only a replacement from 2.80 on is divided.
 - The place of a water meter is set where meters are connected; the water card shows it.
 
 ## Going back
@@ -60,31 +93,13 @@ multiplies the counter with the ratio of today although the life is counted with
 
 ## Tests
 
-Run on the test server (Linux, the shared slots), on `e0283dd8f` (`3d3e698f8` merged); the two rows of neighbours ran on `23a8212ab`, before four small fixes, the 82 screens too. Nothing of it touched a real meter, a site or the lab.
-
-| What | Result |
-| --- | --- |
-| the new server tests on the code before the row (`3d3e698f8`) | 26 failed, 1 passed (the one that counts the queries of a meter without a ratio); the bills without a ratio were already equal to the record there |
-| the row: `test_meters_ratio_2790`, `test_meters_place_water_2790`, with the identity of the twelve recorded bills | 27 passed |
-| the row before it, the restore, the upgrade: `test_meters_ratio_2780`, `test_meters_easy_connect_2780`, `test_meter_restore_keep_2790`, `test_meter_control_upgrade_2780`, `test_schema_probes_2440` | 125 passed |
-| direct neighbours 1: `test_energy_api`, `_manual_readings`, `_store`, `_integration`, `_billing_api`, `_billing_engine`, `_bill_opening_reading`, `_elecbill77`, `test_util3_replace_2571`, `test_wire_consumption_2450` | 168 passed |
-| direct neighbours 2: `test_water_meters_s1`, `test_util_a_water_2570`, `test_insight215_waste`, `test_util3_report_2571`, `test_energy_bill_pdf_pipeline`, `test_meter_read_speed_2790`, `test_meter_history_server_2780`, `test_meter_control_review_2780`, `test_cal_bill_2580_billing`, `test_i18n_sysnotes_2630`, `test_error_contract_inventory_2490`, `test_router_sql_ratchet_2620` | 180 passed, 1 skipped, 1 failed: `test_migration_numbers_contiguous`, because `0263` and `0264` are other rows |
-| `0265` in a trial merge with `CUSTOMERS-2790` (`0263`, `0264`): the numbers, the guard, the upgrades, `test_water_meters_s1`, `test_meters_ratio_2790` | first run 93 passed, 3 failed (0265 had no rollback note; an answer of a whole zero), both fixed; the second run is **still running** |
-| the screens of the row and of connecting meters: `meters-ratio-2790`, `unit-meters-ratio-2790`, `evidence-meters-ratio-2790`, `meters-easy-connect-2780`, `unit-meters-connect-2780` (each size is set in the test: 1440, 820 and 390 wide) | 53 passed |
-| the screens of meters, readings and bills: `electricity-meters`, `electricity-readings`, `electricity-bills`, `electricity-meter-rename`, `layout-electricity-meters`, `elec-existing-abilities-2780`, `unit-water-nav` (desktop project) | 82 passed |
-| types (source, tests), eslint of the changed files, unused exports, design ratchet, generated wire types | all pass, no count above the baseline |
-
-A failure of the first run was a fault of the row and not of a test: a meter whose ratio had been corrected and that was then replaced inside a quarter hour lost part of that
-quarter hour. It is fixed (`energy_meter_epochs.counted`) and has a test of its own.
-
-**NOT_RUN on this branch, covered by the full gate of 2.79:** the other energy, tariff, ledger, water billing and alert, backup, report and wire tests; the other i18n tests;
-the pixel baselines; the electricity, water and layout specs in the `tablet` and `mobile` projects; the PDF as a file (the page it is printed from is compared).
+The results of this head are written here when they have run; until then: NOT_RUN on it.
 
 ## For the merge
 
-- **The numbers.** `0263` is `CUSTOMERS-2790` and `0264` is `UNIT-TYPES-2780`. On this branch alone they are missing, so the two checks that the sequence has no gap
-  (`test_water_meters_s1`, `test_migration_numbers_2750`) are red until those rows are in the same tree. In `GUARDED_MIGRATIONS` keep both sides.
-- **`METER-SETTINGS-2790`** adds a button to the same card: keep both, "זמן דיווח" and then "יחס שנאי", before "החלפת מונה". `0266` is that row's.
+- **The numbers.** `0263` and `0264` are `CUSTOMERS-2790` and `UNIT-TYPES-2780`, `0265` is `METER-SETTINGS-2790`. Until they are in the same tree, the two checks that the
+  sequence has no gap (`test_water_meters_s1`, `test_migration_numbers_2750`) are red here. In `GUARDED_MIGRATIONS` keep both sides. `CUSTOMERS-2790` also adds lines at the end of
+  `frontend/src/i18n/lang/en/i18n/msg/electricity.ts`: keep both there too.
 - **`BILL-PAPER-2790`** changes the same row of the meters table in `bill_pdf_html.py`: the name is `typed(m.name)` followed by `under(ratio_text(...))`, the two
   readings are followed by `on_meter(...)`. It changes the page of every bill on purpose, so write the recorded pages again
   (`SW_RECORD_BILL_PAGES=1 pytest tests/test_meters_ratio_2790.py -k same_to_the_letter`) and review the difference; the numbers are never written again.
@@ -103,5 +118,5 @@ the pixel baselines; the electricity, water and layout specs in the `tablet` and
 
 * title: `The transformer ratio of a running meter is corrected from a date on; an issued bill never changes; a bill says the number on the meter; a water meter says its place`
 * `status`: `NOT_RUN` as a catalog record (the branch runs are above; the release gate is the proof)
-* test files: `smplwise_vms/backend/tests/test_meters_ratio_2790.py`, `smplwise_vms/backend/tests/test_meters_place_water_2790.py`,
+* test files: `smplwise_vms/backend/tests/test_meters_ratio_2790.py`, `smplwise_vms/backend/tests/test_meters_ratio_swap_2790.py`, `smplwise_vms/backend/tests/test_meters_place_water_2790.py`,
   `frontend/tests/meters-ratio-2790.spec.ts`, `frontend/tests/unit-meters-ratio-2790.spec.ts`

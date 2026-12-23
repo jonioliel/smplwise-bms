@@ -347,6 +347,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     meter = meters.require(conn, meter_id)
     res = p.store.start_epoch(meter_id, at=at_s, epoch_id=epoch_id, tz=p.tz, final_wh=counter_final, start_wh=chk["counter_start"],
                               max_kw=chk["max_kw"], epoch_lo=chk["lo"])
+    meters.set_before(conn, epoch_id, *res["before"])
     plan = res["plan"]
     reading_id = None
     if final_wh is not None:
@@ -358,7 +359,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
                 p.store.undo_epoch_final(meter_id, ts=at_s - 1, raw_wh=int(counter_final or 0), epoch_lo=chk["lo"], tz=p.tz)
             raise
     audit(conn, actor=principal, action="energy.meter.replace", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
-          details={"reason": reason, "ratio": meter["ratio"], "max_kw": meter["max_kw"], "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
+          details={"reason": reason, "ratio": meter["ratio"], "ratio_before": old["ratio"], "max_kw": meter["max_kw"], "max_kw_before": old["max_kw"], "manual_wh": res["manual_wh"], "typed_final": final_wh is not None, "typed_start": start_wh is not None,
                    "final_reading_id": reading_id, "final_effect": plan.reason if plan is not None else None,
                    "confirmed": [x["code"] for x in preview["warnings"]]})
     return _one(request, conn, principal, meter_id, detail=True)
@@ -592,7 +593,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
                 hit = buckets.get(bk)
                 if hit is not None:
                     any_row = True
-                    wh_sum += ecal.segment_at(segs, bk).energy(hit[0])  # EL6: the calibration factor of the quarter hour
+                    wh_sum += ecal.quarter_energy(segs, bk, hit[0])  # EL6: the calibration factor of the quarter hour
                     cov_sum += hit[1]
             wh = ecal.round_int(wh_sum) if any_row and cov_sum > 0 else None
             items.append({"start": _iso(dt.datetime.fromtimestamp(t, UTC)), "end": _iso(dt.datetime.fromtimestamp(t + size, UTC)), "wh": wh, "kwh": _kwh(wh),

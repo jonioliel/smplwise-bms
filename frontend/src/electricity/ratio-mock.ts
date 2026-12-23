@@ -21,7 +21,7 @@ const monthBefore = (now: string): string => new Date(day(`${monthOf(now)}-01`) 
 
 export function demoRatioLog(m: Meter, now: string): RatioLog {
   const billed = m.accounts.length > 0;
-  return { ratio: m.ratio ?? 1, included: false, first_date: billed ? `${monthOf(now)}-01` : '2025-03-12', bills: billed ? [billOf(m, monthBefore(now))] : [], changes: [...(kept.get(m.id) ?? [])] };
+  return { ratio: m.ratio ?? 1, included: false, first_date: billed ? `${monthOf(now)}-01` : '2025-03-12', bills: billed ? [billOf(m, monthBefore(now))] : [], changes: [...(kept.get(m.id) ?? [])], stays: null };
 }
 
 export function demoCorrectRatio(m: Meter, body: { ratio: number; effective_date: string; note?: string }, dry: boolean, now: string): EnergyRatioSaved {
@@ -53,6 +53,7 @@ export function demoCorrectRatio(m: Meter, body: { ratio: number; effective_date
     ratio: body.ratio, ratio_before: before, effective_date: body.effective_date, until: now, before_kwh: sum('before_kwh'), after_kwh: sum('after_kwh'),
     added_kwh: r1(sum('after_kwh') - sum('before_kwh')), months, reading: { face_kwh: face, before_kwh: reading, after_kwh: r1(face * body.ratio) },
     max_kw_before: limit(before), max_kw: Math.max(limit(before), limit(body.ratio)), drafts: m.accounts.length ? 1 : 0,
+    estimated: false, calibration: null,
   };
   if (dry) return { dry_run: true, preview };
   const list = (kept.get(m.id) ?? []).map((c) => (!c.voided_at && c.effective_date >= body.effective_date ? { ...c, voided_at: now } : c));

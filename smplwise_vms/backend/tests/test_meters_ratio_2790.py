@@ -433,11 +433,11 @@ def test_a_corrected_ratio_raises_the_limit_and_keeps_judging_the_real_power(fee
 
 def test_a_life_that_ended_before_there_were_ratios_had_none(tmp_path):
     real = Path(dbmod.MIGRATIONS_DIR)
-    assert [f.name for f in real.glob("*_meters_ratio_changes.sql")] == ["0265_meters_ratio_changes.sql"] and "0265" in dbmod.GUARDED_MIGRATIONS
+    assert [f.name for f in real.glob("*_meters_ratio_changes.sql")] == ["0266_meters_ratio_changes.sql"] and "0266" in dbmod.GUARDED_MIGRATIONS
     old = tmp_path / "old"
     old.mkdir()
     for f in real.glob("*.sql"):
-        if int(f.name[:4]) < 265:
+        if int(f.name[:4]) < 266:
             shutil.copy(f, old / f.name)
     db = Database(tmp_path / "x.db")
     keep = dbmod.MIGRATIONS_DIR
@@ -454,7 +454,7 @@ def test_a_life_that_ended_before_there_were_ratios_had_none(tmp_path):
                              (f"e{i}", mid, a, b, r))
     finally:
         dbmod.MIGRATIONS_DIR = keep
-    assert db.migrate()[0] == 265 and db.ensure_migration_objects() == []
+    assert db.migrate()[0] == 266 and db.ensure_migration_objects() == []
     with db.connection(mode="read") as conn:
         lives = [r["ratio"] for r in conn.execute("SELECT ratio FROM energy_meter_epochs ORDER BY id")]
     assert lives == [1, 40, None, None], "a retired meter's last life was counted with the ratio of the meter"

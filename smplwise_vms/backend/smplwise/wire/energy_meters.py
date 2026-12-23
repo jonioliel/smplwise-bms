@@ -176,12 +176,14 @@ class EnergyRatioBill(WireModel):
 
 class EnergyRatioLog(WireModel):
     """GET meters/{id}/ratio. `first_date`: the first day a correction may start on; `bills`: the issued bills that hold the days before it;
-    `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1."""
+    `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1. `stays`: the day the meter was put
+    in, when it cannot be divided between it and the one before it any more - a correction starts the day after, and this day keeps the ratio of before."""
     ratio: float
     included: bool
     first_date: str
     bills: list[EnergyRatioBill]
     changes: list[EnergyRatioChange]
+    stays: str | None
 
 
 class EnergyRatioMonth(WireModel):
@@ -198,7 +200,9 @@ class EnergyRatioReading(WireModel):
 
 
 class EnergyRatioPreview(WireModel):
-    """What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again."""
+    """What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again.
+    `estimated`: it begins with the meter, and how the quarter hour of the replacement is divided is an estimate. `calibration`: one with a factor that is
+    in force after that date - if it was set because of the wrong ratio, the difference counts twice."""
     ratio: float
     ratio_before: float
     effective_date: str
@@ -211,6 +215,8 @@ class EnergyRatioPreview(WireModel):
     max_kw_before: float
     max_kw: float
     drafts: int
+    estimated: bool
+    calibration: EnergyCalibrationInForce | None
 
 
 class EnergyRatioDraftFailed(WireModel):

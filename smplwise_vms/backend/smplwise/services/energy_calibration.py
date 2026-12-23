@@ -141,6 +141,7 @@ class Segment:
     # METERS-RATIO-2790: a corrected transformer ratio - what the ratio is, and what the counter is counted with (both 1: no correction here)
     ratio: Decimal = ONE
     counted: Decimal = ONE
+    before: mr.Before | None = None  # the segment begins with a new meter: what the quarter hour and the day held until then
 
     @property
     def calibrated(self) -> bool:
@@ -168,7 +169,7 @@ class Segment:
         exact = (Decimal(physical_wh) - self.offset_wh) / self.factor
         return round_int(exact if self.ratio == self.counted else exact * self.counted / self.ratio)
 
-    def energy(self, raw_wh: int) -> Decimal:
+    def energy(self, raw_wh: int | Decimal) -> Decimal:
         exact = Decimal(raw_wh) if self.factor == ONE else self.factor * raw_wh
         return exact if self.ratio == self.counted else exact * self.ratio / self.counted
 
@@ -211,7 +212,7 @@ def segments(conn: sqlite3.Connection, meter_id: str, line: mr.Line | None = Non
             ratio, counted = Decimal(str(sp.ratio)), Decimal(str(sp.counted))
             # a calibration compares the counter with the face of the meter: its offset is a number on that face, at the ratio of that time
             offset = round_int(s.offset_wh * ratio / Decimal(str(made.get(s.calibration_id) or sp.began))) if s.offset_wh else 0
-            new = Segment(lo, hi, s.factor, offset, s.calibration_id, s.effective_date, ratio, counted)
+            new = Segment(lo, hi, s.factor, offset, s.calibration_id, s.effective_date, ratio, counted, line.before.get(lo))
             if cut and cut[-1].goes_on(new):
                 cut[-1] = replace(cut[-1], end=hi)
             else:
@@ -223,10 +224,11 @@ def _calibration_line(conn: sqlite3.Connection, meter_id: str, cals: Sequence[sq
     """The calibrations alone, adjacent equal ones merged. Without any: one identity segment (and nothing else is read)."""
     if not cals:
         return [IDENTITY]
-    epochs = conn.execute("SELECT id, started_at, ended_at FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()
+    epochs = conn.execute("SELECT * FROM energy_meter_epochs WHERE meter_id = ? ORDER BY started_at, created_at", (meter_id,)).fetchall()
     out: list[Segment] = []
     for i, e in enumerate(epochs):
         lo = 0 if i == 0 else int(_ts(e["started_at"]) or 0)
+        held = mr.before_of(e) if i else None
         hi = _ts(e["ended_at"])
         if i + 1 < len(epochs):
             hi = _ts(epochs[i + 1]["started_at"]) if hi is None else hi
@@ -237,17 +239,17 @@ def _calibration_line(conn: sqlite3.Connection, meter_id: str, cals: Sequence[sq
             if hi is not None and at >= hi:
                 continue
             if at > cur_start:
-                out.append(Segment(cur_start, at, cur.factor, cur.offset_wh, cur.calibration_id, cur.effective_date))
+                out.append(Segment(cur_start, at, cur.factor, cur.offset_wh, cur.calibration_id, cur.effective_date, before=held if cur_start == lo else None))
             cur_start = at
             cur = Segment(at, None, Decimal(c["factor"]), int(c["offset_wh"]), c["id"], c["effective_date"])
-        out.append(Segment(cur_start, hi, cur.factor, cur.offset_wh, cur.calibration_id, cur.effective_date))
+        out.append(Segment(cur_start, hi, cur.factor, cur.offset_wh, cur.calibration_id, cur.effective_date, before=held if cur_start == lo else None))
     if not out:
         return [IDENTITY]
     merged: list[Segment] = [out[0]]
     for s in out[1:]:
         last = merged[-1]
         if s.factor == last.factor and s.offset_wh == last.offset_wh and s.calibration_id == last.calibration_id:
-            merged[-1] = Segment(last.start, s.end, last.factor, last.offset_wh, last.calibration_id, last.effective_date)
+            merged[-1] = replace(last, end=s.end)
         else:
             merged.append(s)
     first = merged[0]
@@ -274,6 +276,45 @@ def pieces(segs: Sequence[Segment], a: int, b: int) -> list[tuple[int, int, Segm
         if y > x:
             out.append((x, y, s))
     return out or [(a, b, IDENTITY)]
+
+
+def shared(segs: Sequence[Segment], a: int, b: int, wh: int, *, day: bool = False) -> list[tuple[int, int, Segment, int]]:
+    """METERS-RATIO-2790: the `wh` of one quarter hour [a, b) - or of one local day - by the segments it was counted in: [(x, y, segment, its Wh)], which
+    add up to `wh`. Two meters that were swapped inside it have the part each of them counted (Segment.before). Where that is not known, all of it
+    belongs to the meter it began with, as before there was anything to know."""
+    mine = pieces(segs, a, b)
+    if len(mine) == 1:
+        return [(a, b, mine[0][2], wh)]
+    ends = [wh]  # what was counted until the end of each piece, from the last one back
+    for _x, _y, s in reversed(mine[1:]):
+        ends.append(ends[-1] if s.before is None else max(0, min(ends[-1], s.before.day_wh if day else s.before.quarter_wh)))
+    ends.reverse()
+    return [(x, y, s, till - (ends[i - 1] if i else 0)) for i, ((x, y, s), till) in enumerate(zip(mine, ends))]
+
+
+def quarter_energy(segs: Sequence[Segment], bucket: int, wh: int) -> Decimal:
+    """The energy of one quarter hour that the store holds with `wh`."""
+    return sum((s.energy(part) for _x, _y, s, part in shared(segs, bucket, bucket + st.BUCKET_S, wh)), Decimal(0))
+
+
+def day_energy(segs: Sequence[Segment], a: int, b: int, wh: int) -> Decimal:
+    """The energy of one local day [a, b) that the store holds with `wh`."""
+    return sum((s.energy(part) for _x, _y, s, part in shared(segs, a, b, wh, day=True)), Decimal(0))
+
+
+def swaps(segs: Sequence[Segment], a: int, b: int, tz: ZoneInfo, floor: int | None) -> list[tuple[int, int]]:
+    """The days and the quarter hours in [a, b) that are read whole and divided by `shared`, in order: a meter was replaced in them, and the two are not
+    read in one way. A day where all of it is asked for (that is what is kept the longest), else its quarter hour. `floor`: older quarter hours are gone."""
+    out: set[tuple[int, int]] = set()
+    for s in segs[1:]:
+        lo, hi = st.day_bounds(st.local_date(s.start, tz), tz)
+        if s.start != lo and a <= lo and hi <= b and (s.before is not None or (floor is not None and lo < floor)):
+            out.add((lo, hi))
+        elif s.before is not None and s.start % st.BUCKET_S:
+            q = s.start - s.start % st.BUCKET_S
+            if q < b and q + st.BUCKET_S > a:
+                out.add((q, q + st.BUCKET_S))
+    return sorted(out)
 
 
 def all_identity(segs: Sequence[Segment], a: int, b: int) -> bool:
@@ -426,8 +467,9 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
                                     billed_until=billed, tz=tz, dry_run=True)
         if head.reason != "head_gap":
             raise ApiError(422, "validation", "זמן הקריאה לפני הוספת המונה למערכת.", details={"fields": ["read_at"]})
+    tail = None if hi is None else st.Tail(hi)
     plan = store.manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, max_kw=max_kw, epoch_lo=lo, epoch_hi=hi,
-                                billed_until=billed, tz=tz, dry_run=dry_run)
+                                billed_until=billed, tz=tz, dry_run=dry_run, tail=tail)
     system_wh = seg.physical(sys_raw)
     span_from = None
     if plan.effect == "allocation":
@@ -449,11 +491,26 @@ def save_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
                system_exact, effect, effect_reason, span_from, span_to, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (rid, row["meter_id"], row["epoch_id"], row["read_at"], value_wh, typed, unit, counter_wh, sys_raw, row["system_exact"], plan.effect, plan.reason,
              row["span_from"], row["span_to"], row["note"], actor, row["created_at"]))
+        _follow_tail(conn, meter["id"], tail, tz)
     except sqlite3.Error:
         if plan.effect == "allocation":  # keep energy.db and the main database in step
             store.undo_manual_reading(meter["id"], ts=read_at, raw_wh=counter_wh, epoch_lo=lo, epoch_hi=hi, tz=tz)
         raise
     return reading_out(row, seg_physical=system_wh, now=now, names=_user_names(conn, {actor} if actor else set()))
+
+
+def _follow_tail(conn: sqlite3.Connection, meter_id: str, tail: st.Tail | None, tz: ZoneInfo) -> None:
+    """METERS-RATIO-2790: a counter life that is over was changed, and the meters after it began in a quarter hour and a day that hold that much more. What
+    is not known stays not known."""
+    if tail is None or not (tail.quarter_wh or tail.day_wh):
+        return
+    for e in conn.execute("SELECT id, started_at FROM energy_meter_epochs WHERE meter_id = ? AND before_day_wh IS NOT NULL", (meter_id,)).fetchall():
+        at = int(_ts(e["started_at"]) or 0)
+        if at < tail.at or st.local_date(at, tz) != st.local_date(tail.at, tz):
+            continue
+        same = at // st.BUCKET_S == tail.at // st.BUCKET_S
+        conn.execute("UPDATE energy_meter_epochs SET before_quarter_wh = before_quarter_wh + ?, before_day_wh = before_day_wh + ? WHERE id = ?",
+                     (tail.quarter_wh if same else 0, tail.day_wh, e["id"]))
 
 
 def reading_out(r: Any, *, seg_physical: int | None, now: int, names: dict[str, str]) -> dict[str, Any]:
@@ -490,14 +547,17 @@ def undo_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
         if billed is not None and billed > start:
             raise conflict("reading_billed", "הצריכה שהקריאה שינתה כבר חויבה, ולכן אי אפשר לבטל אותה.")
         _e, lo, hi = epoch_of(conn, meter["id"], int(parse_utc(r["read_at"]).timestamp()))
+        tail = None if hi is None else st.Tail(hi)
         if r["effect_reason"] == "replacement_final":  # FIX-UTIL3-2571 (CU3-03): the energy the replaced meter's final reading added
             hint = (start, int(r["system_raw_wh"])) if r["span_from"] and r["system_raw_wh"] is not None else None
             refused = store.undo_epoch_final(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, tz=tz,
-                                             prev_hint=hint)
+                                             prev_hint=hint, tail=tail)
         else:
-            refused = store.undo_manual_reading(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, epoch_hi=hi, tz=tz)
+            refused = store.undo_manual_reading(meter["id"], ts=int(parse_utc(r["read_at"]).timestamp()), raw_wh=int(r["counter_wh"]), epoch_lo=lo, epoch_hi=hi, tz=tz,
+                                                tail=tail)
         if refused:
             raise conflict("undo_refused", UNDO_REFUSED.get(refused, UNDO_REFUSED["counter_changed"]), reason=refused)
+        _follow_tail(conn, meter["id"], tail, tz)
     conn.execute("UPDATE energy_meter_manual_readings SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
                  (_iso(now), actor, (reason or "").strip()[:300] or None, reading_id))
     if r["effect_reason"] in REPLACEMENT_REASONS:  # the closed counter life no longer shows the undone final reading

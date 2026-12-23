@@ -93,6 +93,8 @@ export interface MockOptions {
   ratio?: { id: string; ratio: number; value_kwh: number; shown_kwh: number };
   /** METERS-RATIO-2790: the readings of this meter already carry the ratio of its device */
   ratioIncluded?: string;
+  /** METERS-RATIO-2790: what the server knows and the demo does not: a day that stays as it was, an estimate, a calibration in force */
+  ratioSays?: { log?: Record<string, unknown>; preview?: Record<string, unknown> };
   /** METERS-RATIO-2790: no meter is in an account, so no bill stands in the way of a date */
   noBills?: boolean;
   /** METERS-RATIO-2790: the moment the server's transformer ratio answers are given at (the page's clock is set to the same) */
@@ -326,14 +328,14 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       const now = opts.now ?? new Date().toISOString();
       const m = { ...out(w), name: w.display_name, accounts: w.used_in.map((u) => u.name), reading_kwh: w.value_kwh, month_kwh: w.month_kwh, ratio: w.ratio } as unknown as Meter;
       const included = opts.ratioIncluded === w.id;
-      if (method === 'GET') return json(route, { ...demoRatioLog(m, now), included });
+      if (method === 'GET') return json(route, { ...demoRatioLog(m, now), included, ...opts.ratioSays?.log });
       if (included) return err(route, 409, 'ratio_included', 'הקריאות של המונה הזה כבר כוללות את יחס השנאי.');
       const b = body as { revision: number; ratio: number; effective_date: string; note?: string; dry_run?: boolean };
       if (b.revision !== w.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
       try {
         const r = demoCorrectRatio(m, b, b.dry_run === true, now);
         if (!r.dry_run) Object.assign(w, { ratio: m.ratio, value_kwh: m.reading_kwh, month_kwh: m.month_kwh, revision: m.revision });
-        return json(route, r);
+        return json(route, { ...r, preview: { ...r.preview, ...opts.ratioSays?.preview } });
       } catch (e2) {
         if (e2 instanceof ApiError) return json(route, e2.body, e2.status);
         throw e2;

@@ -15,7 +15,7 @@ from test_meters_easy_connect_2780 import M3, connect, device, pick, turn_on, w 
 from smplwise.services import backup
 
 NEW_TABLES = ("energy_meter_sensors", "energy_meter_feeds", "energy_meter_alerts", "energy_meter_ratio_changes")
-NEW_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id"), "water_meters": ("floor_id", "unit_id"), "energy_meter_epochs": ("ratio", "counted"),
+NEW_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id"), "water_meters": ("floor_id", "unit_id"), "energy_meter_epochs": ("ratio", "counted", "before_quarter_wh", "before_day_wh", "before_estimated"),
                "energy_meter_calibrations": ("ratio",)}
 
 

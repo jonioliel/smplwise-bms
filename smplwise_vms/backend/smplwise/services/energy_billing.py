@@ -925,7 +925,8 @@ def _face(provider: BillingReadings, mid: str, a: Anchor, *, closing: bool = Fal
 
 
 def _ratio_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
-    """METERS-RATIO-2790: a corrected ratio that begins inside the period, with the number on the meter that day: the two parts can be checked."""
+    """METERS-RATIO-2790: a corrected ratio that begins inside the period, with the number on the meter that day: the two parts can be checked. Also one
+    that begins with the period: the bill before it ended with the same number on the meter and another reading."""
     fn = getattr(provider, "ratios", None)
     out = []
     for s in fn(mid).between(int(w.start.at.timestamp()), int(w.end.at.timestamp())) if fn is not None else ():
@@ -936,6 +937,16 @@ def _ratio_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow,
         out.append(bill_note("ratio_changed", note("bill.ratio_changed", **words) if face is None else note("bill.ratio_changed_face", face=face, **words), meter_id=mid,
                              at=_iso(at)))
     return out
+
+
+def _swap_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
+    """METERS-RATIO-2790: a meter was replaced inside the period and the two are not read with one ratio, and how much of the quarter hour of the
+    replacement each of them counted is not known any more: it was estimated."""
+    fn = getattr(provider, "segments", None)
+    a, b = int(w.start.at.timestamp()), int(w.end.at.timestamp())
+    return [bill_note("swap_estimated", note("bill.swap_estimated", name=name, day=_fmt_date(per.local_date(at, tz))), meter_id=mid, at=_iso(at))
+            for at in (dt.datetime.fromtimestamp(s.start, dt.timezone.utc) for s in (fn(mid)[1:] if fn is not None else ())
+                       if s.before is not None and s.before.estimated and a < s.start < b)]
 
 
 def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, ratio_changed: bool = False) -> list[dict[str, Any]]:
@@ -1039,8 +1050,9 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             entry["manual_readings"] = [{"at": _iso(at), "reading_kwh": str(px.r3(_kwh(Decimal(v)))), "effect": eff} for at, v, eff in manual[:12]]
         meters_out.append(entry)
         ratio_notes = _ratio_notes(provider, mid, name, w, tz)
-        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, bool(ratio_notes)))
+        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, any(n["at"] != _iso(w.start.at) for n in ratio_notes)))
         notes.extend(ratio_notes)
+        notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:
             notes.append(not_reporting_note(mid, name, known_to, tz))
         for s in cals:

@@ -170,7 +170,7 @@ def energy(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: flo
             continue
         span_lo = nights[0][1] - weeks * 7 * 86400
         segs = ecal.segments(conn, m["id"])  # METERS-RATIO-2790: a calibration and a corrected ratio count here too
-        buckets = {bk: (wh if len(segs) == 1 and segs[0].identity else ecal.round_int(ecal.segment_at(segs, bk).energy(wh)), cs)
+        buckets = {bk: (wh if len(segs) == 1 and segs[0].identity else ecal.round_int(ecal.quarter_energy(segs, bk, wh)), cs)
                    for bk, wh, cs, _q in store.intervals(m["id"], span_lo - span_lo % bucket_s, nights[-1][2])}
         for day, a, b in nights:
             wh, cov = _window_wh(buckets, a, b, bucket_s)

@@ -1043,7 +1043,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         _tenants_backup.rekey_cards(settings.data_dir, data)  # TENANTS-CORE-2690: the residents' number hashes under THIS box's key
         kept_current = [t for t in tables if t in KEEP_WHEN_ABSENT and t not in data]
         aside = _set_aside(conn, kept_current, tables) if mode == "replace" else {}
-        _energy_backup.keep_what_is_not_said(conn, data, aside)
+        _energy_backup.keep_what_is_not_said(conn, data, aside, merge=mode == "merge")
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
         fk_check: list[str] = []

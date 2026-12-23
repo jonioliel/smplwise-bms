@@ -182,7 +182,10 @@ export class ElecRatioDialog extends LitElement {
       <span class="line" data-ratio-added>${tr('שינוי בצריכה')}: <span class="num ltr">${fmtSigned(p.added_kwh)}</span> ${tr('קוט״ש')}</span>
       ${p.drafts ? html`<span class="line" data-ratio-drafts>${p.drafts === 1 ? tr('טיוטת חשבון אחת תחושב מחדש.') : tr('{n} טיוטות חשבון יחושבו מחדש.', { n: p.drafts })}</span>` : nothing}
       ${p.max_kw > p.max_kw_before ? html`<span class="line" data-ratio-limit>${tr('ההספק המרבי הסביר למונה יעלה מ-{before} ל-{after} קילוואט.', { before: fmtReading(p.max_kw_before), after: fmtReading(p.max_kw) })}</span>` : nothing}
-    </div>`;
+      ${p.estimated ? html`<span class="line" data-ratio-estimated>${tr('הצריכה ברבע השעה שבה הוחלף המונה מחולקת בין שני המונים לפי הערכה, כי הקריאות שלו כבר לא נשמרות.')}</span>` : nothing}
+    </div>
+    ${p.calibration ? html`<div class="alert warn wide" role="note" data-ratio-calibration><div>${tr('למונה יש כיול עם מקדם {factor} מ-{date}. אם הוא הוגדר בגלל יחס השנאי השגוי, ההפרש ייספר פעמיים.', {
+      factor: p.calibration.factor, date: fmtDate(p.calibration.effective_date) })}</div></div>` : nothing}`;
   }
 
   private renderStop(): TemplateResult | typeof nothing {
@@ -214,6 +217,7 @@ export class ElecRatioDialog extends LitElement {
         <sw-field class="fld wide" label=${tr('הערה (לא חובה)')}><input id="rn" data-ratio-note maxlength="500" .value=${this.note} @input=${(e: Event) => (this.note = (e.target as HTMLInputElement).value)} /></sw-field>
         ${this.preview ? this.renderPreview(this.preview) : nothing}
         ${this.renderStop()}
+        ${this.log?.stays && this.stop?.code !== 'ratio_day_gone' ? html`<div class="mut wide" data-ratio-stays>${tr('המונה הוחלף ב-{date}. הצריכה של היום הזה תישאר ביחס הקודם, כי הנתונים שלו לפי שעה כבר לא נשמרים.', { date: fmtDate(this.log.stays) })}</div>` : nothing}
         ${this.error ? html`<div class="alert err wide" role="alert" data-ratio-error>${this.error}</div>` : nothing}
         <div class="mut wide">${tr('חשבונות שכבר הופקו לא משתנים.')}</div>
         ${this.renderChanges()}

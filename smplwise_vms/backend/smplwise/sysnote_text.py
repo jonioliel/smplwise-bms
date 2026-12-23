@@ -349,6 +349,8 @@ NOTES: dict[str, tuple[str, str]] = {
                            "The transformer ratio of meter {name} is {ratio} from {day}, instead of {before}."),
     "bill.ratio_changed_face": ("יחס השנאי של המונה {name} הוא {ratio} מ-{day}, במקום {before}. באותו יום היה כתוב על המונה {face} קוט״ש.",
                                 "The transformer ratio of meter {name} is {ratio} from {day}, instead of {before}. The meter showed {face} kWh on that day."),
+    "bill.swap_estimated": ("המונה {name} הוחלף ב-{day}. הצריכה של רבע השעה שבה הוחלף חולקה בין שני המונים לפי הערכה.",
+                            "Meter {name} was replaced on {day}. The consumption of the quarter hour of the replacement was divided between the two meters by an estimate."),
     "bill.manual_reading": ("כולל קריאה ידנית של המונה {name} מ-{at}.", "Includes a manual reading of meter {name} from {at}."),
     "bill.carried_in_kwh": ("כולל {amount} קוט״ש של {name} מתקופה קודמת שדווחו באיחור.",
                             "Includes {amount} kWh of {name} from an earlier period that were reported late."),
