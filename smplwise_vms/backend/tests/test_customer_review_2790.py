@@ -138,8 +138,9 @@ def test_without_the_residents_nobody_else_keeps_him(g):  # noqa: F811
     made = bill(g, "Tamar Niv", place=at(g, "a6", starts_on=SINCE), contact={})
     set_switch(g.db, "tenants.enabled", False)
     remove(g, made["id"])
+    assert "Tamar Niv" not in listed(g)
     set_switch(g.db, "tenants.enabled", True)
-    assert days(g, made["customer"]["id"]) == [("6", SINCE, YESTERDAY)] and "Tamar Niv" not in listed(g)
+    assert days(g, made["customer"]["id"]) == [("6", SINCE, YESTERDAY)]
 
 
 # ================================================================ two units become one
