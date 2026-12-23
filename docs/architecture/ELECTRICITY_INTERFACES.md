@@ -483,9 +483,9 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   brings; the ratio and the measurements only while the meter reads the same source (METER-RESTORE-KEEP-2790).
 
 ## Change log
+- 2026-12-23 (METER-SUM-SETTINGS-2800): settings `energy.unplaced_mains` and `energy.place_sums`, `unplaced_dash`, `as_set` and `whole_building` of `GET /energy/totals`.
 - 2026-12-23 (METERS-RATIO-2790): migration `0266_meters_ratio_changes.sql`, section 1.4, correcting the transformer ratio of a running meter, the two parts of a day in which a meter was replaced, the number
   written on the meter in a bill.
-- 2026-12-23 (METER-SUM-SETTINGS-2800): settings `energy.unplaced_mains` and `energy.place_sums`, `unplaced_dash`, `as_set` and `whole_building` of `GET /energy/totals`.
 - 2026-12-23 (METER-SETTINGS-2790): migration `meter_own_time`; `stale_after_minutes` on a meter and `not_reporting_after_seconds` on each measured
   meter; `storage` of the settings adds `oldest_at` per class, `disk_free_bytes` and `state_history`.
 - 2026-12-23 (METER-TOTALS-2790): section 3.8, `GET /energy/totals`, `summary.totals` in `GET /energy/control`.
