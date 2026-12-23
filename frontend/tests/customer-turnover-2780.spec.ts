@@ -352,7 +352,7 @@ test.describe('while the server is asked to write, nothing in the window can be 
     await look(page);
     await approve(page).click();
     await page.locator('[data-undo]').click();
-    await expect(page.locator('[data-enter]')).toBeEnabled();
+    await expect(page.locator('button[data-enter]')).toBeEnabled();
     await expect(page.locator('[data-bill] a').first()).toBeVisible();
     const { wait, answer } = held();
     m.hold.undo = wait;
