@@ -662,7 +662,8 @@ def test_an_account_without_bills_begins_on_the_day_its_customer_enters(w, first
     done = w.save(next=nxt, accept=True, leaving=[])
     assert live(w)[0]["first_period_start"] == "2026-09-15"
     r = w.c.post(f"{API}/energy/accounts/{acc['id']}/bills", json={"period": {"from": "2026-09-01", "to": "2026-09-16"}, "client_request_id": uuid.uuid4().hex})
-    assert (r.status_code, r.json()["code"]) == (409, "account_passed_on"), "the days before are of who left"
+    assert (r.status_code, r.json()["code"]) == (422, "period_invalid") and "לפני תחילת החיוב" in r.json()["user_message"], "the days before are of who left"
+    assert w.bills(w.next_card("רות אלמוג")) == []
     w.undo(done)
     assert live(w)[0]["first_period_start"] == first and w.state() == before
 
@@ -714,7 +715,7 @@ def test_a_customer_has_one_active_account_on_a_meter(w, water, base):
     body = {"name": "עוד אחד", "customer_id": w.old["billing"]["id"], "formula": {"ast": old["formula"]["ast"]}, "tariff_id": old["tariff"]["id"], "period_months": 1,
             "period_anchor_day": 1, "first_period_start": "2026-09-01"}
     refused = w.ask("POST", f"{base}/accounts", body, expect=409)
-    assert refused["code"] == "account_exists" and refused["details"]["account_id"] == mine["id"] and mine["name"] in refused["message"]
+    assert refused["code"] == "account_exists" and refused["details"]["account_id"] == mine["id"] and mine["name"] in refused["user_message"]
     set_account(w, mine["id"], base=base, status="paused")
     second = w.ask("POST", f"{base}/accounts", body, expect=201)
     assert set_account(w, mine["id"], base=base, status="active", expect=409)["code"] == "account_exists", "nor by waking the one that rested"
