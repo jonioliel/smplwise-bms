@@ -213,7 +213,7 @@ test.describe('TENANTS-LOBBY-QR-2750 the lobby poster', () => {
     const confirm = page.locator('sw-confirm-dialog');
     await expect(confirm.locator('[data-confirm-text]')).toContainText('כרזות');
     await confirm.locator('[data-confirm-ok]').click();
-    expect(calls.replaces).toBe(1);
+    await expect.poll(() => calls.replaces).toBe(1); // the request leaves after the press, not with it
     await expect(d.locator('[data-poster-code]')).toHaveText('PRD-NEW');
     await expect(d.locator('[data-poster]')).toHaveAttribute('data-poster-state', 'stale');
     await expect(d.locator('[data-poster-stale]')).toBeVisible();
