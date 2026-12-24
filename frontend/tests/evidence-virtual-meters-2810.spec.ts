@@ -17,7 +17,16 @@ const idea = (ref: string) => async (page: Page) => {
   await page.locator(`vm-dialog [data-offer="${ref}"]`).click();
   await expect(page.locator('[data-vm-see]')).toHaveAttribute('aria-busy', 'false');
 };
+/** What the settings of the tabs answer when they say "dropdowns". */
+const asMenus = async (page: Page) => {
+  await page.evaluate(async () => {
+    const m = (await import(/* @vite-ignore */ `${'/src'}/shell/tabs-mode.ts`)) as { setInstallationTabsMode(s: Record<string, unknown>): void };
+    m.setInstallationTabsMode({ 'ui.tabs_mode': 'dropdown', 'ui.dd_style': 'capsule' });
+  });
+};
 const SHOTS: readonly Shot[] = [
+  { name: 'meters-none', hash: METERS, q: '', only: ['desktop', 'mobile'] },
+  { name: 'shops-menu', hash: `${CONTROL}?meter=vm-shops`, only: ['tablet', 'mobile'], act: asMenus },
   { name: 'meters', hash: METERS },
   { name: 'meters-new-fits', hash: METERS, q: '&virtual=new', only: ['desktop'] },
   { name: 'meters-tiles', hash: METERS, only: ['desktop'], act: (page) => page.locator('[data-view="cards"]').click() },
