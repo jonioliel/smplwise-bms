@@ -18,7 +18,7 @@ async function install(page: Page, o: Opts = {}) {
     if (en) localStorage.setItem('sw.ui.lang', 'en');
   }, !!o.en);
   await installGeneratorMock(page, { perms: o.perms ?? PERMS, count: 1, modules: { tickets: true, shift: true } as unknown as { tickets: boolean } });
-  await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'nav.order': o.order ?? [], ...(o.en ? { 'ui.lang': 'en' } : {}) }, stored: [], updated_at: null }));
+  await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'nav.order': o.order ?? [], ...(o.en ? { 'ui.lang': 'en' } : {}) }, stored: o.order ? ['nav.order'] : [], updated_at: null }));
   await page.route('**/api/v1/settings', (r) => json(r, { settings: { 'ui.design': 'a', 'tickets.enabled': 'true', 'ui.mobile': { menu_one_row: !!o.oneRow } }, can_edit: false }));
   await page.route('**/api/v1/shift-handovers/pending', (r) => json(r, { enabled: true, pending: !!o.pending, latest_id: 'h1' }));
 }
