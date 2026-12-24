@@ -1082,7 +1082,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
 
         asked_now = customer_left_over.remember(conn)  # CUSTOMER-ERASE-NUMBER-2800
         customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
-        marked_now = None if mode == "merge" else customer_restore.marked(conn) if "customer_contacts" in kept_current else {}  # RESIDENT-BILLS-2790
+        people_now = customer_restore.today(conn) if mode == "replace" and "customer_contacts" in tables else None  # RESIDENT-BILLS-2790
         numbers_now = gate_bills_store.new_numbers(conn) if "tenant_cards" in tables else {}  # RESIDENT-BILLS-PHONE-OK-2800
         customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
         if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
@@ -1222,7 +1222,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     customer_left_over.put_back(conn, asked_now)  # before whoever was erased is erased again: what the office decided holds
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
-    tenants = _tenants_backup.after_restore(conn, settings.data_dir, marked_now, numbers_now)
+    tenants = _tenants_backup.after_restore(conn, settings.data_dir, people_now, numbers_now)
     if ended := tenants.pop("bill_marks_ended", 0):
         customers_left_out["marks"] = ended  # who does not receive bills any more is told with what did not come back
     for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):

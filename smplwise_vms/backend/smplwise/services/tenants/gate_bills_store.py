@@ -32,8 +32,11 @@ def marked(conn: Any, card_ids: Sequence[str]) -> set[str]:
     return {r[0] for r in conn.execute(f"SELECT DISTINCT card_id FROM customer_contacts WHERE sees_bills = 1 AND card_id IN ({_marks(card_ids)})", tuple(card_ids)).fetchall()}
 
 
-def end_marks(conn: Any, card_id: str) -> None:
+def end_marks(conn: Any, card_id: str) -> list[str]:
+    """Returns the customers whose bills the card received."""
+    ended = [r[0] for r in conn.execute("SELECT customer_id FROM customer_contacts WHERE card_id = ? AND sees_bills = 1", (card_id,)).fetchall()]
     conn.execute("UPDATE customer_contacts SET sees_bills = 0 WHERE card_id = ? AND sees_bills = 1", (card_id,))
+    return ended
 
 
 def marked_phones(conn: Any) -> list[str]:

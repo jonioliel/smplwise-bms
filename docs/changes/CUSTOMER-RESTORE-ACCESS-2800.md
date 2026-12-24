@@ -12,10 +12,19 @@ who stayed off (`contacts`) and who came in without the mark that he receives th
 `_Merge.removed`, `_Merge.unmarked`.
 
 A full restore replaces the rows. The mark "receives the bills" is only of the person it was given to, and one place says so after it
-(`services/customer_restore.py` `end_marks`, called by `tenants/backup_lists.after_restore`): it ends where the card says another person than before
-(the name or the number, however they are written; a backup from before the customers keeps the customers of today over its own residents), and
-where the log says that the office took it since the backup was made. The same person keeps it. The answer and the sentence on the backup screen
-count who lost it (`marks`), and so does the log (`bill_marks_ended` in `tenants.restore.after`).
+(`services/customer_restore.py` `end_marks`, called by `tenants/backup_lists.after_restore`; `today` is read before the rows are replaced). It holds for
+every backup, with or without customers of its own:
+
+- it ends where the card says another person than just before the restore (the name or the number, however they are written);
+- it ends where the office took it since the backup was made. The log says so, and where the log is not kept that long, the rows of just before do;
+- a last day that the mark was given since (a turnover) holds;
+- the same person keeps it.
+
+A mark that a new number ended, or a restore, is in the log like one the office took (`customers.contact.set` with `why`), so a second restore, or
+another backup, does not bring it back. In a merge, whoever comes in to a customer who is written with another name today comes in without the mark.
+The answer and the sentence on the backup screen count who lost it (`marks`), and so does the log (`bill_marks_ended` in `tenants.restore.after`).
+
+Known limit: a full restore brings back the state of the backup, so a turnover that was made since has to be made again.
 
 ## 2. BILLS-PAGE-ACCESS-2800: the pages of the bills, also in the customer's card
 
@@ -74,6 +83,9 @@ A business is not changed. The office is asked about its telephone when it is hi
 - After a restore the same rule runs on the rows that came back. Log rows that are newer than the row of the customer do not count for it.
 
 ## Checks
+
+**Second review (24.12).** The review of `3176678662` found that the rule of section 1 did not hold for every backup; corrected with
+`tests/test_customer_restore_marks_2810.py`. What ran on the correction is in the state file and is written here when it is complete: NOT_RUN so far.
 
 **Partial: the commit with the one rule of the mark (`17e6f7f93`) ran only in part.** Each rule before it had a test that failed on the code
 before it. On the Linux runner:
