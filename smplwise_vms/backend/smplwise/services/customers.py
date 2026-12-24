@@ -33,6 +33,7 @@ from . import energy_billing as eb
 from . import energy_periods as per
 from . import page_access, page_routes, water_settings
 from .customer_span import Span
+from .natural_name import name_key
 from .savepoints import release_savepoint, rollback_savepoint, savepoint
 from .tenants import settings_doc as tenants_settings
 from .tenants.access import Viewer
@@ -468,7 +469,8 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
             "holdings": [_holding_view(reach.conn, h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
                           "sees_bills": bool(p["sees_bills"]) if p["card_id"] in told else None,
-                          "bills_until": p["bills_until"] if p["sees_bills"] and p["card_id"] in told else None} for p in seen],
+                          "bills_until": p["bills_until"] if p["sees_bills"] and p["card_id"] in told else None,
+                          **({} if reach.viewer.holds(TENANTS_MANAGE, p["building_id"]) else {"read_only": True})} for p in seen],
             "elsewhere": elsewhere, "may": may, **({"partial": True} if elsewhere or not whole else {})}
 
 
@@ -485,7 +487,7 @@ def asked_after(reach: Reach, card_id: str) -> list[str]:
 
 
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
-    rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
+    rows = [dict(r) for r in sorted(reach.conn.execute(_SQL).fetchall(), key=lambda r: (name_key(r["name"]), r["id"]))]
     want = plain_name(q or "")
     with reach.every_customer():
         return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and reach.sees(c) and not reach.gone(c)]

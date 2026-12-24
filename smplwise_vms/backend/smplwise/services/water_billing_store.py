@@ -7,6 +7,7 @@ import sqlite3
 from decimal import Decimal
 
 from .customer_span import among
+from .natural_name import by_name
 
 BILL_STATES = ("draft", "issued", "sent", "paid", "void")
 
@@ -38,7 +39,7 @@ def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, s
     if status:
         sql += " AND status = ?"
         args.append(status)
-    return conn.execute(sql + " ORDER BY name", args).fetchall()
+    return by_name(conn.execute(sql, args).fetchall(), "name")
 
 
 def draft_count(conn: sqlite3.Connection, only: frozenset[str] | None = None) -> int:

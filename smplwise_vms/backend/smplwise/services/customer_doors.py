@@ -31,6 +31,7 @@ from . import water_billing as wb
 from . import water_billing_store as water_store
 from . import water_settings
 from .customer_span import READS
+from .natural_name import by_name
 from .tenants import card_units
 from .tenants import store as resident_cards
 from .tenants.gate_unit_names import add_names
@@ -46,9 +47,9 @@ register("customer_doors", {
     "turnover_needed": ("ביחידה הזו כבר יש לקוח. כדי להכניס לקוח אחר במקומו משתמשים בהחלפת לקוח.", "This unit already has a customer. Another one takes its place by a customer turnover."),
     "holds_floor": ("הלקוח מחזיק בכל הקומה. החלפת לקוח אפשרית כרגע רק לכל הקומה, ולא ליחידה אחת ממנה.",
                     "This customer holds the whole floor. For now only the whole floor can pass to another customer, not one unit of it."),
-    "meter_taken": ("אחד המונים כבר נכלל בחשבון, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
+    "meter_taken": ("אחד המונים כבר נמצא בקבוצת מונים, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
     "start_needed": ("צריך תאריך התחלה, כי לקוח אחר היה כאן קודם.", "A start date is needed, because another customer was here before."),
-    "tariff_needed": ("צריך לבחור תעריף לחשבון.", "Choose a tariff for the account."),
+    "tariff_needed": ("צריך לבחור תעריף לקבוצת המונים.", "Choose a tariff for the account."),
     "contact_unit": ("איש קשר נרשם ביחידה. יש לבחור יחידה, או לשמור בלי איש קשר.", "A contact is registered in a unit. Choose a unit, or save without a contact."),
 })
 
@@ -326,8 +327,8 @@ def _new_links(conn: sqlite3.Connection, plan: Plan) -> None:
 def _accounts_counting(conn: sqlite3.Connection, medium: str, meter_id: str, starts_on: str | None) -> list[dict[str, Any]]:
     """The accounts that count a meter from `starts_on`: one that was closed with a last day before it counts no more."""
     table = "energy" if medium == ELECTRICITY else "water"
-    rows = conn.execute(f"SELECT a.id, a.name FROM {table}_account_meters m JOIN {table}_accounts a ON a.id = m.account_id "
-                        "WHERE m.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name", (meter_id,)).fetchall()
+    rows = by_name(conn.execute(f"SELECT a.id, a.name FROM {table}_account_meters m JOIN {table}_accounts a ON a.id = m.account_id "
+                                "WHERE m.meter_id = ? AND a.deleted_at IS NULL", (meter_id,)).fetchall(), "name")
     last = {r["id"]: account_span.of(conn, table, r["id"]).last for r in rows}
     return [dict(r) for r in rows if starts_on is None or last[r["id"]] is None or last[r["id"]].isoformat() >= starts_on]  # type: ignore[union-attr]
 

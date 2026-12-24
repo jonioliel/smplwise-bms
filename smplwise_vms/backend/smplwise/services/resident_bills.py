@@ -36,6 +36,7 @@ from . import water_billing as wb
 from . import water_settings as ws
 from .energy_billing_provider import NullReadings, get_provider
 from .energy_limits import ScopedLimiter
+from .natural_name import by_name, name_key
 from .tenants import gate_unit_names as gun
 from .tenants import settings_doc as sd
 
@@ -577,8 +578,8 @@ def hidden(conn: sqlite3.Connection, kinds: Iterable[Kind], people: Mapping[str,
         for (customer, reason), (n, meters) in found.items():
             card = cards[customer]
             out.append({"kind": kind.name, "customer_id": card["id"], "customer_number": card["customer_number"], "customer_name": card["name"], "bills": n,
-                        "reason": reason, "meters": sorted(({"id": m, "name": names.get(m) or ""} for m in meters), key=lambda x: (x["name"], x["id"]))})
-    return sorted(out, key=lambda x: (x["customer_name"], x["customer_number"], x["kind"], x["reason"]))
+                        "reason": reason, "meters": by_name(({"id": m, "name": names.get(m) or ""} for m in meters), "name")})
+    return sorted(out, key=lambda x: (name_key(x["customer_name"]), x["customer_number"], x["kind"], x["reason"]))
 
 
 # ---------------------------------------------------------------- consumption by month

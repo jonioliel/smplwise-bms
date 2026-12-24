@@ -4,11 +4,12 @@ reads in a resident's file that he opened a bill, and the mark after a restore. 
 number is invented."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import zipfile
 
 import pytest
-from resident_bills_world import DANA, ELI, NOV, OCT, PARKING, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, WATER, build, close
+from resident_bills_world import DANA, ELI, NOV, NOW, OCT, PARKING, PARTNER, PHONE_A, PHONE_B, PHONE_NEW, WATER, build, close, utc
 from tenants_gate_world import API, crid, set_switch
 
 from smplwise.services import backup
@@ -58,6 +59,20 @@ def test_the_office_is_told_which_meter_has_no_unit(w):
                           "reason": "no_place", "meters": [{"id": "m3", "name": "m3"}]}]
     w.stand("m3", unit)
     assert hidden(w) == []
+
+
+def test_the_meters_that_have_no_unit_are_in_counting_order(w):
+    """SENSOR-PICK-FAST-2810: m3, m9, m10 and not m10, m3, m9."""
+    w.parking()
+    for meter in ("m10", "m9"):
+        w.readings.add_meter(meter, f"מונה {meter}")
+        w.readings.linear(meter, utc(2026, 6, 30, 21), NOW, 1_000_000, 500, dt.timedelta(hours=6))
+    w.counts(PARKING, "m3", "m10", "m9")
+    w.bill(PARKING, OCT)
+    for meter in ("m3", "m10", "m9"):
+        w.stand(meter, None)
+    (row,) = hidden(w)
+    assert (row["reason"], [m["name"] for m in row["meters"]]) == ("no_place", ["m3", "m9", "m10"])
 
 
 def test_the_office_is_told_of_a_bill_that_counts_a_unit_of_somebody_else(w):

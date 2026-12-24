@@ -41,6 +41,7 @@ from .account_span import Span
 from .customers import Reach
 from .energy_consumption import Anchor, reading_on
 from .meter_places import placed_meters
+from .natural_name import by_name
 from .tenants import activity, card_units, store
 from .tenants.gate_unit_names import add_names, pick
 from .turnover_hour import When
@@ -53,27 +54,27 @@ register("customer_turnover", {
     "missing": ("חסרים נתונים. אפשר להזין קריאה ידנית, או לאשר שממשיכים בלעדיהם.", "Data is missing. Enter a manual reading, or confirm to go on without it."),
     "kept": ("אי אפשר לבטל את ההחלפה.", "The turnover cannot be undone."),
     "request_reused": ("מזהה הבקשה כבר שימש להחלפה אחרת.", "The request id was already used for another turnover."),
-    "no_such_meter": ("המונה הזה לא נמצא באחד מהחשבונות שעוברים.", "This meter is on none of the accounts that pass on."),
+    "no_such_meter": ("המונה הזה לא נמצא באף אחת מקבוצות המונים שעוברות.", "This meter is on none of the accounts that pass on."),
     "not_his": ("הכרטיס הזה אינו של הלקוח במקום הזה, או שהוא מופיע בשני הצדדים.", "This card is not of the customer in this place, or it is on both sides."),
     "day_not_over": ("היום האחרון, {day}, עוד לא הסתיים, ולכן אין קריאה אחרונה. כדי לרשום החלפה של היום כותבים גם שעה.",
                      "The last day, {day}, is not over yet, so there is no last reading. To register a turnover of today, write the hour too."),
     "already_left": ("הלקוח כבר עזב את המקום ב־{day}.", "The customer already left this place on {day}."),
-    "billed_after": ("חשבון {number} של הלקוח שעוזב כבר הופק עד {last}, וכולל ימים אחרי {day}. יש לבטל אותו במסך החיובים ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
+    "billed_after": ("חשבון {number} של הלקוח שעוזב כבר הופק עד {last}, וכולל ימים אחרי {day}. יש לבטל אותו במסך החשבונות ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
                      "Bill {number} of the leaving customer was issued until {last}, and covers days after {day}. Cancel it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
     "paid_after": ("חשבון {number} של הלקוח שעוזב כבר שולם, והוא כולל את הימים עד {last}. המקום יכול לעבור ללקוח הבא מ־{next}. התשלום על הימים שאחרי {day} מוסדר בין הלקוחות, מחוץ למערכת.",
                    "Bill {number} of the leaving customer is already paid, and it covers the days until {last}. The place can pass to the next customer from {next}. The payment for the days after {day} is settled between the customers outside the system."),
-    "draft_after": ("הטיוטה של \"{name}\" לימים {first} עד {last} כוללת ימים אחרי {day}. יש למחוק אותה במסך החיובים ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
+    "draft_after": ("הטיוטה של \"{name}\" לימים {first} עד {last} כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
                     "There are days after {day} in the draft of \"{name}\" for {first} to {last}. Delete it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
-    "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החיובים ולבדוק שוב. אפשר גם לבחור יום אחר.",
+    "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב. אפשר גם לבחור יום אחר.",
                          "There are days after {day} in the correction draft of bill {number}, for {first} to {last}. Delete it on the bills screen and check again. Or choose another day."),
     "place_gone": ("המקום הזה הוסר, ולכן אף לקוח לא יכול להיכנס אליו.", "This place was removed, so no customer can enter it."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
     "customer_same": ("יש כבר לקוח עם אותם פרטים. זה אותו לקוח?", "There is already a customer with the same details. Is it the same customer?"),
-    "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו חשבון.", "The billing card of the entering customer is closed, so no account can be opened on it."),
-    "choose_accounts": ("ללקוח יש עוד מקומות. יש לבחור אילו חשבונות שייכים למקום הזה.", "The customer holds more places. Choose the accounts that belong to this one."),
-    "account_taken": ("חשבון שנבחר אינו חשבון פתוח של הלקוח שעוזב.", "A chosen account is not an open account of the leaving customer."),
+    "customer_closed": ("כרטיס החשבונות של הלקוח שנכנס סגור, ואי אפשר לפתוח בו קבוצת מונים.", "The billing card of the entering customer is closed, so no account can be opened on it."),
+    "choose_accounts": ("ללקוח יש עוד מקומות. יש לבחור אילו קבוצות מונים שייכות למקום הזה.", "The customer holds more places. Choose the accounts that belong to this one."),
+    "account_taken": ("קבוצת מונים שנבחרה אינה קבוצה פתוחה של הלקוח שעוזב.", "A chosen account is not an open account of the leaving customer."),
     "bill_failed": ("אי אפשר לחשב את החשבון הסופי של \"{name}\": {why}", "The final bill of \"{name}\" cannot be computed: {why}"),
-    "account_failed": ("אי אפשר לפתוח חשבון כמו \"{name}\": {why}", "An account like \"{name}\" cannot be opened: {why}"),
+    "account_failed": ("אי אפשר לפתוח קבוצת מונים כמו \"{name}\": {why}", "An account like \"{name}\" cannot be opened: {why}"),
     "no_closing_reading": ("אין קריאה של \"{name}\" לסוף היום האחרון, {day}.", "There is no reading of \"{name}\" for the end of the last day, {day}."),
     "no_opening_reading": ("אין קריאה של \"{name}\" ליום הכניסה, {day}.", "There is no reading of \"{name}\" for the first day, {day}."),
     "not_reported": ("\"{name}\" לא דיווח עד סוף {day}. החשבון הסופי יסתיים בדיווח האחרון שלו.",
@@ -82,15 +83,15 @@ register("customer_turnover", {
                         "The days from {first} to {last} of \"{name}\" are on no bill, and the final bill does not cover them either. Bill them separately."),
     "first_bill_by_hand": ("הימים מ־{first} עד {last} של הלקוח שנכנס כבר הסתיימו, ולכן ההרצה האוטומטית לא תכין להם חשבון. אחרי השמירה צריך להכין אותו ידנית, ב\"{name}\" שבכרטיס של הלקוח שנכנס.",
                            "The days from {first} to {last} of the entering customer are already over, so the automatic run makes no bill for them. After saving, make it by hand, on \"{name}\" of the entering customer's card."),
-    "account_continues": ("ללקוח שנכנס כבר יש חשבון שסופר את אותו מונה, \"{name}\". החשבון הזה ימשיך מ־{day}, ולא ייפתח חשבון שני. אם לא איתו ממשיכים, אין לשמור: יש להשהות אותו ולבדוק שוב.",
+    "account_continues": ("ללקוח שנכנס כבר יש קבוצת מונים שסופרת את אותו מונה, \"{name}\". הקבוצה הזו תמשיך מ־{day}, ולא תיפתח קבוצה שנייה. אם לא איתה ממשיכים, אין לשמור: יש להשהות אותה ולבדוק שוב.",
                           "The entering customer already has an account that counts the same meter, \"{name}\". This account goes on from {day}, and no second one is opened. If it is not the one to go on with, do not save: pause it and check again."),
-    "account_in_the_way": ("ללקוח שנכנס כבר יש חשבון שסופר את אותו מונה, \"{name}\", ואי אפשר להמשיך איתו מ־{day}. יש להשהות אותו, לבטל או למחוק את החיובים שלו מהיום הזה והלאה, ולבדוק שוב: ייפתח חשבון חדש.",
+    "account_in_the_way": ("ללקוח שנכנס כבר יש קבוצת מונים שסופרת את אותו מונה, \"{name}\", ואי אפשר להמשיך איתה מ־{day}. יש להשהות אותה, לבטל או למחוק את החשבונות שלה מהיום הזה והלאה, ולבדוק שוב: תיפתח קבוצת מונים חדשה.",
                            "The entering customer already has an account that counts the same meter, \"{name}\", and it cannot go on from {day}. Pause it, cancel or delete its bills from that day on, and check again: a new account is opened."),
-    "counted_twice": ("\"{name}\" ו\"{other}\" סופרים את אותו מונה, והלקוח שנכנס היה מחויב פעמיים. יש להשהות את החשבון המיותר ולבדוק שוב.",
+    "counted_twice": ("\"{name}\" ו\"{other}\" סופרים את אותו מונה, והלקוח שנכנס היה מחויב פעמיים. יש להשהות את קבוצת המונים המיותרת ולבדוק שוב.",
                       "\"{name}\" and \"{other}\" count the same meter, and the entering customer would be charged twice. Pause the one that is not needed and check again."),
-    "account_paused": ("החשבון \"{name}\" מושהה. הוא ייסגר ב־{day}: הימים שעוד לא חויבו בו יישארו בלי חיוב, ולא ייפתח חשבון כזה ללקוח הבא. כדי לחייב, יש להפעיל אותו ולבדוק שוב.",
+    "account_paused": ("קבוצת המונים \"{name}\" מושהית. היא תיסגר ב־{day}: הימים שעוד לא חויבו בה יישארו בלי חשבון, ולא תיפתח קבוצה כזו ללקוח הבא. כדי לחייב, יש להפעיל אותה ולבדוק שוב.",
                        "The account \"{name}\" is paused. It is closed on {day}: the days it did not bill yet stay without a bill, and no such account is opened for the next customer. To bill, activate it and check again."),
-    "account_unplaced": ("ללקוח יש עוד חשבון, ולא רשום איפה המונה שלו נמצא. החשבון הזה יישאר פתוח גם אחרי ההחלפה. כדאי לבדוק אותו עם מי שמנהל את כל הלקוחות.",
+    "account_unplaced": ("ללקוח יש עוד קבוצת מונים, ולא רשום איפה המונה שלה נמצא. הקבוצה הזאת תישאר פתוחה גם אחרי ההחלפה. כדאי לבדוק אותה עם מי שמנהל את כל הלקוחות.",
                          "The customer has one more account, and it is not written where its meter is. That account stays open after the turnover too. Check it with whoever manages all the customers."),
     "draft_waits": ("הטיוטה של \"{name}\" לימים {first} עד {last} עוד לא הופקה. היא נשמרת גם אחרי ההחלפה, אבל רק אדם יכול להפיק אותה, וכדאי לעשות זאת עכשיו.",
                     "The draft of \"{name}\" for {first} to {last} was not issued yet. It is kept after the turnover too, but only a person can issue it, and now is a good time."),
@@ -108,7 +109,7 @@ register("customer_turnover", {
     "customer_number": ("מספר לקוח שניתן לא חוזר אחורה.", "A customer number that was given is not taken back."),
     "draft_lost": ("הטיוטה של {days} לא נוצרה מחדש: {why}", "The draft of {days} was not made again: {why}"),
     "bill_issued": ("חשבון מההחלפה הזו כבר הופק.", "A bill of this turnover was already issued."),
-    "changed_since": ("המקום או אחד החשבונות השתנו מאז ההחלפה.", "The place or one of the accounts changed since the turnover."),
+    "changed_since": ("המקום או אחת מקבוצות המונים השתנו מאז ההחלפה.", "The place or one of the accounts changed since the turnover."),
     "other_card": ("הביטול נעשה מהכרטיס של הלקוח שעזב.", "The undo is on the card of the customer who left."),
     "not_allowed": ("אין הרשאה לבטל את ההחלפה.", "There is no permission to undo the turnover."),
     "account_energy": ("חשמל - {place}", "Electricity - {place}"),
@@ -144,7 +145,7 @@ class _Medium:
         return conn.execute(f"SELECT * FROM {self.kind.accounts_table} WHERE id = ? AND deleted_at IS NULL", (account_id,)).fetchone()
 
     def accounts(self, conn: sqlite3.Connection, billing_id: str) -> list[sqlite3.Row]:
-        return conn.execute(f"SELECT * FROM {self.kind.accounts_table} WHERE customer_id = ? AND deleted_at IS NULL ORDER BY name, id", (billing_id,)).fetchall()
+        return by_name(conn.execute(f"SELECT * FROM {self.kind.accounts_table} WHERE customer_id = ? AND deleted_at IS NULL", (billing_id,)).fetchall(), "name")
 
     def rows(self, conn: sqlite3.Connection, account_id: str) -> list[sqlite3.Row]:
         """The bills of an account that count: every one but a cancelled one."""
@@ -634,7 +635,7 @@ def _final(conn: sqlite3.Connection, a: _Account, view: dict[str, Any], when: Wh
     if waiting is not None:  # he left before, and his last draft still waits
         a.bill_id = waiting["id"]
         view["final"] = {"period": _billed(_period(waiting), json.loads(waiting["snapshot_json"])), "quantity": waiting[m.kind.quantity], "unit": m.unit, "total": waiting["total"], "bill_id": waiting["id"]}
-        if before_issue.waits_for(m.kind, conn, waiting) in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL):
+        if before_issue.waits_for(m.kind, conn, waiting) in (before_issue.METER_READING, before_issue.METER_LIMIT, before_issue.PREVIOUS_BILL, before_issue.CLIMB):
             missing.append(_issue("final_waits", {**about, "bill_id": waiting["id"]}, name=row["name"]))
         return json.loads(waiting["snapshot_json"])
     if start >= end:
@@ -1054,6 +1055,21 @@ def beside(conn: sqlite3.Connection, medium: str, account_id: str) -> list[str]:
         if after and account_id in (a["id"], after):
             out.append(after if a["id"] == account_id else a["id"])
     return out
+
+
+def in_line(conn: sqlite3.Connection, medium: str, account_id: str) -> tuple[set[str], set[str]]:
+    """All the accounts that had the place before this one, and all that had it after it, one turnover after the other."""
+    steps = [(a["id"], after) for r in _records(conn) for a in r["accounts"] if a["m"] == medium and (after := a["new"] or (a["into"] or {}).get("id"))]
+
+    def walk(pairs: list[tuple[str, str]]) -> set[str]:
+        seen, todo = {account_id}, [account_id]
+        while todo:
+            here = todo.pop()
+            new = {b for a, b in pairs if a == here} - seen
+            seen |= new
+            todo += new
+        return seen - {account_id}
+    return walk([(b, a) for a, b in steps]), walk(steps)
 
 
 def _keep(conn: sqlite3.Connection, record: Mapping[str, Any]) -> None:
