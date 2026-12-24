@@ -33,6 +33,7 @@ export class CustomerUnitStrip extends LitElement {
   private mo?: MutationObserver;
   private frame = 0;
   private seen: ShadowRoot | null = null;
+  private number: Element | null = null;
   /** The height it takes with everything in it, once it was drawn that way for this unit. */
   private full = 0;
 
@@ -119,6 +120,9 @@ export class CustomerUnitStrip extends LitElement {
     const inside = this.parentElement?.querySelector('tenants-resident-card')?.shadowRoot ?? null;
     if (inside && inside !== this.seen) this.mo?.observe(inside, { childList: true, subtree: true }); // his phones and dates come after his name
     this.seen = inside;
+    const number = inside?.querySelector('new-number-bills') ?? null;
+    if (number && number !== this.number) this.ro?.observe(number); // the row of the earlier bills is drawn after a reading of its own
+    this.number = number;
     const card = inside?.querySelector<HTMLElement>('.rcard');
     if (!this.data?.customer || !this.offsetHeight) return;
     if (!this.tight) this.full = this.offsetHeight;

@@ -159,10 +159,11 @@ test('resident, in the watch week: a slow reading offers no other word, and what
   delete s.hold;
   s.now = { ...s.now, ...SAID, revision: 8 };
   await readAgain(page);
-  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר');
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
   first();
-  await page.waitForTimeout(500);
   await expect(page.locator(row), 'the first reading was asked before the word').toContainText('אושר שזה אותו דייר');
+  await page.waitForTimeout(500);
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר');
   await oneWord(page, 0);
 });
 
