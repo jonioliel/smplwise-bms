@@ -54,7 +54,18 @@ export function row(kind: Kind, month: string, over: Partial<BillRow> = {}): Bil
 export const toPay = (kind: Kind, month: string, due: string | null, over: Partial<BillRow> = {}): BillRow =>
   row(kind, month, { state: 'to_pay', receipt: null, due_on: due, can_report: true, ...over });
 export const corrected = (kind: Kind, month: string, over: Partial<BillRow> = {}): BillRow =>
-  withGap(row(kind, month, { state: 'corrected_after_payment', receipt: null, corrected: { number: `${month}-1007`, paid_total: '231.02', paid_on: '2026-12-14', difference: '' }, ...over }));
+  withGap(row(kind, month, { state: 'corrected_after_payment', receipt: null, corrected: { number: `${month}-1007`, paid_total: '231.02', paid_on: '2026-12-14', difference: '', settles: null }, ...over }));
+/** By the setting of the office: the same bill as one to pay, with the server's sentence about the difference. */
+export const correctedToPay = (kind: Kind, month: string, over: Partial<BillRow> = {}): BillRow => {
+  const b = corrected(kind, month, { due_on: '2027-01-20', can_report: true, ...over, state: 'to_pay' });
+  const gap = Number(b.corrected!.difference), sum = Math.abs(gap).toFixed(2), back = gap < 0;
+  return { ...b, corrected: { ...b.corrected!, settles: {
+    he: `החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: ${back ? 'להחזר' : 'להשלמה'} ${sum} ש״ח.`,
+    en: `The previous bill was already paid, so only the difference is settled: ${back ? 'refund' : 'to add'} ₪${sum}.`,
+    ar: `الفاتورة السابقة مدفوعة، لذلك يُسوّى الفرق فقط: ${back ? 'للإرجاع' : 'لاستكمال الدفع'} ${sum} ₪.`,
+    ru: `Предыдущий счёт уже оплачен, поэтому остаётся только разница: ${back ? 'к возврату' : 'к доплате'} ${sum} ₪.`,
+  } } };
+};
 /** The difference as the gate works it out: this bill less the one that was marked as paid. */
 const withGap = (b: BillRow): BillRow => ({ ...b, corrected: b.corrected && { ...b.corrected, difference: (Number(b.total) - Number(b.corrected.paid_total)).toFixed(2) } });
 

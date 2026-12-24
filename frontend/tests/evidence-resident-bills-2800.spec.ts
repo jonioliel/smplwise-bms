@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Bill, BillPlace, BillRow, Bills, Usage } from '../src/resident/api';
-import { billOf, bills, corrected, HOW, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
+import { billOf, bills, corrected, correctedToPay, HOW, placeOf, row, STORY, toPay, TODAY, USAGE } from './helpers/resident-bills-data';
 
 // RESIDENT-BILLS-UI-2800 evidence: the residents' bills from the page's BUILT bundle, under the gate's own headers (its CSP lets no element
 // carry a style), the gate's routes answered from memory. Every screen in Hebrew and English on every size, the worst realistic data, the
@@ -446,11 +446,11 @@ for (const lang of ['ar', 'ru'] as const) {
 // BILL-CORRECTION-PAID-2810: by the setting of the office the same bill is one to pay, with its day, and the difference stays beside it
 for (const lang of ['he', 'en', 'ar', 'ru'] as const) {
   test(`${lang}: a corrected bill that is to pay keeps the difference`, async ({ page }, info) => {
-    const b = { ...corrected('electricity', '2026-11'), state: 'to_pay', due_on: '2027-01-20', can_report: true } as const;
+    const b = correctedToPay('electricity', '2026-11');
     await open(page, newGate({ lang, bills: bills([b, row('water', '2026-11')]), lines: { [b.id]: billOf(b, { how_to_pay: HOW }) } }));
     await tap(page, `[data-bill="${b.id}"]`);
     await expect(page.locator('[data-card="bill"] .bl-due')).toBeVisible();
-    await expect(page.locator('[data-difference="refund"]')).toBeVisible();
+    await expect(page.locator('[data-difference="refund"]')).toHaveText(b.corrected!.settles![lang]);
     await expect(page.locator('[data-action="bill-paid"]')).toBeVisible();
     await expect(page.locator('[data-card="how"]')).toBeVisible();
     await shot(page, info, `${lang}-7b-corrected-to-pay`);

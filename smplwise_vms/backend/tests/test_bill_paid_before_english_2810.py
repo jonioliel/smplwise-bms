@@ -7,8 +7,9 @@ from test_bill_correction_paid_2810 import ADD, NONE, REFUND, paper
 from test_bill_pdf_english_2810 import HEBREW, P, numbers, said, words_of
 from test_bill_pdf_water_2790 import water
 
-from smplwise.services import bill_pdf_engine, bill_pdf_html
+from smplwise.services import bill_ledger, bill_pdf_engine, bill_pdf_html
 from smplwise.services.bill_pdf_model import BillSnapshot
+from smplwise.services.energy_billing import bill_note
 
 
 @pytest.mark.parametrize("doc", [base, water], ids=["electricity", "water"])
@@ -29,11 +30,13 @@ def test_the_marked_bill_is_said_in_english_with_the_same_numbers(doc, before, s
 
 @pytest.mark.parametrize("doc", [base, water], ids=["electricity", "water"])
 def test_by_the_setting_both_languages_ask_for_the_sum_by_its_day_and_keep_the_difference(doc, monkeypatch):
-    he, en = (BillSnapshot.from_billing_snapshot(paper(doc(), {**REFUND, "to_pay": True}), lang=lang) for lang in ("he", "en"))
+    full = paper(doc(), {**REFUND, "to_pay": True})
+    full["notes"] = [bill_note("paid_before", bill_ledger.settles("-283.20")), *full["notes"]]
+    he, en = (BillSnapshot.from_billing_snapshot(full, lang=lang) for lang in ("he", "en"))
     for draw in (lambda s: words_of(bill_pdf_html.build_html(s, False)), lambda s: "\n".join(said(P.drawn_plain(bill_pdf_engine.render_fpdf2, s, monkeypatch)))):
         hebrew, english = (" ".join(draw(s).split()) for s in (he, en))
-        for text in ("Total to pay", "Due: ", "The previous bill was marked as paid: ₪743.40", "Refund due: ₪283.20"):
+        for text in ("Total to pay", "Due: ", "The previous bill was marked as paid: ₪743.40", "Refund due: ₪283.20", "so only the difference is settled: refund ₪283.20."):
             assert text in english, text
-        for text in ("סה״כ לתשלום", "לתשלום עד: ", "החשבון הקודם סומן כשולם: ", "להחזר"):
+        for text in ("מסדירים רק את ההפרש: להחזר", "סה״כ לתשלום", "לתשלום עד: ", "החשבון הקודם סומן כשולם: ", "להחזר"):
             assert text in hebrew, text
         assert "Bill total" not in english and "סה״כ החשבון" not in hebrew and numbers(english) == numbers(hebrew) + numbers(he.number or "")
