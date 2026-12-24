@@ -400,7 +400,7 @@ let settings: BillingSettings = {
   payment_terms: { mode: 'net_days', days: 14, day_of_month: 15 },
   business: { name: 'נכסי הדוגמה בע״מ', registration_no: '510000000', address: 'רחוב הדוגמה 12, עיר לדוגמה', phone: '03-0000000', email: 'billing@example.co.il', accent_color: '#2767ed', footer_note: 'התשלום בהעברה בנקאית לפי פרטי ההסכם.' },
   numbering: { customer_digits: 4, format: 'YYYY-MM-NNNN' },
-  auto: { delay_hours: 6 },
+  auto: { delay_hours: 6, hold_climb: true },
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
   pay_confirm: 'ask',
   pay_on_paper: true,
@@ -638,6 +638,7 @@ const fullCust = (c: MCust, deep = false): Customer => {
 const waitsFor = (b: StoredBill): BillSummary['waits_for'] => {
   if (b.state === 'draft' && b.id === 'b101' && demoControl().sameDays === 'previous') return 'previous_bill';
   const t = b.state === 'draft' ? toldOf(b.id) : null;
+  if (t?.small.some((s) => s.kind === 'climbed')) return 'meter_climb';
   return t?.billed.length ? ('billed_days' as const) : t?.readings.some((r) => r.kind !== 'low_limit') ? ('meter_reading' as const) : t?.readings.length ? ('meter_limit' as const) : null;
 };
 const waiting = (b: StoredBill): Pick<BillSummary, 'waits_for' | 'waits_for_period'> => {
@@ -694,13 +695,14 @@ function midnightOf(id: string, ctl: string): BeforeIssue {
 function toldOf(id: string): BeforeIssue {
   const ctl = demoControl().sameDays;
   if (ctl?.startsWith('midnight')) return midnightOf(id, ctl);
-  if (!ctl || id !== 'b101' || ctl === 'previous' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
+  if (!ctl || id !== 'b101' || ctl === 'previous' || ctl === 'climbSent' || (ctl === 'race' && !raced)) return { ...NOTHING_TOLD };
   if (ctl === 'unchecked') return { ...NOTHING_TOLD, unchecked_until: '2026-09-24' };
   const [m] = getBillRaw(id).snapshot.meters;
   const meter = { id: m.meter_id, name: m.name };
   if (ctl === 'quiet') return { ...NOTHING_TOLD, unbilled_hours: [{ meter, from: '2026-09-30T05:00:00Z', to: '2026-09-30T11:00:00Z', amount: null, bill: null }] };
   const step = (o: Partial<BeforeIssue['readings'][number]>) => ({ meter, kind: 'jump' as const, at: '2026-09-10T06:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
   if (ctl === 'small') return { ...NOTHING_TOLD, small: [step({ last_day: '2026-09-28', amount: '1204.00', count: 14 })] };
+  if (ctl === 'climb') return { ...NOTHING_TOLD, small: [step({ kind: 'climbed' })] };
   const others = ctl === 'readings' || ctl === 'lowLimit' ? 0 : ctl === 'many' || ctl === 'both' ? 6 : 1;
   const billed = Array.from({ length: others }, (_, i) => customers[(i + 1) % customers.length]).map((c, i) => ({
     bill_id: `sd${i}`, account_id: 'a2', account_name: c.name, customer: { id: c.id, customer_number: c.customer_number, name: c.name }, number: `2026-09-${c.customer_number}`,
@@ -1098,7 +1100,12 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
-    return b._events.map((e): BillEvent => ({ ...e }));
+    const events = b._events.map((e): BillEvent => ({ ...e }));
+    if (demoControl().sameDays === 'climbSent' && b.state !== 'draft') {
+      const e = { at: `${b.period.to}T06:05:00Z`, action: 'climb_told', details: { meter: b.snapshot.meters[0].name, kwh: '412.50', day: '2026-09-10', last_day: '2026-09-10' } };
+      events.push({ at: e.at, text: eventText(e), action: e.action });
+    }
+    return events;
   },
   async createBill(accountId, choice: PeriodChoice) {
     await tick();
@@ -1297,7 +1304,8 @@ export const mockBackend: ElecBackend = {
       if (p.mode === 'net_days' && !(p.days >= 0 && p.days <= 120)) throw err(422, 'validation', 'מספר הימים חייב להיות בין 0 ל-120.', { fields: { days: 'מספר הימים חייב להיות בין 0 ל-120' } });
       if (p.mode === 'day_of_month' && !(p.day_of_month >= 1 && p.day_of_month <= 31)) throw err(422, 'validation', 'היום בחודש חייב להיות בין 1 ל-31.', { fields: { day_of_month: 'היום בחודש חייב להיות בין 1 ל-31' } });
     }
-    if (b.auto && !(b.auto.delay_hours >= 0 && b.auto.delay_hours <= 72)) throw err(422, 'validation', 'ההשהיה חייבת להיות בין 0 ל-72 שעות.', { fields: { delay_hours: 'ההשהיה חייבת להיות בין 0 ל-72 שעות' } });
+    const auto = { ...settings.auto, ...b.auto };
+    if (!(auto.delay_hours >= 0 && auto.delay_hours <= 72)) throw err(422, 'validation', 'ההשהיה חייבת להיות בין 0 ל-72 שעות.', { fields: { delay_hours: 'ההשהיה חייבת להיות בין 0 ל-72 שעות' } });
     if (b.business && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
     if (b.how_to_pay && !payLinkOk(b.how_to_pay.link)) throw err(422, 'validation', 'הקישור לתשלום אינו תקין.', { fields: { 'how_to_pay.link': 'הקישור לתשלום אינו תקין' } });
     const moves: PayMove[] = PAY_FIELDS.filter((k) => b.how_to_pay && b.how_to_pay[k] !== settings.how_to_pay![k]).map((field) => ({ field, from: settings.how_to_pay![field], to: b.how_to_pay![field] }));
@@ -1306,7 +1314,7 @@ export const mockBackend: ElecBackend = {
     const { pay_confirmed, ...sent } = b;
     if (moves.length && settings.pay_confirm !== 'log' && pay_confirmed !== JSON.stringify(moves)) throw err(409, 'pay_details_need_confirm', 'שינוי של פרטי התשלום צריך אישור.', { changes: moves, confirm: JSON.stringify(moves) });
     const how_to_pay = b.how_to_pay ? { ...b.how_to_pay, updated_at: new Date().toISOString(), updated_by: 'מנהל לדוגמה' } : settings.how_to_pay;
-    settings = { ...settings, ...sent, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
+    settings = { ...settings, ...sent, auto, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
     return JSON.parse(JSON.stringify(settings)) as BillingSettings;
   },
   async uploadLogo(file) {

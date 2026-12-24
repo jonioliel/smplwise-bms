@@ -240,7 +240,8 @@ export class ElecBillPage extends ElecBase {
       ${this.phone ? html`<div class="row" data-actions>${actions}</div>` : nothing}
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
-      ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
+      ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b, 'energy'))}</div>` : nothing}
+      ${b.state === 'void' ? nothing : this.events.filter((e) => e.action === 'climb_told').map((e) => html`<div data-climb-told>${alertBox('warn', e.text)}</div>`)}
       ${b.state === 'draft' || b.state === 'void' ? nothing : html`${this.alsoOf(b)}${this.also.length && this.error && !this.dlg ? alertBox('err', this.error) : nothing}`}
       ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}

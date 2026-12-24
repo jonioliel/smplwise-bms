@@ -19,6 +19,7 @@ import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import './elec-tou-editor';
+import { climbCard } from './climb-choice';
 import { addDays, f4, fmtDate, fmtDateTime, isIsoDate } from './elec-format';
 import { residentBillsOn } from '../customer-card/switch';
 import { HOW_FIELDS, howBody, howFormOf, payAsk, payLinkOk, type HowField, type HowForm } from './how-to-pay';
@@ -263,6 +264,20 @@ export class ElecSettingsPrices extends ElecBase {
     }
   }
 
+  /** ELEC-CLIMB-WARN-2810: saved at once, like the choice above it. */
+  private async saveClimb(hold: boolean) {
+    if (!this.settings || !energyAccess().manage || this.busy || this.settings.auto.hold_climb === hold) return;
+    this.busy = true;
+    try {
+      this.settings = await elec().saveSettings(this.settings.revision, { auto: { hold_climb: hold } });
+      this.error = '';
+    } catch (e) {
+      this.error = elecErrorText(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   render() {
     const perms = energyAccess();
     if (!perms.bills && !perms.manage) return html`<div class="page" data-elec="settings-prices" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה למחירים'))}</div>`;
@@ -293,6 +308,7 @@ export class ElecSettingsPrices extends ElecBase {
             ${past.map((v) => html`<div class="ver" style="margin-block-start:var(--sw-s-2)" data-vat-past=${v.id}><span class="num">${v.rate_percent}%</span><span>${tr('עד')} ${n(fmtDate(v.until))}</span><span class="sp"></span>${this.vatDel(v, edit)}</div>`)}</div>
           <div class="card" data-card="mode"><div class="hd"><b class="h3">${tr('ברירת מחדל להזנת מחיר')}</b></div><div class="list" role="radiogroup" aria-label=${tr('ברירת מחדל להזנת מחיר')}>
             ${(['ex_vat', 'inc_vat'] as PriceMode[]).map((m) => html`<label class="li ${mode === m ? 'sel' : ''}"><input type="radio" name="mode" data-default-mode=${m} .checked=${mode === m} ?disabled=${!edit} @change=${() => void this.setMode(m)} /><span class="ind"></span><div class="grow t1">${m === 'ex_vat' ? tr('לפני מע״מ') : tr('כולל מע״מ')}</div></label>`)}</div></div>
+          ${typeof this.settings?.auto.hold_climb === 'boolean' ? climbCard('energy', { hold: this.settings.auto.hold_climb, edit, busy: this.busy, save: (hold) => void this.saveClimb(hold) }) : nothing}
         </div>
       </div>
       <elec-dialog heading=${this.tEdit ? tr('עריכת תעריף') : tr('תעריף חדש')} ?open=${this.tOpen} ?wide=${this.tKind === 'tou'} data-dialog="tariff" @close=${() => (this.tOpen = false)}>
