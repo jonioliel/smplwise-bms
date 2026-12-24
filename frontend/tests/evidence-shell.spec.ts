@@ -724,6 +724,6 @@ test.describe('CR-013 shell with a (mocked) backend', () => {
     await expect(dlg.locator('li[data-tab]')).toHaveCount(3);
     await dlg.locator('li[data-tab="security"] [data-move="up"]').click();
     await dlg.locator('[data-nav-order-save]').click();
-    await expect.poll(() => mock.puts.at(-1)?.body).toEqual({ 'nav.order': ['wiskey', 'explore', 'security', 'devices', 'multimedia', 'infra', 'tickets'] });
+    await expect.poll(() => mock.puts.at(-1)?.body).toEqual({ 'nav.order': ['wiskey', 'explore', 'security', 'devices', 'shift', 'multimedia', 'infra', 'tickets'] });
   });
 });

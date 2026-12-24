@@ -176,7 +176,7 @@ test.describe('shift handover evidence', () => {
     await open(page);
     const s = scr(page);
     await expect(s.locator('[data-shift-period] [data-period="previous"][aria-pressed="true"]')).toBeVisible();
-    await expect(page.locator('sw-app [data-tab-dot="shift"]')).toBeAttached();
+    await expect(page.locator('sw-app [data-nav-dot="shift"]').first()).toBeAttached();
     await pane(page, 'handover');
     await expect(s.locator('.hand[data-for-me]')).toBeVisible();
     await expect(s.locator('[data-handover="h2"] [data-state="waiting"]')).toBeVisible();
@@ -273,7 +273,7 @@ test.describe('shift handover evidence', () => {
     await expect(s.locator('[data-shift-history]')).toHaveCount(0);
     await expect(s.locator('[data-shift-period] [data-period="previous"]')).toBeVisible(); // the previous shift's window, without its text
     await expect(s.locator('[data-section="alarms"]')).toBeVisible();
-    await expect(page.locator('sw-app [data-tab-dot="shift"]')).toHaveCount(0);
+    await expect(page.locator('sw-app [data-nav-dot="shift"]')).toHaveCount(0);
     expect(calls.filter((c) => c.path.startsWith('shift-handovers') && !/^shift-handovers\/(current|pending)/.test(c.path))).toEqual([]);
     await page.evaluate(() => document.fonts.ready);
     await expectNoScroll(page);

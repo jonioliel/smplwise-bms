@@ -8,7 +8,7 @@ import { settle } from './helpers/settle';
 //   SW_BASE_URL=http://127.0.0.1:<port>/ SW_SHOTS=<dir> npx playwright test tests/evidence-shift-nav-2820.spec.ts --workers=2
 const OUT = process.env.SW_SHOTS;
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-const PERMS = ['reports.shift', 'video.live', 'events.read', 'devices.read', 'media.read', 'access.read', 'energy.view', 'tickets.view'];
+const PERMS = ['reports.shift', 'video.live', 'events.read', 'devices.read', 'media.read', 'access.read', 'energy.view', 'energy.manage', 'map.read', 'tickets.view'];
 const AREAS = ['devices', 'security', 'shift', 'explore', 'multimedia', 'wiskey', 'infra', 'tickets'];
 
 interface Opts { en?: boolean; dark?: boolean; oneRow?: boolean; pending?: boolean; perms?: string[]; order?: string[] }
