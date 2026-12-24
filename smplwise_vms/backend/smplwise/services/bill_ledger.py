@@ -564,6 +564,7 @@ class AutoHooks:
     max_per_account: int
     retry: dt.timedelta
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
+    hold_climb: Callable[[sqlite3.Connection], bool] | None = None            # WATER-CLIMB-WARN-2810: whether a large doubtful climb waits; None = never, and not told
     draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
 
 
@@ -641,10 +642,13 @@ def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, 
     conn.execute("SAVEPOINT auto_issue")
     try:
         found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings)
-        if found.why:
-            out = "created", before_issue.hold(kind, conn, bill["id"], found)  # BILL-SAME-DAYS-WARN-2800: a person decides
+        climb = found.readings.doubtful and hooks.hold_climb is not None and hooks.hold_climb(conn)
+        if found.why or climb:
+            out = "created", before_issue.hold(kind, conn, bill["id"], found, climb)  # BILL-SAME-DAYS-WARN-2800: a person decides
         else:
             hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, account["timezone"]), request_id=None, client_request_id=None, found=found)
+            if hooks.hold_climb is not None:
+                before_issue.tell_climbs(kind, conn, bill["id"], found)
             out = "issued", None
     except ApiError as e:
         conn.execute("ROLLBACK TO SAVEPOINT auto_issue")
