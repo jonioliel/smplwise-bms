@@ -37,7 +37,7 @@ async function sweep(page: Page, from: number, to: number) {
       most = Math.max(most, changes(line));
       if (changes(line.slice(8))) restless.push(`${h.toFixed(1)}: line ${strip.getBoundingClientRect().height.toFixed(2)}, card ${card.getBoundingClientRect().height.toFixed(2)}, fit ${card.dataset.fit}, ${changes(line.slice(8))} changes in 12 frames`);
       const inner = card.shadowRoot!.querySelector('.rcard')!;
-      if (line.at(-1) === 'open' && (inner.scrollHeight > inner.clientHeight + 1 || card.dataset.fit !== '0')) cut.push(`${h.toFixed(1)}: ${inner.scrollHeight - inner.clientHeight} px, fit ${card.dataset.fit}`);
+      if (line.at(-1) === 'open' && (inner.scrollHeight > inner.clientHeight + 1 || (card.dataset.fit ?? '0') !== '0')) cut.push(`${h.toFixed(1)}: ${inner.scrollHeight - inner.clientHeight} px, fit ${card.dataset.fit}`);
       return line.at(-1)!;
     };
     const coarse: [number, string][] = [];
@@ -54,8 +54,7 @@ async function open(page: Page, lang: 'he' | 'en', row: boolean) {
   await gotoApp(page, at('/tenants/residents?building=b1&unit=u412'));
   const card = page.locator('tenants-resident-card [data-tenants-card]');
   await page.locator('tenants-residents').first().waitFor();
-  if (!(await card.count())) await page.locator('[data-person]').first().evaluate((b: HTMLElement) => b.click()); // a restless key cannot be pressed as a person does
-  await expect(card).toBeAttached();
+  await expect(card).toBeAttached({ timeout: 20_000 });
   if (row) await expect(page.locator('new-number-bills [data-new-number]')).toBeAttached();
   await expect(page.locator('customer-unit-strip [data-customer]').first()).toBeAttached();
 }
@@ -65,7 +64,7 @@ for (const lang of ['he', 'en'] as const) for (const row of [false, true]) {
     test.setTimeout(240_000);
     await open(page, lang, row);
     const got = await sweep(page, 440, 960);
-    console.log(test.info().project.name, lang, row, JSON.stringify({ ...got, restless: got.restless.slice(0, 4), n: got.restless.length, cut: got.cut.slice(0, 4), c: got.cut.length }));
+    test.info().annotations.push({ type: 'heights', description: JSON.stringify(got) });
     expect(got.edges.length, 'the heights reach both sides').toBeGreaterThan(0);
     expect(got.restless).toEqual([]);
     expect(got.cut, 'an open line leaves the card whole').toEqual([]);

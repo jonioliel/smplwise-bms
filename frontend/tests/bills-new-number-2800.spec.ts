@@ -40,11 +40,16 @@ async function openResident(page: Page, number: Parameters<typeof serveNumber>[1
   await residents(page, true, lang, more, undefined, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now, s.closed) } : {}) } : {}));
   s = await serveNumber(page, number);
   set?.(s);
+  let reading = 0; // UNIT-STRIP-RESTLESS-2810: the press below reads the card a second time; what a test changes on the server waits until both were answered
+  const ofCard = (r: { url(): string; method(): string }) => r.method() === 'GET' && /\/tenants\/cards\/[^/?]+$/.test(r.url());
+  page.on('request', (r) => { if (ofCard(r)) reading++; });
+  for (const end of ['requestfinished', 'requestfailed'] as const) page.on(end as 'requestfinished', (r) => { if (ofCard(r)) reading--; });
   await gotoApp(page, at(RESIDENT, scheme));
   const card = page.locator('tenants-resident-card [data-tenants-card]');
   await page.locator('tenants-residents').first().waitFor();
   if (!(await card.count())) await page.locator('[data-person]').first().click();
   await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => reading).toBe(0);
   return s;
 }
 
