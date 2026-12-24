@@ -891,7 +891,7 @@ def put_settings(request: Request, principal: Principal = Depends(_settings_edit
     other = [k for k in changed if k != ws.ENABLED]
     if other:
         audit(conn, actor=principal, action="infra.water.settings.update", decision="allowed", resource_type="settings", resource_id="water", request_id=_rid(request),
-              details={"keys": other})
+              details={"keys": other, **({"hold_climb": after[ws.HOLD_CLIMB]} if ws.HOLD_CLIMB in other else {})})
     return _settings_out(request, conn, principal)
 
 

@@ -36,6 +36,8 @@ type EventsPage = { items: WaterEvent[]; summary: EventsSummary; next_cursor: st
 /** UTIL-FOLLOWUPS-2580: the water settings (`water.*` keys) - GET / PUT infra/water/settings; each key has its own permission. */
 export type WaterSettingsWire = Wire.WaterSettings;
 export const ALERT_LOG_RETENTION = 'water.alert_log_retention_days';
+/** WATER-CLIMB-WARN-2810: true - an automatic bill with a large doubtful climb stays a draft; false - it is issued. */
+export const HOLD_CLIMB = 'water.auto_bill_hold_climb';
 
 /** The leak rules the screens read (the night window and the night-flow thresholds are always there; the other rules when the server sent them). */
 export type LeakRules = Pick<Wire.WaterRules, 'night_from' | 'night_to' | 'night_min_lph' | 'night_min_intervals'> & Partial<Wire.WaterRules>;

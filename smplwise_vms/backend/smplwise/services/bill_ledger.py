@@ -21,8 +21,9 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,8 @@ from . import energy_periods as per
 from . import energy_pricing as px
 from .energy_consumption import QUARTER_S, data_until, quarter
 from ..error_text import tpl
-from ..i18n import register, t
+from ..i18n import Msg, register, t
+from ..sysnote import note as sysnote
 
 register("bill_ledger", {
     "period_not_over": ("התקופה עוד לא הסתיימה; אפשר להנפיק רק אחרי סופה.", "The period is not over yet. The bill can be issued only after it ends."),
@@ -78,7 +80,7 @@ class BillKind:
 def get_bill(kind: BillKind, conn: sqlite3.Connection, bid: str) -> sqlite3.Row:
     row = conn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bid,)).fetchone()
     if not row:
-        raise not_found("החיוב לא נמצא.")
+        raise not_found("החשבון הזה לא נמצא.")
     return row
 
 
@@ -100,7 +102,7 @@ def audit(kind: BillKind, conn: sqlite3.Connection, actor: Any | None, action: s
 
 def check_version(row: sqlite3.Row, row_version: int | None) -> None:
     if row_version is not None and row["row_version"] != row_version:
-        raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
+        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
 
 
 def mark_sent(kind: BillKind, conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, actor: Any, request_id: str | None,
@@ -108,7 +110,7 @@ def mark_sent(kind: BillKind, conn: sqlite3.Connection, bid: str, at: str, how: 
     row = get_bill(kind, conn, bid)
     check_version(row, row_version)
     if row["state"] not in ("issued", "sent"):
-        raise conflict("bill_state", tpl("אי אפשר לסמן כנשלח חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לסמן כנשלח חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     conn.execute(f"UPDATE {kind.table} SET state = 'sent', sent_at = ?, sent_how = ?, sent_note = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (at, how, note, now_iso(), bid))
     event(kind, conn, bid, "sent", actor, {"how": how})
@@ -120,7 +122,7 @@ def mark_paid(kind: BillKind, conn: sqlite3.Connection, bid: str, at: str, refer
     row = get_bill(kind, conn, bid)
     check_version(row, row_version)
     if row["state"] not in ("issued", "sent"):
-        raise conflict("bill_state", tpl("אי אפשר לסמן כשולם חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לסמן כשולם חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     conn.execute(f"UPDATE {kind.table} SET state = 'paid', paid_at = ?, paid_ref = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (at, reference, now_iso(), bid))
     event(kind, conn, bid, "paid", actor)
@@ -134,7 +136,7 @@ def void_bill(kind: BillKind, conn: sqlite3.Connection, bid: str, reason: str, a
     if not reason or not reason.strip():
         raise ApiError(422, "reason_required", "חובה לציין סיבת ביטול.", details={})
     if row["state"] not in ("issued", "sent"):
-        raise conflict("bill_state", tpl("אי אפשר לבטל חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לבטל חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     conn.execute(f"UPDATE {kind.table} SET state = 'void', void_reason = ?, voided_at = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (reason.strip(), now_iso(), now_iso(), bid))
     event(kind, conn, bid, "void", actor, {"reason": reason.strip()})
@@ -147,10 +149,10 @@ def open_correction(kind: BillKind, conn: sqlite3.Connection, bid: str) -> sqlit
 
 def check_correctable(kind: BillKind, conn: sqlite3.Connection, row: sqlite3.Row) -> None:
     if row["state"] not in kind.issued_states:
-        raise conflict("bill_state", tpl("אי אפשר לתקן חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לתקן חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     existing = open_correction(kind, conn, row["id"])
     if existing:
-        raise conflict("bill_state", "כבר קיימת טיוטת תיקון לחיוב זה.", bill_id=existing["id"], state=row["state"])
+        raise conflict("bill_state", "כבר קיימת טיוטת תיקון לחשבון זה.", bill_id=existing["id"], state=row["state"])
 
 
 # ====================================================================== overlap, numbering and the seal
@@ -175,7 +177,7 @@ def overlapping(kind: BillKind, conn: sqlite3.Connection, aid: str, p: per.Perio
 
 
 def overlap_error(r: sqlite3.Row) -> ApiError:
-    return conflict("period_overlap", tpl("התקופה חופפת לחיוב {number} שכבר הונפק.", number=r['number']), bill_id=r["id"], number=r["number"])
+    return conflict("period_overlap", tpl("התקופה חופפת לחשבון {number} שכבר הונפק.", number=r['number']), bill_id=r["id"], number=r["number"])
 
 
 def refuse_days(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> None:
@@ -200,12 +202,12 @@ def number_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, cust
         base, seq = root["number_base"], int(root["number_seq"])
     else:
         base = f"{last.year:04d}-{last.month:02d}-{customer_number}"
-        seq = 1 + max(int(conn.execute(f"SELECT MAX(number_seq) FROM {t} WHERE number_base = ?", (base,)).fetchone()[0] or 0)
-                      for t in kind.number_tables)
+        seq = 1 + max(int(conn.execute(f"SELECT MAX(number_seq) FROM {table} WHERE number_base = ?", (base,)).fetchone()[0] or 0)
+                      for table in kind.number_tables)
     number = base + (f"/{seq}" if seq > 1 else "") + (f"-{rev}" if rev > 1 else "")
-    for t in kind.number_tables:
-        if conn.execute(f"SELECT 1 FROM {t} WHERE number = ?", (number,)).fetchone():
-            raise conflict("number_taken", "מספר החיוב כבר נוצל. יש לנסות שוב.", number=number)
+    for table in kind.number_tables:
+        if conn.execute(f"SELECT 1 FROM {table} WHERE number = ?", (number,)).fetchone():
+            raise conflict("number_taken", "מספר החשבון כבר נוצל. יש לנסות שוב.", number=number)
     return number, base, seq
 
 
@@ -295,11 +297,51 @@ def about_customer(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, 
     return {**out, "account_customer": dict(today)} if today else out
 
 
-def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None) -> bool:
-    """Whether a bill in the line this one replaces was paid."""
-    while replaces is not None and not replaces["paid_at"]:
-        replaces = get_bill(kind, conn, replaces["replaces_bill_id"]) if replaces["replaces_bill_id"] else None
-    return replaces is not None
+def marked_paid(kind: BillKind, conn: sqlite3.Connection, bill_ids: Sequence[str]) -> dict[str, dict[str, str]]:
+    """{bill id: number, sum and day of the last bill marked as paid} among each of these bills and the ones it replaced, at any distance, of the same
+    customer. The mark stays on the bill it was put on (seal moves nothing) and holds no sum, so the sum is the one of that bill. The only place
+    where it is read (BILL-CORRECTION-PAID-2810): the bill itself, its file and the residents' page all say what this returns."""
+    out: dict[str, dict[str, str]] = {}
+    for i in range(0, len(bill_ids), 400):
+        chunk = bill_ids[i:i + 400]
+        out |= {r["start"]: {"number": r["number"], "total": r["total"], "on": r["paid_at"][:10]} for r in conn.execute(
+            f"WITH RECURSIVE line(start, customer_id, id) AS (SELECT id, customer_id, id FROM {kind.table} WHERE id IN ({','.join('?' * len(chunk))}) "
+            f"UNION SELECT line.start, line.customer_id, b.replaces_bill_id FROM line JOIN {kind.table} b ON b.id = line.id WHERE b.replaces_bill_id IS NOT NULL) "
+            f"SELECT line.start, b.number, b.total, b.paid_at FROM line JOIN {kind.table} b ON b.id = line.id AND b.customer_id = line.customer_id "
+            "WHERE b.paid_at IS NOT NULL ORDER BY b.revision", chunk).fetchall()}
+    return out
+
+
+def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
+    """A marked bill beside the bill of `total` that corrects it: below 0 is to refund, above 0 is to add. It is said and nothing more: no
+    bill is offset and no payment is made."""
+    return {**marked, "difference": str(Decimal(total) - Decimal(marked["total"]))}
+
+
+def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str, to_pay: bool) -> dict[str, dict[str, Any]]:
+    """The section `paid_before` of a bill of `total` that replaces this one; nothing when no bill of the line was marked as paid.
+    `to_pay` (the setting on the day of issue): it asks for its whole sum by its day as any bill, and still says the difference. Without a
+    difference it never does: whoever paid the first one has nothing left to pay."""
+    marked = marked_paid(kind, conn, [replaces["id"]]) if replaces is not None else {}
+    return {"paid_before": {**said, **({"to_pay": True} if to_pay and Decimal(said["difference"]) else {})}
+            for said in (with_difference(m, total) for m in marked.values())}
+
+
+_SETTLES_MORE = {  # the residents' page speaks two more languages than the catalogue
+    "refund": {"ar": "الفاتورة السابقة مدفوعة، لذلك يُسوّى الفرق فقط: للإرجاع {sum} ₪.", "ru": "Предыдущий счёт уже оплачен, поэтому остаётся только разница: к возврату {sum} ₪."},
+    "add": {"ar": "الفاتورة السابقة مدفوعة، لذلك يُسوّى الفرق فقط: لاستكمال الدفع {sum} ₪.", "ru": "Предыдущий счёт уже оплачен, поэтому остаётся только разница: к доплате {sum} ₪."},
+}
+
+
+def settles(difference: str) -> Msg:
+    """The sentence beside the sum of a corrected bill that is to pay: only the difference is settled (sysnote_text.py `bill.paid_before_*`)."""
+    return sysnote("bill.paid_before_refund" if Decimal(difference) < 0 else "bill.paid_before_add", sum=f"{abs(Decimal(difference)):,.2f}")
+
+
+def settles_in(difference: str) -> dict[str, str]:
+    """The same in the four languages of the residents' page."""
+    said, more = settles(difference), _SETTLES_MORE["refund" if Decimal(difference) < 0 else "add"]
+    return {"he": said.render("he"), "en": said.render("en"), **{k: v.format(sum=f"{abs(Decimal(difference)):,.2f}") for k, v in more.items()}}
 
 
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,
@@ -342,9 +384,9 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
     """`said`: the event (its action and details) of an act that changed the draft, instead of a plain computation; its caller audits it."""
     cur = get_bill(kind, conn, bill["id"])
     if cur["state"] != "draft":
-        raise conflict("bill_not_draft", "החיוב אינו טיוטה.", state=cur["state"])
+        raise conflict("bill_not_draft", "החשבון אינו טיוטה.", state=cur["state"])
     if cur["row_version"] != row_version:
-        raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["row_version"])
+        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["row_version"])
     eb = _eb()  # TURNOVER-SEAL-2790: a draft that cannot be issued gets no new total to look at
     account_span.refuse_bill(conn, kind.name, cur["account_id"], per.Period(eb._date(cur["period_start"]), eb._date(cur["period_end"])))
     snap = comp.snapshot
@@ -365,7 +407,7 @@ def delete_draft(kind: BillKind, conn: sqlite3.Connection, bid: str, row_version
     if row["state"] != "draft":
         raise conflict("bill_not_draft", "אפשר למחוק רק טיוטה.", state=row["state"])
     if row["row_version"] != row_version:
-        raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
+        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
     conn.execute(f"DELETE FROM {kind.table} WHERE id = ?", (bid,))
     conn.execute(f"DELETE FROM {kind.events_table} WHERE bill_id = ?", (bid,))
     audit(kind, conn, actor, "bill.delete", bid, request_id, {"account_id": row["account_id"]})
@@ -495,11 +537,11 @@ def guard_cycle_change(kind: BillKind, conn: sqlite3.Connection, row: sqlite3.Ro
         return None
     draft = conn.execute(f"SELECT id FROM {kind.table} WHERE account_id = ? AND state = 'draft' ORDER BY created_at LIMIT 1", (row["id"],)).fetchone()
     if draft is not None:
-        raise conflict("cycle_change_open_draft", "אי אפשר לשנות את מחזור החיוב כשיש לחשבון טיוטה פתוחה. יש להנפיק או למחוק אותה קודם.",
+        raise conflict("cycle_change_open_draft", "אי אפשר לשנות כל כמה זמן מופק חשבון כשיש לקבוצת המונים טיוטה פתוחה. יש להנפיק או למחוק אותה קודם.",
                        bill_id=draft["id"])
     if "first_period_start" in changed:
         if str(f["first_period_start"]) != str(last):
-            raise conflict("cycle_start_mismatch", tpl("אחרי שהונפקו חיובים, המחזור החדש מתחיל ביום שבו הסתיים החיוב האחרון ({last_billed_end}).",
+            raise conflict("cycle_start_mismatch", tpl("אחרי שהונפקו חשבונות, המחזור החדש מתחיל ביום שבו הסתיים החשבון האחרון ({last_billed_end}).",
                                                        last_billed_end=str(last)),
                            last_billed_end=str(last), first_period_start=str(f["first_period_start"]))
         return str(last)
@@ -564,6 +606,7 @@ class AutoHooks:
     max_per_account: int
     retry: dt.timedelta
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
+    hold_climb: Callable[[sqlite3.Connection], bool] | None = None            # WATER-CLIMB-WARN-2810: whether a large doubtful climb waits; None = never, and not told
     draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
 
 
@@ -641,10 +684,13 @@ def _auto_issue(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, 
     conn.execute("SAVEPOINT auto_issue")
     try:
         found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings)
-        if found.why:
-            out = "created", before_issue.hold(kind, conn, bill["id"], found)  # BILL-SAME-DAYS-WARN-2800: a person decides
+        climb = found.readings.doubtful and hooks.hold_climb is not None and hooks.hold_climb(conn)
+        if found.why or climb:
+            out = "created", before_issue.hold(kind, conn, bill["id"], found, climb)  # BILL-SAME-DAYS-WARN-2800: a person decides
         else:
             hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, account["timezone"]), request_id=None, client_request_id=None, found=found)
+            if hooks.hold_climb is not None:
+                before_issue.tell_climbs(kind, conn, bill["id"], found)
             out = "issued", None
     except ApiError as e:
         conn.execute("ROLLBACK TO SAVEPOINT auto_issue")

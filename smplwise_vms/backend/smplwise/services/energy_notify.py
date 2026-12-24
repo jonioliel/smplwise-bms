@@ -61,12 +61,14 @@ def period_label(start: dt.date, end_exclusive: dt.date) -> str:
 WAITS_HE = {"billed_days": " היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.",
             "meter_reading": " היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.",
             "meter_limit": " היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.",
+            "meter_climb": " היא מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה.",
             "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.",
             "auto_failed": " היא מחכה לאישור: בהפקה האוטומטית הייתה תקלה."}
+WATER_WAITS_HE = {**WAITS_HE, "meter_climb": " היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה."}
 
 
-def _params(start: dt.date, end_exclusive: dt.date, waits: str | None) -> dict[str, str]:
-    return {"period": period_label(start, end_exclusive), **({"why": WAITS_HE[waits]} if waits else {})}
+def _params(start: dt.date, end_exclusive: dt.date, waits: str | None, said: Mapping[str, str] = WAITS_HE) -> dict[str, str]:
+    return {"period": period_label(start, end_exclusive), **({"why": said[waits]} if waits else {})}
 
 
 def draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, end_exclusive: dt.date, waits: str | None = None) -> str | None:
@@ -91,7 +93,7 @@ def water_draft_ready(conn: sqlite3.Connection, bill_id: str, start: dt.date, en
     caller's write transaction, to the holders of water.bills (subject kind `water_bills`). Period only. Never raises."""
     try:
         return notify.emit(conn, notify.Signal(
-            WATER_SOURCE, "water_bills", bill_id, dedupe_key=f"{WATER_SOURCE}:{bill_id}", params=_params(start, end_exclusive, waits),
+            WATER_SOURCE, "water_bills", bill_id, dedupe_key=f"{WATER_SOURCE}:{bill_id}", params=_params(start, end_exclusive, waits, WATER_WAITS_HE),
             origin={"kind": "water_bill_draft"}, link=f"#/infra/water/bills/{bill_id}"))
     except Exception:  # noqa: BLE001 - a notification problem never costs a bill
         log.warning("water draft notification failed", exc_info=True)
@@ -110,7 +112,7 @@ def pay_details_saved(conn: sqlite3.Connection, before: Mapping[str, Any], after
     if after["pay_confirm"] != before["pay_confirm"]:
         audit(conn, actor=actor, action="energy.billing_settings.pay_confirm", decision="allowed", resource_type="energy_settings", resource_id="pay_confirm",
               request_id=request_id, details={"from": before["pay_confirm"], "to": after["pay_confirm"], **told, **via})
-    said = how_to_pay.logged(before["how_to_pay"], after["how_to_pay"])
+    said = how_to_pay.logged(how_to_pay.words(before), how_to_pay.words(after))
     if said:
         audit(conn, actor=actor, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay",
               request_id=request_id, details={**said, **told, **via})
@@ -122,7 +124,7 @@ def pay_details_changed(conn: sqlite3.Connection, before: Mapping[str, Any], aft
     tell. Never raises: the save stays."""
     if before["pay_confirm"] != "ask_and_tell":
         return {}
-    fields = [c["field"] for c in how_to_pay.moved(before["how_to_pay"], after["how_to_pay"])]
+    fields = [c["field"] for c in how_to_pay.moved(how_to_pay.words(before), how_to_pay.words(after))]
     what = [note("pay.changed", what=notes_join(", ", [note(f"pay.{k}") for k in fields]))] if fields else []
     if after["pay_confirm"] != "ask_and_tell":
         what.append(note("pay.not_told_any_more"))
