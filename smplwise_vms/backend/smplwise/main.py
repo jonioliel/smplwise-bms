@@ -386,11 +386,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # database after a restart). SW_DOORWIN_WORKER=0 keeps it off (tests call door_windows.WORKER.run_once with explicit instants).
         if os.environ.get("SW_DOORWIN_WORKER", "1") != "0":
             door_windows_svc.WORKER.start(app.state.db, settings)
-        from .services import intercom_sync, intercom_write_journal
+        from .services import intercom_doors, intercom_sync, intercom_write_journal
 
         # WisKey round 5 R5-A6: the durable journal of person writes (intent before dispatch, outcome after; an unresolved write of an
         # earlier process holds the next write to that person until a fresh readback) - installed before the feed can send anything
         intercom_sync.SYNC.journal = intercom_write_journal.WriteJournal(app.state.db)
+        intercom_sync.SYNC.places = intercom_doors.places_reader(app.state.db)  # STATION-SAME-NAME-2810
         intercom_sync.SYNC.start(settings)  # CR-005: WisKey entry-center feed (read-only)
         module_health.BOOT.started("access")
 
@@ -667,6 +668,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await _in_thread_step("intercom sync", intercom_sync.SYNC.shutdown)  # CR-WAVE2-COMBINED-2439: wakes and joins its loop thread (bounded)
 
         def _detach_journal() -> None:
+            intercom_sync.SYNC.places = None
             intercom_sync.SYNC.journal = None  # R5-A6: nothing is sent after shutdown; unresolved rows stay for the next process
 
         _shutdown_step("intercom sync journal", _detach_journal)

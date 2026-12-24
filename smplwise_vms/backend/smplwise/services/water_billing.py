@@ -799,6 +799,9 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
+    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if asks:  # first, so that it is never the one that has no place left
+        notes.insert(0, eb.bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -816,7 +819,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not settings["paid_correction_to_pay"]), **before,
+        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
     }
     return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 

@@ -1,6 +1,7 @@
 # BILL-PAID-DIFFERENCE-2820 - a corrected bill of a paid bill is a debt of the difference, not of its whole sum
 
-Release 2.82, on `pilot/BILL-CORRECTION-PAID-2810` (`78834d0312`). Electricity and water. No migration, no new setting. It closes limit 1 of `BILL-CORRECTION-PAID-2810`.
+Release 2.82, on the 2.81 trial tree (`79c2a7c468`, with `BILL-CORRECTION-PAID-2810` `039465f9c8`). Electricity and water. No migration, no new setting. It closes the three points that `BILL-CORRECTION-PAID-2810` left for
+2.82, and the two remarks of its review (section 5).
 
 ## 1. What was wrong
 
@@ -43,17 +44,28 @@ it. Both bill pages load that draft; before, they kept the old one, and a second
 * A request with an empty section (`{"business": {}}`), or with nothing at all, raised the revision and was logged. It now changes nothing and is not logged; a wrong `base_revision` is still refused.
   With `ELEC-CLIMB-WARN-2810`, where both fields of `auto` may be left out, this holds for an empty `auto` too.
 
-## 5. Changed expectations
+## 5. The remarks of the review of `BILL-CORRECTION-PAID-2810`
+
+* The residents' page built the sentence about the difference at every view from the words of today. The bill seals it now in the four languages of the page (`text_in` of the note `paid_before`), and the page
+  says what was sealed. A bill of 2.81 has only the Hebrew: that is said as it was sealed, and the other languages as today. The English file is built from the sealed key and sum, as every note is.
+* The setting `paid_correction_to_pay` through a backup, now with tests: a restore brings it back, on or off; a merge keeps the one that is here; a backup from before the setting leaves it off; an issued
+  bill keeps its form.
+
+## 6. Changed expectations
+
+`test_water_billing_s3.py`, `test_issue_numbers_in_the_shared_space_then_sent_paid_correct`: the water bill of 649.95 was marked as paid and corrected without a change. `sums.open` was 649.95 and is 0.00: 649.95 - 649.95.
+
+`test_elec_climb_hold_2810.py`, the log of two saves: it had `hold_climb` beside the sections when the choice changed. Now `values` has the whole section `auto` as it became, at each save.
 
 `test_bill_correction_paid_2810.py`, two tests, no sum changes. `test_a_draft_takes_the_setting_of_the_day_it_is_issued` and `test_a_bill_that_was_marked_while_its_correction_was_a_draft` pressed "issue" once
 on a draft whose form had moved. By section 3 the first press shows it and the second issues it. What is issued in the end is the same.
 
-## 6. Limits
+## 7. Limits
 
-1. The refund is not shown on the lists, only on the bill itself. Showing it is a decision of the owner: `BILL-CORRECTED-LIST-2820`, question 1.
-2. The tile "paid" of the water bills still loses the sum that was paid, until the correction is marked too (same proposal).
-3. "Paid" is the sum of the bill that was marked: the mark itself holds no sum.
+1. This branch counts right but does not say the refund on the lists, and the tile "paid" of the water bills still loses the sum that was paid. Both are built in `BILL-CORRECTED-LIST-2820`, by the
+   decision of the owner of 25.12.2026.
+2. "Paid" is the sum of the bill that was marked: the mark itself holds no sum.
 
-## 7. What ran
+## 8. What ran
 
 RAN_PLACEHOLDER

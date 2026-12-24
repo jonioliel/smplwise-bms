@@ -204,7 +204,8 @@ class NumberingIn(_Body):
 
 
 class AutoIn(_Body):
-    delay_hours: int = Field(ge=0, le=72)
+    delay_hours: int | None = Field(default=None, ge=0, le=72)
+    hold_climb: StrictBool | None = None
 
 
 class HowToPayIn(_Body):

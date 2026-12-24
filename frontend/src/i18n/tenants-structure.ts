@@ -103,7 +103,6 @@ const he = {
   'lg.cardsCustomer': 'יש כרטיסים או לקוח',
   cardsOrCustomer: '{cards} או לקוח',
   'lg.vacant': 'ריקה',
-  cardsN: '{n} כרטיסים',
   // the floor editor
   floorCards: '{n} {cards}',
   unitsOnFloor: '{units} בקומה',

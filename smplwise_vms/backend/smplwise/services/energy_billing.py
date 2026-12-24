@@ -124,7 +124,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "payment_terms": {"mode": "net_days", "days": 14, "day_of_month": 15},
     "business": {"name": "", "registration_no": "", "address": "", "phone": "", "email": "", "accent_color": "#2767ed", "footer_note": ""},
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
-    "auto": {"delay_hours": 6},
+    "auto": {"delay_hours": 6, "hold_climb": True},  # hold_climb: ELEC-CLIMB-WARN-2810, the electricity bills alone (water: water_settings.HOLD_CLIMB)
     "logo": None,
     "pay_confirm": how_to_pay.CONFIRMS[0],
     "pay_on_paper": True,
@@ -168,6 +168,7 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     if not isinstance(out["business"][how_to_pay.NOTE], str):  # an archive that was changed by hand
         out["business"][how_to_pay.NOTE] = ""
     out["pay_on_paper"] = out["pay_on_paper"] is not False
+    out["auto"]["hold_climb"] = out["auto"]["hold_climb"] is not False
     out["paid_correction_to_pay"] = out["paid_correction_to_pay"] is True
     return out
 
@@ -211,6 +212,7 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
         if not 0 <= h <= 72:
             raise _err(422, "validation", "ההשהיה היא 0 עד 72 שעות.", fields=["auto.delay_hours"])
         cur["auto"]["delay_hours"] = h
+        cur["auto"]["hold_climb"] = patch["auto"].get("hold_climb", cur["auto"]["hold_climb"])
         changed.append("auto")
     if "how_to_pay" in patch:
         cur["how_to_pay"] = how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
@@ -1340,6 +1342,9 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     before = bl.paid_before(KIND, conn, replaces, totals["total"], settings["paid_correction_to_pay"])
+    asks = "to_pay" in before.get("paid_before", {})  # what is sealed into this bill, not the setting: without a difference it asks for nothing
+    if asks:  # first, so that it is never the one that has no place left
+        notes.insert(0, bill_note("paid_before", bl.settles(gap := before["paid_before"]["difference"]), text_in=bl.settles_in(gap)))
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1364,7 +1369,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not settings["paid_correction_to_pay"]), **before,
+        **how_to_pay.for_paper(settings, totals["total"], bool(before) and not asks), **before,
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
@@ -1870,6 +1875,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
+        hold_climb=lambda c: read_settings(c)["auto"]["hold_climb"],
     ))
 
 

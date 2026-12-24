@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { eventText } from '../src/api/electricity-billing';
-import { BOTH, alsoKey, alsoText, billedText, climbedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
+import { BOTH, alsoKey, alsoText, billedText, climbToldText, climbedText, readingsText, removedText, smallSteps, unbilledText, uncheckedText, waitsText, type BeforeIssue } from '../src/electricity/before-issue-text';
 
 // BILL-SAME-DAYS-WARN-2800: the sentences of the issue dialog: days another issued bill already charges on the same meter, and a step of a meter
 // that was not an ordinary reading.
@@ -188,11 +188,19 @@ test('BILL-JUMP-REMOVE-2800: a jump that was taken off, here or by the bill befo
 });
 
 test('what a draft waits for: the bill before it, by its month or by its days', () => {
-  expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-09-01', to: '2026-09-30' } })).toBe('מחכה להנפקת החשבון של ספטמבר');
-  expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-08-10', to: '2026-09-09' } })).toBe('מחכה להנפקת החשבון של 10.08.2026 - 09.09.2026');
-  expect(waitsText({ waits_for: 'meter_reading' })).toContain('קריאה חריגה של מונה');
-  expect(waitsText({ waits_for: 'auto_failed' })).toBe('מחכה לאישור: בהפקה האוטומטית הייתה תקלה'); // BILL-SAME-DAYS-REST-2810
-  expect(waitsText({ waits_for: 'meter_climb' })).toContain('עלייה פתאומית של מונה');
+  expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-09-01', to: '2026-09-30' } }, 'energy')).toBe('מחכה להנפקת החשבון של ספטמבר');
+  expect(waitsText({ waits_for: 'previous_bill', waits_for_period: { from: '2026-08-10', to: '2026-09-09' } }, 'energy')).toBe('מחכה להנפקת החשבון של 10.08.2026 - 09.09.2026');
+  expect(waitsText({ waits_for: 'meter_reading' }, 'energy')).toContain('קריאה חריגה של מונה');
+  expect(waitsText({ waits_for: 'auto_failed' }, 'energy')).toBe('מחכה לאישור: בהפקה האוטומטית הייתה תקלה'); // BILL-SAME-DAYS-REST-2810
+  expect(waitsText({ waits_for: 'meter_climb' }, 'energy')).toBe('מחכה לאישור: ייתכן שנספר יותר מדי חשמל, בגלל עלייה פתאומית של מונה');
+  expect(waitsText({ waits_for: 'meter_climb' }, 'water')).toBe('מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה');
+});
+
+test('a bill that was issued automatically with a climb says it, in the unit of the bill', () => {
+  const details = { meter: 'לוח ראשי', kwh: '745.01', day: '2026-10-30', last_day: '2026-10-30' };
+  const said = 'החשבון יצא אוטומטית עם אזהרה: המונה לוח ראשי עלה בבת אחת ב־745.01 קוט״ש ב־30 באוקטובר, וסמוך לתקופת החשבון גם ירד. כדאי לבדוק את המונה.';
+  expect(eventText({ at: '', action: 'climb_told', details })).toBe(said);
+  expect(climbToldText({ ...details, m3: '3.726' }, 'water')).toBe(said.replace('745.01 קוט״ש', '3.726 מ״ק'));
 });
 
 test('the history: who took a jump off is beside the line, how much and why are in it', () => {
