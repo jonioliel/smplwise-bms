@@ -97,7 +97,7 @@ def test_a_reading_that_was_typed_at_the_turnover_of_a_silent_meter(env, face, b
                                                       "old_final_reading_kwh": 15 * 24 + 14.5, "new_start_reading_kwh": 0, "ratio": 1}))
     feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15), 200)] + [(local(2026, 9, 16, 8, 15) + dt.timedelta(hours=h), 18_200 + 1_000 * h) for h in range(384)])
     w.hand_over(at)
-    ok(w.c.post(f"{E}/meters/{w.mid}/manual-readings", json={"read_at": _z(at), "value": face, "unit": "kWh"}), 201)
+    ok(w.c.post(f"{E}/meters/{w.mid}/manual-readings", json={"read_at": _z(at), "value": face, "unit": "kWh"}))
     sealed = issue(w, last_bill(w, w.old))
     assert sealed["kwh"] == billed
     assert correct(w)["preview"]["starts_at"] == _z(at)
@@ -133,7 +133,7 @@ def test_the_prices_of_the_hours_are_those_of_the_right_ratio(env):  # noqa: F81
     correct(w, ratio=3)
     after = w.bill(w.new, DAY, SEP30)
     assert abs(Decimal(after["totals"]["kwh"]) - 3 * Decimal(before["totals"]["kwh"])) <= Decimal("0.02"), "two digits after the point"
-    was, now = ([(x["code"], Decimal(x["kwh"])) for x in b["lines"] if x.get("kwh")] for b in (before, after))
+    was, now = ([((x["from"], x["season"]["id"], x["band"]["id"]), Decimal(x["kwh"])) for x in b["lines"] if x.get("kwh")] for b in (before, after))
     assert [code for code, _k in now] == [code for code, _k in was] and len(now) > 1
     assert all(abs(k - 3 * b) <= Decimal("0.02") for (_c, k), (_d, b) in zip(now, was))
 
