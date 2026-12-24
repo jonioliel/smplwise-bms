@@ -85,7 +85,7 @@ What one row does for the other, once both are in:
 `test_bill_jump_midnight_2810.py` on a workstation, at `eb9b1cc41f`, stopped by the time limit after 12 cases: 9 passed and 3 failed. The three had one cause, two bills that were issued in the
 same second; corrected in `0192b4b332` and not run since.
 
-NOT_RUN: that file on the code before and on the code as it is now, the neighbouring tests of the server with the recorded statements of the ledger, the types, the unit and the screen tests in three
+NOT_RUN: that file on the code before and on the code as it is now, `test_bill_jump_hour_turnover_2810.py` (a turnover inside a day), the neighbouring tests of the server with the recorded statements of the ledger, the types, the unit and the screen tests in three
 sizes, the full gate and a real installation. All but the last two wait in the queue of the test server.
 
 ## 7. For the register
