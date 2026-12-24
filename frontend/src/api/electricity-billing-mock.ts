@@ -18,6 +18,7 @@
  */
 import type * as Wire from './generated/wire-consumption';
 import { ApiError } from './client';
+import { asksToPay, paidBefore, SETTLES } from '../electricity/paid-before';
 import { buildHistory, buildStatus, demoControl, ERROR_TEXT, eventText, PDF_RETRYABLE } from './electricity-billing';
 import type { BeforeIssue } from '../electricity/before-issue-text';
 import type {
@@ -404,6 +405,7 @@ let settings: BillingSettings = {
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
   pay_confirm: 'ask',
   pay_on_paper: true,
+  paid_correction_to_pay: false,
   logo: null,
   pdf_engine: { configured: 'auto', active: 'weasyprint', checked: true, detail: '', last_render_engine: 'weasyprint', slow_fallbacks: 0, crash_fallbacks: 0, fallback_after_s: 20 },
 };
@@ -440,7 +442,13 @@ function onPaper(): Pick<BillSnapshot, 'how_to_pay'> {
 function beforeOf(replaced: Bill | null | undefined, total: string): Pick<BillSnapshot, 'paid_before'> {
   let b = replaced;
   while (b && !b.paid) b = bills.find((x) => x.id === b!.replaces_bill_id);
-  return b?.paid ? { paid_before: { number: b.number ?? '', total: b.snapshot.totals.total, on: b.paid.at.slice(0, 10), difference: (Number(total) - Number(b.snapshot.totals.total)).toFixed(2) } } : {};
+  return b?.paid ? { paid_before: { number: b.number ?? '', total: b.snapshot.totals.total, on: b.paid.at.slice(0, 10), difference: (Number(total) - Number(b.snapshot.totals.total)).toFixed(2), ...(settings.paid_correction_to_pay && total !== b.snapshot.totals.total ? { to_pay: true } : {}) } } : {};
+}
+
+/** The notes with the server's sentence of a bill that is to pay although a marked one stands before it (the words: sysnote_text.py `bill.paid_before_*`) */
+function settlesOf(notes: BillSnapshot['notes'], before: BillSnapshot['paid_before']): BillSnapshot['notes'] {
+  const others = notes.filter((x) => x.code !== SETTLES), p = paidBefore(before);
+  return p?.asks ? [{ code: SETTLES, text_he: `החשבון הקודם כבר שולם, ולכן מסדירים רק את ההפרש: ${p.way === 'refund' ? 'להחזר' : 'להשלמה'} ${p.sum} ש״ח.` }, ...others] : others;
 }
 
 function buildSnapshot(a: MA, from: string, to: string, number: string | null, state: string, issue: string | null, replaces: { bill_id: string; number: string } | null, revision: number, kwhOverride?: number): BillSnapshot {
@@ -1206,7 +1214,7 @@ export const mockBackend: ElecBackend = {
     b.issue_date = MOCK_TODAY;
     b.due_date = dueDate(MOCK_TODAY);
     const paid = beforeOf(orig, b.snapshot.totals.total);
-    b.snapshot = { ...b.snapshot, how_to_pay: undefined, paid_before: undefined, ...(paid.paid_before ? paid : onPaper()), bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
+    b.snapshot = { ...b.snapshot, notes: settlesOf(b.snapshot.notes, paid.paid_before), how_to_pay: undefined, paid_before: undefined, ...(asksToPay(paid.paid_before) ? onPaper() : {}), ...paid, bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
     if (found.unchecked_until) log(b, eventText({ at: MOCK_TODAY, action: 'readings_unchecked', details: { until: found.unchecked_until } }));
@@ -1257,7 +1265,7 @@ export const mockBackend: ElecBackend = {
     n.snapshot.history = b.snapshot.history;
     if (inPair(b) && (b.period.from === '2026-08-01' || counted.has(standing('a1', '2026-08-01')?.id ?? ''))) counted.add(n.id);
     const paid = beforeOf(b, n.snapshot.totals.total);
-    if (paid.paid_before) n.snapshot = { ...n.snapshot, how_to_pay: undefined, ...paid };
+    if (paid.paid_before) n.snapshot = { ...n.snapshot, notes: settlesOf(n.snapshot.notes, paid.paid_before), ...(asksToPay(paid.paid_before) ? {} : { how_to_pay: undefined }), ...paid };
     bills = [n, ...bills.filter((x) => x !== n)];
     return full(n);
   },
