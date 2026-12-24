@@ -19,6 +19,7 @@ import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../
 import { waterCss } from '../../water/styles';
 import { AUTO_LABEL, BILL_STATE, accountChip, astOf, fmtIls, fmtM3, periodChange, periodLabel, sumOrNull, termsOf, type Term } from '../../water/billing-format';
 import { fmtDate } from '../../electricity/format';
+import { waitsText } from '../../electricity/before-issue';
 import { wt } from '../../water/i18n';
 import { INFRA_WATER_ACCOUNT_PARTS } from '../../shell/nav';
 import { TabRowController } from '../../shell/tab-row';
@@ -528,8 +529,9 @@ export class WaterAccountsPage extends LitElement {
 /** CR-CMP2-TABLES-CONSUMPTION-2450 (owner N10): the bills as the shared sw-table - the number is the row's link (its tab stop:
  * `no-focus-rows`; a click anywhere on the row opens the bill too), dates and figures as LTR isolates, the state chip in the shared tones.
  * Row hook `data-bill-row`. */
+const waits = (b: BillSummary) => (b.waits_for ? html`<div class="t2" data-waits style="white-space:normal">${waitsText(b)}</div>` : nothing); // BILL-SAME-DAYS-WARN-2800
 const billColumns = (): TableColumn<BillSummary>[] => [
-  { key: 'number', label: wt('colNumber'), render: (b) => html`<a data-content class="t1" href=${`#/infra/water/bills/${b.id}`} @click=${(e: Event) => e.stopPropagation()}><span class="num">${b.number ?? wt('tBillDrafts')}</span></a>` },
+  { key: 'number', label: wt('colNumber'), render: (b) => html`<a data-content class="t1" href=${`#/infra/water/bills/${b.id}`} @click=${(e: Event) => e.stopPropagation()}><span class="num">${b.number ?? wt('tBillDrafts')}</span></a>${waits(b)}` },
   { key: 'customer', label: wt('colCustomer'), render: (b) => b.customer.name ?? '-' },
   { key: 'account', label: wt('colAccount'), render: (b) => b.account_name },
   { key: 'period', label: wt('colPeriod'), render: (b) => html`<span class="num">${range(b.period)}</span>` },
@@ -545,7 +547,7 @@ export function billsTable(list: BillSummary[], phone: boolean): TemplateResult 
   return html`<sw-table class="t card flush ${phone ? '' : 'desk-only'}" data-bill-table no-focus-rows .columns=${billColumns() as unknown as TableColumn[]} .rows=${list as unknown as Record<string, unknown>[]}
       .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-bill-row': String(r.id) })} @row-select=${(e: CustomEvent<{ row: Record<string, unknown> }>) => go(e.detail.row as unknown as BillSummary)}></sw-table>
     ${phone ? nothing : html`<div class="list phone-only" style="flex-direction:column" data-bill-rows>${list.map((b) => html`<a data-content class="li" href=${`#/infra/water/bills/${b.id}`} data-bill-row=${b.id}>
-      <div class="grow"><div class="t1"><span class="num">${b.number ?? wt('tBillDrafts')}</span> · ${b.customer.name ?? ''}</div><div class="t2">${b.account_name} · <span class="num">${range(b.period)}</span> · <span class="num">${fmtM3(b.m3)}</span> ${wt('m3')}</div></div>
+      <div class="grow"><div class="t1"><span class="num">${b.number ?? wt('tBillDrafts')}</span> · ${b.customer.name ?? ''}</div><div class="t2">${b.account_name} · <span class="num">${range(b.period)}</span> · <span class="num">${fmtM3(b.m3)}</span> ${wt('m3')}</div>${waits(b)}</div>
       <div class="rowend">${billChipW(b)}<div class="t2 num">${b.total !== undefined ? fmtIls(b.total) : ''}</div></div></a>`)}</div>`}`;
 }
 

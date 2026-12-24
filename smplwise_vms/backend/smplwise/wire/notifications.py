@@ -204,6 +204,13 @@ class EmailLastTest(WireModel):
     detail: str
 
 
+class MailPerson(WireModel):
+    """A recipient address that is a person's own. Not `active`: blocked, so with `by_person` nothing is sent to it."""
+    address: str
+    names: list[str]
+    active: bool
+
+
 class EmailSettings(WireModel):
     """The outgoing-mail block: never the password (`password_set`)."""
     configured: bool
@@ -214,6 +221,8 @@ class EmailSettings(WireModel):
     password_set: bool
     from_: str = Field(alias="from")
     recipients: list[str]
+    by_person: bool
+    people: list[MailPerson]
     last_test: EmailLastTest | None
 
 

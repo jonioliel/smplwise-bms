@@ -141,6 +141,9 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_disk_error": ("תקלה בדיסק במקליט", "A disk fault in the recorder"),
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
+    "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
+    # services/notify_mail_people.py (notify.mail_people): the addresses the notification names, and how many more there are
+    "mail.more": ("{names} ועוד {n}", "{names} and {n} more"),
     # services/recorder_health.py (recorder.* notifications: the detail)
     # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
     "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",
@@ -399,6 +402,14 @@ NOTES: dict[str, tuple[str, str]] = {
                                   "Meter {name} jumped by {amount} m³ on {at}. The difference was not counted and not billed."),
     "bill.jump_not_counted_many_m3": ("המונה {name} קפץ {count} פעמים בין {start} ל-{end}, יחד {amount} מ״ק. ההפרש לא נספר ולא חויב.",
                                        "Meter {name} jumped {count} times between {start} and {end}, {amount} m³ together. The difference was not counted and not billed."),
+    "bill.jump_removed_kwh": ("הורדו {amount} קוט״ש מהצריכה של המונה {name}: קפיצה שגויה של {jump} קוט״ש ב-{at}.",
+                              "{amount} kWh were taken off the usage of meter {name}: a false jump of {jump} kWh on {at}."),
+    "bill.jump_removed_part_kwh": ("הורדו {amount} קוט״ש מהצריכה של המונה {name}: החלק של התקופה הזאת בקפיצה שגויה של {jump} קוט״ש ב-{at}.",
+                                   "{amount} kWh were taken off the usage of meter {name}: the part of this period in a false jump of {jump} kWh on {at}."),
+    "bill.jump_removed_m3": ("הורדו {amount} מ״ק מהצריכה של המונה {name}: קפיצה שגויה של {jump} מ״ק ב-{at}.",
+                             "{amount} m³ were taken off the usage of meter {name}: a false jump of {jump} m³ on {at}."),
+    "bill.jump_removed_part_m3": ("הורדו {amount} מ״ק מהצריכה של המונה {name}: החלק של התקופה הזאת בקפיצה שגויה של {jump} מ״ק ב-{at}.",
+                                  "{amount} m³ were taken off the usage of meter {name}: the part of this period in a false jump of {jump} m³ on {at}."),
     "bill.allocated_by_time": ("הצריכה של {name} בין {start} ל-{end} חולקה לפי זמן בגבול התקופה.",
                                "The usage of {name} between {start} and {end} was spread over time at the period boundary."),
     "bill.period_split": ("התקופה פוצלה ב-{dates} בגלל שינוי מחיר או שיעור מע״מ.", "The period was split on {dates} because of a change of price or VAT rate."),

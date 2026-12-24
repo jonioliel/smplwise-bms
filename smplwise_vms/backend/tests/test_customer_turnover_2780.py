@@ -57,8 +57,8 @@ class World:
     def draft(self, account: str, days: dict, base: str = f"{API}/energy") -> dict:
         return self.ask("POST", f"{base}/accounts/{account}/bills", {"period": days, "client_request_id": uuid.uuid4().hex}, expect=201)
 
-    def issue(self, bill: dict, base: str = f"{API}/energy") -> dict:
-        return self.ask("POST", f"{base}/bills/{bill['id']}/issue", {"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex})
+    def issue(self, bill: dict, base: str = f"{API}/energy", **more) -> dict:
+        return self.ask("POST", f"{base}/bills/{bill['id']}/issue", {"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, **more})
 
     def stay_ends(self, holding: str, day: str | None) -> None:
         """A last day without a turnover, as older data has it: by hand it is refused in a place with a meter (CUSTOMER-FIXUPS-2790)."""

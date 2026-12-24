@@ -101,6 +101,8 @@ export interface MockOptions {
   noBills?: boolean;
   /** METERS-RATIO-2790: the moment the server's transformer ratio answers are given at (the page's clock is set to the same) */
   now?: string;
+  /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already. */
+  shown?: { id: string; kwh: number };
   /** METER-PLACE-EMPTY-2790: the sites with their buildings and floors (without it the catalogue is refused); the tenants module is on */
   sites?: unknown[];
   tenants?: boolean;
@@ -370,9 +372,13 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
           return json(route, { at: '2026-10-04T18:49:00Z', warnings: jump ? [{ code: 'start_jump', at: null }] : [], needs_confirm: jump, undo_window_hours: 24,
             final: { effect: 'allocation', reason: 'replacement_final', from: '2026-10-04T18:00:00Z', to: '2026-10-04T18:49:00Z', last_reading_kwh: last,
               added_kwh: Math.max(0, b.old_final_reading_kwh * ratio - last), typical_daily_kwh: null, expected_kwh: null },
-            start: { ratio: next, reading_kwh: start, shown_kwh: shown, added_kwh: shown - start } });
+            start: { ratio: next, reading_kwh: start, shown_kwh: shown, added_kwh: shown - start, old_meter_shown: false } });
         }
         return json(route, { at: '2026-10-04T18:49:00Z', warnings: [], needs_confirm: false, undo_window_hours: 24,
+          ...(opts.shown?.id === id && Math.abs(opts.shown.kwh - b.new_start_reading_kwh) > 1 ? { warnings: [{ code: 'start_jump', at: null }], needs_confirm: true } : {}),
+          start: opts.shown?.id === id
+            ? { ratio, reading_kwh: b.new_start_reading_kwh, shown_kwh: opts.shown.kwh, added_kwh: opts.shown.kwh - b.new_start_reading_kwh, old_meter_shown: false }
+            : { ratio, reading_kwh: b.new_start_reading_kwh, shown_kwh: null, added_kwh: null, old_meter_shown: true },
           final: { effect: 'allocation', reason: 'replacement_final', from: '2026-10-04T18:00:00Z', to: '2026-10-04T18:49:00Z', last_reading_kwh: 4598,
             added_kwh: Math.max(0, (b.old_final_reading_kwh ?? 0) - 4598), typical_daily_kwh: null, expected_kwh: null } });
       }
@@ -387,7 +393,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
         m.revision += 1;
         return json(route, { ...out(m), epochs: list, used_in: m.used_in });
       }
-      if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in });
+      if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in, new_meter_kwh: opts.shown?.id === id ? opts.shown.kwh : null });
       if (method === 'PATCH') {
         const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string; floor_id?: string | null; unit_id?: string | null; main?: boolean; stale_after_minutes?: number | null };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');

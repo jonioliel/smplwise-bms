@@ -40,6 +40,8 @@ class FakeReadings:
     def __init__(self) -> None:
         self.m: dict[str, FakeMeter] = {}
         self.calls = 0
+        self.odd: list[tuple] = []  # (meter, since, at, jump | uncounted | held, Wh[, the part beyond the ordinary pace[, a pace far above the limit]])
+        self.kept: dict[str, dt.datetime | None] = {}  # meter -> its oldest reading that is still kept (a meter that is not here: all of them)
 
     def add_meter(self, mid: str, name: str) -> FakeMeter:
         self.m[mid] = FakeMeter(name)
@@ -124,6 +126,19 @@ class FakeReadings:
     def reporting_gaps(self, meter_id: str, start: dt.datetime, end: dt.datetime, min_gap: dt.timedelta):
         """EL5 (optional in the protocol): consecutive readings at least `min_gap` apart, with energy, overlapping [start, end)."""
         return [(s.t0, s.t1, s.wh) for s in self._segs(meter_id) if s.t1 - s.t0 >= min_gap and s.wh > 0 and s.t1 > start and s.t0 < end] if meter_id in self.m else []
+
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime):
+        """BILL-SAME-DAYS-WARN-2800 (optional in the protocol): the steps of the counter that were not an ordinary reading and touch [start, end)."""
+        from smplwise.services.energy_billing_provider import MeterEvent
+
+        found = [(s.t0, s.t1, "reset", s.wh) for s in self._segs(meter_id) if s.reset] if meter_id in self.m else []
+        found += [x[1:] for x in self.odd if x[0] == meter_id]
+        return [MeterEvent(t1, kind, *amounts) for t0, t1, kind, *amounts in sorted(found, key=lambda x: x[1]) if t1 > start and t0 < end]
+
+    def kept_from(self, meter_id: str) -> dt.datetime | None:
+        """BILL-SAME-DAYS-WARN-2800 (optional in the protocol): the time of the oldest reading of the meter that is still kept."""
+        r = self.m[meter_id].readings if meter_id in self.m else []
+        return self.kept.get(meter_id, r[0][0] if r else None)
 
     def history_wh(self, *a, **k):  # pragma: no cover - not part of the protocol billing uses
         raise NotImplementedError

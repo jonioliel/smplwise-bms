@@ -1,0 +1,127 @@
+/** BILL-SAME-DAYS-WARN-2800, BILL-JUMP-HOLD-2800: what the issue dialog says before a bill is issued, electricity and water: issued bills that already charge the same
+ * meter for the same days, and steps of a meter that were not an ordinary reading. Pure text (unit-bill-same-days-2800.spec.ts); the markup is
+ * before-issue.ts. */
+import type { EnergyBeforeIssue } from '../api/generated/wire-consumption';
+import { MONTH_NAMES, fmtRange, wholeMonth } from './elec-format';
+import { tr } from '../i18n/msg/electricity';
+
+export type BeforeIssue = EnergyBeforeIssue;
+type Item = BeforeIssue['billed'][number];
+type Step = BeforeIssue['readings'][number];
+type Removed = BeforeIssue['removed'][number];
+export type Medium = 'energy' | 'water';
+
+/** More lines than these would make the dialog scroll: the rest is a number. */
+const ROWS = 4;
+const STEPS = 3;
+const SMALL = 2;
+/** when other bills and readings are both there, with the reason below them */
+export const BOTH = 2;
+
+const day = (iso: string) => String(Number(iso.slice(8, 10)));
+const month = (iso: string) => MONTH_NAMES[Number(iso.slice(5, 7)) - 1];
+const who = (i: Item) => i.customer.name || i.account_name;
+const unique = (list: string[]) => [...new Set(list)];
+
+/** The days without their year: the dialog shows the period of the bill, and these days are inside it. */
+function days(i: Item): { text: string; at: string } {
+  if (i.from.slice(0, 4) !== i.to.slice(0, 4)) return { text: fmtRange(i.from, i.to), at: tr('ב־{days}', { days: fmtRange(i.from, i.to) }) };
+  if (i.from.slice(0, 7) !== i.to.slice(0, 7)) {
+    const p = { a: day(i.from), ma: month(i.from), b: day(i.to), mb: month(i.to) };
+    return { text: tr('{a} ב{ma} עד {b} ב{mb}', p), at: tr('מ־{a} ב{ma} עד {b} ב{mb}', p) };
+  }
+  const text = i.from === i.to ? tr('{a} ב{m}', { a: day(i.from), m: month(i.from) }) : tr('{a} עד {b} ב{m}', { a: day(i.from), b: day(i.to), m: month(i.from) });
+  return { text, at: tr('ב־{days}', { days: text }) };
+}
+
+interface BilledText {
+  lead: string;
+  rows: { id: string; who: string; number: string; days: string; meters: string }[];
+  more: string;
+  /** the formulas multiply the meter: nobody can tell a share from a whole */
+  ratio: string;
+}
+
+export function billedText(items: Item[], medium: Medium, most = ROWS): BilledText {
+  const meters = unique(items.flatMap((i) => i.meters.map((m) => m.name)));
+  const ratio = !items.some((i) => i.multiplied)
+    ? ''
+    : medium === 'energy'
+      ? tr('הנוסחה מכפילה את המונה, ולכן אי אפשר לדעת אם זה חלק מהצריכה או כולה. אפשר להעביר את היחס להגדרות המונה.')
+      : tr('הנוסחה מכפילה את המונה, ולכן אי אפשר לדעת אם זה חלק מהצריכה או כולה.');
+  if (items.length === 1 && meters.length === 1) {
+    const i = items[0];
+    return { lead: tr('המונה {meter} כבר חויב {at} אצל {who}, חשבון {no}.', { meter: meters[0], at: days(i).at, who: who(i), no: i.number ?? '' }), rows: [], more: '', ratio };
+  }
+  return {
+    lead: meters.length === 1 ? tr('המונה {meter} כבר חויב בימים האלה ב־{n} חשבונות אחרים:', { meter: meters[0], n: unique(items.map((i) => i.bill_id)).length }) : tr('הימים האלה כבר חויבו בחשבונות אחרים:'),
+    rows: items.slice(0, most).map((i) => ({
+      id: `${i.bill_id}:${i.from}`, who: who(i), number: i.number ?? '', days: days(i).text, meters: meters.length === 1 ? '' : i.meters.map((m) => m.name).join(', '),
+    })),
+    more: items.length > most ? tr('ועוד {n}', { n: items.length - most }) : '',
+    ratio,
+  };
+}
+
+export const dayText = (iso: string): string => tr('{a} ב{m}', { a: day(iso), m: month(iso) });
+const stepWords = (s: Step, unit: string) => ({ meter: s.meter.name, day: dayText(s.day), n: s.amount ?? '', unit, count: s.count });
+
+/** A pace that the meter keeps, far above its limit: the server keeps it an hour in Wh or ml, a person knows kW and litres an hour. */
+const paceText = (s: Step, medium: Medium): string => {
+  const n = Math.round((s.pace ?? 0) / 1000).toLocaleString('en-US');
+  return medium === 'energy' ? tr('{n} קילוואט', { n }) : tr('{n} ליטר לשעה', { n });
+};
+
+function stepText(s: Step, unit: string, medium: Medium): string {
+  const p = stepWords(s, unit);
+  if (s.kind === 'low_limit') return tr('המגבלה של המונה {meter} כנראה נמוכה מדי: הוא מודד {pace}, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.', { ...p, pace: paceText(s, medium) });
+  if (s.kind === 'reset') return tr('המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.', p);
+  if (s.count > 1 && s.amount !== null && s.kind === 'jump') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות נספרו בחשבון.', p);
+  if (s.count > 1 && s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות לא נספרו בחשבון.', p);
+  if (s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה לא נספרה בחשבון.', p);
+  if (s.kind === 'jump') return s.amount === null ? tr('המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.', p) : tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.', p);
+  return s.amount === null
+    ? tr('המונה {meter} שלח ב־{day} קריאה נמוכה מהקודמת. היא עוד לא נספרה.', p)
+    : tr('המונה {meter} שלח ב־{day} קריאה שגבוהה מהקודמת ב־{n} {unit}. היא עוד לא נספרה.', p);
+}
+
+/** Days whose readings were deleted already: nobody can say whether one of them was unusual. */
+export const uncheckedText = (until: string): string =>
+  tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו.', { date: dayText(until) });
+
+/** A step that stops nothing: a rise that is ordinary for this meter, or too small to change the bill. */
+function smallText(s: Step, unit: string, medium: Medium): string {
+  const p = stepWords(s, unit);
+  if (s.kind === 'low_limit') return tr('המונה {meter} מודד {pace}, הרבה מעל המגבלה שלו. זה כבר אושר בחשבון קודם.', { ...p, pace: paceText(s, medium) });
+  if (s.kind !== 'jump') return stepText(s, unit, medium);
+  return s.count > 1
+    ? tr('המונה {meter} עלה מהר מהמגבלה שלו {count} פעמים, {n} {unit} בסך הכול. הכול נספר בחשבון, ואין צורך באישור.', p)
+    : tr('המונה {meter} עלה מהר מהמגבלה שלו ב־{day}, {n} {unit}. זה נספר בחשבון, ואין צורך באישור.', p);
+}
+
+const cut = <T>(steps: T[], most: number, text: (s: T) => string) => ({ rows: steps.slice(0, most).map(text), more: steps.length > most ? tr('ועוד {n}', { n: steps.length - most }) : '' });
+export const unitOf = (medium: Medium) => (medium === 'energy' ? tr('קוט״ש') : tr('מ״ק'));
+
+export const jumpText = (s: Step, medium: Medium): string => stepText(s, unitOf(medium), medium);
+export const readingsText = (steps: Step[], medium: Medium, most = STEPS): { rows: string[]; more: string } => cut(steps, most, (s) => stepText(s, unitOf(medium), medium));
+/** False jumps that were taken off, here or by the bill before. */
+export const removedText = (list: Removed[], medium: Medium): { rows: string[]; more: string } =>
+  cut(list, STEPS, (r) => {
+    const p = { n: r.amount, unit: unitOf(medium), jump: r.jump, meter: r.meter.name, day: dayText(r.day), no: r.bill ?? '' };
+    return r.bill
+      ? tr('בחשבון {no} הורדה קפיצה של המונה {meter} ב־{day}. מהחשבון הזה יורד החלק שלו, {n} {unit}.', p)
+      : tr('הורדו {n} {unit}: קפיצה של {jump} במונה {meter} ב־{day}.', p);
+  });
+
+/** The period of another bill: its month when it is one, otherwise its days. */
+const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
+/** Why a draft waits, in the list of bills and on its page. */
+export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'previous_bill' | null; waits_for_period?: { from: string; to: string } | null }): string {
+  switch (b.waits_for) {
+    case 'billed_days': return tr('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
+    case 'meter_limit': return tr('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');
+    case 'previous_bill': return b.waits_for_period ? tr('מחכה להנפקת החשבון של {period}', { period: periodText(b.waits_for_period) }) : tr('מחכה להנפקת החשבון הקודם');
+    default: return tr('מחכה לאישור: בתקופה יש קריאה חריגה של מונה');
+  }
+}
+export const smallSteps = (steps: Step[], medium: Medium): { rows: string[]; more: string } => cut(steps, SMALL, (s) => smallText(s, unitOf(medium), medium));

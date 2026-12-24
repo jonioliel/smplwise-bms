@@ -142,7 +142,8 @@ def test_the_bill_of_a_period_is_the_same_before_and_after(world, monkeypatch):
     assert _differ(before, after) == [] and counters() == raw
     assert _differ(sealed, c.get(f"{API}/bills/{draft['id']}").json()) == [] and rows_of(db, draft["id"]) == stored, "a bill that was issued is the same, to the last byte"
     issued = _draft(c, acc["id"])
-    done = c.post(f"{API}/bills/{issued['id']}/issue", json={"row_version": issued["row_version"], "client_request_id": rid()})
+    seen = c.get(f"{API}/bills/{issued['id']}/before-issue").json()["revision"]  # BILL-SAME-DAYS-WARN-2800: the bill above has the same meter and days
+    done = c.post(f"{API}/bills/{issued['id']}/issue", json={"row_version": issued["row_version"], "client_request_id": rid(), "seen": seen})
     assert done.status_code == 200 and done.json()["kwh"] == before["kwh"] and done.json()["total"] == before["total"]
 
 
