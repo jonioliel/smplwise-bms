@@ -132,16 +132,23 @@ def test_a_jump_that_is_more_than_what_was_too_much(world):  # noqa: F811
 
 
 def test_a_correction_of_the_first_bill_beside_the_second_one(world):  # noqa: F811
-    """The same meter. The first bill was issued as it was, and the second one without 9 of its own jump. The correction of the first takes the 40 off, half of them
-    its own, and all 20 stay: 29 are off, 239 + 241 = 480."""
+    """The same meter. The first bill was issued as it was, 259. Before the meter was back its correction took off the 40, and the second bill its own 20. Then all of
+    these 20 stay, 250 - 20 = 230, and 9 of the 40 are left, a half of them in each bill: 259 - 4.5 = 254.5. The correction of the second one has the other half,
+    225.5, and together they are the 480 that were used."""
     _over_the_end(world)
     first = world.issue(world.draft(FIRST))
-    world.until(504)
+    assert first[world.q] == world.text(259)
     second = world.draft(SECOND)
-    second = world.issue(world.ok(world.off(second, 9, _second_jump(world, second)["at"])))
+    second = world.ok(world.off(second, JUMP, _second_jump(world, second)["at"]))
     again = world.correct(first)
-    again = world.again(world.ok(world.off(again, 2 * JUMP)))
-    assert (second[world.q], again[world.q]) == (world.text(241), world.text(239))
+    again = world.ok(world.off(again, 2 * JUMP))
+    world.until(504)
+    second = world.issue(world.again(second))
+    again = world.issue(world.again(again))
+    assert (second[world.q], again[world.q]) == (world.text(230), world.text(254.5))
+    last = world.issue(world.again(world.correct(second)))
+    assert last[world.q] == world.text(225.5)
+    assert Decimal(again[world.q]) + Decimal(last[world.q]) == Decimal(world.text(480))
 
 
 def test_a_jump_over_the_midnight_of_the_turnover_that_both_took_off(world):  # noqa: F811
