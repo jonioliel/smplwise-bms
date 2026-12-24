@@ -120,7 +120,7 @@ test('every registry section comes from the arrays of nav.ts (nothing duplicated
   expect(byId['explore']).toEqual(['sites', 'floors', 'presence']); // WHOIN034-295: "מי במבנה" (presence.view)
   expect(MAP_HREFS).not.toContain('#/explore/entities');
   expect(AREA_TABS.system.some((t) => t.href === ENTITIES_SETTINGS_HREF)).toBe(true);
-  for (const s of TAB_SECTIONS) expect(s.tabs().length, s.id).toBeGreaterThan(1 - (s.id === 'wiskey' ? 1 : 0));
+  for (const s of TAB_SECTIONS) expect(s.tabs().length, s.id).toBeGreaterThan(1 - (['wiskey', 'shift'].includes(s.id) ? 1 : 0)); // SHIFT-NAV-2820: the board and the team join the shift with SHIFT-SCREENS-2820
 });
 
 test('tab rows follow the order and the hidden list; permissions still apply first', () => {

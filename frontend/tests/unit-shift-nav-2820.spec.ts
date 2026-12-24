@@ -83,13 +83,13 @@ test('an order of the areas from before 2.82 gets the shift beside security, not
 
 test('a shift tab that was hidden in the live pages hides the area, and the old entry is gone', () => {
   applyShift(true);
-  const old = { live: { order: ['wall', 'shift', 'cameras'], hidden: ['shift', 'cameras'] } };
-  expect(normalizeTabsConfig(old)).toEqual({ live: { order: ['wall', 'cameras'], hidden: ['cameras'] }, areas: { order: [], hidden: ['shift'] } });
-  expect(normalizeTabsConfig({ live: { order: [], hidden: ['shift'] }, areas: { order: [], hidden: ['explore'] } })).toEqual({ areas: { order: [], hidden: ['explore', 'shift'] } });
+  const old = { 'security.live': { order: ['wall', 'shift', 'cameras'], hidden: ['shift', 'cameras'] } };
+  expect(normalizeTabsConfig(old)).toEqual({ 'security.live': { order: ['wall', 'cameras'], hidden: ['cameras'] }, areas: { order: [], hidden: ['shift'] } });
+  expect(normalizeTabsConfig({ 'security.live': { order: [], hidden: ['shift'] }, areas: { order: [], hidden: ['explore'] } })).toEqual({ areas: { order: [], hidden: ['explore', 'shift'] } });
   expect(normalizeTabsConfig(normalizeTabsConfig(old)), 'twice is once').toEqual(normalizeTabsConfig(old));
   applyTabsConfig({ 'ui.tabs': old });
   expect(ids(visibleAreas(true, ALL))).not.toContain('shift');
-  applyTabsConfig({ 'ui.tabs': { live: { order: [], hidden: ['cameras'] } } });
+  applyTabsConfig({ 'ui.tabs': { 'security.live': { order: [], hidden: ['cameras'] } } });
   expect(ids(visibleAreas(true, ALL)), 'the administrator showed it again').toContain('shift');
 });
 
