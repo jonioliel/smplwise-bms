@@ -36,6 +36,8 @@ interface Opts {
   seesBills?: boolean | null;
   /** LOW-SCREEN-CUTS-2810: the first card has every line a card can have at once */
   full?: boolean;
+  /** LOW-SCREEN-CUTS-2810: that card is of a resident whose name and note are in Arabic */
+  arabic?: boolean;
   /** LOW-SCREEN-CUTS-2810: the language of the interface (Hebrew when it is not said) */
   lang?: Lang;
 }
@@ -114,6 +116,8 @@ const EVERY_LINE = {
   extra_units: [{ unit_id: 'u5-1', label: '9' }, { unit_id: 'u4-1', label: '7' }],
 };
 
+const ARABIC = { name: 'عبد الرحمن محمد الحسيني أبو الهيجاء', note: 'يرجى الاتصال بعد الساعة السادسة مساءً فقط، وليس يوم الجمعة. مفتاح المخزن عند الجار في الشقة ٤.' };
+
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...(o.full ? ['system.configure'] : [])], count: 0,
     modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
@@ -178,7 +182,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       const unitId = one[1].replace(/^c/, '').replace(/-\d+$/, '');
       const all = cardsOfUnit(unitId.startsWith('u') ? unitId : `u${unitId}`, o);
       const c = all.find((x) => x.id === one[1]) ?? cardsOfUnit('u2-1', o).find((x) => x.id === one[1]);
-      return c ? json(route, { card: { ...detailOf(c, o), ...(o.full && c.id === 'cu6-1-0' ? EVERY_LINE : {}) } }) : json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+      return c ? json(route, { card: { ...detailOf(c, o), ...(o.full && c.id === 'cu6-1-0' ? { ...EVERY_LINE, ...(o.arabic ? ARABIC : {}) } : {}) } }) : json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
     }
     if (one && m === 'PATCH') {
       const body = req.postDataJSON() as Record<string, unknown>;
@@ -657,8 +661,8 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
 // ---------------------------------------------------------------- LOW-SCREEN-CUTS-2810: a low window
 
 type Lang = 'he' | 'en' | 'ru' | 'ar';
-/** Hebrew and English are the user's choice, kept before the page starts. Arabic and Russian are not in the switch: `<html lang>` asks for them on the open page
- *  (as in evidence-i18n-arru-2550), and `words` waits for them. */
+/** Hebrew and English are the user's choice, kept before the page starts. Arabic and Russian are not in the switch, and this screen has no words in them: it stays in
+ *  Hebrew there. `<html lang>` asks for them on the open page (as in evidence-i18n-arru-2550), so what is tested is that such a page is as whole as the others. */
 async function speak(page: Page, lang: Lang) {
   if (lang === 'ru' || lang === 'ar') return;
   await page.addInitScript((l) => { try { localStorage.setItem('sw.ui.lang', l); } catch { /* about:blank has no storage */ } }, lang);
@@ -672,7 +676,8 @@ async function words(page: Page, lang: Lang) {
   await page.locator(`html[data-lang-words="${lang}"]`).waitFor({ state: 'attached', timeout: 30_000 });
   await settle(page);
   const said = await scr(page).locator('.kpis .kpi span.l').first().textContent();
-  expect(said, 'the screen speaks the language').toMatch({ he: /[\u05d0-\u05ea]/, en: /^[A-Za-z ]+$/, ru: /[\u0400-\u04ff]/, ar: /[\u0600-\u06ff]/ }[lang]);
+  expect(said, 'the words of the screen').toMatch(lang === 'en' ? /^[A-Za-z ]+$/ : /[\u05d0-\u05ea]/);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('sw-app')!).direction)).toBe(lang === 'he' || lang === 'ar' ? 'rtl' : 'ltr');
 }
 
 /** What of the card and of the row of figures is outside its box, in px: every line of the card stands inside it, and the figures stand in one row with their words whole. */
@@ -710,7 +715,7 @@ test.describe('LOW-SCREEN-CUTS-2810 the resident card and the row of figures in 
       test(`${lang}: ${kind === 'full' ? 'a card with every line it can have' : 'an ordinary card with two paired phones'} is whole, and the figures stand in one row`, async ({ page }, info) => {
         for (const size of LOW[info.project.name] ?? []) {
           await page.setViewportSize(size);
-          await open(page, { lang, ...(kind === 'full' ? { devices: 3, waiting: true, paused: true, full: true } : { devices: 2 }) });
+          await open(page, { lang, ...(kind === 'full' ? { devices: 3, waiting: true, paused: true, full: true, arabic: lang === 'ar' } : { devices: 2 }) });
           const s = scr(page);
           await toUnitIn(page);
           await expect(s.locator('tenants-resident-card [data-device]').first()).toBeAttached(); // its phones are here; in pages they may stand on the second

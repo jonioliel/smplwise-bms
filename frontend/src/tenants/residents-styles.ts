@@ -97,6 +97,11 @@ export const residentsCss = css`
   /* the installation's long lists set to scroll: every item is drawn and the list scrolls inside its own panel (api/long-lists.ts) */
   :host([data-long-lists='scroll']) .scrollable { overflow-y: auto; overscroll-behavior: contain; }
 
+  @media (max-width: 74.9375em) { /* 1199px: six figures in English have no room for their words side by side */
+    .kpis { gap: var(--sw-s-2); grid-auto-columns: minmax(0, auto); } /* by its words: a long one takes from a short one, and the row never leaves its place */
+    .kpi { gap: var(--sw-s-2); padding-inline: var(--sw-s-2); }
+    .kpi span.l { white-space: normal; line-height: 1.35; } /* words that do not fit beside each other stand in two lines, so none of them is cut */
+  }
   .steps { display: none; flex: none; }
   @media (max-width: 68.6875em) { /* 1099px */
     .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sw-s-2); }
@@ -104,9 +109,6 @@ export const residentsCss = css`
     .mid .floor { display: none; }
     .cols > .tree { display: none; }
     .panel { padding: var(--sw-s-3); }
-    .kpis { gap: var(--sw-s-2); grid-auto-columns: minmax(0, auto); } /* by its words: a long one takes from a short one, and the row never leaves its place */
-    .kpi { gap: var(--sw-s-2); padding-inline: var(--sw-s-2); }
-    .kpi span.l { white-space: normal; line-height: 1.2; } /* words that do not fit beside each other stand in two lines, so none of them is cut */
   }
   @media (max-width: 56.1875em) { /* 899px */
     :host { gap: var(--sw-s-2); }

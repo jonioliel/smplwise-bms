@@ -106,7 +106,7 @@ export class TenantsResidentCard extends LitElement {
     .kv, .dev, .err { flex: none; }
     /* the name keeps a readable width: where the role, the state and the keys leave less, the keys take a second row (they used to be cut at the end of the card) */
     h3 { flex-wrap: wrap; row-gap: var(--sw-s-1); }
-    h3 .nm { flex: 1 1 calc(var(--sw-s-10) * 2); }
+    h3 .nm { flex: 1 1 calc(var(--sw-s-10) * 2); unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; } /* a name in another direction loses its end, not its first name */
     h3 .acts { margin-inline-start: auto; }
     .kv .v.held .tag { white-space: normal; line-height: 1.2; border-radius: var(--sw-r-md); padding-block: 0; } /* until when the pairing is held: two short lines, never a cut hour */
     .devs { flex: none; }
