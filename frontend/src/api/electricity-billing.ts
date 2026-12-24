@@ -249,9 +249,9 @@ export interface BillSnapshot {
   notes: { code: string; text_he: string }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
-  /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
   /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
   paid_before?: PaidBefore;
+  /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
   how_to_pay?: Pick<HowToPay, 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'phone' | 'text'>;
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
 }
