@@ -50115,7 +50115,8 @@
       "docs/changes/METERS-DIRTY-DATA-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/METERS-DIRTY-DATA-2800. Nothing of it is in 2.79"
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/METERS-DIRTY-DATA-2800. Nothing of it is in 2.79",
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
     ],
     "owner": null,
     "commit": null,
@@ -50333,7 +50334,8 @@
       "docs/changes/HISTORY-SIZE-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80: the second part of HISTORY-SIZE-2790, which left 2.79. A draft is on pilot/HISTORY-SIZE-2800, not measured"
+      "2026-12-23: Registered as BACKLOG for 2.80: the second part of HISTORY-SIZE-2790, which left 2.79. A draft is on pilot/HISTORY-SIZE-2800, not measured",
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
     ],
     "owner": null,
     "commit": null,
@@ -50458,7 +50460,8 @@
       "docs/changes/METER-CLOCK-JUMP-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started",
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
     ],
     "owner": null,
     "commit": null,
@@ -50673,7 +50676,8 @@
       "docs/changes/METER-TOTALS-CHOICE-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 26 and 27). Nothing of it is in 2.79"
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 26 and 27). Nothing of it is in 2.79",
+      "2026-12-24: the two choices are in the train of 2.80 as METER-SUM-SETTINGS-2800. Whether anything of this row is left is decided after the release"
     ],
     "owner": null,
     "commit": null,
@@ -50758,7 +50762,8 @@
       "docs/changes/CUSTOMER-SEPARATE-DETAILS-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 28). Nothing of it is in 2.79"
+      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 28). Nothing of it is in 2.79",
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
     ],
     "owner": null,
     "commit": null,
@@ -50969,7 +50974,8 @@
       "docs/changes/METER-BELL-DEFAULT-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It waits for the owner; without an answer the row is built as written here"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It waits for the owner; without an answer the row is built as written here",
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
     ],
     "owner": null,
     "commit": null,
@@ -51009,7 +51015,8 @@
       "docs/changes/BILL-ADDRESS-APPROVAL-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It waits for the owner; without an answer the row is built as written here"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started. It waits for the owner; without an answer the row is built as written here",
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
     ],
     "owner": null,
     "commit": null,
@@ -51184,7 +51191,8 @@
       "docs/changes/CAMERA-DENY-SESSIONS-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80. Not started. No date is set"
+      "2026-12-23: Registered as BACKLOG for 2.80. Not started. No date is set",
+      "2026-12-24: moved to 2.81. It is not among the rows that the release lead named for the closing of the list of 2.80"
     ],
     "owner": null,
     "commit": null,
