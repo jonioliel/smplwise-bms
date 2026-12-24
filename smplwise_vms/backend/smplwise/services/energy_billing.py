@@ -536,18 +536,19 @@ def _hdate(day: dt.date) -> str:
     return day.strftime("%d.%m.%Y")
 
 
-def _sealed_periods(conn: sqlite3.Connection, version_ids: set[str]) -> list[tuple[dt.date, dt.date, dt.date]]:
-    """Periods (start inclusive, end exclusive) of sealed bills whose lines used one of `version_ids`, and the first day that is not theirs alone: the
-    last day itself when the bill ends inside it (TURNOVER-HOUR-REST-2810)."""
-    out: list[tuple[dt.date, dt.date, dt.date]] = []
+def _sealed_periods(conn: sqlite3.Connection, version_ids: set[str]) -> list[tuple[dt.date, dt.date, dt.date, set[str]]]:
+    """Periods (start inclusive, end exclusive) of sealed bills whose lines used one of `version_ids`, the first day that is not theirs alone (the
+    last day itself when the bill ends inside it, TURNOVER-HOUR-REST-2810), and the versions they used."""
+    out: list[tuple[dt.date, dt.date, dt.date, set[str]]] = []
     for row in conn.execute("SELECT period_start, period_end, snapshot_json FROM energy_bills WHERE state IN ('issued','sent','paid','void') AND number IS NOT NULL").fetchall():
         try:
             snapshot = json.loads(row["snapshot_json"])
         except ValueError:
             continue
-        if any(ln.get("tariff_version_id") in version_ids for ln in snapshot.get("lines") or []):
+        used = {ln.get("tariff_version_id") for ln in snapshot.get("lines") or []} & version_ids
+        if used:
             end = _date(row["period_end"])
-            out.append((_date(row["period_start"]), end, end - dt.timedelta(days=1) if "to_time" in (snapshot.get("period") or {}) else end))
+            out.append((_date(row["period_start"]), end, end - dt.timedelta(days=1) if "to_time" in (snapshot.get("period") or {}) else end, used))
     return out
 
 
@@ -571,7 +572,9 @@ def plan_version_change(conn: sqlite3.Connection, tid: str, target: sqlite3.Row,
     lo, anchor = min(old_from, effective_from), max(old_from, effective_from)
     nxt = min((d for d in others if d > anchor), default=None)
     ids = {r["id"] for r in conn.execute("SELECT id FROM energy_tariff_versions WHERE tariff_id = ?", (tid,)).fetchall()}
-    sealed = [(b, free) for a, b, free in _sealed_periods(conn, ids) if b > lo and (nxt is None or a < nxt)]
+    vid = target["id"]
+    # a bill that ends inside the first day of the span has no hours of it, unless it was issued with this very price
+    sealed = [(b, free, used) for a, b, free, used in _sealed_periods(conn, ids) if (free > lo or (b > lo and vid in used)) and (nxt is None or a < nxt)]
     old = {"effective_from": old_from.isoformat(), "price": target["price"] if old_def is None else None, "price_mode": target["price_mode"]}
     new = {"effective_from": effective_from.isoformat(), "price": str(price) if definition is None else None, "price_mode": mode}
     if old_def is not None:
@@ -583,9 +586,10 @@ def plan_version_change(conn: sqlite3.Connection, tid: str, target: sqlite3.Row,
         n = len(_drafts_in_range(conn, tid, lo, nxt))
         return {"kind": "in_place", "applies_from": effective_from.isoformat(), "old": old, "new": new, "drafts": n, "range_to": nxt.isoformat() if nxt else None,
                 "message_he": "המחיר יוחלף. התחזית וחיובים עתידיים יחושבו במחיר החדש." + _drafts_he(n)}
-    apply_from = max(effective_from, *(free for _, free in sealed))
-    if apply_from in (old_from, *others):  # another price has the day that was split
-        apply_from = max(effective_from, *(b for b, _ in sealed))
+    apply_from = max(effective_from, *(free for _, free, _ in sealed))
+    # another price has the day that was split; the corrected one itself may have it, and is then replaced there (apply_version_change), if no bill used it
+    if apply_from in others or (apply_from == old_from and any(vid in used for _, _, used in sealed)):
+        apply_from = max(effective_from, *(b for b, _, _ in sealed))
     if apply_from in others or (nxt is not None and apply_from >= nxt):
         raise conflict("tariff_period_sealed", "החשבונות שכבר הופקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
     new["effective_from"] = apply_from.isoformat()
@@ -651,7 +655,7 @@ def _recompute(conn: sqlite3.Connection, provider: Any, drafts: list[sqlite3.Row
 def apply_version_change(conn: sqlite3.Connection, tid: str, actor_id: str | None, target: sqlite3.Row, plan: dict[str, Any]) -> str:
     new = plan["new"]
     definition = tou.parse_definition(new["definition"]) if new.get("definition") is not None else None
-    if plan["kind"] == "in_place":
+    if plan["kind"] == "in_place" or new["effective_from"] == target["effective_from"]:
         conn.execute("UPDATE energy_tariff_versions SET effective_from = ?, price = ?, price_mode = ?, definition_json = ? WHERE id = ?",
                      (new["effective_from"], TOU_PRICE_PLACEHOLDER if definition is not None else new["price"], new["price_mode"], _definition_text(definition), target["id"]))
         conn.execute("UPDATE energy_tariffs SET updated_at = ? WHERE id = ?", (now_iso(), tid))

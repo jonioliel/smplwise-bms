@@ -42,8 +42,8 @@ def correction(w, bill: dict, base: str = ENERGY) -> dict:  # noqa: F811
     return w.ask("POST", f"{base}/bills/{bill['id']}/correct", {"client_request_id": uuid.uuid4().hex}, expect=201)
 
 
-def cheaper(w, day: str = "2026-01-01") -> dict:  # noqa: F811
-    return w.ask("POST", f"{ENERGY}/tariffs/{w.tariff}/versions", {"price": "0.6000", "price_mode": "ex_vat", "effective_from": day, "confirm": True})
+def cheaper(w, day: str = "2026-01-01", price: str = "0.6000", **more) -> dict:  # noqa: F811
+    return w.ask("POST", f"{ENERGY}/tariffs/{w.tariff}/versions", {"price": price, "price_mode": "ex_vat", "effective_from": day, "confirm": True, **more})
 
 
 # ================================================================ a price that is corrected after the turnover
@@ -96,6 +96,46 @@ def test_a_price_that_began_on_that_day_is_not_taken_back(w):  # noqa: F811
     assert lines(sealed) == [("2026-09-01", "2026-09-11", "0.5000"), ("2026-09-12", "2026-09-12", "0.5500")]
     assert cheaper(w, "2026-09-12")["plan"]["applies_from"] == "2026-09-13", "as before: another price has that day already"
     assert lines(correction(w, sealed)) == lines(sealed)
+
+
+def test_a_price_that_is_corrected_twice_reaches_that_day_twice(w):  # noqa: F811
+    """6.00 was typed for 0.60, and then put right: the first correction is on nobody's bill yet, so it is replaced and not followed by another."""
+    w.save(**NOON)
+    sealed = w.issue(last_of(w))
+    assert cheaper(w, price="6.0000")["plan"]["applies_from"] == "2026-09-12"
+    first = first_of(w, {"from": "2026-09-12", "to": "2026-09-16"})
+    assert lines(first) == [("2026-09-12", "2026-09-16", "6.0000")]
+    done = cheaper(w, "2026-09-12")
+    assert (done["plan"]["kind"], done["plan"]["applies_from"], done["drafts"]) == ("in_place", "2026-09-12", {"recomputed": 1, "failed": []})
+    first = w.ask("GET", f"{ENERGY}/bills/{first['id']}")
+    assert lines(first) == [("2026-09-12", "2026-09-16", "0.6000")] and first["total"] == "75.05"
+    again = correction(w, sealed)
+    assert lines(again) == [("2026-09-01", "2026-09-12", "0.5000")] and again["total"] == sealed["total"], "who left keeps the price of the bill"
+
+
+@pytest.mark.parametrize("day, kind, applies, expected", [
+    ("2026-09-10", "later_only", "2026-09-12", [("2026-09-12", "2026-09-16", "0.6000")]),
+    ("2026-09-13", "in_place", "2026-09-13", [("2026-09-12", "2026-09-12", "0.5000"), ("2026-09-13", "2026-09-16", "0.6000")]),
+], ids=["to an earlier day", "to a later day"])
+def test_a_corrected_price_that_is_moved(w, day, kind, applies, expected):  # noqa: F811
+    """The day that the person asks for, but never the hours that were billed; the wrong price is left on no hour."""
+    w.save(**NOON)
+    w.issue(last_of(w))
+    [wrong] = [v for v in cheaper(w, price="6.0000")["versions"] if v["effective_from"] == "2026-09-12"]
+    done = cheaper(w, day, replace_version_id=wrong["id"])
+    assert (done["plan"]["kind"], done["plan"]["applies_from"]) == (kind, applies)
+    assert sorted(v["price"] for v in done["versions"]) == ["0.5000", "0.6000"]
+    assert lines(first_of(w, {"from": "2026-09-12", "to": "2026-09-16"})) == expected
+
+
+def test_a_corrected_price_that_was_billed_is_not_replaced(w):  # noqa: F811
+    """Who entered was billed with it until the 13th: the next correction begins after that bill, as with every bill."""
+    w.save(**NOON)
+    w.issue(last_of(w))
+    cheaper(w, price="0.5500")
+    w.issue(first_of(w, {"from": "2026-09-12", "to": "2026-09-13"}))
+    done = cheaper(w, "2026-09-12")
+    assert (done["plan"]["kind"], done["plan"]["applies_from"]) == ("later_only", "2026-09-14")
 
 
 def test_the_same_with_a_price_by_the_hours_of_the_day(w):  # noqa: F811
