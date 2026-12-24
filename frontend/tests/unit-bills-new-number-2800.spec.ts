@@ -29,7 +29,8 @@ test('why he may not say it is said in words, and who said it', () => {
   expect(more({ may_confirm: false, why_not: 'wrote_the_number' })).toBe('המספר נכתב על ידך, ולכן מנהל אחר מאשר.');
   expect(more({ may_confirm: false, why_not: 'writer_unknown' })).toBe('לא ידוע מי כתב את המספר, ולכן אי אפשר לאשר.');
   expect(more(SAID)).toBe('מנהל לדוגמה, 22.12.2026');
-  expect(more({ receives_bills: false })).toBe('הדייר לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
+  expect(more({ may_confirm: false }), 'he keeps the bills of one kind only').toBe('רק מי שאחראי על כל החשבונות, חשמל ומים, מאשר.');
+  expect(more({ receives_bills: false })).toBe('לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
 });
 
 test('the question names the numbers, the days and the danger, and in the watch week the inquiries too', () => {
@@ -38,5 +39,9 @@ test('the question names the numbers, the days and the danger, and in the watch 
   expect(ask({ number_before: null, changed_by: null })).toContain('מספר חדש, שנגמר ב־02, נרשם ב־01.12.2026. אחרי האישור');
   expect(ask({ changed_at: '2026-12-20T08:00:00Z' })).toContain('גם הפניות הקודמות של הכרטיס ייפתחו לו.');
   expect(ask({ state: 'open' })).toContain('החשבונות כבר מוצגים לו.');
+  const later = ask({ receives_bills: false });
+  expect(later, 'nothing is shown to who is not marked, and the question does not say it is').toContain('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצגו לו 2 חשבונות, מ־01.10.2026 עד 30.11.2026.');
+  expect(later).not.toContain('אחרי האישור');
+  expect(ask({ receives_bills: false, bills: { count: 1, first: '2026-10-01', last: '2026-10-31' } })).toContain('אם יסומן, יוצג לו חשבון אחד, מ־01.10.2026 עד 31.10.2026.');
   expect(askedToWithdraw(n(SAID)).body).toBe('2 חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב.');
 });

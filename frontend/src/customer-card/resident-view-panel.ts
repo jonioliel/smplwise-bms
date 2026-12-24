@@ -121,7 +121,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     const why = p.why.filter((w): w is Exclude<Why, 'new_number'> => w !== 'new_number');
     if (!why.length && !off && !hidden.length && !said && !p.waiting.count) return nothing;
     const row = (w: Exclude<Why, 'new_number'>) => html`<li class="note-box ${w === 'no_unit' || w === 'no_days' || w === 'no_number' ? '' : 'calm'}" data-why=${w}><span>${whyText(w, p)}</span>${this.fix(w)}</li>`;
-    const number = said ? html`<li data-why="new_number"><new-number-bills box card-id=${p.card_id} .value=${said} @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.written ? this.say('card-view-read') : undefined)}></new-number-bills></li>`
+    const number = said ? html`<li data-why="new_number"><new-number-bills box card-id=${p.card_id} .value=${said} @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.reading ? undefined : this.say('card-view-read'))}></new-number-bills></li>`
       : p.waiting.count ? html`<li class="note-box" data-why="new_number"><span>${waitingText(p)}</span></li>` : nothing;
     return html`<ul class="why" aria-label=${tr('למה לא הכול מוצג לו')}>${off ? html`<li class="note-box" data-why="app_off"><span>${tr('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.')}</span></li>` : nothing}${number}${why.map(row)}${hidden.length ? html`<li class="note-box" data-why="hidden"><span>${hiddenText(hidden)}</span>${this.meter()}</li>` : nothing}</ul>`;
   }

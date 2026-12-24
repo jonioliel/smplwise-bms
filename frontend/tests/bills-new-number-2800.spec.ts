@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
 import { gotoApp } from './helpers/app-ready';
-import { serveNumber } from './helpers/new-number-data';
+import { newNumber, SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: on the customer's card the same row stands in the panel of what one person sees (customer-resident-view-2810.spec.ts).
@@ -32,10 +32,13 @@ const whole = async (page: Page, r: Locator) => {
     return mine.width > 0 && mine.left >= card.left - 1 && mine.right <= card.right + 1 && mine.bottom <= card.bottom + 1 && [...el.querySelectorAll<HTMLElement>('.v, button')].every((x) => x.scrollWidth <= x.clientWidth + 1);
   }), 'nothing of the row is cut').toBe(true);
 };
-/** The invented server of the residents first: what is registered later answers first. */
-async function openResident(page: Page, number: Parameters<typeof serveNumber>[1] = {}, more = BILLS, lang: 'he' | 'en' = 'he', scheme: 'light' | 'dark' = 'light') {
-  await residents(page, true, lang, more);
-  const s = await serveNumber(page, number);
+/** The invented server of the residents first: what is registered later answers first. `set`: before the screen opens, for a card in the
+ *  watch week of its new number. */
+async function openResident(page: Page, number: Parameters<typeof serveNumber>[1] = {}, more = BILLS, lang: 'he' | 'en' = 'he', scheme: 'light' | 'dark' = 'light', set?: (s: NumberServer) => void) {
+  let s: NumberServer | undefined;
+  await residents(page, true, lang, more, undefined, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now) } : {}) } : {}));
+  s = await serveNumber(page, number);
+  set?.(s);
   await gotoApp(page, at(RESIDENT, scheme));
   const card = page.locator('tenants-resident-card [data-tenants-card]');
   await page.locator('tenants-residents').first().waitFor();
@@ -120,6 +123,115 @@ test('resident: who does not keep the bills does not ask at all', async ({ page 
   const s = await openResident(page, {}, []);
   await expect(page.locator(row)).toHaveCount(0);
   expect(s.calls).toEqual([]);
+});
+
+const WATCH = 'tenants-resident-card [data-watch-row]';
+const OLD_WORD = 'tenants-resident-card [data-same-person]';
+const watched = (page: Page, set: (s: NumberServer) => void = () => {}, number: Parameters<typeof serveNumber>[1] = {}, more = BILLS) => openResident(page, number, more, 'he', 'light', set);
+const readAgain = (page: Page) => page.locator('tenants-resident-card').evaluate((el) => el.dispatchEvent(new CustomEvent('card-changed', { bubbles: true, composed: true })));
+/** One word on the card at most: the row of the watch week has no second one. */
+const oneWord = async (page: Page, inRow: number) => {
+  await expect(page.locator(WATCH)).toBeVisible();
+  await expect(page.locator(OLD_WORD), 'no word without the question').toHaveCount(0);
+  await expect(page.locator('[data-number-confirm]')).toHaveCount(inRow);
+};
+
+test('resident, in the watch week: another screen said it first, and both rows of the card say so', async ({ page }) => {
+  const s = await watched(page);
+  await expect(page.locator(row)).toContainText('מחכים לאישור');
+  await oneWord(page, 1);
+  s.now = { ...s.now, ...SAID, revision: 8 };
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  await oneWord(page, 0);
+  const reads = s.calls.length;
+  await page.waitForTimeout(700);
+  expect(s.calls.length, 'and it reads no more').toBe(reads);
+});
+
+test('resident, in the watch week: a slow reading offers no other word, and what it answers late does not cover a newer answer', async ({ page }) => {
+  let first = () => {};
+  const s = await watched(page, (it) => { it.hold = new Promise<void>((ok) => { first = ok; }); });
+  await expect.poll(() => s.calls.length).toBeGreaterThan(0);
+  await oneWord(page, 0);
+  delete s.hold;
+  s.now = { ...s.now, ...SAID, revision: 8 };
+  await readAgain(page);
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  first();
+  await expect(page.locator(row), 'the first reading was asked before the word').toContainText('אושר שזה אותו דייר');
+  await page.waitForTimeout(500);
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר');
+  await oneWord(page, 0);
+});
+
+test('resident, in the watch week: a reading that failed offers no other word, and is read again', async ({ page }) => {
+  const s = await watched(page, (it) => { it.refuse = { status: 500, code: 'internal', user_message: 'תקלה' }; });
+  await expect(page.locator(row)).toContainText('המצב לא נטען');
+  await oneWord(page, 0);
+  await picture(page, 'resident-watch-failed');
+  delete s.refuse;
+  await page.locator(`${row} button`).click();
+  await expect(page.locator(row)).toContainText('מחכים לאישור');
+  await oneWord(page, 1);
+});
+
+test('resident, in the watch week: the word was written and its answer was lost, so the card is read again', async ({ page }) => {
+  const s = await watched(page);
+  s.lost = true;
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  await oneWord(page, 0);
+  expect(s.calls.filter((c) => c.startsWith('confirm'))).toHaveLength(1);
+});
+
+test('resident, in the watch week: who keeps the bills of electricity only reads who confirms, and has no word', async ({ page }) => {
+  await watched(page, undefined, { may_confirm: false }, ['energy.view', 'energy.bills']);
+  await expect(page.locator(row)).toContainText('רק מי שאחראי על כל החשבונות, חשמל ומים, מאשר.');
+  await oneWord(page, 0);
+  await whole(page, page.locator(row));
+  await picture(page, 'resident-one-kind');
+});
+
+const NO = { may_confirm: false };
+const STATES: Record<string, Partial<ReturnType<typeof newNumber>>> = {
+  waiting: {}, opens: { rule: 'after_week', opens_on: '2026-12-08T08:00:00Z' }, withdrawn: { state: 'withdrawn', said_by: 'מנהל לדוגמה' }, restored: { state: 'withdrawn' }, confirmed: SAID, open: { state: 'open', rule: 'after_week' },
+  mine: { ...NO, why_not: 'wrote_the_number' }, unknown: { ...NO, why_not: 'writer_unknown' }, 'one kind': NO, 'one kind, withdrawn': { ...NO, state: 'withdrawn', said_by: 'מנהל לדוגמה' },
+  unmarked: { receives_bills: false }, 'unmarked, withdrawn': { receives_bills: false, state: 'withdrawn', said_by: 'מנהל לדוגמה' }, 'unmarked, confirmed': { ...SAID, receives_bills: false },
+};
+for (const lang of ['he', 'en'] as const) {
+  test(`resident: the card is whole in every state of the row, in the watch week and after it, ${lang}`, async ({ page }) => {
+    const cut: string[] = [];
+    for (const week of [true, false]) {
+      const s = await openResident(page, {}, BILLS, lang, 'light', week ? () => {} : undefined);
+      await expect(page.locator(row)).toBeVisible();
+      let count = 10;
+      for (const [name, over] of Object.entries(STATES)) {
+        s.now = newNumber({ ...over, revision: 100 + ++count, bills: { count, first: '2026-10-01', last: '2026-11-30' } });
+        await readAgain(page);
+        await expect(page.locator(row), name).toContainText(String(count));
+        const left = await page.locator('tenants-resident-card').evaluate((el) => {
+          const card = el.shadowRoot!.querySelector('.rcard')!, date = el.shadowRoot!.querySelector('[data-watch-row] .v');
+          return `${card.scrollHeight - card.clientHeight} px of the card, ${date ? date.scrollWidth - date.clientWidth : 0} px of the date`;
+        });
+        if (left !== '0 px of the card, 0 px of the date') cut.push(`${week ? 'in the week' : 'after it'}, ${name}: ${left}`);
+        if (week && ['waiting', 'unmarked, withdrawn'].includes(name)) await picture(page, `resident-week-${name.replace(/\W+/g, '-')}-${lang}`);
+      }
+    }
+    expect(cut).toEqual([]);
+  });
+}
+
+test('resident, in the watch week: who keeps no bills has the word of the week as before', async ({ page }) => {
+  const s = await watched(page, undefined, {}, []);
+  await page.locator(OLD_WORD).click();
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  expect(s.calls).toEqual(['same-person']);
 });
 
 test('customer: who has the card without the residents\' page does not ask', async ({ page }) => {

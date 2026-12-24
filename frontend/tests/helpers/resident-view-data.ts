@@ -75,6 +75,8 @@ export interface ViewServer {
   card: CustomerResidentView;
   /** The status of the next answers about the whole card, or about one person. */
   refuse?: { status: number; only?: 'card' | 'one' };
+  /** Somebody else gave the word first: the next one is refused, and the card is already as after it. */
+  moved?: boolean;
 }
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const problem = (status: number) => ({ code: status === 403 ? 'forbidden' : status === 404 ? 'not_found' : 'internal', user_message: status < 500 ? 'אין גישה' : 'השרת לא ענה', retryable: status >= 500, correlation_id: '', details: {} });
@@ -108,6 +110,10 @@ export async function serveView(page: Page, people: readonly OneOfThem[] = FAMIL
       Object.assign(p, opens ? { bills: all, waiting: NONE, why: p.why.filter((w) => w !== 'new_number'), since: '2026-03-01' } : { bills: between(2, '2026-11-01', '2026-11-30'), waiting: n.bills, why: ['new_number'], since: '2026-11-01' });
       const him = s.people.find((x) => x.id === id);
       if (him) him.one = { ...him.one, bills: seen(opens ? bills : bills.slice(0, 2), opens ? '2026-03-01' : '2026-11-01'), usage: opens ? [POWER, WATER] : (him.one?.usage ?? []) };
+    }
+    if (what && s.moved) {
+      s.moved = false;
+      return json(route, { ...problem(409), code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' }, 409);
     }
     return json(route, now);
   });

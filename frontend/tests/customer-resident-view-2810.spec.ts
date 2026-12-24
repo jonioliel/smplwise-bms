@@ -122,6 +122,18 @@ test('a new number is confirmed from the panel; what he sees is read again, and 
   await expect((await rowOf(page, 'c2-p2')).locator('[data-sees]')).toHaveText('רואה 3 חשבונות');
 });
 
+test('a word that was refused, because somebody else gave it first: the reason is said, and the whole card is read again', async ({ page }) => {
+  const s = await open(page);
+  const panel = await watch(page, 'c2-p2');
+  s.moved = true;
+  await panel.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(panel.locator('[role="alert"]')).toHaveText('הכרטיס השתנה בינתיים.');
+  await expect(panel.locator('[data-why="new_number"]')).toContainText('אושר שזה אותו דייר');
+  await expect(panel.locator('[data-bill]')).toHaveCount(3);
+  expect(s.calls).toEqual(['card', 'one c2-p2', 'confirm c2-p2', 'number c2-p2', 'card', 'one c2-p2']);
+});
+
 test('whoever is not marked: what the mark would open, and the way to the window where it is put', async ({ page }) => {
   await open(page);
   const panel = await watch(page, 'c2-p3');
