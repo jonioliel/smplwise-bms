@@ -70,6 +70,15 @@ export interface ControlMeter {
   yesterday: number | null;
   /** The difference between its load and the meters it feeds, as the server works it out; null = it feeds none, or has no value now. */
   gap: Gap | null;
+  /** What the meters it feeds measure now, as the server adds it up; null = it feeds none (or the server is from before 2.83). */
+  below: Below | null;
+}
+/** METERS-DIAGRAM-ALL-2830: the load of the meters right under a meter (kW; a board among them that does not report stands for the meters under it), and how
+ * many of all the meters under it, on every level, have a value now. */
+export interface Below {
+  sum: number | null;
+  measured: number;
+  count: number;
 }
 
 /** The 25 values of a three-phase meter: 7 of the whole meter and 6 of every phase. */

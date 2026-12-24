@@ -72,6 +72,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
       powerReadAt: ms(now?.link.power_read_at ?? null), detailReadAt: ms(now?.link.detail_read_at ?? null), values: now && m.status !== 'paused' ? readingsOf(now) : {},
       reading: m.reading_kwh, today: m.today_kwh, month: m.month_kwh, yesterday: w.yesterday_kwh,
       gap: w.gap && { own: w.gap.own_kw, sum: w.gap.sum_kw, gap: w.gap.gap_kw, pct: w.gap.gap_pct, missing: w.gap.missing, count: w.gap.count },
+      below: w.below ? { sum: w.below.sum_kw, measured: w.below.measured, count: w.below.count } : null,
     };
   });
   const alerts = new Map(meters.map((m) => [m.id, said.alerts.filter((a) => a.meter_id === m.id).map((a) => alertOn(m, a)).sort((a, b) => ALERT_KINDS.indexOf(a.kind) - ALERT_KINDS.indexOf(b.kind))]));

@@ -30,7 +30,7 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src')
 const ok = (value: number): Reading => ({ value, state: 'ok', reason: null, readAt: 1, last: value });
 const meter = (id: string, values: Record<string, Reading>, more: Partial<ControlMeter> = {}): ControlMeter => ({
   id, name: id, status: 'reporting', model: 'm', role: 'unit', parent: null, placed: true, floor: 'f0', floorName: 'f0', spotId: 's', spot: 's', type: 'apartment', typeName: 'apartment', customer: null, customerId: null, whose: '', accounts: [], address: 1, powerReadAt: 1, detailReadAt: 1,
-  values, reading: 0, today: 0, month: 0, yesterday: 0, gap: null, ...more,
+  values, reading: 0, today: 0, month: 0, yesterday: 0, gap: null, below: null, ...more,
 });
 const kinds = (m: ControlMeter, all: ControlMeter[] = [m]) => alertsOf(m, all).map((a) => a.kind);
 

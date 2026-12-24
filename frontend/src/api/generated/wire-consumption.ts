@@ -143,6 +143,7 @@ export interface ControlMeter {
   gap: MeterGap | null;
   alerts: ("gap" | "limit" | "never" | "pf" | "silent" | "spread" | "voltage")[];
   buildings?: string[] | null;
+  below?: MeterBelow | null;
 }
 
 export interface ControlMeterCounts {
@@ -1731,6 +1732,16 @@ export interface MeterAlertList {
 }
 
 /**
+ * METERS-DIAGRAM-ALL-2830: the meters a meter feeds, now. `sum_kw` = the load of the meters right under it (one that has no value stands for the
+ * meters under it), null when none is known. `measured` of the `count` meters under it, on every level, have a value now.
+ */
+export interface MeterBelow {
+  sum_kw: number | null;
+  measured: number;
+  count: number;
+}
+
+/**
  * `reason`: why there is nothing to show (`no_meters`), or why no measurement can be shown (`no_measurements`: no meter gives more than its
  * counter; `disconnected`: the infrastructure is not connected now). `customers_visible` false = names were left out of this answer.
  */
@@ -1764,8 +1775,8 @@ export interface MeterFeed {
 }
 
 /**
- * The load of a meter against the sum of the meters it feeds, now (kW). `missing` of the `count` meters have no value: their load is in
- * the difference.
+ * The load of a meter against the sum of the meters it feeds, now (kW). A meter among them that has no value stands for the meters under it
+ * (METERS-DIAGRAM-ALL-2830). `missing` of the `count` meters are not known, or not all of what is under them is: their load is in the difference.
  */
 export interface MeterGap {
   own_kw: number;

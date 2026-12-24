@@ -11,7 +11,7 @@ import { elec } from '../api/electricity-billing';
 import type { ControlAdapter, HistoryAsk, LimitKey, LimitSettings, MeterControl, MeterTree, SumSettings } from '../api/electricity-control';
 import type * as Wire from '../api/generated/wire-consumption';
 import { ALERT_KINDS, TIMED_KINDS, num, readingsOf, type AlertKind, type Role, type TimedKind } from '../meter-control/model';
-import { DEFAULT_LIMITS, alertsOf, gapOf, type Judged } from '../meter-control/rules';
+import { DEFAULT_LIMITS, alertsOf, belowOf, gapOf, type Judged } from '../meter-control/rules';
 import { energyAccess } from './access';
 import { totalsOf } from './totals-mock';
 
@@ -110,12 +110,13 @@ async function answer(): Promise<{ b: ControlBuilding; list: Meter[]; parents: M
     const j = judged[i] as Judged;
     const feeds = judged.filter((x) => x.parent === m.id).length;
     const gap = gapOf(j, judged);
+    const below = belowOf(j, judged);
     const mine = accounts.map((a) => a.account).filter((a) => a.formula.meter_ids.includes(m.id));
     const owner = mine.length === 1 ? mine[0]?.customer : null;
     const role: Role = feeds ? (j.parent ? 'board' : 'main') : m.main ? 'board' : m.place?.unit_id ? 'unit' : 'shared';
     return {
       meter_id: m.id, name: m.name, role, parent_id: j.parent, placed: parents.has(m.id), feeds, ...b.facts(m.id), customer: owner && (bills || manage) ? { id: owner.id, name: owner.name } : null, accounts: mine.map((a) => ({ id: a.id, name: a.name })),
-      gap: gap && { own_kw: gap.own, sum_kw: gap.sum, gap_kw: gap.gap, gap_pct: gap.pct, missing: gap.missing, count: gap.count }, alerts: alerts.filter((a) => a.meter_id === m.id).map((a) => a.kind),
+      gap: gap && { own_kw: gap.own, sum_kw: gap.sum, gap_kw: gap.gap, gap_pct: gap.pct, missing: gap.missing, count: gap.count }, below: below && { sum_kw: below.sum, measured: below.measured, count: below.count }, alerts: alerts.filter((a) => a.meter_id === m.id).map((a) => a.kind),
     };
   });
   const parts = totalParts(list, (id) => (parents.has(id) || judged.some((x) => x.parent === id) ? parentOf(id) : undefined));

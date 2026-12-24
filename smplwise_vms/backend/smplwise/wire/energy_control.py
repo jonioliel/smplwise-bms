@@ -112,13 +112,21 @@ class ControlAccount(WireModel):
 
 
 class MeterGap(WireModel):
-    """The load of a meter against the sum of the meters it feeds, now (kW). `missing` of the `count` meters have no value: their load is in
-    the difference."""
+    """The load of a meter against the sum of the meters it feeds, now (kW). A meter among them that has no value stands for the meters under it
+    (METERS-DIAGRAM-ALL-2830). `missing` of the `count` meters are not known, or not all of what is under them is: their load is in the difference."""
     own_kw: float
     sum_kw: float
     gap_kw: float
     gap_pct: float | None
     missing: int
+    count: int
+
+
+class MeterBelow(WireModel):
+    """METERS-DIAGRAM-ALL-2830: the meters a meter feeds, now. `sum_kw` = the load of the meters right under it (one that has no value stands for the
+    meters under it), null when none is known. `measured` of the `count` meters under it, on every level, have a value now."""
+    sum_kw: float | None
+    measured: int
     count: int
 
 
@@ -138,6 +146,7 @@ class ControlMeter(WireModel):
     gap: MeterGap | None
     alerts: list[AlertKind]
     buildings: list[str] | None = None
+    below: MeterBelow | None = None  # null = it feeds none; a server before 2.83 does not say it
 
 
 class ControlMeterCounts(WireModel):

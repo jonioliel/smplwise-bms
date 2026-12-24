@@ -20,7 +20,7 @@ export function asMeter(v: VirtualItem, place: string): ControlMeter {
     id: v.id, name: v.name, status: 'reporting', model: '', role: 'shared', parent: null, placed: true, floor: floorOf(v), floorName: place, spotId: '', spot: place,
     type: 'virtual', typeName: '', customer: null, customerId: null, whose: '', accounts: [], address: null, powerReadAt: read, detailReadAt: null,
     values: { 'power:': { value: v.now.value, state: v.now.value === null ? 'missing' : 'ok', reason: null, readAt: read, last: v.now.value } },
-    reading: null, today: v.today.value, month: v.month.value, yesterday: v.yesterday.value, gap: null,
+    reading: null, today: v.today.value, month: v.month.value, yesterday: v.yesterday.value, gap: null, below: null,
   };
 }
 
