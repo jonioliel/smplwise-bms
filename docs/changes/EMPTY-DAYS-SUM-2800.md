@@ -49,7 +49,7 @@ The server already sends the consumption of each account (`accounts[].empty`), s
 
 ## Tests
 
-All of 2026-12-23, on the test server.
+All of 2026-12-23, on the test server, in the hour of the workstation.
 
 | Hour | What ran, on which code | Result |
 |---|---|---|
@@ -64,7 +64,14 @@ All of 2026-12-23, on the test server.
 | 22:52 | Types of the application and of the tests, lint of the changed files, on `a9c0418af` | clean |
 | 22:54 | The sum of the empty days, the room of the turnover and of the card, the figures, the approval and the amounts, on `a9c0418af` | 53 passed |
 | 22:57 | The approval spec ten times, on `a9c0418af` | 60 passed |
-| | All of the above once more on `9241d39c8`, the tree with the second group of the train | waits in the queue of the test server: NOT_RUN |
+| 23:44 | `customer-empty-use-2800` and `customer-turnover-2780` in three projects, on `51f31c43d` with the second group of the train | 136 passed, 146 skipped |
+| 23:46 | The room of the turnover and of the card, the figures, the approval and the amounts, the same head | 49 passed |
+| 23:52 | The five neighbours of the card in three projects, the same head | 201 passed, 9 skipped |
+| 23:53 | The three unit specs, the same head | 36 passed |
+| 23:55 | The approval spec with residents who come a second and a half late: before `a9c0418af`, and after it | 6 failed; 6 passed |
+| 24.12 00:11 | Types of the application and of the tests, the same head | clean |
+
+The lint of `51f31c43d` did not run (its list of files held files that only the newer train has). The 17 files of the row are the same, letter by letter, as in the clean lint of `a9c0418af`.
 
 Not run (NOT_RUN): the full gate and the pixel comparison (they run on the train), a real phone and tablet, a real screen reader, Arabic and Russian.
 
@@ -102,6 +109,6 @@ are stored with 256 colours, so they are not a baseline for a pixel comparison. 
 {"id": "AT-EMPTY-DAYS-SUM-2800-1", "requirement_ids": ["R-EMPTY-DAYS-SUM-2800-1"], "task_ids": ["EMPTY-DAYS-SUM-2800"],
  "title": "The sums of the empty days, the list behind them, and the room of the turnover and of the card", "kind": "ui", "preconditions": ["A development server"],
  "procedure": ["cd frontend && npx playwright test --project=desktop tests/customer-empty-use-2800.spec.ts tests/customer-turnover-room-2800.spec.ts tests/customer-card-room-2800.spec.ts tests/customer-figures-2800.spec.ts"],
- "expected": "All tests pass", "status": "NOT_RUN", "notes": "Registered 2026-12-23; the runs of the branch are in docs/changes/EMPTY-DAYS-SUM-2800.md.",
+ "expected": "All tests pass", "status": "PASS", "notes": "On the branch at 51f31c43d, with the second group of the train; every run is in docs/changes/EMPTY-DAYS-SUM-2800.md.",
  "commit": null, "environment": null, "evidence": [], "executed_at": null}
 ```

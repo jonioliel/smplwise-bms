@@ -166,7 +166,7 @@ export class ElecMeterPicker extends LitElement {
       device: m.device_name ?? '',
       entity: m.entity_name ?? '',
       area: m.area_name ?? '',
-      value: `${fmtKwh(m.reading_kwh)} kWh`,
+      value: m.reading_kwh === null ? '' : `${fmtKwh(m.reading_kwh)} kWh`,
       verdict: m.status === 'reporting' ? 'ok' : 'warn',
       message: m.status === 'stale' ? tr('המונה לא מדווח כרגע') : m.status === 'paused' ? tr('המונה מושהה') : '',
       sensor: false,

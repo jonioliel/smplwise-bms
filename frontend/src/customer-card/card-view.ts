@@ -193,7 +193,7 @@ export class CustomerCardView extends CustomerScreen {
         : last.change <= 0 ? tr('{month}: {n} {unit}, {p}% פחות מלפני שנה', { month: monthText(last.month), n: whole(last.value), unit, p: -last.change })
         : tr('{month}: {n} {unit}, {p}% יותר מלפני שנה', { month: monthText(last.month), n: whole(last.value), unit, p: last.change })}</p>
         <customer-use-bars class="grow" .months=${months} unit=${unit}></customer-use-bars>${this.meters(c)}`
-        : this.nothingHere('activity', tr('אין עדיין קריאות מונה ללקוח הזה.'))}`;
+        : this.nothingHere('activity', c.useByBill ? tr('הצריכה תופיע אחרי החשבון הראשון.') : tr('אין עדיין קריאות מונה ללקוח הזה.'))}`;
   }
 
   /** The customer's meters, each leading to its one page; the values themselves are not drawn here again. */

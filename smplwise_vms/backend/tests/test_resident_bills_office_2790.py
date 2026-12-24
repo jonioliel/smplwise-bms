@@ -330,8 +330,9 @@ def test_a_mark_does_not_pass_to_the_number_a_restore_brings_back(w):
     assert marked() == {ids[ELI], ids[PARTNER]}, "an archive that knows the marks brings its own"
 
 
-def test_a_contact_that_a_merge_adds_again_comes_without_the_mark(w):
-    """He was taken off the customer, and his card has another number by now. Whoever is a contact today keeps what today says."""
+def test_a_contact_who_was_taken_off_the_customer_stays_off_after_a_merge(w):
+    """CUSTOMER-ROLE-2800: the people of a customer who is here are the ones of today, so what he was let see does not come back either.
+    Whoever is a contact today keeps what today says."""
     w.mark(DANA, PARTNER)
     path = archive(w)
     card = w.g.card_now(PARTNER)
@@ -344,9 +345,9 @@ def test_a_contact_that_a_merge_adds_again_comes_without_the_mark(w):
 
     ids = {name: w.g.cards[name]["id"] for name in (DANA, ELI, PARTNER)}
     assert contacts() == {ids[DANA]: 1, ids[ELI]: 0}
-    assert restore(w, path, "merge") == {"marks": 1}
-    assert contacts() == {ids[DANA]: 1, ids[ELI]: 0, ids[PARTNER]: 0}
-    assert restore(w, path, "merge") == {}, "the second time he is here"
+    for _ in range(2):
+        assert restore(w, path, "merge") == {"contacts": 1}
+        assert contacts() == {ids[DANA]: 1, ids[ELI]: 0}
 
 
 def test_the_contact_of_an_erased_resident_is_told_once(w):
@@ -360,11 +361,12 @@ def test_the_contact_of_an_erased_resident_is_told_once(w):
 
 
 def test_a_card_that_a_merge_adds_brings_its_own_mark(w):
-    """The number on it and the mark are of one time."""
+    """The number on it and the mark are of one time. A resident who is here comes back with a customer who is not here, and without the mark:
+    his card is the one of today."""
     from smplwise.services import customer_restore
 
     dana, card = w.customers[DANA]["id"], w.g.cards[ELI]["id"]
-    data = {"customer_contacts": [{"customer_id": dana, "card_id": "not-here", "sees_bills": 1}, {"customer_id": dana, "card_id": card, "sees_bills": 1}, "not a row"]}
+    data = {"customer_contacts": [{"customer_id": dana, "card_id": "not-here", "sees_bills": 1}, {"customer_id": "gone", "card_id": card, "sees_bills": 1}, "not a row"]}
     with w.g.db.connection() as conn:
         assert customer_restore.leave_out(conn, data) == {"marks": 1}
     assert [r["sees_bills"] for r in data["customer_contacts"][:2]] == [1, 0]

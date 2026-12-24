@@ -3,6 +3,7 @@
 - MAIN_TABLES (the 0150 meter registry) join `backup.PROJECT_TABLES`; an archive written before the module existed keeps the
   current rows on a `replace` restore (KEEP_WHEN_ABSENT) - an older backup never empties the meters.
 - Every archive carries `water/daily.json` (the daily totals keyed by meter id) whenever water.db exists.
+- `water/split-days.json`: the quarter hours of the days that are split between two customers (energy_backup.add_split), when there are any.
 - With `water.include_history_in_backup` (default OFF) the archive also carries `water/water.db`, a consistent copy (SQLite online
   backup API).
 - Restore: only the allow-listed tables and columns of the store (energy_store.BACKUP_COLUMNS - the same schema), only for meter ids
@@ -14,9 +15,11 @@ import logging
 import sqlite3
 import tempfile
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from . import energy_backup as eb
 from . import water_meters as wm
 
 log = logging.getLogger("smplwise.water")
@@ -28,6 +31,7 @@ MAIN_TABLES = ["water_meters", "water_meter_epochs", "water_meter_manual_reading
                "water_tariffs", "water_tariff_versions", "water_accounts", "water_account_meters", "water_bills", "water_bill_events", "water_auto_runs"]
 KEEP_WHEN_ABSENT = frozenset(MAIN_TABLES)
 DAILY_MEMBER = "water/daily.json"
+SPLIT_MEMBER = "water/split-days.json"
 DB_MEMBER = "water/water.db"
 MAX_DB_BYTES = 4 * 1024 * 1024 * 1024
 
@@ -40,7 +44,7 @@ def include_history(conn: sqlite3.Connection) -> bool:
     return bool(row and row[0] == "true")
 
 
-def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool) -> dict[str, Any]:
+def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool, split: Sequence[tuple[str, int, int]] = ()) -> dict[str, Any]:
     """Write the water members into an open archive. Never raises (a backup is never lost over the water part)."""
     path = Path(settings.data_dir) / wm.FILE_NAME
     if not path.exists():
@@ -49,7 +53,7 @@ def add_to_zip(settings: Any, z: zipfile.ZipFile, *, with_history: bool) -> dict
         store = wm.store_for(settings)
         rows = store.export_daily()
         z.writestr(DAILY_MEMBER, json.dumps(rows, ensure_ascii=False))
-        info: dict[str, Any] = {"daily": len(rows), "history": False}
+        info: dict[str, Any] = {"daily": len(rows), "history": False, **eb.add_split(store, z, SPLIT_MEMBER, split)}
         if with_history:
             with tempfile.TemporaryDirectory() as tmp:
                 copy = Path(tmp) / wm.FILE_NAME
@@ -89,4 +93,5 @@ def restore_from_zip(settings: Any, z: zipfile.ZipFile, names: set[str], *, allo
             rows = []
         if isinstance(rows, list):
             out["daily"] = store.import_daily(rows, allowed_meters, replace)
+        out |= eb.restore_split(store, z, SPLIT_MEMBER, names, allowed_meters, replace)
     return out

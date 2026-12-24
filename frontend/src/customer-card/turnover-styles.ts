@@ -14,11 +14,14 @@ export const turnoverCss = css`
   .hd + .dim { margin-block-start: calc(-1 * var(--sw-s-1)); }
   .col .hd:not(:first-child) { margin-block-start: var(--sw-s-2); }
   .pairf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-3); align-items: start; }
+  .pairf.hour { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .read { flex: 0 1 calc(var(--sw-s-10) * 4); min-inline-size: 0; }
+  .pill.mini[aria-pressed='true'] { background: var(--sw-accent-soft); color: var(--sw-accent-text); }
   .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
   .well .tx small + small { margin-block-start: 0; }
   .nb { white-space: nowrap; }
   /* an amount, a consumption and a day are never cut: with no room beside the dates they go to the next line, whole */
-  .well .tx .owes, [data-final] .tx small, [data-opens] .tx small:last-child { white-space: normal; }
+  .well .tx .owes, .well .tx .said, [data-final] .tx small, [data-opens] .tx small:last-child { white-space: normal; }
   .over b, .well .tx b { unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }
   .well .side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sw-s-1); flex: none; }
   .well[data-off] { background: transparent; border: thin dashed var(--sw-border-strong); }

@@ -67,6 +67,14 @@ The record of a replacement (`audit_log`) has the ratio and the limit of before 
 
 `max_kw` is raised by the rule of a new meter when the ratio grows. It is never lowered: a person may have set it.
 
+**Written down late.** A replacement may be sent with its time, after the ratio was already corrected from a later date. The last reading of the old meter is
+then multiplied by the ratio the meter had at the replacement, not by the one of now. The screens never send a time; the API may. A correction from the day of
+a replacement names the ratio of the new meter as the one before it, and the same correction again is refused (`ratio_same`).
+
+**A ratio that was forgotten twice.** A meter that replaces a corrected one is counted on the scale of the one before it. When its own ratio is too low as well,
+the two mistakes multiply and a stored Wh would stand for 6.4 kWh (80 twice) or 160 kWh (400 twice). In that case the new meter is counted with its own ratio,
+so a stored step is never larger than a Wh on the face of the meter.
+
 ## Counter lives from before 2.78
 
 A life that was closed before there were ratios has no ratio of its own and was read with the ratio of the meter of today. After a replacement by a meter with a
@@ -108,6 +116,8 @@ On the test server, 23.12.2026, with 2.79 (`067c3220c`) merged. The code of the 
 | 2.78 and the backups: `test_meters_ratio_2780` and four more | `3d3de6ed5` | 125 passed. On `e37410c51` 124 passed and 1 failed: the 9.194 of the record of 2.77, explained above |
 | the neighbours, five groups | `e37410c51`, the fifth again on `3d3de6ed5` | 168, 162, 132, 446, 194 passed, 3 skipped |
 | the migrations | `e37410c51` | 71 passed |
+| a replacement written down late, and the ratio before a correction from its day | `06fb44ff4`, on the 2.80 train (`68513361d`) | 4 failed on the code before the fix, for the reason they name; with it the file passes, 27, with the tests of the reviewer (20), the row and 2.78 (40) and the tests that replace a meter (112) |
+| a ratio that was forgotten twice | `a6922035c`, on the 2.80 train | 2 failed on the code before the fix; with it the file passes, 29, with the row and 2.78 (40), the tests that replace a meter (112) and the measurements of the reviewer (27). Of his 12 random stories 8 failed before and 5 do now. The month of one was 49.9 of 36,373 kWh off. The five are the same with and without the fix: energy inside one quarter hour, or inside one step of the face, is spread evenly |
 | the story of 2.77 on the code of 2.79 (`274dab673`) and on this row | `3d3de6ed5`, on the workstation | without its calibration: 16 answers, 539 values, no difference. As it is: 613 values, and only the consumption around the replacement differs (9.194 and 9.238) |
 | types of the source, lint, unused exports | `4e3d54f67` | clean |
 | types of the tests | `4e3d54f67` | clean |
