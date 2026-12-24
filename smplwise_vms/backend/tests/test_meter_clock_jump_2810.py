@@ -267,9 +267,10 @@ def test_nothing_is_deleted_for_its_age_while_the_clock_is_ahead(tmp_path, by):
 # ------------------------------------------------------------------ the server, up to the bill
 
 class Clock(Field):
-    """`off(minute)`: by how many minutes the clock of the server is wrong."""
+    """`off(minute)`: by how many minutes the clock of the server is wrong. `same`: the times of the gateway that reads the meter are from that clock too."""
 
     off: Wrong = staticmethod(lambda m: 0)
+    same = True
 
     def __init__(self, w: dict[str, Any], monkeypatch) -> None:  # noqa: ANN001, F811
         super().__init__(w, monkeypatch)
@@ -279,11 +280,19 @@ class Clock(Field):
     def clock(self) -> dt.datetime:
         return self.at + dt.timedelta(minutes=self.off(int(self.at.timestamp() - T0) // 60))
 
+    def _write(self, n: int) -> str:
+        right, self.at = self.at, self.clock() if self.same else self.at
+        try:
+            return super()._write(n)
+        finally:
+            self.at = right
+
     def minutes(self, n: int, watch: bool = False) -> None:
         for _ in range(n):
             if self.at.minute % READ == 0:
                 self.put(1, energy=f"{self.true():.1f}")
-            energy_sampler.tick(self.db, self.settings, self.clock().timestamp())
+            if self.at.minute % READ < 2:
+                energy_sampler.tick(self.db, self.settings, self.clock().timestamp())
             self.at += dt.timedelta(minutes=1)
 
 
@@ -292,15 +301,18 @@ def field(w, monkeypatch):  # noqa: F811
     return Clock(w, monkeypatch)
 
 
-def test_the_bills_of_the_days_have_what_was_measured_in_them(field):
-    """12 kW, 288 kWh a day. At 10:00 of the first day the clock is two days ahead for an hour and a half."""
+@pytest.mark.parametrize("same", [True, False], ids=["one clock", "the gateway has a clock of its own"])
+def test_the_bills_of_the_days_have_what_was_measured_in_them(field, same):
+    """12 kW, 288 kWh a day. At 10:00 of the first day the clock is two days ahead for an hour and a half. A gateway whose own clock is right is, for the
+    server, one that did not read for two days: nothing is kept at the wrong time, so there is nothing to move."""
+    field.same = same
     field.off = ahead(600, 2 * DAY, 90)
     account = field.account()
     field.minutes(691)
     m = field.get(f"{ENERGY}/meters/{field.meter[1]}")
     assert (m["state"], m["today_kwh"]) == ("reporting", 138.0), "11:30: 138 readings of 1 kWh"
-    [told] = rows(field.w, "SELECT decision, reason FROM audit_log WHERE action = 'energy.clock.corrected'")
-    assert (told["decision"], told["reason"]) == ("allowed", "1 meters, 172800 seconds")
+    told = rows(field.w, "SELECT decision, reason FROM audit_log WHERE action = 'energy.clock.corrected'")
+    assert [(t["decision"], t["reason"]) for t in told] == ([("allowed", "1 meters, 172800 seconds")] if same else [])
     field.minutes(3 * DAY - 691 + 5)
     bills = [field.bill(account, d) for d in (1, 2, 3)]
     assert [float(b["kwh"]) for b in bills] == [288.0, 288.0, 288.0]

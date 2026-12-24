@@ -55,6 +55,9 @@ to a quarter of an hour; the energy is exact.
 That row (2.80) counts what was used while the clock was behind the last reading, as soon as the clock passes it. It stays, for everything that is not moved here, and for a
 clock that was ahead by less than 20 minutes. The two do not touch the same lines but one: the look at the readings comes before `_apply_one`.
 
+Merging with METER-UNIT-FLIP-2810 (both rows are from the same time) stops in the end of `sample_once` of the two samplers: the pause of a meter whose unit changed goes away
+(that row removed it), and the lines about `moved` stay, before the `return` of that row. Both imports of `energy_store.py` stay.
+
 ## 5. Known limits
 
 - A meter that was connected while the clock was ahead has no reading from before, so it waits for that time.
@@ -63,7 +66,17 @@ clock that was ahead by less than 20 minutes. The two do not touch the same line
 - A counter of very coarse steps (10 kWh), alone on the server, may make its step just over the hole. Then it waits, as before.
 - A clock that is years ahead for more than seven days: the cleaning goes on after them.
 
-## 6. Release notes
+## 6. Tests
+
+`tests/test_meter_clock_jump_2810.py`. What ran (24.12, on the PC, one process):
+
+- The store, electricity, without the random clocks: 26 pass.
+- The server: 3 pass (a restart, a day that was billed, a meter that was replaced meanwhile). The bills of three days fell: the gateway in the test had a clock of its own that was right, so its
+  readings were "not read lately" for the server and nothing was kept at a wrong time. The energy was right (138.0 kWh at 11:30), and only the expected line of the audit log was not there. Both cases are
+  tests now: one clock for both, and a gateway with its own. The corrected file: NOT_RUN yet.
+- Water, the random clocks, the same file on 2.80 (red), and the neighbours: NOT_RUN, they wait in the queue of the test server.
+
+## 7. Release notes
 
 - **עברית:** כששעון השרת היה מקדים ותוקן, מוני החשמל והמים ממשיכים להיספר מהקריאה הבאה. הצריכה נרשמת ביום שבו באמת נמדדה, ושום נתון ישן לא נמחק בזמן שהשעון מקדים.
 - **English:** When the clock of the server ran ahead and was set right, the electricity and water meters go on with the next reading. The consumption is in the day in which it
