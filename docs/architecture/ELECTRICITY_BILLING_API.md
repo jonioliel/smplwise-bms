@@ -38,6 +38,7 @@ audited. Money hiding is server-side: without `energy.bills` the keys listed as 
 | `tou_needs_interval_data` | 422 | EL5: a time-of-use bill for a period whose quarter-hour data is beyond `energy.interval_retention_months` (only daily totals are left; `details.meter_id`) |
 | `vat_missing` | 422 | no VAT rate in force on a date of the period (`details.date`) |
 | `period_invalid` | 422 | from > to, longer than 366 days, before the account's first period, in the future for issue |
+| `meter_not_reported` | 409 | issue, on the day of a turnover at an hour: a meter of the last bill did not report since that hour (`details.meters`, the names). From the next day on it is not asked (2.81) |
 | `period_overlap` | 409 | the period overlaps an issued (not cancelled) bill of the account (`details.bill_id`, `details.number`) |
 | `draft_exists` | 409 | a draft for exactly this period already exists (`details.bill_id`) |
 | `bill_not_draft` | 409 | recalculate / delete / issue on a bill that is not a draft |
@@ -131,7 +132,7 @@ Read: manage or bills. Write: manage.
 | POST | `/tariffs` | `{name, kind?: "fixed"|"tou", price?, definition?, price_mode?, effective_from}` (price: up to 4 decimals, > 0; mode default from settings; `definition` required for `tou`) |
 | PATCH | `/tariffs/{id}` | `{name}` |
 | DELETE | `/tariffs/{id}` | – (409 `tariff_in_use` while an active account uses it) |
-| POST | `/tariffs/{id}/versions` | `{effective_from, price, price_mode, replace_version_id?, base?, confirm?}`. A date with no version adds one (201). A date that has a version, or `replace_version_id`, is a correction: `confirm: false` returns 200 `{applied: false, plan}` and writes nothing; `confirm: true` applies it and returns the tariff plus `{applied: true, plan}`. `plan = {kind: in_place or later_only, applies_from, old, new, message_he}`: when an issued/sent/paid/void bill used the price, the old version stays and the corrected one starts at the end of the last sealed period (`later_only`); 409 `tariff_period_sealed` when a later version leaves no room, `version_exists` when the new date is another version's, `nothing_changed`, `revision_conflict` when `base` no longer matches. Audit `energy.tariff.version.correct` (old and new value). |
+| POST | `/tariffs/{id}/versions` | `{effective_from, price, price_mode, replace_version_id?, base?, confirm?}`. A date with no version adds one (201). A date that has a version, or `replace_version_id`, is a correction: `confirm: false` returns 200 `{applied: false, plan}` and writes nothing; `confirm: true` applies it and returns the tariff plus `{applied: true, plan}`. `plan = {kind: in_place or later_only, applies_from, old, new, message_he}`: when an issued/sent/paid/void bill used the price, the old version stays and the corrected one starts at the end of the last sealed period (`later_only`): on its last day itself, when that bill ends at the hour of a turnover, for the hours after it (2.81); 409 `tariff_period_sealed` when a later version leaves no room, `version_exists` when the new date is another version's, `nothing_changed`, `revision_conflict` when `base` no longer matches. Audit `energy.tariff.version.correct` (old and new value). |
 | DELETE | `/tariffs/{id}/versions/{version_id}` | – (409 when an issued bill used it, or it is the only version) |
 | GET | `/vat-rates` | – → `{items: [{id, effective_from, rate_percent}], current}` |
 | POST | `/vat-rates` | `{effective_from, rate_percent}` (0-50, up to 2 decimals) |
@@ -220,7 +221,8 @@ correction is issued: reason "הוחלף ב-<number>"). A paid bill can only be 
 `row_version` protects against two people acting on one bill at once (409 `revision_conflict`).
 
 Rules: a draft may be made for any period, also a running one (a preview); **issue** needs the period to be over (422
-`period_invalid` otherwise) and `issue_date` between the period end and today. Issue recomputes the bill; if the numbers moved
+`period_invalid` otherwise) and `issue_date` between the period end and today. A bill that ends at the hour of a turnover can be issued on
+its last day, once the quarter of an hour of the turnover is over and its meters reported since (2.81). Issue recomputes the bill; if the numbers moved
 it answers `draft_stale` (above). A correction keeps the period of the bill it replaces; when a later bill of the account
 already exists, the correction keeps the original's per-meter end points (no energy billed twice). Draft retention:
 `energy.draft_retention_days` (30); bill and PDF retention: `energy.bill_retention_years` (7) - the ledger of used numbers is
