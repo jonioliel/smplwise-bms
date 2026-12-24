@@ -35111,7 +35111,7 @@
     ],
     "expected": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 for 2.81; boarded 2.80 on 2026-12-24.",
+    "notes": "Registered 2026-12-23 for 2.81. The release lead made it a row for 2.80 on 2026-12-24, and it boarded that day.",
     "commit": null,
     "environment": null,
     "evidence": [],
