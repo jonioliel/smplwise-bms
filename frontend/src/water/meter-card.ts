@@ -171,13 +171,15 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
 
   private async act(run: () => Promise<unknown>, after?: (r: unknown) => void) {
     if (this.busy) return;
+    const meter = { id: this.meterId };
     this.busy = true;
     this.actionError = '';
     try {
       const r = await run();
-      after?.(r);
+      if (this.isOn(meter)) after?.(r);
       this.fire('changed');
     } catch (err) {
+      if (!this.isOn(meter)) return;
       this.actionError = err instanceof ApiError && err.code === 'revision_conflict' ? wt('conflict') : describeError(err);
       if (err instanceof ApiError && err.code === 'revision_conflict') await this.refresh();
     } finally {
@@ -204,7 +206,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   /** METER-LIMIT-FIELD-2800: the most the meter can measure. */
   private async setLimit(lph: number): Promise<number | null> {
     const d = this.detail;
-    return d ? storeLimit(d, async () => (this.detail = await this.fetchDetail()), (m) => m.max_flow_lph, (m) => water.patchMeter(m, { max_flow_lph: lph })) : null;
+    return d ? storeLimit(d, async () => this.show(await water.meter(d.id)), (m) => m.max_flow_lph, (m) => water.patchMeter(m, { max_flow_lph: lph })) : null;
   }
 
   private openDlg(k: 'remove' | 'replace' | 'rename' | 'reading') {
@@ -238,11 +240,11 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
       const body = { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000 };
       const pv = this.replacePv;
-      if (!pv) return void this.act(async () => { this.replacePv = await water.previewReplace(d, body); });
+      if (!pv) return void this.act(() => water.previewReplace(d, body), (r) => (this.replacePv = r as Wire.WaterReplacePreview));
       if (pv.needs_confirm && !this.replaceOk) return void (this.actionError = wt('replaceConfirmNeeded'));
       void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk }).catch((err: unknown) => {
         const again = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as Wire.WaterReplacePreview | undefined) : undefined;
-        if (again) {
+        if (again && this.isOn(d)) {
           this.replacePv = again;
           this.replaceOk = false;
         }
@@ -395,11 +397,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   protected renderDialogs() {
     const err = this.actionError && this.dlg ? html`<div class="alert err wide" role="alert">${this.actionError}</div>` : nothing;
     const foot = (label: string, danger = false) => html`<sw-button slot="footer" variant=${danger ? 'danger' : 'primary'} data-dialog-save ?disabled=${this.busy} @click=${() => this.save()}>${label}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>`;
+    const d = this.detail;
     return html`
-      ${this.dlg === 'limit' && this.detail
-        ? html`<elec-limit-dialog medium="water" .value=${this.detail.max_flow_lph} .save=${(lph: number) => this.setLimit(lph)} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-limit-dialog>`
+      ${this.dlg === 'limit' && d
+        ? html`<elec-limit-dialog medium="water" .value=${d.max_flow_lph} .save=${(lph: number) => this.setLimit(lph)} @close=${() => (this.dlg = '')} @saved=${() => this.saved(d)}></elec-limit-dialog>`
         : nothing}
-      <sw-dialog ?open=${this.dlg === 'remove'} heading=${wt('removeTitle')} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
+      <sw-dialog ?open=${this.dlg === 'remove'} heading=${wt('removeTitle')} subheading=${d ? this.titles(d).heading : ''} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
         <div>${wt('removeBody')}</div>${err}${foot(wt('remove'), true)}
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'rename'} heading=${wt('renameTitle')} data-meter-rename-dialog @close=${() => (this.dlg = '')}>

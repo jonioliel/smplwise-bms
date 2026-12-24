@@ -79,7 +79,7 @@ interface MeterCardActions {
 }
 
 /** `D`: the module's meter detail. `K`: the names of the dialogs the card opens (the drawer steps aside while one is open). */
-export abstract class MeterCardBase<D, K extends string> extends LitElement {
+export abstract class MeterCardBase<D extends { id: string }, K extends string> extends LitElement {
   readonly bubbleSkin = new SkinController(this);
   @property() meterId = '';
   @property({ type: Boolean }) canManage = false;
@@ -115,6 +115,9 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
 
   // ---------------------------------------------------------------- shared behaviour
   willUpdate(changed: Map<string, unknown>) {
+    // METER-LIMIT-FIELD-2800: a dialog is about the meter on the card, and what was typed in it is never saved for another one. No dialog is open
+    // while another meter is on its way: a page goes on showing the last one until then
+    if (this.detail && !this.isOn(this.detail)) this.dlg = this.actionError = '';
     if (changed.has('meterId') && this.meterId) void this.load();
   }
 
@@ -138,6 +141,28 @@ export abstract class MeterCardBase<D, K extends string> extends LitElement {
       this.error = describeError(err);
       this.phase = 'error';
     }
+  }
+
+  /** The card is (still) on that meter. An answer that arrives after it went to another one is not shown there. */
+  protected isOn(d: { id: string }): boolean {
+    return d.id === this.meterId;
+  }
+
+  /** A newer reading of a meter. */
+  protected show(d: D): D {
+    if (this.isOn(d)) this.detail = d;
+    return d;
+  }
+
+  protected closeDialog(d: { id: string }) {
+    if (this.isOn(d)) this.dlg = '';
+  }
+
+  /** A dialog stored something about the meter. */
+  protected saved(d: { id: string }) {
+    this.closeDialog(d);
+    this.fire('changed');
+    void this.refresh();
   }
 
   /** Re-read the meter without the loading state (after a rename or a conflict). */
