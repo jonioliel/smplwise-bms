@@ -150,7 +150,7 @@ def test_the_lists_say_which_bill_it_is(w, base):
     account = (w.accounts if base == "/energy" else w.waters)[DANA]["id"]
     lists = [w.api("GET", f"{base}/accounts/{account}/bills")["items"]]
     if base == "/energy":  # what the home screen reads
-        lists.append([p["bill"] for p in w.api("GET", f"{base}/accounts/{account}/periods")["items"] if p["bill"]])
+        lists.append([p["bill"] for p in w.api("GET", f"{base}/accounts/{account}/periods")["periods"] if p["bill"]])
     for found in lists:
         rows = {b["id"]: b for b in found}
         assert rows[new["id"]]["after_payment"] is True and rows[new["id"]]["total"] == "460.20"
