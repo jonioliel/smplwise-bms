@@ -93,9 +93,10 @@ export class NewNumberBills extends LitElement {
 
   /** The row stays as it is until the answer, and the keyboard with it. */
   private async again() {
+    const id = this.cardId;
     this.error = '';
     await this.read();
-    if (!this.reading) await this.stay();
+    if (this.cardId === id && !this.reading) await this.stay();
   }
 
   /** The pressed button went: the keyboard goes on from the one that came instead of it, or from the row. */
