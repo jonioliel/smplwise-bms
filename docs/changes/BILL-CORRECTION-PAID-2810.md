@@ -47,6 +47,13 @@ them out as it did, so its words are new there too; the paper of that bill stays
 2. With a sum to add, the bill does not say how to pay it. The residents' page says that it is settled with the management.
 3. A bill that is marked as paid in the moment between the last computation of its correction and the issue of that correction is not told of. The same
    holds for how to pay since 2.80.
+4. The heading of the file stays "bill ... and payment request" also when the difference is to refund: it is the name of the document, sealed as before.
+
+## Merging into the 2.81 train
+
+Tried on 24.12: with 2.80.0 (`962b3f9180`) one conflict, the import of `bills-logic` in `resident/bills.ts` (the names of both sides). With
+BILL-NOTE-OK-2810 none. With BILL-PDF-ENGLISH-2810 the lines of the marked bill in both layouts, which then need their English words: see
+"Merging into the 2.81 train" in the document of that row.
 
 ## Follow-up proposal - for the owner, not built
 

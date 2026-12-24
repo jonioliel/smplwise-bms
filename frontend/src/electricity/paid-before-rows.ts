@@ -11,8 +11,8 @@ export const marked = tr('החשבון הקודם סומן כשולם');
 export const billSum = tr('סה״כ החשבון');
 export const difference = (w: { way: Way; sum: string }) => (w.way === 'none' ? WAY.none : html`${WAY[w.way]} ${n(ils(w.sum))}`);
 
-/** Two lines of the details of a bill; nothing on a bill that corrects no marked bill. */
+/** Two lines of the details of a bill, with short names (a long one leaves the values of the narrow card no room); nothing on a bill that corrects no marked bill. */
 export function paidBeforeRows(sealed: Partial<PaidBefore> | null | undefined) {
   const p = paidBefore(sealed);
-  return p ? html`<dt>${marked}</dt><dd data-paid-before>${n(ils(p.total))}</dd><dt>${tr('ההפרש')}</dt><dd data-paid-difference=${p.way}>${difference(p)}</dd>` : nothing;
+  return p ? html`<dt>${tr('החשבון הקודם')}</dt><dd data-paid-before>${n(ils(p.total))}, ${tr('סומן כשולם')}</dd><dt>${tr('ההפרש')}</dt><dd data-paid-difference=${p.way}>${difference(p)}</dd>` : nothing;
 }

@@ -218,6 +218,8 @@ export const en = {
   'החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.': 'The bill gets a number. After issuing it cannot be edited, only voided or corrected.',
   'סה״כ לתשלום': 'Total to pay',
   'החשבון הקודם סומן כשולם': 'The previous bill was marked as paid',
+  'החשבון הקודם': 'Previous bill',
+  'סומן כשולם': 'marked as paid',
   'סה״כ החשבון': 'Bill total',
   'ההפרש': 'Difference',
   'להחזר': 'Refund due',

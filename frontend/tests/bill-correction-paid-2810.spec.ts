@@ -98,7 +98,11 @@ for (const lang of ['he', 'en'] as const) for (const [way, difference] of [['ref
     await expect(paper).toContainText(say.total);
     await expect(paper).not.toContainText(say.pay);
     await expect(paper.locator('dt').filter({ hasText: new RegExp(`^\\s*${say.due}\\s*$`) })).toHaveCount(0);
-    expect(await words(page.locator('[data-bill-details] [data-paid-difference]'))).toContain(say[way]);
+    const details = page.locator('[data-bill-details]');
+    expect(await words(details.locator('[data-paid-difference]'))).toContain(say[way]);
+    expect(await words(details.locator('[data-paid-before]'))).toContain(lang === 'he' ? 'סומן כשולם' : 'marked as paid');
+    const day = details.locator('[data-period]'); // the names of the two new lines leave a day whole
+    expect((await day.boundingBox())!.height, 'the period takes two lines at most').toBeLessThan(3 * (await details.locator('dt').first().boundingBox())!.height);
     await noOverflow(page);
     await picture(page, `after-water-${lang}-${way}`, info.project.name);
     if (process.env.SW_BILLS_TODAY && way === 'refund') {
