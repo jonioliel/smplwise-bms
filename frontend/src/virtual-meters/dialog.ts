@@ -381,6 +381,12 @@ export class VmDialog extends LitElement {
     return this.formula ? { formula: { ast: this.formula.ast } } : this.sides;
   }
 
+  /** The last mark of a side and the offer of the warning go with their own press: the keyboard stays in the dialog. */
+  updated(changed: Map<string, unknown>): void {
+    const had = changed.get('sides') as Sides | undefined;
+    if ((had && had.add.length + had.subtract.length > 0) || changed.get('result')) void this.renderRoot.querySelector('sw-dialog')?.holdFocus();
+  }
+
   /** The meters changed: the result is asked for once the person stops choosing. */
   private set(sides: Sides): void {
     this.sides = sides;

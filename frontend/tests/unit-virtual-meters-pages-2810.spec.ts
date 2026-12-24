@@ -341,9 +341,11 @@ test.describe('making one', () => {
     await pick(page, 'add', 'כל החנויות');
     await expect(d.locator('[data-side="add"] .one')).toHaveCount(1);
     expect(await flat(d.locator('[data-side="add"] .one'))).toMatch(/כל החנויות ?8/);
-    await d.locator('[data-side="add"] .one button').click();
+    await d.locator('[data-side="add"] .one button').press('Enter');
     await expect(d.locator('[data-side="add"] .one')).toHaveCount(0);
     await expect(d.locator('[data-vm-value]')).toHaveCount(0);
+    // the mark left with the press, and the keyboard is still in the dialog
+    await expect.poll(() => page.evaluate(() => document.activeElement?.localName)).not.toBe('body');
   });
 
   test('counted twice: it is said before saving, and one press takes the double ones out', async ({ page }) => {
@@ -359,9 +361,10 @@ test.describe('making one', () => {
     await expect(twice).toContainText('ייספרו פעמיים');
     const before = await flat(d.locator('[data-vm-value]'));
     await expect(d.locator('[data-vm-fix]')).toHaveText('להוציא אותם');
-    await d.locator('[data-vm-fix]').click();
+    await d.locator('[data-vm-fix]').press('Enter');
     await checked(page);
     await expect(twice).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.localName)).not.toBe('body');
     expect(await flat(d.locator('[data-vm-value]'))).not.toBe(before);
     await expect(d.locator('[data-counted]')).toHaveAttribute('data-counted', /\/25$/);
     // all the shops are behind their board: without them one meter alone is left, so the board is what goes
