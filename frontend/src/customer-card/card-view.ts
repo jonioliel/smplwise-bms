@@ -182,7 +182,7 @@ export class CustomerCardView extends CustomerScreen {
     const { text, tone } = seesLine(seen, p.billsUntil);
     return html`<div class="well person ${p.left ? 'past' : ''}" role="listitem" data-person=${p.id}><sw-avatar decorative name=${p.name} size="28"></sw-avatar>
       <div class="tx ttl">${p.href ? html`<a class="to" href=${p.href} title=${p.name}><b>${p.name}</b></a>` : html`<b title=${p.name}>${p.name}</b>`}${role ? html`<small>${role}</small>` : nothing}</div>${reach}
-      <button type="button" class="meter see" data-sees=${tone} aria-haspopup="dialog" aria-label=${tr('{name}: {what}', { name: p.name, what: text })} @click=${() => (this.watching = p.id)}><sw-icon name=${tone === 'ok' || seen.bills.count ? 'eye' : 'eyeOff'} size="15"></sw-icon><span>${text}</span></button></div>`;
+      <button type="button" class="meter see" data-sees=${tone} aria-haspopup="dialog" aria-label=${tr('{name}: {what}', { name: p.name, what: text })} @click=${() => (this.watching = p.id)}><sw-icon name=${tone === 'ok' || seen.bills.count ? 'eye' : 'eyeOff'} size="15"></sw-icon><span>${text}</span><sw-icon class="go" name="chevron" size="13"></sw-icon></button></div>`;
   }
 
   /** What one of them sees, beside the card. Whatever is put right from there opens its own window, so it closes first. */

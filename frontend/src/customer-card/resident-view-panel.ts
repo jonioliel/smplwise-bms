@@ -67,6 +67,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     section.use sw-dropdown { max-inline-size: 60%; }
     .well { flex-wrap: wrap; }
     .well .tx { flex: 1 1 7em; }
+    .well .tx b { white-space: normal; }
     .well .sum { margin-inline-start: auto; }
     .gap { margin: 0; flex: none; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
   `];
@@ -119,7 +120,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     const why = p.why.filter((w): w is Exclude<Why, 'new_number'> => w !== 'new_number');
     if (!why.length && !off && !hidden.length && !said && !p.waiting.count) return nothing;
     const row = (w: Exclude<Why, 'new_number'>) => html`<li class="note-box ${w === 'no_unit' || w === 'no_days' || w === 'no_number' ? '' : 'calm'}" data-why=${w}><span>${whyText(w, p)}</span>${this.fix(w)}</li>`;
-    const number = said ? html`<li data-why="new_number"><new-number-bills card-id=${p.card_id} name=${this.contact?.name ?? ''} .value=${said} @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.written ? this.say('card-view-read') : undefined)}></new-number-bills></li>`
+    const number = said ? html`<li data-why="new_number"><new-number-bills card-id=${p.card_id} .value=${said} @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.written ? this.say('card-view-read') : undefined)}></new-number-bills></li>`
       : p.waiting.count ? html`<li class="note-box" data-why="new_number"><span>${waitingText(p)}</span></li>` : nothing;
     return html`<ul class="why" aria-label=${tr('למה לא הכול מוצג לו')}>${off ? html`<li class="note-box" data-why="app_off"><span>${tr('אפליקציית הדיירים סגורה, ולכן אף דייר לא רואה חשבונות.')}</span></li>` : nothing}${number}${why.map(row)}${hidden.length ? html`<li class="note-box" data-why="hidden"><span>${hiddenText(hidden)}</span>${this.meter()}</li>` : nothing}</ul>`;
   }
@@ -158,7 +159,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
       : all.length === 2 && all.length === kinds.size ? html`<sw-segmented size="sm" label=${label} .options=${options} .value=${id(now)} @change=${(e: CustomEvent<{ value: string }>) => (this.use = e.detail.value)}></sw-segmented>`
         : html`<sw-dropdown label=${label} .items=${options.map((o) => ({ id: o.value, label: o.label }))} .value=${id(now)} @change=${(e: CustomEvent<{ id: string }>) => (this.use = e.detail.id)}></sw-dropdown>`;
     return html`<section class="use" aria-label=${tr('הצריכה שלו באפליקציה')}><h3>${tr('צריכה באפליקציה')}<span class="sp"></span>${pick}</h3>
-      <customer-use-bars class="grow" .months=${now.months.slice(-12).map((m) => ({ month: m.month, value: m.quantity === null ? null : Number(m.quantity) }))} unit=${now.unit === 'm3' ? tr('מ״ק') : tr('קוט״ש')}></customer-use-bars></section>`;
+      <customer-use-bars class="grow" style="max-inline-size:${3.5 * Math.min(now.months.length, 12)}rem" .months=${now.months.slice(-12).map((m) => ({ month: m.month, value: m.quantity === null ? null : Number(m.quantity) }))} unit=${now.unit === 'm3' ? tr('מ״ק') : tr('קוט״ש')}></customer-use-bars></section>`;
   }
 
   render() {

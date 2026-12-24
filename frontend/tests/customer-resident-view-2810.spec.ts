@@ -77,7 +77,7 @@ test('one request for the whole card, however many people it has, and none for e
 
 test('each row says what he sees, his name still leads to his own card, and the line opens the panel', async ({ page }) => {
   await open(page);
-  const said = { 'c2-p1': 'רואה 3 חשבונות', 'c2-p2': 'רואה 2 חשבונות, ועוד אחד מחכה לאישור המספר', 'c2-p4': 'עוד לא התחבר, 3 חשבונות מחכים לו', 'c2-p3': 'לא מסומן כמקבל חשבונות', 'c2-p5': 'עזב, ולא רואה חשבונות' };
+  const said = { 'c2-p1': 'רואה 3 חשבונות', 'c2-p2': 'רואה 2 חשבונות, ועוד אחד מחכה לאישור', 'c2-p4': 'עוד לא התחבר, 3 חשבונות מחכים לו', 'c2-p3': 'לא מסומן כמקבל חשבונות', 'c2-p5': 'עזב, ולא רואה חשבונות' };
   for (const [id, text] of Object.entries(said)) {
     const row = await rowOf(page, id);
     await expect(row.locator('[data-sees]')).toHaveText(text);
@@ -91,7 +91,7 @@ test('the panel draws the answer of the app: the bills, the consumption, and eac
   const s = await open(page);
   const panel = await watch(page, 'c2-p1');
   await expect(page.locator('sw-drawer [role="dialog"], sw-drawer dialog')).toContainText('מה נועה ברקת רואה');
-  await expect(panel.locator('.since')).toHaveText('רואה מיום הכניסה, 01.03.2026');
+  await expect(panel.locator('.since')).toHaveText('רואה חשבונות מ־01.03.2026');
   await expect(panel.locator('[data-why]')).toHaveCount(0);
   await expect(panel.locator('[data-bill="b1"]')).toContainText('חשמל · נובמבר 2026');
   await expect(panel.locator('[data-bill="b1"]')).toContainText('287.30 ₪');

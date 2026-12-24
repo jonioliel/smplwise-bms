@@ -23,10 +23,10 @@ export function seesLine(p: ResidentViewPerson, until = ''): { text: string; ton
   if (has('not_marked')) return { text: tr('לא מסומן כמקבל חשבונות'), tone: 'calm' };
   if (has('no_unit')) return { text: tr('לא רואה: לא ידוע של איזו יחידה החשבון'), tone: 'warn' };
   if (has('no_days')) return { text: tr('לא רואה: לא רשום ממתי הכניסה'), tone: 'warn' };
-  if (has('new_number') && !n) return { text: waiting === 1 ? tr('לא רואה: חשבון אחד מחכה לאישור המספר') : tr('לא רואה: {n} חשבונות מחכים לאישור המספר', { n: waiting }), tone: 'warn' };
+  if (has('new_number') && !n) return { text: waiting === 1 ? tr('לא רואה: חשבון אחד מחכה לאישור') : tr('לא רואה: {n} חשבונות מחכים לאישור', { n: waiting }), tone: 'warn' };
   if (has('no_number')) return { text: tr('לא רואה: אין מספר טלפון'), tone: 'warn' };
   if (has('no_app')) return { text: n ? (n === 1 ? tr('עוד לא התחבר, חשבון אחד מחכה לו') : tr('עוד לא התחבר, {n} חשבונות מחכים לו', { n })) : tr('עוד לא התחבר לאפליקציה'), tone: 'calm' };
-  if (has('new_number')) return { text: waiting === 1 ? tr('רואה {seen}, ועוד אחד מחכה לאישור המספר', { seen: bills(n) }) : tr('רואה {seen}, ועוד {n} מחכים לאישור המספר', { seen: bills(n), n: waiting }), tone: 'warn' };
+  if (has('new_number')) return { text: waiting === 1 ? tr('רואה {seen}, ועוד אחד מחכה לאישור', { seen: bills(n) }) : tr('רואה {seen}, ועוד {n} מחכים לאישור', { seen: bills(n), n: waiting }), tone: 'warn' };
   if (has('other_days')) return { text: tr('אין עדיין חשבון מהתקופה שלו'), tone: 'calm' };
   if (!n) return { text: tr('אין עדיין חשבונות'), tone: 'calm' };
   const last = p.until ?? until;
@@ -61,7 +61,8 @@ export function waitingText(p: ResidentViewPerson): string {
 /** In one line over the panel: from when he sees, and until when. */
 export const sinceText = (p: ResidentViewPerson): string => {
   if (!p.since) return tr('כרגע לא מוצג לו דבר');
-  return p.until ? tr('רואה את הימים שלו, {from} עד {to}', { from: day(p.since), to: day(p.until) }) : tr('רואה מיום הכניסה, {d}', { d: day(p.since) });
+  if (!p.app) return p.until ? tr('יראה חשבונות של הימים {from} עד {to}', { from: day(p.since), to: day(p.until) }) : tr('יראה חשבונות מ־{d}', { d: day(p.since) });
+  return p.until ? tr('רואה חשבונות של הימים {from} עד {to}', { from: day(p.since), to: day(p.until) }) : tr('רואה חשבונות מ־{d}', { d: day(p.since) });
 };
 
 /** How many of the people see a bill now: the line of a phone's list of parts. */

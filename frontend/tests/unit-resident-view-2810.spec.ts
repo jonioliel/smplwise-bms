@@ -17,9 +17,9 @@ test('the line of a row says the one thing that decides', () => {
   expect(said({ why: ['no_number'], bills: some(1) })).toBe('warn: לא רואה: אין מספר טלפון');
   expect(said({ why: ['no_app'], bills: some(1) })).toBe('calm: עוד לא התחבר, חשבון אחד מחכה לו');
   expect(said({ why: ['no_app', 'no_bills'] })).toBe('calm: עוד לא התחבר לאפליקציה');
-  expect(said({ why: ['no_app', 'new_number'], waiting: some(2) })).toBe('warn: לא רואה: 2 חשבונות מחכים לאישור המספר');
-  expect(said({ app: true, why: ['new_number'], bills: some(1), waiting: some(1) })).toBe('warn: רואה חשבון אחד, ועוד אחד מחכה לאישור המספר');
-  expect(said({ app: true, why: ['new_number'], bills: some(3), waiting: some(2) })).toBe('warn: רואה 3 חשבונות, ועוד 2 מחכים לאישור המספר');
+  expect(said({ why: ['no_app', 'new_number'], waiting: some(2) })).toBe('warn: לא רואה: 2 חשבונות מחכים לאישור');
+  expect(said({ app: true, why: ['new_number'], bills: some(1), waiting: some(1) })).toBe('warn: רואה חשבון אחד, ועוד אחד מחכה לאישור');
+  expect(said({ app: true, why: ['new_number'], bills: some(3), waiting: some(2) })).toBe('warn: רואה 3 חשבונות, ועוד 2 מחכים לאישור');
   expect(said({ app: true, why: ['no_unit'] })).toMatch(/^warn: לא רואה: לא ידוע של איזו יחידה/);
   expect(said({ app: true, why: ['no_days'] })).toMatch(/^warn: לא רואה: לא רשום ממתי/);
   expect(said({ app: true, why: ['other_days'] })).toBe('calm: אין עדיין חשבון מהתקופה שלו');
@@ -40,8 +40,9 @@ test('every reason has a sentence of its own, and the mark says what it would op
 
 test('the line over the panel, the count of a phone, and the bills that nobody is shown', () => {
   expect(sinceText(person())).toBe('כרגע לא מוצג לו דבר');
-  expect(sinceText(person({ since: '2026-10-01' }))).toBe('רואה מיום הכניסה, 01.10.2026');
-  expect(sinceText(person({ since: '2026-10-01', until: '2026-11-30' }))).toBe('רואה את הימים שלו, 01.10.2026 עד 30.11.2026');
+  expect(sinceText(person({ app: true, since: '2026-10-01' }))).toBe('רואה חשבונות מ־01.10.2026');
+  expect(sinceText(person({ since: '2026-10-01' })), 'he is not connected yet').toBe('יראה חשבונות מ־01.10.2026');
+  expect(sinceText(person({ app: true, since: '2026-10-01', until: '2026-11-30' }))).toBe('רואה חשבונות של הימים 01.10.2026 עד 30.11.2026');
   expect(seeing(cardView(FAMILY)), 'whoever is not connected does not see').toBe('2 מהם רואים חשבונות');
   expect(seeing(cardView(FAMILY.slice(0, 1)))).toBe('אחד מהם רואה חשבונות');
   expect(seeing(cardView([]))).toBe('אף אחד עוד לא רואה חשבונות');

@@ -14,7 +14,6 @@ const NONE = { count: 0, first: null, last: null };
 const between = (count: number, first: string, last: string) => (count ? { count, first, last } : NONE);
 
 export const HOME: ResidentPlace = { id: 'u412', name: nameOf('apartment', '412'), kind: 'apartment' };
-const PARKING: ResidentPlace = { id: 'u23', name: nameOf('parking', '23'), kind: 'parking' };
 const month = (key: string) => ({ start: `${key}-01`, end: `${key}-${['02'].includes(key.slice(5)) ? '28' : ['04', '06', '09', '11'].includes(key.slice(5)) ? '30' : '31'}` });
 
 export const appBill = (over: Partial<ResidentBillRow> & { id: string; month: string; kind?: 'electricity' | 'water'; total: string }): ResidentBillRow => {
