@@ -62,15 +62,18 @@ The same meter in 2.80: 19 kWh, and then nothing until a person turns it on.
 `tests/test_meter_unit_rules_2810.py` (the rule itself, with random numbers against the exact value) and `tests/test_meter_unit_flip_2810.py` (the sampler, the store, the
 consumption, the alert and a bill, electricity and water).
 
-What ran (24.12, on the PC, one process):
+What ran (24.12, on the test server, and the same or parts of it on the PC):
 
-- `tests/test_energy_api.py` and `tests/test_water_meters_s1.py`: all pass.
-- `tests/test_meter_unit_rules_2810.py`: 42 pass, the 26 of the rule and 16 of the 30 random meters; the other 14: NOT_RUN. An earlier run of the random meters fell in most of the seeds:
-  the test began the count before the first reading, so it expected the few Wh of the step before it. The 19 meters that finished had exactly the energy from the first reading to
-  the last. The test begins with the first reading now, and has 15 seeds for each medium instead of 40 because of its time.
+- `tests/test_energy_api.py`, `tests/test_water_meters_s1.py` and neighbours of theirs in one run: 430 pass, 2 skipped (the list of the other files was not kept).
+- `tests/test_meter_unit_rules_2810.py`: all pass (56). An earlier run of the random meters fell in most of the seeds: the test began the count before the first reading, so it expected the few Wh
+  of the step before it. The 19 meters that finished had exactly the energy from the first reading to the last. The test begins with the first reading now, and has 15 seeds for
+  each medium instead of 40 because of its time.
+- `tests/test_meter_unit_flip_2810.py`: 32 of 34 pass and 2 fell; both were in what the test expected, and the code is unchanged. A meter of two digits: the first day was a draft from five
+  minutes after midnight, and the second one was added to it, without the 2.83 kWh that became known of the first day later. The first bill is issued now, and the second has them as
+  "carried in". The water meter: the time asked for ended inside a quarter of an hour, and the answer had its part of it (1,066.667 of 1,100 litres). The corrected tests: NOT_RUN yet.
+- The same file on 2.80 is red: 31 of 34 fall, "290.0 == 1800.0" litres and a meter that is paused.
 - Types of the app and of the tests, and eslint of the 7 files that changed: clean.
-- `tests/test_meter_unit_flip_2810.py`: 3 pass, then the time of the queue on the PC ended (10 minutes). The rest, the same file on 2.80 (red), and the neighbours: NOT_RUN, they are in the
-  queue of the test server.
+- More neighbours (connecting, ratio, water alerts, water bills, wire types, texts): NOT_RUN, in the queue of the test server.
 
 ## 6. Release notes
 

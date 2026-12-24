@@ -74,16 +74,17 @@ def test_one_reading_in_another_unit_does_not_stop_the_meter(flip, name):
 @pytest.mark.parametrize(("name", "short"), [("MWh", 0), ("Wh", 0), ("MWh of two digits", 20)])
 def test_a_meter_that_changed_its_unit_for_good_goes_on(flip, name, short):
     """From reading 20 on. A number that says the energy exactly is counted exactly; one that is rounded to 10 kWh is counted up to what is certain, never
-    more, and the rest comes with the next exact number."""
+    more, and the rest comes with the next exact number, in the bill after an issued one."""
     flip.shows = lambda k, kwh: ONE[name](kwh) if 20 <= k < 300 else None
     account = flip.account()
     flip.minutes(DAY + 5)
     m = flip.meter_now()
     assert (m["status"], m["state"], m["unit"]) == ("active", "reporting", "kWh")
-    first = flip.day(account)
-    assert 288.0 - short <= first <= 288.0 and not flip.alerts()
+    first = flip.issue(flip.bill(account, 1))
+    assert 288.0 - short <= float(first["kwh"]) <= 288.0 and not flip.alerts()
     flip.minutes(DAY)
-    assert first + flip.day(account, 2) == pytest.approx(2 * 288.0, abs=0.02)
+    second = flip.bill(account, 2)  # with what became known of the first day after its bill
+    assert float(first["kwh"]) + float(second["kwh"]) == pytest.approx(2 * 288.0, abs=0.02) and ("carried_in" in codes(second)) == bool(short)
 
 
 @pytest.mark.parametrize(("name", "unit"), [("power", "W"), ("the unit only", "MWh"), ("milliwatt hours", "mWh")])
@@ -223,5 +224,5 @@ def test_a_water_meter_that_an_older_version_stopped_goes_on(app):  # noqa: F811
     s1.tick(settings, t + 60 * 110)
     m = c.get(f"{s1.API}/meters/{mid}").json()
     assert (m["status"], m["status_reason"]) == ("active", None)
-    r = c.get(f"{s1.API}/consumption", params={"meter_ids": mid, "from": s1.iso(t), "to": s1.iso(t + 60 * 110)}).json()["items"][0]
+    r = c.get(f"{s1.API}/consumption", params={"meter_ids": mid, "from": s1.iso(t), "to": s1.iso(t + 60 * 120)}).json()["items"][0]  # whole quarter hours
     assert r["litres"] == 1100.0
