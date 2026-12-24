@@ -226,6 +226,43 @@ test('the app is closed: it is said once over the people, and in the panel', asy
   await expect(panel.locator('[data-why="app_off"]')).toBeVisible();
 });
 
+for (const lang of ['he', 'en'] as const) {
+  // CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, and the card still says that it was changed and when
+  test(`changed: the person's own line says that the number was changed, and so does the panel, ${lang}`, async ({ page }) => {
+    const changed = newNumber({ card_id: 'c2-p1', changed_at: '2026-11-12T08:00:00Z', number: '77', number_before: '66', bills: { count: 0, first: null, last: null } });
+    const s = await open(page, { lang, people: FAMILY.map((p) => (p.id === 'c2-p1' ? { ...p, view: { ...p.view, new_number: changed } } : p)) });
+    const row = await rowOf(page, 'c2-p1');
+    await expect(row.locator('[data-number-changed]')).toHaveText(lang === 'he' ? 'המספר שונה ב־12.11.2026' : 'Number changed on 12.11.2026');
+    expect(await row.locator('small').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'read to its end').toBe(true);
+    await picture(page, `changed-row-${lang}`);
+    const panel = await watch(page, 'c2-p1');
+    await expect(panel.locator('[data-new-number="changed"]')).toContainText('12.11.2026');
+    await expect(panel.locator('[data-new-number] button')).toHaveCount(0);
+    await expect(panel).not.toContainText(/66|77/);
+    expect(await whole(page)).toEqual([]);
+    expect(s.calls).toEqual(['card', 'one c2-p1']);
+    await picture(page, `changed-panel-${lang}`);
+  });
+
+  test(`one kind of bills: the line names it, and the panel says what is not here, ${lang}`, async ({ page }) => {
+    const only = { kinds: ['electricity' as const], without: ['water' as const] };
+    await open(page, { lang, over: only, people: FAMILY.map((p) => ({ ...p, one: { ...p.one, ...only, other_customer: true } })) });
+    await expect((await rowOf(page, 'c2-p1')).locator('[data-sees]')).toHaveText(lang === 'he' ? 'רואה 3 חשבונות חשמל' : 'Sees 3 electricity bills');
+    const panel = await watch(page, 'c2-p1');
+    await expect(panel.locator('[data-without]')).toBeVisible();
+    await expect(panel.locator('[data-other-customer]')).toBeVisible();
+    if (lang === 'en') await expect(panel.locator('.gap').first()).not.toContainText(/[א-ת]/);
+    expect(await whole(page)).toEqual([]);
+    await picture(page, `one-kind-${lang}`);
+  });
+}
+
+test('a customer who has a part in a building of somebody else: no view of the app, and the card is as it was', async ({ page }) => {
+  await open(page, { over: { kinds: [], without: ['electricity', 'water'], issued: 0, people: [], elsewhere: true } });
+  await expect(page.locator(`${PEOPLE} [role="listitem"]`).first()).toContainText('נועה ברקת');
+  await expect(page.locator(`${PEOPLE} [data-sees]`)).toHaveCount(0);
+});
+
 test('nobody: a customer without people says so, and nothing is asked about one', async ({ page }) => {
   const s = await open(page, { people: [] });
   await expect(page.locator(`${PEOPLE} .none`)).toContainText('אין עדיין אנשי קשר.');

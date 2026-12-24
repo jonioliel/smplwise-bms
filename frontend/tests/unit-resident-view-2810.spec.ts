@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ResidentViewPerson } from '../src/customer-card/resident-view';
-import { billState, hiddenText, seeing, seesLine, shortName, sinceText, waitingText, whyText } from '../src/customer-card/resident-view-words';
+import { billState, hiddenText, seeing, seesLine, shortName, sinceText, waitingText, whyText, withoutText } from '../src/customer-card/resident-view-words';
 import { FAMILY, appBill, cardView, personView } from './helpers/resident-view-data';
 
 // CUSTOMER-CARD-RESIDENT-VIEW-2810: the words of what a resident sees, by the server's answer alone.
@@ -26,6 +26,17 @@ test('the line of a row says the one thing that decides', () => {
   expect(said({ app: true, why: ['no_bills'] })).toBe('calm: אין עדיין חשבונות');
   expect(said({ why: ['left'] })).toBe('calm: עזב, ולא רואה חשבונות');
   expect(said({ why: ['not_yet', 'not_marked'], starts_on: '2027-01-01' })).toBe('calm: נכנס ב־01.01.2027, ועוד לא רואה חשבונות');
+});
+
+test('whoever keeps one kind of bills is told which kind it is, and what is not here', () => {
+  const said = (count: number, kinds: ('electricity' | 'water')[], without: ('electricity' | 'water')[]) => seesLine(person({ app: true, bills: some(count) }), '', kinds, without).text;
+  expect(said(2, ['electricity'], ['water'])).toBe('רואה 2 חשבונות חשמל');
+  expect(said(1, ['electricity'], ['water'])).toBe('רואה חשבון חשמל אחד');
+  expect(said(1, ['water'], ['electricity'])).toBe('רואה חשבון מים אחד');
+  expect(said(3, ['electricity'], []), 'an installation without water').toBe('רואה 3 חשבונות');
+  expect(withoutText({ without: ['water'] })).toBe('חשבונות המים אינם פתוחים לך, ולכן אינם כאן.');
+  expect(withoutText({ without: ['electricity'] })).toBe('חשבונות החשמל אינם פתוחים לך, ולכן אינם כאן.');
+  expect(withoutText({ without: [] })).toBe('');
 });
 
 test('a long name in the title of the panel keeps its beginning', () => {
