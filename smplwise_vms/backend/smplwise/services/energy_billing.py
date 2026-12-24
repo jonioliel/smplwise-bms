@@ -655,7 +655,8 @@ def _recompute(conn: sqlite3.Connection, provider: Any, drafts: list[sqlite3.Row
 def apply_version_change(conn: sqlite3.Connection, tid: str, actor_id: str | None, target: sqlite3.Row, plan: dict[str, Any]) -> str:
     new = plan["new"]
     definition = tou.parse_definition(new["definition"]) if new.get("definition") is not None else None
-    if plan["kind"] == "in_place" or new["effective_from"] == target["effective_from"]:
+    # `later_only` on or before its own day: no bill used it, so it is replaced and does not come back after the corrected one
+    if plan["kind"] == "in_place" or new["effective_from"] <= target["effective_from"]:
         conn.execute("UPDATE energy_tariff_versions SET effective_from = ?, price = ?, price_mode = ?, definition_json = ? WHERE id = ?",
                      (new["effective_from"], TOU_PRICE_PLACEHOLDER if definition is not None else new["price"], new["price_mode"], _definition_text(definition), target["id"]))
         conn.execute("UPDATE energy_tariffs SET updated_at = ? WHERE id = ?", (now_iso(), tid))

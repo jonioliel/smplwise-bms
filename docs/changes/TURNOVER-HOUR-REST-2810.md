@@ -15,8 +15,8 @@ A bill that was issued never changes, so a corrected price begins after the last
 price now begins on that day. It begins on the day after it, as before, when somebody else was billed for the whole day, or when another price has that day.
 
 A corrected price that no bill used yet can be corrected again, or moved to another day: it is replaced, on the day of the turnover too, and is not
-followed by another one from the next day. Moved to a day that was billed already, it stays on its own day with the new price. Once a bill used it, the
-next correction begins after that bill.
+followed by another one from the next day. Moved to a day that was billed already, it begins after the last bill (PRICE-MOVED-BACK-2810, a commit that
+stands alone: `7b77cee4a4`, on the 2.80 train). Once a bill used it, the next correction begins after that bill.
 
 Whoever left keeps the price their bill was issued with for their part of the day: a correction of that bill, and a bill that is made again after it
 was cancelled, have the same price for it (`bill_ledger.prices_kept`). The same holds for a new price of water that begins on that day.
