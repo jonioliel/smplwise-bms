@@ -22,7 +22,7 @@ _PAGE_MAX = 500  # the largest page that is read by its ids; whoever wants more 
 
 
 def in_order(conn: sqlite3.Connection, likely: str, q: str | None, area_id: str | None, most: int, page: int) -> Iterator[sqlite3.Row]:
-    """The first `most` sensors, read as the caller goes on, about `page` at a time. `likely`: SQL that says the group of a sensor, 0 to UNLIKELY."""
+    """The first `most` sensors, read `page` at a time as the caller goes on. `likely`: SQL that says the group of a sensor, 0 to UNLIKELY."""
     where, args = [_LIVE, "e.domain = 'sensor'"], []
     if q:
         where.append("(e.name LIKE ? OR e.original_name LIKE ? OR e.entity_id LIKE ? OR d.name LIKE ? OR d.name_by_user LIKE ?)")
@@ -35,22 +35,49 @@ def in_order(conn: sqlite3.Connection, likely: str, q: str | None, area_id: str 
         rows = conn.execute(f"SELECT {_ROW}, {likely} AS likely {chosen}", args).fetchall()
         yield from sorted(rows, key=lambda r: (r["likely"], name_key(r["name"]), r["entity_id"]))[:most]
         return
-    # the last group is most of the sensors: without a search it is read only when the likely ones are fewer than what is asked
-    reads = [chosen] if args else [f"{chosen} AND ({likely}) {group}" for group in (f"< {UNLIKELY}", f"= {UNLIKELY}")]
-    refs = islice(_refs(conn, likely, reads, args, most), most)
+    refs = islice(_refs(conn, likely, chosen, args, most, page), most)
     while part := list(islice(refs, page)):
         found = {r["entity_id"]: r for r in conn.execute(f"SELECT {_ROW} {_FROM} WHERE e.entity_id IN ({', '.join('?' * len(part))}) AND {_LIVE}", part).fetchall()}
         yield from (found[ref] for ref in part if ref in found)  # one that was removed between the two reads is not offered
 
 
-def _refs(conn: sqlite3.Connection, likely: str, reads: list[str], args: list[Any], most: int) -> Iterator[str]:
-    """The ids in their order. The order of a whole name is worked out only for the names that begin with a letter that is reached."""
-    for chosen in reads:
-        begin: dict[tuple[int, str], list[tuple[str, str]]] = {}
-        for kind, name, ref in conn.execute(f"SELECT {likely}, e.name, e.entity_id {chosen}", args).fetchall():
-            begin.setdefault((kind, _letter(name)), []).append((name, ref))
-        for part in sorted(begin):
-            yield from (ref for _key, ref in nsmallest(most, [(name_key(name), ref) for name, ref in begin[part]]))
+def _refs(conn: sqlite3.Connection, likely: str, chosen: str, args: list[Any], most: int, page: int) -> Iterator[str]:
+    """The ids in their order, `most` of them at least when there are so many."""
+    names = f"SELECT {likely}, e.name, e.entity_id {chosen}"
+    if args:  # a search or an area leaves few
+        yield from _sorted(conn.execute(names, args).fetchall(), most)
+        return
+    yield from _sorted(conn.execute(f"{names} AND ({likely}) < {UNLIKELY}").fetchall(), most)
+    # The others are most of the sensors, and they are read only when the likely ones were too few: by the letter their names begin with, as far as is reached
+    last = f"AND ({likely}) = {UNLIKELY}"
+    begin: dict[str, list[tuple[int, str, str]]] = {}  # letter -> its sensors that were read
+    ahead: dict[str, list[tuple[str, int]]] = {}  # letter -> (a sign that is this letter, how many names begin with it), not read yet
+    signs: list[str] = []
+    for sign, many in conn.execute(f"SELECT substr(e.name, 1, 1), COUNT(*) {chosen} {last} GROUP BY 1").fetchall():
+        if sign.isalpha():
+            ahead.setdefault(_letter(sign), []).append((sign, many))
+        else:  # a number, a space, a bracket: only the whole name says where it belongs
+            signs.append(sign)
+    while signs or ahead or begin:
+        many = 0
+        while ahead and many < page:
+            more = ahead.pop(min(ahead))
+            many += sum(n for _sign, n in more)
+            signs += [sign for sign, _n in more]
+        for row in conn.execute(f"{names} {last} AND substr(e.name, 1, 1) IN ({', '.join('?' * len(signs))})", signs).fetchall() if signs else ():
+            begin.setdefault(_letter(row[1]), []).append(row)
+        signs = []
+        for letter in sorted(x for x in begin if not ahead or x < min(ahead)):
+            yield from _sorted(begin.pop(letter), most)
+
+
+def _sorted(rows: list[Any], most: int) -> Iterator[str]:
+    """The ids of (group, name, id) in their order, `most` of each first letter. The whole name is put in order only when its first letter is reached."""
+    begin: dict[tuple[int, str], list[tuple[str, str]]] = {}
+    for kind, name, ref in rows:
+        begin.setdefault((kind, _letter(name)), []).append((name, ref))
+    for part in sorted(begin):
+        yield from (ref for _key, ref in nsmallest(most, [(name_key(name), ref) for name, ref in begin[part]]))
 
 
 def _letter(name: str) -> str:
