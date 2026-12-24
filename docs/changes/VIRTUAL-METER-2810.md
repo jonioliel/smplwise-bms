@@ -11,7 +11,13 @@ Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.7
   3. The same for the hour in which a meter stopped, in a chart by the hour. Fixed in `_hours`, same test.
   4. `test_a_replaced_meter_goes_on_in_the_sum` was red on 2.80, where a replacement asks for the start reading. The test sends it now.
   5. The four conflicts with the train are solved here, and the nine routes are on the closed list of `test_customer_role_2800`.
-- **Next step:** the runs of the table under "Tests" that say NOT_RUN, then the reviewer reads the difference from `312a883cc6`.
+- **The second reading (2026-12-24, at `6335659f89`):** nothing that blocks. It was a reading only, so it depends on the runs that say NOT_RUN. Three low findings are open, none needed for 2.81:
+  1. `_hours`: when an hour has just begun, a meter that reports slowly (every half hour) is marked as missing from the hour before, until its next reading. Idea: while the next hour still runs and the
+     meter was not read in it, let `silent` decide.
+  2. `_days`: a meter connected in the middle of today is not marked in today's column, and tomorrow it is; the card says `connected_later` already today. Idea: compare what was read today with the
+     time until the last reading.
+  3. `_hours`: a counter that began again without energy leaves a hole between two known hours. The day marks it when it is longer than a quarter of an hour, the hour does not.
+- **Next step:** the runs of the table under "Tests" that say NOT_RUN, then the three low findings if there is time.
 
 ## What it is
 A name, a place (a building or a floor), the meters that are added and the meters that are subtracted. The owner approved the pictures of `VIRTUAL-METER-2800` on 2026-12-23,
