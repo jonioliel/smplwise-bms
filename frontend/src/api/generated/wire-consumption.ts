@@ -190,7 +190,7 @@ export interface CustomerBilling {
 
 /**
  * `sees_bills`: null for a caller who does not see whether the customer has bills. `bills_until`: the last day it is good for (a
- * turnover wrote it); null: no end.
+ * turnover wrote it); null: no end. `read_only` (absent otherwise): of a building whose residents the caller reads and does not manage.
  */
 export interface CustomerContact {
   card_id: string;
@@ -200,6 +200,7 @@ export interface CustomerContact {
   left: boolean;
   sees_bills: boolean | null;
   bills_until: string | null;
+  read_only?: boolean;
 }
 
 /**

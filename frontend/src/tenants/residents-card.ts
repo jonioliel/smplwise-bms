@@ -92,6 +92,7 @@ export class TenantsResidentCard extends LitElement {
     /* GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the spent warning wraps (two short lines at most, inside the row's height) in a narrow column
        rather than being cut - the phone's card column is narrower than the sentence */
     .kv .v.wrap { white-space: normal; }
+    .kv .v.all { grid-column: 2 / -1; white-space: normal; line-height: 1.2; }
     .kv .v.wrap .tag { flex: 0 1 auto; min-inline-size: 0; white-space: normal; text-wrap: balance; line-height: 1.25; padding-block: calc(var(--sw-s-1) / 2); border-radius: var(--sw-r-md); }
     .devs { display: flex; flex-direction: column; min-block-size: 0; flex: 0 1 auto; }
     .dev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sw-s-2); padding-block: var(--sw-s-1); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); }
@@ -182,10 +183,11 @@ export class TenantsResidentCard extends LitElement {
     const w = c.number_watch;
     const st = numberWatchState(w, this.canManage);
     if (!w || st === 'none') return nothing;
+    const closed = st === 'closed' && !this.wordBelow; // who confirms is said after the date, over the room of the button that is not there
     const value = st === 'same'
       ? html`<span class="v muted" data-number-watch="same">${tr('אושר שזה אותו דייר')}</span>`
-      : html`<span class="v muted" data-number-watch="open">${tr('השגחה על בקשות פרטיות עד {d}', { d: instantDay(w.until) })}</span>`;
-    const action = this.wordBelow ? html`<span></span>` : st === 'mine' || st === 'closed' ? html`<span class="muted" data-same-other>${st === 'mine' ? tr('מנהל אחר מאשר') : tr('הנהלת החשבונות מאשרת')}</span>`
+      : html`<span class="v muted ${closed ? 'all' : ''}" data-number-watch="open">${tr('השגחה על בקשות פרטיות עד {d}', { d: instantDay(w.until) })}${closed ? ` · ${tr('הנהלת החשבונות מאשרת')}` : nothing}</span>`;
+    const action = this.wordBelow ? html`<span></span>` : closed ? nothing : st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
       : st === 'confirm' ? html`<button type="button" class="pill mini" data-same-person ?disabled=${this.sameBusy} @click=${() => void this.samePerson(c)}>${tr('זה אותו דייר')}</button>`
         : html`<span></span>`;
     return html`<div class="kv" data-watch-row><span class="k">${tr('המספר שונה')}</span>${value}${action}</div>

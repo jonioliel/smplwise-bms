@@ -42,12 +42,15 @@ def test_a_customers_card_says_which_of_his_people_are_only_read(w, noa):  # noq
     mira = w.g.bind("mira", "tenants_manager", "building", w.g.ids["building_b"])
     path = f"/customers/{w.customers[DANA]['id']}"
 
-    def people(headers=None) -> dict:
-        return {p["card_id"]: p.get("read_only") for p in w.api("GET", path, None, 200, headers)["contacts"]}
+    def only_read(headers=None) -> list:
+        """What is said of each person of the customer: she and whoever lives with her, both of the same building."""
+        people = w.api("GET", path, None, 200, headers)["contacts"]
+        assert w.g.cards[DANA]["id"] in {p["card_id"] for p in people} and len(people) == 2
+        return [p.get("read_only") for p in people]
 
-    assert people(mira) == {w.g.cards[DANA]["id"]: True}
+    assert only_read(mira) == [True, True]
     w.api("GET", f"{NEW}/{w.g.cards[DANA]['id']}", None, 403, mira)
-    assert people() == {w.g.cards[DANA]["id"]: None}
+    assert only_read() == [None, None]
     w.g.bind("mira", "tenants_manager", "building", w.g.ids["building"])
-    assert people(mira) == {w.g.cards[DANA]["id"]: None}
+    assert only_read(mira) == [None, None]
     w.api("GET", f"{NEW}/{w.g.cards[DANA]['id']}", None, 200, mira)
