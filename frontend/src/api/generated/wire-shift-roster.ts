@@ -75,7 +75,10 @@ export interface ShiftDone {
   ok: boolean;
 }
 
-/** An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended. */
+/**
+ * An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended.
+ * `updated_by`: the last person who changed what it says. A closed event changes only after it is opened again, or by a team manager: `can_edit` says so.
+ */
 export interface ShiftEvent {
   id: string;
   title: string;
@@ -94,6 +97,8 @@ export interface ShiftEvent {
   created_at: string;
   closed_by: ShiftPerson | null;
   closed_at: string | null;
+  updated_by: ShiftPerson | null;
+  updated_at: string | null;
   can_edit: boolean;
   can_close: boolean;
 }
@@ -181,9 +186,11 @@ export interface ShiftNowPlanned {
   more: number;
 }
 
+/** `also`: with overlapping hours, the other parts that run at this moment; their people are on the shift too. */
 export interface ShiftNowTeam {
   team: ShiftTeamHead;
   slot: ShiftSlot | null;
+  also: ShiftSlot[];
   next: ShiftSlot | null;
   backup: ShiftPerson | null;
 }
@@ -211,11 +218,13 @@ export interface ShiftPeople {
   people: ShiftPersonRow[];
 }
 
+/** `unlinked`: came with a restored backup and has no account here; `name` is the one they had. Nobody else is ever put in their place by itself. */
 export interface ShiftPerson {
   user_id: string;
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
 }
 
 export interface ShiftPersonDetail {
@@ -223,6 +232,7 @@ export interface ShiftPersonDetail {
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
   app: boolean;
@@ -243,6 +253,7 @@ export interface ShiftPersonRow {
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
   teams: string[];
   roles: ("backup" | "manager" | "member")[];
   app: boolean;
@@ -360,6 +371,7 @@ export interface ShiftSlotPerson {
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
   via: "absence" | "change" | "rotation" | "swap";
   rest_hours: number | null;
   rest_short: boolean;
@@ -376,6 +388,7 @@ export interface ShiftSwap {
   start: string;
   from_user: ShiftPerson;
   to_user: ShiftPerson;
+  asked_by: ShiftPerson;
   state: "agreed" | "cancelled" | "declined" | "expired" | "waiting";
   note: string | null;
   can_answer: boolean;
@@ -384,7 +397,10 @@ export interface ShiftSwap {
   answered_at: string | null;
 }
 
-/** `administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later. */
+/**
+ * `administer`: the place, the kinds, the manager and the removal may change. `next_pattern`: a version that starts later.
+ * `covers` false: no member is an active user here, so the alerts of its kinds go to whoever receives them without a team.
+ */
 export interface ShiftTeam {
   id: string;
   name: string;
@@ -400,6 +416,7 @@ export interface ShiftTeam {
   pattern: ShiftPattern | null;
   next_pattern: ShiftPattern | null;
   members: ShiftPerson[];
+  covers: boolean;
 }
 
 export interface ShiftTeamHead {
@@ -433,6 +450,7 @@ export interface ShiftUser {
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
   reach: "app" | "app_whatsapp" | "none" | "whatsapp";
 }
 

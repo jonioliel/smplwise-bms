@@ -31,7 +31,10 @@ export interface ShiftEnded {
   events: ShiftEndEvent[];
 }
 
-/** An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended. */
+/**
+ * An event stays open over the shifts until it is closed; `from_earlier_shift`: it is open and its own shift has ended.
+ * `updated_by`: the last person who changed what it says. A closed event changes only after it is opened again, or by a team manager: `can_edit` says so.
+ */
 export interface ShiftEvent {
   id: string;
   title: string;
@@ -50,6 +53,8 @@ export interface ShiftEvent {
   created_at: string;
   closed_by: ShiftPerson | null;
   closed_at: string | null;
+  updated_by: ShiftPerson | null;
+  updated_at: string | null;
   can_edit: boolean;
   can_close: boolean;
 }
@@ -98,11 +103,13 @@ export interface ShiftHandoverWindow {
   minutes: number;
 }
 
+/** `unlinked`: came with a restored backup and has no account here; `name` is the one they had. Nobody else is ever put in their place by itself. */
 export interface ShiftPerson {
   user_id: string;
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
 }
 
 export interface ShiftPlace {
