@@ -126,8 +126,8 @@ def test_the_old_handover_route_works_as_before(w):
 
 def test_the_settings_are_checked_and_an_old_page_does_not_overwrite(w):
     s = w.ok("GET", "/shift/settings")
-    assert s["alerts"] == {"take_minutes": 5, "severities": "critical", "others": "inbox"} and s["enabled"] is True
-    for bad in ({"rest": {"hours": 0}}, {"rest": {"hours": 25}}, {"alerts": {"take_minutes": 0}}, {"alerts": {"severities": "info"}}, {"alerts": {"others": "x"}}, {"nope": 1}, {"events": {"record": {"x": True}}}):
+    assert s["alerts"] == {"take_minutes": 5, "severities": "critical", "ring_everyone": []} and s["enabled"] is True
+    for bad in ({"rest": {"hours": 0}}, {"rest": {"hours": 25}}, {"alerts": {"take_minutes": 0}}, {"alerts": {"severities": "info"}}, {"alerts": {"ring_everyone": ["no.such.alert"]}}, {"nope": 1}, {"events": {"record": {"x": True}}}):
         w.refused("PUT", "/shift/settings", None, 422, json={"revision": s["revision"], **bad})
     n = w.ok("PUT", "/shift/settings", json={"revision": s["revision"], "rest": {"hours": 9}})
     assert n["rest"] == {"warn": True, "hours": 9} and n["revision"] == s["revision"] + 1

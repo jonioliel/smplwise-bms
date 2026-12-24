@@ -220,6 +220,13 @@ def register_rule(name: str, fn: RecipientRule) -> None:
     RECIPIENT_RULES[name] = fn
 
 
+def _shift() -> Any:
+    """SHIFT-ALERT-2820: the rule of the shift area (it imports this module, so it is imported at the call)."""
+    from .shifts import alerts
+
+    return alerts
+
+
 def recipients_for(conn: sqlite3.Connection, policy: dict[str, Any], n: dict[str, Any]) -> list[str]:
     """The policy's recipient rule intersected with visibility - a ceiling the rule cannot raise (CR section 7)."""
     rec = policies.effective_recipients(policy, nsettings.failures_audience(conn))
@@ -321,7 +328,7 @@ def _emit_inner(conn: sqlite3.Connection, signal: Signal) -> EmitResult:
     if open_row is not None:
         window = int(policy["dedupe_window_s"] or 0)
         age = (now - parse_utc(open_row["last_at"])).total_seconds()
-        if window == 0 or age <= window:
+        if (window == 0 or age <= window) and not _shift().supersedes(conn, open_row):
             return _fold(conn, open_row, signal, severity, policy, now)
         _resolve(conn, open_row, policy, now, "superseded", None, notice=False)
     return _create(conn, signal, severity, policy, key, now)
@@ -381,6 +388,7 @@ def _create(conn: sqlite3.Connection, s: Signal, severity: str, policy: dict[str
         conn.execute("INSERT INTO notification_recipients(notification_id, user_id, decision, added_at) VALUES (?,?,?,?)", (nid, uid, policies.effective_recipients(policy, nsettings.failures_audience(conn))["rule"], stamp))
     _enqueue(conn, "dispatch", nid, {"mode": "new"})
     _frames(conn, nid, [{"type": "notification", "payload": {"id": nid, "category": category, "severity": severity, "unread": True}}], users)
+    _shift().begin(conn, nid)  # SHIFT-ALERT-2820: a team that takes this kind is told now; no team = nothing happens
     return EmitResult(nid, "created")
 
 
@@ -408,6 +416,7 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
     if rose:
         conn.execute("UPDATE notification_recipients SET read_at = NULL WHERE notification_id = ?", (nid,))
         _enqueue(conn, "dispatch", nid, {"mode": "renotify"})
+        _shift().begin(conn, nid)
     _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": row["state"], "count": count}}])
     if rose:
         _frames(conn, nid, [{"type": "notification", "payload": {"id": nid, "category": row["category"], "severity": severity, "unread": True}}])
@@ -746,7 +755,7 @@ def _ack_state(conn: sqlite3.Connection, row: sqlite3.Row, user_id: str | None, 
     if user_id:  # acknowledging also marks the row read for the one who did it
         conn.execute("UPDATE notification_recipients SET read_at = COALESCE(read_at, ?) WHERE notification_id = ? AND user_id = ?", (stamp, nid, user_id))
     src = policies.BY_KEY.get(row["source"])
-    resolves_itself = bool(src and src.resolves)
+    resolves_itself = bool(src and src.resolves) or _shift().claim(conn, nid, user_id, stamp)  # SHIFT-ALERT-2820: in a person's care until it is done
     conn.execute("UPDATE notifications SET state = 'acknowledged', acked_at = ?, acked_by = ?, escalate_at = NULL WHERE id = ?", (stamp, user_id, nid))
     _event(conn, nid, "acknowledged", stamp, by=user_id)
     if not resolves_itself:

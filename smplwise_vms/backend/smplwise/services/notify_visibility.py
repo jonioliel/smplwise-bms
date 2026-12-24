@@ -333,6 +333,14 @@ class Reach:
         return False
 
     def can_ack(self, n: dict[str, Any]) -> bool:
+        """`_may_ack`, or the person was told as part of a shift (SHIFT-ALERT-2820): whoever is woken to handle an alert may take it."""
+        if self._may_ack(n):
+            return True
+        from .shifts.alerts import was_told
+
+        return was_told(self.conn, dict(n).get("id"), self.principal.user_id) and self.can_see(n)
+
+    def _may_ack(self, n: dict[str, Any]) -> bool:
         """Acknowledge (shared): events.ack for camera / rule rows, alarm.view for alarm and safety rows, the recipient itself
         for personal rows; any other visible row may be acknowledged by a recipient. Always requires visibility."""
         n = note_dict(n)

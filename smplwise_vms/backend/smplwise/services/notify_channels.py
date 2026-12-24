@@ -34,7 +34,7 @@ import datetime as dt
 import json
 import logging
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..db import new_id, now_iso
@@ -460,6 +460,11 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
             from .tickets import notify_matrix
 
             channels = notify_matrix.channels_for(conn, n, channels, frozenset(CHANNELS))
+        from .shifts import alerts as shift_alerts
+
+        shift = shift_alerts.route(conn, nid, mode, item)  # SHIFT-ALERT-2820: who is woken by an alert that goes to a shift (None = not one)
+        if shift is not None:
+            channels = shift.channels(channels)
         for name in ("webpush", "email", "app", "announce", "whatsapp"):  # the channels, in the order they are shown; the reserved one (ha_mobile) is never planned
             if not channels.get(name):
                 continue
@@ -468,8 +473,9 @@ def dispatch(notifier: "push.PushNotifier", nid: str | None, item: dict[str, Any
                 if mode != "resolved":
                     targets.append(Target(name, None, "", "skipped", "channel_unavailable"))
                 continue
-            planned = ch.plan(d, conn)
-            by_channel.append((ch, d, planned))
+            dd = d if shift is None else replace(d, users=shift.users(name, d.users))
+            planned = ch.plan(dd, conn)
+            by_channel.append((ch, dd, planned))
             targets.extend(planned)
     if not targets:
         return
@@ -520,7 +526,9 @@ def send_test(db: Any, user_id: str) -> list[dict[str, Any]]:
 
 def escalate(db: Any) -> int:
     with db.connection(label="notify.escalate") as conn:
-        return notify.escalation_tick(conn)
+        from .shifts import alerts as shift_alerts
+
+        return notify.escalation_tick(conn) + shift_alerts.tick(conn)
 
 
 def housekeeping(db: Any) -> None:

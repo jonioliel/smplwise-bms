@@ -419,7 +419,17 @@ class ShiftRest(ExactModel):
 class ShiftAlertRules(ExactModel):
     take_minutes: int
     severities: Literal["critical", "alert"]
-    others: Literal["inbox", "push"]
+    ring_everyone: list[str]
+
+
+class ShiftAlertChoice(ExactModel):
+    """An alert, or one alert rule (`rule`), that can be marked to go on waking everybody. `severity` is null for a rule: it is its event's."""
+    key: str
+    name: str
+    kind: str
+    severity: str | None
+    rule: bool
+    on: bool
 
 
 class ShiftSettingsRanges(ExactModel):
@@ -436,3 +446,4 @@ class ShiftSettings(ExactModel):
     revision: int
     ranges: ShiftSettingsRanges
     short_rest_next_14_days: int
+    alert_choices: list[ShiftAlertChoice]

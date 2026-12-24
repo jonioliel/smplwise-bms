@@ -372,7 +372,7 @@ installation get it. Several teams of the same level get it together, and there 
 ### Who is told, and when
 
 1. At once: everybody on the running shift, in the app and on a confirmed WhatsApp. The quiet hours of the installation do not hold it: these people are working.
-   Those who receive this alert today keep it in their inbox; whether they are also woken is the setting `alerts.others`.
+   Those who receive this alert today see it in the app without a sound, unless the alert (or the alert rule) is marked in `alerts.ring_everyone`: then they are woken as today, beside the shift, and nobody gets it twice.
 2. Nobody took it within `take_minutes` (5): the backup is told, and the alert stays with everybody.
 3. Nobody took it within twice `take_minutes` (10): the alert managers. Both times count from the beginning of the alert, not from the step before.
 
@@ -382,18 +382,18 @@ subject, or a sending that failed for the whole shift (read from the delivery lo
 ### When a team begins to change who is woken
 
 The upgrade changes nobody's alerts. The rule starts only when a team exists, has a pattern that is in force, and only for the kinds and the place of that team. Before saving, the
-screen says by name who will stop being woken; `alerts.others` = `push` keeps them as today.
+screen says by name who will stop being woken; an alert marked in `alerts.ring_everyone` keeps them as today.
 
 `POST /shift/alerts/impact` (whoever may create or administer the team) takes `{"team_id": null, "place": {...}, "kinds": [...], "people": [...]}`, `people` being the user ids of the order:
 
 ```json impact
-{"others": "inbox", "severities": "critical", "total": 1,
+{"severities": "critical", "marked": [{"key": "door.emergency.started", "name": "פתיחת חירום", "kind": "doors", "rule": false}], "total": 1,
  "stop": [{"user_id": "u-dana", "name": "דנה פרץ", "me": false, "active": true, "kinds": ["doors"]}],
  "start": [{"user_id": "u-shay", "name": "שי כרמל", "me": false, "active": true, "kinds": ["doors"]}],
  "unseen": [{"user_id": "u-ido", "name": "עידו רז", "me": false, "active": true, "kinds": ["break_in"]}]}
 ```
 
-`start`: a person of the team who is not woken by these alerts today and will be, while on shift. `stop`: receives these alerts with a sound today, and will only find them in the inbox. Empty when `others` is `push`. `unseen`: people of the team whose rights do not let them see alerts of a kind they are
+`start`: a person of the team who is not woken by these alerts today and will be, while on shift. `stop`: receives these alerts with a sound today, and will only find them in the inbox. `kinds` holds only the kinds in which at least one alert that wakes this person today is not marked. `unseen`: people of the team whose rights do not let them see alerts of a kind they are
 to receive, so these never reach them.
 
 The people are read when the alert begins. When the shift changes while nobody took it, the people of the new shift are added at the next step.
@@ -436,8 +436,10 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 ```json settings
 {"enabled": true, "events": {"record": {"on_shift": true, "manager": true, "backup": false, "members": false},
                               "close": {"on_shift": true, "manager": true, "backup": false, "members": false}},
- "rest": {"warn": true, "hours": 11}, "alerts": {"take_minutes": 5, "severities": "critical", "others": "inbox"}, "tell_changes": true, "revision": 1,
- "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60]}, "short_rest_next_14_days": 0}
+ "rest": {"warn": true, "hours": 11}, "alerts": {"take_minutes": 5, "severities": "critical", "ring_everyone": []}, "tell_changes": true, "revision": 1,
+ "ranges": {"rest_hours": [1, 24], "take_minutes": [1, 60]}, "short_rest_next_14_days": 0,
+ "alert_choices": [{"key": "door.relock_unconfirmed", "name": "חלון פתיחה: חזרה למצב רגיל לא אושרה", "kind": "doors", "severity": "critical", "rule": false, "on": false},
+                   {"key": "rule:r1", "name": "תנועה בלילה בחניון", "kind": "cameras", "severity": null, "rule": true, "on": false}]}
 ```
 
 | key | default | meaning |
@@ -447,7 +449,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 | `rest.warn`, `rest.hours` | true, 11 | the warning. 11 is a proposal of the product and was not checked against the law |
 | `alerts.take_minutes` | 5 | the time until the backup, 1 to 60; a team can have its own |
 | `alerts.severities` | `critical` | `critical` = only critical alerts go through the shift; `alert` = alert and critical |
-| `alerts.others` | `inbox` | those who receive the alert today and are not on shift: `inbox` = in the inbox without waking them; `push` = exactly as today as well |
+| `alerts.ring_everyone` | `[]` | single alerts, by key, that go on waking everybody they wake today, beside the shift: a notification source, or `rule:<id>` for one alert rule |
 | `tell_changes` | true | tells people that they were added to or taken out of a slot |
 
 `short_rest_next_14_days` is read only. `PUT` takes a partial body with `revision`. The end of shift, the length of a shift in the summary and the history keep their page and their routes (`/shift-handovers/settings`, `/shift-handovers/delivery`).
@@ -511,3 +513,11 @@ Corrections since the first commit:
   `{"places": [{"type", "id", "name", "team"}]}`; `team` is true where the reader may put a team; the installation is listed only then, and is not a place of an event. `POST .../members` takes
   `{"revision", "user_ids", "in_order"}` and answers the team; the people get a place from tomorrow on. `GET /shift/events` and `GET /shift/alerts` are `{"items": [...]}`; `before` is the id of the last item.
   `pass`, `done` and the photo answer the alert or the event itself. `DELETE` answers `{"ok": true}`. `POST /shift/end` answers `{"zone", "handover", "events"}`. `dry_run` answers 200, a saved absence 201.
+- 2026-12-24, the owner's answer (question 1): who receives critical alerts today and is not on shift sees them in the app without a sound, unless that person is the backup or an alert manager and nobody
+  took the alert. That is the default. New: single alerts, or single alert rules, can be marked to go on waking everybody, off by default.
+  - The field is `alerts.ring_everyone`, a list of keys, in `GET` and `PUT /shift/settings` (`system.configure`). A key is a notification source, or `rule:<id>` for one alert rule. `PUT` replaces the whole
+    list; an unknown key is 422 with the field `alerts.ring_everyone`.
+  - `alert_choices` in the settings answer is what can be marked: `key`, `name`, `kind`, `severity` (null for a rule), `rule`, `on`. An alert that is switched off is not listed.
+  - `marked` in the impact answer: the marked alerts of the asked kinds that can reach a shift by `severities`; the count is its length. The mark is for the alert, not for a place, so the place does not change the list.
+    `stop` names a person only for the kinds in which something really stops; a person whose alerts are all marked is not in it.
+  - The switch for the whole site, `alerts.others`, is gone, also from the impact answer.

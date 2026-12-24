@@ -15,11 +15,12 @@ DEFAULTS: dict[str, Any] = {
     "enabled": True,
     "events": {"record": dict(_WHO_DEFAULT), "close": dict(_WHO_DEFAULT)},
     "rest": {"warn": True, "hours": 11},
-    "alerts": {"take_minutes": 5, "severities": "critical", "others": "inbox"},
+    "alerts": {"take_minutes": 5, "severities": "critical", "ring_everyone": []},
     "tell_changes": True,
 }
 RANGES = {"rest_hours": [1, 24], "take_minutes": [1, 60]}
-CHOICES = {"alerts.severities": ("critical", "alert"), "alerts.others": ("inbox", "push")}
+CHOICES = {"alerts.severities": ("critical", "alert")}
+RING_MAX = 500
 
 
 class Conflict(Exception):
@@ -32,6 +33,8 @@ def _fits(path: str, default: Any, v: Any) -> bool:
     if isinstance(default, int):
         lo, hi = RANGES["rest_hours" if path == "rest.hours" else "take_minutes"]
         return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+    if isinstance(default, list):
+        return isinstance(v, list) and len(v) <= RING_MAX and all(isinstance(x, str) for x in v)
     return v in CHOICES[path]
 
 
