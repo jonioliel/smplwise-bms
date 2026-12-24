@@ -18,9 +18,9 @@ export type DocumentKind = TenantDocument['kind'];
 export type DocumentAudience = Omit<TenantDocument['audience'], 'roles'> & { roles?: string[] };
 
 export type DocumentPreviewInput = { building_id: string; title: string; audience: DocumentAudience; notify: boolean } | { document_id: string; notify: boolean };
-export interface DocumentPublishInput { building_id: string; file_id: string; title: string; kind: DocumentKind; audience: DocumentAudience; ask_read: boolean; notify: boolean; token: string }
-export interface DocumentVersionInput { revision: number; file_id: string; what_changed: string; ask_again: boolean; notify: boolean; token: string }
-export interface DocumentPatch { revision: number; title?: string; kind?: DocumentKind; audience?: DocumentAudience; ask_read?: boolean }
+interface DocumentPublishInput { building_id: string; file_id: string; title: string; kind: DocumentKind; audience: DocumentAudience; ask_read: boolean; notify: boolean; token: string }
+interface DocumentVersionInput { revision: number; file_id: string; what_changed: string; ask_again: boolean; notify: boolean; token: string }
+interface DocumentPatch { revision: number; title?: string; kind?: DocumentKind; audience?: DocumentAudience; ask_read?: boolean }
 
 export const documentsCompose = (buildingId?: string) => get<DocumentCompose>(`tenants/documents/compose${query({ building_id: buildingId })}`);
 export const documentsList = (q: { building_id: string; kind?: DocumentKind; state?: TenantDocument['state']; offset: number; limit: number }) => get<TenantDocumentList>(`tenants/documents${query(q)}`);

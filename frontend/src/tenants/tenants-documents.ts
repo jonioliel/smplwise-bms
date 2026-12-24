@@ -33,6 +33,8 @@ const SEGMENTED_MAX = 4;
 const CHUNK = 50;
 const VERSIONS_SHOWN = 3;
 const UNDO_MS = 9000;
+/** Said before a deletion: backups made earlier still hold the file. */
+const inBackups = (): string => tr('בגיבויים שנעשו לפני המחיקה הקובץ נשאר, עד שהם נמחקים.');
 type Filter = DocumentKind | 'every';
 const ICON: Record<DocumentKind, IconName> = { rules: 'rule', minutes: 'users', guide: 'info' };
 
@@ -298,7 +300,7 @@ export class TenantsDocuments extends LitElement {
   }
 
   private async removeDoc(doc: TenantDocument) {
-    const yes = await confirmDialog({ heading: tr('למחוק את המסמך?'), body: tr('"{name}" ייעלם מהאפליקציה של הדיירים. אפשר להחזיר אותו מ"נמחקו".', { name: doc.title }), confirmLabel: tr('מחיקה'), danger: true });
+    const yes = await confirmDialog({ heading: tr('למחוק את המסמך?'), body: `${tr('"{name}" ייעלם מהאפליקציה של הדיירים. אפשר להחזיר אותו מ"נמחקו".', { name: doc.title })}\n${inBackups()}`, confirmLabel: tr('מחיקה'), danger: true });
     if (!yes) return;
     await this.change('delete', () => deleteDocument(doc.id, doc.revision), (d) => {
       this.leave(d.document.id);
@@ -310,7 +312,7 @@ export class TenantsDocuments extends LitElement {
   private async removeVersion(doc: TenantDocument, v: TenantDocumentVersion) {
     const n = v.n;
     const sure = await confirmDialog({ heading: tr('למחוק את גרסה {n}?', { n }), body: tr('הקובץ והעמודים שלה לא ייפתחו יותר. הדיירים ממשיכים לראות את הגרסה הנוכחית.'), confirmLabel: tr('המשך'), danger: true })
-      && await confirmDialog({ heading: tr('בטוח למחוק את גרסה {n}?', { n }), body: tr('אפשר להחזיר אותה מרשימת הגרסאות, עד שהיא נמחקת לתמיד.'), confirmLabel: tr('מחיקת גרסה {n}', { n }), danger: true, focusCancel: true });
+      && await confirmDialog({ heading: tr('בטוח למחוק את גרסה {n}?', { n }), body: `${tr('אפשר להחזיר אותה מרשימת הגרסאות, עד שהיא נמחקת לתמיד.')}\n${inBackups()}`, confirmLabel: tr('מחיקת גרסה {n}', { n }), danger: true, focusCancel: true });
     if (!sure) return;
     await this.change('version', () => deleteVersion(doc.id, n, doc.revision), (d) => this.say(tr('גרסה {n} נמחקה.', { n }), () => void this.versionBack(d.document, n)));
   }

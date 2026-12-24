@@ -1,6 +1,6 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
-export type DocumentsLayout = 'wide' | 'mid' | 'phone';
+type DocumentsLayout = 'wide' | 'mid' | 'phone';
 /** The room (px) under which the screen shows one thing at a time. */
 export const PHONE_BELOW = 640;
 

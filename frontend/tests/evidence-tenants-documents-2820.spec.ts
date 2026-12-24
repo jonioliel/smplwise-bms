@@ -153,7 +153,7 @@ test.describe('Tenant Relations - documents for residents', () => {
   test('deleting, the undo that puts it back as it was, and the deleted list', async ({ page }) => {
     const { m, s } = await start(page);
     await open(s, 'd1');
-    const ask = async () => { await s.locator('[data-delete]').click(); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
+    const ask = async () => { await s.locator('[data-delete]').click(); await expect(page.locator('sw-dialog[open]')).toContainText('בגיבויים שנעשו לפני המחיקה'); await page.locator('sw-dialog[open]').getByRole('button', { name: 'מחיקה', exact: true }).click(); };
     await ask();
     await expect(s.locator('button.doc[data-doc="d1"]')).toHaveCount(0);
     await shot(page, 'deleted-toast');
@@ -180,6 +180,7 @@ test.describe('Tenant Relations - documents for residents', () => {
     const yes = page.getByRole('button', { name: 'המשך', exact: true });
     await yes.click();
     expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false);
+    await expect(page.locator('sw-dialog[open]').last()).toContainText('בגיבויים שנעשו לפני המחיקה');
     await shot(page, 'version-delete');
     await page.getByRole('button', { name: 'מחיקת גרסה 1' }).last().click();
     await expect(s.locator('[data-toast]')).toContainText('גרסה 1 נמחקה');
