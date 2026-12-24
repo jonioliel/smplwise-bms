@@ -38,6 +38,7 @@ from smplwise.services.customers import (_SQL, DETAILS, Reach, _head, billing_de
                                          plain_name)
 from smplwise.services.energy_provider import UTC, Consumption, EnergyProvider, _ts, coverage_of
 from smplwise.services.energy_store import EVENT_FLAGS
+from smplwise.services.natural_name import name_key
 from smplwise.services.tenants.gate_unit_names import add_names
 from smplwise.services.tenants.model import MANAGE as TENANTS_MANAGE
 
@@ -78,7 +79,8 @@ def _reasons(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:
 
 
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
-    rows = [dict(r) for r in reach.conn.execute(f"{_SQL} ORDER BY COALESCE(e.name, c.name), c.id").fetchall()]
+    # Rule: the customers are in the order of natural_name, which counts numbers and does not tell capital letters apart (docs/changes/SENSOR-PICK-FAST-2810.md)
+    rows = [dict(r) for r in sorted(reach.conn.execute(_SQL).fetchall(), key=lambda r: (name_key(r["name"]), r["id"]))]
     want = plain_name(q or "")
     return [_head(reach, c) for c in rows if (not want or want in plain_name(c["name"])) and _in_lists(reach, c)]
 
@@ -167,7 +169,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
         rows += [(None, e["id"], None, e["name"]) for e in conn.execute("SELECT id, name FROM energy_customers e WHERE e.deleted_at IS NULL AND NOT EXISTS "
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()]
     return [{"id": cid, "energy_customer_id": eid if reach.bills_view else None, "kind": kind, "name": name, "places": places.get(cid, []),
-             "bills": None if debts is None else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: r[3])]
+             "bills": None if debts is None else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: name_key(r[3]))]  # Rule: as in `listing`
 
 
 # ---------------------------------------------------------------- services/customer_doors.py

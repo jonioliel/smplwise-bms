@@ -54,6 +54,7 @@ from .customer_span import among
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, between, data_until, is_held, meter_window
 from .energy_provider import Back, backs, coverage_of, odd_events
+from .natural_name import by_name
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water_billing")
@@ -266,7 +267,7 @@ def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
 
 def water_accounts_of(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
     mine, args = among("id", only)
-    return conn.execute(f"SELECT id, name, status FROM water_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine} ORDER BY name", (cid, *args)).fetchall()
+    return by_name(conn.execute(f"SELECT id, name, status FROM water_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine}", (cid, *args)).fetchall(), "name")
 
 
 def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, money: bool, only: frozenset[str] | None = None,
@@ -551,8 +552,8 @@ def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> in
 
 def meters_in_use(conn: sqlite3.Connection, meter_id: str) -> list[str]:
     """Names of the live accounts whose formula uses the meter (the retire guard, `meter_in_use`)."""
-    return [r[0] for r in conn.execute("""SELECT a.name FROM water_account_meters m JOIN water_accounts a ON a.id = m.account_id
-                                          WHERE m.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name""", (meter_id,)).fetchall()]
+    return [r["name"] for r in by_name(conn.execute("""SELECT a.id, a.name FROM water_account_meters m JOIN water_accounts a ON a.id = m.account_id
+                                                       WHERE m.meter_id = ? AND a.deleted_at IS NULL""", (meter_id,)).fetchall(), "name")]
 
 
 def account_dict(conn: sqlite3.Connection, provider: WaterReadings, row: sqlite3.Row, money: bool) -> dict[str, Any]:

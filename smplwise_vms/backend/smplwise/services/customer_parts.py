@@ -239,7 +239,7 @@ def overview(reach: Reach) -> list[dict[str, Any]]:
                                                                        "(SELECT 1 FROM customers c WHERE c.energy_customer_id = e.id)").fetchall()
                  if reach.reads_billing(e["id"])]
     return [{"id": cid, "energy_customer_id": eid if cid is None or reach.reads_bills({"id": cid}) else None, "kind": kind, "name": name, "places": places.get(cid, []),
-             "bills": None if debts is None or not _billed(reach, cid, eid) else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: r[3])]
+             "bills": None if debts is None or not _billed(reach, cid, eid) else debts.get(eid) or _owed([], today)} for cid, eid, kind, name in sorted(rows, key=lambda r: name_key(r[3]))]
 
 
 # ---------------------------------------------------------------- the form of an account

@@ -10,6 +10,7 @@ import sqlite3
 from typing import Any
 
 from .customer_span import among
+from .natural_name import by_name
 
 BILL_STATES = ("draft", "issued", "sent", "paid", "void")
 
@@ -31,7 +32,7 @@ def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: 
 def customer_accounts(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
     """The customer's live electricity accounts (id, name, status) by name."""
     mine, args = among("id", only)
-    return conn.execute(f"SELECT id, name, status FROM energy_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine} ORDER BY name", (cid, *args)).fetchall()
+    return by_name(conn.execute(f"SELECT id, name, status FROM energy_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine}", (cid, *args)).fetchall(), "name")
 
 
 def customer_bills(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None, limit: int = 24) -> list[sqlite3.Row]:
@@ -55,7 +56,7 @@ def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, s
     if status:
         sql += " AND status = ?"
         args.append(status)
-    return conn.execute(sql + " ORDER BY name", args).fetchall()
+    return by_name(conn.execute(sql, args).fetchall(), "name")
 
 
 def period_bill(conn: sqlite3.Connection, aid: str, start: dt.date, end: dt.date) -> sqlite3.Row | None:
