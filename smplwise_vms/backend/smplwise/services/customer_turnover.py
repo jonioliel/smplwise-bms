@@ -56,13 +56,13 @@ register("customer_turnover", {
     "day_not_over": ("היום האחרון, {day}, עוד לא הסתיים, ולכן אין קריאה אחרונה. כדי לרשום החלפה של היום כותבים גם שעה.",
                      "The last day, {day}, is not over yet, so there is no last reading. To register a turnover of today, write the hour too."),
     "already_left": ("הלקוח כבר עזב את המקום ב־{day}.", "The customer already left this place on {day}."),
-    "billed_after": ("חשבון {number} של הלקוח שעוזב כבר הופק עד {last}, וכולל ימים אחרי {day}. יש לבטל אותו במסך החשבונות ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
+    "billed_after": ("חשבון {number} של הלקוח שעוזב כבר הופק עד {last}, וכולל ימים אחרי {day}. יש לבטל אותו במסך החיובים ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
                      "Bill {number} of the leaving customer was issued until {last}, and covers days after {day}. Cancel it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
     "paid_after": ("חשבון {number} של הלקוח שעוזב כבר שולם, והוא כולל את הימים עד {last}. המקום יכול לעבור ללקוח הבא מ־{next}. התשלום על הימים שאחרי {day} מוסדר בין הלקוחות, מחוץ למערכת.",
                    "Bill {number} of the leaving customer is already paid, and it covers the days until {last}. The place can pass to the next customer from {next}. The payment for the days after {day} is settled between the customers outside the system."),
-    "draft_after": ("הטיוטה של \"{name}\" לימים {first} עד {last} כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
+    "draft_after": ("הטיוטה של \"{name}\" לימים {first} עד {last} כוללת ימים אחרי {day}. יש למחוק אותה במסך החיובים ולבדוק שוב: הימים עד {day} ייכנסו לחשבון הסופי. אפשר גם לבחור יום אחר.",
                     "There are days after {day} in the draft of \"{name}\" for {first} to {last}. Delete it on the bills screen and check again: the days until {day} go into the final bill. Or choose another day."),
-    "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החשבונות ולבדוק שוב. אפשר גם לבחור יום אחר.",
+    "correction_after": ("טיוטת התיקון לחשבון {number}, לימים {first} עד {last}, כוללת ימים אחרי {day}. יש למחוק אותה במסך החיובים ולבדוק שוב. אפשר גם לבחור יום אחר.",
                          "There are days after {day} in the correction draft of bill {number}, for {first} to {last}. Delete it on the bills screen and check again. Or choose another day."),
     "place_gone": ("המקום הזה הוסר, ולכן אף לקוח לא יכול להיכנס אליו.", "This place was removed, so no customer can enter it."),
     "place_held": ("המקום רשום על לקוח נוסף בתקופה הזו.", "Another customer holds this place in this period."),
@@ -378,9 +378,17 @@ def _goes_on(conn: sqlite3.Connection, a: _Account, billing: str | None, when: W
     if len(active) == 1 and account_span.counts(active[0]).items() >= a.counts.items() and (
             (active[0]["first_period_start"] == day and not when.since) or not billed[active[0]["id"]]):
         a.into = active.pop()
-    in_the_way = active + [b for b in there if b["status"] != "active" and billed[b["id"]] > day]
+    in_the_way = active + [b for b in there if b["status"] != "active" and billed[b["id"]] > day and not _left_earlier(conn, m, b, when, billed[b["id"]])]
     blockers += [_issue("account_in_the_way", {**about, "account_id": b["id"]}, name=b["name"], day=_he(first)) for b in in_the_way]
     return a.into is not None or bool(in_the_way)
+
+
+def _left_earlier(conn: sqlite3.Connection, m: _Medium, b: sqlite3.Row, when: When, billed: str) -> bool:
+    """RESIDENT-BILLS-TURNOVER-HOUR-2810: the account of somebody who left this place at an hour of the day he now comes back on. Its bills end
+    with that day and say the hour, so none of them is of the hours that begin now."""
+    span, first = account_span.of(conn, m.name, b["id"]), when.first
+    return (first is not None and span.last == first and span.ends_at is not None and when.since is not None and span.ends_at <= when.since
+            and _day(billed) == first + dt.timedelta(days=1))
 
 
 def _next(reach: Reach, c: Mapping[str, Any], h: Mapping[str, Any], nxt: Mapping[str, Any] | None, when: When, accounts: bool

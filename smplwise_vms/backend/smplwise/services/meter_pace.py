@@ -50,7 +50,7 @@ def _steps(rows: Iterable[Row]) -> Iterator[tuple[list[int | None], list[tuple[i
         if flags & ec.F_GLITCH:
             waited.append((ts, value))
             continue
-        if last is not None and not flags & ec.F_RESET and ts > last[0]:
+        if last is not None and not flags & (ec.F_RESET | ec.F_RETURNED) and ts > last[0]:  # back at a level from before a false one: no rise
             jump = bool(flags & (ec.F_JUMP_ACCEPTED | ec.F_REBASE))
             path = [last, *(waited if jump else ()), (ts, value)]
             yield ([x[0] for x in waited] if jump and waited else [ts]), path, len(path) - bool(jump and waited), jump

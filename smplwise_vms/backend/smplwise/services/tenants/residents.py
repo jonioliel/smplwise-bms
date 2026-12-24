@@ -193,6 +193,7 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
     per: dict[str, dict[str, Any]] = {u["id"]: {"current": [], "keys": set(), "former": 0} for u in units}
     counts = {"units": len(units), "cards": 0, "app": 0, "wa": 0, "none": 0, "link_sent": 0, "former": 0}
     places: list[tuple[str, str]] = []
+    gone: set[str] = set()
     for c in all_cards:
         slot = per.get(c["unit_id"])
         if slot is None:
@@ -202,7 +203,7 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
         if status_of(c, on) == "former":
             if mgmt:  # former residents are the management's (CR 7.1)
                 slot["former"] += 1
-                counts["former"] += 1
+                gone.add(c["id"])
             continue
         channel = _seen_channel(channel_of(c, devices.get(c["id"], 0)), mgmt)
         slot["current"].append(channel)
@@ -213,6 +214,7 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
         if channel != "app" and c["link_sent_at"]:
             counts["link_sent"] += 1
     on_floor, counts["cards"] = store.people(places)
+    counts["former"] = len(gone)
     out_units = []
     for u in units:
         slot = per[u["id"]]

@@ -114,7 +114,7 @@ export class ResidentBillsDesk extends LitElement {
     if (!this.hiddenOnes.length) return nothing;
     const n = this.hiddenOnes.reduce((sum, h) => sum + h.bills, 0);
     return html`<details data-hidden-bills><summary>${n === 1 ? tr('חשבון אחד לא מוצג לדייר') : tr('{n} חשבונות לא מוצגים לדיירים', { n })}</summary>
-      <p>${tr('חשבון מוצג באפליקציה רק כשידוע לאיזו יחידה של הדייר הוא שייך. שיוך המונה ליחידה פותח אותו.')}</p>
+      <p>${tr('חשבון מוצג באפליקציה רק כשידוע לאיזו יחידה של הדייר הוא שייך. אם המונה לא משויך, או משויך ליחידה הלא נכונה, תקנו את השיוך והחשבון ייפתח.')}</p>
       <ul>${this.hiddenOnes.map((h) => html`<li data-hidden-row><span class="tx"><b><bdi>${h.customer_name}</bdi></b> · ${tr('לקוח {n}', { n: h.customer_number })}
         <small>${h.bills === 1 ? tr('חשבון אחד') : tr('{n} חשבונות', { n: h.bills })} · ${h.reason === 'no_place' ? (h.meters.length > 1 ? tr('למונים אין יחידה') : tr('למונה אין יחידה')) : tr('המונה ביחידה שלא הייתה של הלקוח בימי החשבון')}</small></span>
         <span class="meters">${h.meters.map((m) => html`<a href=${meterHref({ id: m.id, utility: h.kind === 'water' ? 'water' : 'power' })}><bdi>${m.name}</bdi></a>`)}</span></li>`)}</ul></details>`;

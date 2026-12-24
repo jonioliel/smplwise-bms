@@ -669,9 +669,13 @@ class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held", "low_limit"]
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "level_down", "maybe_reset", "overcounted", "offset", "taken_twice"]
     """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
-    above its limit every day, so the limit is probably too low (asked about once)."""
+    above its limit every day, so the limit is probably too low (asked about once); level_down: it fell by `amount` and stayed there: up to
+    that much was counted too much if the numbers before it were the false ones, otherwise some of what it measured is missing; maybe_reset: a low number
+    was dropped, and `amount` is missing if the counter began again there; overcounted: false numbers added up to `amount` before the counter was back at
+    its level; offset: a jump that was counted, and the counter took it into account itself when it was back at its level after the end of the bill;
+    taken_twice: an earlier bill took such a jump off as well, so `amount` is missing here. All of it is said of the meter: of a meter that is `subtracted` the bill has it the other way round."""
     at: str
     day: str
     last_day: str
@@ -683,6 +687,8 @@ class EnergyOddReading(WireModel):
     """BILL-JUMP-REMOVE-2800: what is offered to be taken off, when the line can be (POST .../bills/{bid}/jumps); null when it cannot."""
     partly: bool
     """Such a line reaches over the first or the last midnight of the bill: the bill beside it has the other part."""
+    subtracted: bool
+    """The formula of the bill takes the meter off, so more of the meter is less of the bill."""
 
 
 class EnergyRemovedJump(WireModel):

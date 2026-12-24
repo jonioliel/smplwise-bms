@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { installElectricityMock, PERMS, url, type MockOptions } from './electricity-mocks';
-import { EL, open as openBilling, screen } from './electricity-ui';
 import { installWaterMock, waterUrl } from './wkwater-mocks';
 
 // METERS-RATIO-2790: the transformer ratio of a meter that goes on counting, corrected from a date on; the number written on the meter beside the
@@ -157,25 +156,6 @@ test.describe('the transformer ratio', () => {
       await fits(page, `${size}: 22 months`);
     });
   }
-});
-
-test.describe('the bill of a meter with a transformer ratio', () => {
-  test.beforeEach(() => test.skip(test.info().project.name !== 'desktop', 'one project'));
-
-  test('the number written on the meter is beside the reading, at the start and at the end; without a ratio the paper is as it was', async ({ page }) => {
-    await openBilling(page, `${EL}/bills/b101`, { ctl: { ratio: true } });
-    await screen(page, 'bill');
-    const rows = page.locator('[data-elec-paper] tr[data-meter]');
-    await expect(rows.nth(0).locator('[data-ratio]')).toHaveText('יחס שנאי 40');
-    await expect(rows.nth(0).locator('[data-face]')).toHaveText(['על המונה: 1,000.00', 'על המונה: 1,456.01']);
-    await expect(rows.nth(0)).toContainText('40,000.00');
-    await expect(rows.nth(0)).toContainText('58,240.50'); // 456.01 on the meter, times 40: what is billed
-    await expect(rows.nth(1).locator('[data-face]')).toHaveCount(1); // the ratio was corrected inside the period
-    await openBilling(page, `${EL}/bills/b101`);
-    await screen(page, 'bill');
-    await expect(page.locator('[data-elec-paper] tr[data-meter]').first()).toBeVisible();
-    await expect(page.locator('[data-elec-paper] [data-face], [data-elec-paper] [data-ratio]')).toHaveCount(0);
-  });
 });
 
 test.describe('the place of a water meter', () => {

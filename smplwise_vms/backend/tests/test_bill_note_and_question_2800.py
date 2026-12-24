@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 import test_water_billing_s3 as s3
-from test_meter_false_reading_2790 import ENERGY, app, field, pour, w, water  # noqa: F401 - the fixtures
+from test_meter_false_reading_2790 import ENERGY, WATER_FALSE, app, field, pour, w, water  # noqa: F401 - the fixtures
 
 KIND = {"jump_counted": "jump", "jump_not_counted": "uncounted"}
 
@@ -34,9 +34,11 @@ def test_an_electricity_bill_and_its_question_say_the_same_jump(field, wrong, sa
     assert both(bill, field.get(f"{ENERGY}/bills/{bill['id']}/before-issue")) == said
 
 
-def test_a_water_bill_and_its_question_say_the_same_jump(water):  # noqa: F811
+def test_a_water_bill_and_its_question_say_the_same_jump(water, monkeypatch):  # noqa: F811
+    """100 m3 too much at one reading, and the counter goes on from there. (Two readings of half the number and back are no jump any more: METER-LEVEL-MEMORY-2800.)"""
     c, settings, mid, account = water
-    pour(settings, mid, s3.local(9, 1), s3.local(10, 1), {400: "half", 401: "half"})
+    monkeypatch.setitem(WATER_FALSE, "more", lambda v: v + 100_000_000)
+    pour(settings, mid, s3.local(9, 1), s3.local(10, 1), {hour: "more" for hour in range(400, 721)})
     bill = s3.bill(c, account)
     [(kind, amount)] = both(bill, c.get(f"{s3.API}/bills/{bill['id']}/before-issue").json())
-    assert kind == "jump" and float(amount) == pytest.approx(510.0, abs=0.2)
+    assert kind == "jump" and float(amount) == pytest.approx(100.0, abs=0.2)

@@ -70,6 +70,13 @@ All of 2026-12-23, on the test server, in the hour of the workstation.
 | 23:53 | The three unit specs, the same head | 36 passed |
 | 23:55 | The approval spec with residents who come a second and a half late: before `a9c0418af`, and after it | 6 failed; 6 passed |
 | 24.12 00:11 | Types of the application and of the tests, the same head | clean |
+| 06:35 - 06:38 | Types of the application and of the tests, lint, on `60b0f9f91`: with the turnover at an hour of a day, and "no reading" with one meter of each kind | clean |
+| 06:39 | `turnover-hour-2800` in three projects, the same head | 21 passed |
+| 06:49 | `customer-empty-use-2800` and `customer-turnover-2780` in three projects, the same head | 172 passed, 182 skipped |
+| 06:52 | The room of the turnover and of the card, the figures, the approval and the amounts, the same head | 49 passed |
+| 07:07 | The five neighbours of the card in three projects, the same head | 198 passed, 9 skipped, 3 failed: one test of `customer-review-2790`, "no, another customer", in Hebrew in the three projects, each time at another line |
+| 07:07 | The three unit specs, the same head | 38 passed |
+| 07:55 | That one test alone, five times in each project and language, the same head, on a busy server | 28 passed, 2 failed, both in English. It falls now and then; the cause was not looked for, and neither the test nor the window it opens belongs to this row. It passed six of six on the head of `A11Y-EXTREME-2800`, which holds this row (`c42ae75a7`) |
 
 The lint of `51f31c43d` did not run (its list of files held files that only the newer train has). The 17 files of the row are the same, letter by letter, as in the clean lint of `a9c0418af`.
 

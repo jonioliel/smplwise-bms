@@ -93,12 +93,19 @@ async function fillCreate(page: Page, username: string, display: string, pw?: st
 async function pickerMatrix(page: Page, tag: string): Promise<{ roles: number; scopes: number; sent: number; refused: string[] }> {
   if (!(await page.locator(`${TAB} [data-local-create]`).count())) await page.locator(`${TAB} [data-local-add]`).click();
   const roles = await page.locator(`${TAB} [data-local-role] option:not([disabled])`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-  const scopes = await page.locator(`${TAB} [data-local-create] select`).nth(1).locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-  const refused = await page.evaluate(async ({ roles, scopes, tag }) => {
+  // the scopes are read for each role: a role that is only for the whole installation offers nothing else (CUSTOMER-ROLE-2800)
+  const offered: Record<string, string[]> = {};
+  for (const role of roles) {
+    await page.locator(`${TAB} [data-local-role]`).selectOption(role);
+    offered[role] = await page.locator(`${TAB} [data-local-scope] option`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    expect(offered[role]!.length, role).toBeGreaterThan(0);
+  }
+  if (offered['customers_manager']) expect(offered['customers_manager']).toEqual(['installation:*']);
+  const refused = await page.evaluate(async ({ roles, offered, tag }) => {
     const out: string[] = [];
     let n = 0;
     for (const role of roles) {
-      for (const scope of scopes) {
+      for (const scope of offered[role]!) {
         n += 1;
         const i = scope.indexOf(':');
         const r = await fetch('api/v1/identity/local-users', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -108,8 +115,9 @@ async function pickerMatrix(page: Page, tag: string): Promise<{ roles: number; s
       }
     }
     return out;
-  }, { roles, scopes, tag });
-  return { roles: roles.length, scopes: scopes.length, sent: roles.length * scopes.length, refused };
+  }, { roles, offered, tag });
+  const counts = Object.values(offered).map((s) => s.length);
+  return { roles: roles.length, scopes: Math.max(0, ...counts), sent: counts.reduce((a, b) => a + b, 0), refused };
 }
 
 /** A separate device: the Arx-user mode of the remote sign-in page. */

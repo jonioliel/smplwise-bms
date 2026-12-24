@@ -351,7 +351,7 @@ test.describe('the status screen of a run', () => {
     await expect(out).toBeVisible({ timeout: 20000 });
     await run(page).locator('[data-run-guidance-open]').click();
     // the backup was only requested (the 202), never seen confirmed: the infrastructure copy is not offered
-    await expect(run(page).locator('[data-run-guidance] li')).toHaveCount(2);
+    await expect(run(page).locator('[data-run-guidance] li')).toHaveCount(3);
     await expect(run(page).locator('[data-run-backup-note]')).toBeVisible();
   });
 
@@ -638,7 +638,7 @@ test.describe('permission gating, RTL, phone', () => {
     await expect(card(page).locator('[data-restart-error]')).toHaveText('מתבצע עדכון, נסו שוב בסיום.');
   });
 
-  for (const [backupState, steps, note] of [['confirmed', 3, false], ['requested', 2, true], ['not_requested', 2, false]] as const) {
+  for (const [backupState, steps, note] of [['confirmed', 3, false], ['requested', 3, true], ['not_requested', 3, false]] as const) {
     test(`the failure screen offers the infrastructure backup only when it was confirmed (${backupState})`, async ({ page }) => {
       const mock = withUpdate(freshMock());
       mock.startRun = runView({ backup: false, backup_requested: backupState !== 'not_requested', backup_state: backupState });

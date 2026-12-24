@@ -35,6 +35,8 @@ test.describe('electricity', () => {
   test('take a jump off: the amount, the reason, what the bill will be, and back to the issue dialog', async ({ page }, info) => {
     const errs = watchErrors(page);
     await bill(page, 'readings');
+    const paper = page.locator('[data-elec-paper]');
+    await expect(paper).toContainText('קריאת הסוף פחות קריאת הפתיחה.');
     const d = await issueDialog(page);
     await expect(d.locator('[data-take-off]')).toHaveCount(1); // the reading that is held was not counted: nothing to take off
     await shot(page, info, 'elec-issue');
@@ -59,6 +61,8 @@ test.describe('electricity', () => {
     expect(await scrolls(page, 'issue')).toEqual([]);
     await d.locator('[data-cancel]').click();
     await expect(page.locator('[data-bill-log]')).toContainText('קפיצה של 412.50, דנה. הסיבה: תקלה בתקשורת עם המונה');
+    // BILL-REVIEW-FIXES-2800: the readings alone do not come to the consumption any more
+    await expect(paper).toContainText('קריאת הסוף פחות קריאת הפתיחה, ופחות מה שהורד ממנה בגלל קפיצה שגויה.');
     errs.expectNone();
   });
 

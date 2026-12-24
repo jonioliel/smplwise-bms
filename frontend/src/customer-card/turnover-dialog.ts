@@ -540,7 +540,7 @@ export class CustomerTurnoverDialog extends LitElement {
   private line(v: Pick<TurnoverPreview, 'ends_on' | 'starts_on' | 'ends_time' | 'starts_time'> & { out: string; into: string; empty: Pick<Empty, 'days'> & { from_time?: string | null; to_time?: string | null } | null; counted?: unknown }) {
     const days = v.empty?.days ?? 0;
     return html`<div class="over" data-over><div class="out"><small>${tr('הלקוח היוצא')}</small><b title=${v.out}>${v.out}</b><span class="when">${v.ends_time ? tr('עד {date}', { date: at(v.ends_on, v.ends_time) }) : tr('עד {date}, כולל', { date: day(v.ends_on) })}</span></div>
-      <div class="gap" data-days=${days}>${days ? html`<span>${v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : emptyText(days)}</span>${v.counted ?? html`<span>${tr('בלי חיוב')}</span>`}` : nothing}</div>
+      <div class="gap" data-days=${days} @focusout=${this.onLeave}>${days ? html`<span>${v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : emptyText(days)}</span>${v.counted ?? html`<span>${tr('בלי חיוב')}</span>`}` : nothing}</div>
       <div class="in ${v.starts_on ? '' : 'none-in'}"><small>${tr('הלקוח הבא')}</small><b title=${v.into}>${v.into || (v.starts_on ? tr('לקוח אחר') : tr('המקום נשאר ריק'))}</b><span class="when">${v.starts_on ? tr('מחויב מ־{date}', { date: at(v.starts_on, v.starts_time) }) : tr('אין חיוב')}</span></div></div>`;
   }
 
@@ -559,15 +559,19 @@ export class CustomerTurnoverDialog extends LitElement {
     const list = this.page('uses', use.rows, 8);
     const label = v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : tr('הצריכה בימים הריקים');
     return html`<button type="button" class="use" data-use aria-expanded=${this.using ? 'true' : 'false'} aria-controls="uses" @click=${() => (this.using = !this.using)}><span>${text}${use.silent ? html` · ${tr('חסרה קריאה')}` : nothing}</span><sw-icon name=${this.using ? 'chevronUp' : 'chevronDown'} size="16"></sw-icon></button>
-      <div class="uses" id="uses" data-uses ?hidden=${!this.using}><div role="list" aria-label=${label}>${list.rows.map((r) => html`<div role="listitem"><sw-icon name=${mediumIcon(r.unit === 'm3' ? 'water' : 'energy')} size="16"></sw-icon><b>${r.name}</b><span class="nb">${r.quantity === null ? tr('אין קריאה') : amount(r.quantity, r.unit)}</span></div>`)}</div>${this.pager('uses', list, label)}</div>`;
+      <div class="uses" id="uses" data-uses tabindex="-1" ?hidden=${!this.using}><div role="list" aria-label=${label}>${list.rows.map((r) => html`<div role="listitem"><sw-icon name=${mediumIcon(r.unit === 'm3' ? 'water' : 'energy')} size="16"></sw-icon><b>${r.name}</b><span class="nb">${r.quantity === null ? tr('אין קריאה') : amount(r.quantity, r.unit)}</span></div>`)}</div>${this.pager('uses', list, label)}</div>`;
   }
 
-  /** The list of the empty days closes with Escape (the window stays) and with a press elsewhere. */
+  /** The list of the empty days closes with Escape (the window stays), with a press elsewhere and when the keyboard goes on. */
   private readonly onUseKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !this.using) return;
     e.stopPropagation();
     this.using = false;
     this.renderRoot.querySelector<HTMLElement>('[data-use]')?.focus();
+  };
+  private readonly onLeave = (e: FocusEvent) => {
+    const to = e.relatedTarget;
+    if (this.using && to instanceof Node && !(e.currentTarget as HTMLElement).contains(to)) this.using = false;
   };
   private readonly onPress = (e: Event) => {
     if (this.using && !e.composedPath().some((x) => x instanceof Element && x.matches('.gap'))) this.using = false;

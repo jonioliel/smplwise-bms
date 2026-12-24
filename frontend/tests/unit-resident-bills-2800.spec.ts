@@ -410,7 +410,7 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
   test('how to pay: the details in order, each only when it was written, then the free words with their lines', async () => {
     await told(HOW);
     expect(w.all('[data-card="how"] li').map((li) => li.textContent)).toEqual([
-      'למי משלמיםנכסי הדוגמה בע״מ', 'בנקבנק הדוגמה', 'סניף000', 'חשבון בנק12-0000000', 'אתר התשלוםpay.example.org', 'טלפון לבירורים03-0000000']);
+      'למי משלמיםנכסי הדוגמה בע״מ', 'בנקבנק הדוגמה', 'סניף000', 'חשבון בנק12-0000000', 'קישור לתשלוםpay.example.org', 'טלפון לבירורים03-0000000']);
     expect(w.all('[data-card="how"] .bl-how').map((p) => p.textContent)).toEqual([HOW.text]);
     w.end();
     await told({ account: '12-0000000' });
@@ -430,7 +430,7 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
       w.end();
       await told({ ...HOW, link });
       expect(w.all('a'), link).toHaveLength(0);
-      expect(w.words(), link).not.toContain('אתר התשלום');
+      expect(w.words(), link).not.toContain('קישור לתשלום');
     }
   });
 });
@@ -452,7 +452,7 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     await w.press('[data-action="bills-more"]');
     expect(w.all('[data-card="before"] [data-bill]')).toHaveLength(30);
     expect(w.words()).toContain('חשבונות ישנים יותר אפשר לקבל מההנהלה.');
-    expect(w.words()).toContain('מיום הכניסה');
+    expect(w.words()).toMatch(/מוצגים חשבונות מ־[^.]+\./);
     await w.press('[data-bill="old3"]');
     expect(w.all('[data-gone]')).toHaveLength(1);
     await w.press('[data-action="bills-back"]');
@@ -465,7 +465,7 @@ test.describe('RESIDENT-BILLS-UI-2800 all the bills, and the consumption', () =>
     w = await world(story({ bills: ok(bills([row('electricity', '2026-11'), row('electricity', '2026-10')], { until: '2026-12-20' })), 'bills/usage': ok(USAGE) }));
     await w.start('payments');
     await w.press('[data-action="bills-all"]');
-    expect(w.words()).toContain('ועד יום העזיבה');
+    expect(w.words()).toMatch(/מוצגים חשבונות מ־[^.]+ עד [^.]+\./);
     await w.press('[data-action="bills-use"]');
     expect(w.words()).not.toContain('עוד לא חויב');
   });

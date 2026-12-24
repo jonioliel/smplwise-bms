@@ -22,8 +22,8 @@ const typed = (s: string) => (/[\u0590-\u06ff]/.test(s) ? s : html`<bdi>${s}</bd
 /** The hour of a bill that begins, or ends, inside a day. */
 const hour = (at?: string) => (at ? html` בשעה ${n(at)}` : nothing); // i18n-keep: the bill is printed in Hebrew, as its PDF
 
-// i18n-keep-start: the bill document is issued in Hebrew (the names on it, as on the PDF)
-const PAY_HE: Record<HowField, string> = { payee: 'לזכות', bank: 'בנק', branch: 'סניף', account: 'חשבון', link: 'קישור לתשלום', phone: 'לבירורים', text: '' };
+// i18n-keep-start: the bill document is issued in Hebrew (the names on it, as on the PDF and in pay-change-words.ts)
+const PAY_HE: Record<HowField, string> = { payee: 'למי משלמים', bank: 'בנק', branch: 'סניף', account: 'חשבון בנק', link: 'קישור לתשלום', phone: 'טלפון לבירורים', text: '' };
 // i18n-keep-end
 /** Read from left to right whatever stands around them. */
 const PAY_LTR: readonly HowField[] = ['branch', 'account', 'link', 'phone'];
@@ -335,7 +335,7 @@ export class ElecBillPaper extends LitElement {
             </tbody>
           </table>
           <div class="note">
-            ${s.totals.price_mode_note_he ? html`${s.totals.price_mode_note_he}; המחיר לפני מע״מ מוצג מעוגל ל-4 ספרות. ` : nothing}הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.${prevKwh ? html` צריכה בתקופה הקודמת: ${n(f2(prevKwh))} קוט״ש.` : nothing}
+            ${s.totals.price_mode_note_he ? html`${s.totals.price_mode_note_he}; המחיר לפני מע״מ מוצג מעוגל ל-4 ספרות. ` : nothing}הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה${s.meters.some((m) => m.removed?.length) ? ', ופחות מה שהורד ממנה בגלל קפיצה שגויה' : ''}.${prevKwh ? html` צריכה בתקופה הקודמת: ${n(f2(prevKwh))} קוט״ש.` : nothing}
           </div>
           ${s.notes.map((x) => html`<div class="note" data-note=${x.code}>${x.text_he}</div>`)}
           ${b.footer_note ? html`<div class="note"><b>הערות:</b> ${typed(b.footer_note)}</div>` : nothing}

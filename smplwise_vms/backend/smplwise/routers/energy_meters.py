@@ -141,6 +141,9 @@ def _meter_out(p: EnergyProvider, row: sqlite3.Row, status: Any, now: int, place
         # METERS-EASY-CONNECT-2780: readings and kWh above already carry the ratio
         "ratio": row["ratio"], "main": bool(row["is_main"]), "place": places.out(row["place_floor_id"], row["place_unit_id"]),
         "stale_after_minutes": row["stale_after_minutes"],
+        # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
+        "measured_kw": row["measured_kw"], "measured_at": row["measured_at"],
+        "held": None if status.held is None else {"at": _iso(status.held[0]), "value_kwh": _kwh(status.held[1])},
     }
 
 
@@ -254,6 +257,8 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
         if "display_name" in changed and before is not None:  # a meter's friendly name is not a secret; the audit trail shows old and new
             details["name_from"] = before["display_name"]
             details["name_to"] = meters.require(conn, meter_id)["display_name"]
+        if "max_kw" in changed and before is not None:  # METER-LIMIT-FIELD-2800: it decides what is counted
+            details.update(limit_from=before["max_kw"], limit_to=fields["max_kw"])
         audit(conn, actor=principal, action="energy.meter.update", decision="allowed", resource_type="energy_meter", resource_id=meter_id, request_id=_rid(request),
               details=details)
     return _one(request, conn, principal, meter_id, detail=True)

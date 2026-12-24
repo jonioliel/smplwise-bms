@@ -16,6 +16,8 @@ import { fmtDate } from '../electricity/format';
 import { spotOf } from '../electricity/unit-name';
 import { snoozedToast } from './billing-format';
 import { waterZone } from './access';
+import '../electricity/limit-dialog';
+import { storeLimit } from '../electricity/meter-limit';
 import { fromZonedInput, zonedDateTime, zonedInput, zonedParts, zonedSince, zonedUntil } from './zone-time';
 import { waterCss } from './styles';
 import { alertOf, eventKindLabel, eventValue, kindLabel, m3OfL, meterChip, METER_KINDS, nightText, waterBarChart, type Bar } from './ui';
@@ -44,7 +46,7 @@ const inWindow = (m: number, r: NightWindow) => {
  * CR-DUP-METERS-2440: the drawer, the guarded load, the range switch and the actions row are electricity/meter-card-base.ts (shared with electricity).
  */
 @customElement('water-meter-card')
-export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'reading'> {
+export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'reading' | 'limit'> {
   @property({ type: Boolean }) canAck = false;
   /** CUSTOMER-TURNOVER-UI-2780: opened only for a manual reading of this moment (ISO). The form opens with the card and the card closes with
    * the form; `reading-saved` says that a reading was saved. */
@@ -169,13 +171,15 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
 
   private async act(run: () => Promise<unknown>, after?: (r: unknown) => void) {
     if (this.busy) return;
+    const meter = { id: this.meterId };
     this.busy = true;
     this.actionError = '';
     try {
       const r = await run();
-      after?.(r);
+      if (this.isOn(meter)) after?.(r);
       this.fire('changed');
     } catch (err) {
+      if (!this.isOn(meter)) return;
       this.actionError = err instanceof ApiError && err.code === 'revision_conflict' ? wt('conflict') : describeError(err);
       if (err instanceof ApiError && err.code === 'revision_conflict') await this.refresh();
     } finally {
@@ -197,6 +201,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       this.flash(snoozedToast(r as WaterEvent, exact, new Date(), waterZone()));
       void this.loadAlerts();
     });
+  }
+
+  /** METER-LIMIT-FIELD-2800: the most the meter can measure. */
+  private async setLimit(lph: number): Promise<number | null> {
+    const d = this.detail;
+    return d ? storeLimit(d, async () => this.show(await water.meter(d.id)), (m) => m.max_flow_lph, (m) => water.patchMeter(m, { max_flow_lph: lph })) : null;
   }
 
   private openDlg(k: 'remove' | 'replace' | 'rename' | 'reading') {
@@ -230,11 +240,11 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       // FIX-UTIL3-2571 (CU3-03): the first press shows what the final reading adds; an outlier needs the explicit confirmation
       const body = { old_final_reading_l: fin * 1000, new_start_reading_l: start * 1000 };
       const pv = this.replacePv;
-      if (!pv) return void this.act(async () => { this.replacePv = await water.previewReplace(d, body); });
+      if (!pv) return void this.act(() => water.previewReplace(d, body), (r) => (this.replacePv = r as Wire.WaterReplacePreview));
       if (pv.needs_confirm && !this.replaceOk) return void (this.actionError = wt('replaceConfirmNeeded'));
       void this.act(() => water.replaceMeter(d, { ...body, note: this.f3.trim() || undefined, confirm: pv.needs_confirm && this.replaceOk }).catch((err: unknown) => {
         const again = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as Wire.WaterReplacePreview | undefined) : undefined;
-        if (again) {
+        if (again && this.isOn(d)) {
           this.replacePv = again;
           this.replaceOk = false;
         }
@@ -300,6 +310,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         <dt>${wt('fReading')}</dt><dd><span class="num">${m3OfL(d.value_l)}</span> <span class="mut">${wt('m3')}</span></dd>
         <dt>${wt('fLast')}</dt><dd><span class="num">${zonedDateTime(d.last_report_at, waterZone())}</span></dd>
         <dt>${wt('fUnit')}</dt><dd>${wt('fUnitValue')}</dd>
+        <dt>${wt('limit')}</dt><dd data-meter-limit-now><span class="num">${d.max_flow_lph.toLocaleString('en-US')}</span> ${wt('lph')}</dd>
         <dt>${wt('fKind')}</dt><dd>${kindLabel(d.kind)}</dd>
         <dt>${wt('fNight')}</dt><dd>${off ? wt('fNightOff') : this.night === null || this.night === undefined ? '-' : html`<span class="num ${alert === 'leak' ? 'bad' : ''}">${nightText(this.night)}</span> ${wt('lph')}`}</dd>
         <dt>${wt('fRules')}</dt><dd data-meter-rules>${!this.rules ? wt('fRulesUnknown') : own ? wt('fRulesOwn', { w }) : wt('fRulesDefault', { w })}</dd>
@@ -317,11 +328,13 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       ${this.canManage
         ? this.actionsRow({
             rename: wt('rename'),
+            limit: wt('limit'),
             replace: wt('replace'),
             pause: d.status === 'paused' ? wt('resume') : wt('pause'),
             remove: wt('remove'),
             pauseDisabled: this.busy || d.status === 'retired',
             onRename: () => this.openDlg('rename'),
+            onLimit: () => (this.dlg = 'limit'),
             onReplace: () => this.openDlg('replace'),
             onPause: () => void this.act(() => water.patchMeter(d, { status: d.status === 'paused' ? 'active' : 'paused' }), () => void this.load()),
             onRemove: () => this.openDlg('remove'),
@@ -384,8 +397,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   protected renderDialogs() {
     const err = this.actionError && this.dlg ? html`<div class="alert err wide" role="alert">${this.actionError}</div>` : nothing;
     const foot = (label: string, danger = false) => html`<sw-button slot="footer" variant=${danger ? 'danger' : 'primary'} data-dialog-save ?disabled=${this.busy} @click=${() => this.save()}>${label}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>`;
+    const d = this.detail;
     return html`
-      <sw-dialog ?open=${this.dlg === 'remove'} heading=${wt('removeTitle')} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
+      ${this.dlg === 'limit' && d
+        ? html`<elec-limit-dialog medium="water" .value=${d.max_flow_lph} .save=${(lph: number) => this.setLimit(lph)} @close=${() => (this.dlg = '')} @saved=${() => this.saved(d)}></elec-limit-dialog>`
+        : nothing}
+      <sw-dialog ?open=${this.dlg === 'remove'} heading=${wt('removeTitle')} subheading=${d ? this.titles(d).heading : ''} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
         <div>${wt('removeBody')}</div>${err}${foot(wt('remove'), true)}
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'rename'} heading=${wt('renameTitle')} data-meter-rename-dialog @close=${() => (this.dlg = '')}>

@@ -188,6 +188,8 @@ export interface SnapshotMeter {
   contribution_kwh: string;
   carried_in_kwh?: string;
   resets?: { at: string }[];
+  /** BILL-JUMP-REMOVE-2800: false jumps that were taken off, so the consumption is less than the two readings say */
+  removed?: { at: string }[];
   last_report_at?: string | null;
   reported_to_end?: boolean;
 }
@@ -610,6 +612,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'jump_restored': {
       const p = { n: String(d.kwh ?? ''), meter: String(d.meter ?? ''), jump: String(d.jump ?? ''), name: e.actor?.display_name ?? '' };
       if (d.rescaled) return tr('תוקן היחס או הכיול של המונה {meter}, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש', p);
+      if (d.returned) return e.action === 'jump_removed' ? tr('המונה {meter} חזר לרמה שלו, וחלק מהקפיצה כבר קוזז. עכשיו יורדים {n} קוט״ש', p) : tr('המונה {meter} חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של {n} קוט״ש', p);
       const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
       return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
     }

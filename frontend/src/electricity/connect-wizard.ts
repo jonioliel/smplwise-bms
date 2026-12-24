@@ -14,6 +14,7 @@ import { addClocks, checkConnect, foundMeters, saveConnect, type ClockMeter, typ
 import { focusIfLost } from '../components/focus-return';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { SkinController } from '../design/skin';
+import { VISUALLY_HIDDEN_STYLE } from '../design/visually-hidden';
 import { RowFit } from '../incidents/row-fit';
 import { tr } from '../i18n/msg/electricity';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, kindOf, matches, nameErrors, pageRows, pagesOf, ratioOf, type Draft, type FoundFilter } from './connect-logic';
@@ -531,11 +532,12 @@ export class ElecConnectWizard extends LitElement {
   }
 
   /** The rows of the page on screen and the pager under them. */
-  private list<T>(cls: string, rows: readonly T[], row: (r: T) => TemplateResult, empty: string, note: TemplateResult | typeof nothing = nothing, ratio = false): TemplateResult {
+  private list<T>(cls: string, rows: readonly T[], row: (r: T) => TemplateResult, empty: string, note: TemplateResult | typeof nothing | ((shown: readonly T[], per: number) => TemplateResult) = nothing, ratio = false): TemplateResult {
     const per = this.fit.take(Math.max(1, Math.floor(this.boxH / ROW_MIN[this.step][this.phone ? 1 : 0])));
     const pages = pagesOf(rows.length, per);
-    return html`<div class="rows ${cls}" data-connect-list ?data-ratio=${ratio}>${rows.length ? pageRows(rows, this.page, per).map(row) : html`<div class="mut" style="margin:auto" data-connect-none>${empty}</div>`}</div>
-      <div class="foot"><div class="grow mut">${note}</div><sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager></div>`;
+    const shown = pageRows(rows, this.page, per);
+    return html`<div class="rows ${cls}" data-connect-list ?data-ratio=${ratio}>${rows.length ? shown.map(row) : html`<div class="mut" style="margin:auto" data-connect-none>${empty}</div>`}</div>
+      <div class="foot"><div class="grow mut">${typeof note === 'function' ? note(shown, per) : note}</div><sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager></div>`;
   }
 
   private filterChip(f: FoundFilter, label: string): TemplateResult | typeof nothing {
@@ -598,6 +600,11 @@ export class ElecConnectWizard extends LitElement {
     const errors = this.errors();
     const bad = all.filter((m) => errors.get(m.counter.ref) || this.ratioBad(m));
     const rows = this.onlyPending && pending.length ? pending : all;
+    // for a reader only: the rows of a page are counted from the room this line leaves, so what it draws must not depend on the page
+    const elsewhere = (shown: readonly FoundMeter[], per: number) => {
+      const at = shown.some((m) => bad.includes(m)) ? -1 : rows.findIndex((m) => bad.includes(m));
+      return at < 0 ? nothing : html`<span style=${VISUALLY_HIDDEN_STYLE} data-connect-bad-page> · ${tr('עמוד {page} ברשימה', { page: Math.floor(at / per) + 1 })}</span>`;
+    };
     const mains = pending.filter((m) => this.draft(m.counter.ref).suggestMain).length;
     const placed = pending.length - mains;
     const parts = [placed ? (placed === 1 ? tr('מיקום למונה אחד') : tr('מיקום ל-{n} מונים', { n: placed })) : '', mains ? (mains === 1 ? tr('מונה ראשי אחד') : tr('{n} מונים ראשיים', { n: mains })) : ''].filter(Boolean);
@@ -610,7 +617,8 @@ export class ElecConnectWizard extends LitElement {
           : nothing}
       <elec-place-gap .places=${this.data} back=${tr('חזרה לחיבור המונים')} @leave=${() => (kept = { picked: this.picked, drafts: this.drafts })}></elec-place-gap>
       ${this.list('s1', rows, (m) => this.placeRow(m, errors.get(m.counter.ref) ?? ''), '', bad.length
-        ? html`<span class="msg" data-connect-bad>${bad.length === 1 ? tr('מונה אחד צריך תיקון: {name}', { name: this.draft(bad[0].counter.ref).name || bad[0].name }) : tr('{n} מונים צריכים תיקון', { n: bad.length })}</span>`
+        // beside its row the fault is said by the row; one that is on another page is said here with its page, since "next" is locked for it
+        ? (shown, per) => html`<span class="msg" role=${shown.some((m) => bad.includes(m)) ? nothing : 'alert'} data-connect-bad>${bad.length === 1 ? tr('מונה אחד צריך תיקון: {name}', { name: this.draft(bad[0].counter.ref).name || bad[0].name }) : tr('{n} מונים צריכים תיקון', { n: bad.length })}${elsewhere(shown, per)}</span>`
         : html`${this.phone ? '' : tr('מונה ראשי מודד גם את המונים שאחריו, ולכן לא נספר בסך הכול. מונה בלי יחידה הוא משותף.')}`, all.some((m) => !m.ratio_included && m.medium === 'electricity'))}`;
   }
 
