@@ -261,7 +261,7 @@ registerScreen((h: HomeHost) => {
             ? html`<button class="hbtn door-of" data-act="guestDoors" title=${chosen} aria-label="${tr('איזו דלת')}: ${chosen}"><span class="clamp2">${chosen}</span>${hi('fwd', 'flip')}</button>`
             : html`<div class="chipset tight">${st.doors.map((g) => { const v = doorId(g); return html`<button class="chip2" data-act="guestDoor" data-v=${v} title=${names.get(v)} aria-pressed=${String(d.door === v)}><span class="clamp1">${names.get(v)}</span></button>`; })}</div>`}</div>
           <div class="setrow flat"><span class="sname">${tr('מתי')}</span>${h.seg('guestDay', [['today', tr('היום')], ['tom', tr('מחר')]], d.day, tr('מתי'))}</div>
-          <div class="setrow flat"><span class="sname">${tr('משעה')}</span>${step('from', tr('משעה'))}<span class="sname mid-l">${tr('עד שעה')}</span>${step('to', tr('עד שעה'))}</div>
+          <div class="setrow flat"><span class="hpair"><span class="sname">${tr('משעה')}</span>${step('from', tr('משעה'))}</span><span class="hpair"><span class="sname mid-l">${tr('עד שעה')}</span>${step('to', tr('עד שעה'))}</span></div>
           <p class="muted" data-home-guest-length>${guestLength(d)}</p>
           ${d.error ? html`<p class="muted" data-tone="danger" style="color:var(--ct)" role="alert">${d.error}</p>` : nothing}
           <div class="dlg-acts"><button class="hbtn strong" data-act="guestSave" ?disabled=${d.busy || !st.doors.length}>${tr('צור הזמנה')}</button><button class="hbtn" data-act="close">${tr('ביטול')}</button></div>`);
