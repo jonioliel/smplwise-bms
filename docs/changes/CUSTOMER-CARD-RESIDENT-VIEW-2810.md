@@ -122,14 +122,15 @@ not reach it).
 
 | What | Head | Result |
 |---|---|---|
-| `test_customer_resident_view_2810.py`: the tests of the app itself with each answer compared, every reason, every role, one request | `537db797b` | 88 passed, 1 failed: the test did not name `starts_on`; corrected in `fa48a1cde`, LASTONE |
+| `test_customer_resident_view_2810.py`: the tests of the app itself with each answer compared, every reason, every role, one request; `test_resident_bills_new_number_2800.py` | `17fa69453` | 129 passed |
 | `test_resident_bills_2790.py`, `test_resident_first_day_2800.py` | `537db797b` | 136 passed |
 | `test_resident_bills_office_2790.py`, `test_turnover_card_2800.py` | `537db797b` | 67 passed |
-| `test_resident_bills_new_number_2800.py` | `537db797b` | 39 passed |
-| Ratchets and rules of the routes: SQL in routers, wire models, route coverage, read connections, singletons, documented settings | `fa48a1cde` | RATCHETS |
+| `test_customer_resident_view_2810.py`, in the run before that | `537db797b` | 88 passed, 1 failed: the test did not name `starts_on` |
+| Ratchets and rules of the routes: SQL in routers, wire models, route coverage, read connections, singletons, documented settings | `fa48a1cde` | 809 passed, then stopped by the time limit of the run, near its end: the rest is NOT_RUN |
 | `test_customer_role_2800.py`, `test_page_routes_2770.py` | `537db797b` | 238 passed, then stopped by the time limit of the run: the rest is NOT_RUN |
-| Generated types | `537db797b` | WIRE |
-| The gate's attack tests, the sweep of page access, the full gate | - | NOT_RUN |
+| Generated types (`gen_wire_types.py --check`) | `537db797b` | passed |
+| The gate's attack tests, the sweep of page access | `17fa69453` | NOT_RUN: in the line of the test server on 24.12 |
+| The full gate | - | NOT_RUN |
 
 ## Registry lines
 
