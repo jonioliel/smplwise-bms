@@ -54,7 +54,7 @@ test('a page stands in the tree once, named, in a named area', () => {
   expect(all.filter((h, i) => all.indexOf(h) !== i)).toEqual([]);
   expect(pages.filter((p) => !p.label.trim())).toEqual([]);
   for (const a of areas) expect(new Set(a.groups.flatMap((g) => g.pages.map((p) => `${g.id}|${p.label}`))).size, a.id).toBe(a.groups.reduce((n, g) => n + g.pages.length, 0));
-  expect(areas.map((a) => a.id)).toEqual(['devices', 'security', 'explore', 'multimedia', 'notices', 'wiskey', 'infra', 'tickets', 'tenants', 'calendars', 'system']);
+  expect(areas.map((a) => a.id)).toEqual(['devices', 'security', 'shift', 'explore', 'multimedia', 'notices', 'wiskey', 'infra', 'tickets', 'tenants', 'calendars', 'system']);
 });
 
 const base: PageAccess = { mode: 'perm', open: new Set(), closed: new Set(), home: '', views: [] };
