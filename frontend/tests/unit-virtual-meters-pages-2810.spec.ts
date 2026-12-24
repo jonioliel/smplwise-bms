@@ -592,6 +592,9 @@ test.describe('an account', () => {
         await expect(warning).toHaveCount(0);
         await page.locator('[data-preset-btn="sum"]').click();
         await expect(warning).toHaveCount(1);
+        // after a change the step is closed until the formula was tried on the last month; the warning does not keep it closed
+        await expect(page.locator('sw-button[data-next]')).not.toHaveAttribute('disabled');
+        await expect(warning).toHaveCount(1);
         await page.locator('[data-next]').click();
         await expect(page.locator('elec-formula-editor')).toHaveCount(0);
       });
