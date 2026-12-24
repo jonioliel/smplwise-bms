@@ -9,12 +9,23 @@ from typing import Any
 # a minus is part of the number only where a word begins ("floor -1"); between two numbers it is a dash ("1-2")
 _NUMBER = re.compile(r"((?<!\S)[-\u2212]\d+|\d+)")
 _MARKS = dict.fromkeys((0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)))  # the marks of direction, which nobody sees
+_DIGITS = re.compile(r"(\d+)")
+_RARE = re.compile("[-\u2212\u200e\u200f\u202a-\u202e\u2066-\u2069]")  # a minus or a mark: without one, the digits are all there is to look for
 
 
 def name_key(name: str | None) -> tuple[Any, ...]:
     """The numbers of a name by their value, before the letters; the case of a letter and the spaces do not count."""
-    parts = _NUMBER.split((name or "").translate(_MARKS).casefold())
-    return tuple((0, int(p.replace("\u2212", "-")), "") if i % 2 else (1, 0, " ".join(p.split())) for i, p in enumerate(parts) if p.strip())
+    text = (name or "").casefold()
+    parts = _NUMBER.split(text.translate(_MARKS)) if _RARE.search(text) else _DIGITS.split(text)
+    key: list[tuple[int, int, str]] = []
+    number = False  # the text and the numbers take turns
+    for part in parts:
+        if number:
+            key.append((0, int(part.replace("\u2212", "-")), ""))
+        elif words := " ".join(part.split()):
+            key.append((1, 0, words))
+        number = not number
+    return tuple(key)
 
 
 def by_name(rows: Iterable[Any], name: str = "display_name") -> list[Any]:

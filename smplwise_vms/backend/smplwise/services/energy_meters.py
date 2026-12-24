@@ -16,7 +16,8 @@ from typing import Any
 
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
-from .natural_name import by_name, name_key
+from .natural_name import by_name
+from .sensor_pick import DEVICE_NAME_SQL, in_order
 from .timeutil import iso_from_epoch_or_none
 
 UNITS = {"kwh": ("kWh", 1000), "wh": ("Wh", 1), "mwh": ("MWh", 1_000_000)}
@@ -146,34 +147,14 @@ def numeric_wh(state: Any, factor: int, ratio: float = 1.0) -> int | None:
 
 # ---------------------------------------------------------------- candidates
 
-# The device's name as the platform shows it: the user's own name when set, else the device's own (same rule as media_store / automation_scope).
-DEVICE_NAME_SQL = "COALESCE(NULLIF(d.name_by_user, ''), NULLIF(d.name, ''))"
-
 def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, include_rejected: bool, limit: int) -> list[dict[str, Any]]:
     """Mirror sensors that could be meters, with their verdict. Searched by name (and entity id); energy-like sensors
     first. Names and the verdict only - never raw attributes."""
-    where = ["e.removed_at IS NULL", "e.disabled = 0", "e.domain = 'sensor'"]
-    args: list[Any] = []
-    if q:
-        where.append("(e.name LIKE ? OR e.original_name LIKE ? OR e.entity_id LIKE ? OR d.name LIKE ? OR d.name_by_user LIKE ?)")
-        like = f"%{q.strip()}%"
-        args += [like, like, like, like, like]
-    if area_id:
-        where.append("e.area_id = ?")
-        args.append(area_id)
-    rows = conn.execute(
-        f"""SELECT e.entity_id, e.unique_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
-                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name,
-                   CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END AS likely
-            FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
-            WHERE {' AND '.join(where)}""",
-        args,
-    ).fetchall()
-    rows = sorted(rows, key=lambda r: (r["likely"], name_key(r["name"]), r["entity_id"]))[:max(limit * 4, limit)]
+    likely = "CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END"
     live = {r["source_ref"]: r["id"] for r in conn.execute("SELECT id, source_ref FROM energy_meters WHERE status <> 'retired'").fetchall()}
     devices = _live_devices(conn)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for r in in_order(conn, likely, q, area_id, max(limit * 4, limit), limit):
         v = judge(r, same_device_meter=bool(r["device_id"]) and r["device_id"] in devices and r["entity_id"] not in live)
         if v.verdict == "rejected" and not include_rejected:
             continue
