@@ -53,15 +53,16 @@ the pictures "the hour of a turnover" in `frontend/tests/evidence-resident-bills
 
 | What | Where | Result |
 |---|---|---|
-| the new server tests, 21 cases | PC | the first 17 passed; the run was cut there by the limit of ten minutes of the queue. The last four (the day itself, the first days that wait, the chart of the next bill, water): NOT_RUN in this form; an earlier run on the server passed them |
+| the new server tests, 21 cases | PC | 21 passed, in two runs of 17 and 4 (one run is cut after ten minutes) |
 | the same tests on the base, before the code | server | 16 of 20 failed (the other four are what has to stay: bills of whole days, a turnover by whole days, issued bills, the chart): the hour is not shown, 210.00 in place of 110.00, the last bill of the first resident is missing, `until` is empty, the hour of the water is not shown |
 | unit tests of the page, with those of RESIDENT-BILLS-2800 | PC | 46 passed |
 | build of the residents' page | PC | passed |
 | the page with an hour, he / en / ar / ru, three phone and tablet sizes and a wide screen, text of 200% | PC | 10 passed, 6 skipped (Arabic and Russian are drawn on the smallest size only) |
 | the generated wire types against the server | PC | passed |
 | types of the app and of the tests | PC | passed |
-| lint | PC | NOT_RUN yet, in the queue |
-| the neighbours: bills, office, hours of 2.80, turnover, gate, wire | server | NOT_RUN yet, in the queue behind 2.80 |
+| lint | PC | passed |
+| `test_resident_bills_hour_2800.py`, a neighbour | PC | 3 of 4 passed; the fourth compared the days of a split month without the hour, and now asks for the hour too. The corrected one: NOT_RUN yet, in the queue |
+| the other neighbours: bills, office, new number, turnover, gate, wire | server | NOT_RUN: the queue of the server did not reach them behind the work of 2.80 |
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
