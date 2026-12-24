@@ -225,8 +225,8 @@ cause was not found.
 NOT_RUN: the second ring again on this code, the wide round of the backend and of the screens (after 2.80), the full gate, the build of the add-on, mypy
 (not installed there), a real installation, and a look at the screens by eye: nothing is drawn differently, only shown or not.
 
-**The buttons, the form and the notes of a customer of two buildings** (written after the round above): NOT_RUN, all of it, the server tests, the types and the screens. The runs wait in
-the queue of the test server.
+**The buttons, the form and the notes of a customer of two buildings** (written after the round above, `f3d7c87def`): their new tests of the server passed on a workstation (5 passed).
+NOT_RUN: the same tests on the code before, the other tests of the server on this code, the types, the unit and the screen tests. These wait in the queue of the test server.
 
 ## 7. For the register
 
