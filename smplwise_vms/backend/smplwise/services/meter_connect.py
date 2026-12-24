@@ -25,6 +25,7 @@ from . import meter_discovery as md
 from . import meter_places as mp
 from . import water_meters as wm
 from . import water_settings as ws
+from .natural_name import by_name
 
 log = logging.getLogger("smplwise.energy")
 
@@ -195,7 +196,7 @@ def judge(req: Request, item: Item, names: set[str]) -> Checked:
         if item.ratio != 1:
             out.problems.append("ratio_not_supported")
     else:
-        if item.ratio != 1 and f is not None and f.included:
+        if item.ratio != 1 and md.included(conn, item.ref, f):
             out.problems.append("ratio_included")  # the readings are primary already: a ratio would multiply every bill
         _judge_sensors(out, item, f, conn)
     if verdict.code in ("warn_total", "warn_no_device_class"):
@@ -310,8 +311,7 @@ def new_ratio(conn: sqlite3.Connection, meter: sqlite3.Row, new_ref: str | None,
     the ratio already (multiplied again they would multiply every bill)."""
     ref = new_ref or meter["source_ref"]
     if ref != meter["source_ref"] or (ratio or 1) != 1:
-        f = md.find_for(conn, [ref]).get(ref)
-        if f is not None and f.included:
+        if md.included(conn, ref, md.find_for(conn, [ref]).get(ref)):
             if (ratio or 1) != 1:
                 raise ApiError(422, "ratio_included", "הקריאות של המונה הזה כבר כוללות את יחס השנאי. אין להוסיף יחס.", details={"fields": ["ratio"]})
             return 1.0
@@ -383,10 +383,9 @@ def connect(conn: sqlite3.Connection, principal: Principal, items: list[Item], r
 
 def _clockless(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, md.Found, str]]:
     """The connected meters whose device says when it was read, and which do not know it yet: (registry row, its meter, last read)."""
-    rows = conn.execute("""SELECT id, source_ref, display_name, stale_after_minutes, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
+    rows = by_name(conn.execute("""SELECT id, source_ref, display_name, stale_after_minutes, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
                            FROM energy_meters m WHERE status <> 'retired'
-                           AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')
-                           ORDER BY display_name, id""").fetchall()
+                           AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')""").fetchall())
     found = md.find_for(conn, [r["source_ref"] for r in rows]) if rows else {}
     out = []
     for r in rows:

@@ -247,7 +247,7 @@ export class ElecSettingsMeterAlerts extends LitElement {
   private kind(k: AlertKind): TemplateResult {
     const message = this.messages?.[k];
     const small = k === 'voltage' ? this.volts() : mt(`set_${k}` as MeterControlKey);
-    return html`<div class="r" data-alert-kind=${k}><sw-icon name=${ALERT_ICON[k]} size="20"></sw-icon><div class="who"><b>${alertName(k)}</b><small>${small}</small></div>
+    return html`<div class="r" role="group" aria-label=${alertName(k)} data-alert-kind=${k}><sw-icon name=${ALERT_ICON[k]} size="20"></sw-icon><div class="who"><b>${alertName(k)}</b><small>${small}</small></div>
       <div class="fields">${FIELDS[k].map((f) => this.field(f))}</div>
       <span class="send">${message ? html`<sw-toggle label=${mt('sendMessage')} .checked=${this.sends[k] ?? message.enabled} ?disabled=${this.saving} data-alert-message=${k} @change=${(e: CustomEvent<{ checked: boolean }>) => { this.saved = false; this.sends = { ...this.sends, [k]: e.detail.checked }; }}></sw-toggle>` : nothing}</span>${k === 'silent' ? this.own() : nothing}</div>`;
   }
@@ -261,7 +261,7 @@ export class ElecSettingsMeterAlerts extends LitElement {
     const dirty = Object.keys(this.changed()).length > 0 || this.turned().length > 0;
     return html`<div class="card" data-elec="meter-alerts" data-state="ready"><h3>${mt('alertsTitle')}</h3>
       ${ALERT_KINDS.map((k) => this.kind(k))}
-      <div class="r" data-alert-kind="common"><sw-icon name="clock" size="20"></sw-icon><div class="who"><b>${mt('timing')}</b><small>${mt('timingHint')}</small></div><div class="fields">${COMMON.map((f) => this.field(f))}</div><span class="send"></span></div>
+      <div class="r" role="group" aria-label=${mt('timing')} data-alert-kind="common"><sw-icon name="clock" size="20"></sw-icon><div class="who"><b>${mt('timing')}</b><small>${mt('timingHint')}</small></div><div class="fields">${COMMON.map((f) => this.field(f))}</div><span class="send"></span></div>
       ${this.saveError ? html`<div class="alert err" role="alert" data-save-error>${this.saveError}</div>` : nothing}
       <div class="foot">${this.messages ? html`<a class="btn sm ghost" href="#/system/notifications">${mt('whoGets')}</a>` : nothing}<span class="sp"></span>${this.saved ? html`<span class="ok" role="status" data-saved>${mt('saved')}</span>` : nothing}
         <sw-button variant="primary" data-alerts-save ?disabled=${!this.data.editable || bad || !dirty || this.saving} @click=${() => void this.save()}>${mt('save')}</sw-button></div>

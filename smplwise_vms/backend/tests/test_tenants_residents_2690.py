@@ -344,7 +344,7 @@ def test_an_empty_building_answers_zeros(w):
     turn_on(w)
     ov = overview(w, w["ids"]["building_empty"])
     assert ov["units"] == [] and ov["counts"] == {"units": 0, "cards": 0, "app": 0, "wa": 0, "none": 0, "link_sent": 0, "former": 0}
-    assert cards(w, w["ids"]["building_empty"]) == {"total": 0, "offset": 0, "limit": 20, "rows": []}
+    assert cards(w, w["ids"]["building_empty"]) == {"total": 0, "people": 0, "offset": 0, "limit": 20, "rows": []}
 
 
 def test_a_row_is_the_core_card_view_plus_its_place(w, monkeypatch):
@@ -461,7 +461,7 @@ def test_a_committee_member_sees_no_consent_no_dates_and_no_former_residents(w, 
         for r in rows:
             assert (r["wa_consent"], r["lives_from"], r["lives_until"], r["lang"]) == (None, None, None, None), (user, r)
             assert r["status"] == "current" and r["channel"] in ("app", "none"), (user, r)
-        assert cards(w, user=user, status="former") == {"total": 0, "offset": 0, "limit": 20, "rows": []}, user
+        assert cards(w, user=user, status="former") == {"total": 0, "people": 0, "offset": 0, "limit": 20, "rows": []}, user
         assert cards(w, user=user, channel="wa")["rows"] == [], user
         assert cards(w, user=user, consent="no")["total"] == 2, f"{user}: the consent filter is the management's (ignored)"
         ov = overview(w, user=user)

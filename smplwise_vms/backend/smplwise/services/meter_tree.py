@@ -7,17 +7,21 @@ A meter that was taken out of use keeps its row: the meters under it are read as
 and nothing has to be saved again. The tree is saved whole against its revision, and a circle is refused."""
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..audit import audit
+from ..db import SchemaIncomplete
 from ..errors import ApiError
 from ..rbac import Principal
 from . import energy_meters as em
 from .meter_places import Places, Reader, _norm
+
+log = logging.getLogger("smplwise.energy")
 
 
 @dataclass
@@ -122,18 +126,40 @@ _BOARD_WORDS: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = tuple((frozen
 _SHARED = re.compile(r"(?<!\w)(?:ה?(?:ציבורי|ציבורית|ציבוריים|משותף|משותפת|משותפים)|public|shared|common|landlord)(?!\w)")
 
 
+DAY_S, HOUR_S = 86400, 3600
+Hours = Mapping[str, Mapping[int, int]]  # {meter: {hour: Wh}}, only the hours something was read in
+# "Clearly less": the meters are not read at one moment and are not equally exact, and a building that uses next to nothing proves nothing
+LESS_SHARE, LESS_WH, LESS_HOURS = 0.1, 1000, 3
+
+
 def _single(rows: Sequence[sqlite3.Row]) -> sqlite3.Row | None:
     return rows[0] if len(rows) == 1 else None
 
 
-def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | None], tree: Tree) -> dict[str, tuple[str, str]]:
+def _measures_less(main: str, others: Sequence[str], wh: Hours) -> bool:
+    """The meter measured clearly less than these meters together, in the hours it was read. A meter that feeds them cannot."""
+    own = wh.get(main) or {}
+    under = sum(v for m in others for h, v in (wh.get(m) or {}).items() if h in own)
+    return len(own) >= LESS_HOURS and under - sum(own.values()) > max(LESS_WH, LESS_SHARE * sum(own.values()))
+
+
+def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | None], tree: Tree, measured: Callable[[Sequence[str]], Hours] | None = None) -> dict[str, tuple[str, str]]:
     """{meter nobody placed: (the meter that probably feeds it, why)}. Only where one answer fits; otherwise nothing is proposed.
-    `places`: the places as this person is shown them, so a proposal never tells more than the page does."""
+    `places`: the places as this person is shown them, so a proposal never tells more than the page does. `measured`: what some meters
+    measured in the last day, asked only when a proposal rests on it."""
     mains = [r for r in rows if r["is_main"]]
     top = _single(mains) or _single([r for r in mains if tree.parent.get(r["id"], "") is None and tree.children.get(r["id"])]) \
         or _single([r for r in mains if _THE_MAIN.search(_norm(r["display_name"]))])
     boards = [r for r in mains if top is None or r["id"] != top["id"]]
     floor_of = {m: p["floor_id"] for m, p in places.items() if p}
+    # the other meters that stand at the top: placed there, or feeding others with nothing above them
+    heads = [r["id"] for r in rows if (top is None or r["id"] != top["id"]) and tree.above(r["id"]) is None and (r["id"] in tree.parent or tree.children.get(r["id"]))]
+
+    def apart(one: str, other: str) -> bool:
+        """The two are in different buildings; where nobody said in which, they may be in one."""
+        a, b = ((places.get(m) or {}).get("building_id") for m in (one, other))
+        return a is not None and b is not None and a != b
+
     out: dict[str, tuple[str, str]] = {}
     for r in rows:
         mid = r["id"]
@@ -144,7 +170,7 @@ def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | N
                 out[mid] = (top["id"], "main_name")
             continue
         if not boards:
-            if top is not None:
+            if top is not None and not apart(mid, top["id"]) and all(apart(mid, h) for h in heads):  # one more at the top may be the one that feeds it
                 out[mid] = (top["id"], "only_main")
             continue
         place = places.get(mid) or {}
@@ -157,17 +183,33 @@ def suggest(rows: Sequence[sqlite3.Row], places: Mapping[str, dict[str, Any] | N
             found, why = _single([b for b in boards if _SHARED.search(_norm(b["display_name"]))]), "shared"
         if found is not None:
             out[mid] = (found["id"], why)
+    alone = [m for m, (_, why) in out.items() if why == "only_main"]
+    if top is not None and alone and measured is not None:
+        under = [*tree.children.get(top["id"], ()), *alone]
+        if _measures_less(top["id"], under, measured([top["id"], *under])):
+            return {m: of for m, of in out.items() if m not in alone}
     return out
 
 
 # ---------------------------------------------------------------- the API
 
-def view(conn: sqlite3.Connection, principal: Principal, *, editable: bool) -> dict[str, Any]:
+def view(conn: sqlite3.Connection, principal: Principal, *, editable: bool, hours: Callable[[Sequence[str], int, int], Hours], now: float) -> dict[str, Any]:
+    """`hours`: energy_provider.hours - what the meters used in each hour between two instants. When it cannot be read the page opens and the tree is
+    saved all the same: only a proposal rests on it."""
     rows = em.list_rows(conn)
     reader = Reader(conn, principal)
     places = {r["id"]: reader.out(r["place_floor_id"], r["place_unit_id"]) for r in rows}
     tree = load(conn, [r["id"] for r in rows])
-    offered = suggest(rows, places, tree)
+    end = int(now) // HOUR_S * HOUR_S
+
+    def measured(ids: Sequence[str]) -> Hours:
+        try:
+            return hours(ids, end - DAY_S, end)
+        except (sqlite3.Error, SchemaIncomplete) as exc:
+            log.warning("the proposals of the meter tree are made without what was measured: %s", exc)
+            return {}
+
+    offered = suggest(rows, places, tree, measured)
     return {"revision": tree.revision, "configured": tree.configured, "editable": editable, "reason": None if rows else "no_meters", "items": [
         {"meter_id": r["id"], "name": r["display_name"], "status": r["status"], "main": bool(r["is_main"]), "place": places[r["id"]], "parent_id": tree.above(r["id"]),
          "placed": r["id"] in tree.parent, "suggested_parent_id": offered.get(r["id"], (None, None))[0], "suggestion": offered.get(r["id"], (None, None))[1]} for r in rows]}
