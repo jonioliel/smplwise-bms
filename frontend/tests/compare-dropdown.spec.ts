@@ -190,6 +190,7 @@ test.describe('recordings: the comparison picker', () => {
     await expect.poll(() => st.groups.length).toBe(1);
     expect(st.groups[0]).toEqual(['c1', 'c2']);
     await row.locator('sw-chip[data-compare-chip="c3"]').click();
+    await expect.poll(() => st.groups.length).toBe(2); // two presses in one drawing open one group
     await row.locator('sw-chip[data-compare-chip="c4"]').click();
     await expect.poll(() => st.groups.length).toBe(3);
     expect(st.groups[2]).toEqual(['c1', 'c2', 'c3', 'c4']);

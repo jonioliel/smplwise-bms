@@ -93,7 +93,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
       }
       .vnew:focus-visible {
         outline: var(--sw-focus-w) solid var(--sw-focus);
-        outline-offset: -2px;
+        outline-offset: calc(-1 * var(--sw-focus-w));
       }
       :host {
         display: flex;
@@ -426,7 +426,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
         ${virtualStore.canManage ? html`<button type="button" class="vnew" data-virtual-new aria-label=${vt('makeNew')} title=${vt('makeNew')} @click=${() => this.openVirtual()}><sw-icon name="plus" size="16"></sw-icon>${vt('addShort')}</button>` : nothing}</div>` : nothing}
       ${mine.map((v) => html`<div class="li pick" role="button" tabindex="0" data-meter=${v.id} @click=${() => this.openRow(v)} @keydown=${(e: KeyboardEvent) => this.onVirtualKey(e, v)}>
       <div class="grow"><div class="t1">${v.name}</div><div class="t2">${this.placeOf(v)}${this.fitsTag(v)} · ${tr('היום')} <span class="num">${fmtKwh(v.today.value)}</span> ${tr('קוט״ש')}</div></div>
-      <div style="display:grid;justify-items:end;gap:4px">${virtualMark()}${countedMark(v.today)}</div></div>`)}
+      <div style="display:grid;justify-items:end;gap:var(--sw-s-1)">${virtualMark()}${countedMark(v.today)}</div></div>`)}
       ${mine.length && list.length ? html`<div style="padding:0.5rem 0.75rem 0;font-weight:600">${vt('metersN', { n: list.length })}</div>` : nothing}${list.map((m) => html`<div class="li pick" role="button" tabindex="0" data-meter=${m.id} @click=${() => this.openMeter(m)} @keydown=${(e: KeyboardEvent) => this.onKey(e, m)}>
       <div class="grow"><div class="t1">${meterNames(m).primary}${this.mainTag(m)}</div>${this.entityLine(m, 't2')}<div class="t2">${spotOf(m).name ?? ''}${this.alsoTag(m)} · ${tr('היום')} <span class="num">${fmtKwh(m.today_kwh)}</span> ${tr('קוט״ש')}</div></div>
       <div style="text-align:end">${this.statusChip(m)}<div class="t2 num" style="margin-block-start:4px">${fmtKwh(m.reading_kwh)}</div>${meterLive()?.mark(m.id)}</div></div>`)}</div>`;

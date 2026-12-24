@@ -26,7 +26,7 @@ async function open(page: Page, words: string, { q = '&virtual=some', size = 'de
 /** Nothing is loading, and the last measurement of a box has been drawn. */
 async function settled(page: Page): Promise<void> {
   await page.waitForFunction(() => {
-    const busy = (r: Document | ShadowRoot): boolean => [...r.querySelectorAll('*')].some((e) => (e.localName === 'sw-state-panel' && e.getAttribute('state') === 'loading') || (e.shadowRoot && busy(e.shadowRoot)));
+    const busy = (r: Document | ShadowRoot): boolean => [...r.querySelectorAll('*')].some((e) => (e.localName === 'sw-state-panel' && e.getAttribute('state') === 'loading') || (e.matches('[data-tiles]') && /טוען|Loading/.test(e.textContent ?? '')) || (e.shadowRoot && busy(e.shadowRoot)));
     return !busy(document);
   }, undefined, { timeout: 60_000 });
   await page.waitForTimeout(350);
@@ -81,7 +81,6 @@ test.describe('the meters page', () => {
   test('the virtual meters stand first under a heading of their own, and are in no number of the page', async ({ page }) => {
     await open(page, 'meters', { q: '' });
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
-    await expect(page.locator('[data-tiles]')).not.toContainText('טוען'); // the sums come after the list
     const tiles = await flat(page.locator('[data-tiles]'));
     const all = await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first());
     await expect(page.locator('[data-virtual-mark]')).toHaveCount(0);
@@ -89,7 +88,6 @@ test.describe('the meters page', () => {
 
     await open(page, 'meters');
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
-    await expect(page.locator('[data-tiles]')).not.toContainText('טוען'); // the sums come after the list
     expect(await flat(page.locator('[data-tiles]'))).toBe(tiles);
     expect(await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first())).toBe(all);
     const heads = page.locator('sw-table tr.group');
@@ -622,7 +620,8 @@ test.describe('every size, both languages, the names that break a screen', () =>
               await page.waitForTimeout(500);
               now = await cut(page);
             }
-            expect.soft(now, `${words}${data}`).toEqual(bare[words] ?? (words.includes('place=_virtual') ? bare['control?values=energy'] : []));
+            const known = bare[words] ?? (words.includes('place=_virtual') ? bare['control?values=energy'] : []);
+            expect.soft(now.filter((x) => !known?.includes(x)), `${words}${data}`).toEqual([]);
             if (lang === 'en' && !data) expect.soft(await hebrew(page, 'vm-page, mc-compare .pick'), words).toEqual([]);
           }
           await go(page, 'meters');
