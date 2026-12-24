@@ -38,6 +38,8 @@ export interface WaterMockOptions {
   shown?: { id: string; litres: number };
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay, as it was sealed into every bill; absent = the bills were issued without it */
   pay?: Record<string, string>;
+  /** BILL-CORRECTION-PAID-2810: every bill corrects one that was marked as paid */
+  paidBefore?: { number: string; total: string; on: string; difference: string };
   /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
   hours?: { from_time?: string; to_time?: string };
 }
@@ -185,7 +187,7 @@ function status(a: (typeof ACCOUNTS)[number]) {
   };
 }
 
-function bill(b: (typeof BILLS)[number], pay?: Record<string, string>, hours?: WaterMockOptions['hours']) {
+function bill(b: (typeof BILLS)[number], pay?: Record<string, string>, hours?: WaterMockOptions['hours'], before?: WaterMockOptions['paidBefore']) {
   const s = billSummary(b);
   const a = ACCOUNTS.find((x) => x.id === b.acc)!;
   const c = CUSTOMERS.find((x) => x.id === a.cust)!;
@@ -202,7 +204,7 @@ function bill(b: (typeof BILLS)[number], pay?: Record<string, string>, hours?: W
       schema: 'water-bill/1', doc: { title_he: 'חשבון צריכת מים ודרישת תשלום', subtitle_he: 'אינו חשבונית מס', is_tax_invoice: false }, business: { name: 'ניהול מגדל הים בע״מ', registration_no: '515550001', address: 'רחוב הדוגמה 1, תל אביב', phone: '03-5550000', email: 'billing@tower.example' },
       customer: { customer_number: c.customer_number, name: c.name, address: c.address, phone: c.phone, email: c.email }, account: { name: a.name, tariff: { name: TARIFF.name }, formula: { sentence_he: a.sentence } },
       lines: [line('water', '9.4200', w), line('sewage', '4.1100', sw)], totals: { m3: b.m3, amount_ex_vat: ex, vat_amount: vat, total: (Number(ex) + Number(vat)).toFixed(2), by_component_ex_vat: { water: w, sewage: sw } },
-      notes: [], bill: { replaces: null, expected_due_date: '2026-11-15' }, ...(pay ? { how_to_pay: pay } : {}),
+      notes: [], bill: { replaces: null, expected_due_date: '2026-11-15' }, ...(pay ? { how_to_pay: pay } : {}), ...(before ? { paid_before: before } : {}),
       period: { ...b.period, days: 30, ...hours },
     },
     sent: b.state === 'sent' || b.state === 'paid' ? { at: '2026-10-02', how: 'email', note: '' } : null,
@@ -335,7 +337,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, waiting({ ...bill(b, opts.pay, opts.hours), pdf, ...(b.state === 'draft' ? opts.draft : {}) }));
+      return json(route, waiting({ ...bill(b, opts.pay, opts.hours, opts.paidBefore), pdf, ...(b.state === 'draft' ? opts.draft : {}) }));
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

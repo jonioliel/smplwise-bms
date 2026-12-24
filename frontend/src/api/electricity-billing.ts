@@ -9,6 +9,7 @@
  * store in ./electricity-billing-mock.ts (the schedules.ts / schedules-mock.ts pattern). The server drops every money key for
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
+import type { PaidBefore } from '../electricity/paid-before';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
 import { canAnywhere, isApi } from './session';
@@ -249,6 +250,8 @@ export interface BillSnapshot {
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
   /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
+  /** BILL-CORRECTION-PAID-2810: on a correction of a bill that was marked as paid only (electricity/paid-before.ts) */
+  paid_before?: PaidBefore;
   how_to_pay?: Pick<HowToPay, 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'phone' | 'text'>;
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
 }

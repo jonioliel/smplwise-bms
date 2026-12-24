@@ -54,7 +54,9 @@ export function row(kind: Kind, month: string, over: Partial<BillRow> = {}): Bil
 export const toPay = (kind: Kind, month: string, due: string | null, over: Partial<BillRow> = {}): BillRow =>
   row(kind, month, { state: 'to_pay', receipt: null, due_on: due, can_report: true, ...over });
 export const corrected = (kind: Kind, month: string, over: Partial<BillRow> = {}): BillRow =>
-  row(kind, month, { state: 'corrected_after_payment', receipt: null, corrected: { paid_total: '231.02', paid_on: '2026-12-14' }, ...over });
+  withGap(row(kind, month, { state: 'corrected_after_payment', receipt: null, corrected: { number: `${month}-1007`, paid_total: '231.02', paid_on: '2026-12-14', difference: '' }, ...over }));
+/** The difference as the gate works it out: this bill less the one that was marked as paid. */
+const withGap = (b: BillRow): BillRow => ({ ...b, corrected: b.corrected && { ...b.corrected, difference: (Number(b.total) - Number(b.corrected.paid_total)).toFixed(2) } });
 
 export function bills(items: BillRow[], over: Partial<Bills> = {}): Bills {
   const newest = (k: Kind) => items.find((b) => b.kind === k)?.id ?? null;

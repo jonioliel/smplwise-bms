@@ -311,7 +311,7 @@ test('worst case: long names, amounts in the millions, two units, two meters, th
   const big = bills([
     toPay('electricity', '2026-12', '2026-12-31', { id: 'x1', places: [shop], total: '1284319.55', quantity: '2140532.601', number: '2026-12-1007-CORRECTED-0000017/2', period: { start: '2026-12-03', end: '2026-12-29' }, report: { state: 'declined', on: '2027-01-02' } }),
     toPay('water', '2026-12', TODAY, { id: 'x2', places: [flat], total: '0.05', quantity: '0.004' }),
-    corrected('electricity', '2026-11', { id: 'x3', places: [shop], total: '1184319.55', corrected: { paid_total: '1284319.55', paid_on: '2026-12-14' } }),
+    corrected('electricity', '2026-11', { id: 'x3', places: [shop], total: '1184319.55', corrected: { number: '2026-11-1007-CORRECTED-0000017/2', paid_total: '1284319.55', paid_on: '2026-12-14', difference: '' } }),
     ...Array.from({ length: 40 }, (_, i) => row(i % 2 ? 'water' : 'electricity', `${2026 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`, { id: `o${i}`, places: [i % 3 ? flat : shop] })),
   ], { more: true, unbilled: [{ kind: 'electricity', places: [shop], period: { start: '2026-12-30', end: '2026-12-31' } }] });
   const year = Array.from({ length: 13 }, (_, i) => `${i < 12 ? 2026 : 2027}-${String((i % 12) + 1).padStart(2, '0')}`);
