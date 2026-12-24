@@ -34,11 +34,15 @@ for (const view of ['tiles', 'list'] as const) {
     const shown = page.locator('wiskey-stations [data-wk-station] .name, wiskey-stations [data-wk-station] .rowtext .t b').filter({ hasText: LONG });
     await expect(shown.first()).toBeVisible({ timeout: 30_000 });
     await expect(shown).toHaveCount(2);
+    await shot(page, info, `station-${view}`);
+    // half a line and more below the box is a line that is cut (a tight line lets the letters reach a few pixels past it)
+    const cut = (e: Element) => [e.scrollWidth - e.clientWidth, (e.scrollHeight - e.clientHeight) / parseFloat(getComputedStyle(e).fontSize)];
     for (const el of await shown.all()) {
-      expect(await el.evaluate((e) => [e.scrollWidth - e.clientWidth <= 1, e.scrollHeight - e.clientHeight <= 2])).toEqual([true, true]);
+      const [x, lines] = await el.evaluate(cut);
+      expect(x, 'across').toBeLessThanOrEqual(1);
+      expect(lines, 'below').toBeLessThan(0.5);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await shot(page, info, `station-${view}`);
   });
 }
 
