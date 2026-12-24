@@ -164,7 +164,7 @@ def test_how_to_pay_is_beside_a_bill_that_is_to_pay_and_nowhere_else(w):
     w.sign_in(DANA, PHONE_A)
     saved = pay(w, **PAY)["how_to_pay"]
     assert {k: saved[k] for k in PAY} == PAY and saved["updated_at"] and saved["updated_by"]
-    assert shown(w, open_["id"]) == PAY, "written after the bill was made: always the newest"
+    assert shown(w, open_["id"]) == PAY, "written after the bill was made: the ones of today"
     assert shown(w, paid["id"]) is None
     w.report(DANA, open_["id"])
     assert shown(w, open_["id"]) == PAY, "a report is not a payment"
