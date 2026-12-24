@@ -11,6 +11,7 @@
 import type { JumpChange } from '../electricity/bill-jump';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
 import { isApi } from './session';
+import type { BillSnapshot } from './electricity-billing';
 import type * as Wire from './generated/wire-consumption';
 
 /* The wire shapes are the backend's response models (smplwise_vms/backend/smplwise/wire/water_billing.py and energy_billing.py for the
@@ -58,6 +59,8 @@ interface WaterBillSnapshot {
   totals: { m3: string; amount_ex_vat: string; vat_amount: string; total: string; by_component_ex_vat: { water: string; sewage: string } };
   notes: { code: string; text_he: string }[];
   bill: { replaces: { number: string | null } | null; expected_due_date: string };
+  /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
+  how_to_pay?: BillSnapshot['how_to_pay'];
 }
 
 export type Bill =Omit<Wire.WaterBill, 'snapshot'> & { snapshot: WaterBillSnapshot };

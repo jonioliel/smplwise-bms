@@ -505,7 +505,12 @@ export interface EnergyBillingGap {
   cancelled?: boolean;
 }
 
-/** The billing settings (shared with water); `pdf_engine` on GET only (null while a test renderer is registered). */
+/**
+ * The billing settings (shared with water). `pay_confirm` (PAY-DETAILS-CONFIRM-2800): a change of the bank account, the payment link or the
+ * free words in `how_to_pay` is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
+ * to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
+ * `pay_on_paper`: how to pay is printed on the bills that are issued from now on. `pdf_engine` on GET only (null while a test renderer is registered).
+ */
 export interface EnergyBillingSettings {
   revision: number;
   default_price_mode: "ex_vat" | "inc_vat";
@@ -515,6 +520,8 @@ export interface EnergyBillingSettings {
   auto: EnergyAutoSettings;
   logo: EnergyLogo | null;
   how_to_pay: EnergyHowToPay;
+  pay_confirm: "ask" | "ask_and_tell" | "log";
+  pay_on_paper: boolean;
   pdf_engine?: EnergyPdfEngine | null;
 }
 
@@ -808,7 +815,8 @@ export interface EnergyHistoryPoint {
 }
 
 /**
- * How a resident pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, never printed or sealed.
+ * How a customer pays a bill (RESIDENT-BILLS-2790): shown in the residents' app beside a bill that is to pay, and, unless `pay_on_paper` is
+ * off, sealed into a bill on the day it is issued and printed on it (`snapshot.how_to_pay`, the seven texts).
  * An empty field is `""`. `updated_at`, `updated_by`: the last save that changed one of them; null while nobody wrote any.
  */
 export interface EnergyHowToPay {

@@ -141,7 +141,7 @@ def test_a_bill_sealed_in_another_name_is_nobodys(w):
 # ---------------------------------------------------------------- how to pay
 
 def pay(w, expect: int = 200, headers: dict | None = None, **fields):
-    return w.api("PUT", SETTINGS, {"how_to_pay": fields}, expect, headers)
+    return w.put_pay(fields, expect, headers)
 
 
 def shown(w, bill_id: str, name: str = DANA, kind: str = "electricity"):

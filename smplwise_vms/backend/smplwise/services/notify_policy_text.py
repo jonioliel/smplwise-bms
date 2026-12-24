@@ -120,6 +120,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "access.visitor.arrived": ("המבקר שלך נכנס", "Your visitor came in"),
     "privacy.needs_review": ("תזכורת שנתית: דוח דורש בחינה", "Yearly reminder: report needs review"),
     "energy.bill_draft": ("חיובי חשמל: טיוטה מוכנה", "Electricity bills: draft ready"),
+    "billing.pay_details_changed": ("חשבונות: שינוי בפרטי התשלום", "Bills: payment details changed"),
     "rule.alert": ("התראות מחוקים", "Alerts from rules"),
     "camera.motion": ("תנועה (רק דרך חוקים)", "Motion (through rules only)"),
     "camera.person": ("אדם (רק דרך חוקים)", "Person (through rules only)"),
