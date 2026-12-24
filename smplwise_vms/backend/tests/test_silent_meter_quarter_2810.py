@@ -64,6 +64,21 @@ def test_two_bills_have_all_of_it_and_nothing_twice(feed, world, burst):  # noqa
     assert "reading_difference" not in [n["code"] for b in (first, second) for n in b["snapshot"]["notes"]]
 
 
+def test_a_quarter_hour_that_fills_after_the_bill(world):  # noqa: F811
+    """A meter with a coarse number says only now and then how much it counted. By hand: of the quarter hour from 239:30, 0.08 of an hour of use was known at 239:40, when the bill
+    was made, and 0.33 in the end. Divided by time, the first bill took two thirds of 0.08 and the second a third of 0.33: 0.163 of 0.33, and the rest was on no bill."""
+    f = Feed(world)
+    f.hourly(world.at + 1, 239)
+    f.at(239.5)
+    world.store.apply([st.Sample(world.mid, world.start + 239 * 3600 + 2400, world.raw(world.base + round(239.58 * world.hour)), 100 * world.limit)], TZ)
+    first = world.issue(world.draft())
+    f.extra = [(239.75, 0.08)]
+    f.at(239.75)
+    f.hourly(240, 504)
+    second = world.issue(world.draft(SECOND))
+    assert (first[world.q], second[world.q]) == (world.text(239.5), world.text(240.58)), "480.08 hours of use together"
+
+
 def test_a_correction_after_the_next_bill_stays_where_the_two_met(feed, world):  # noqa: F811
     first = world.issue(world.draft())
     feed.hourly(240, 504)
