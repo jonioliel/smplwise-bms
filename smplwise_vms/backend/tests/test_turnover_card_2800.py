@@ -312,7 +312,7 @@ def test_the_sentences_have_both_languages_and_assume_no_gender():
     from smplwise.services import turnover_card  # noqa: F401 - registers its texts
 
     texts = {k: v for k, v in i18n.CATALOGUE.items() if k.startswith("turnover_card.")}
-    assert len(texts) == 7
+    assert len(texts) == 8
     for key, said in texts.items():
         assert re.search(r"[A-Za-z]{3}", said["en"]) and not re.search(r"[\u0590-\u05ff]", said["en"]), key
         assert not re.search(r"\b(he|she|his|her|him)\b", said["en"], re.I), key
