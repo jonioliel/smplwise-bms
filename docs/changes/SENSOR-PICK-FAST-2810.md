@@ -77,7 +77,7 @@ a sum of two sides now (`96d8e79d01`), and the test passes; the rest of that fil
 
 The wide run at `df71847350`, on the test server, 24.12: the row with the names, the customers and the resident bills 725 passed; the water and energy bills with the tests that scan the source
 2144 passed, 11 skipped, 3 expected failures and one failed: `test_db_gate.py::test_writers_queued_longer_than_a_second_keep_their_order`, the order of five threads. This row does not touch that
-code; alone it passed three times of three, beside a load of 23. ruff of the product code: clean. The strict backend lint (`scripts/gate/lint_backend.py`): NOT_RUN.
+code; alone it passed three times of three, beside a load of 23. ruff of the product code: clean. The strict backend lint (`scripts/gate/lint_backend.py`): 0 findings.
 
 Merging with 2.80 (`962b3f9180`): one place stops, the imports of `water_billing.py`. Both lines stay: `from .energy_provider import Back, backs, coverage_of, odd_events` and
 `from .natural_name import by_name`.
