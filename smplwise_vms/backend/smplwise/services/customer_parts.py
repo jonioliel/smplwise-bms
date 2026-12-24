@@ -12,7 +12,6 @@ read for his card, for the customers list and beside his unit. Nothing is writte
 from __future__ import annotations
 
 import datetime as dt
-import sqlite3
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from typing import Any
