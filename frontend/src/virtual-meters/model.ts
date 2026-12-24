@@ -4,6 +4,7 @@
  */
 import { isVirtual, type VirtualHistory, type VirtualItem, type VirtualLines, type VirtualMissing, type VirtualOffer, type VirtualOverlap, type VirtualSum, type VirtualTerm } from '../api/electricity-virtual';
 import type * as Wire from '../api/generated/wire-consumption';
+import { coefficients, parseTokens, type Tok } from '../electricity/elec-formula';
 import type { ControlMeter, Pt, Stats } from '../meter-control/model';
 
 const at = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
@@ -127,6 +128,13 @@ export const groupsOf = (offers: readonly VirtualOffer[]): VirtualOffer[] => off
 /** The meters counted twice, by how sure it is and which meter they are inside. */
 export function twiceOf(overlaps: readonly VirtualOverlap[]): { sure: VirtualOverlap[]; maybe: VirtualOverlap[] } {
   return { sure: overlaps.filter((o) => o.sure), maybe: overlaps.filter((o) => !o.sure) };
+}
+/** Those of them that a formula still counts twice: both meters are in it, on the same side. One that is half written holds them until it can be read. */
+export function stillTwice(overlaps: readonly VirtualOverlap[], tokens: Tok[]): VirtualOverlap[] {
+  const { ast } = parseTokens(tokens);
+  const k = ast ? coefficients(ast) : null;
+  const has = new Set(tokens.flatMap((t) => (t.t === 'm' ? [t.id] : [])));
+  return overlaps.filter((o) => (k ? (k[o.meter_id] ?? 0) * (k[o.above_id] ?? 0) > 0 : has.has(o.meter_id) && has.has(o.above_id)));
 }
 /** Everybody who is missing from the load now or from the use of today, once: the load names the ones that are late too. */
 export const missingNow = (v: Pick<VirtualItem, 'now' | 'today'>): readonly VirtualMissing[] => (v.now.of && v.now.missing.length ? v.now.missing : v.today.missing);

@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 import type { VirtualHistory, VirtualItem, VirtualOffer, VirtualOverlap, VirtualSum, VirtualTerm } from '../src/api/electricity-virtual';
 import { isVirtual, noVirtual } from '../src/api/electricity-virtual';
 import { ApiError } from '../src/api/client';
-import { asMeter, barsOf, choose, drawnOf, groupsOf, isOffer, isPart, lastDays, linesOf, partsOf, putOn, split, takeOff, twiceOf } from '../src/virtual-meters/model';
-import { allOf, countedText, lackSpans, lackText, madeOf, manyName, named, offerName, outOf, placeText, twiceText, whyText } from '../src/virtual-meters/words';
+import type { Tok } from '../src/electricity/elec-formula';
+import { asMeter, barsOf, choose, drawnOf, groupsOf, isOffer, isPart, lastDays, linesOf, partsOf, putOn, split, stillTwice, takeOff, twiceOf } from '../src/virtual-meters/model';
+import { allOf, countedText, isTwiceText, lackSpans, lackText, madeOf, manyName, named, offerName, outOf, placeText, twiceText, whyText } from '../src/virtual-meters/words';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const flat = (s: string): string => s.replace(/\u00a0/g, ' ');
@@ -153,6 +154,26 @@ test.describe('the words', () => {
     expect(both.map((t) => [t.sure, t.take])).toEqual([[true, ['a']], [false, ['b']]]);
     expect(both[1]?.text).toContain('כנראה');
     expect(twiceOf([over('a', 'X', false)]).sure).toEqual([]);
+  });
+
+  test('a sum that was saved like this goes on saying it, also when it is only probable', () => {
+    const over = (id: string, above: string, sure: boolean): VirtualOverlap => ({ meter_id: id, name: id, side: 'add', above_id: above, above_name: above, sure });
+    expect(isTwiceText([])).toBe('');
+    expect(isTwiceText([over('Cafe', 'Board', true)])).toBe('Cafe נספר פעמיים, כי הוא נמדד גם בתוך Board.');
+    expect(isTwiceText([over('Cafe', 'Main', false)])).toContain('Cafe נספר כנראה פעמיים');
+    const both = isTwiceText([over('a', 'X', true), over('b', 'Main', false), over('c', 'Main', false)]);
+    expect(both).toContain('a נספר פעמיים');
+    expect(both).toContain('2 מונים נספרים כנראה פעמיים');
+  });
+
+  test('an account goes on warning for as long as its formula counts the two on the same side', () => {
+    const over: VirtualOverlap = { meter_id: 'a', name: 'a', side: 'add', above_id: 'board', above_name: 'board', sure: true };
+    const m = (id: string): Tok => ({ t: 'm', id });
+    const op = (v: '+' | '-'): Tok => ({ t: 'op', v });
+    expect(stillTwice([over], [m('board'), op('+'), m('a')])).toEqual([over]);
+    expect(stillTwice([over], [m('board'), op('+'), m('a'), op('+')])).toEqual([over]);
+    expect(stillTwice([over], [m('board'), op('-'), m('a')])).toEqual([]);
+    expect(stillTwice([over], [m('board')])).toEqual([]);
   });
 
   test('what a press takes out: the ones inside, or the one above them where nothing would be left to sum', () => {

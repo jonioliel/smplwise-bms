@@ -106,7 +106,8 @@ export function outOf(s: Sides, t: { take: readonly string[] }, overlaps: readon
 }
 /** The same on the page of a sum that was saved like this. */
 export function isTwiceText(overlaps: readonly VirtualOverlap[]): string {
-  const { sure } = twiceOf(overlaps);
-  const [first] = sure;
-  return !first ? '' : sure.length === 1 ? vt('isTwiceOne', { name: first.name, above: first.above_name }) : vt('isTwiceMany', { n: sure.length });
+  const { sure, maybe } = twiceOf(overlaps);
+  const say = (l: readonly VirtualOverlap[], one: VirtualKey, many: VirtualKey): string[] =>
+    l.length ? [vt(l.length === 1 ? one : many, { n: l.length, name: l[0]?.name ?? '', above: [...new Set(l.map((o) => o.above_name))].slice(0, 2).join(', ') })] : [];
+  return [...say(sure, 'isTwiceOne', 'isTwiceMany'), ...say(maybe, 'isMaybeOne', 'isMaybeMany')].join(' ');
 }

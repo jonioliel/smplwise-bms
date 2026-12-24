@@ -190,7 +190,9 @@ function newOnes(v: Kept, s: Site): Wire.VirtualNewMeter[] {
   const o = v.source && offersOf(s).find((x) => x.kind === v.source?.kind && x.ref === v.source.ref);
   if (!o || !energyAccess().manage) return [];
   const has = new Set([...v.terms.map((t) => t.id), ...v.left]);
-  const ask = (ids: readonly string[], on: Missing['side']) => ids.filter((id) => !has.has(id)).map((meter_id): Wire.VirtualNewMeter => ({ meter_id, name: s.meters.get(meter_id)?.name ?? '', side: on }));
+  // one that is counted already, through a meter above it or one it feeds, is not asked about
+  const counted = (id: string, on: Missing['side']) => overlaps([...v.terms, { id, k: on === 'add' ? 1 : -1 }], s).some((o) => o.meter_id === id || o.above_id === id);
+  const ask = (ids: readonly string[], on: Missing['side']) => ids.filter((id) => !has.has(id) && !counted(id, on)).map((meter_id): Wire.VirtualNewMeter => ({ meter_id, name: s.meters.get(meter_id)?.name ?? '', side: on }));
   return [...ask(o.add, 'add'), ...ask(o.subtract, 'subtract')];
 }
 const itemOf = (v: Kept, s: Site): Wire.VirtualMeterItem => ({

@@ -51,7 +51,8 @@ The frontend adds no meters up: every sum is the server's. The two exceptions ar
 6. **The offer is sent as the source only while the sum still is that offer.** With other meters it is a sum of its own, and the system has nothing to ask about it later.
 7. **A sum with a meter counted twice can be saved.** The dialog warns and offers to take the meter out, and the page goes on saying it. What goes is the
    meters inside; where only their board would be left, which is no sum, the offer is to take the board out.
-8. **Copying into an account keeps the meters of step 1** beside those that came with the formula.
+8. **Copying into an account keeps the meters of step 1** beside those that came with the formula. When the copied formula counts a meter twice, the step says what would be charged twice, for as long as
+   both stand in the formula on the same side. It does not block. The last choice wins, and a copy that comes after the step was left changes nothing.
 9. **The dialog that removes a meter says in which virtual meters it is counted.**
 10. **The invented building has no virtual meters unless the address asks** (`?mockup=meters&virtual=some|new|twice|off`), so the pictures and the tests of the other rows did not change.
 
@@ -68,6 +69,13 @@ The three approved pictures (the meters page at three sizes) beside the built pa
   virtual meters it is counted in.
 - Not in 2.81, by the approved plan: water, alerts on a virtual meter, and readings, phases and voltage of one.
 
+## Known limits
+
+- The days and the hours of the charts are those of the clock of the browser, as in every chart of meter control (`meter-control/when.ts`, `model.ts`), while the server cuts its days by the clock of the
+  site. In a browser of another time zone a day can stand without its bar. To change it is a matter of all these charts together.
+- The wizard warns about a copied formula only. Meters that a person chooses one by one are not checked against the diagram: that is a question to the owner.
+- "8 of 8" of a month beside a marked day in its chart: `VIRTUAL-METER-2810.md`, "Known limits".
+
 ## Tests
 
 | File | What |
@@ -80,11 +88,15 @@ The layout tests compare with the same page of a building without virtual meters
 
 ## What ran (2026-12-24)
 
+**The answer to the independent review** (at `f6c711a79b`: the warning in the wizard, the late answer, the probable double count on the page) has four new tests. `unit-virtual-meters-2810` ran on the PC: the
+probable double count was red with the old `words.ts`, and the whole file passes with the fix (19 passed). The two in `unit-virtual-meters-pages-2810` (the warning in the wizard, the late answer) are
+NOT_RUN, neither red nor green: those two faults were confirmed by reading the code only. They run with the rest on the test server.
+
 `pilot/TRAIN-2800` was merged in twice (`6f46ee40d5`, `33ae6a8914`), the last time at its `157eec0f02`.
 
 Then the server branch `pilot/VIRTUAL-METER-2810` was merged in with the train it holds (`36b7b0ebcb`), at `a97b6abb70` and again after its last fixes. Six files were in conflict and both sides are kept. On the
-meters page the numbers above the list follow the settings of `METER-SUM-SETTINGS-2800`, and the list of virtual meters is no area for them. **Nothing of the frontend ran on this merge yet: types, ESLint,
-unit tests, pages, build and pictures are NOT_RUN.** They run on the test server after the full gate of 2.80, with the wide runs of the server.
+meters page the numbers above the list follow the settings of `METER-SUM-SETTINGS-2800`, and the list of virtual meters is no area for them. **Apart from that one file nothing of the frontend ran on this merge yet: types,
+ESLint, the other unit tests, pages, build and pictures are NOT_RUN.** They run on the test server after the full gate of 2.80, with the wide runs of the server.
 
 Before that merge:
 

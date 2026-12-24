@@ -533,6 +533,54 @@ test.describe('an account', () => {
     await expect(page.locator('[data-virtual-copied]')).toContainText('64');
     await expect(e.locator('[data-tok]')).toHaveCount(kept);
   });
+
+  test('a formula that counts a meter twice warns before the next step, until it does not', async ({ page }) => {
+    await open(page, 'accounts/new', { q: '&virtual=twice' });
+    await page.locator('[data-picker-item="sh1"]').click();
+    await page.locator('[data-next]').click();
+    const e = page.locator('elec-formula-editor');
+    const warning = page.locator('[data-virtual-doubled]');
+    await e.locator('[data-add-virtual]').click();
+    await e.locator('[data-virtual-option="vm-offices"]').click();
+    await expect(e.locator('[data-tok="meter"]')).toHaveCount(9);
+    await expect(warning).toHaveCount(0);
+    await e.locator('[data-add-virtual]').click();
+    await e.locator('[data-virtual-option="vm-shops"]').click();
+    await expect(warning).toContainText('תחויב פעמיים');
+    // it is still there after the step was left and entered again
+    await page.locator('[data-prev]').click();
+    await page.locator('[data-next]').click();
+    await expect(warning).toContainText('תחויב פעמיים');
+    await e.locator('[data-add-virtual]').click();
+    await e.locator('[data-virtual-option="vm-offices"]').click();
+    await expect(warning).toHaveCount(0);
+  });
+
+  test('the last choice wins, also when the answer about the one before it comes later', async ({ page }) => {
+    await open(page, 'accounts/new');
+    await page.locator('[data-picker-item="sh1"]').click();
+    await page.locator('[data-next]').click();
+    const e = page.locator('elec-formula-editor');
+    await expect(e.locator('[data-tok="meter"]')).toHaveCount(1);
+    await page.evaluate(async () => {
+      const file = '/src/electricity/virtual-mock.ts';
+      const { demoVirtual } = (await import(/* @vite-ignore */ file)) as { demoVirtual: { one: (id: string) => Promise<unknown> } };
+      const ask = demoVirtual.one;
+      demoVirtual.one = async (id) => {
+        const got = await ask(id);
+        if (id === 'vm-offices') await new Promise((r) => setTimeout(r, 1500));
+        return got;
+      };
+    });
+    await e.locator('[data-add-virtual]').click();
+    await e.locator('[data-virtual-option="vm-offices"]').click();
+    await e.locator('[data-add-virtual]').click();
+    await e.locator('[data-virtual-option="vm-shared"]').click();
+    await expect(e.locator('[data-tok="meter"]')).toHaveCount(3);
+    await page.waitForTimeout(2000);
+    await expect(e.locator('[data-tok="meter"]')).toHaveCount(3);
+    await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לחשבון');
+  });
 });
 
 test.describe('every size, both languages, the names that break a screen', () => {
