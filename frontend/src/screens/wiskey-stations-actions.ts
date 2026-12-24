@@ -10,7 +10,8 @@
  * - a failure that is not a structured "not sent" / "refused" from the backend is "outcome unknown" (amber), never a reassurance;
  * - after an unknown outcome (or "release in progress") the relay's button waits as long as the backend holds that relay;
  * - an arm of a call control belongs to the call it was made for: when that station's call state changes it is dropped;
- * - nothing acts on a last-known copy (`live()` false): a stale screen is for reading.
+ * - nothing acts on a last-known copy (`live()` false): a stale screen is for reading. An opening asks `opens()`: the connection has to be live, and the
+ *   copy may be waiting for an announcement to end, as on the server (SMALL-FINDINGS-2810).
  */
 import { ApiError, describeError } from '../api/client';
 import { doorLevel, type DoorLevel } from '../api/door-result';
