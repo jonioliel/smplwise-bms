@@ -286,7 +286,47 @@ class ResidentBillReported(ExactModel):
     bill: ResidentBillRow
 
 
-MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentTimeouts, ResidentLogos,
+class ResidentDocumentRow(ExactModel):
+    """TENANT-DOCUMENTS-2820: one document of the building as the resident sees it now. `state` is of the version that counts; `read_at`: the
+    first confirmation; `waiting`: a confirmation is asked and was not given; `reminded_at`: only while the resident did not do it."""
+    id: str
+    title: str
+    kind: Literal["rules", "minutes", "guide"]
+    building: str
+    version: int
+    published_at: str
+    pages: int
+    what_changed: str
+    ask_read: bool
+    state: Literal["new", "opened", "read"]
+    read_at: str | None
+    waiting: bool
+    reminded_at: str | None
+
+
+class ResidentDocuments(ExactModel):
+    """`GET /<prefix>/api/documents`: those that wait for a confirmation first, then the newest. `enabled`: the documents are on in a building
+    of the resident."""
+    enabled: bool
+    waiting: int
+    documents: list[ResidentDocumentRow]
+
+
+class ResidentDocument(ExactModel):
+    """`GET /<prefix>/api/documents/{document_id}`: asking for it marks the version opened."""
+    document: ResidentDocumentRow
+
+
+class ResidentDocumentRead(ExactModel):
+    """`POST /<prefix>/api/documents/{document_id}/read`."""
+    ok: bool
+    id: str
+    version: int
+    read_at: str
+
+
+MODELS: tuple[type[ExactModel], ...] = (ResidentDocumentRow, ResidentDocuments, ResidentDocument, ResidentDocumentRead,
+                                        ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentTimeouts, ResidentLogos,
                                         ResidentBuilding, ResidentCardUnit, ResidentCommittee, ResidentCommitteeCan,
                                         ResidentPeriod, ResidentBillReceipt, ResidentBillReport, ResidentBillCorrected, ResidentBillRow, ResidentBillLatest, ResidentUnbilled, ResidentBills,
                                         ResidentBillLine, ResidentMeterReading, ResidentHowToPay, ResidentBill, ResidentUsageMonth, ResidentUsageKind, ResidentUsage, ResidentBillReported)

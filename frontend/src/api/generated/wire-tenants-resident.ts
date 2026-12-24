@@ -194,6 +194,49 @@ export interface ResidentDevice {
   paired_at: string;
 }
 
+/** `GET /<prefix>/api/documents/{document_id}`: asking for it marks the version opened. */
+export interface ResidentDocument {
+  document: ResidentDocumentRow;
+}
+
+/** `POST /<prefix>/api/documents/{document_id}/read`. */
+export interface ResidentDocumentRead {
+  ok: boolean;
+  id: string;
+  version: number;
+  read_at: string;
+}
+
+/**
+ * TENANT-DOCUMENTS-2820: one document of the building as the resident sees it now. `state` is of the version that counts; `read_at`: the
+ * first confirmation; `waiting`: a confirmation is asked and was not given; `reminded_at`: only while the resident did not do it.
+ */
+export interface ResidentDocumentRow {
+  id: string;
+  title: string;
+  kind: "guide" | "minutes" | "rules";
+  building: string;
+  version: number;
+  published_at: string;
+  pages: number;
+  what_changed: string;
+  ask_read: boolean;
+  state: "new" | "opened" | "read";
+  read_at: string | null;
+  waiting: boolean;
+  reminded_at: string | null;
+}
+
+/**
+ * `GET /<prefix>/api/documents`: those that wait for a confirmation first, then the newest. `enabled`: the documents are on in a building
+ * of the resident.
+ */
+export interface ResidentDocuments {
+  enabled: boolean;
+  waiting: number;
+  documents: ResidentDocumentRow[];
+}
+
 /** How to pay, as the management wrote it, always the newest text; an empty field is `""`. `link`: https only. `text` keeps its lines. */
 export interface ResidentHowToPay {
   text: string;

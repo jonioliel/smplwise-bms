@@ -133,12 +133,18 @@ def _linked(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], ro
     return out
 
 
-def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any]) -> list[dict[str, Any]]:
+def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], only: list[str] | None = None) -> list[dict[str, Any]]:
     """The live cards the (clean) rule selects, in the building picture's order (floor level, unit, name). Each item carries what
     the channel plan needs - the card row of services/tenants/store (`phone` / `phone_key` stay on the server; the views never copy
-    them) plus `unit_label`, `unit_name` (UNIT-TYPES-2780), `floor_id`, `level` and `devices` (active paired phones of the card's number)."""
+    them) plus `unit_label`, `unit_name` (UNIT-TYPES-2780), `floor_id`, `level` and `devices` (active paired phones of the card's number).
+    `only` (TENANT-DOCUMENTS-2820): the same rule asked about these cards alone - a resident's own."""
     sql = f"{_CARDS} AND f.building_id = ?"
     args: list[Any] = [building_id]
+    if only is not None:
+        if not only:
+            return []
+        sql += f" AND c.id IN ({','.join('?' * len(only))})"
+        args.extend(only)
     places: list[str] = []
     if rule["units"]:
         places.append(f"c.unit_id IN ({','.join('?' * len(rule['units']))})")
@@ -159,7 +165,7 @@ def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any]) ->
         args.extend(sorted(roles))
     sql += " ORDER BY f.level, f.sort_order, u.sort_order, u.label, c.name, c.id"
     found = [dict(r) for r in conn.execute(sql, args).fetchall()]
-    found += _linked(conn, building_id, rule, roles, {c["id"] for c in found})
+    found += [c for c in _linked(conn, building_id, rule, roles, {c["id"] for c in found}) if only is None or c["id"] in only]
     cards = _with_devices(conn, found)
     if rule["rule"] == "without_app":
         cards = [c for c in cards if c["devices"] == 0]
