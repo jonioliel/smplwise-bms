@@ -42,11 +42,15 @@ export interface TenantDocumentAudience {
   roles: string[];
 }
 
-/** The documents screen for one building (the first the caller may publish in, else read, when none is named). `may_publish`: there. */
+/**
+ * The documents screen for one building (the first the caller may publish in, else read, when none is named). `may_publish`: there.
+ * `may_delete_version`: one earlier version may be deleted there (the setting `documents.delete_scope`, the management alone).
+ */
 export interface TenantDocumentCompose {
   buildings: TenantMessageComposeBuilding[];
   building_id: string | null;
   may_publish: boolean;
+  may_delete_version: boolean;
   rules: string[];
   kinds: ("guide" | "minutes" | "rules")[];
   floors: TenantMessageComposeFloor[];

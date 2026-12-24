@@ -8,7 +8,8 @@
 | Approved | the owner approved the mockup on 23.12.2026 (`pilot/MOCKUP-2820`, pictures 7 and 8); "I have read it" is a dated reading confirmation, not a signature |
 | Status | the server is written on this branch; what ran is in "Tests" below |
 | Migrations | 0275 (0276 and 0277 are reserved for this row) |
-| Next step | the server; the management screen (row 9) and the residents' app (row 10) may start from this file |
+| Decided by the owner, 24.12.2026 | the committee sees only what is for the whole building or for it, and what it published; one version may be deleted, by the setting `documents.delete_scope` (default: yes), which the system administrator alone changes and the audit log keeps with its new value |
+| Next step | the merge into 2.82; the management screen (row 9) and the residents' app (row 10) may start from this file |
 
 Every example below is invented. Paths of the management are under `/api/v1`, paths of the residents under the gate's own prefix.
 
@@ -54,6 +55,7 @@ apartment would tell whether it read. A reader of names is not affected.
 | `documents.ask_read` | true | - | management | yes: the first position of the switch "ask for a confirmation" |
 | `documents.notify` | true | - | management | yes: the first position of the switch "send a message" |
 | `documents.reminders_max` | 3 | 1-10, 0 = none | management | no: reminders per request to read |
+| `documents.delete_scope` | `version` | `version`, `document` | system administrator | no: "deleting a published document": one version may be deleted, or the whole document only |
 | `documents.max_mb` | 10 | 1-10 | system administrator | no |
 | `documents.max_pages` | 40 | 1-100 | system administrator | no |
 | `documents.deleted_days` | 30 | 1-365 | management | no: days a deleted document can be brought back; then it and its files are gone |
@@ -81,14 +83,15 @@ The rows of `tenant_document_reads` of a resident go when his card is purged or 
 ### `GET /tenants/documents/compose?building_id=`
 
 ```json
-{"buildings": [{"id": "b1", "name": "Oak Tower", "site_name": "Oak"}], "building_id": "b1", "may_publish": true,
+{"buildings": [{"id": "b1", "name": "Oak Tower", "site_name": "Oak"}], "building_id": "b1", "may_publish": true, "may_delete_version": true,
  "rules": ["all", "owners", "tenants", "committee", "business"], "kinds": ["rules", "minutes", "guide"],
  "floors": [{"id": "f3", "name": "3", "level": 3, "units": [{"id": "u21", "label": "21", "kind": "apartment", "cards": 2}]}],
  "limits": {"title": 80, "what_changed": 160, "max_bytes": 10485760, "max_pages": 40, "types": ["application/pdf", "image/jpeg", "image/png"]},
  "defaults": {"ask_read": true, "notify": true}, "author": "management"}
 ```
 
-Whoever may only read (`tenants.receipts`) gets the buildings it may read; `may_publish` is about the chosen building. Without `building_id` the first
+Whoever may only read (`tenants.receipts`) gets the buildings it may read; `may_publish` and
+`may_delete_version` (the setting, and the management alone) are about the chosen building. Without `building_id` the first
 building the caller may publish in is chosen, else the first it may read. `floors` is the picture of `GET /tenants/messages/compose` (units there carry the same extra name fields).
 
 ### `POST /tenants/documents/files?building_id=` (multipart, one field `file`) -> 201
@@ -161,8 +164,8 @@ Who is still missing, in the building's order: `{"people": [{"card_id": "c1", "n
 | `POST /tenants/documents/{id}/hide`, `/show` | `{revision}` | takes it from the residents, brings it back; confirmations stay |
 | `DELETE /tenants/documents/{id}?revision=` | - | deleted; can be brought back for `documents.deleted_days` |
 | `POST /tenants/documents/{id}/restore` | `{revision}` | brings a deleted one back, **hidden** |
-| `DELETE /tenants/documents/{id}/versions/{n}?revision=&confirm={n}` | - | deletes one **earlier** version (the management alone). The screen asks twice, and `confirm` repeats the number: missing or different is 422. The current version: 409 `tenants_document_current_version` |
-| `POST /tenants/documents/{id}/versions/{n}/restore` | `{revision}` | brings that version back |
+| `DELETE /tenants/documents/{id}/versions/{n}?revision=&confirm={n}` | - | deletes one **earlier** version (the management alone). The screen asks twice, and `confirm` repeats the number: missing or different is 422. The current version: 409 `tenants_document_current_version`. While `documents.delete_scope` is `document`: 409 `tenants_document_version_kept` |
+| `POST /tenants/documents/{id}/versions/{n}/restore` | `{revision}` | brings that version back, under both values of `documents.delete_scope` |
 
 A deleted version stays in `versions` with `deleted_at` and `purge_at`, its pages and file give 404, and after `documents.deleted_days` it is gone with
 its file. Its number is not used again, and confirmations given to it still count.

@@ -31,10 +31,12 @@ class TenantDocumentDefaults(ExactModel):
 
 
 class TenantDocumentCompose(ExactModel):
-    """The documents screen for one building (the first the caller may publish in, else read, when none is named). `may_publish`: there."""
+    """The documents screen for one building (the first the caller may publish in, else read, when none is named). `may_publish`: there.
+    `may_delete_version`: one earlier version may be deleted there (the setting `documents.delete_scope`, the management alone)."""
     buildings: list[TenantMessageComposeBuilding]
     building_id: str | None
     may_publish: bool
+    may_delete_version: bool
     rules: list[str]
     kinds: list[DocumentKind]
     floors: list[TenantMessageComposeFloor]
