@@ -12,11 +12,9 @@ import collections
 import datetime as dt
 import json
 import logging
-import re
 import secrets
 import sqlite3
 import threading
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -27,7 +25,7 @@ from ...errors import ApiError, field_error
 from ...rbac import INSTALLATION
 from ...test_reset import register_reset
 from ..maintenance import access as maint
-from . import access, contacts, create, hours, image_intake, intake, intake_rules, links, model, store
+from . import access, contacts, create, danger_words, hours, image_intake, intake, intake_rules, links, model, store
 from .channel import keyed_hash
 from .public_ports import StoredImage
 from .timeutil import iso_s
@@ -57,9 +55,12 @@ DANGER_INSTALLATION = 20
 # ---- the message "your report was approved" (a typed number may belong to a stranger)
 REPLIES_PER_DRAFT = 3
 REPLIES_PER_DAY = 50
+_REPLY_KEYS = (hours.STICKER_REPLY, hours.STICKER_REPLY_NOW)
 # ---- one draft
 REPORTS_WITH_TEXT = 20
+DANGER_TEXTS = 60  # words of danger kept beyond REPORTS_WITH_TEXT; past them the report still counts and rings
 PHOTOS_PER_DRAFT = 5
+RING_AGAIN_MIN = 15  # a joined danger rings again after this, or at once when it is another problem
 KNOWN_DAYS = 7  # how long an approved report's open request still answers "already reported"
 # the problems of each kind of equipment; `other` never joins by itself. The public page and the queue translate the keys; the Hebrew words
 # here are what a draft's text and title are made of (like the seed lexicon the suggestion rules read)
@@ -82,42 +83,9 @@ WORDS_HE = {
 }
 
 
-# Words of danger in the page's four languages, matched at the start of a word (after the letters Hebrew and Arabic attach to it). They add to
-# the queue's own lexicon, which is Hebrew and may be switched off. A false alarm costs one look; a missed one may cost a life, so a negation is
-# not looked for.
-_DANGER = ("לכוד", "נלכד", "כלוא", "שריפה", "שרפה", "עשן", "בוער", "ניצוצות", "פצוע", "נפצע", "התחשמל", "מתחשמל", "נחנק", "עילפון", "התעלף", "דליפת גז", "ריח גז", "הצילו",
-           "trapped", "fire", "smoke", "burning", "injured", "bleeding", "unconscious", "electrocut", "gas leak", "smell of gas", "smell gas", "suffocat", "cant breathe",
-           "can't breathe", "help me", "застрял", "заперт", "пожар", "дым", "возгоран", "ранен", "пострадал", "без сознания", "запах газа", "пахнет газом", "утечка газа",
-           "искрит", "искры", "ударило током", "задыха", "помогите",
-           "محاصر", "محبوس", "عالق", "حريق", "دخان", "مصاب", "جريح", "فاقد الوعي", "تسرب غاز", "رائحه غاز", "شراره", "يختنق", "النجده", "ساعدوني")
-# a stuck elevator may have somebody in it; a stuck gate has not
-_DANGER_ELEVATOR = ("תקוע", "נתקע", "stuck", "застрев", "عالق")
-
-
-_ARABIC = str.maketrans({"ة": "ه", "ى": "ي", "ـ": None, "’": "'"})
-
-
-def _plain(text: str) -> str:
-    """One spelling of a word: no vowel points, accents or hamzas, small letters, single spaces."""
-    text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
-    return " ".join(text.casefold().translate(_ARABIC).split())
-
-
-def _starts(words: tuple[str, ...]) -> re.Pattern[str]:
-    return re.compile(r"(?<!\w)(?:[והבשלכמ]{1,3}|[وفبلك]?ال|[وفبلك])?(?:" + "|".join(re.escape(_plain(w)) for w in words) + ")")
-
-
-_DANGER_RE, _ELEVATOR_RE = _starts(_DANGER), _starts(_DANGER_ELEVATOR)
-
-
-def is_danger(kind: str, words: str) -> bool:
-    """The stickers' own list only (`_danger` adds the queue's lexicon)."""
-    plain = _plain(words)
-    return bool(_DANGER_RE.search(plain) or (kind == "elevator" and _ELEVATOR_RE.search(plain)))
-
-
 def _danger(conn: sqlite3.Connection, kind: str, words: str) -> bool:
-    return bool(words) and (is_danger(kind, words) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
+    """The shared words of danger (danger_words, also while the classifier is off) and the installation's own urgent words."""
+    return bool(words) and (danger_words.is_danger(kind, words) or "safety" in intake_rules.suggest(words, intake.build_lexicon(conn))["flags"])
 
 
 class Gone(Exception):
@@ -365,6 +333,12 @@ def _open_same(conn: sqlite3.Connection, s: Mapping[str, Any], problem: str) -> 
                         (s["id"], problem)).fetchone()
 
 
+def _open_any(conn: sqlite3.Connection, sticker_id: str) -> sqlite3.Row | None:
+    """The draft that carries a danger when nothing else can: the most urgent, then the newest."""
+    return conn.execute("SELECT * FROM ticket_intake_drafts WHERE sticker_id = ? AND state = 'open' ORDER BY urgency_key = 'urgent' DESC, received_at DESC LIMIT 1",
+                        (sticker_id,)).fetchone()
+
+
 def _open_request(conn: sqlite3.Connection, s: Mapping[str, Any], problem: str, now: dt.datetime) -> sqlite3.Row | None:
     """A request a person already opened from this sticker and problem in the last KNOWN_DAYS, still being handled."""
     if problem == "other":
@@ -410,9 +384,10 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     serious = danger or rep.problem in SERIOUS
     draft = _open_same(conn, s, rep.problem) if rep.mode == "join" else None
     if draft is None and _no_room(conn, s["id"], day, hour, serious):
-        draft = _open_same(conn, s, rep.problem) if serious else None  # a danger is never refused while a draft can carry it
+        draft = (_open_same(conn, s, rep.problem) or _open_any(conn, s["id"])) if serious else None  # no danger is refused while a draft can carry it
         if draft is None:
             raise Full(1200)
+        danger = danger or draft["problem_key"] != rep.problem  # a serious problem beside another one: the handler must see it
     if draft is not None:
         joins = _count(conn, "report_sticker_reports WHERE sticker_id = ? AND opened = 0 AND at >= ?", s["id"], day)
         if joins >= JOINS_PER_STICKER_DAY + (DANGER_JOINS_DAY if danger else 0):
@@ -423,14 +398,20 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     before = _count(conn, "report_sticker_reports WHERE draft_id = ?", did)
     photos = _count(conn, "report_sticker_reports WHERE draft_id = ? AND photo_path IS NOT NULL", did)
     keep = image is not None and photos < PHOTOS_PER_DRAFT
-    words = rep.details if before < REPORTS_WITH_TEXT or danger else ""  # words of danger are always kept (the joins of a day bound them)
+    room = before < REPORTS_WITH_TEXT or (danger and _count(conn, "report_sticker_reports WHERE draft_id = ? AND danger = 1 AND details IS NOT NULL", did)
+                                          < REPORTS_WITH_TEXT + DANGER_TEXTS)
+    words = rep.details if room else ""
+    rang = draft is not None and danger and not _count(
+        conn, "report_sticker_reports WHERE draft_id = ? AND rang = 1 AND problem_key = ? AND at > ?", did, rep.problem, iso_s(now - dt.timedelta(minutes=RING_AGAIN_MIN)))
     phone = rep.phone if before < REPORTS_WITH_TEXT else None
-    conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, details, phone, last4, lang, photo_path, "
-                 "photo_sha256, photo_bytes, photo_width, photo_height, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                 (new_id(), s["id"], did, rep.client_request_id, rep.problem, 0 if draft is not None else 1, words or None, phone, phone[-4:] if phone else None,
+    if phone is None and rep.phone and intake.cfg(conn)["sticker_reply_to"] == "all":  # no more numbers than a day may write to
+        phone = rep.phone if _count(conn, "report_sticker_reports WHERE draft_id = ? AND phone IS NOT NULL", did) < REPLIES_PER_DAY else None
+    conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, danger, rang, details, phone, last4, lang, photo_path, "
+                 "photo_sha256, photo_bytes, photo_width, photo_height, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (new_id(), s["id"], did, rep.client_request_id, rep.problem, 0 if draft is not None else 1, int(danger), int(rang), words or None, phone, phone[-4:] if phone else None,
                   rep.lang, *((image.rel_path, image.sha256, image.bytes, image.width, image.height) if keep else (None,) * 5), at))
     if draft is not None:
-        _joined(conn, draft, danger, at)
+        _joined(conn, draft, danger, rang, at)
     REFUSALS.flush(conn)
     return keep
 
@@ -480,7 +461,7 @@ def _suggestion(conn: sqlite3.Connection, s: Mapping[str, Any], label: str, body
     return sug
 
 
-def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, at: str) -> None:
+def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, rang: bool, at: str) -> None:
     """Count, time - and danger. The draft's text and `revision` stay: otherwise a flood of joins would refuse every decision a handler makes,
     and he would approve words he never saw. The joined words are listed beside the draft."""
     conn.execute("UPDATE ticket_intake_drafts SET report_count = report_count + 1, last_message_at = ? WHERE id = ?", (at, draft["id"]))
@@ -489,7 +470,8 @@ def _joined(conn: sqlite3.Connection, draft: sqlite3.Row, danger: bool, at: str)
     flags = json.loads(draft["flags"] or "[]")
     if "safety" not in flags:
         conn.execute("UPDATE ticket_intake_drafts SET urgency_key = 'urgent', flags = ? WHERE id = ?", (intake._dumps([*flags, "safety"]), draft["id"]))
-    intake.notify_danger(conn, draft["id"])  # its own alert: the "new draft" one is still open and would swallow it
+    if rang:
+        intake.notify_danger(conn, draft["id"])  # its own alert: the "new draft" one is still open and would swallow it
 
 
 # ---------------------------------------------------------------- the queue's side (called by intake.py for a draft of channel `sticker`)
@@ -504,9 +486,12 @@ def view(conn: sqlite3.Connection, r: Mapping[str, Any], *, detail: bool) -> dic
     out: dict[str, Any] = {"sticker": {"name": s["name"] if s else "", "place": s["place"] if s else "", "kind": s["kind"] if s else "other",
                                        "problem": r["problem_key"]}, "report_count": r["report_count"]}
     if detail:
-        rows = [x for x in reports_of(conn, r["id"]) if x["details"] or x["last4"] or x["photo_path"]]
-        out["reports"] = [{"id": x["id"], "at": x["at"], "details": x["details"] or "", "lang": x["lang"], "danger": _danger(conn, out["sticker"]["kind"], x["details"] or ""),
+        every = reports_of(conn, r["id"])
+        rows = [x for x in every if x["details"] or x["last4"] or x["photo_path"] or x["problem_key"] != r["problem_key"]]
+        out["reports"] = [{"id": x["id"], "at": x["at"], "details": x["details"] or "", "lang": x["lang"], "problem": x["problem_key"],
+                           "danger": bool(x["danger"]),
                            "phone_masked": "•••• " + x["last4"] if x["last4"] else None, "has_photo": bool(x["photo_path"])} for x in rows]
+        out["danger_more"] = sum(x["danger"] for x in every) - sum(x["danger"] for x in rows)  # reports of danger past DANGER_TEXTS: only their number is left
     return out
 
 
@@ -535,9 +520,11 @@ def carry(conn: sqlite3.Connection, viewer: access.Viewer, r: Mapping[str, Any],
     """After a handler approved or merged: the further reporters' words as ONE internal, unverified note, and the photos as internal photos
     of the request. The files are copied; the draft's own copies go with its retention (a rolled-back approval loses nothing)."""
     rows = reports_of(conn, r["id"])
-    s = conn.execute("SELECT kind FROM report_stickers WHERE id = ?", (r["sticker_id"],)).fetchone()
-    more = [x["details"] for x in rows[1:] if x["details"]]
-    more.sort(key=lambda w: not _danger(conn, s["kind"] if s else "other", w))  # the note is cut at its length: danger first
+    def said(x: sqlite3.Row) -> str:
+        label = "" if x["problem_key"] == r["problem_key"] else WORDS_HE.get(x["problem_key"], "")
+        return ": ".join(w for w in (label, x["details"]) if w)
+
+    more = [w for w in map(said, sorted(rows[1:], key=lambda x: not x["danger"])) if w]  # the note is cut at its length: danger first
     if more:
         store.insert_event(conn, ticket_id, "note", actor_kind="user", actor_user_id=viewer.uid, actor_name="", via="system",
                            body="\n".join(more)[: model.NOTE_MAX], data={"intake_draft": r["id"], "unverified": True}, at=now)
@@ -564,26 +551,30 @@ def carry(conn: sqlite3.Connection, viewer: access.Viewer, r: Mapping[str, Any],
 
 
 def tell_reporters(conn: sqlite3.Connection, r: Mapping[str, Any], number: int, rt: Any | None) -> bool:
-    """The one fixed message to the first REPLIES_PER_DRAFT numbers left with the draft, only after an approval; at most one a day to a number
-    whatever was scanned (it may belong to somebody else), REPLIES_PER_DAY in all, and only in the send hours (hours.STICKER_REPLY: the outbox
-    holds it; the number waits in memory, so a restart in the night drops the message). Nothing a reporter wrote is in it."""
-    if rt is None or not intake.cfg(conn)["approval_reply"]:
+    """The one fixed message to the numbers left with the draft, only after an approval. A number may belong to somebody else, so in every case:
+    at most one a day to a number whatever was scanned, REPLIES_PER_DAY in all, and nothing a reporter wrote is in it. `intake.sticker_reply_to`:
+    "first3" - the first REPLIES_PER_DRAFT numbers, held by the outbox until the send hours (hours.STICKER_REPLY; the number waits in memory, so a
+    restart in the night drops the message); "all" - every number, at once."""
+    c = intake.cfg(conn)
+    if rt is None or not c["approval_reply"]:
         return False
     from .keyring import KEYS
 
+    every = c["sticker_reply_to"] == "all"
     queued = False
     day = dt.datetime.now(UTC).date().isoformat()
-    seen: set[str] = set()
-    for x in reports_of(conn, r["id"]):
-        if not x["phone"] or x["phone"] in seen:
-            continue
-        if len(seen) >= REPLIES_PER_DRAFT or _count(conn, "ticket_outbox WHERE idempotency_key LIKE ?", f"{hours.STICKER_REPLY}{day}:%") >= REPLIES_PER_DAY:
+    phones = list(dict.fromkeys(x["phone"] for x in reports_of(conn, r["id"]) if x["phone"]))
+    lang = {x["phone"]: x["lang"] for x in reversed(reports_of(conn, r["id"]))}
+    for phone in phones if every else phones[:REPLIES_PER_DRAFT]:
+        if sum(_count(conn, "ticket_outbox WHERE idempotency_key LIKE ?", f"{p}{day}:%") for p in _REPLY_KEYS) >= REPLIES_PER_DAY:
             break
-        seen.add(x["phone"])
         try:
             _kid, key = KEYS.current(create=False)
-            rt.enqueue(conn, purpose="intake_reply", channel="whatsapp", test_target=x["phone"], template_id=f"starter:intake_approved:{x['lang']}",
-                       params={"number": str(number)}, idempotency_key=f"{hours.STICKER_REPLY}{day}:{keyed_hash(key, x['phone'])}")
+            tail = f"{day}:{keyed_hash(key, phone)}"
+            if _count(conn, "ticket_outbox WHERE idempotency_key IN (?, ?)", *(p + tail for p in _REPLY_KEYS)):
+                continue  # written to today, perhaps under the other setting
+            rt.enqueue(conn, purpose="intake_reply", channel="whatsapp", test_target=phone, template_id=f"starter:intake_approved:{lang[phone]}",
+                       params={"number": str(number)}, idempotency_key=_REPLY_KEYS[every] + tail)
             queued = True
         except Exception as exc:  # noqa: BLE001 - the request exists; a failed message never undoes an approval
             log.warning("sticker approval message not queued (%s)", type(exc).__name__)

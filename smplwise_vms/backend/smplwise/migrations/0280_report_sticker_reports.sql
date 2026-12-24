@@ -2,6 +2,7 @@
 --   phone    the typed number, for ONE message after an approval; NULL once the draft is decided or expired.
 --   last4    its last digits for the queue; details and the photo go with the draft's text (services/tickets/report_stickers.janitor).
 --   opened   1 when the report opened its draft, 0 when it joined one (the daily limits count them apart).
+--   danger   1 when the words spoke of danger as it came, or a serious problem joined a draft of another one; rang = 1 when it raised an alert.
 -- No network address and no device identifier is stored. Never exported: outside the project backup, like the drafts.
 -- Rollback: an older version ignores the table.
 
@@ -12,6 +13,8 @@ CREATE TABLE report_sticker_reports (
   client_request_id TEXT NOT NULL,
   problem_key       TEXT NOT NULL,
   opened            INTEGER NOT NULL DEFAULT 0 CHECK (opened IN (0, 1)),
+  danger            INTEGER NOT NULL DEFAULT 0 CHECK (danger IN (0, 1)),
+  rang              INTEGER NOT NULL DEFAULT 0 CHECK (rang IN (0, 1)),
   details           TEXT,
   phone             TEXT,
   last4             TEXT,

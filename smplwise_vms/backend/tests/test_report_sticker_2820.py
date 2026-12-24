@@ -116,7 +116,7 @@ def files(s4) -> list[str]:
 
 def test_everything_ships_off(s4):
     doc = s4.c.get(f"{API}/tickets/settings").json()["intake"]
-    assert doc["stickers"] is False and doc["sticker_emergency_phone"] == ""
+    assert doc["stickers"] is False and doc["sticker_emergency_phone"] == "" and doc["sticker_reply_to"] == "first3"
     state = s4.c.get(ST).json()
     assert state["available"] is False and "stickers_off" in state["missing"]
     r = make(s4)
@@ -628,20 +628,23 @@ def test_danger_alerts_again_on_a_draft_that_was_already_urgent_and_with_the_cla
     fill(s4, code, 1, details="יש אדם לכוד")
     assert len(alerts(s4)) == n + 1
     fill(s4, code, 5, details="יש אדם לכוד")
-    assert len(alerts(s4)) == n + 1, "folded into the open alert, not one per report"
+    assert len(alerts(s4)) == n + 1, "once in a quarter of an hour, not one per report"
+    with s4.db.connection() as conn:
+        conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
+    fill(s4, code, 2, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n + 2, "a false danger does not silence a true one for good"
+    assert sum(a["state"] != "resolved" for a in alerts(s4)) == 2, "the new draft and the last danger"
     d = one(s4, d["id"]).json()
     assert s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/reject", json={"revision": d["revision"], "reason": "spam"}).status_code == 200
     assert {a["state"] for a in alerts(s4)} == {"resolved"}
 
 
-@pytest.mark.parametrize("words", [*DANGER, "رائحة غاز قوية", "هناك رَائِحَة غاز", "НА ЭТАЖЕ ПОЖАР", "והאנשים כלואים", "can’t breathe", "המעלית נתקעה"])
-def test_the_list_of_danger_words(words):
-    assert rs.is_danger("elevator", words) is True
-
-
-@pytest.mark.parametrize("kind,words", [("gate", "השער תקוע"), ("light", "магазин закрыт, газон сухой"), ("water", "the gate is stuck"), ("elevator", "רעש חזק")])
-def test_ordinary_words_are_not_danger(s4, kind, words):
-    assert rs.is_danger(kind, words) is False
+def test_which_words_are_danger_is_decided_in_one_place(s4):
+    """The words themselves: tests/test_danger_words_2820.py. Here: the sticker's kind reaches them, and the installation's own words count too."""
+    with s4.db.connection() as conn:
+        assert rs._danger(conn, "elevator", "תקוע") and not rs._danger(conn, "gate", "השער תקוע")
+        assert rs._danger(conn, "elevator", "המעלית לא עובדת, אש בפיר") and not rs._danger(conn, "elevator", "אסור לעשן")
+        assert not rs._danger(conn, "gate", "fire door does not close") and not rs._danger(conn, "elevator", "")
 
 
 def test_words_of_danger_come_first_in_the_note_of_the_request(s4):
@@ -666,6 +669,46 @@ def test_open_drafts_of_anybody_never_block_a_new_danger(s4):
     assert report(c, code, "between", mode="separate", details="אדם לכוד", ua="d").status_code == 200
     assert len(drafts(s4)) == n == rs.OPEN_PER_STICKER + rs.DANGER_OPEN
     assert report(c, code, "no_come", ua="e").status_code == 429
+
+
+def test_a_serious_problem_joins_any_draft_when_everything_is_full(s4):
+    _item, code, c = world(s4)
+    fill(s4, code, rs.OPEN_PER_STICKER, "other", mode="separate")
+    fill(s4, code, rs.DANGER_OPEN, "other", details="יש אדם לכוד", mode="separate")
+    n, before = len(drafts(s4)), len(alerts(s4))
+    assert report(c, code, "door", ua="a").status_code == 429
+    assert report(c, code, "between", ua="b").status_code == 200
+    assert report(c, code, "other", details="אדם לכוד בפנים", ua="c").status_code == 200
+    assert len(drafts(s4)) == n and len(alerts(s4)) == before + 2, "another problem rings at once"
+    d = next(one(s4, x["id"]).json() for x in drafts(s4) if x["report_count"] == 3)
+    assert d["urgency"] == "urgent" and "safety" in d["flags"]
+    assert [(r["problem"], r["details"], r["danger"]) for r in d["reports"][1:]] == [("between", "", True), ("other", "אדם לכוד בפנים", True)]
+    r = s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/approve", json={"revision": d["revision"]})
+    assert r.status_code == 200, r.text
+    notes = json.dumps(rows(s4, "SELECT body FROM ticket_events WHERE ticket_id = ? AND kind = 'note'", r.json()["ticket_id"]), ensure_ascii=False)
+    assert rs.WORDS_HE["between"] in notes and "אדם לכוד בפנים" in notes
+
+
+def test_the_kept_words_of_danger_have_their_own_cap(s4, monkeypatch):
+    monkeypatch.setattr(rs, "DANGER_TEXTS", 2)
+    _item, code, _c = world(s4)
+    fill(s4, code, rs.REPORTS_WITH_TEXT + 5, details="יש אדם לכוד")
+    d = one(s4, drafts(s4)[0]["id"]).json()
+    assert len(d["reports"]) == rs.REPORTS_WITH_TEXT + 2 and d["report_count"] == rs.REPORTS_WITH_TEXT + 5
+    assert d["danger_more"] == 3, "the handler is told that words are missing"
+
+
+def test_a_danger_rings_again_after_the_team_read_the_first_one(s4):
+    _item, code, _c = world(s4)
+    fill(s4, code, 1)
+    fill(s4, code, 1, details="יש אדם לכוד")
+    n = len(alerts(s4))
+    for x in rows(s4, "SELECT id FROM notifications WHERE dedupe_key LIKE '%ticket-intake-danger:%'"):
+        assert s4.c.post(f"{API}/notifications/{x['id']}/ack").status_code == 200
+    with s4.db.connection() as conn:
+        conn.execute("UPDATE report_sticker_reports SET at = ?", ("2026-01-01T00:00:00Z",))
+    fill(s4, code, 1, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n + 1 and alerts(s4)[-1]["state"] == "open"
 
 
 def test_the_joins_of_a_day_leave_room_for_danger(s4, monkeypatch):
@@ -705,6 +748,37 @@ def test_a_day_of_approvals_writes_to_a_limited_number_of_people(s4, monkeypatch
     approve_all(s4)
     got = rows(s4, "SELECT idempotency_key FROM ticket_outbox WHERE purpose = 'intake_reply'")
     assert len(got) == 4 and all(x["idempotency_key"].startswith("sticker-approved:") for x in got)
+
+
+def test_the_owner_may_write_to_every_reporter_at_any_hour_and_the_daily_cap_stays(s4, monkeypatch):
+    assert s4.c.get(f"{API}/tickets/settings").json()["intake"]["sticker_reply_to"] == "first3"
+    monkeypatch.setattr(rs, "REPLIES_PER_DAY", 30)
+    _item, code, _c = world(s4)
+    turn(s4, sticker_reply_to="all")
+    log = rows(s4, "SELECT details_json FROM audit_log WHERE action = 'tickets.settings.update' ORDER BY rowid DESC LIMIT 1")[0]["details_json"]
+    assert "intake.sticker_reply_to" in log and '"all"' in log
+    with_phones(s4, code, "between", 100, rs.REPORTS_WITH_TEXT + 5)
+    approve_all(s4)
+    sql = "SELECT idempotency_key FROM ticket_outbox WHERE purpose = 'intake_reply'"
+    got = rows(s4, sql)
+    assert len(got) == rs.REPORTS_WITH_TEXT + 5 and not any(x["idempotency_key"].startswith(rs.hours.STICKER_REPLY) for x in got), "not held"
+    turn(s4, sticker_reply_to="first3")
+    with_phones(s4, code, "noise", 100, 2)
+    approve_all(s4)
+    assert rows(s4, sql) == got, "one message a day to a number, whatever the setting was"
+    turn(s4, sticker_reply_to="all")
+    with_phones(s4, code, "door", 200, 9)
+    approve_all(s4)
+    assert len(rows(s4, sql)) == 30
+
+
+def test_only_who_configures_the_system_changes_who_is_written_to(s4):
+    on(s4)
+    rev = s4.c.get(f"{API}/tickets/settings").json()["revision"]
+    body = {"revision": rev, "intake": {"sticker_reply_to": "all"}}
+    assert s4.c.put(f"{API}/tickets/settings", json=body, headers=s4.h("tom")).status_code == 403
+    assert s4.c.put(f"{API}/tickets/settings", json={"revision": rev, "intake": {"sticker_reply_to": "everybody"}}).status_code == 422
+    assert s4.c.get(f"{API}/tickets/settings").json()["intake"]["sticker_reply_to"] == "first3"
 
 
 def test_the_message_to_a_reporter_waits_for_the_send_hours():

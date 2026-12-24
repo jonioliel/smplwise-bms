@@ -90,13 +90,15 @@ A refusal is 429 `rate_limited` with `retry_after_s`, the same whichever limit w
 | Installation, stickers only | 60 new drafts an hour, 200 a day, 200 open |
 | Danger only, above the four caps | sticker: 2 open drafts, 5 new drafts and 20 joins a day; installation: 20 |
 | Typed phone number (keyed hash) | 1 message a day |
-| Messages to typed numbers | 3 numbers a draft, 50 a day in all, in the send hours only |
+| Messages to typed numbers | 50 a day in all; by the setting: 3 numbers a draft in the send hours only (default), or every number at any hour |
 | Failed codes | the existing caps: 20 a minute per network, 300 a minute in total |
 
 - An attempt is paid when its body starts, so a trickled or broken upload is not free.
 - **Danger** is a serious problem (stopped between floors, sparks, dangerous) or words of danger in the text. When its reserve is used up as
-  well, it joins the open draft of the same problem instead of being refused. The limits by attempts, phone and network stay: they are
-  judged before the text is read, and the refusal screen offers the emergency number.
+  well, it joins the open draft of the same problem, or else any open draft of the sticker. A danger is
+  **still refused** (429) after 120 joined reports of one sticker in a day; when the caps of the installation and its reserve are full and this
+  sticker has no open draft; and by the limits of attempts, phone and network, which are judged before the text is read. The refusal screen
+  offers the emergency number.
 - Sticker drafts are counted **apart** from WhatsApp drafts. A flood of stickers cannot close the queue to known people.
 - "The same phone" is an estimate: a page without cookies cannot recognise a phone. People behind one mobile network with the same
   browser share it, which is why it counts per sticker. The network, sticker and installation limits do not depend on it.
@@ -120,9 +122,11 @@ The key is sticker + problem. `other` never matches by itself.
 4. `separate` makes a new draft, within the sticker's limits.
 
 A draft keeps up to 20 reports with their text and up to 5 photos. Beyond that only the count and the time move - except that **words of danger
-are always checked, always kept and always alert the team**: the queue's Hebrew lexicon plus a list in the page's four languages, also when
-the classifier is off. A joined danger raises its own alert once per draft (the "new draft" alert is still open and would swallow it), and
-comes first in the internal note of the request. The list ignores negation: a false alarm costs one look. A join never changes the
+are always checked, always kept and always alert the team**: the shared list in the page's four languages (`DANGER-WORDS-2820.md`), also when
+the classifier is off, and the installation's own urgent words. A joined danger rings by its own alert, again after 15 minutes or at once for another problem, so a false danger does not silence
+a true one. At most 60 such texts are kept beyond the 20; past them the report still counts and rings,
+and the draft says how many (`danger_more`). Its words
+come first in the internal note of the request. In doubt it is a danger: a false alarm costs one look. A join never changes the
 draft's revision or text, so a flood of joins cannot invalidate a decision a handler is making; words that read as a danger raise the
 draft's urgency. After an approval the further reports' words become one internal note of the request.
 
@@ -148,8 +152,11 @@ Optional. The page says what it is for: one message.
 - Stored on the report only, for that message. The queue shows the last digits only. It never enters the request, the contact directory,
   the list of known numbers, an audit row, a log or a notification.
 - One message, only after a handler **approved**, when `intake.approval_reply` is on: the existing fixed text. Nothing the reporter wrote
-  is in it. At most one a day per number, because the number may belong to somebody else; the first 3 numbers of a draft; 50 a day in all.
-- It leaves only in the installation's send hours. Until then the number waits in memory only, so a restart in the night drops the message.
+  is in it. At most one a day per number, because the number may belong to somebody else, and 50 a day in all - in both choices of the next line.
+- `intake.sticker_reply_to` (`system.configure`, the choice is written in the audit log): `first3` (default) - the first 3 numbers of a draft,
+  only in the installation's send hours; `all` - every number left, at any hour. The numbers are never verified, so `all` means that strangers may
+  be written to, also at night; the settings page says so.
+- While a message waits for the send hours the number waits in memory only, so a restart in the night drops the message.
 - The full number is erased when the draft is decided or expires.
 
 | Data | Kept |
@@ -183,7 +190,7 @@ replaced, turned off or removed. (Putting back a copy of the whole machine or da
 | A person in danger waits for a report | An elevator page starts with "press the bell inside" and the emergency number |
 | Hostile picture | Section 7 |
 | Script, link or direction tricks in text | Section 8 and the page's strict content policy |
-| Using us to message a stranger | One fixed message, after approval, one a day per number, 3 per draft, 50 a day, in the send hours |
+| Using us to message a stranger | One fixed message, after approval, one a day per number, 50 a day; by default 3 per draft and only in the send hours |
 | Hiding a danger behind many ordinary reports | Danger passes the cap on kept words and has room of its own above the caps; its own alert |
 | An old backup revives a stolen code | A restore never changes a sticker that exists |
 | Another website sending reports from a visitor's phone | The code travels in a header; no cookies; no cross-origin permission |
@@ -208,6 +215,6 @@ handler scope on drafts and photos; the migration on a database with existing dr
 
 ## 14. Decisions for the owner
 
-None blocks development. Asked of the owner: the message to reporters (3 numbers a draft, send hours, 50 a day; constants in
-`report_stickers.py`). Proposed: the emergency number is one setting for the installation (empty by default, so no button). Any site
+None blocks development. Decided by the owner (24.12.2026): the message to reporters goes to 3 numbers a draft in the send hours, and a
+setting may widen it (section 9). Proposed: the emergency number is one setting for the installation (empty by default, so no button). Any site
 needs the separate security review before `intake.stickers` is turned on.

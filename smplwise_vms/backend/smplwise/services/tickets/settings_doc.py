@@ -599,6 +599,9 @@ SCHEMA: dict[tuple[str, ...], tuple[Any, Callable[[Any], Any]]] = {
     # at a site before the separate security review of the public page
     ("intake", "stickers"): (False, boolean),
     ("intake", "sticker_emergency_phone"): ("", _call_number),  # the "call the desk" button of the report page
+    # who gets the one message after an approval: the first 3 numbers of a draft in the send hours | every number left, at any hour (the owner,
+    # 24.12). The numbers were typed by strangers and never verified; the cap of a day stays in both
+    ("intake", "sticker_reply_to"): ("first3", _choice("first3", "all")),
 }
 
 STAT_NUMBERS: tuple[str, ...] = ("response", "arrival", "repeat", "quote", "returned", "volume")

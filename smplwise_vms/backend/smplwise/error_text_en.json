@@ -2555,5 +2555,9 @@
 "מקור מצלמת העמדה אינו זמין כרגע.": "The station camera source is not available right now.",
 "לעמדה הזו יש תמונה בלבד, בלי וידאו חי.": "This station has a still image only, without live video.",
 "WisKey לא מפרסם כרגע נתיב וידאו לעמדה (למשל המצלמה כבויה או שהעמדה אינה מחוברת), ולכן אין ממנה תמונה.": "WisKey is not publishing a video route for the station right now (for example, its camera is off or the station is offline), so there is no image from it.",
-"כתובת המקליט נדחתה.": "The recorder address was refused."
+"כתובת המקליט נדחתה.": "The recorder address was refused.",
+"אין הרשאה למדבקות.": "No permission for the stickers.",
+"המדבקה לא נמצאה.": "The sticker was not found.",
+"מדבקות לדיווח כבויות בהגדרות.": "Report stickers are turned off in the settings.",
+"הגעתם למספר המדבקות המרבי.": "You reached the maximum number of stickers."
 }
