@@ -32,14 +32,14 @@ test('pay details: a change is asked about, old beside new, and nothing is saved
   await save(page);
   await expect(page.locator(dlg)).toContainText('לשנות את פרטי התשלום?');
   expect(await rows(page), 'the first time too; the phone says nothing of where to pay').toEqual([
-    'שם המוטב עכשיו לא רשום אחרי השינוי נכסי הדוגמה בע״מ', 'בנק עכשיו לא רשום אחרי השינוי בנק הדוגמה', 'סניף עכשיו לא רשום אחרי השינוי 000', 'מספר חשבון בנק עכשיו לא רשום אחרי השינוי 12-0000000', 'הסבר חופשי עכשיו לא רשום אחרי השינוי אפשר גם בצ׳ק.']);
+    'למי משלמים עכשיו לא רשום אחרי השינוי נכסי הדוגמה בע״מ', 'בנק עכשיו לא רשום אחרי השינוי בנק הדוגמה', 'סניף עכשיו לא רשום אחרי השינוי 000', 'חשבון בנק עכשיו לא רשום אחרי השינוי 12-0000000', 'הסבר חופשי עכשיו לא רשום אחרי השינוי אפשר גם בצ׳ק.']);
   await confirmed(page);
   await expect(page.locator(dlg)).toHaveCount(0);
 
   await fill(page, { account: '34-0000000', link: 'https://pay.example.org/ela?building=7' });
   await save(page);
   await expect(page.locator('pay-change li')).toHaveCount(2);
-  expect(await rows(page)).toEqual(['מספר חשבון בנק עכשיו 12-0000000 אחרי השינוי 34-0000000', 'קישור לתשלום עכשיו לא רשום אחרי השינוי https://pay.example.org/ela?building=7']);
+  expect(await rows(page)).toEqual(['חשבון בנק עכשיו 12-0000000 אחרי השינוי 34-0000000', 'קישור לתשלום עכשיו לא רשום אחרי השינוי https://pay.example.org/ela?building=7']);
   await noOverflow(page);
   await page.waitForTimeout(400);
   await picture(page, 'pay-confirm', info.project.name);
@@ -47,7 +47,7 @@ test('pay details: a change is asked about, old beside new, and nothing is saved
   await page.keyboard.press('Enter');
   await expect(page.locator(dlg)).toHaveCount(0);
   await expect(page.locator(saved)).toHaveCount(0);
-  await expect(page.locator('[data-elec="settings-business"]')).toContainText('לא נשמר. פרטי התשלום נשארו כמו שהיו.');
+  await expect(page.locator('[data-elec="settings-business"]')).toContainText('שום שינוי בעמוד הזה לא נשמר, וגם פרטי התשלום נשארו כמו שהיו.');
   await expect(page.locator('#h-account'), 'what was typed stays').toHaveValue('34-0000000');
   await expect(page.locator('[data-save]')).toBeFocused();
   await save(page);
@@ -96,7 +96,7 @@ test('pay details: the setting has three answers, and the one that was saved dec
   await fill(page, { account: '12-0000000' });
   await by('log').click();
   await save(page);
-  await expect(page.locator(dlg), 'the saved one tells, whatever is chosen now').toContainText('הודעה על השינוי תישלח למנהל הראשי.');
+  await expect(page.locator(dlg), 'the saved one tells, whatever is chosen now').toContainText('הודעה על השינוי תישלח לכל מנהלי המערכת.');
   await confirmed(page);
   await expect(by('log')).toHaveAttribute('aria-pressed', 'true');
 

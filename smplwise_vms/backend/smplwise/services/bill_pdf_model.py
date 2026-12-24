@@ -194,7 +194,7 @@ class HowToPay:
     @property
     def lines(self) -> tuple[tuple[tuple[str, str], ...], ...]:
         """The printed lines, each of (name, value): where to transfer; the payment site and whom to ask."""
-        rows = ((("לזכות", self.payee), ("בנק", self.bank), ("סניף", self.branch), ("חשבון", self.account)), (("קישור לתשלום", self.link), ("לבירורים", self.phone)))
+        rows = ((("למי משלמים", self.payee), ("בנק", self.bank), ("סניף", self.branch), ("חשבון בנק", self.account)), (("קישור לתשלום", self.link), ("טלפון לבירורים", self.phone)))
         return tuple(row for row in (tuple((name, value) for name, value in r if value) for r in rows) if row)
 
 

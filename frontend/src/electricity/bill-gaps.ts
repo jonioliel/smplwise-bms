@@ -71,7 +71,7 @@ export class BillGaps extends ElecBase {
   private renderGap(g: Wire.EnergyBillingGap) {
     const words = { from: fmtDate(g.from), to: fmtDate(g.to) };
     return alertBox('warn', html`<span data-billing-gap=${g.from} ?data-cancelled=${g.cancelled}>${g.cancelled
-        ? tr('פער בחיובים: הימים {from} - {to} אינם כלולים באף חיוב, כי החיוב שלהם בוטל.', words)
+        ? tr('הימים {from} - {to} בלי חיוב. בוטל חיוב שכלל ימים מהם.', words)
         : tr('פער בחיובים: הימים {from} - {to} נמצאים בין חיובים שהונפקו ואינם כלולים באף חיוב.', words)}</span>
       ${this.actions
         ? html`<div class="row" style="margin-block-start:0.7em">
