@@ -1,4 +1,5 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
+import { keptScope, scopesFor } from '../api/role-scope';
 import { customElement, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-card';
@@ -157,6 +158,15 @@ export class SwHaUsers extends LitElement {
     }
   }
 
+  /** Whether the role is over the customers, and so for a building at least. */
+  private customers(roleId: string): boolean {
+    return !!this.view?.roles.find((r) => r.id === roleId)?.building_least;
+  }
+
+  private pickRole(roleId: string): void {
+    this.draft = { ...this.draft, role_id: roleId, scope: keptScope(this.customers(roleId), this.draft.scope) };
+  }
+
   private openCreate(): void {
     this.draft = emptyDraft(this.view?.roles.some((r) => r.id === 'viewer') ? 'viewer' : this.view?.roles[0]?.id ?? '');
     this.touched = false;
@@ -304,10 +314,11 @@ export class SwHaUsers extends LitElement {
           <span class="hint">${ht('fPasswordHint', { min: v.password.min_length })}</span>${err('password')}</label>
         <label>${ht('fPassword2')}<input class="in ltr" dir="ltr" type="password" autocomplete="new-password" maxlength=${v.password.max_length} data-f-password2
           aria-invalid=${String(!!p.password2)} .value=${this.draft.password2} @input=${(e: Event) => this.field('password2', (e.target as HTMLInputElement).value)} />${err('password2')}</label>
-        <label>${ht('fRole')}<sw-field><select class="in" data-f-role .value=${this.draft.role_id} @change=${(e: Event) => this.field('role_id', (e.target as HTMLSelectElement).value)}>
+        <label>${ht('fRole')}<sw-field><select class="in" data-f-role .value=${this.draft.role_id} @change=${(e: Event) => this.pickRole((e.target as HTMLSelectElement).value)}>
           ${v.roles.map((r) => html`<option value=${r.id} ?selected=${r.id === this.draft.role_id}>${r.name}</option>`)}</select></sw-field>${err('role_id')}</label>
         ${v.scopes.length > 1 ? html`<label>${ht('fScope')}<sw-field><select class="in" data-f-scope .value=${this.draft.scope} @change=${(e: Event) => this.field('scope', (e.target as HTMLSelectElement).value)}>
-          ${v.scopes.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === this.draft.scope}>${s.name}</option>`)}</select></sw-field></label>` : nothing}
+          ${this.draft.scope ? nothing : html`<option value="" disabled selected>${ht('e_scope')}</option>`}
+          ${scopesFor(this.customers(this.draft.role_id), v.scopes).map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === this.draft.scope}>${s.name}</option>`)}</select></sw-field>${err('scope')}</label>` : nothing}
         <label class="check"><sw-toggle data-f-person .checked=${this.draft.create_person} @change=${(e: Event) => (this.draft = { ...this.draft, create_person: (e.target as HTMLInputElement).checked })}></sw-toggle>${ht('fPerson')}</label>
         ${this.formError ? html`<span class="msg err" role="alert" data-form-error><sw-icon name="warning" size=${13}></sw-icon>${this.formError}</span>` : nothing}
       </form>

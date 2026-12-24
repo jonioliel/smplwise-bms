@@ -59,9 +59,14 @@ def need(conn: sqlite3.Connection, principal: Principal, permission: str, scope:
 GIVEN_FOR = frozenset({INSTALLATION[0], "site", "building"})
 
 
+def building_least(permissions: Iterable[str]) -> bool:
+    """Whether a role with these is given for a building at least."""
+    return bool({MANAGE, BILLS} & set(permissions))
+
+
 def refuse_smaller(role_id: str, permissions: Iterable[str], scopes: Iterable[str]) -> None:
     """A role with one of the two for a floor, a camera or anything smaller than a building: refused, an allow and a deny alike."""
-    if {MANAGE, BILLS} & set(permissions) and not set(scopes) <= GIVEN_FOR:
+    if building_least(permissions) and not set(scopes) <= GIVEN_FOR:
         raise ApiError(422, "scope_not_allowed_for_role", t("rbac.customers_building_least"), details={"role_id": role_id})
 
 
