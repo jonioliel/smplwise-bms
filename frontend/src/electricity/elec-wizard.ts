@@ -33,7 +33,7 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { savingCustomer } from '../customer-card/doors';
 
-const STEPS = [tr('בחירת מונים'), tr('נוסחת החשבון'), tr('מחיר ומע״מ'), tr('תקופת חיוב'), tr('כרטיס לקוח'), tr('סיכום והפקה')];
+const STEPS = [tr('בחירת מונים'), tr('נוסחת החישוב'), tr('מחיר ומע״מ'), tr('תקופת החשבון'), tr('כרטיס לקוח'), tr('סיכום והפקה')];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface NewCust {
@@ -209,7 +209,7 @@ export class ElecAccountWizard extends ElecBase {
     this.accNameErr = '';
     let ok = true;
     if (!this.accName.trim()) {
-      this.accNameErr = tr('צריך לתת שם לחשבון');
+      this.accNameErr = tr('צריך לתת שם לקבוצת המונים');
       ok = false;
     }
     if (this.edit) return ok;
@@ -258,7 +258,7 @@ export class ElecAccountWizard extends ElecBase {
         { name: this.accName.trim(), customer_id: customerId, formula: { ast }, tariff_id: this.tariffId, period_months: this.months, period_anchor_day: this.anchorDay, period_anchor_month: this.months === 2 ? this.anchorMonth : 1, first_period_start: this.firstStart, auto_mode: this.auto },
         this.draftPossible() ? this.afterSave : 'none',
       );
-      if (r.billError) setFlash(tr('החשבון נשמר, אבל לא נוצרה טיוטה: {error}', { error: r.billError }));
+      if (r.billError) setFlash(tr('קבוצת המונים נשמרה, אבל לא נוצרה טיוטה: {error}', { error: r.billError }));
       go(route.account(r.account.id));
     } catch (e) {
       this.saveErr = elecErrorText(e);
@@ -363,7 +363,7 @@ export class ElecAccountWizard extends ElecBase {
   private periodColumns(customerNumber: string): TableColumn<{ from: string; to: string }>[] {
     return [
       { key: 'period', label: tr('תקופה'), render: (p) => html`<span class="num">${fmtRange(p.from, p.to)}</span>` },
-      { key: 'number', label: tr('מספר חיוב'), render: (p) => html`<span class="num">${billNumber(p.to, customerNumber, '')}</span>` },
+      { key: 'number', label: tr('מספר חשבון'), render: (p) => html`<span class="num">${billNumber(p.to, customerNumber, '')}</span>` },
     ];
   }
 
@@ -378,7 +378,7 @@ export class ElecAccountWizard extends ElecBase {
         ${this.months === 2 ? html`<sw-field class="fld" label=${tr('חודש פתיחת המחזור')}><select id="am" data-anchor-month ?disabled=${this.edit} @change=${(e: Event) => (this.anchorMonth = Number((e.target as HTMLSelectElement).value))}>${MONTH_NAMES.map((m, i) => html`<option value=${i + 1} ?selected=${this.anchorMonth === i + 1}>${m}</option>`)}</select></sw-field>` : nothing}
         <sw-field class="fld" label=${tr('יום תחילת תקופה')} unit=${tr('בחודש')}><input id="ad" class="ltr ${dayBad ? 'err' : ''}" type="number" min="1" max="28" data-anchor-day aria-invalid=${dayBad ? 'true' : 'false'} ?disabled=${this.edit} .value=${String(this.anchorDay)} @input=${(e: Event) => (this.anchorDay = Number((e.target as HTMLInputElement).value))} />
           ${dayBad ? html`<div class="msg" role="alert" slot="message">${tr('היום חייב להיות בין 1 ל-28')}</div>` : nothing}</sw-field>
-        <sw-field class="fld" label=${tr('תחילת החיוב הראשון')}><input id="fs" type="date" lang=${dateInputLang()} class="ltr ${isIsoDate(this.firstStart) ? '' : 'err'}" aria-invalid=${isIsoDate(this.firstStart) ? 'false' : 'true'} data-first-start ?disabled=${this.edit} .value=${this.firstStart} @change=${(e: Event) => (this.firstStart = (e.target as HTMLInputElement).value)} />
+        <sw-field class="fld" label=${tr('תחילת החשבון הראשון')}><input id="fs" type="date" lang=${dateInputLang()} class="ltr ${isIsoDate(this.firstStart) ? '' : 'err'}" aria-invalid=${isIsoDate(this.firstStart) ? 'false' : 'true'} data-first-start ?disabled=${this.edit} .value=${this.firstStart} @change=${(e: Event) => (this.firstStart = (e.target as HTMLInputElement).value)} />
           ${isIsoDate(this.firstStart) ? nothing : html`<div class="msg" role="alert" slot="message">${tr('צריך לבחור תאריך')}</div>`}</sw-field>
       </div>
       <div class="card flush soft"><div class="hd"><b class="h3">${tr('התקופות הבאות')}</b></div>${periods.length ? html`<sw-table bare static-rows class="t" data-periods .columns=${this.periodColumns(c.number) as unknown as TableColumn[]} .rows=${periods as unknown as Record<string, unknown>[]}></sw-table>` : html`<div class="mut" style="padding:0 16px 14px">${tr('בחרו תאריך התחלה')}</div>`}</div>`;
@@ -395,15 +395,15 @@ export class ElecAccountWizard extends ElecBase {
     const ex = this.customers.find((c) => c.id === this.existingId);
     const q = this.custQ.trim();
     const list = this.customers.filter((c) => !q || c.name.includes(q) || c.customer_number.includes(q));
-    return html`${this.edit ? alertBox('info', html`${tr('הלקוח של חשבון קיים לא משתנה כאן.')} <b>${this.account ? customerName(this.account) : ''}</b>`) : html`<sw-segmented label=${tr('לקוח')} style="align-self:flex-start" value=${this.custMode} @change=${(e: CustomEvent<SegmentedChange>) => (this.custMode = e.detail.value as 'new' | 'existing')}
+    return html`${this.edit ? alertBox('info', html`${tr('הלקוח של קבוצת מונים קיימת לא משתנה כאן.')} <b>${this.account ? customerName(this.account) : ''}</b>`) : html`<sw-segmented label=${tr('לקוח')} style="align-self:flex-start" value=${this.custMode} @change=${(e: CustomEvent<SegmentedChange>) => (this.custMode = e.detail.value as 'new' | 'existing')}
         .options=${[{ value: 'new', label: tr('לקוח חדש'), attrs: { 'data-cust-mode': 'new' } }, { value: 'existing', label: tr('לקוח קיים'), attrs: { 'data-cust-mode': 'existing' } }]}></sw-segmented>`}
       ${this.edit ? nothing : this.custMode === 'existing'
         ? html`<input type="search" data-cust-search style="max-inline-size:none" aria-label=${tr('חיפוש לקוח')} placeholder=${tr('חיפוש לקוח')} .value=${this.custQ} @input=${(e: Event) => (this.custQ = (e.target as HTMLInputElement).value)} />
-            <div class="list" role="radiogroup" aria-label=${tr('לקוח קיים')} data-cust-list>${list.map((c) => html`<label class="li ${c.id === this.existingId ? 'sel' : ''}" data-cust-row=${c.id}><input type="radio" name="cust" .checked=${c.id === this.existingId} @change=${() => (this.existingId = c.id)} /><span class="ind"></span><div class="grow"><div class="t1">${c.name}</div><div class="t2">${tr('מספר לקוח')} ${n(c.customer_number)} · ${fill(`{n} ${tr('חשבונות')}`, { n: c.account_count })}</div></div></label>`)}
+            <div class="list" role="radiogroup" aria-label=${tr('לקוח קיים')} data-cust-list>${list.map((c) => html`<label class="li ${c.id === this.existingId ? 'sel' : ''}" data-cust-row=${c.id}><input type="radio" name="cust" .checked=${c.id === this.existingId} @change=${() => (this.existingId = c.id)} /><span class="ind"></span><div class="grow"><div class="t1">${c.name}</div><div class="t2">${tr('מספר לקוח')} ${n(c.customer_number)} · ${fill(`{n} ${tr('קבוצות מונים')}`, { n: c.account_count })}</div></div></label>`)}
               ${!list.length ? html`<div class="mut">${tr('לא נמצא לקוח')}</div>` : nothing}</div>
-            ${ex && ex.account_count > 0 ? alertBox('warn', html`${ex.account_count === 1 ? tr('ללקוח יש כבר 1 חשבון.') : tr('ללקוח יש כבר {n} חשבונות.', { n: ex.account_count })} ${tr('חיובים של אותו לקוח שמסתיימים באותו חודש יקבלו סיומת רצה, למשל')} <b class="num">${billNumber(periodContaining(elecToday(), 1, 1, 1).to, ex.customer_number, '')}/2</b>.`, 'i') : nothing}`
-        : html`<div class="form">${nf('name', tr('שם הלקוח'), { wide: true })}${nf('customer_number', tr('מספר לקוח'), { ltr: true })}${nf('tax_id', tr('ח.פ. / ע.מ. (לא חובה)'), { ltr: true, ph: tr('לא חובה') })}${nf('address', tr('כתובת למשלוח החיוב'), { wide: true })}${nf('phone', tr('טלפון'), { ltr: true })}${nf('email', tr('דוא״ל'), { ltr: true })}${nf('notes', tr('הערות'), { wide: true, ph: tr('לא חובה'), area: true })}</div>`}
-      <div class="fld"><label for="an">${tr('שם החשבון')}</label><input id="an" name="account_name" data-account-name class="${this.accNameErr ? 'err' : ''}" .value=${this.accName} placeholder=${tr('למשל: סטודיו אורן - קומה 1')} @input=${(e: Event) => { this.accName = (e.target as HTMLInputElement).value; this.accNameErr = ''; }} />
+            ${ex && ex.account_count > 0 ? alertBox('warn', html`${ex.account_count === 1 ? tr('ללקוח יש כבר קבוצת מונים אחת.') : tr('ללקוח יש כבר {n} קבוצות מונים.', { n: ex.account_count })} ${tr('חשבונות של אותו לקוח שמסתיימים באותו חודש יקבלו סיומת רצה, למשל')} <b class="num">${billNumber(periodContaining(elecToday(), 1, 1, 1).to, ex.customer_number, '')}/2</b>.`, 'i') : nothing}`
+        : html`<div class="form">${nf('name', tr('שם הלקוח'), { wide: true })}${nf('customer_number', tr('מספר לקוח'), { ltr: true })}${nf('tax_id', tr('ח.פ. / ע.מ. (לא חובה)'), { ltr: true, ph: tr('לא חובה') })}${nf('address', tr('כתובת למשלוח החשבון'), { wide: true })}${nf('phone', tr('טלפון'), { ltr: true })}${nf('email', tr('דוא״ל'), { ltr: true })}${nf('notes', tr('הערות'), { wide: true, ph: tr('לא חובה'), area: true })}</div>`}
+      <div class="fld"><label for="an">${tr('שם קבוצת המונים')}</label><input id="an" name="account_name" data-account-name class="${this.accNameErr ? 'err' : ''}" .value=${this.accName} placeholder=${tr('למשל: סטודיו אורן - קומה 1')} @input=${(e: Event) => { this.accName = (e.target as HTMLInputElement).value; this.accNameErr = ''; }} />
         ${this.accNameErr ? html`<div class="msg" role="alert" data-field-error="account_name">${this.accNameErr}</div>` : nothing}</div>`;
   }
 
@@ -420,12 +420,12 @@ export class ElecAccountWizard extends ElecBase {
     return html`<dl class="kv" data-summary><dt>${tr('מונים')}</dt><dd>${this.chosen().map((m) => meterNames(m).primary).join(', ')}</dd><dt>${tr('נוסחה')}</dt><dd>${sentenceTxt}</dd>
         <dt>${tr('מחיר')}</dt><dd>${t ? html`${t.name}, ${t.kind === 'tou' ? tr('לפי שעות') : n(f4(t.current?.price ?? 0) + ' ₪')} ${t.current?.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}, ${tr('מע״מ')} ${n(this.vat?.current?.rate_percent ?? '')}%` : ''}</dd>
         <dt>${tr('תקופה')}</dt><dd>${tr('{period}, מה-{day} בחודש, החל מ-', { period: this.months === 1 ? tr('חודשית') : tr('דו-חודשית'), day: this.anchorDay })}${n(fmtDate(this.firstStart))}</dd>
-        <dt>${tr('לקוח')}</dt><dd>${c.name}, ${tr('מספר')} ${n(c.number)}</dd><dt>${tr('שם החשבון')}</dt><dd>${this.accName}</dd>
+        <dt>${tr('לקוח')}</dt><dd>${c.name}, ${tr('מספר')} ${n(c.number)}</dd><dt>${tr('שם קבוצת המונים')}</dt><dd>${this.accName}</dd>
         <dt>${tr('תנאי תשלום')}</dt><dd data-payment>${pt ? (pt.mode === 'net_days' ? html`${countHtml(pt.days, tr('ימים מיום ההפקה'), n)}` : html`${tr('ב-')}${n(pt.day_of_month)} ${tr('בחודש')}`) : '-'} <a class="lnk" href=${href.settings('business')}>${tr('שינוי בהגדרות')}</a></dd></dl>
       ${kwh ? html`<div class="card soft"><div class="hd"><b class="h3">${tr('לפי הנתונים של התקופה האחרונה')}</b></div><div class="row"><span style="font-size:var(--sw-fs-2xl);font-weight:700">${n(f2(kwh))}</span><span class="mut">${tr('קוט״ש')}</span><span class="sp"></span>${t?.kind === 'tou' ? html`<span class="mut">${tr('הסכום לפי שעות הצריכה')}</span>` : html`<span style="font-size:var(--sw-fs-2xl);font-weight:700">${n(f2(total) + ' ₪')}</span>`}</div></div>` : nothing}
       <div class="fld"><span class="lbl">${tr('יצירה אוטומטית בסוף כל תקופה')}</span><div class="list" role="radiogroup" aria-label=${tr('יצירה אוטומטית')}>
         ${(['draft', 'issue', 'off'] as AutoMode[]).filter((a) => a !== 'issue' || energyAccess().manage || this.account?.auto_mode === 'issue').map((a) => opt('auto', a, AUTO_LABEL[a], this.auto === a, () => (this.auto = a)))}</div>
-        ${this.auto === 'issue' ? alertBox('warn', tr('החיוב יונפק ויקבל מספר בלי בדיקה שלך. אפשר לבטל או לתקן אחר כך.')) : nothing}</div>
+        ${this.auto === 'issue' ? alertBox('warn', tr('החשבון יונפק ויקבל מספר בלי בדיקה שלך. אפשר לבטל או לתקן אחר כך.')) : nothing}</div>
       ${this.edit ? nothing : html`<div class="fld"><span class="lbl">${tr('אחרי השמירה')}</span><div class="list" role="radiogroup" aria-label=${tr('אחרי השמירה')}>
         ${opt('after', 'draft', last ? tr('שמירה והפקת טיוטה ל{period}', { period: this.months === 1 ? monthName(last.to) : fmtRange(last.from, last.to) }) : tr('שמירה והפקת טיוטה (אין עדיין תקופה שהסתיימה)'), this.afterSave === 'draft' && !!last, () => (this.afterSave = 'draft'), !last)}
         ${opt('after', 'none', tr('שמירה בלבד'), this.afterSave === 'none' || !last, () => (this.afterSave = 'none'))}</div></div>`}
@@ -474,14 +474,14 @@ export class ElecAccountWizard extends ElecBase {
   // ---------------------------------------------------------------- render
   render() {
     const perms = energyAccess();
-    if (!perms.keeps) return html`<div class="page" data-elec="wizard" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לניהול חשבונות'))}</div>`;
+    if (!perms.keeps) return html`<div class="page" data-elec="wizard" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לניהול קבוצות מונים'))}</div>`;
     if (this.loadSt === 'loading') return html`<div class="page" data-elec="wizard" data-state="loading">${skeleton(5)}</div>`;
     if (this.loadSt === 'error') return html`<div class="page" data-elec="wizard" data-state="error">${stateBox('error', 'warning', tr('לא ניתן לטעון את האשף'), { label: tr('נסה שוב'), run: () => void this.init() })}</div>`;
     const s = this.step;
     const body = [this.renderStep1, this.renderStep2, this.renderStep3, this.renderStep4, this.renderStep5, this.renderStep6][s - 1].call(this);
     const can = this.canNext();
     return html`<div class="page" data-elec="wizard" data-state="ready" data-step=${s}>
-      <div class="row"><a class="btn ghost sm" href=${this.edit ? href.account(this.accountId) : href.accounts()} data-back>${this.edit ? tr('→ לחשבון') : tr('→ חשבונות')}</a><b class="h2">${this.edit ? tr('עריכת חשבון') : tr('חשבון חדש')}</b></div>
+      <div class="row"><a class="btn ghost sm" href=${this.edit ? href.account(this.accountId) : href.accounts()} data-back>${this.edit ? tr('→ לקבוצת המונים') : tr('→ קבוצות מונים')}</a><b class="h2">${this.edit ? tr('עריכת קבוצת מונים') : tr('קבוצת מונים חדשה')}</b></div>
       <div class="wiz">
         <nav class="card steps" aria-label=${tr('שלבי האשף')}>${STEPS.map((l, i) => html`<button type="button" data-step-btn=${i + 1} class="${i + 1 === s ? 'on' : i + 1 < s ? 'done' : ''}" aria-current=${i + 1 === s ? 'step' : 'false'} ?disabled=${i + 1 > this.reached} @click=${() => this.goStep(i + 1)}><span class="n">${i + 1 < s ? '✓' : i + 1}</span>${l}</button>`)}</nav>
         <div class="card col" style="gap:14px">

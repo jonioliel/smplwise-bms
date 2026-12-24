@@ -26,7 +26,7 @@ import type { TableColumn } from '../components/sw-table';
  * the account's result in the foot row (a negative result in the danger ink through the `bad` part; hook `data-formula-result`). */
 function previewColumns(pv: FormulaPreview): TableColumn<FormulaPreview['rows'][number]>[] {
   return [
-    { key: 'name', label: tr('מונה'), render: (r) => r.name, foot: () => tr('צריכת החשבון') },
+    { key: 'name', label: tr('מונה'), render: (r) => r.name, foot: () => tr('צריכת הקבוצה') },
     {
       key: 'kwh',
       label: tr('צריכה (קוט״ש)'),

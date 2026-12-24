@@ -452,7 +452,7 @@ function buildSnapshot(a: MA, from: string, to: string, number: string | null, s
     const end = building ? building.endReading(id, to) : r2(m.reading - (to === MOCK_TODAY ? 0 : m.month));
     const k = coef[id] ?? 1;
     const stale = m.status === 'stale' && !building; // the mockup's bills end before its silent meters stopped
-    if (stale) notes.push({ code: 'meter_not_reporting', text_he: `${m.name} לא מדווח מאז 03.10.2026 18:40. הצריכה שלאחר מכן תחויב בחיוב הבא.` });
+    if (stale) notes.push({ code: 'meter_not_reporting', text_he: `${m.name} לא מדווח מאז 03.10.2026 18:40. הצריכה שלאחר מכן תחויב בחשבון הבא.` });
     return {
       meter_id: id, name: m.name, coefficient: String(k),
       start: { at: `${from}T00:00:00Z`, reading_kwh: dec(r2(end - use)), kind: 'reading' },
@@ -589,7 +589,7 @@ function seedOpening(s: BillSnapshot): void {
   }
   if (m1) {
     m1.start = { at: `${addDays(s.period.from, -1)}T21:00:00Z`, reading_kwh: null, kind: 'none' };
-    s.notes.push({ code: 'opening_unknown', text_he: `קריאת הפתיחה של המונה ${m1.name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.` });
+    s.notes.push({ code: 'opening_unknown', text_he: `קריאת הפתיחה של המונה ${m1.name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החשבון כולל רק צריכה שנמדדה.` });
   }
 }
 seedBills();
@@ -604,7 +604,7 @@ async function tick(): Promise<void> {
 const persona = () => demoControl().persona ?? 'full';
 const moneyAllowed = () => persona() !== 'view';
 const guardMoney = (): void => {
-  if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחיובים.');
+  if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחשבונות.');
 };
 const guardManage = (): void => {
   if (persona() !== 'full') throw err(403, 'forbidden', 'אין הרשאה לניהול.');
@@ -817,7 +817,7 @@ export const mockBackend: ElecBackend = {
   async createAccount(body: AccountBody, afterSave) {
     await tick();
     guardManage();
-    if (!body.name.trim()) throw err(422, 'validation', 'צריך לתת שם לחשבון.', { fields: { name: 'צריך לתת שם לחשבון' } });
+    if (!body.name.trim()) throw err(422, 'validation', 'צריך לתת שם לחשבון.', { fields: { name: 'צריך לתת שם לקבוצת המונים' } });
     if (!customers.some((x) => x.id === body.customer_id)) throw err(422, 'validation', 'צריך לבחור לקוח.', { fields: { customer_id: 'צריך לבחור לקוח' } });
     const a: MA = {
       id: `a${accounts.length + 10}`, name: body.name.trim(), customer_id: body.customer_id, ast: body.formula.ast, tariff_id: body.tariff_id, months: body.period_months, anchor_day: body.period_anchor_day,
@@ -839,7 +839,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardManage();
     const a = getAccWire(id);
-    if (a.revision !== revision) throw err(409, 'revision_conflict', 'החשבון השתנה בינתיים. רעננו ונסו שוב.');
+    if (a.revision !== revision) throw err(409, 'revision_conflict', 'קבוצת המונים השתנתה בינתיים. רעננו ונסו שוב.');
     if (body.name !== undefined) a.name = body.name;
     if (body.customer_id) a.customer_id = body.customer_id;
     if (body.formula) a.ast = body.formula.ast;
@@ -899,7 +899,7 @@ export const mockBackend: ElecBackend = {
   async deleteCustomer(id) {
     await tick();
     guardManage();
-    if (accounts.some((a) => a.customer_id === id)) throw err(409, 'customer_has_accounts', 'ללקוח יש חשבונות פעילים. אי אפשר למחוק אותו.');
+    if (accounts.some((a) => a.customer_id === id)) throw err(409, 'customer_has_accounts', 'ללקוח יש קבוצות מונים פעילות. אי אפשר למחוק אותו.');
     customers = customers.filter((c) => c.id !== id);
   },
   async listTariffs() {

@@ -1569,7 +1569,7 @@ export const en = {
   ' (כרגע {fmtBytes})': ' (now {fmtBytes})',
   'נתוני מוני החשמל': 'Electricity meter data',
   'כל הקריאות נכנסות לגיבוי{size}': 'All readings go into the backup{size}',
-  'בלי הקריאות עצמן; מונים, חיובים וסיכומים יומיים נכנסים תמיד': 'Without the readings themselves; meters, charges and daily totals are always included',
+  'בלי הקריאות עצמן; מונים, חשבונות וסיכומים יומיים נכנסים תמיד': 'Without the readings themselves; meters, charges and daily totals are always included',
   'לכלול את נתוני המונים בגיבוי': 'Include the meter data in the backup',
   'הגיבוי {name} נוצר ({fmtBytes}){v}': 'Backup {name} created ({fmtBytes}){v}',
   'הקובץ הועלה כ־{name}; עכשיו אפשר לשחזר ממנו': 'The file was uploaded as {name}; you can now restore from it',

@@ -138,7 +138,7 @@ SOURCES: tuple[Source, ...] = (
     # DATA-RULES-2540 (review D-05): an automatic water bill draft was computed - the water twin of `energy.bill_draft` (services/energy_notify.
     # water_draft_ready): to the holders of water.bills (rule `energy_bills` = every active user, the visibility of subject kind `water_bills`
     # keeps only water.bills holders while the water module is on). Period only, never an amount, a customer or an account name.
-    _s("water.bill_draft", "חיובי מים: טיוטה מוכנה", "system", "info", "טיוטת חיוב מים מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
+    _s("water.bill_draft", "חשבונות מים: טיוטה מוכנה", "system", "info", "טיוטת חשבון מים מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="water_bills", resolves=False, app=True),
     # XSCENARIO109-295 (CR-SCENARIO109 sections 4 and 8, owner Q7 = 216 a): a scenario's notify action. Two rows per fire: the detailed one to
     # the addressed people who may see every module the scenario reads, the generic one (no values) to the other addressed people. The
@@ -363,7 +363,7 @@ SOURCES: tuple[Source, ...] = (
     # ELECBILL77 (services/energy_notify.py): an automatic monthly electricity bill draft was computed - to the holders of energy.bills
     # (installation scope; subject kind `energy_bills`). Period only: never an amount, a customer or an account name. One row per draft.
     # Listed only while the installation has billing accounts (services/energy_notify.listed); phone app on by default, WhatsApp off.
-    _s("energy.bill_draft", "חיובי חשמל: טיוטה מוכנה", "system", "info", "טיוטת חיוב חשמל מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
+    _s("energy.bill_draft", "חשבונות חשמל: טיוטה מוכנה", "system", "info", "טיוטת חשבון חשמל מוכנה", "טיוטה לתקופה {period} מוכנה לעיון.{why}", who="energy_bills",
        subject="energy_bills", resolves=False, app=True),
     # PAY-DETAILS-CONFIRM-2800 (services/energy_notify.pay_details_changed): somebody changed the bank account, the payment link or the free
     # words that the customers of the electricity and water bills are given, or turned this notice off - to the owner contacts and every other system administrator, as

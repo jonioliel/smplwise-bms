@@ -369,7 +369,7 @@ def retire_meter(meter_id: str, request: Request, revision: int = Query(ge=1), p
 
     used = wb.meters_in_use(conn, meter_id)
     if used:  # section 6 / 16: a meter inside a billing account's formula is not retired (the account would stop counting it silently)
-        raise _err(409, "meter_in_use", "המונה משמש בחשבון חיוב: " + ", ".join(used[:5]) + ". יש להוציא אותו מהנוסחה קודם.",
+        raise _err(409, "meter_in_use", "המונה נמצא בקבוצת מונים: " + ", ".join(used[:5]) + ". יש להוציא אותו מהנוסחה קודם.",
                    "The meter is used by a billing account. Remove it from the formula first.", accounts=used[:20])
     wm.retire(conn, meter_id, revision)
     audit(conn, actor=principal, action="infra.water.meter.retire", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request))
@@ -413,7 +413,7 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     lo = int(parse_utc(cur["started_at"]).timestamp()) if cur is not None else 0
     billed = wb.billed_until(conn, meter_id)
     if billed is not None and at < billed:
-        raise _err(409, "replace_billed", "מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החיוב האחרון.",
+        raise _err(409, "replace_billed", "מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החשבון האחרון.",
                    "The replacement time is inside a period that was already billed. Replace only after the end of the last bill.", fields=["at"], billed_until=_iso(billed))
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)

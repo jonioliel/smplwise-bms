@@ -438,7 +438,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         ${p.needs_confirm
           ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${tr('בדקתי את הקריאה, להחליף בכל זאת')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.replaceError = ''; }}></sw-checkbox>`
           : nothing}
-        ${f?.effect === 'allocation' ? html`<div class="mut" data-replace-undo>${tr('אפשר לבטל את הקריאה הסופית תוך {h} שעות ברשימת הקריאות הידניות, כל עוד לא הופק חיוב.', { h: p.undo_window_hours })}</div>` : nothing}
+        ${f?.effect === 'allocation' ? html`<div class="mut" data-replace-undo>${tr('אפשר לבטל את הקריאה הסופית תוך {h} שעות ברשימת הקריאות הידניות, כל עוד לא הופק חשבון.', { h: p.undo_window_hours })}</div>` : nothing}
       </div>
     </div>`;
   }
@@ -469,7 +469,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <dt>${tr('יחידה')}</dt><dd>${tr('קוט״ש')} · ${tr('מונה מצטבר')}</dd>
         ${d.max_kw ? html`<dt>${tr('מגבלת הספק')}</dt><dd data-meter-limit-now><span class="num">${d.max_kw.toLocaleString('en-US')}</span> ${tr('קילוואט')}</dd>` : nothing}
         ${d.ratio != null && d.ratio !== 1 ? html`<dt>${tr('יחס שנאי')}</dt><dd><span class="num" data-meter-ratio>${d.ratio}</span></dd>` : nothing}
-        <dt>${tr('בחשבונות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
+        <dt>${tr('בקבוצות')}</dt><dd>${d.accounts.length ? d.accounts.join(', ') : html`<span class="mut">-</span>`}</dd>
       </dl>`;
   }
 

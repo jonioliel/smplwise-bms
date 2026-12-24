@@ -1044,7 +1044,7 @@ export const RECIPIENT_LABEL: Record<NotifyPolicy['recipients']['rule'], string>
   generator: tr('לפי הגדרות הגנרטור'), ticket_managers: tr('מנהלי השירות'), ticket_assignee: tr('הגורם המטפל בבקשה'), rfq_managers: tr('מנהלי בקשות הצעת מחיר'),
   elevator: tr('לפי הגדרות המעליות'), // CR-INFRA-ELEVATORS 2.8.0: chosen in Settings > Infrastructure > Elevators
   temperature: tr('לפי הגדרות הטמפרטורות'), // CR-INFRA-TEMPERATURE 2.9.1: chosen in Settings > Infrastructure > Temperatures (or per unit)
-  energy_bills: tr('בעלי הרשאת חיובי החשמל'), // ELECBILL77: the holders of energy.bills (installation scope; services/notify.py)
+  energy_bills: tr('בעלי הרשאת חשבונות החשמל'), // ELECBILL77: the holders of energy.bills (installation scope; services/notify.py)
   water: tr('הנמענים שנבחרו להתראות המים'), // CR-WATER78 slice 2: the recipients chosen in Settings > Infrastructure > Water (services/water_alerts.py)
   maintenance: tr('האחראי ומנהלי התחזוקה של המקום'), // CR-MAINT215: the task's responsible person and the maintenance managers of its place
   notice: tr('קהל היעד של ההודעה'), // NOTICEPUSH-295: the audience chosen when the notice was written

@@ -132,7 +132,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 # One registry of energy.* settings (services/energy_settings.py): the billing document is registered there with its own route.
 es.register(es.SettingSpec(SETTINGS_KEY, DEFAULT_SETTINGS, "json", es.MANAGE, read_permission=es.BILLS, max_length=20000,
-                           label_he="הגדרות חיוב", own_route="/energy/billing-settings"))
+                           label_he="הגדרות החשבונות", own_route="/energy/billing-settings"))
 
 
 def stale_after(conn: sqlite3.Connection, meter_id: str | None = None, held: bool = False) -> dt.timedelta:
@@ -370,7 +370,7 @@ def update_customer(conn: sqlite3.Connection, cid: str, body: dict[str, Any]) ->
         num = _customer_number(conn, body["customer_number"], exclude_id=cid)
         if num != row["customer_number"]:
             if conn.execute("SELECT 1 FROM energy_bills WHERE customer_id = ? AND number IS NOT NULL LIMIT 1", (cid,)).fetchone() or _has_numbered_water_bills(conn, cid):
-                raise conflict("customer_number_locked", "ללקוח יש חיובים ממוספרים; מספר הלקוח אינו ניתן לשינוי.")
+                raise conflict("customer_number_locked", "ללקוח יש חשבונות ממוספרים; מספר הלקוח אינו ניתן לשינוי.")
             fields["customer_number"] = num
     if body.get("name") is not None:
         fields["name"] = body["name"].strip()
@@ -398,7 +398,7 @@ def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> d
     if base_revision != row["revision"]:
         raise conflict("revision_conflict", "הלקוח שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
     if conn.execute("SELECT 1 FROM energy_accounts WHERE customer_id = ? AND deleted_at IS NULL LIMIT 1", (cid,)).fetchone() or _has_water_accounts(conn, cid):
-        raise conflict("customer_has_accounts", "ללקוח יש חשבונות פעילים. יש להעביר או למחוק אותם קודם.")
+        raise conflict("customer_has_accounts", "ללקוח יש קבוצות מונים פעילות. יש להעביר או למחוק אותן קודם.")
     # contact details are erased; the customer number stays reserved; issued bills keep their own snapshot copy
     conn.execute("UPDATE energy_customers SET deleted_at = ?, address = '', phone = '', email = '', tax_id = '', notes = '', revision = revision + 1, updated_at = ? WHERE id = ?",
                  (now_iso(), now_iso(), cid))
@@ -579,7 +579,7 @@ def plan_version_change(conn: sqlite3.Connection, tid: str, target: sqlite3.Row,
     if not sealed:
         n = len(_drafts_in_range(conn, tid, lo, nxt))
         return {"kind": "in_place", "applies_from": effective_from.isoformat(), "old": old, "new": new, "drafts": n, "range_to": nxt.isoformat() if nxt else None,
-                "message_he": "המחיר יוחלף. התחזית וחיובים עתידיים יחושבו במחיר החדש." + _drafts_he(n)}
+                "message_he": "המחיר יוחלף. התחזית וחשבונות עתידיים יחושבו במחיר החדש." + _drafts_he(n)}
     sealed_through = max(b for _, b in sealed)
     apply_from = max(effective_from, sealed_through)
     if apply_from in others or (nxt is not None and apply_from >= nxt):
@@ -662,14 +662,14 @@ def delete_tariff_version(conn: sqlite3.Connection, tid: str, vid: str) -> None:
     if conn.execute("SELECT COUNT(*) FROM energy_tariff_versions WHERE tariff_id = ?", (tid,)).fetchone()[0] <= 1:
         raise conflict("tariff_in_use", "זה המחיר היחיד של התעריף.")
     if _version_used(conn, vid, "tariff_version_id"):
-        raise conflict("tariff_in_use", "המחיר שימש בחיוב שהונפק ואינו ניתן למחיקה.")
+        raise conflict("tariff_in_use", "המחיר שימש בחשבון שהונפק ואינו ניתן למחיקה.")
     conn.execute("DELETE FROM energy_tariff_versions WHERE id = ?", (vid,))
 
 
 def delete_tariff(conn: sqlite3.Connection, tid: str) -> None:
     get_tariff(conn, tid)
     if conn.execute("SELECT 1 FROM energy_accounts WHERE tariff_id = ? AND deleted_at IS NULL LIMIT 1", (tid,)).fetchone():
-        raise conflict("tariff_in_use", "התעריף משמש חשבון פעיל.")
+        raise conflict("tariff_in_use", "התעריף משמש קבוצת מונים פעילה.")
     conn.execute("UPDATE energy_tariffs SET deleted_at = ?, updated_at = ? WHERE id = ?", (now_iso(), now_iso(), tid))
 
 
@@ -707,7 +707,7 @@ def delete_vat(conn: sqlite3.Connection, vid: str) -> sqlite3.Row:
     if not row:
         raise not_found("שיעור המע״מ לא נמצא.")
     if _version_used(conn, vid, "vat_rate_id") or _water_vat_used(conn, vid):
-        raise conflict("tariff_in_use", "שיעור המע״מ שימש בחיוב שהונפק ואינו ניתן למחיקה.")
+        raise conflict("tariff_in_use", "שיעור המע״מ שימש בחשבון שהונפק ואינו ניתן למחיקה.")
     conn.execute("DELETE FROM energy_vat_rates WHERE id = ?", (vid,))
     return row
 
@@ -717,7 +717,7 @@ def delete_vat(conn: sqlite3.Connection, vid: str) -> sqlite3.Row:
 def get_account(conn: sqlite3.Connection, aid: str) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM energy_accounts WHERE id = ? AND deleted_at IS NULL", (aid,)).fetchone()
     if not row:
-        raise not_found("החשבון לא נמצא.")
+        raise not_found("קבוצת המונים לא נמצאה.")
     return row
 
 
@@ -725,7 +725,7 @@ def get_account_any(conn: sqlite3.Connection, aid: str) -> sqlite3.Row:
     """Also a deleted account (its issued bills stay: marks and corrections keep working)."""
     row = conn.execute("SELECT * FROM energy_accounts WHERE id = ?", (aid,)).fetchone()
     if not row:
-        raise not_found("החשבון לא נמצא.")
+        raise not_found("קבוצת המונים לא נמצאה.")
     return row
 
 
@@ -823,7 +823,7 @@ def _set_account_meters(conn: sqlite3.Connection, aid: str, meters: list[str]) -
 def update_account(conn: sqlite3.Connection, provider: BillingReadings, aid: str, body: dict[str, Any], installation_tz: str) -> list[str]:
     row = get_account(conn, aid)
     if body["base_revision"] != row["revision"]:
-        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
+        raise conflict("revision_conflict", "קבוצת המונים השתנתה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
     f = _account_fields(conn, provider, body, row, installation_tz)
     meters = f.pop("_meters", None)
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
@@ -842,7 +842,7 @@ def update_account(conn: sqlite3.Connection, provider: BillingReadings, aid: str
 def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> int:
     row = get_account(conn, aid)
     if base_revision != row["revision"]:
-        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
+        raise conflict("revision_conflict", "קבוצת המונים השתנתה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
     drafts = conn.execute("DELETE FROM energy_bills WHERE account_id = ? AND state = 'draft'", (aid,)).rowcount
     conn.execute("UPDATE energy_accounts SET deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (now_iso(), now_iso(), aid))
     conn.execute("DELETE FROM energy_account_meters WHERE account_id = ?", (aid,))
@@ -913,7 +913,7 @@ def _end_caps(conn: sqlite3.Connection, aid: str, period: per.Period, replaces: 
     return bl.end_caps(KIND, conn, aid, period, replaces, w_end)
 
 
-EDGE_NEEDS_INTERVALS_HE = ("לחישוב החיוב נדרשים נתוני רבע שעה, כי התקופה מתחילה או מסתיימת שלא בחצות (דיווח מאוחר, תיקון או אזור זמן אחר), "
+EDGE_NEEDS_INTERVALS_HE = ("לחישוב החשבון נדרשים נתוני רבע שעה, כי התקופה מתחילה או מסתיימת שלא בחצות (דיווח מאוחר, תיקון או אזור זמן אחר), "
                            "ולתקופה זו נשמרים כבר רק סיכומים יומיים. אפשר להאריך את שמירת נתוני רבע השעה בהגדרות.")
 
 
@@ -1176,7 +1176,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             values = {mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}
             kwh_exact = _kwh(comp.evaluate(values))
             if px.r2(kwh_exact) < 0:
-                raise _err(422, "formula_negative", "התוצאה של נוסחת החשבון שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(piece.end - dt.timedelta(days=1)) + ". יש לתקן את הנוסחה או את המונים.",
+                raise _err(422, "formula_negative", "התוצאה של נוסחת החישוב שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(piece.end - dt.timedelta(days=1)) + ". יש לתקן את הנוסחה או את המונים.",
                            period={"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()}, kwh=str(px.r2(kwh_exact)))
             lines.append(px.line(piece, kwh_exact))
     totals = px.totals(lines)
@@ -1341,7 +1341,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
             windows[mid] = meter_window(provider, mid, bounds, cf, caps.get(mid), carried_bounds=[s.start for s in cs] + [cs[-1].end] if cs else None, removals=removals)
         except ValueError:
             raise _err(422, "tou_needs_interval_data", "לחישוב לפי שעות (תעו״ז) נדרשים נתוני רבע שעה, ולתקופה זו הם כבר לא נשמרים. "
-                       "אפשר להפיק את החיוב בתעריף קבוע או להאריך את שמירת נתוני רבע השעה בהגדרות.", meter_id=mid) from None
+                       "אפשר להפיק את החשבון בתעריף קבוע או להאריך את שמירת נתוני רבע השעה בהגדרות.", meter_id=mid) from None
     # groups (piece, season, band)
     zero = {m: Decimal(0) for m in comp.meter_ids}
     groups: dict[tuple[int, str, str], dict[str, Any]] = {}
@@ -1377,7 +1377,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
         piece, d, g = pieces[pi], definition_of(pi), groups[key]
         kwh_exact = _kwh(comp.evaluate(g["wh"]))
         if px.r2(kwh_exact) < 0:
-            raise _err(422, "formula_negative", f"התוצאה של נוסחת החשבון שלילית ב{d.band_name(band)} ({d.season_name(season)}) בתקופה "
+            raise _err(422, "formula_negative", f"התוצאה של נוסחת החישוב שלילית ב{d.band_name(band)} ({d.season_name(season)}) בתקופה "
                        + _fmt_date(piece.start) + " - " + _fmt_date(piece.end - dt.timedelta(days=1)) + ". יש לתקן את הנוסחה או את המונים.",
                        period={"from": piece.start.isoformat(), "to": (piece.end - dt.timedelta(days=1)).isoformat()}, kwh=str(px.r2(kwh_exact)),
                        season=season, band=band)
@@ -1679,7 +1679,7 @@ def resolve_period(account: sqlite3.Row, period: dict[str, Any] | None, now: dt.
     if period is None:
         ended = per.regular_periods(c, per.local_date(now, account["timezone"]))
         if not ended:
-            raise _err(422, "period_invalid", "עוד לא הסתיימה תקופת חיוב בחשבון זה.")
+            raise _err(422, "period_invalid", "עוד לא הסתיימה תקופה שאפשר להפיק עליה חשבון לקבוצת המונים הזו.")
         return ended[-1]
     start, last = period["from"], period["to"]
     p = per.Period(start, last + dt.timedelta(days=1))
@@ -1688,7 +1688,7 @@ def resolve_period(account: sqlite3.Row, period: dict[str, Any] | None, now: dt.
     except ValueError:
         raise _err(422, "period_invalid", "התקופה אינה תקינה (תאריך סיום לפני ההתחלה או ארוכה משנה).") from None
     if p.start < c.first_start:
-        raise _err(422, "period_invalid", "התקופה מתחילה לפני תחילת החיוב בחשבון.")
+        raise _err(422, "period_invalid", "התקופה מתחילה לפני היום הראשון של קבוצת המונים.")
     return p
 
 

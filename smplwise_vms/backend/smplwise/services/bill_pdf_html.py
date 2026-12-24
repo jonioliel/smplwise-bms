@@ -264,7 +264,7 @@ def tou_daily_section(s: BillSnapshot) -> str:
         rows.append(f"<tr><td>{num(dmy(d.day))}{mark}</td>{cells}<td class='n'>{E(kwh(d.total))}</td></tr>")
     return ("<section class='daily'><h2>פירוט יומי לפי שעות (קוט״ש)</h2>"
             f"<table class='mini daily'><thead><tr><th>תאריך</th>{head}<th class='n'>סה״כ</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-            "<div class='note'>הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחיוב מחושב מסיכום כל פס בתקופה.</div></section>")
+            "<div class='note'>הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחשבון מחושב מסיכום כל פס בתקופה.</div></section>")
 
 
 # ---------------------------------------------------------------------------------------------------- the page
@@ -388,8 +388,8 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     if cust.number:
         cust_lines.append(f"מספר לקוח: {num(cust.number)}")
     if cust.account_name:
-        cust_lines.append(f"חשבון: {typed(cust.account_name)}")
-    per_lines = ["<b>תקופת החיוב</b>",
+        cust_lines.append(f"קבוצת מונים: {typed(cust.account_name)}")
+    per_lines = ["<b>תקופת החשבון</b>",
                  f"{_moment(s.period_start, s.start_time)} - {_moment(s.period_end, s.end_time)} ({counted(s.days, 'ימים')})"]
     if s.tariff_name:
         per_lines.append(f"תעריף: {typed(s.tariff_name)}")
@@ -423,7 +423,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     meters = ("<table><thead><tr><th>מונה</th><th class='r'>קריאה בתחילת התקופה</th><th class='r'>קריאה בסוף התקופה</th>"
               f"<th class='r'>צריכה ({s.unit})</th><th class='r'>חלק</th><th class='r'>לחיוב ({s.unit})</th></tr></thead><tbody>"
               + "".join(rows) + "</tbody></table>")
-    formula = f'<div class="note">נוסחת החשבון: {typed(s.formula_text)}</div>' if s.formula_text else ""
+    formula = f'<div class="note">נוסחת החישוב: {typed(s.formula_text)}</div>' if s.formula_text else ""
 
     # --- charges
     crow = []
@@ -462,7 +462,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     notes_html.append(f'<div class="note">{line}</div>')
     for m in flagged:
         text = (f"* המונה {E(m.name)} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {num(moment(m.last_report))}. "
-                "החיוב כולל רק מה שנמדד.")
+                "החשבון כולל רק מה שנמדד.")
         if m.report_note:  # the server's own sentence says where the rest of the energy goes
             text = f"* {rich(m.report_note)}"
             if dmy(m.last_report.date()) not in m.report_note:  # the last report date must always be on the bill

@@ -86,7 +86,7 @@ export const en = {
   // electricity/settings-retention.ts
   'קריאות גולמיות': 'Raw readings',
   'נתוני רבע שעה': 'Quarter-hour data',
-  'חיובים וקבצי PDF': 'Bills and PDF files',
+  'חשבונות וקבצי PDF': 'Bills and PDF files',
   'טיוטות שלא הונפקו': 'Unissued drafts',
   'ימים': 'days',
   'חודשים': 'months',

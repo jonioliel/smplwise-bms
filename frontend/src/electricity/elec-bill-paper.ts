@@ -308,9 +308,9 @@ export class ElecBillPaper extends LitElement {
             </div>
           </div>
           <div class="two">
-            <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />חשבון: ${typed(s.account.name)}</div>
+            <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />קבוצת מונים: ${typed(s.account.name)}</div>
             <div class="bx">
-              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
+              <b>תקופת החשבון</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
             </div>
           </div>
           <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>
@@ -323,7 +323,7 @@ export class ElecBillPaper extends LitElement {
               ${s.meters.map((m) => html`<tr data-meter=${m.meter_id}><td>${m.name}${ratioLine(m)}</td><td class="r" data-start-kind=${m.start.kind}>${readingText(m.start.reading_kwh)}${faceLine(m.start)}</td><td class="r">${readingText(m.end.reading_kwh)}${faceLine(m.end)}</td><td class="r">${f2(m.consumption_kwh)}</td><td class="r">${factorLabel(Number(m.coefficient))}</td><td class="r">${f2(m.contribution_kwh)}</td></tr>`)}
             </tbody>
           </table>
-          <div class="note">נוסחת החשבון: ${s.account.formula.sentence_he}</div>
+          <div class="note">נוסחת החישוב: ${s.account.formula.sentence_he}</div>
           ${readingNote.map((m) => { const endN = m.end.kind !== 'reading' && m.end.reading_kwh !== null; const startN = startNoted(m.start.kind); return html`<div class="note">${m.name}: ${endN ? html`קריאת סוף התקופה ב-${n(fmtDateTime(m.end.at, s.period.timezone))}` : ''}${startN && endN ? '; ' : ''}${startN ? html`קריאת תחילת התקופה לפי ${openingSource(m.start.kind)}` : ''}.</div>`; })}
           <table>
             <thead><tr><th>פירוט</th><th class="r">כמות</th><th class="r">מחיר ליחידה</th><th class="r">סכום (₪)</th></tr></thead>

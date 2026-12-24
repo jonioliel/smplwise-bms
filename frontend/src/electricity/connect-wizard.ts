@@ -565,7 +565,7 @@ export class ElecConnectWizard extends LitElement {
     if (this.clocksDone) {
       return html`<div class="done" data-connect-clocks-done=${this.clocksDone}><div class="alert ok" role="status"><div class="grow">${this.clocksDone === 1 ? tr('שעון הקריאה הושלם למונה אחד.') : tr('שעון הקריאה הושלם ל-{n} מונים.', { n: this.clocksDone })}</div></div></div>`;
     }
-    return html`<div class="alert info"><div class="grow">${tr('שעון הקריאה אומר מתי המונה נקרא באמת. אחרי ההשלמה, מונה שלא נקרא זמן רב יופיע כלא מדווח, גם אם הערך האחרון שלו עדיין מוצג. קריאות, צריכה וחיובים לא משתנים.')}</div></div>
+    return html`<div class="alert info"><div class="grow">${tr('שעון הקריאה אומר מתי המונה נקרא באמת. אחרי ההשלמה, מונה שלא נקרא זמן רב יופיע כלא מדווח, גם אם הערך האחרון שלו עדיין מוצג. קריאות, צריכה וחשבונות לא משתנים.')}</div></div>
       ${this.list('sc', this.data?.clocks ?? [], (c) => this.clockRow(c), tr('אין כאן מונים'), this.actionError ? html`<span class="msg" role="alert" data-connect-error>${this.actionError}</span>` : nothing)}`;
   }
 

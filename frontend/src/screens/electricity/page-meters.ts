@@ -294,7 +294,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
       { key: 'month', label: tr('מתחילת החודש'), kind: 'num', render: (m) => fmtKwh(m.month_kwh) },
       { key: 'status', label: tr('מצב'), kind: 'status', render: (m) => html`${this.statusCellChip(m)}${this.staleNote(m)}${meterLive()?.mark(m.id)}` },
     ];
-    if (showAcc && !this.narrow) cols.push({ key: 'accounts', label: tr('בחשבונות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
+    if (showAcc && !this.narrow) cols.push({ key: 'accounts', label: tr('בקבוצות'), render: (m) => (m.accounts_count ? String(m.accounts_count) : html`<span class="mut">-</span>`) });
     return cols;
   }
 

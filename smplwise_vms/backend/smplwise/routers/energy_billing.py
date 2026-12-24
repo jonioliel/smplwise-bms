@@ -944,14 +944,14 @@ def create_bill(aid: str, request: Request, principal: Principal = Depends(_issu
             return _same_request(w, again, aid, principal)
         cur = eb.get_account(w, aid)
         if cur["revision"] != acc["revision"]:
-            raise ApiError(409, "revision_conflict", "החשבון שונה בזמן החישוב. יש לנסות שוב.", details={"current_revision": cur["revision"]})
+            raise ApiError(409, "revision_conflict", "קבוצת המונים השתנתה בזמן החישוב. יש לנסות שוב.", details={"current_revision": cur["revision"]})
         bid = eb.insert_draft(w, cur, p, comp, actor=principal, origin="manual", request_id=_rid(request), client_request_id=body.client_request_id)
         return JSONResponse(status_code=201, content=_bill(w, principal, eb.get_bill(w, bid)))
 
 
 def _same_request(conn: sqlite3.Connection, row: sqlite3.Row, aid: str, principal: Principal) -> JSONResponse:
     if row["account_id"] != aid:
-        raise ApiError(409, "request_reused", "מזהה הבקשה כבר שימש לחשבון אחר.")
+        raise ApiError(409, "request_reused", "מזהה הבקשה כבר שימש לקבוצת מונים אחרת.")
     return JSONResponse(status_code=200, content=_bill(conn, principal, row))
 
 
@@ -976,7 +976,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
     body = _parse(request, raw, RowVersionIn)
     bill = eb.get_bill(rconn, bid)
     if bill["state"] != "draft":
-        raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+        raise ApiError(409, "bill_not_draft", "החשבון אינו טיוטה.", details={"state": bill["state"]})
     rights.on_draft(rconn, principal, BILLS, bill)
     acc = bl.owned(eb.get_account_any(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
@@ -1003,7 +1003,7 @@ def bill_before_issue(bid: str, request: Request, principal: Principal = Depends
 def _jump(request: Request, conn: sqlite3.Connection, principal: Principal, bid: str, body: JumpIn, preview: bool = False) -> tuple[sqlite3.Row, bill_removed.Change]:
     bill = eb.get_bill(conn, bid)
     if bill["state"] != "draft":
-        raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+        raise ApiError(409, "bill_not_draft", "החשבון אינו טיוטה.", details={"state": bill["state"]})
     rights.on_draft(conn, principal, BILLS, bill)
     bl.check_version(bill, body.row_version)
     acc, provider = bl.owned(eb.get_account_any(conn, bill["account_id"]), bill), get_provider(conn, settings_of(request))
@@ -1039,10 +1039,10 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
     if bill["state"] != "draft":
         if bill["issue_request_id"] and bill["issue_request_id"] == body.client_request_id:
             return _bill(rconn, principal, bill)  # a double click: the same issued bill
-        raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
+        raise ApiError(409, "bill_not_draft", "החשבון כבר הונפק.", details={"state": bill["state"], "number": bill["number"]})
     rights.on_draft(rconn, principal, BILLS, bill)
     if bill["row_version"] != body.row_version:
-        raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
+        raise ApiError(409, "revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
     acc = bl.owned(eb.get_account_any(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     today = _today(acc["timezone"])
@@ -1058,9 +1058,9 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         if cur["state"] != "draft":
             if cur["issue_request_id"] and cur["issue_request_id"] == body.client_request_id:
                 return _bill(w, principal, cur)
-            raise ApiError(409, "bill_not_draft", "החיוב כבר הונפק.", details={"state": cur["state"], "number": cur["number"]})
+            raise ApiError(409, "bill_not_draft", "החשבון כבר הונפק.", details={"state": cur["state"], "number": cur["number"]})
         if cur["row_version"] != body.row_version:
-            raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": cur["row_version"]})
+            raise ApiError(409, "revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": cur["row_version"]})
         if stale:
             # the numbers moved since the draft was shown (a late reading): store the fresh draft and ask to review it
             eb.store_recalculated(w, cur, comp, principal, _rid(request), body.row_version)
@@ -1121,10 +1121,10 @@ def correct(bid: str, request: Request, principal: Principal = Depends(_bills), 
 PDF_ERROR_HE = {
     "pdf_render_failed": "הפקת ה-PDF נכשלה. אפשר לנסות שוב.",
     "pdf_timeout": "הפקת ה-PDF ארכה זמן רב מדי. אפשר לנסות שוב.",
-    "pdf_page_limit": "החיוב ארוך מדי לקובץ PDF (יותר מ-40 עמודים).",
+    "pdf_page_limit": "החשבון ארוך מדי לקובץ PDF (יותר מ-40 עמודים).",
     "pdf_too_large": "קובץ ה-PDF גדול מדי.",
-    "pdf_no_lines": "אין שורות חיוב בחיוב הזה (המונים לא דיווחו בתקופה); אי אפשר להפיק PDF.",
-    "pdf_invalid_snapshot": "אי אפשר להפיק PDF: נתוני החיוב אינם שלמים. יש לחשב את החיוב מחדש או לפנות לתמיכה.",
+    "pdf_no_lines": "אין שורות בחשבון הזה (המונים לא דיווחו בתקופה); אי אפשר להפיק PDF.",
+    "pdf_invalid_snapshot": "אי אפשר להפיק PDF: נתוני החשבון אינם שלמים. יש לחשב את החשבון מחדש או לפנות לתמיכה.",
 }
 
 

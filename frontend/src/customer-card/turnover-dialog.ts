@@ -526,7 +526,7 @@ export class CustomerTurnoverDialog extends LitElement {
     return html`${this.told()}<div class="two">${this.leaver()}
       <fieldset><legend>${tr('הלקוח הבא')}</legend>
         <sw-segmented block label=${tr('מי נכנס')} .options=${options} .value=${c.who} @change=${(e: CustomEvent<{ value: string }>) => this.onWho(e.detail.value as Who)}></sw-segmented>
-        ${c.who === 'new' ? this.newcomer() : c.who === 'known' ? this.known() : html`<div class="note-box calm" data-empty><sw-icon name="info" size="16"></sw-icon><span>${tr('לא ייפתח חשבון חדש, והצריכה לא תחויב עד שמישהו נכנס. אפשר להכניס את הלקוח הבא אחר כך, מהכרטיס של מי שעזב.')}</span></div>`}
+        ${c.who === 'new' ? this.newcomer() : c.who === 'known' ? this.known() : html`<div class="note-box calm" data-empty><sw-icon name="info" size="16"></sw-icon><span>${tr('לא תיפתח קבוצת מונים חדשה, והצריכה לא תחויב עד שמישהו נכנס. אפשר להכניס את הלקוח הבא אחר כך, מהכרטיס של מי שעזב.')}</span></div>`}
         ${this.already()}</fieldset></div>`;
   }
 
@@ -540,7 +540,7 @@ export class CustomerTurnoverDialog extends LitElement {
   private line(v: Pick<TurnoverPreview, 'ends_on' | 'starts_on' | 'ends_time' | 'starts_time'> & { out: string; into: string; empty: Pick<Empty, 'days'> & { from_time?: string | null; to_time?: string | null } | null; counted?: unknown }) {
     const days = v.empty?.days ?? 0;
     return html`<div class="over" data-over><div class="out"><small>${tr('הלקוח היוצא')}</small><b title=${v.out}>${v.out}</b><span class="when">${v.ends_time ? tr('עד {date}', { date: at(v.ends_on, v.ends_time) }) : tr('עד {date}, כולל', { date: day(v.ends_on) })}</span></div>
-      <div class="gap" data-days=${days} @focusout=${this.onLeave}>${days ? html`<span>${v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : emptyText(days)}</span>${v.counted ?? html`<span>${tr('בלי חיוב')}</span>`}` : nothing}</div>
+      <div class="gap" data-days=${days} @focusout=${this.onLeave}>${days ? html`<span>${v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : emptyText(days)}</span>${v.counted ?? html`<span>${tr('בלי חשבון')}</span>`}` : nothing}</div>
       <div class="in ${v.starts_on ? '' : 'none-in'}"><small>${tr('הלקוח הבא')}</small><b title=${v.into}>${v.into || (v.starts_on ? tr('לקוח אחר') : tr('המקום נשאר ריק'))}</b><span class="when">${v.starts_on ? tr('מחויב מ־{date}', { date: at(v.starts_on, v.starts_time) }) : tr('אין חיוב')}</span></div></div>`;
   }
 
@@ -548,7 +548,7 @@ export class CustomerTurnoverDialog extends LitElement {
   private used(v: TurnoverPreview) {
     const use = emptyUse(v.accounts);
     const sum = use.sums.map((s) => amount(s.quantity, s.unit).replace(' ', '\u00a0')).join(', ');
-    const text = sum ? tr('{amount}, בלי חיוב', { amount: sum }) : tr('בלי חיוב');
+    const text = sum ? tr('{amount}, בלי חשבון', { amount: sum }) : tr('בלי חשבון');
     if (!use.many) {
       // one meter of a kind: what has no reading is said here, by its kind when the other one was read. Before the days are over nothing is missing
       const lacks = use.rows.filter((r) => r.quantity === null);
@@ -584,7 +584,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const m = b.medium ?? 'energy';
     const again = this.again();
     const act = fix === 'dates' ? back(tr('שינוי תאריכים')) : fix === 'same' ? html`<button type="button" class="pill mini" data-fix="same" @click=${() => this.view && void this.askSame(this.view)}>${tr('השוואה')}</button>`
-      : fix === 'bill' || fix === 'draft' ? html`${b.bill_id ? out(billHref(m, b.bill_id), fix === 'draft' ? tr('לטיוטה') : tr('פתיחת החשבון')) : nothing}${again}${back(tr('שינוי תאריכים'))}` : fix === 'account' ? html`${b.account_id ? out(accountHref(m, b.account_id), tr('פתיחת החשבון')) : nothing}${again}`
+      : fix === 'bill' || fix === 'draft' ? html`${b.bill_id ? out(billHref(m, b.bill_id), fix === 'draft' ? tr('לטיוטה') : tr('פתיחת החשבון')) : nothing}${again}${back(tr('שינוי תאריכים'))}` : fix === 'account' ? html`${b.account_id ? out(accountHref(m, b.account_id), tr('פתיחת קבוצת המונים')) : nothing}${again}`
       : fix === 'enter' ? html`<button type="button" class="pill mini" data-fix="enter" @click=${() => void this.load()}>${tr('טעינה מחדש')}</button>` : fix === 'accounts' ? nothing : back(tr('חזרה לבחירה'));
     return html`<div class="issue bad" data-blocker=${b.code}><sw-icon name="lock" size="18"></sw-icon><div class="say"><p>${b.text}</p><p class="do">${adviceText(fix)}</p></div><div class="keys">${act}</div></div>`;
   }
@@ -602,7 +602,7 @@ export class CustomerTurnoverDialog extends LitElement {
       : m.cardId
       ? html`<button type="button" class="pill mini" data-link="leaving" ?disabled=${!!this.busy} @click=${() => void this.link(m.cardId)}>${tr('שיוך ללקוח היוצא')}</button>
           ${this.choice.who === 'none' ? nothing : html`<button type="button" class="pill mini" data-link="entering" ?disabled=${!!this.busy} @click=${() => { this.set({ contacts: [...this.choice.contacts, m.cardId] }); void this.look(); }}>${tr('שיוך ללקוח הבא')}</button>`}`
-      : m.opens ? html`<a class="pill mini" href=${'bill' in m.opens ? billHref(m.medium, m.opens.bill) : accountHref(m.medium, m.opens.account)} target="_blank" rel="noopener">${'bill' in m.opens ? tr('לטיוטה') : tr('פתיחת החשבון')}</a>${this.again()}`
+      : m.opens ? html`<a class="pill mini" href=${'bill' in m.opens ? billHref(m.medium, m.opens.bill) : accountHref(m.medium, m.opens.account)} target="_blank" rel="noopener">${'bill' in m.opens ? tr('לטיוטה') : tr('פתיחת קבוצת המונים')}</a>${this.again()}`
       : m.differs ? html`<button type="button" class="pill mini" data-mend-reading ?disabled=${!!this.busy} @click=${() => this.toMeters()}><sw-icon name="edit" size="14"></sw-icon>${tr('תיקון מה שהוקלד')}</button>`
       : m.manual ? html`<button type="button" class="pill mini" data-manual=${m.meterId} ?disabled=${this.locked} @click=${() => void this.openReading(m)}><sw-icon name="edit" size="14"></sw-icon>${tr('קריאה ידנית')}</button>` : nothing;
     return html`<div class="issue" data-missing=${m.key}><sw-icon name=${m.cardId ? 'phone' : 'warning'} size="18"></sw-icon><div class="say">${m.texts.map((t) => html`<p>${t}</p>`)}${known ? html`<p class="do">${placeText({ ...known, label: known.unit_label, floor_name: null })}</p>` : nothing}</div><div class="keys">${keys}</div></div>`;
@@ -621,11 +621,11 @@ export class CustomerTurnoverDialog extends LitElement {
     const f = a.final;
     const ref: AccountRef = { medium: a.medium, id: a.id };
     const closing = a.meters.map((m) => readingText(m.closing, a.medium === 'water' ? 'm3' : 'kWh')).join(', ');
-    const pick = picks ? html`<sw-checkbox labelHidden label=${tr('החשבון {name} עובר', { name: a.name })} .checked=${a.chosen} ?disabled=${!!this.busy} data-account=${a.id}
+    const pick = picks ? html`<sw-checkbox labelHidden label=${tr('קבוצת המונים {name} עוברת', { name: a.name })} .checked=${a.chosen} ?disabled=${!!this.busy} data-account=${a.id}
       @change=${(e: CustomEvent<{ checked: boolean }>) => { this.pass(ref, e.detail.checked); }}></sw-checkbox>` : nothing;
     return html`<div class="well" data-final=${a.id} ?data-off=${!a.chosen}>${pick}<sw-icon name=${mediumIcon(a.medium)} size="18"></sw-icon><div class="tx"><b title=${a.name}>${a.name}</b>
         ${!a.chosen ? html`<small>${tr('נשאר אצל הלקוח היוצא')}</small>` : f ? html`<small>${span(f.period)} · <span class="nb">${amount(f.quantity, f.unit)}</span></small><small title=${closing}>${a.replaces.length ? tr('במקום הטיוטה של {span}', { span: span(a.replaces[0]?.period ?? f.period) }) : tr('קריאת סיום: {value}', { value: closing || tr('אין קריאה') })}${this.typedText(a, 'closing')}</small>`
-          : html`<small>${a.paused ? tr('מושהה. נסגר בלי חשבון סופי') : stuck ? tr('עוד לא חושב') : tr('אין ימים לחייב')}</small>`}</div>
+          : html`<small>${a.paused ? tr('מושהית. נסגרת בלי חשבון סופי') : stuck ? tr('עוד לא חושב') : tr('אין ימים לחייב')}</small>`}</div>
       ${f ? html`<div class="side"><span class="sum num">${money(f.total)}</span><span class="tag warn">${tr('טיוטה')}</span></div>` : nothing}</div>`;
   }
 
@@ -639,12 +639,12 @@ export class CustomerTurnoverDialog extends LitElement {
     const o = a.opens;
     const his = a.continues;
     if (his) {
-      return html`<div class="well" data-continues=${his.account_id}><sw-icon name=${mediumIcon(a.medium)} size="18"></sw-icon><div class="tx"><b title=${his.name}>${his.name}</b><small>${tr('ממשיך עם החשבון הקיים')} · ${tr('חיוב מ־{date}', { date: this.from(his.first_period_start) })}</small></div>
+      return html`<div class="well" data-continues=${his.account_id}><sw-icon name=${mediumIcon(a.medium)} size="18"></sw-icon><div class="tx"><b title=${his.name}>${his.name}</b><small>${tr('ממשיך עם קבוצת המונים הקיימת')} · ${tr('חשבונות מ־{date}', { date: this.from(his.first_period_start) })}</small></div>
         <span class="tag">${autoText(his.auto_mode)}</span></div>`;
     }
     if (!o) return html``;
     const opening = a.meters.map((m) => readingText(m.opening, a.medium === 'water' ? 'm3' : 'kWh')).join(', ');
-    return html`<div class="well" data-opens=${a.id}><sw-icon name=${mediumIcon(a.medium)} size="18"></sw-icon><div class="tx"><b title=${o.name}>${o.name}</b><small title=${o.tariff_name}>${tr('חיוב מ־{date}', { date: this.from(o.first_period_start) })} · ${o.tariff_name}</small>
+    return html`<div class="well" data-opens=${a.id}><sw-icon name=${mediumIcon(a.medium)} size="18"></sw-icon><div class="tx"><b title=${o.name}>${o.name}</b><small title=${o.tariff_name}>${tr('חשבונות מ־{date}', { date: this.from(o.first_period_start) })} · ${o.tariff_name}</small>
       <small title=${opening}>${tr('קריאת פתיחה: {value}', { value: opening || tr('אין קריאה') })}${this.typedText(a, 'opening')}</small></div><span class="tag">${autoText(o.auto_mode)}</span></div>`;
   }
 
@@ -765,10 +765,10 @@ export class CustomerTurnoverDialog extends LitElement {
       ${this.whichHour(v)}
       ${v.blockers.length ? html`<div class="before" role="group" aria-label=${tr('מה עוצר את ההחלפה')}>${stops.rows.map((b) => this.blocker(b))}${this.pager('stops', stops, tr('מה עוצר את ההחלפה'))}</div>` : nothing}
       <div class="two"><section class="col" aria-label=${tr('הלקוח היוצא')}><div class="hd"><h3>${tr('חשבון סופי')}</h3>${v.accounts.length ? html`<span class="tag warn">${tr('טיוטה')}</span>` : nothing}<span class="sp"></span>${metersToRead(v).length ? html`<button type="button" class="pill mini" data-read-meters ?disabled=${!!this.busy} @click=${() => this.toMeters()}><sw-icon name="edit" size="14"></sw-icon>${tr('קריאה מהמונה')}</button>` : nothing}${this.pager('out', out, tr('חשבון סופי'))}</div>
-          ${v.accounts.length ? html`<p class="dim">${tr('נשמר כטיוטה, ולא נשלח עד שאדם בודק ומפיק אותו.')}</p><div class="list">${out.rows.map((a) => this.outAccount(a, choosesAccounts(v), v.blockers.length > 0))}</div>` : html`<p class="dim">${tr('אין ללקוח חשבונות במקום הזה.')}</p>`}
+          ${v.accounts.length ? html`<p class="dim">${tr('נשמר כטיוטה, ולא נשלח עד שאדם בודק ומפיק אותו.')}</p><div class="list">${out.rows.map((a) => this.outAccount(a, choosesAccounts(v), v.blockers.length > 0))}</div>` : html`<p class="dim">${tr('אין ללקוח קבוצות מונים במקום הזה.')}</p>`}
           ${gone.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('leaving', gone, `${tr('באפליקציה')}, ${tr('הלקוח היוצא')}`)}</div><div class="list">${gone.rows.map((p) => this.person(p))}</div>` : nothing}</section>
-        <section class="col" aria-label=${tr('הלקוח הבא')}><div class="hd"><h3>${next.length && !opens ? tr('חשבונות') : tr('חשבונות חדשים')}</h3><span class="sp"></span>${this.pager('in', into, next.length && !opens ? tr('חשבונות') : tr('חשבונות חדשים'))}</div>
-          ${into.rows.length ? html`<p class="dim">${opens ? tr('אותם מונים ואותו מחיר, מקריאת יום הכניסה.') : tr('אותם מונים. לא נפתח חשבון שני.')}</p><div class="list">${into.rows.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v.next ? tr('לא נפתח חשבון חדש.') : tr('אין לקוח בא, ולכן לא נפתח חשבון חדש.')}</p>`}
+        <section class="col" aria-label=${tr('הלקוח הבא')}><div class="hd"><h3>${next.length && !opens ? tr('קבוצות מונים') : tr('קבוצות מונים חדשות')}</h3><span class="sp"></span>${this.pager('in', into, next.length && !opens ? tr('קבוצות מונים') : tr('קבוצות מונים חדשות'))}</div>
+          ${into.rows.length ? html`<p class="dim">${opens ? tr('אותם מונים ואותו מחיר, מקריאת יום הכניסה.') : tr('אותם מונים. לא נפתחת קבוצה שנייה.')}</p><div class="list">${into.rows.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v.next ? tr('לא נפתחת קבוצת מונים חדשה.') : tr('אין לקוח בא, ולכן לא נפתחת קבוצת מונים חדשה.')}</p>`}
           ${come.rows.length ? html`<div class="hd"><h3>${tr('באפליקציה')}</h3><span class="sp"></span>${this.pager('entering', come, `${tr('באפליקציה')}, ${tr('הלקוח הבא')}`)}</div><div class="list">${come.rows}</div>` : nothing}</section></div>
       ${permanent.length || missing.length || notes.rows.length ? html`<div class="before" role="group" aria-label=${tr('לפני האישור')} tabindex="-1" data-before>
         ${permanent.length && !full ? html`<div class="note-box calm" data-permanent><sw-icon name="info" size="16"></sw-icon><span>${permanent.join(' ')}</span></div>` : nothing}
@@ -791,13 +791,13 @@ export class CustomerTurnoverDialog extends LitElement {
       ${this.line({ ends_on: t.ends_on, starts_on: t.starts_on, ends_time: t.ends_time, starts_time: t.starts_time, out: t.customer?.name ?? this.card?.name ?? '', into: v?.next?.name ?? '', empty: gap })}
       ${t.reason ? html`<div class="note-box calm" data-reason><sw-icon name="edit" size="16"></sw-icon><span>${tr('הקריאה שהוקלדה הייתה רחוקה מהמדידה. הסיבה שנכתבה: {reason}', { reason: own(t.reason) })}</span></div>` : nothing}
       <div class="two"><section class="col"><div class="hd"><h3>${tr('חשבון סופי')}</h3></div>
-          ${t.finals.length ? html`<p class="dim">${tr('הטיוטה מחכה לבדיקה ולהפקה במסך החיובים.')}</p><div class="list">${t.finals.map((b) => html`<div class="well" data-bill=${b.bill_id}><sw-icon name=${mediumIcon(b.medium)} size="18"></sw-icon><div class="tx"><b>${mediumText(b.medium)}</b><small class="owes">${span(b.period)}${b.total ? html` · <span class="num nb">${money(b.total)}</span>` : nothing}</small></div>
+          ${t.finals.length ? html`<p class="dim">${tr('הטיוטה מחכה לבדיקה ולהפקה במסך החשבונות.')}</p><div class="list">${t.finals.map((b) => html`<div class="well" data-bill=${b.bill_id}><sw-icon name=${mediumIcon(b.medium)} size="18"></sw-icon><div class="tx"><b>${mediumText(b.medium)}</b><small class="owes">${span(b.period)}${b.total ? html` · <span class="num nb">${money(b.total)}</span>` : nothing}</small></div>
               <span class="tag ${b.state === 'draft' ? 'warn' : ''}">${billState(b.state)}</span>${b.state ? this.toBill(b.medium, b.bill_id, b.state === 'draft' ? tr('לטיוטה') : tr('לחשבון')) : nothing}</div>`)}</div>` : html`<p class="dim">${v?.accounts.some((a) => a.final?.bill_id) ? tr('החשבון הסופי כבר קיים.') : tr('לא נוצר חשבון סופי.')}</p>`}</section>
         <section class="col"><div class="hd"><h3>${tr('הלקוח הבא')}</h3></div>
           ${!t.starts_on ? html`<p class="dim">${tr('עוד לא נבחר מי נכנס.')}</p>${this.left ? html`<div><button type="button" class="pill" data-enter ?disabled=${this.locked} @click=${() => this.enterNext()}>${tr('בחירת הלקוח הבא')}</button></div>` : nothing}`
-            : html`${opened.length ? html`<div class="list">${opened.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v ? tr('לא נפתח חשבון חדש.') : tr('החשבונות שנפתחו נמצאים בכרטיס של הלקוח שנכנס.')}</p>`}${this.late()}`}</section></div>
+            : html`${opened.length ? html`<div class="list">${opened.map((a) => this.inAccount(a))}</div>` : html`<p class="dim">${v ? tr('לא נפתחת קבוצת מונים חדשה.') : tr('קבוצות המונים שנפתחו נמצאות בכרטיס של הלקוח שנכנס.')}</p>`}${this.late()}`}</section></div>
       <div class="before" data-undo-box>${kept ? html`<div class="note-box calm" data-kept><sw-icon name="lock" size="16"></sw-icon><span>${tr('אי אפשר לבטל את ההחלפה.')} ${textsOf(t.undo.why).join(' ')}</span></div>`
-        : this.askUndo ? html`<div class="issue" role="group" aria-label=${tr('ביטול ההחלפה')} data-undo-ask><sw-icon name="history" size="18"></sw-icon><div class="say"><p class="do">${tr('לבטל את ההחלפה? הטיוטות והחשבונות החדשים יימחקו, והמקום יחזור ללקוח היוצא.')}</p>${textsOf(t.undo.permanent).map((x) => html`<p>${x}</p>`)}</div>
+        : this.askUndo ? html`<div class="issue" role="group" aria-label=${tr('ביטול ההחלפה')} data-undo-ask><sw-icon name="history" size="18"></sw-icon><div class="say"><p class="do">${tr('לבטל את ההחלפה? הטיוטות וקבוצות המונים החדשות יימחקו, והמקום יחזור ללקוח היוצא.')}</p>${textsOf(t.undo.permanent).map((x) => html`<p>${x}</p>`)}</div>
             <div class="keys"><button type="button" class="pill mini" ?disabled=${this.busy === 'undo'} data-undo-no @click=${() => (this.askUndo = false)}>${tr('לא לבטל')}</button><button type="button" class="pill mini danger" data-undo-yes ?disabled=${this.busy === 'undo'} @click=${() => void this.undo()}>${tr('ביטול ההחלפה')}</button></div></div>`
           : html`<div class="note-box calm"><sw-icon name="history" size="16"></sw-icon><span>${tr('אפשר לבטל את ההחלפה כל עוד אף חשבון שלה לא הופק.')}</span><button type="button" class="pill mini danger" data-undo @click=${() => (this.askUndo = true)}>${tr('ביטול ההחלפה')}</button></div>`}</div>`;
   }
@@ -833,7 +833,7 @@ export class CustomerTurnoverDialog extends LitElement {
     switch (this.phase) {
       case 'loading': return html`<div class="two" data-loading aria-label=${tr('טעינה')}><sw-skeleton variant="block" height="18rem"></sw-skeleton><sw-skeleton variant="block" height="18rem"></sw-skeleton></div>`;
       case 'error': return html`<div class="center"><sw-state-panel state="error" bare heading=${tr('הפרטים לא נטענו')} hint=${this.refusal} actionLabel=${tr('לנסות שוב')} @action=${() => void this.load()}></sw-state-panel></div>`;
-      case 'forbidden': return html`<div class="center" data-forbidden><sw-state-panel state="empty" bare forbidden icon="lock" heading=${tr('אין הרשאה להחלפת לקוח')} hint=${this.refusal || tr('ההחלפה דורשת ניהול דיירים בבניין, ניהול חשבונות וצפייה בסכומים.')}></sw-state-panel></div>`;
+      case 'forbidden': return html`<div class="center" data-forbidden><sw-state-panel state="empty" bare forbidden icon="lock" heading=${tr('אין הרשאה להחלפת לקוח')} hint=${this.refusal || tr('ההחלפה דורשת ניהול דיירים בבניין, ניהול קבוצות מונים וצפייה בסכומים.')}></sw-state-panel></div>`;
       case 'nowhere': return this.nowhere();
       case 'choose': return this.choose();
       case 'preview': return this.preview();
@@ -847,7 +847,7 @@ export class CustomerTurnoverDialog extends LitElement {
     const v = this.view;
     if (!v) return nothing;
     const finals = v.accounts.filter((a) => a.final && !a.final.bill_id).length;
-    const opens = v.accounts.filter((a) => a.opens).map((a) => (a.medium === 'water' ? tr('חשבון מים') : tr('חשבון חשמל')));
+    const opens = v.accounts.filter((a) => a.opens).map((a) => (a.medium === 'water' ? tr('קבוצת מוני מים') : tr('קבוצת מוני חשמל')));
     const tags = [...(finals ? [finals === 1 ? tr('טיוטת חשבון סופי') : tr('{n} טיוטות של חשבון סופי', { n: finals })] : []), ...(v.next && !v.next.id ? [tr('לקוח')] : []), ...(v.resident?.action === 'make' ? [tr('כרטיס דייר')] : []), ...opens];
     return html`<div class="sum">${tags.length ? html`<span>${tr('ייווצר:')}</span>${tags.map((t) => html`<span class="tag acc">${t}</span>`)}` : nothing}</div>`;
   }

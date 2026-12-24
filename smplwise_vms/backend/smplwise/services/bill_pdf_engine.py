@@ -203,11 +203,11 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     line()
     write("לכבוד: " + cust.name, 10, True)
     for t in (cust.address, f"מספר לקוח: {cust.number}" if cust.number else "",
-              f"חשבון: {cust.account_name}" if cust.account_name else ""):
+              f"קבוצת מונים: {cust.account_name}" if cust.account_name else ""):
         if t:
             write(t)
     begins, ends = (f"{dmy(d)} בשעה {t}" if t else dmy(d) for d, t in ((s.period_start, s.start_time), (s.period_end, s.end_time)))
-    write(f"תקופת החיוב: {begins} - {ends} ({counted(s.days, 'ימים')})", 10, True)
+    write(f"תקופת החשבון: {begins} - {ends} ({counted(s.days, 'ימים')})", 10, True)
     if s.tariff_name:
         write(f"תעריף: {s.tariff_name}")
     if s.due_date:
@@ -230,7 +230,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         if sides:
             write(f"{m.name}: {ratio_text(m.start_face, m.end_face)}. על המונה: {', '.join(sides)}", 9)
     if s.formula_text:
-        write("נוסחת החשבון: " + s.formula_text, 9)
+        write("נוסחת החישוב: " + s.formula_text, 9)
     pieces = {(c.period_start, c.period_end) for c in s.charges}
     rows = [[c.label + (f" {dmy(c.period_start)} - {dmy(c.period_end)}" if (len(pieces) > 1 or (len(s.charges) > 1 and not c.band and not c.name))
                         and c.period_start and c.period_end else ""), f"{s.qty(c.kwh)} {s.unit}", f"{price(c.price_per_kwh)} ₪",
@@ -286,7 +286,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
             write(f"* {m.report_note}{extra}", 9)
         else:
             write(f"* המונה {m.name} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {moment(m.last_report)}. "
-                  "החיוב כולל רק מה שנמדד.", 9)
+                  "החשבון כולל רק מה שנמדד.", 9)
     if s.replaces_number:
         write(f"חשבון מתוקן: חשבון זה מחליף את חשבון מספר {s.replaces_number}.", 9)
     if s.mark == "void":
@@ -303,7 +303,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         table(["תאריך", *s.tou_bands, "סה״כ"],
               [[dmy(d.day) + (f" {d.marker}" if d.marker else ""), *[kwh(v) if v is not None else "" for v in d.kwh], kwh(d.total)] for d in s.tou_daily],
               [page_w - band_w * n - 26, *([band_w] * n), 26])
-        write("הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחיוב מחושב מסיכום כל פס בתקופה.", 8)
+        write("הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחשבון מחושב מסיכום כל פס בתקופה.", 8)
     if pdf.page > max_pages:
         raise RenderRefused("pdf_page_limit")
     out = pdf.output()

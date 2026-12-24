@@ -53,8 +53,8 @@ EVER, FOREVER = "0001-01-01", "9999-12-31"
 _SEALED = ",".join("?" * len(eb.ISSUED_STATES))
 
 register("resident_bills", {
-    "not_found": ("החיוב לא נמצא.", "The bill was not found."),
-    "not_waiting": ("אין בחיוב הזה דיווח תשלום שמחכה לתשובה.", "This bill has no payment report waiting for an answer."),
+    "not_found": ("החשבון הזה לא נמצא.", "The bill was not found."),
+    "not_waiting": ("אין בחשבון הזה דיווח תשלום שמחכה לתשובה.", "This bill has no payment report waiting for an answer."),
 })
 
 
