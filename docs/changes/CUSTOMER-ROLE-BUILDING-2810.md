@@ -5,8 +5,8 @@ building. Whoever holds it for a building reads and changes the customers, units
 them about another one. No migration. Rules: `services/customer_span.py`, `services/customer_rights.py`, `services/customers.py` (`Reach`).
 Tests: `tests/test_customer_role_building_2800.py`, `tests/test_customer_role_routes_2810.py`.
 
-Everything section 1 of `CUSTOMER-ROLE-2800.md` keeps outside the role stays outside: an issued bill is not changed, nothing is deleted, no
-permission is given. Section 1.4 there (the whole installation only) is replaced by this document.
+Everything section 1 of `CUSTOMER-ROLE-2800.md` keeps outside the role stays outside: an issued bill is not changed, no customer, account
+or issued bill is deleted (a draft can be, as there), and no permission is given. Section 1.4 there (the whole installation only) is replaced by this document.
 
 ## 1. What belongs to a building
 
