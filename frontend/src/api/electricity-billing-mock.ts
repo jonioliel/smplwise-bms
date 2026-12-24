@@ -436,6 +436,13 @@ function onPaper(): Pick<BillSnapshot, 'how_to_pay'> {
   return settings.pay_on_paper && Object.values(said).some(Boolean) ? { how_to_pay: said } : {};
 }
 
+/** BILL-CORRECTION-PAID-2810: the last bill of the line that was marked as paid, beside the bill of `total` that corrects it (the server: services/bill_ledger.py) */
+function beforeOf(replaced: Bill | null | undefined, total: string): Pick<BillSnapshot, 'paid_before'> {
+  let b = replaced;
+  while (b && !b.paid) b = bills.find((x) => x.id === b!.replaces_bill_id);
+  return b?.paid ? { paid_before: { number: b.number ?? '', total: b.snapshot.totals.total, on: b.paid.at.slice(0, 10), difference: (Number(total) - Number(b.snapshot.totals.total)).toFixed(2) } } : {};
+}
+
 function buildSnapshot(a: MA, from: string, to: string, number: string | null, state: string, issue: string | null, replaces: { bill_id: string; number: string } | null, revision: number, kwhOverride?: number): BillSnapshot {
   const t = tariff(a.tariff_id);
   const c = custOf(a.customer_id);
@@ -1191,7 +1198,8 @@ export const mockBackend: ElecBackend = {
     b.state = 'issued';
     b.issue_date = MOCK_TODAY;
     b.due_date = dueDate(MOCK_TODAY);
-    b.snapshot = { ...b.snapshot, how_to_pay: undefined, ...onPaper(), bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
+    const paid = beforeOf(orig, b.snapshot.totals.total);
+    b.snapshot = { ...b.snapshot, how_to_pay: undefined, paid_before: undefined, ...(paid.paid_before ? paid : onPaper()), bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
     if (found.unchecked_until) log(b, eventText({ at: MOCK_TODAY, action: 'readings_unchecked', details: { until: found.unchecked_until } }));
@@ -1241,6 +1249,8 @@ export const mockBackend: ElecBackend = {
     const n = pushBill({ a: b.account_id, from: b.period.from, to: b.period.to, kwh: periodKwh(accOf(b.account_id), b.period.from, b.period.to), state: 'draft', issued: null, number: null, revision: b.revision + 1, replaces: b, customer: b.snapshot.customer.id, events: [{ at: `${MOCK_TODAY}T09:30`, text: `טיוטה מתוקנת של ${b.number}` }] });
     n.snapshot.history = b.snapshot.history;
     if (inPair(b) && (b.period.from === '2026-08-01' || counted.has(standing('a1', '2026-08-01')?.id ?? ''))) counted.add(n.id);
+    const paid = beforeOf(b, n.snapshot.totals.total);
+    if (paid.paid_before) n.snapshot = { ...n.snapshot, how_to_pay: undefined, ...paid };
     bills = [n, ...bills.filter((x) => x !== n)];
     return full(n);
   },

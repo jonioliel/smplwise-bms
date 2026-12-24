@@ -21,8 +21,9 @@ import datetime as dt
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -295,11 +296,31 @@ def about_customer(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, 
     return {**out, "account_customer": dict(today)} if today else out
 
 
-def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None) -> bool:
-    """Whether a bill in the line this one replaces was paid."""
-    while replaces is not None and not replaces["paid_at"]:
-        replaces = get_bill(kind, conn, replaces["replaces_bill_id"]) if replaces["replaces_bill_id"] else None
-    return replaces is not None
+def marked_paid(kind: BillKind, conn: sqlite3.Connection, bill_ids: Sequence[str]) -> dict[str, dict[str, str]]:
+    """{bill id: number, sum and day of the last bill marked as paid} among each of these bills and the ones it replaced, at any distance, of the same
+    customer. The mark stays on the bill it was put on (seal moves nothing) and holds no sum, so the sum is the one of that bill. The only place
+    where it is read (BILL-CORRECTION-PAID-2810): the bill itself, its file and the residents' page all say what this returns."""
+    out: dict[str, dict[str, str]] = {}
+    for i in range(0, len(bill_ids), 400):
+        chunk = bill_ids[i:i + 400]
+        out |= {r["start"]: {"number": r["number"], "total": r["total"], "on": r["paid_at"][:10]} for r in conn.execute(
+            f"WITH RECURSIVE line(start, customer_id, id) AS (SELECT id, customer_id, id FROM {kind.table} WHERE id IN ({','.join('?' * len(chunk))}) "
+            f"UNION SELECT line.start, line.customer_id, b.replaces_bill_id FROM line JOIN {kind.table} b ON b.id = line.id WHERE b.replaces_bill_id IS NOT NULL) "
+            f"SELECT line.start, b.number, b.total, b.paid_at FROM line JOIN {kind.table} b ON b.id = line.id AND b.customer_id = line.customer_id "
+            "WHERE b.paid_at IS NOT NULL ORDER BY b.revision", chunk).fetchall()}
+    return out
+
+
+def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
+    """A marked bill beside the bill of `total` that corrects it: below 0 is to refund, above 0 is to add. It is said and nothing more: no
+    bill is offset and no payment is made."""
+    return {**marked, "difference": str(Decimal(total) - Decimal(marked["total"]))}
+
+
+def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str) -> dict[str, dict[str, str]]:
+    """The section `paid_before` of a bill of `total` that replaces this one; nothing when no bill of the line was marked as paid."""
+    marked = marked_paid(kind, conn, [replaces["id"]]) if replaces is not None else {}
+    return {"paid_before": with_difference(m, total) for m in marked.values()}
 
 
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,

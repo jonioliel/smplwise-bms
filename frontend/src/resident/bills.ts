@@ -8,7 +8,7 @@
  * asks `live` first, and a sign-out empties it at once. Own rules in one constructable sheet (the page's sheet is in its first load).
  */
 import type { Bill, BillPlace, BillRow, Bills, Failure, Usage, UsageKind } from './api';
-import { cardRows, changeOf, dayText, dueOf, fileName, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, whenText, type Kind } from './bills-logic';
+import { cardRows, changeOf, dayText, dueOf, fileName, gapOf, isDue, isNil, isRunning, minorOf, monthText, numOf, numText, periodText, placeName, placeNames, placesOf, priceText, rangeText, siteOf, STEPS, stepOf, todayOf, waitsForBill, whenText, type Kind } from './bills-logic';
 import { h, icon, ICONS, noticeLink, saveFile } from './dom';
 import { writeRefusal } from './flow';
 import type { SectionCtx } from './registry';
@@ -44,11 +44,15 @@ const BILL_WORDS = {
   paySum: { he: 'סכום', en: 'Amount' },
   payMeans: { he: 'אמצעי תשלום', en: 'Paid by' },
   payName: { he: 'על שם', en: 'In the name of' },
-  corrected: { he: 'תוקן אחרי ששולם', en: 'Corrected after it was paid' },
-  changed: { he: 'שילמתם {was} ב־{date}. אחר כך החשבון תוקן, והסכום הנכון הוא {now}.', en: 'You paid {was} on {date}. The bill was corrected later, and the right amount is {now}.' },
-  unchanged: { he: 'שילמתם {was} ב־{date}. אחר כך החשבון תוקן, והסכום לא השתנה.', en: 'You paid {was} on {date}. The bill was corrected later, and the amount did not change.' },
-  correctedOnly: { he: 'החשבון הזה תוקן אחרי ששולם.', en: 'This bill was corrected after it was paid.' },
-  nothingNow: { he: 'בינתיים אין מה לשלם. ההנהלה תעדכן אם נשאר הפרש.', en: 'There is nothing to pay for now. The management will tell you if a difference is left.' },
+  corrected: { he: 'תוקן אחרי שסומן כשולם', en: 'Corrected after it was marked as paid' },
+  correctedOnly: { he: 'החשבון הזה תוקן אחרי שסומן כשולם.', en: 'This bill was corrected after it was marked as paid.' },
+  marked: { he: 'החשבון הקודם סומן כשולם: {was}', en: 'The previous bill was marked as paid: {was}' },
+  markedBill: { he: 'מספר {number}, {date}', en: 'No. {number}, {date}' },
+  refund: { he: 'להחזר {sum}', en: 'Refund due: {sum}' },
+  add: { he: 'להשלמה {sum}', en: 'Balance due: {sum}' },
+  noGap: { he: 'אין הפרש', en: 'No difference' },
+  settle: { he: 'את ההפרש מסדרים מול ההנהלה.', en: 'The difference is settled with the management.' },
+  nothingNow: { he: 'אין מה לשלם.', en: 'There is nothing to pay.' },
   outside: { he: 'התשלום נעשה מחוץ לאפליקציה. "שילמתי" רק מודיע להנהלה.', en: 'The payment itself happens outside the app. "I paid" only tells the management.' },
   andMore: { he: '{names} ועוד {n}', en: '{names} and {n} more' },
   howTo: { he: 'איך משלמים', en: 'How to pay' },
@@ -458,11 +462,13 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
 function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
   if (b.state === 'paid') return [b.receipt?.paid_on ? note(ICONS.check, say(ctx, 'received', { date: day(ctx, b.receipt.paid_on) }), 'paid') : null];
   if (b.state === 'corrected_after_payment') {
-    const was = b.corrected;
+    const was = b.corrected, gap = gapOf(was?.difference); // an answer of before 2.81 has no difference
+    if (!was || !gap) return [note(ICONS.refresh, say(ctx, 'correctedOnly'), 'corrected'), h('p', null, say(ctx, 'settle'))];
     return [
-      note(ICONS.refresh, was ? say(ctx, minorOf(was.paid_total) === minorOf(b.total) ? 'unchanged' : 'changed', { was: money(ctx, was.paid_total), now: money(ctx, b.total), date: day(ctx, was.paid_on) })
-        : say(ctx, 'correctedOnly'), 'corrected'),
-      h('p', null, say(ctx, 'nothingNow')),
+      note(ICONS.refresh, say(ctx, 'marked', { was: money(ctx, was.paid_total) }), 'corrected'),
+      h('p', { class: 'hint' }, say(ctx, 'markedBill', { number: was.number, date: day(ctx, was.paid_on) })),
+      h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, say(ctx, gap.way === 'none' ? 'noGap' : gap.way, { sum: money(ctx, gap.sum) }))),
+      h('p', null, say(ctx, gap.way === 'none' ? 'nothingNow' : 'settle')),
     ];
   }
   if (!b.report || s.said?.ok) return [];

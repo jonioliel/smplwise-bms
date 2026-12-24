@@ -1331,6 +1331,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         history = compute_history(conn, provider, his, period, comp, totals["kwh"], account_span.told(conn, KIND.name, his, customer["id"]))
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
+    before = bl.paid_before(KIND, conn, replaces, totals["total"])
     snapshot = {
         "schema": SCHEMA,
         "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -1355,7 +1356,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
+        **how_to_pay.for_paper(settings, totals["total"], bool(before)), **before,
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
