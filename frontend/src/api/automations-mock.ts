@@ -1079,19 +1079,20 @@ export class AutomationsMockStore implements AutomationsAdapter {
     return rows;
   }
   /** HA 2026.10 scan (§3.1 row 24). Empty by default, so the settings screen shows no card; `seedCompat()` (demo control `compat`) stages findings. */
-  compatValue: CompatScan = { scanned: 0, mirror_seen_at: null, counts: { state_for_attribute: 0, state_for_list: 0, state_for_input_helper: 0, admin_only_service: 0, trigger_behavior_legacy: 0 }, items: [], truncated: false };
+  compatValue: CompatScan = { scanned: 0, mirror_seen_at: null, counts: { state_for_attribute: 0, state_for_list: 0, state_for_input_helper: 0, admin_only_service: 0, trigger_behavior_legacy: 0, trigger_options_base_key: 0 }, items: [], truncated: false };
   async compat(): Promise<CompatScan> {
     if (!this.user.can.configure) this.err(403, 'forbidden');
     return clone({ ...this.compatValue, scanned: this.compatValue.scanned || this.entries.size });
   }
-  /** Spec / demo helper: two automations and one script with what HA 2026.10 refuses or limits to administrators. */
+  /** Spec / demo helper: three automations and one script with what HA 2026.10 and 2027.1 refuse or limit to administrators. */
   seedCompat(): void {
     const items: CompatScan['items'] = [
       { kind: 'automation', id: 'demo-compat-1', entity_id: 'automation.hall_lights_door', name: 'תאורת מסדרון כשהדלת פתוחה', source: 'ui', issues: [{ code: 'state_for_list', path: 'conditions[0]' }] },
       { kind: 'automation', id: 'demo-compat-2', entity_id: 'automation.boiler_guest_mode', name: 'דוד במצב אורחים', source: 'yaml', issues: [{ code: 'state_for_input_helper', path: 'conditions[1]' }, { code: 'state_for_attribute', path: 'actions[2].if[0]' }] },
+      { kind: 'automation', id: 'demo-compat-3', entity_id: 'automation.gate_light_evening', name: 'תאורת שער בערב', source: 'yaml', issues: [{ code: 'trigger_options_base_key', path: 'triggers[0]', keys: ['enabled', 'id'] }] },
       { kind: 'script', id: 'arm_alarm_mqtt', entity_id: 'script.arm_alarm_mqtt', name: 'דריכת אזעקה', source: 'ui', issues: [{ code: 'admin_only_service', path: 'sequence[0]', service: 'mqtt.publish' }] },
     ];
-    const counts = { state_for_attribute: 0, state_for_list: 0, state_for_input_helper: 0, admin_only_service: 0, trigger_behavior_legacy: 0 };
+    const counts = { state_for_attribute: 0, state_for_list: 0, state_for_input_helper: 0, admin_only_service: 0, trigger_behavior_legacy: 0, trigger_options_base_key: 0 };
     for (const i of items) for (const x of i.issues) counts[x.code] += 1;
     this.compatValue = { scanned: 0, mirror_seen_at: this.clock().toISOString(), counts, items, truncated: false };
   }

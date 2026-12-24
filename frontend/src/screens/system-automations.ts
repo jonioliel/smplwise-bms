@@ -631,7 +631,9 @@ export class SystemAutomations extends LitElement {
           ? html`${tr('הפעלה ידנית תיכשל למי שאינו מנהל')} (<bdi>${i.issues.find((x) => x.service)?.service ?? ''}</bdi>)`
           : i.issues.some((x) => x.code === 'trigger_behavior_legacy')
             ? html`${tr('הטריגר משתמש בערך ישן ("any" / "last") ויפסיק לעבוד; יש להחליף ל־"each" / "all"')} (<bdi>${i.issues.find((x) => x.behavior)?.behavior ?? ''}</bdi>)`
-            : tr('ייכשל בבדיקת התצורה ולא יפעל')}</span>
+            : i.issues.some((x) => x.code === 'trigger_options_base_key')
+              ? html`${tr('השדות האלה נכתבו בתוך options, והאוטומציה תפסיק לעבוד; יש להעביר אותם אל הטריגר עצמו')} (<bdi>${[...new Set(i.issues.flatMap((x) => x.keys ?? []))].join(', ')}</bdi>)`
+              : tr('ייכשל בבדיקת התצורה ולא יפעל')}</span>
       </div>`)}
       ${scan.truncated ? html`<div class="muted">${tr('מוצגים הפריטים הראשונים בלבד.')}</div>` : nothing}
     </sw-card>`;
