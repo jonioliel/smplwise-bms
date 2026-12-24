@@ -108,9 +108,9 @@ def test_hebrew_is_what_is_drawn_when_nobody_says_a_language(monkeypatch):
 def test_the_same_numbers_in_both_files(name, monkeypatch):
     he, en = words_of(page(name)), words_of(page(name, "en"))
     number = numbers(model(name).number or "")
-    assert numbers(en) - number == numbers(he) - number and numbers(en) - numbers(he) <= number, "only the number of the bill is said once more"
+    assert numbers(en) == numbers(he) + number, "only the number of the bill is said once more"
     he, en = ("\n".join(said(plain(name, lang, monkeypatch))) for lang in ("he", "en"))
-    assert numbers(en) - number == numbers(he) - number
+    assert numbers(en) == numbers(he) + number
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -151,7 +151,7 @@ def test_what_a_person_typed_is_printed_as_it_was_written_in_its_own_direction()
     for typed in ("Oren Studio 12", "12 Example Street, Floor 1", "Please write the number 0001 of the bill."):
         assert typed in drawn and f'<span class="h">{typed}' not in drawn, typed
     assert '* Meter <span class="h">תאורת לובי</span> has not reported since <span class="n">29.09.2026 07:10</span>.' in drawn
-    assert 'Account formula: <span class="h">לוח סטודיו</span> minus 0.30 times <span class="h">תאורת לובי</span>' in drawn
+    assert 'Account formula: <span class="h">לוח סטודיו</span> minus <span class="n">0.30</span> times <span class="h">תאורת לובי</span>' in drawn
     assert '<span class="h">קריאת סוף התקופה של לוח סטודיו ב-<span class="n">30.09.2026 23:55</span>.</span>' in drawn, "a note that nothing explains stays whole"
 
 
@@ -206,12 +206,14 @@ def test_an_english_sentence_never_begins_with_a_name():
 def test_every_text_of_the_layouts_has_an_english_one_with_the_same_places():
     asked = set()
     for module in (bill_pdf_html, bill_pdf_engine, bill_pdf_model):
-        for node in ast.walk(ast.parse(inspect.getsource(module))):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and HEBREW.search(node.value) and "\n" not in node.value and len(node.value) < 200:
+        tree = ast.parse(inspect.getsource(module))
+        docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef)) and isinstance(n.body[0], ast.Expr)}
+        for node in ast.walk(tree):  # not the documentation, and not the two ends of the Hebrew letters in a comparison
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and len(node.value) > 1 and id(node) not in docs and HEBREW.search(node.value):
                 asked.add(node.value)
     english = bw._EN
     missing = {t for t in asked if t not in english}
-    assert missing == {"בדיקה"}, "the last one is the engine's own check at the start, which nobody is given"
+    assert len(missing) == 1 and "<h1>בדיקה</h1>" in missing.pop(), "the last one is the engine's own check at the start, which nobody is given"
     for he, en in english.items():
         assert he.count("{}") == en.count("{}") and not HEBREW.search(en) and en.strip(), he
 

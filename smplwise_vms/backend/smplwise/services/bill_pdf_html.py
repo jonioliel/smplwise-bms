@@ -157,12 +157,14 @@ def rich(text: str) -> str:
 
 
 def sentence(text: str, names: Collection[str]) -> str:
-    """The same for the English page: an English sentence keeps the names in it (of meters) in their own direction, and a sentence that is there in
-    Hebrew only is laid out as one."""
+    """The same for the English page: an English sentence keeps the names in it (of meters) in their own direction, also when it begins with one (a
+    formula), and a sentence that is there in Hebrew only is laid out as one. Which of the two it is, the words around the names say."""
     hebrew = [n for n in names if typed(n, lang=EN).startswith("<")]
-    if not hebrew or typed(text, lang=EN).startswith("<"):
+    if not hebrew:
         return typed(text, rich(text), EN)
     parts = re.split("(" + "|".join(re.escape(n) for n in sorted(hebrew, key=len, reverse=True)) + ")", text)
+    if typed("".join(parts[::2]), lang=EN).startswith("<"):
+        return typed(text, rich(text), EN)
     return "".join(typed(p, lang=EN) if i % 2 else rich(p) for i, p in enumerate(parts))
 
 

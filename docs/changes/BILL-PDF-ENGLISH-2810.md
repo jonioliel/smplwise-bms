@@ -62,6 +62,21 @@ PC is the development computer; the rest is the test server.
 | the residents' page, four sizes, and its unit tests; every unit test | NOT_RUN (waits in line) |
 | types, eslint | NOT_RUN (waits in line) |
 
+## Merging into the 2.81 train
+
+Tried on 24.12 without a branch: `962b3f9180` (2.80.0), then BILL-NOTE-OK-2810, BILL-CORRECTION-PAID-2810 and this row.
+
+| pair | conflicts |
+|---|---|
+| BILL-NOTE-OK-2810 with 2.80.0, and with each of the other two | none |
+| BILL-CORRECTION-PAID-2810 with 2.80.0 | `resident/bills.ts`: the import of `bills-logic`; the names of both sides |
+| this row with 2.80.0 | the same import; `services/resident_bills.py` `file_source`: `_for_resident` takes the fourth argument of 2.80.0 (`account_span.of(...)`), and `stored` keeps `and lang == "he"` |
+| this row with BILL-CORRECTION-PAID-2810 | two imports; `bill_pdf_model.py` (`_paid_before` stays, `_tou_table` is the one of this row); `bill_pdf_html.py` and `bill_pdf_engine.py`: the lines of the marked bill |
+
+The last one is more than a choice of a side: the lines that BILL-CORRECTION-PAID-2810 writes in Hebrew have to go through `words(lang)` and
+`shekel(..., lang)`, and need their English in `bill_pdf_words.py`: "Bill total", "The previous bill was marked as paid:", "No. {}", "Refund due:",
+"Balance due:", "No difference". `test_every_text_of_the_layouts_has_an_english_one_with_the_same_places` fails while one of them is missing.
+
 ## Release notes
 
 * **עברית:** לחשבון חשמל או מים אפשר להוריד גם קובץ באנגלית, במשרד ובאפליקציית הדיירים. זה תרגום לנוחות: אותם סכומים ואותן קריאות, והחשבון בעברית הוא הקובע.
