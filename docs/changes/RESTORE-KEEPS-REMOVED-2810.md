@@ -1,6 +1,6 @@
 # RESTORE-KEEPS-REMOVED-2810 - what was taken off since a backup stays off when it is restored
 
-Two lists that a restore brings back follow what was decided since the backup was made. No migration, no setting, no new permission.
+What a restore brings back follows what was removed since the backup was made. No migration, no setting, no new permission.
 Base: MAIL-BY-PERSON-2800, BILL-DRAFT-CLEANUP-2800, CUSTOMER-RESTORE-CONTACT-2800.
 
 ## 1. The rule
@@ -24,23 +24,33 @@ Base: MAIL-BY-PERSON-2800, BILL-DRAFT-CLEANUP-2800, CUSTOMER-RESTORE-CONTACT-280
 **Days that need no bill.** A merge does not bring back, for an account that is here, a decision "no bill needed" that is not here today. An
 account that is not here comes in with its decisions. A full restore brings the decisions of the backup, as before.
 
-The answer of a restore and its row in the log count both: `mail_recipients` (`left`, `waiting`), and `given_up` in `customers_left_out`. The
+**A user whose personal data was deleted** (`privacy.local_purge`). After a restore or a merge, with the users or without them, such a user is
+what they were before it: no name, address or notes, no sign-in, no live grant, and no name on what they left. Who was deleted is known from the
+accounts and from the log. The log has a row for each user the backup had something of (`by`: `restore`), with counts only. A user who was only
+taken off comes back with the users of the backup, as before.
+
+The answer of a restore and its row in the log count the first two: `mail_recipients` (`left`, `waiting`), and `given_up` in `customers_left_out`. The
 screen says them at the end of the restore.
 
-Files: `services/notify_mail_restore.py` (new), `services/notify_mail_people.py`, `services/notify_email.py`, `services/notify_settings.py`,
+**The digits of a new number.** `GET /resident-bills/new-number/{card_id}` and its two actions give the last digits of the numbers only to who may
+see the numbers of the residents of the building (`tenants.phones`, or a committee that sees them); for others `number` and `number_before` are null,
+and the question on the screen says when the number was written and by whom.
+
+Files: `services/notify_mail_restore.py` (new), `services/local_privacy.py`, `services/tenants/new_number.py`, `wire/resident_bills.py`, `services/notify_mail_people.py`, `services/notify_email.py`, `services/notify_settings.py`,
 `services/backup.py`, `services/customer_restore.py`, `routers/backup.py`, `routers/backup_offbox.py`, `wire/backup.py`, `wire/notifications.py`,
 `frontend/src/screens/system-notifications.ts`, `frontend/src/components/notify-logic.ts`, `frontend/src/api/backup.ts`.
 
 ## 2. Tests
 
 `tests/test_restore_keeps_removed_2810.py`: each row of the table with a real archive and a mail server, in both scopes; approving and removing;
-the notice; the drill; the log; the decisions of electricity and of water. `frontend/tests/unit-restore-mail-2810.spec.ts` and one test in
+the notice; the drill; the log; a user whose data was deleted; the decisions of electricity and of water.
+`tests/test_resident_bills_new_number_2800.py`: the digits. `frontend/tests/unit-restore-mail-2810.spec.ts` and one test in
 `frontend/tests/evidence-notifications.spec.ts`: the form, and the end of the restore. What ran is in section 5.
 
 ## 3. Change log line
 
-- he: אחרי שחזור מגיבוי, כתובת מייל שהוסרה מאז מרשימת הנמענים לא חוזרת אליה, וכתובת שלא ידוע אם הוסרה מחכה לאישור מנהל. מיזוג גיבוי לא מחזיר החלטה "אין צורך בחיוב" שבוטלה.
-- en: After a restore, a mail address that was removed from the recipients since the backup does not come back, and one that may have been removed waits for an administrator. Merging a backup does not bring back a cancelled "no bill needed" decision.
+- he: אחרי שחזור מגיבוי, משתמש שפרטיו נמחקו נשאר מחוק. כתובת מייל שהוסרה מאז מרשימת הנמענים לא חוזרת אליה, וכתובת שלא ידוע אם הוסרה מחכה לאישור מנהל. מיזוג גיבוי לא מחזיר החלטה "אין צורך בחיוב" שבוטלה.
+- en: After a restore, a user whose personal data was deleted stays deleted. A mail address that was removed from the recipients since the backup does not come back, and one that may have been removed waits for an administrator. Merging a backup does not bring back a cancelled "no bill needed" decision.
 
 ## 4. For the register
 
@@ -51,7 +61,7 @@ the notice; the drill; the log; the decisions of electricity and of water. `fron
  "phase": "V2", "dependencies": ["MAIL-BY-PERSON-2800", "BILL-DRAFT-CLEANUP-2800"], "chapters": [],
  "screens": ["#/system/notifications", "#/system/diagnostics"],
  "owner_role": "backend", "requires_hardware": false,
- "acceptance": ["An address that left the recipients with its person does not come back with a full restore, with or without the users", "An address nobody can know about gets no notification until an administrator approves it", "A merge does not bring back a decision that was taken back"],
+ "acceptance": ["An address that left the recipients with its person does not come back with a full restore, with or without the users", "An address nobody can know about gets no notification until an administrator approves it", "A merge does not bring back a decision that was taken back", "A user whose personal data was deleted stays deleted after a restore and after a merge"],
  "requirement_ids": ["R-RESTORE-KEEPS-REMOVED-2810-1"], "test_ids": ["AT-RESTORE-KEEPS-REMOVED-2810-1"], "status": "REVIEW", "blocker": null,
  "priority": "P1", "deliverables": ["smplwise_vms/backend/smplwise/services/notify_mail_restore.py", "smplwise_vms/backend/smplwise/services/customer_restore.py", "docs/changes/RESTORE-KEEPS-REMOVED-2810.md"],
  "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}

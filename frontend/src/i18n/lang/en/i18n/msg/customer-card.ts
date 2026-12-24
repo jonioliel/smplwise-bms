@@ -482,6 +482,7 @@ export const en = {
   'לא ידוע מי כתב את המספר, ולכן אי אפשר לאשר.': 'Who wrote the number is unknown, so nobody can confirm.',
   'המספר שנגמר ב־{a} הוחלף ב־{d} במספר שנגמר ב־{b}.': 'The number ending in {a} was replaced on {d} with a number ending in {b}.',
   'מספר חדש, שנגמר ב־{b}, נרשם ב־{d}.': 'A new number, ending in {b}, was written on {d}.',
+  'מספר חדש נרשם ב־{d}.': 'A new number was written on {d}.',
   'כתב אותו: {who}.': 'Written by {who}.',
   'החשבונות כבר מוצגים לו. האישור משאיר אותם פתוחים.': 'The bills are already shown to that number. The confirmation keeps them open.',
   'אחרי האישור יוצג לו חשבון אחד, מ־{from} עד {to}.': 'After the confirmation that number is shown one bill, {from} to {to}.',
