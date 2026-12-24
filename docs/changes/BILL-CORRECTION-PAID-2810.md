@@ -75,6 +75,7 @@ customer may pay twice.
    English (BILL-PDF-ENGLISH-2810) says the same line in English.
 6. The bills on the residents' home screen (`frontend/src/home/home-p3-bills.ts`) write "until" and the day with the whole sum also for a corrected bill of
    the default form. It was so before this row.
+7. The sentence takes a line on the file. A bill whose graph just fitted on the first page may have it on a second one; the graph is not cut.
 
 ## Known, to be fixed in 2.82
 
