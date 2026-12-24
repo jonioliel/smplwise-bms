@@ -333,8 +333,8 @@ export class ElecBillPaper extends LitElement {
               <b>תקופת החשבון</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}${before ? nothing : html`<br />לתשלום עד: ${n(fmtDate(due ?? ''))}`}
             </div>
           </div>
-          <div class="big"><span>${sumName}</span><b class="n">${f2(total)} ₪</b></div>
-          ${before ? html`<div class="paidb" data-paper-paid-before><span>החשבון הקודם סומן כשולם: <b class="n">${f2(before.total)} ₪</b> <small>(מספר ${n(before.number)}${before.on ? html`, ${n(fmtDate(before.on))}` : nothing})</small></span><span class="res">${before.way === 'none' ? 'אין הפרש' : html`${before.way === 'refund' ? 'להחזר' : 'להשלמה'} <b class="n">${f2(before.sum)} ₪</b>`}</span></div>` : nothing}
+          <div class="big"><span>${sumName}</span><b class="n">${f2(total)}\u00a0₪</b></div>
+          ${before ? html`<div class="paidb" data-paper-paid-before><span>החשבון הקודם סומן כשולם: <b class="n">${f2(before.total)}\u00a0₪</b> <small>(מספר ${n(before.number)}${before.on ? html`, ${n(fmtDate(before.on))}` : nothing})</small></span><span class="res">${before.way === 'none' ? 'אין הפרש' : html`${before.way === 'refund' ? 'להחזר' : 'להשלמה'} <b class="n">${f2(before.sum)}\u00a0₪</b>`}</span></div>` : nothing}
           ${pay ? html`<div class="pay" data-paper-pay><b>איך משלמים</b><div>
             ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAY_HE[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
             ${pay.text ? html`<div class="pt">${typed(pay.text)}</div>` : nothing}</div></div>` : nothing}
@@ -349,10 +349,10 @@ export class ElecBillPaper extends LitElement {
           <table>
             <thead><tr><th>פירוט</th><th class="r">כמות</th><th class="r">מחיר ליחידה</th><th class="r">סכום (₪)</th></tr></thead>
             <tbody>
-              ${s.lines.map((l) => html`<tr data-line=${l.band?.id ?? 'flat'}><td>צריכת חשמל${l.band ? ` - ${l.band.name_he}${l.season ? ` (${l.season.name_he})` : ''}` : ''}${(l.band ? pieces > 1 : multi) ? html` (${n(fmtDate(l.from))} - ${n(fmtDate(l.to))})` : nothing}</td><td class="r">${f2(l.kwh)} קוט״ש</td><td class="r">${f4(l.unit_price_ex_vat)} ₪</td><td class="r">${f2(l.amount_ex_vat)}</td></tr>`)}
+              ${s.lines.map((l) => html`<tr data-line=${l.band?.id ?? 'flat'}><td>צריכת חשמל${l.band ? ` - ${l.band.name_he}${l.season ? ` (${l.season.name_he})` : ''}` : ''}${(l.band ? pieces > 1 : multi) ? html` (${n(fmtDate(l.from))} - ${n(fmtDate(l.to))})` : nothing}</td><td class="r">${f2(l.kwh)} קוט״ש</td><td class="r">${f4(l.unit_price_ex_vat)}\u00a0₪</td><td class="r">${f2(l.amount_ex_vat)}</td></tr>`)}
               <tr><td>סה״כ לפני מע״מ</td><td></td><td></td><td class="r">${f2(s.totals.amount_ex_vat)}</td></tr>
               <tr><td>מע״מ ${n(s.totals.vat_breakdown[0]?.rate_percent ?? s.lines[0]?.vat_rate_percent ?? '')}%</td><td></td><td></td><td class="r">${f2(s.totals.vat_amount)}</td></tr>
-              <tr class="tot"><td>${sumName}</td><td></td><td></td><td class="r">${f2(total)} ₪</td></tr>
+              <tr class="tot"><td>${sumName}</td><td></td><td></td><td class="r">${f2(total)}\u00a0₪</td></tr>
             </tbody>
           </table>
           <div class="note">

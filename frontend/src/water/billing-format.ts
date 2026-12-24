@@ -31,7 +31,7 @@ export function fmtVolume(m3: string | number | null | undefined): { value: stri
 export function fmtIls(v: string | number | null | undefined): string {
   if (v === null || v === undefined || v === '') return '';
   const n = typeof v === 'number' ? v : Number(v);
-  return Number.isFinite(n) ? `${ILS.format(n)} ₪` : '';
+  return Number.isFinite(n) ? `${ILS.format(n)}\u00a0₪` : '';
 }
 
 /** CR-RESPONSE-MODELS-FOLLOWUP-2450: the sum of decimal strings the server may leave null (no period yet) or absent (no money permission);

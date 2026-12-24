@@ -10,7 +10,7 @@ import type { P3 } from './home-p3';
 import { BILL_STATE, billForecast, billsWithTotal, ils, money, periodName, vsLast } from './home-p3-logic';
 import { tr } from '../i18n/msg/home';
 
-const shekels = (n: number) => html`<span class="num">${ils(n)}</span><span class="cur"> ₪</span>`;
+const shekels = (n: number) => html`<span class="num">${ils(n)}</span><span class="cur">\u00a0₪</span>`;
 
 /** Open the bill file: the tab opens inside the click (no pop-up blocker), the file follows; without a tab it is saved instead. */
 async function openBillFile(p: P3, id: string, name: string): Promise<void> {

@@ -287,8 +287,8 @@ export class WaterBillsPage extends LitElement {
       </div>
       <div class="tiles" data-tiles>
         <div class="tile"><div class="k">${wt('tBillDrafts')}</div><div class="v"><span class="num" data-bt="draft">${cnt('draft')}</span></div></div>
-        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v"><span class="num" data-bt="open">${fmtIls(this.sums.open).replace(' ₪', '')}</span><span class="u">₪</span></div></div>
-        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v"><span class="num" data-bt="paid">${fmtIls(this.sums.paid).replace(' ₪', '')}</span><span class="u">₪</span></div></div>
+        <div class="tile"><div class="k">${wt('tOpenAmount')}</div><div class="v"><span class="num" data-bt="open">${fmtIls(this.sums.open).replace('\u00a0₪', '')}</span><span class="u">₪</span></div></div>
+        <div class="tile"><div class="k">${wt('tPaid')}</div><div class="v"><span class="num" data-bt="paid">${fmtIls(this.sums.paid).replace('\u00a0₪', '')}</span><span class="u">₪</span></div></div>
         <div class="tile"><div class="k">${wt('tLate')}</div><div class="v ${late ? 'alarm' : ''}"><span class="num" data-bt="late">${late}</span></div></div>
       </div>
       ${list.length ? billsTable(list, false) : html`<sw-state-panel icon="search" state="empty" compact heading=${wt('noBillsFound')}></sw-state-panel>`}

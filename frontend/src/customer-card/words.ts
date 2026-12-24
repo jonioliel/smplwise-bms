@@ -6,7 +6,7 @@ import { ROLE_TEXT } from '../tenants/residents-words';
 import type { IconName } from '../components/sw-icon';
 import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Utility } from './model';
 
-export const money = (x: number | string): string => `${f2(x)} ₪`;
+export const money = (x: number | string): string => `${f2(x)}\u00a0₪`;
 /** SMALL-FINDINGS-2810: a figure of so many digits at most. A small amount is never shown as zero: when these digits would say 0 it is said by its
  * first digit ("0.004"). Less than half a thousandth is zero (no meter counts it). */
 export function figureOf(x: number | string, digits: number): string {

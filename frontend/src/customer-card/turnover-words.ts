@@ -14,7 +14,7 @@ export const at = (iso: string, time?: string | null): string => (time ? tr('{da
 export const span = (d: Pick<TurnoverDays, 'from' | 'to' | 'from_time' | 'to_time'>): string =>
   d.from === d.to && !d.from_time && !d.to_time ? day(d.from) : tr('{from} עד {to}', { from: at(d.from, d.from_time), to: at(d.to, d.to_time) });
 export const emptyText = (n: number): string => (n === 1 ? tr('יום ריק אחד') : tr('{n} ימים ריקים', { n }));
-export const money = (x: string | number): string => `${f2(x)} ₪`;
+export const money = (x: string | number): string => `${f2(x)}\u00a0₪`;
 export const amount = (x: string | number, unit: 'kWh' | 'm3'): string => (unit === 'kWh' ? tr('{n} קוט״ש', { n: figureOf(x, 2) }) : tr('{n} מ״ק', { n: figureOf(x, 2) }));
 export const mediumIcon = (m: Medium): IconName => (m === 'water' ? 'drop' : 'bolt');
 export const mediumText = (m: Medium): string => (m === 'water' ? tr('מים') : tr('חשמל'));

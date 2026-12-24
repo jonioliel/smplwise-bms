@@ -407,7 +407,7 @@ export class WaterAccountsPage extends LitElement {
     const tiles = html`<div class="tiles" data-tiles>
       <div class="tile"><div class="k">${wt('tActiveAccounts')}</div><div class="v"><span class="num">${this.rows.filter((r) => r.status === 'active').length}</span></div></div>
       <div class="tile"><div class="k">${wt('tPeriodUsage')}</div><div class="v"><span class="num">${fmtM3(m3sum)}</span><span class="u">${wt('m3')}</span></div>${partial}</div>
-      ${money ? html`<div class="tile" data-tile="amount"><div class="k">${wt('tAmountSoFar')}${amt === null ? nothing : estMark(this.rows.some((r) => st[r.id]?.amount_estimate !== false))}</div><div class="v"><span class="num">${amt === null ? '-' : fmtIls(amt).replace(' ₪', '')}</span><span class="u">₪</span></div>${partial}</div>
+      ${money ? html`<div class="tile" data-tile="amount"><div class="k">${wt('tAmountSoFar')}${amt === null ? nothing : estMark(this.rows.some((r) => st[r.id]?.amount_estimate !== false))}</div><div class="v"><span class="num">${amt === null ? '-' : fmtIls(amt).replace('\u00a0₪', '')}</span><span class="u">₪</span></div>${partial}</div>
         <div class="tile"><div class="k">${wt('tDrafts')}</div><div class="v"><span class="num">${this.drafts ?? 0}</span></div></div>` : nothing}
     </div>`;
     const last = (r: Account) => (r.last_bill ? html`${r.last_bill.number ? html`<span class="num">${r.last_bill.number}</span> ` : nothing}${billChipW(r.last_bill)}` : html`<span class="mut">-</span>`);
@@ -433,7 +433,7 @@ export class WaterAccountsPage extends LitElement {
       <div class="tile"><div class="k">${wt('tPeriodUsage')}</div><div class="v"><span class="num">${fmtM3(s?.m3_so_far ?? null)}</span><span class="u">${wt('m3')}</span></div></div>
       <div class="tile"><div class="k">${wt('colPeriod')}</div><div class="v"><span class="num" style="font-size:var(--sw-fs-md)">${s?.day_of_period && s.days ? wt('accDayOf', { d: s.day_of_period, n: s.days }) : '-'}</span></div></div>
       <div class="tile"><div class="k">${wt('tForecast')}</div><div class="v"><span class="num">${fmtM3(s?.m3_forecast ?? null)}</span><span class="u">${wt('m3')}</span></div></div>
-      ${money ? html`<div class="tile" data-tile="amount"><div class="k">${wt('tAmountSoFar')}${s?.amount_so_far ? estMark(s.amount_estimate) : nothing}</div><div class="v"><span class="num">${s?.amount_so_far ? fmtIls(s.amount_so_far).replace(' ₪', '') : '-'}</span><span class="u">₪</span></div></div>` : nothing}
+      ${money ? html`<div class="tile" data-tile="amount"><div class="k">${wt('tAmountSoFar')}${s?.amount_so_far ? estMark(s.amount_estimate) : nothing}</div><div class="v"><span class="num">${s?.amount_so_far ? fmtIls(s.amount_so_far).replace('\u00a0₪', '') : '-'}</span><span class="u">₪</span></div></div>` : nothing}
     </div>`;
     const meters = html`<sw-table class="t card flush" static-rows data-acc-meters .columns=${accMeterColumns() as unknown as TableColumn[]} .rows=${(s?.meters ?? []) as unknown as Record<string, unknown>[]}
       .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-acc-meter': String(r.meter_id) })}></sw-table>`;
