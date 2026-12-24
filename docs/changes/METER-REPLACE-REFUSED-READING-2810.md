@@ -56,9 +56,16 @@ and the note, 588.00 kWh. Water: a limit of 100 litres an hour and six silent ho
 
 ## 5. Tests
 
-`tests/test_meter_replace_refused_2810.py`, on the real stores up to the issued bill: 18 tests. Each was called directly on the PC (not under pytest): 18 pass.
-The same file on the code before this row: 16 fall; the two that pass are "the limit was corrected first" and "the same number needs nothing", which worked before.
-The runs under pytest, the neighbours, the types and the screen tests wait in the queues: NOT_RUN until their results are written here.
+`tests/test_meter_replace_refused_2810.py`, on the real stores up to the issued bill.
+
+What ran (24.12, on the PC, one process):
+
+- The new file: 18 pass. On the code before this row, each test called directly and not under pytest: 16 fall. The two that pass are "the limit was corrected first" and
+  "the same number needs nothing", which worked before.
+- `tests/test_util3_replace_2571.py`: 12 pass.
+- `unit-fix-util3-2571-ui.spec.ts` and `unit-bill-same-days-2800.spec.ts` in a browser: 34 pass, 4 skipped (pictures that are made on request).
+- Types of the app and of the tests, and eslint of the 47 files that differ from the train: clean.
+- The neighbours (ratio, jumps, bills, water, wire types, texts), and the red run under pytest: NOT_RUN, they wait in the queue of the test server.
 
 Changed with intent, because they said that such a reading is refused for good: `tests/test_util3_replace_2571.py`, the electricity and the water test of a reading above the limit.
 Screens: three tests in `unit-fix-util3-2571-ui.spec.ts` and one in `unit-bill-same-days-2800.spec.ts`.
