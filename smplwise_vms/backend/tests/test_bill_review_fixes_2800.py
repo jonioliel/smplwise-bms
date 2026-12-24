@@ -33,7 +33,6 @@ from smplwise.services import water_billing as wb
 from smplwise.services import water_meters as wm
 from smplwise.services.bill_pdf_html import build_html
 from smplwise.services.bill_pdf_model import BillSnapshot
-from smplwise.services.energy_billing_provider import get_provider as eb_provider
 
 USUAL = "הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה."
 LESS = "הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה, ופחות מה שהורד ממנה בגלל קפיצה שגויה."
@@ -84,25 +83,6 @@ def test_a_false_jump_is_taken_off_a_correction_of_a_deleted_account(w):  # noqa
     assert _change(w, fix, "400.00", preview=True).json()["amount"] == "650.00"
     done = _issue(w, _off(w, fix)).json()
     assert (done["state"], done["kwh"], done["revision"]) == ("issued", "650.00", 2)
-
-
-def test_a_corrected_price_reaches_the_correction_of_a_deleted_account(bills):  # noqa: F811
-    """The drafts of the tariff are computed again, and none of them is said to have failed."""
-    b = bills("off")
-    first = first_bill(b, "off")
-    acc = b.c.get(f"{b.base}/accounts/{b.aid}").json()
-    assert b.c.delete(f"{b.base}/accounts/{b.aid}", params={"base_revision": acc["revision"]}).status_code in (200, 204)
-    d = b.correction(first)
-    price = {"price": "0.9000", "price_mode": "ex_vat"} if b.kind == "energy" else {"water_price": "20.40", "sewage_price": "5.10"}
-    tariff = acc["tariff"]["id"]
-    r = b.c.post(f"{b.base}/tariffs/{tariff}/versions", json={**price, "effective_from": "2026-09-10"})
-    assert r.status_code == 201, r.text
-    done = r.json().get("drafts")
-    if b.kind == "energy":  # there only a price that is corrected says it, here with the days it is corrected from
-        with b.db.connection() as conn:
-            done = eb.recompute_drafts(conn, eb_provider(conn), tariff, {"kind": "later_only", "applies_from": "2026-09-10"}, None, None)
-    assert done == {"recomputed": 1, "failed": []}
-    assert float(b.c.get(f"{b.base}/bills/{d['id']}").json()["total"]) > float(first["total"])
 
 
 # ---------------------------------------------------------------- 2. what was taken off is not counted elsewhere either

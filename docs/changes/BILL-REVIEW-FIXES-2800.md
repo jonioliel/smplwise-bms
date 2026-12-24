@@ -6,7 +6,7 @@ No migration, no new route and no new field of the API; permissions are unchange
 ## 1. The rule
 
 1. **A correction goes on after its account was deleted.** A draft of a bill whose account was deleted is computed again and issued, and a false jump can be taken off it, as it
-   could be opened already; when a price is corrected it is computed again with the other drafts of the tariff. A deleted account gets no new bill. When an account is deleted its drafts go with it, so what is left there is a correction.
+   could be opened already. A deleted account gets no new bill. When an account is deleted its drafts go with it, so what is left there is a correction.
 2. **A false jump that was taken off an issued bill is not counted anywhere else either.** The readings still have it. Whoever counts days of the account from the readings takes off
    the part that lies in those days: the months on the page of a resident, a period of the account that was billed in other days (its history, and the chart and the "previous
    period" of the next bill), what was used so far in the open period, and the empty days of a turnover. Each jump once, also when two bills took off a part of it each; on the scale that the meter has now; and only by an issued

@@ -998,7 +998,7 @@ def recompute_drafts(conn: sqlite3.Connection, provider: WaterReadings, tid: str
     for bill in drafts_on_tariff(conn, tid):
         conn.execute("SAVEPOINT water_recompute")
         try:
-            acc = bl.owned(get_account_any(conn, bill["account_id"]), bill)
+            acc = bl.owned(get_account(conn, bill["account_id"]), bill)
             p = per.Period(_date(bill["period_start"]), _date(bill["period_end"]))
             replaces = get_bill(conn, bill["replaces_bill_id"]) if bill["replaces_bill_id"] else None
             store_recalculated(conn, bill, compute(conn, provider, acc, p, origin=bill["origin"], replaces=replaces, bill_id=bill["id"]), actor, request_id, bill["row_version"])

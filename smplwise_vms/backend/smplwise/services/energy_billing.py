@@ -629,7 +629,7 @@ def _recompute(conn: sqlite3.Connection, provider: Any, drafts: list[sqlite3.Row
     for bill in drafts:
         conn.execute("SAVEPOINT recompute_draft")
         try:
-            acc = bl.owned(get_account_any(conn, bill["account_id"]), bill)
+            acc = bl.owned(get_account(conn, bill["account_id"]), bill)
             p = per.Period(_date(bill["period_start"]), _date(bill["period_end"]))
             replaces = get_bill(conn, bill["replaces_bill_id"]) if bill["replaces_bill_id"] else None
             comp = compute(conn, provider, acc, p, origin=bill["origin"], replaces=replaces, bill_id=bill["id"])
