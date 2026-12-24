@@ -93,11 +93,12 @@ After it (`c5e2c1b3d6`, and the tests that were changed since):
 | --- | --- |
 | `test_turnover_hour_rest_2810.py`, with a corrected price by the hours of the day | 21 passed |
 | The other 9 parts of the tests of the bills, the meters and the customers | 2157 passed, 2 skipped, 9 failed: the answer before an issue has a new list, and a test wrote the hour of a split day without its instant. Both files again after the change of the tests (`7ebfb6ecfc`): 69 passed |
-| The last 39 tests of one of these parts (stopped by its time limit) | NOT_RUN, in the queue |
+| The two files that one of these parts did not finish in its time | 73 passed |
 | Types, lint, wire types, route inventory, texts | no finding |
 | Unit tests of the texts | 71 passed |
 | `turnover-hour-rest-2810.spec.ts` | 18 passed |
 | The four files of the issue window and of the water bill beside it | 66 passed |
-| The backend tests that run in every gate, 12 parts | 2 parts: 453 passed, 1 skipped; the others NOT_RUN, in the queue |
-| Together with BILL-JUMP-MIDNIGHT-2810 (`52e6c11bd8`) | NOT_RUN, in the queue |
+| The backend tests that run in every gate, 12 parts | 3 parts: 743 passed, 2 skipped, 3 expected to fail; the others NOT_RUN, in the queue |
+| Together with BILL-JUMP-MIDNIGHT-2810 (`52e6c11bd8`), server | 186 passed, 3 failed, all three in the tests of that row, which had not run before: an import, a time zone and a date of the test itself |
+| Together with it: types, lint, unit and browser tests | NOT_RUN, in the queue |
 | The full gate | NOT_RUN |
