@@ -9,12 +9,14 @@ import '../components/sw-state-panel';
 import './meter-readings';
 import './ratio-dialog';
 import { ApiError, describeError } from '../api/client';
-import { getMeter, listMeters, meterSeries, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, setLimit, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
+import { getMeter, listMeters, meterUse, pauseMeter, previewReplaceMeter, placeMeter, removeMeter, renameMeter, replaceMeter, resumeMeter, setLimit, type MeterDetail, type MeterStatus, type ReplacePreview, type SeriesPoint, type SeriesStep } from '../api/electricity-meters';
 import { connectPlaces, type ConnectPlaces } from '../api/electricity-connect';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { placeIds, placeKey, ratioOf } from './connect-logic';
 import { placeGroups } from './connect-words';
 import './place-gap';
+import type { MeterCaughtUp } from '../api/generated/wire-consumption';
+import { byTimeMark, gapNote, isByTime } from './meter-gap-note';
 import { afterRatio, fmtDate, fmtDateTime, fmtKwh, fmtReading, fmtTime } from './format';
 import { checkMeterName, DUPLICATE_NAME_ERROR, meterNames, RENAME_HINT } from './meter-name';
 import './silent-dialog';
@@ -43,7 +45,7 @@ const REASON_LABEL: Record<string, string> = { install: tr('התקנה'), reset:
 /** A bar chart of kWh: the oldest bar at the start side (right in RTL). Data-viz rules (MEDIA-polish): thin bars (at most 24 px), the
  * latest period in the accent and the rest in the soft tint, a value only on the latest and the highest bar (every value is in the
  * bar's own title and in the readings table). */
-function barChart(data: { label: string; value: number }[], ariaLabel: string) {
+function barChart(data: { label: string; value: number; mark?: string }[], ariaLabel: string) {
   const W = 640;
   const H = 170;
   const pad = 26;
@@ -61,7 +63,7 @@ function barChart(data: { label: string; value: number }[], ariaLabel: string) {
       const bh = Math.max(d.value > 0 ? 2 : 0, (d.value / max) * (H - 44));
       const x = chartBandX(i, bw, W, pad, ltr) + (bw - barW) / 2;
       const last = i === data.length - 1;
-      return svg`<rect class=${last ? 'bar hi' : 'bar'} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.label}: ${fmtKwh(d.value)}</title></rect>
+      return svg`<rect class=${last ? 'bar hi' : 'bar'} x=${x} y=${H - 22 - bh} width=${barW} height=${bh} rx="3"><title>${d.label}: ${fmtKwh(d.value)}${d.mark ?? ''}</title></rect>
         ${i % labelEvery === 0 || last ? svg`<text x=${x + barW / 2} y=${H - 6} text-anchor="middle">${d.label}</text>` : nothing}
         ${last || i === hi ? svg`<text x=${x + barW / 2} y=${H - 27 - bh} text-anchor="middle" class="val">${Math.round(d.value)}</text>` : nothing}`;
     })}
@@ -78,6 +80,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   /** METER-CONTROL-2780: drawn again when what the meters say now changes. */
   protected readonly live = new LiveTouches(this);
   @state() private points: SeriesPoint[] = [];
+  @state() private byTime: MeterCaughtUp[] = [];
   /** EL6: manual readings and calibrations of the meter, and the dialog's target */
   @state() private log: ReadingLog | null = null;
   @state() private logError = '';
@@ -167,10 +170,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected async fetchSeries(range: Range, step: SeriesStep, from: string, to: string) {
-    let pts = await meterSeries(this.meterId, step, from, to);
-    if (range === 'months') pts = monthly(pts);
+    const use = await meterUse(this.meterId, step, from, to);
+    const pts = range === 'months' ? monthly(use.points) : use.points;
     return () => {
       this.points = pts;
+      this.byTime = use.byTime;
     };
   }
 
@@ -496,10 +500,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected renderUse(): TemplateResult {
-    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh }));
+    const data = this.points.map((p) => ({ label: this.label(p), value: p.kwh, mark: this.range === 'days' && isByTime(p.day, this.byTime) ? byTimeMark() : '' }));
+    const silent = this.detail?.status === 'stale' && this.detail.last_report_at ? fmtDateTime(this.detail.last_report_at) : null;
     return html`<div class="row"><h3>${tr('צריכה')}</h3><span class="sp"></span>
         ${this.rangeSeg(tr('טווח'), (r) => RANGE_LABEL[r])}</div>
-      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}`;
+      ${this.chartError ? html`<div class="alert err" role="alert">${tr('לא ניתן לטעון את גרף הצריכה')}</div>` : html`${barChart(data, tr('גרף צריכה, {range}', { range: RANGE_LABEL[this.range] }))}${gapNote(this.byTime, silent)}`}`;
   }
 
   protected renderEpochs(d: MeterDetail): TemplateResult {

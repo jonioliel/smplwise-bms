@@ -1294,6 +1294,8 @@ export interface EnergySeries {
   step: "15m" | "1d" | "1h";
   unit: "kWh";
   items: EnergySeriesPoint[];
+  /** METER-GAP-CAUGHT-UP-2820: the gaps in the range after which the meter came back with everything it had measured; the days are split by time. */
+  by_time: MeterCaughtUp[];
 }
 
 export interface EnergySeriesPoint {
@@ -1725,6 +1727,12 @@ export interface MeterAlertList {
   counts: AlertCounts;
   next_before: string | null;
   building_filter?: BuildingFilter | null;
+}
+
+/** METER-GAP-CAUGHT-UP-2820: the local days from the last reading before the gap to the reading that ended it. */
+export interface MeterCaughtUp {
+  first_day: string;
+  last_day: string;
 }
 
 /**
@@ -2718,6 +2726,8 @@ export interface WaterSeries {
   bucket: "15m" | "1d" | "1h";
   unit: "L";
   items: WaterSeriesPoint[];
+  /** METER-GAP-CAUGHT-UP-2820: the gaps in the range after which the meter came back with everything it had measured; the days are split by time. */
+  by_time: MeterCaughtUp[];
 }
 
 export interface WaterSeriesPoint {

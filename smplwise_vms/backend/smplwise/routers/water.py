@@ -37,6 +37,7 @@ from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
 from ..services import final_reading
+from ..services import meter_gaps
 from ..services import meter_places as mp
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
@@ -562,7 +563,7 @@ def meter_series(meter_id: str, request: Request, frm: str | None = Query(None, 
             ml = ml_sum if any_row and cov_sum > 0 else None
             items.append({"start": _iso(t), "end": _iso(t + size), "litres": wm.litres(ml), "value": wm.display(ml), "coverage": coverage_of(cov_sum, size, ml)})
             t += size
-    return {"meter_id": meter_id, "bucket": bucket, "unit": "L", "items": items}
+    return {"meter_id": meter_id, "bucket": bucket, "unit": "L", "items": items, "by_time": meter_gaps.told(store, meter_id, start, end, tz)}
 
 
 @router.get(f"{API}/meters/{{meter_id}}/readings", **wire(W.WaterReadings))
