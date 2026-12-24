@@ -25,12 +25,13 @@ test('the line of a row says the one thing that decides', () => {
   expect(said({ app: true, why: ['other_days'] })).toBe('calm: אין עדיין חשבון מהתקופה שלו');
   expect(said({ app: true, why: ['no_bills'] })).toBe('calm: אין עדיין חשבונות');
   expect(said({ why: ['left'] })).toBe('calm: עזב, ולא רואה חשבונות');
+  expect(said({ why: ['not_yet', 'not_marked'], starts_on: '2027-01-01' })).toBe('calm: נכנס ב־01.01.2027, ועוד לא רואה חשבונות');
 });
 
 test('every reason has a sentence of its own, and the mark says what it would open', () => {
-  const p = person({ with_mark: some(3) });
-  const all = (['left', 'not_marked', 'no_number', 'no_app', 'no_bills', 'no_days', 'no_unit', 'other_days'] as const).map((w) => whyText(w, p));
-  expect(new Set(all).size).toBe(8);
+  const p = person({ with_mark: some(3), starts_on: '2027-01-01' });
+  const all = (['left', 'not_yet', 'not_marked', 'no_number', 'no_app', 'no_bills', 'no_days', 'no_unit', 'other_days'] as const).map((w) => whyText(w, p));
+  expect(new Set(all).size).toBe(9);
   expect(whyText('not_marked', p)).toContain('אחרי הסימון יראה 3 חשבונות, מ־01.10.2026 עד 30.11.2026');
   expect(whyText('not_marked', person({ with_mark: some(1) }))).toContain('יראה חשבון אחד');
   expect(whyText('not_marked', person({ with_mark: { count: 0, first: null, last: null } }))).toContain('אין כרגע חשבון להציג לו');

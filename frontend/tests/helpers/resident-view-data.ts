@@ -63,7 +63,7 @@ export const FAMILY: readonly OneOfThem[] = [
   { id: 'c2-p5', name: 'תמיר ברקת', channel: 'none', left: true, view: { why: ['left'] } },
 ];
 
-export const personView = (p: OneOfThem): ResidentViewPerson => ({ card_id: p.id, app: false, since: null, until: null, bills: NONE, with_mark: null, waiting: NONE, opens_on: null, why: [], new_number: null, ...p.view });
+export const personView = (p: OneOfThem): ResidentViewPerson => ({ card_id: p.id, app: false, starts_on: null, since: null, until: null, bills: NONE, with_mark: null, waiting: NONE, opens_on: null, why: [], new_number: null, ...p.view });
 export const cardView = (people: readonly OneOfThem[], over: Partial<CustomerResidentView> = {}): CustomerResidentView =>
   ({ customer_id: 'c2', kinds: ['electricity', 'water'], app_on: true, issued: 3, people: people.map(personView), elsewhere: false, hidden: [], ...over });
 const oneView = (p: OneOfThem): ResidentViewOne => ({ card_id: p.id, kinds: ['electricity', 'water'], usage_kinds: ['electricity', 'water'], bills: null, usage: [], ...p.one });

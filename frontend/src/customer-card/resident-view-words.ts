@@ -20,6 +20,7 @@ export function seesLine(p: ResidentViewPerson, until = ''): { text: string; ton
   const n = p.bills.count;
   const waiting = p.waiting.count;
   if (has('left')) return { text: tr('עזב, ולא רואה חשבונות'), tone: 'calm' };
+  if (p.starts_on) return { text: tr('נכנס ב־{d}, ועוד לא רואה חשבונות', { d: day(p.starts_on) }), tone: 'calm' };
   if (has('not_marked')) return { text: tr('לא מסומן כמקבל חשבונות'), tone: 'calm' };
   if (has('no_unit')) return { text: tr('לא רואה: לא ידוע של איזו יחידה החשבון'), tone: 'warn' };
   if (has('no_days')) return { text: tr('לא רואה: לא רשום ממתי הכניסה'), tone: 'warn' };
@@ -38,6 +39,7 @@ export function whyText(w: Exclude<Why, 'new_number'>, p: ResidentViewPerson): s
   const then = p.with_mark;
   switch (w) {
     case 'left': return tr('הדייר עזב, והחשבונות כבר לא מוצגים לו.');
+    case 'not_yet': return tr('היום הראשון של הדייר כאן הוא {d}. עד אז לא מוצג לו דבר.', { d: day(p.starts_on ?? '') });
     case 'not_marked':
       if (!then?.count) return tr('הדייר לא מסומן כמקבל חשבונות. גם אחרי הסימון אין כרגע חשבון להציג לו.');
       return then.count === 1 ? tr('הדייר לא מסומן כמקבל חשבונות. אחרי הסימון יראה חשבון אחד, מ־{from} עד {to}.', { from: day(then.first ?? ''), to: day(then.last ?? '') })

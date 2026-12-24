@@ -121,6 +121,16 @@ A device is bound to a **phone number's keyed hash**, and its cards are resolved
 that number. So a card that was removed, or whose number was changed, drops out by itself; a number with cards in two apartments or two
 buildings gets both in one app; and a device whose number no longer matches any live card is ended at its next exchange.
 
+**The first day of a card** (RESIDENT-FIRST-DAY-2800). A card with a first day (`lives_from`) that has not come, by the site's calendar
+and the gate's clock, reaches nothing: `gate_devices.cards_of_number` leaves it out for the start of a pairing, for the check of a code
+and for every request with a session, and `gate_card_units.units_of_cards` leaves out an extra unit in the same way. A card without a
+first day, or whose day has come, is as it was. To the start of a pairing such a number is a number that nobody has: the same answer and
+the same reads (T1), and no message is sent. The phone of a number that has only cards that wait is not ended: its exchange answers 403
+`not_yet` with `first_day`, only to whoever holds the valid credential and without using it up, and the phone opens by itself on that
+day. No join code is made before the day (409 `tenants_join_code_early`). The management sees these cards and phones as before, and can
+end them. What does not wait for the day: messages of the building to its residents, the link to the app, and the copy of the person's
+own data, which names an extra unit that waits.
+
 ### 5.3 Life cycle
 
 1. **Pair.** `pair/verify` with the attempt value and the right code, inside one write transaction: mark the attempt used, apply the

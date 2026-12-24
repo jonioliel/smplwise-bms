@@ -135,9 +135,9 @@ test('whoever is not marked: what the mark would open, and the way to the window
 test('every other reason is said, with its way out where there is one', async ({ page }) => {
   const why = (id: string, view: OneOfThem['view']): OneOfThem => ({ id, name: `דייר ${id}`, channel: 'app', marked: true, view: { app: true, ...view } });
   await open(page, { over: { hidden: [{ kind: 'electricity', customer_id: 'e-c2', customer_number: '1067', customer_name: 'נועה ברקת', bills: 2, reason: 'no_place', meters: [{ id: 'm7', name: 'מונה 7' }] }] },
-    people: [why('unit', { why: ['no_unit'], since: '2026-03-01' }), why('days', { why: ['no_days'] }), why('phone', { app: false, why: ['no_number'], bills: { count: 1, first: '2026-11-01', last: '2026-11-30' }, since: '2026-11-01' }), why('other', { why: ['other_days'], since: '2026-12-01' }),
+    people: [why('unit', { why: ['no_unit'], since: '2026-03-01' }), why('days', { why: ['no_days'] }), why('phone', { app: false, why: ['no_number'], bills: { count: 1, first: '2026-11-01', last: '2026-11-30' }, since: '2026-11-01' }), why('other', { why: ['other_days'], since: '2026-12-01' }), why('later', { app: false, why: ['not_yet'], starts_on: '2027-01-01' }),
       why('sees', { bills: { count: 1, first: '2026-11-01', last: '2026-11-30' }, since: '2026-11-01' })] });
-  for (const [id, key, fix] of [['unit', 'no_unit', 'למונה מונה 7'], ['days', 'no_days', 'תאריך כניסה'], ['phone', 'no_number', 'לכרטיס הדייר'], ['other', 'other_days', ''], ['sees', 'hidden', 'למונה מונה 7']] as const) {
+  for (const [id, key, fix] of [['unit', 'no_unit', 'למונה מונה 7'], ['days', 'no_days', 'תאריך כניסה'], ['phone', 'no_number', 'לכרטיס הדייר'], ['other', 'other_days', ''], ['later', 'not_yet', ''], ['sees', 'hidden', 'למונה מונה 7']] as const) {
     const panel = await watch(page, id);
     const line = panel.locator(`[data-why="${key}"]`);
     await expect(line).toBeVisible();

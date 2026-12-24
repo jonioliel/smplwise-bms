@@ -107,6 +107,11 @@ export const WORDS = {
     he: 'הטלפון הזה מחכה לאישור של הנהלת הבניין. אפשר לבדוק שוב בעוד כמה דקות.',
     en: 'This phone is waiting for the building management to approve it. Check again in a few minutes.',
   },
+  earlyTitle: { he: 'הכניסה עוד לא נפתחה', en: 'Not open yet' },
+  earlyBody: {
+    he: 'הטלפון הזה כבר מחובר. הדף ייפתח ביום הכניסה, {day}.',
+    en: 'This phone is already connected. The page opens on the day you move in, {day}.',
+  },
   checkAgain: { he: 'לבדוק שוב', en: 'Check again' },
   unavailableTitle: { he: 'הדף לא זמין כרגע', en: 'The page is not available right now' },
   unavailableBody: { he: 'נסו שוב מאוחר יותר.', en: 'Try again later.' },

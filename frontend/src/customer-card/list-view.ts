@@ -59,8 +59,7 @@ export class CustomerListView extends CustomerScreen {
     :host { display: flex; flex-direction: column; gap: var(--sw-s-3); min-block-size: 0; inline-size: auto; margin-inline: calc(-1 * var(--sw-s-3)); padding-inline: var(--sw-s-3); }
     .row { flex: none; }
     .fit { overflow: clip; overflow-clip-margin: var(--sw-s-3); }
-    :host([data-layout='wide']) .fit, :host([data-layout='mid']) .fit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-3); align-content: start; }
-    :host([data-layout='mid']) .fit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :host([data-layout='wide']) .fit, :host([data-layout='mid']) .fit { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(14rem, (100% - 2 * var(--sw-s-3)) / 3.1), 1fr)); gap: var(--sw-s-3); align-content: start; }
     .cust { padding-block: var(--sw-s-3); }
     /* an amount that leaves no room for the name goes under it */
     .cust .row { flex-wrap: wrap; }

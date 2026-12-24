@@ -24,10 +24,11 @@ class ResidentViewBills(ExactModel):
 class ResidentViewPerson(ExactModel):
     """One of the customer's people. `bills`: what the app answers his number now. `app`: a device of his number is connected, without which
     nobody looks at them. `since` and `until`: his own days at this customer (`until` null: they go on); both null when nothing is open to him.
+    `starts_on`: his first day at this customer while it is still ahead and nothing here is open to him (`not_yet`), else null.
 
     `why`: what stands between him and the bills, in the order in which it is put right; empty when nothing does. More than one may hold at once,
     and two of them may be said beside bills that are shown (`no_app`, `new_number`):
-    `left` - his days here are over; `not_marked` - he is not marked as receiving bills; `no_number` - his card has no telephone number;
+    `left` - his days here are over; `not_yet` - his first day here has not come (`starts_on`); `not_marked` - he is not marked as receiving bills; `no_number` - his card has no telephone number;
     `no_app` - no device is connected; `new_number` - bills of the days before a new number wait until it is confirmed as his (`waiting`);
     `no_bills` - no bill was issued yet; `no_days` - nobody wrote since when the place is held, or the card is not of a place of this customer;
     `no_unit` - bills of his days are shown to nobody because their meter has no unit, or another one (`CustomerResidentView.hidden`);
@@ -38,13 +39,14 @@ class ResidentViewPerson(ExactModel):
     a caller who may ask it of this card (GET /resident-bills/new-number/{card_id}), and null when no number was replaced."""
     card_id: str
     app: bool
+    starts_on: str | None
     since: str | None
     until: str | None
     bills: ResidentViewBills
     with_mark: ResidentViewBills | None
     waiting: ResidentViewBills
     opens_on: str | None
-    why: list[Literal["left", "not_marked", "no_number", "no_app", "new_number", "no_bills", "no_days", "no_unit", "other_days"]]
+    why: list[Literal["left", "not_yet", "not_marked", "no_number", "no_app", "new_number", "no_bills", "no_days", "no_unit", "other_days"]]
     new_number: BillsNewNumber | None
 
 

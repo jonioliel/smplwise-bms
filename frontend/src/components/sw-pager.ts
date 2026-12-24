@@ -13,6 +13,8 @@ import { pl } from '../i18n/polish';
 export class SwPager extends LitElement {
   @property({ type: Number }) page = 1;
   @property({ type: Number }) pages = 1;
+  /** What it turns, for a screen with several lists (a screen reader hears it with the word for paging). */
+  @property() label = '';
 
   static styles = css`
     :host {
@@ -84,7 +86,7 @@ export class SwPager extends LitElement {
   render() {
     if (this.pages <= 1) return nothing;
     const page = Math.min(Math.max(1, this.page), this.pages);
-    return html`<nav role="navigation" aria-label=${pl('pages')} data-pager>
+    return html`<nav role="navigation" aria-label=${this.label ? `${pl('pages')}, ${this.label}` : pl('pages')} data-pager>
         <span style="display:inline-flex;align-items:center;gap:var(--sw-s-1)">
           <button type="button" data-pager-prev aria-label=${pl('prev')} title=${pl('prev')} ?disabled=${page <= 1} @click=${() => this.go(page - 1)}><sw-icon name="chevronBack" size=${16}></sw-icon></button>
           <span class="at" aria-live="polite" aria-label=${pl('pageOf', { n: page, m: this.pages })} data-pager-at>${page} / ${this.pages}</span>

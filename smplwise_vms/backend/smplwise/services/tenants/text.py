@@ -36,6 +36,7 @@ def msg(name: str) -> Msg:
 JOIN_TEXTS: dict[str, tuple[str, str]] = {
     "not_needed": ("קוד חיבור ידני נדרש רק למספר שסירב לקבל וואטסאפ. דייר אחר מקבל את הקוד בוואטסאפ.",
                    "A manual join code is only for a number that refused WhatsApp. Other residents get their code by WhatsApp."),
+    "early": ("הכרטיס הזה נכנס לתוקף ב־{day}. קוד חיבור אפשר ליצור מאותו יום.", "This card starts on {day}. A join code can be made from that day."),
     # GATE-PUBLIC-HARDEN-2730's "paused" refusal was removed by TENANTS-GATE-PAIR-RESUME-2730: a live code now passes the number's hold
 }
 register("tenants_join", JOIN_TEXTS)

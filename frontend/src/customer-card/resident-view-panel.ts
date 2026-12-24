@@ -115,7 +115,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
 
   private why(p: ResidentViewPerson) {
     const off = this.card && !this.card.app_on;
-    const hidden = p.why.includes('no_unit') || p.why.includes('left') ? [] : (this.card?.hidden ?? []);
+    const hidden = p.starts_on || p.why.includes('no_unit') || p.why.includes('left') ? [] : (this.card?.hidden ?? []);
     // the word about a new number stands in one place whatever was said of it: after it is given it can be taken back, and the keyboard stays there
     const said = p.new_number && numberWords(p.new_number) ? p.new_number : null;
     const why = p.why.filter((w): w is Exclude<Why, 'new_number'> => w !== 'new_number');
@@ -141,7 +141,7 @@ export class CustomerResidentViewPanel extends CustomerScreen {
     const b = one.bills;
     const items = b?.items ?? [];
     return html`<section class="bills" aria-label=${tr('החשבונות שלו באפליקציה')}><h3>${tr('חשבונות באפליקציה')}${items.length ? html`<small>${b?.more ? tr('{n} האחרונים', { n: items.length }) : String(items.length)}</small>` : nothing}</h3>
-      ${items.length ? this.list('bills', items, (x) => this.bill(x)) : this.nothingHere(p.bills.count ? 'list' : 'eyeOff', tr('אין חשבונות באפליקציה שלו.'))}
+      ${items.length ? this.list('bills', items, (x) => this.bill(x), tr('חשבונות באפליקציה')) : this.nothingHere(p.bills.count ? 'list' : 'eyeOff', tr('אין חשבונות באפליקציה שלו.'))}
       ${(b?.unbilled ?? []).slice(0, 2).map((u) => html`<p class="gap" data-unbilled>${tr('{kind}, {from} עד {to}: עוד אין חשבון על הימים האלה.', { kind: u.kind === 'water' ? tr('מים') : tr('חשמל'), from: day(u.period.start), to: day(u.period.end) })}</p>`)}</section>`;
   }
 
