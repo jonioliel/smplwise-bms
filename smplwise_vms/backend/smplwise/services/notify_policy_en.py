@@ -161,6 +161,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
 _WAITS = {'why': {' היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.': ' It is waiting for approval: the meter was already billed for these days in another bill.',
                   ' היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.': ' It is waiting for approval: the period has an unusual reading of a meter.',
                   ' היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.': ' It is waiting for approval: the limit of one of the meters is probably too low.',
+                  ' היא מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה.': ' It is waiting for approval: too much water may have been counted, because a meter rose at once.',
                   ' היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.': ' It is waiting for the issue of the previous bill, which a jump of a meter was taken off.'}}
 
 PARAM_VALUES_EN: dict[str, dict[str, dict[str, str]]] = {

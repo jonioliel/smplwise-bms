@@ -981,6 +981,7 @@ export const en = {
   'המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.': 'The meter {meter} jumped on {day}. The jump is counted in the bill.',
   'המונה {meter} שלח ב־{day} קריאה נמוכה מהקודמת. היא עוד לא נספרה.': 'The meter {meter} sent on {day} a reading lower than the one before it. It is not counted yet.',
   'המונה {meter} שלח ב־{day} קריאה שגבוהה מהקודמת ב־{n} {unit}. היא עוד לא נספרה.': 'The meter {meter} sent on {day} a reading {n} {unit} higher than the one before it. It is not counted yet.',
+  'מחכה לאישור: ייתכן שנספרו יותר מדי מים, בגלל עלייה פתאומית של מונה': 'Waiting for approval: too much water may have been counted, because a meter rose at once',
   'מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי': 'Waiting for approval: the limit of one of the meters is probably too low',
   'למה מנפיקים בכל זאת': 'Why issue it anyway',
   'מחכה להנפקת החשבון של {period}': 'Waiting for the bill of {period} to be issued',

@@ -1074,6 +1074,7 @@ def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
         enabled=lambda c: ws.enabled(c),
+        hold_climb=lambda c: bool(ws.value(c, ws.HOLD_CLIMB)),
         draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
     ))
 

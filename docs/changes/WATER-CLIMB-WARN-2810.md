@@ -1,6 +1,7 @@
 # WATER-CLIMB-WARN-2810 - a climb below the limit of a meter, beside a fall, is said before the bill is issued
 
-Release 2.81. Water and electricity, the same rule. A warning only: no amount changes, nothing is stopped, no reason is asked. No migration and no setting.
+Release 2.81. Water and electricity, the same rule. No amount changes and no reason is asked. An automatic water bill
+whose doubtful climbs are more than a tenth of it stays a draft, and a setting of the water turns that off. No migration.
 
 ## 1. What was wrong
 
@@ -31,16 +32,32 @@ period of the bill. If the rise is wrong, up to 21.932 m³ more than it measured
 Not said: a climb without a fall (a pool), a fall in the bill itself (told there already, and it waits), a jump (told already), a fall that the counter showed to be false by itself, another
 counter after a replacement.
 
+### An automatic bill
+
+Nobody sees the dialog of a bill that is issued by itself. The owner decided on 24.12 that such a **water** bill stays a draft when the climbs are more than a tenth of it, and that the settings can
+choose otherwise.
+
+- **How much**: the climbs of all the meters of the bill, each as the formula has its meter (its coefficient, as for the jumps), against the consumption of the bill, the climbs included. **Exactly a
+  tenth is issued** (`bill_readings.Readings.doubtful`).
+- **The draft** is held by what holds an automatic bill for an unusual reading (`before_issue.hold`): `waits_for` is `meter_climb`, the list, the page and the notice say why, and its log says that the
+  automatic run left it. A person issues it as any other draft, with the warning in the dialog and without a reason. Computed again without the climb it waits no longer; it is not issued by itself.
+- **The setting** `water.auto_bill_hold_climb` (true) is in the registry of the water settings, so it is in the backup, needs `water.manage` as the water tariffs do, and a change is in the audit log
+  with the new value. It is beside the tariffs in the settings of the water: "Keep a draft to check" or "Send as usual".
+- **An automatic water bill that is issued with a climb**, a small one or by that choice, says so: an event `climb_told` for each meter in its log, and the same words as a warning on its page.
+- A bill that a person makes is as before: the warning stops nothing. Automatic **electricity** bills are as they were: the decision was about water.
+
 ## 3. Known limits
 
 - **While the counter is still up nobody can know.** A bill that is issued before the counter falls has no warning. The fall is then told in the next bill, which waits for a reason, as in 2.80.
-- A bill that the automatic generation issues is issued without anybody reading the warning. Whether such a bill should wait for a person is a decision of the owner (section 6).
+- The same for an automatic bill: it is issued some hours after the end of the period (6 by default). When the counter falls after that, the bill has no warning.
+- An automatic electricity bill with a doubtful climb is issued, and nothing says it.
 - Only while the readings are kept, as every line of this dialog.
 
 ## 4. Tests
 
-`tests/test_water_climb_warn_2810.py` (the bills by hand in hours of use, electricity and water, the numbers of the walk, and the rule alone), `tests/unit-bill-same-days-2800.spec.ts` (the sentences)
-and `tests/water-climb-warn-2810.spec.ts` (the dialog in three sizes, Hebrew and English).
+`tests/test_water_climb_warn_2810.py` (the bills by hand in hours of use, electricity and water, the numbers of the walk, and the rule alone), `tests/test_water_climb_hold_2810.py` (the
+automatic run: one litre above a tenth, exactly a tenth, no climb, the other choice, and who may choose), `tests/unit-bill-same-days-2800.spec.ts` (the sentences)
+and `tests/water-climb-warn-2810.spec.ts` (the dialog, the setting and the page of the bill in three sizes, Hebrew and English).
 
 ## 5. What ran
 
@@ -48,16 +65,19 @@ On the PC, 24.12:
 
 - Base 962b3f9180, the new tests that repeat the finding: 3 FAILED as expected (no line at all; the bill of the walk is 96.372 m3 there, without a warning).
 - f4f524596b, `tests/test_water_climb_warn_2810.py`: 20 passed.
+- 574a044850 with the tests of the automatic bill: the bill above a tenth FAILED as expected (it was issued, without a word).
+- The code of the automatic bill: `tests/test_water_climb_hold_2810.py` 8 passed. In the first run 5 of them failed, and the fault was in the tests: their climb was 19 days before the fall, and
+  the rule asks for a week. Only the day of the climb was changed. In that run `test_water_climb_warn_2810.py` and `test_bill_jump_hold_2800.py` passed, all of them.
 
 NOT_RUN: the neighbouring bill and meter tests, ruff, `gen_wire_types.py --check`, types, eslint, unit, screens and pictures. They wait for the runner.
 
 ## 6. For the owner
 
-Should such a bill wait for an approval with a reason, as a jump does? Now it is a warning that stops nothing. The recommendation is to leave it so for bills that a person issues, and to
-keep an automatic bill as a draft when the climb is more than a tenth of it.
+Decided on 24.12: an automatic water bill stays a draft when the climb is more than a tenth of it, and the settings can choose to send it as usual. Open: whether automatic electricity bills
+should do the same. They have the same warning when a person issues them.
 
 ## 7. Release notes
 
-- **עברית:** מונה שעלה בבת אחת, וסמוך לתקופת החשבון גם ירד: חלון ההפקה מזהיר, עם הכמות, שייתכן שנספר יותר מדי. הסכום לא משתנה והחשבון לא נעצר.
+- **עברית:** מונה שעלה בבת אחת, וסמוך לתקופת החשבון גם ירד: חלון ההפקה מזהיר, עם הכמות, שייתכן שנספר יותר מדי. הסכום לא משתנה. חשבון מים אוטומטי שבו העלייה היא יותר מעשירית מהחשבון נשאר טיוטה לבדיקה, ואפשר לבחור בהגדרות המים לשלוח אותו כרגיל.
 - **English:** When a meter rose at once and also fell shortly before or after the period of a bill, the issue dialog warns, with the amount, that too much may have been counted. The sum does
-  not change and the bill is not stopped.
+  not change. An automatic water bill in which the rise is more than a tenth of the bill stays a draft to check, and the settings of the water can choose to send it as usual.

@@ -40,6 +40,9 @@ export interface WaterMockOptions {
   pay?: Record<string, string>;
   /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
   hours?: { from_time?: string; to_time?: string };
+  /** WATER-CLIMB-WARN-2810: what is different in a bill, in the list and on its page, and what is in its log besides; by the id of the bill */
+  bill?: Record<string, object>;
+  events?: Record<string, object[]>;
 }
 
 const PERMS = ['water.view', 'water.manage', 'water.ack', 'water.bills', 'system.configure', 'energy.view', 'map.read'];
@@ -285,7 +288,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     if (w === 'settings') {
       const key = 'water.alert_log_retention_days';
-      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120 }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage },
+      return json(route, { values: { 'water.enabled': true, [key]: 730, 'water.stale_after_minutes': 120, 'water.auto_bill_hold_climb': true }, editable: { 'water.enabled': rights.can_configure, [key]: rights.can_configure, 'water.stale_after_minutes': rights.can_manage, 'water.auto_bill_hold_climb': rights.can_manage },
         ranges: { [key]: { min: 30, max: 3650, kind: 'int', label_he: 'יומן התראות המים (ימים)', permission: 'system.configure' } }, sampler_running: true });
     }
     if (w === 'alerts') return rights.can_manage || rights.can_configure ? json(route, { rules: RULES, snooze: SNOOZE, snooze_limits: { min: 5, max: 43200, count: 12 }, row_version: 3, can_edit: rights.can_configure }) : err(route, 403, 'forbidden', 'אין הרשאה');
@@ -320,14 +323,14 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
     }
     const waiting = <T extends { id: string }>(b: T) => (opts.waits && b.id === 'b4' ? { ...b, origin: 'auto', waits_for: 'billed_days' } : { ...b, waits_for: null });
     if (w === 'bills' || w.startsWith('bills?')) {
-      const items = empty ? [] : BILLS.map(billSummary).map(waiting);
+      const items = empty ? [] : BILLS.map(billSummary).map(waiting).map((x) => ({ ...x, ...opts.bill?.[x.id] }));
       return json(route, { items, total: items.length, counts: { draft: 1, issued: 1, sent: 1, paid: 1, void: 1 }, sums: { open: '1696.90', paid: '548.21' } });
     }
     const bi = /^bills\/([^/]+)(?:\/(events|pdf|before-issue))?$/.exec(w);
     if (bi) {
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
-      if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
+      if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : []), ...(opts.events?.[b.id] ?? [])] });
       if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false });
       if (bi[2] === 'pdf') {
         const no = opts.pdfError;
@@ -335,7 +338,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
         return route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.7 a water bill' });
       }
       const pdf = opts.pdfError?.code === 'pdf_unavailable' ? { state: 'unavailable', error_code: 'pdf_unavailable' } : { state: 'ready', error_code: null };
-      return json(route, waiting({ ...bill(b, opts.pay, opts.hours), pdf, ...(b.state === 'draft' ? opts.draft : {}) }));
+      return json(route, { ...waiting({ ...bill(b, opts.pay, opts.hours), pdf, ...(b.state === 'draft' ? opts.draft : {}) }), ...opts.bill?.[b.id] });
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

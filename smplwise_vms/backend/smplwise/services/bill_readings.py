@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 # the stores keep integers: Wh of electricity, millilitres of water; a bill says kWh with 2 places and m3 with 3
 UNITS = {"kwh": (1000, Decimal("0.01")), "m3": (1_000_000, Decimal("0.001"))}
 PART = Decimal("0.01")
+DOUBTFUL = Decimal("0.1")
 QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
 
@@ -86,6 +87,7 @@ class Readings:
     unchecked_until: str | None = None  # the last day of the bill whose readings are not kept any more
     removed: list[dict[str, Any]] = field(default_factory=list)  # false jumps that were taken off, by hand here or in the bill before
     jumps: dict[tuple[str, str], Jump] = field(default_factory=dict)  # by meter and time: the lines of `odd` that can be taken off
+    doubtful: bool = False  # WATER-CLIMB-WARN-2810: the climbs that a fall makes doubtful are more than a tenth of the bill
 
 
 def at_of(value: str) -> dt.datetime:
@@ -184,7 +186,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
     removed: list[dict[str, Any]] = []
     later: dict[str, list[tuple[Any, int]]] = {}  # by meter: when the counter was back, and what is still too much then
     minus = {m["meter_id"] for m in snapshot.get("meters") or () if str(m.get("coefficient", "1")).startswith("-")}
-    beyond = counted = Decimal(0)
+    beyond = counted = climbed = Decimal(0)
 
     def put(into: dict[Any, _Line], key: Any, meter: dict[str, str], step: Any, amount: int | None) -> _Line:
         if key in into:
@@ -227,7 +229,9 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
                 put(small, day[:2], meter, s, s.detail_wh)
         for s in climbs(m["meter_id"], since, end) if climbs is not None else ():  # WATER-CLIMB-WARN-2810: told, and it stops nothing
             put(small, (m["meter_id"], s.kind), meter, s, s.detail_wh)
-    rest = max(Decimal(0), _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole - counted)
+            climbed += share * s.detail_wh
+    billed = _number((snapshot.get("totals") or {}).get(kind.quantity), "0") * whole
+    rest = max(Decimal(0), billed - counted)
     if beyond > PART * rest:
         waits.update(jumps)
     else:
@@ -277,4 +281,4 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
             row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (min(false, Decimal(most)), Decimal(most))) if x), None)
     return Readings(sorted(odd, key=order), sorted(map(said, small.values()), key=order),
-                    (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can)
+                    (until - dt.timedelta(seconds=1)).astimezone(tz).date().isoformat() if until is not None else None, removed, can, climbed > DOUBTFUL * billed)

@@ -518,6 +518,7 @@ class AutoHooks:
     max_per_account: int
     retry: dt.timedelta
     enabled: Callable[[sqlite3.Connection], bool] | None = None               # the module switch (water); None = always on
+    hold_climb: Callable[[sqlite3.Connection], bool] | None = None            # WATER-CLIMB-WARN-2810: whether a large doubtful climb waits; None = never, and not told
     draft_ready: Callable[[sqlite3.Connection, str, dt.date, dt.date, str | None], Any] | None = None  # told once per new draft, with why it was not issued
 
 
@@ -638,13 +639,16 @@ def auto_generate(kind: BillKind, db: Any, now: dt.datetime, hooks: AutoHooks) -
                 status, waits = "created", None
                 bill = hooks.get_bill(conn, bid) if cur["auto_mode"] == "issue" else None
                 found = before_issue.look(kind, conn, bill, comp.snapshot, comp.readings) if bill is not None else before_issue.Found()
-                if found.why:
-                    waits = before_issue.hold(kind, conn, bid, found)  # BILL-SAME-DAYS-WARN-2800: a person decides
+                climb = found.readings.doubtful and hooks.hold_climb is not None and hooks.hold_climb(conn)
+                if found.why or climb:
+                    waits = before_issue.hold(kind, conn, bid, found, climb)  # BILL-SAME-DAYS-WARN-2800: a person decides
                 elif bill is not None:
                     try:
                         hooks.seal(conn, bill, comp, actor=None, issue_date=per.local_date(now, cur["timezone"]), request_id=None, client_request_id=None, found=found)
                         status = "issued"
                         out.issued += 1
+                        if hooks.hold_climb is not None:
+                            before_issue.tell_climbs(kind, conn, bid, found)
                     except ApiError as e:
                         hooks.log.warning(f"automatic {kind.log_word}issue refused: %s", e.code)
                 if status == "created" and hooks.draft_ready is not None:  # a draft waits for review: told once, in this transaction
