@@ -382,9 +382,9 @@ def _erase(world, name: str) -> dict:
         return local_privacy.purge_user(conn, f"dev-{name}")
 
 
-def _no_address(world) -> list[tuple[str, str]]:
+def _no_address(world) -> list[dict]:
     with world.db.connection(mode="read") as conn:
-        return [(r["state"], r["body"]) for r in conn.execute("SELECT state, body FROM notifications WHERE dedupe_key = ? ORDER BY rowid", (notify_mail_people.EMPTY,))]
+        return [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE dedupe_key = ? ORDER BY rowid", (notify_mail_people.EMPTY,))]
 
 
 @pytest.mark.parametrize("by_person", [True, False])
@@ -420,12 +420,15 @@ def test_an_address_that_somebody_else_has_stays(mail):
 
 def test_the_administrators_are_told_when_no_address_is_left(mail):
     _save(mail, OPS3)
+    with mail.db.connection() as conn:
+        conn.execute("UPDATE users SET display_name = 'Lee Someone' WHERE id = 'dev-ops3'")
     _erase(mail, "ops3")
     assert _recipients(mail) == [] and mail.c.get(f"{API}/notify/email").json()["configured"] is False
-    [(state, body)] = _no_address(mail)
-    assert (state, "לא נשארה כתובת" in body, OPS3 in body) == ("open", True, False)
+    [row] = _no_address(mail)
+    assert row["state"] == "open" and "לא נשארה כתובת" in row["body"]
+    assert not [x for x in ("ops3", "Lee", "Someone") if x in json.dumps(row, ensure_ascii=False)], "nothing about whose address it was"
     _save(mail, ADMIN)
-    assert [state for state, _body in _no_address(mail)] == ["resolved"]
+    assert [r["state"] for r in _no_address(mail)] == ["resolved"]
 
 
 @pytest.mark.parametrize("new,by_person,left", [("new@example.test", True, True), (None, True, True), ("LEE@example.test", True, False), ("new@example.test", False, False)])
