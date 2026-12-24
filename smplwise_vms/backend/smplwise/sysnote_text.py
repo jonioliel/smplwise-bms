@@ -211,10 +211,10 @@ NOTES: dict[str, tuple[str, str]] = {
 
     # ---------------------------------------------------------------- PAY-DETAILS-CONFIRM-2800: what changed (services/energy_notify.pay_details_changed)
     "pay.changed": ("השתנה: {what}", "Changed: {what}"),
-    "pay.payee": ("שם המוטב", "beneficiary name"),
+    "pay.payee": ("למי משלמים", "whom to pay"),
     "pay.bank": ("הבנק", "bank"),
     "pay.branch": ("הסניף", "branch"),
-    "pay.account": ("מספר החשבון", "account number"),
+    "pay.account": ("חשבון הבנק", "bank account"),
     "pay.link": ("הקישור לתשלום", "payment link"),
     "pay.text": ("ההסבר החופשי", "free text"),
     "pay.restored": ("השינוי הגיע בשחזור של גיבוי", "The change came with a restored backup"),

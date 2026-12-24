@@ -401,7 +401,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     # --- how to pay, beside what is to pay: numbers and addresses from left to right
     pay = ""
     if s.pay:
-        lines = "".join("<div>" + "".join(f'<span class="it">{name}: <b>{num(v) if name in ("סניף", "חשבון", "לבירורים") else typed(v)}</b></span>' for name, v in row) + "</div>"
+        lines = "".join("<div>" + "".join(f'<span class="it">{name}: <b>{num(v) if name in ("סניף", "חשבון בנק", "טלפון לבירורים") else typed(v)}</b></span>' for name, v in row) + "</div>"
                         for row in s.pay.lines)
         text = f'<div class="pt">{typed(s.pay.text)}</div>' if s.pay.text else ""
         pay = f'<div class="pay"><b class="ph2">איך משלמים</b><div>{lines}{text}</div></div>'
