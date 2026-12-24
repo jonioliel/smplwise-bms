@@ -22809,6 +22809,22 @@
     ]
   },
   {
+    "id": "R-DOCUMENTS-APP-2820-1",
+    "title": "The building's documents in the residents' app: a card for what waits, the pages as pictures, a dated confirmation",
+    "statement": "A resident finds a document that waits on home and all of them under Building documents, without a tab; opening is not reading, and 'I have read it' is said only after the gate has answered; a new version, a removed document, no connection and pages that are not ready each have their own words; nothing of a document is saved on the phone",
+    "task_ids": [
+      "DOCUMENTS-APP-2820"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DOCUMENTS-APP-2820-1"
+    ]
+  },
+  {
     "id": "R-TENANT-DOCUMENTS-2820-1",
     "title": "Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server)",
     "statement": "A resident sees only the published documents whose audience he is in now, as page pictures; opening and the dated confirmation are apart; a new version may ask to read again; a reminder goes only to whoever did not read; files are judged by their content, travel in a backup and are checked again after a restore",
