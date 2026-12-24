@@ -316,9 +316,11 @@ export interface ShiftPlanned {
   link: string | null;
 }
 
+/** `name` null: a team the reader may not know (`known`), or one that does not exist here. */
 export interface ShiftPlannedTeam {
   id: string;
   name: string | null;
+  known: boolean;
 }
 
 export interface ShiftRest {
