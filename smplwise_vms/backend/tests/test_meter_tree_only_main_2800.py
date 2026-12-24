@@ -4,10 +4,13 @@ true. A board that was marked as main by mistake is not proposed as the meter th
 The buildings here are invented."""
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 from meter_control_world import API, TREE, World
 from test_meters_easy_connect_2780 import w  # noqa: F401 - the fixture
 
+from smplwise.services import energy_store
 from smplwise.services import meter_tree as mt
 
 HOURS = range(0, 24)
@@ -157,3 +160,22 @@ def test_the_page_stops_proposing_when_the_main_meter_measures_less(world):
         if i == 1:
             assert set(says(world).values()) == {None, "only_main"}
     assert set(says(world).values()) == {None}
+
+
+@pytest.mark.parametrize("broken", ["the read fails", "the file cannot be opened"])
+def test_the_tree_opens_and_is_saved_when_the_measurements_cannot_be_read(world, monkeypatch, caplog, broken):
+    world.put(1, main=True)
+    for n in (2, 3):
+        world.put(n)
+
+    def fails(*_a, **_k):
+        raise sqlite3.OperationalError("database is locked")
+    if broken == "the read fails":
+        monkeypatch.setattr(energy_store.EnergyStore, "hours", fails)
+    else:
+        monkeypatch.setattr(energy_store, "store_for", fails)
+    assert says(world) == {1: None, 2: "only_main", 3: "only_main"}, "as when nothing was measured"
+    assert "the proposals of the meter tree" in caplog.text
+    out = world.tree({2: 1})
+    assert {i["meter_id"]: i["parent_id"] for i in out["items"]}[world.meter[2]] == world.meter[1]
+    assert {i["meter_id"]: i["placed"] for i in world.get(TREE)["items"]} == {world.meter[1]: False, world.meter[2]: True, world.meter[3]: False}

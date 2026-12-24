@@ -19,7 +19,8 @@ one press before the save. The reason of a proposal was only in the tooltip of i
   whose building is not known can be in any building, so it counts. The top of another building says nothing;
 * when the main meter measured clearly less than the meters under it would have measured together. The last 24 whole hours are compared, only
   the hours in which the main meter was read, and only from three such hours on. "Clearly" is more than a tenth and more than 1 kWh. The meters
-  that are under it already are counted too. Without measurements nothing changes.
+  that are under it already are counted too. Without measurements nothing changes. When `energy.db` cannot be read it is the same, with a warning in
+  the log: the page opens and the tree is saved.
 
 The other proposals (by the name, the kind of the unit, the floor, a shared system) are as they were. What was measured is read only when a
 proposal rests on it: one read of the quarter hours of `energy.db` for each meter.
@@ -51,8 +52,8 @@ The contract is the same: no new field, no new route, no migration.
 | Check | Result |
 |---|---|
 | `test_meter_tree_only_main_2800.py` on the released rule | FAILED, as it should |
-| the same and `test_meter_control_server_2780.py` on the code of `aa4fe2e55f` | PASS |
-| "another building": the pure case on the code of `aa4fe2e55f` | FAILED, as it should; it passes on the corrected code |
+| the four cases the review added (another building, pure and by the page; measurements that cannot be read, two ways) on `aa4fe2e55f` | FAILED, as they should |
+| the same file and `test_meter_control_server_2780.py` on the corrected code | PASS, 56 of 56 |
 | `meter-tree-weak-offers-2800.spec.ts`, desktop, tablet and phone | PASS, 12 of 12 |
 | 17 unit specs: this model, the texts in all languages, their numbers and their style | PASS, 176 of 176 |
 | `tsc`; `eslint` on the changed files | PASS |
