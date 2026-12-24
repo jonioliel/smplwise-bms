@@ -11,10 +11,11 @@ import { balanceParts, correctedParts } from '../src/water/billing-format';
 const plain = (words: string[]) => words.map((x) => x.replace(/\u00a0/g, ' '));
 
 test('the tile of the water bills', () => {
-  expect(correctedParts(undefined), 'nothing while no such bill waits').toEqual([]);
-  expect(plain(correctedParts({ paid: '460.20', to_refund: '283.20' }))).toEqual(['לאחר תיקון 460.20 ₪', 'להחזר 283.20 ₪']);
-  expect(plain(correctedParts({ paid: '743.40', to_add: '283.20' }))).toEqual(['לאחר תיקון 743.40 ₪', 'להשלמה 283.20 ₪']);
-  expect(plain(correctedParts({ paid: '610.20', to_refund: '283.20', to_add: '50.00' })), 'two numbers, never one').toEqual(['לאחר תיקון 610.20 ₪', 'להחזר 283.20 ₪', 'להשלמה 50.00 ₪']);
+  expect(correctedParts({}), 'nothing while no such bill waits').toEqual([]);
+  expect(plain(correctedParts({ corrected: { paid: '460.20', to_refund: '283.20' } }))).toEqual(['לאחר תיקון 460.20 ₪', 'להחזר 283.20 ₪']);
+  expect(plain(correctedParts({ corrected: { paid: '743.40', to_add: '283.20' } }))).toEqual(['לאחר תיקון 743.40 ₪', 'להשלמה 283.20 ₪']);
+  expect(plain(correctedParts({ corrected: { paid: '610.20', to_refund: '283.20', to_add: '50.00' } })), 'two numbers, never one').toEqual(['לאחר תיקון 610.20 ₪', 'להחזר 283.20 ₪', 'להשלמה 50.00 ₪']);
+  expect(plain(correctedParts({ refund_marked: '283.20' })), 'the correction was marked as paid, and nobody knows whether the money went back').toEqual(['סומנו כשולמו עם 283.20 ₪ להחזר']);
 });
 
 test('the customers: what is to add is a part of what is to pay', () => {

@@ -83,8 +83,31 @@ def test_a_correction_without_a_difference_adds_nothing_to_the_tile(w):
 
 
 def test_once_the_correction_is_marked_the_tile_counts_it(w):
+    """The mark does not say whether the 283.20 went back, so they are still told: 743.40 - 460.20."""
     w.paid(corrected(w, WATER, "743.40", "460.20"), WATER)
-    assert tiles(w) == {"open": "0.00", "paid": "460.20"}
+    assert tiles(w) == {"open": "0.00", "paid": "460.20", "refund_marked": "283.20"}
+
+
+def test_an_addition_that_was_marked_leaves_nothing_to_tell(w):
+    w.paid(corrected(w, WATER, "460.20", "743.40"), WATER)
+    assert tiles(w) == {"open": "0.00", "paid": "743.40"}
+
+
+def test_a_marked_refund_is_told_also_after_the_next_correction(w):
+    """743.40 paid, 460.20 marked, 500.00 now: 283.20 were to refund and 39.80 are to add. They are not one number."""
+    first = corrected(w, WATER, "743.40", "460.20")
+    w.paid(first, WATER)
+    of(w, WATER, w.correct(first, WATER), "500.00")
+    assert tiles(w) == {"open": "39.80", "paid": "460.20", "corrected": {"paid": "500.00", "to_add": "39.80"}, "refund_marked": "283.20"}
+
+
+@BOTH
+def test_the_card_tells_the_refund_of_a_correction_that_was_marked(w, base):
+    w.paid(corrected(w, base, "743.40", "460.20"), base)
+    card = w.api("GET", f"/customers/{w.customers[DANA]['id']}/parts")["bills"]
+    [item] = card["items"]
+    assert (item["state"], item["total"], item["refund_marked"], "difference" in item) == ("paid", "460.20", "283.20", False)
+    assert (card["to_pay"], "to_refund" in card) == ("0.00", False)
 
 
 def test_by_the_setting_the_bill_is_to_pay_and_the_money_that_was_paid_stays(w):
@@ -92,6 +115,12 @@ def test_by_the_setting_the_bill_is_to_pay_and_the_money_that_was_paid_stays(w):
     w.api("PUT", "/energy/billing-settings", {"paid_correction_to_pay": True})
     corrected(w, WATER, "743.40", "460.20")
     assert tiles(w) == {"open": "460.20", "paid": "743.40"}
+
+
+def test_by_the_setting_too_a_marked_refund_leaves_a_trace(w):
+    w.api("PUT", "/energy/billing-settings", {"paid_correction_to_pay": True})
+    w.paid(corrected(w, WATER, "743.40", "460.20"), WATER)
+    assert tiles(w) == {"open": "0.00", "paid": "460.20", "refund_marked": "283.20"}
 
 
 # ---------------------------------------------------------------- the customers

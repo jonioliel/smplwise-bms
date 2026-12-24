@@ -28,6 +28,7 @@ const KINDS = {
   refund: { now: { open: '1696.90', paid: '1291.61', corrected: { paid: '1008.41', to_refund: '283.20' } }, was: { open: '2157.10', paid: '548.21' }, he: ['לאחר תיקון 1,008.41 ₪', 'להחזר 283.20 ₪'], en: ['After correction 1,008.41 ₪', 'Refund due 283.20 ₪'] },
   both: { now: { open: '1746.90', paid: '1391.61', corrected: { paid: '1158.41', to_refund: '283.20', to_add: '50.00' } }, was: { open: '2307.10', paid: '548.21' },
     he: ['לאחר תיקון 1,158.41 ₪', 'להחזר 283.20 ₪', 'להשלמה 50.00 ₪'], en: ['After correction 1,158.41 ₪', 'Refund due 283.20 ₪', 'Balance due 50.00 ₪'] },
+  marked: { now: { open: '1696.90', paid: '1008.41', refund_marked: '283.20' }, was: { open: '1696.90', paid: '1008.41' }, he: ['סומנו כשולמו עם 283.20 ₪ להחזר'], en: ['Marked as paid with 283.20 ₪ to refund'] },
 } as const;
 
 async function waterBills(page: Page, sums: object | undefined, lang: 'he' | 'en', theme: 'light' | 'dark') {
@@ -44,7 +45,7 @@ for (const [kind, k] of Object.entries(KINDS)) {
       await waterBills(page, BEFORE ? k.was : k.now, lang, theme);
       await shot(page, info, `tile-${kind}-${lang}-${theme}`);
       if (BEFORE) return;
-      await expect(page.locator('[data-bt="paid"]')).toHaveText(kind === 'refund' ? '1,291.61' : '1,391.61');
+      await expect(page.locator('[data-bt="paid"]')).toHaveText({ refund: '1,291.61', both: '1,391.61', marked: '1,008.41' }[kind]!);
       const said = page.locator('[data-bt="corrected"] > span');
       await expect(said).toHaveCount(k[lang].length);
       for (const [i, words] of k[lang].entries()) await expect(said.nth(i)).toContainText(words);
@@ -66,6 +67,7 @@ const items = [
   { ...bill, id: 'add', utility: 'water', number: '2026-10-1002B', total: '150.00', ...(BEFORE ? { state: 'open' } : { state: 'corrected', due_date: null, to_pay: '50.00', difference: '50.00' }) },
   { ...bill, id: 'usual', utility: 'power', number: '2026-11-1002A', starts_on: '2026-11-01', ends_on: '2026-11-30', total: '300.00', state: 'open' },
   { ...bill, id: 'refund', utility: 'power', number: '2026-10-1002B', total: '460.20', ...(BEFORE ? { state: 'open' } : { state: 'corrected', due_date: null, to_pay: '0.00', difference: '-283.20' }) },
+  { ...bill, id: 'marked', utility: 'water', number: '2026-09-1002B', starts_on: '2026-09-01', ends_on: '2026-09-30', total: '410.00', state: 'paid', ...(BEFORE ? {} : { refund_marked: '90.00' }) },
 ];
 const owed = BEFORE ? { to_pay: '910.20', open: 3, late: 0 } : { to_pay: '350.00', open: 2, late: 0, to_refund: '283.20', to_add: '50.00' };
 
@@ -97,6 +99,7 @@ for (const [lang, theme] of [['he', 'light'], ['he', 'dark'], ['en', 'light']] a
     if (BEFORE) return;
     await expect(card.locator('[role="listitem"]', { hasText: '460.20' })).toContainText(refund);
     await expect(card.locator('[role="listitem"]', { hasText: '150.00' })).toContainText(add);
+    await expect(card.locator('[role="listitem"]', { hasText: '410.00' })).toContainText('90.00');
     if (info.project.name !== 'mobile') await expect(card.locator('.kpi [data-difference]')).toHaveCount(2);
     expect(await cut(page, 'customer-card-view', '.kpi [data-difference], [role="listitem"] small, [role="listitem"] .tag')).toEqual([]);
   });
