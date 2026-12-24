@@ -80,6 +80,8 @@ for (const lang of LANGS) {
       await bills(page, lang);
       await gotoApp(page, at('/infra/electricity/customers', 'light'));
       await expect(page.locator('customer-card-list, [data-elec="customers"]').first()).toBeVisible({ timeout: 25_000 });
+      // the rows arrive after the screen: without this the picture could be taken of an empty list
+      await expect(page.getByText('050-555-0142').first()).toBeVisible({ timeout: 25_000 });
       await keep(page, 'cu-1-list', info.project.name);
       await page.goto('about:blank');
       await gotoApp(page, at('/infra/electricity/customers/e-c1', 'light'));
