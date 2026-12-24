@@ -9,7 +9,7 @@ from . import ExactModel, Num
 from .shift_handover import ShiftHandover
 
 # routes without a JSON body
-NO_JSON: frozenset[str] = frozenset({"GET /shift/events/{event_id}/photo"})
+NO_JSON: frozenset[str] = frozenset()
 # JSON routes without a model yet (counted by scripts/wire_ratchet.py)
 UNMODELLED: frozenset[str] = frozenset()
 
