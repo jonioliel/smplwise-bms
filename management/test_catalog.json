@@ -35105,11 +35105,13 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_resident_bills_turnover_hour_2810.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-resident-bills-hour-2810.spec.ts",
+      "cd frontend && npm run build:resident && npx playwright test -c playwright.resident-bills.config.ts -g \"the hour of a turnover\" --workers=1"
     ],
     "expected": "A bill that begins or ends at the hour of a turnover shows that hour in the residents' app, as the paper bill does; A bill of whole days looks as before",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-23 for 2.81.",
+    "notes": "Registered 2026-12-23 for 2.81; boarded 2.80 on 2026-12-24.",
     "commit": null,
     "environment": null,
     "evidence": [],

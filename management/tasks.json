@@ -51552,7 +51552,7 @@
     "test_ids": [
       "AT-RESIDENT-BILLS-TURNOVER-HOUR-2810-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -51562,10 +51562,13 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "smplwise_vms/backend/smplwise/services/resident_bills.py",
+      "frontend/src/resident/bills-logic.ts",
       "docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.81, by the release lead"
+      "docs/changes/RESIDENT-BILLS-TURNOVER-HOUR-2810.md",
+      "2026-12-24: Boarded the 2.80 train at a81188b86 (branch head e3768a19a)"
     ],
     "owner": null,
     "commit": null,

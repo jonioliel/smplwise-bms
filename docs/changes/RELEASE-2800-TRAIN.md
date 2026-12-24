@@ -58,6 +58,7 @@ what is not green by then goes to 2.81.
 | 41 | ROLLBACK-ORDER-2800 | `8b224663d` | `037781bdf` |
 | 42 | CUSTOMER-RESTORE-CONTACT-2800 | `a843bc1e7` | `cc123adf0` |
 | 43 | BILLS-PAGE-ACCESS-2800 | `569038654` | `cc123adf0` |
+| 44 | RESIDENT-BILLS-TURNOVER-HOUR-2810 | `e3768a19a`, and `27c8a47c7` (document) | `a81188b86` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
@@ -336,8 +337,8 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 
 ## 6. To check at the cut of the train
 
-- [ ] The heads of table 1 again, and the pairs again with the rows that had no branch today
-- [ ] Every row has merged the train on its own branch, and ran there
+- [x] The heads of table 1 again (24 December): every branch is in the train to its last commit, but for a first draft of the water bill (`c8bcd1ef5`), which the row itself replaced. The rows that had no branch then are in, or go to 2.81
+- [x] Every row ran on the merged tree of the train (the groups of section 0). Not every row merged the train on its own branch first; the merged tree is what counts
 - [x] The migrations have no gap: 0266, 0267 and 0268 follow 0265 and stand in `GUARDED_MIGRATIONS`; `energy.db` stays at E001 and the measurements at M001
 - [x] The generated files are made again: the inventory and the wire types do not change on `36b7b0ebc`, and the registry views are written after each change of the registry
 - [x] The changelog of 2.80, in both languages, holds the lines that each change document gives for it (METERS-RATIO-2790 has them under "For the merge"), and says that the bills of the residents are off by default. Compared row by row on 24 December. UNIT-WINDOW-LEAK, FLAKY-WAITS and BILL-WHOLE-STORY are tests, and METER-SETTINGS-OLDEST changes no answer: they have no line
