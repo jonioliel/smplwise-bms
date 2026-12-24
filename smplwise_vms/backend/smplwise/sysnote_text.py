@@ -227,6 +227,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "pay.account": ("חשבון הבנק", "bank account"),
     "pay.link": ("הקישור לתשלום", "payment link"),
     "pay.text": ("ההסבר החופשי", "free text"),
+    "pay.footer_note": ("ההערה הקבועה בתחתית החשבון", "fixed note at the bottom of the bill"),
     "pay.restored": ("השינוי הגיע בשחזור של גיבוי", "The change came with a restored backup"),
     "pay.not_told_any_more": ("לא תישלח יותר הודעה על שינוי של פרטי התשלום", "Changes of the payment details are no longer reported"),
 

@@ -164,14 +164,17 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     out["numbering"]["format"] = "YYYY-MM-NNNN"
     out["pay_confirm"] = how_to_pay.confirms(out["pay_confirm"])
     out["how_to_pay"] = how_to_pay.stored(out["how_to_pay"])
+    if not isinstance(out["business"][how_to_pay.NOTE], str):  # an archive that was changed by hand
+        out["business"][how_to_pay.NOTE] = ""
     out["pay_on_paper"] = out["pay_on_paper"] is not False
     return out
 
 
 def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None, by: str = "",
                     confirmed: str | None = None) -> tuple[dict[str, Any], list[str]]:
-    """`by`: the name of whoever saves, kept beside "how to pay". `confirmed`: what he confirmed of it (how_to_pay.must_confirm)."""
+    """`by`: the name of whoever saves, kept beside "how to pay". `confirmed`: what he confirmed of it and of the fixed note (how_to_pay.must_confirm)."""
     cur = read_settings(conn)
+    was, asks = how_to_pay.words(cur), cur["pay_confirm"] != "log"  # the setting that is there, whatever this request makes of it
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
     changed: list[str] = []
@@ -205,9 +208,7 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
         cur["auto"]["delay_hours"] = h
         changed.append("auto")
     if "how_to_pay" in patch:
-        was, cur["how_to_pay"] = cur["how_to_pay"], how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
-        if cur["pay_confirm"] != "log":  # the setting that is there, whatever this request makes of it
-            how_to_pay.must_confirm(was, cur["how_to_pay"], confirmed)
+        cur["how_to_pay"] = how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
         changed.append("how_to_pay")
     if "pay_confirm" in patch:
         cur["pay_confirm"] = patch["pay_confirm"]
@@ -215,6 +216,8 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
     if "pay_on_paper" in patch:
         cur["pay_on_paper"] = patch["pay_on_paper"]
         changed.append("pay_on_paper")
+    if asks:
+        how_to_pay.must_confirm(was, how_to_pay.words(cur), confirmed)
     cur["revision"] += 1
     _store_settings(conn, cur)
     return cur, changed
