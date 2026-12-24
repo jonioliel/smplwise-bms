@@ -124,6 +124,7 @@ for (const medium of ['electricity', 'water'] as const) {
     const check = page.locator(`${card} ${CHECK}`);
     await onTheSecond(page, medium);
     await page.locator(`${card} [data-meter-replace]`).click();
+    await page.locator(`${card} ${medium === 'water' ? '#wsr' : '[data-replace-start]'}`).fill('0'); // METER-REPLACE-START-2800: nothing is asked without it
     await check.click();
     await expect.poll(() => asked).toEqual([b]);
     await page.goBack();
