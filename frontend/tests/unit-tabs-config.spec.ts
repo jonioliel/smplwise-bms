@@ -110,7 +110,7 @@ test('a section never ends up empty, and the way back to the editor cannot be hi
 test('every registry section comes from the arrays of nav.ts (nothing duplicated) and the map lost its device tab', () => {
   // TABSET-293: multimedia, infrastructure (+ its two page rows) and the tickets area joined the registry
   // SERVICEIA1-295: the tickets area's level-1 row is its sections, and the two sections with several pages have their page rows; CR-WATER78: the water page row
-  expect(TAB_SECTIONS.map((s) => s.id)).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'shift', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.electricity.control', 'infra.electricity.meter', 'infra.electricity.account', 'infra.generator', 'infra.water', 'infra.water.account', 'infra.water.settings', 'tickets', 'tickets.requests', 'tickets.vendors', 'tickets.scopes', 'tenants', 'tenants.structure', 'customers.card', 'customers.match', 'customers.place', 'system', 'system.security', 'system.infra']); // + tenants: RELEASE-2690-TRAIN; the parts of an account, the water settings and the infrastructure settings: ELEC-ONE-PLACE-2780; customers.*: CUSTOMER-CARD-2780
+  expect(TAB_SECTIONS.map((s) => s.id)).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'shift', 'shift.now', 'shift.board', 'shift.team', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.electricity.control', 'infra.electricity.meter', 'infra.electricity.account', 'infra.generator', 'infra.water', 'infra.water.account', 'infra.water.settings', 'tickets', 'tickets.requests', 'tickets.vendors', 'tickets.scopes', 'tenants', 'tenants.structure', 'customers.card', 'customers.match', 'customers.place', 'system', 'system.security', 'system.infra']); // + tenants: RELEASE-2690-TRAIN; the parts of an account, the water settings and the infrastructure settings: ELEC-ONE-PLACE-2780; customers.*: CUSTOMER-CARD-2780
   const byId = Object.fromEntries(TAB_SECTIONS.map((s) => [s.id, ids(s.tabs())]));
   expect(byId['areas']).toEqual(['devices', 'security', 'shift', 'explore', 'multimedia', 'wiskey', 'infra', 'tickets']); // CR-015: multimedia sits between the map and WisKey; CR-023: תשתיות after WisKey; CR-038: the optional tickets area last
   expect(byId['devices']).toEqual(['building', 'synoptic', 'calendars', 'automations', 'announce']); // CALENDARS-UI-2310: + יומנים (hidden unless the module is on in the home menu); 2.29.0 (owner decision 6): the synoptic map tab between מבט על and קברניט; ANNOUNCE-295: + הכרזות; NOTICEADD-295: לוח הודעות moved to the rail; 0.1.154: the home area's tabs (the schedules became the first segment of the second, קברניט)
@@ -120,7 +120,7 @@ test('every registry section comes from the arrays of nav.ts (nothing duplicated
   expect(byId['explore']).toEqual(['sites', 'floors', 'presence']); // WHOIN034-295: "מי במבנה" (presence.view)
   expect(MAP_HREFS).not.toContain('#/explore/entities');
   expect(AREA_TABS.system.some((t) => t.href === ENTITIES_SETTINGS_HREF)).toBe(true);
-  for (const s of TAB_SECTIONS) expect(s.tabs().length, s.id).toBeGreaterThan(1 - (['wiskey', 'shift'].includes(s.id) ? 1 : 0)); // SHIFT-NAV-2820: the board and the team join the shift with SHIFT-SCREENS-2820
+  for (const s of TAB_SECTIONS) expect(s.tabs().length, s.id).toBeGreaterThan(1 - (s.id === 'wiskey' ? 1 : 0));
 });
 
 test('tab rows follow the order and the hidden list; permissions still apply first', () => {

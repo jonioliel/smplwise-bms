@@ -67,7 +67,7 @@ test('a time of the zone becomes its instant, in winter and in summer', () => {
 
 test('two people with the same first name get a letter of the family name', () => {
   const s = shortNames(['Dan Levi', 'Dan Katz', 'Noa Bar']);
-  expect([s('Dan Levi'), s('Noa Bar')]).toEqual(['Dan L׳', 'Noa']);
+  expect([s('Dan Levi'), s('Noa Bar')]).toEqual(['Dan L.', 'Noa']);
   expect(warningsText([])).toBe('');
 });
 
