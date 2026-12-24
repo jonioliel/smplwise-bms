@@ -2,7 +2,7 @@
 import { tr } from '../i18n/msg/electricity';
 import type { HowField } from './how-to-pay';
 
-/** One name for each, here, on the paper of both bills (how-to-pay.ts `PAPER_NAMES`, water/i18n.ts, bill_pdf_model.py) and on the page of the resident. */
+/** One name for each, here, on the paper of both bills (elec-bill-paper.ts `PAY_HE`, water/i18n.ts, bill_pdf_model.py) and on the page of the resident. */
 export const payNames = (): Record<HowField, string> => ({
   payee: tr('למי משלמים'), bank: tr('בנק'), branch: tr('סניף'), account: tr('חשבון בנק'), phone: tr('טלפון לבירורים'), link: tr('קישור לתשלום'), text: tr('הסבר חופשי'),
 });
