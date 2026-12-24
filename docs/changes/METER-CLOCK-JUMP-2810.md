@@ -70,8 +70,9 @@ Merging with METER-UNIT-FLIP-2810 (both rows are from the same time) stops in th
 
 What ran (24.12, on the test server):
 
-- `tests/test_meter_clock_jump_2810.py`: 109 pass. The same file on 2.80 is red: 80 of 109 fall. The 29 that pass there are of a clock that is behind, of a server that was off, and of days of 23 and
-  25 hours, where nothing was wrong.
+- `tests/test_meter_clock_jump_2810.py`: 109 pass. The same file on 2.80 is red: 80 of 109 fall. The 29 that pass there are where nothing was wrong
+  or nothing may move: a clock that is behind (20), a server that was off, days of 23 and 25 hours, a gateway with its own clock, a meter that was replaced meanwhile, energy that is not what
+  the readings say, and one random clock in both media.
 - The bills of the three days fell twice before that, each time by what the test expected; the code did not change. First its gateway had a right clock of its own, so nothing was kept at a
   wrong time and there was nothing to move. Then it looked at two minutes of every five, and the correction in the audit log was 3 minutes short. In both the energy at 11:30 was right
   (138.0 kWh). Now one clock for both and a gateway with its own are two cases, and the look is every minute, as on a server.
