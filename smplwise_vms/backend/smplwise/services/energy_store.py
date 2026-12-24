@@ -325,12 +325,11 @@ class EnergyStore:
             return result
         after_unavailable = bool(cur["unavailable"])
         conn.execute("UPDATE cursor SET seen_ts = ?, seen_value_wh = ?, unavailable = 0 WHERE meter_id = ?", (s.ts, s.value_wh, mid))
-        stored_ts = cur["stored_ts"]
+        stored_ts, last_ts, seen_ts = cur["stored_ts"], cur["last_ts"], cur["seen_ts"]
         # METER-LEVEL-MEMORY-2800: until this look the clock of the server was behind the last reading, which was taken before it went back
-        clock_back = cur["seen_ts"] is not None and cur["last_ts"] is not None and cur["last_ts"] < s.ts and (
-            cur["seen_ts"] < cur["last_ts"] or (cur["seen_ts"] == cur["last_ts"] and cur["seen_value_wh"] != cur["last_value_wh"]))
+        clock_back = seen_ts is not None and last_ts is not None and seen_ts <= last_ts < s.ts and (seen_ts < last_ts or cur["seen_value_wh"] != cur["last_value_wh"])
         due = (
-            cur["last_ts"] is None
+            last_ts is None
             or stored_ts is None
             or (s.value_wh != cur["stored_value_wh"] and s.ts - stored_ts >= MIN_STORE_GAP_S)
             or s.ts - stored_ts >= HEARTBEAT_S
@@ -340,7 +339,7 @@ class EnergyStore:
         )
         if not due:
             return result
-        state = ec.CounterState(cur["last_ts"], cur["last_value_wh"], cur["held_ts"], cur["held_value_wh"], cur["held_kind"], cur["last_reset"])
+        state = ec.CounterState(last_ts, cur["last_value_wh"], cur["held_ts"], cur["held_value_wh"], cur["held_kind"], cur["last_reset"])
         if not ec.plain(state, s.ts, s.value_wh, s.max_kw, self.profile):
             state = self._remembered(conn, mid, state, clock_back)
         outcome = ec.process(state, s.ts, s.value_wh, s.max_kw, s.last_reset, self.profile)
