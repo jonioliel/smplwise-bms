@@ -152,19 +152,67 @@ def test_a_mark_that_was_taken_stays_taken_through_two_backups_without_the_log(h
     assert who_sees(g) == {g.dana: 1, g.ron: 1, gil: 0}
 
 
-def test_an_undone_turnover_leaves_no_last_day(home):  # noqa: F811
-    """What the log says last is that there is none."""
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_a_last_day_holds_when_the_log_does_not_say_any_more_who_was_marked(home, mode):  # noqa: F811
+    """The row of the mark is older than the days the log is kept for, and the one of the turnover is there."""
     from smplwise.services import customer_turnover
 
     g = home  # noqa: F811
-    path = archive(g)
+    older = archive(g)
+    gil = person(g, GIL, "050-000-0133")
+    sees(g, g.home, gil)
+    newer = archive(g)
+    forget_the_log(g)
     with g.db.connection() as conn:
-        record = {"from": g.home, "ends_on": "2026-08-31", "stopped": []}
-        customer_turnover._stop_bills(conn, g.ron, record)
-        customer_turnover._go_on_with_bills(conn, record)
-    assert until(g, g.ron) == [(1, None)]
-    restore(g, path)
-    assert until(g, g.ron) == [(1, None)]
+        customer_turnover._stop_bills(conn, gil, {"from": g.home, "ends_on": "2026-08-31", "stopped": []})
+    for time in ("once", "twice"):
+        restore(g, older)
+        assert gil not in who_sees(g), time
+        restore(g, newer, mode)
+        assert until(g, gil) == [(1, "2026-08-31")], time
+    restore(g, newer)
+    assert until(g, gil) == [(1, "2026-08-31")], "and once more over itself"
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+@pytest.mark.parametrize("before", ["he was marked", "the mark was taken first", "without the log"])
+def test_a_card_of_another_person_does_not_give_the_first_one_his_mark_through_two_backups(home, before, mode):  # noqa: F811
+    """A backup from before the card, one where it is Gil's, with his mark, and then the card is Noa's, who was marked as well. The first restore
+    takes the card, and the second one brings Gil back with the number that is not hers."""
+    g = home  # noqa: F811
+    older = archive(g)
+    card = person(g, GIL, "050-000-0133")
+    sees(g, g.home, card)
+    gils = archive(g)
+    if before == "the mark was taken first":
+        sees(g, g.home, card, False)
+    change(g, card, name="נועה גל", phone="050-000-0134")
+    sees(g, g.home, card)
+    noas = archive(g)
+    if before == "without the log":
+        forget_the_log(g)
+    restore(g, older)
+    assert card not in who_sees(g)
+    assert restore(g, gils, mode)["customers_left_out"].get("marks") == 1
+    assert who_sees(g) == {g.dana: 1, g.ron: 1, card: 0}
+    restore(g, older)
+    assert card not in who_sees(g)
+    restore(g, noas, mode)
+    assert rows(g, "SELECT name FROM tenant_cards WHERE id = ?", card) == [("נועה גל",)]
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_the_person_of_the_new_number_keeps_the_mark_through_two_backups(home, mode):  # noqa: F811
+    """The newest backup has the number that is on the card today."""
+    g = home  # noqa: F811
+    older = archive(g)
+    card = person(g, GIL, "050-000-0133")
+    change(g, card, name="נועה גל", phone="050-000-0134")
+    sees(g, g.home, card)
+    newest = archive(g)
+    restore(g, older)
+    assert "marks" not in restore(g, newest, mode)["customers_left_out"]
+    assert who_sees(g) == {g.dana: 1, g.ron: 1, card: 1}
 
 
 # ================================================================ whoever is owed them keeps them

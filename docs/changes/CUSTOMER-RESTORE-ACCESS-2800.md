@@ -20,8 +20,10 @@ every backup, with or without customers of its own:
 - a last day that the mark was given since (a turnover) holds, and is not counted as a mark that ended. The turnover and its undo write it in the log;
 - the same person keeps it.
 
+- it ends where the card comes back with a number from before the last one that was written on it here, also when a restore in between took the card away.
+
 The rows of before are what the office decided only when they were made here. The first restore writes one line in the log (`customers.contacts.replaced`,
-ids only) with what the log did not say and its rows did. After it only the log counts, and a card that was written since the restore. So an older
+ids, days and times only) with what its rows said: who was marked, the last days, and when a number was written on each card. After it only the log counts, and a card that was written since the restore. So an older
 backup and then a newer one, also on a new machine, end with the marks of the newer one, without what the office took.
 
 A mark that a new number ended, or a restore, is in the log like one the office took (`customers.contact.set` with `why`), so a second restore, or
@@ -29,6 +31,9 @@ another backup, does not bring it back. In a merge, whoever comes in to a custom
 The answer and the sentence on the backup screen count who lost it (`marks`), and so does the log (`bill_marks_ended` in `tenants.restore.after`).
 
 Known limit: a full restore brings back the state of the backup, so a turnover that was made since has to be made again.
+
+Known limit: what a restore keeps in the log is there as long as the log is kept (a year, or as it is set). A second restore after that takes the rows of the
+first one for what the office decided.
 
 Known limit: a card that was given to another person, who was then marked, loses the mark when a backup from before that is restored, and a newer one does not
 bring it back: the office marks him again. The backup screen says how many, and the log names the customer and the card of each (`customers.contact.set`, `why`:

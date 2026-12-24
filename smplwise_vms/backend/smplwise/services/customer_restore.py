@@ -92,13 +92,16 @@ def _people_said(conn: sqlite3.Connection) -> dict[tuple[Any, Any], dict[str, An
     """{(customer, card): the last the log says of him there}: whether he is `in` it, whether he `sees` the bills (None: not said) and when, and
     `until`, his last day, only where something is said of it (None: there is none). (customer, None): the customer was separated from its bills,
     so nobody of then sees them. (None, None): the `customers` and the `cards` that were here when the log was silent of some of them: such a card
-    was not marked at such a customer, unless it is said here (`_not_any_more`)."""
+    was not marked at such a customer, unless it is said here (`_not_any_more`). (None, card): `number`, the last writing of a number on that card
+    that a restore replaced (`_older_number`)."""
     out: dict[tuple[Any, Any], dict[str, Any]] = {}
     for r in conn.execute("SELECT at, action, resource_id, details_json FROM audit_log WHERE action IN "
                           "('customers.contact.set', 'customers.contact.remove', 'customers.separate', ?) ORDER BY id", (ROWS_BEFORE,)).fetchall():
         said = json.loads(r["details_json"] or "{}")
         if r["action"] == ROWS_BEFORE:
-            out |= {(c, card): {"in": True, "sees": sees, "at": r["at"]} for sees, k in ((True, "marked"), (False, "ended")) for c, card in said[k]}
+            for sees, k in ((True, "marked"), (False, "ended")):
+                out |= {(c, card): {**out.get((c, card), {}), "in": True, "sees": sees, "at": r["at"]} for c, card in said[k]}  # a last day that was said stays
+            out |= {(None, card): {"number": max(tuple(n), out.get((None, card), {}).get("number", ("", 0)))} for card, n in said["numbers"].items()}
             if "cards" in said:
                 out[(None, None)] = {"customers": set(said["customers"]), "cards": set(said["cards"]), "at": r["at"]}
             for c, card, day in said["until"]:
@@ -126,6 +129,17 @@ def _not_any_more(said: Mapping[tuple[Any, Any], Mapping[str, Any]], r: Mapping[
     if (last is None or last["sees"] is None) and there and pair[0] in there["customers"] and pair[1] in there["cards"]:
         return bool(there["at"] >= str(r.get("created_at")))
     return last is not None and last["sees"] is False and last["at"] >= str(r.get("created_at"))
+
+
+def _number(card: Mapping[str, Any]) -> tuple[str, int]:
+    """When the number was written on the card, in the order of gate_bills_store.new_numbers_after_restore."""
+    return card.get("phone_changed_at") or "", card.get("phone_changed_us") or 0
+
+
+def _older_number(said: Mapping[tuple[Any, Any], Mapping[str, Any]], card: Mapping[str, Any]) -> bool:
+    """`card` came from an archive, and another number was written on it here after that archive was made: whom the marks of that archive were
+    given to is not who has the card since."""
+    return _number(card) < said.get((None, card.get("id")), {}).get("number", ("", 0))
 
 
 class _Merge:
@@ -334,9 +348,10 @@ class _Merge:
         here = {tuple(r) for r in self.conn.execute("SELECT customer_id, card_id FROM customer_contacts").fetchall()}
         others = self._somebody_else()
         erased = {r[0]: r[1] is not None for r in self.conn.execute("SELECT id, purged_at FROM tenant_cards").fetchall()}
+        older = {c.get("id") for c in _rows(self.data, "tenant_cards") if _older_number(said, c)}
         for r in _rows(self.data, "customer_contacts"):
             if r.get("sees_bills") and (r.get("customer_id"), r.get("card_id")) not in here and (
-                    r.get("card_id") in erased or r.get("customer_id") in others or _not_any_more(said, r)):
+                    r.get("card_id") in erased or r.get("card_id") in older or r.get("customer_id") in others or _not_any_more(said, r)):
                 r["sees_bills"] = 0
                 self.left["marks"] += not erased.get(r.get("card_id"))  # an erased one stays out with his card, and is told with it
             elif r.get("sees_bills"):
@@ -367,15 +382,15 @@ def _earlier(day: str | None, other: str | None) -> str | None:
 
 
 class Today(NamedTuple):
-    """Before a restore that replaces the rows: who each resident card says and when it was written, the customers, and of each contact whether he
-    receives the bills and until when."""
+    """Before a restore that replaces the rows: who each resident card says, when it and its number were written, the customers, and of each
+    contact whether he receives the bills and until when."""
     cards: dict[str, dict[str, Any]]
     customers: set[str]
     people: dict[tuple[str, str], tuple[int, str | None]]
 
 
 def today(conn: sqlite3.Connection) -> Today:
-    return Today({r["id"]: dict(r) for r in conn.execute("SELECT id, name, phone, updated_at FROM tenant_cards").fetchall()},
+    return Today({r["id"]: dict(r) for r in conn.execute("SELECT id, name, phone, updated_at, phone_changed_at, phone_changed_us FROM tenant_cards").fetchall()},
                  {r[0] for r in conn.execute("SELECT id FROM customers").fetchall()},
                  {(r[0], r[1]): (r[2], r[3]) for r in conn.execute("SELECT customer_id, card_id, sees_bills, bills_until FROM customer_contacts").fetchall()})
 
@@ -386,9 +401,9 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
     archive was made; a last day that it had holds. The log says it, and where it does not say anything any more, the rows of before do.
 
     Rows that came from an archive themselves say nothing of what the office decided: after an earlier restore (`ROWS_BEFORE` in the log) only the
-    log counts, and a card that was written since. So the first restore keeps in the log what only its rows said, also of whoever this
-    archive does not have, and another restore neither brings back what ended nor takes what an older backup did not know. Returns how many
-    cards lost the mark."""
+    log counts, and a card that was written since. So the first restore keeps in the log what its rows said, also of whoever this archive does
+    not have and when a number was written on each card, and another restore neither brings back what ended nor takes what an older backup did
+    not know. Returns how many cards lost the mark."""
     said, lost = _people_said(conn), set()
     replaced = conn.execute("SELECT MAX(at) FROM audit_log WHERE action = ?", (ROWS_BEFORE,)).fetchone()[0]
 
@@ -397,12 +412,14 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
 
     def another(card: Mapping[str, Any]) -> bool:
         was = before.cards.get(card["id"])
-        return was is not None and (replaced is None or was["updated_at"] >= replaced) and not all(_alike(k, card[k], was[k]) for k in ("name", "phone"))
+        if was is not None and (replaced is None or was["updated_at"] >= replaced):
+            return not all(_alike(k, card[k], was[k]) for k in ("name", "phone"))
+        return _older_number(said, card)
 
-    others = {r["id"] for r in conn.execute("SELECT id, name, phone FROM tenant_cards").fetchall() if another(r)}
+    others = {r["id"] for r in conn.execute("SELECT id, name, phone, phone_changed_at, phone_changed_us FROM tenant_cards").fetchall() if another(r)}
     own = replaced is None  # the rows of before were made here
-    # a turnover of before 2.81 wrote the day in the row alone, and the log still says that he was marked without one
-    until = {p: day for p, (sees, day) in before.people.items() if own and sees and day and day != said.get(p, {}).get("until")}
+    # also a day that the log says today: what is said now is kept longer, and a turnover of before 2.81 wrote the day in the row alone
+    until = {p: day for p, (sees, day) in before.people.items() if own and sees and day}
     ended = []
     for r in conn.execute("SELECT customer_id, card_id, created_at, bills_until FROM customer_contacts WHERE sees_bills = 1").fetchall():
         pair = (r["customer_id"], r["card_id"])
@@ -416,11 +433,13 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
         day = _earlier(r["bills_until"], until.get(pair) or said.get(pair, {}).get("until"))
         if day != r["bills_until"]:
             conn.execute("UPDATE customer_contacts SET bills_until = ? WHERE customer_id = ? AND card_id = ?", (day, *pair))
-    if before.people or conn.execute("SELECT 1 FROM customer_contacts LIMIT 1").fetchone():
+    numbers = {i: _number(c) for i, c in before.cards.items() if _number(c)[0] >= (replaced or "0")}
+    if before.people or numbers or conn.execute("SELECT 1 FROM customer_contacts LIMIT 1").fetchone():
         marked = [p for p, (sees, _) in before.people.items() if sees]
         audit(conn, actor=None, action=ROWS_BEFORE, decision="allowed", resource_type="customer", resource_id="*",
               details={"marked": sorted(p for p in marked if own and silent(p)), "ended": sorted(p for p in marked if p[1] in others),
-                       "until": sorted([*p, day] for p, day in until.items()), **({"customers": sorted(before.customers), "cards": sorted(before.cards)} if own else {})})
+                       "until": sorted([*p, day] for p, day in until.items()), "numbers": numbers,
+                       **({"customers": sorted(before.customers), "cards": sorted(before.cards)} if own else {})})
     for pair in ended:
         say_ended(conn, pair, "restore")
     return len(lost)

@@ -1515,6 +1515,28 @@ def test_the_undo_leaves_what_a_person_said_since(w):
         assert mark_of(w, card) == left
 
 
+@pytest.mark.parametrize("undone", [False, True], ids=["kept", "undone"])
+def test_the_last_day_and_its_undo_hold_through_two_restores(w, undone):
+    """CUSTOMER-RESTORE-ACCESS-2800: a backup without the mark, and then one with it from before the turnover."""
+    from test_customer_restore_2790 import restore
+    from test_customer_restore_access_review_2800 import archive
+
+    card = w.g.card("a5", "רות אלמוג", "050-000-0105")
+    marked(w, card, False)
+    older = archive(w.g)
+    marked(w, card)
+    newer = archive(w.g)
+    done = w.save(leaving=[], accept=True)
+    last = mark_of(w, card)[1]
+    assert last
+    if undone:
+        w.undo(done)
+    restore(w.g, older)
+    assert mark_of(w, card)[0] is False
+    restore(w.g, newer)
+    assert mark_of(w, card) == (True, None if undone else last)
+
+
 def test_an_earlier_last_day_stays(w):
     card = w.g.card("a5", "רות אלמוג", "050-000-0105")
     marked(w, card)
