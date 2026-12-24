@@ -72,7 +72,7 @@ Fakes only: a scripted socket, a fake bridge, invented stations. No station, no 
 | Runner, the same | akuvox: `open_2620`, `open_doors_2620`, `contract_2631`, `unlock_2621`, `readonly_2610` | first run 239 passed, 2 failed: the partial copy had no fixture files; `unlock_2621` and `readonly_2610` again with the files: 165 passed |
 | Train of 2.80 with this row (run by the builder of the train) | `test_intercom_adapter`, `test_wiskey_door_tech`, `_gate`, `_overrides`, `test_notify_channels`, `test_wxd10_door_jobs`, `test_i18n_errors_en_2520`, `test_page_routes_2770`, `test_mfa_stepup_gates_2490` | passed |
 | Train, `f311fef91` (run by its builder) | build, types, lint, wire types, ratchets; all unit specs; the door, call, station and home screens in three sizes | clean; 7,608 passed; 680 passed |
-| Train (run by its builder) | the committed pictures | 623 passed; 8 differ by the word of a numbered door only and are recorded again on the train |
+| Train (run by its builder) | the committed pictures | 623 passed; 8 differ by the word of a numbered door only and are recorded again on the train; `pixel-time-correct-2540` failed on a wait of 5 seconds under load and runs again there |
 | Runner, tests-first commit `a7549f085d` | `test_door_live_session_2800` | red as intended: 3 failed, 19 passed |
 | Runner, `e5d3ff6ee` with the tests of the head | `test_guest_doors_2800` | red as intended: 3 failed |
 | Runner, the same | `unit-door-names-2800` | does not load there: it imports functions this row adds, so no test of it ran |
