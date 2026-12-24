@@ -1,0 +1,49 @@
+"""SHIFT-ROSTER-2820: what a worker is told about the own shifts, through the one notification pipeline. One notice for a person and a save, however many
+slots it touched. A notice names the team and the time, never another person."""
+from __future__ import annotations
+
+import logging
+import sqlite3
+from typing import Any
+
+from ...db import new_id
+from .board import Slot
+
+log = logging.getLogger("smplwise.shifts")
+LINK = "#/shift/now"
+
+
+def when(slot: Slot, more: int = 0) -> str:
+    """'30.12 07:00-15:00', and how many more: no word in it, so it reads the same in every language."""
+    return f"{slot.day.day}.{slot.day.month} {slot.part['start']}-{slot.part['end']}" + (f" (+{more})" if more else "")
+
+
+def tell(conn: sqlite3.Connection, source: str, user_id: str, team: dict[str, Any], slots: list[Slot], *, link: str = LINK) -> None:
+    from .. import notify
+
+    slots = sorted(slots, key=lambda s: s.a)
+    params = {"team": team["name"], "when": when(slots[0], len(slots) - 1) if slots else ""}
+    try:
+        notify.emit(conn, notify.Signal(source=source, subject_kind="session", subject_id=user_id, initiator_user_id=user_id, dedupe_key=f"{source}:{user_id}:{new_id()}",
+                                        params=params, link=link))
+    except Exception:  # noqa: BLE001 - a notice never undoes the change it speaks of (emit rolls back its own part)
+        log.warning("shift notice %s failed", source, exc_info=True)
+
+
+def changes(conn: sqlite3.Connection, team: dict[str, Any], before: dict[tuple, Slot], after: dict[tuple, Slot], actor: str, active: set[str], now) -> int:
+    """Tell everybody whose future slots changed, once: `shift.assigned` when they only gained, otherwise `shift.changed`. The actor knows already."""
+    gained: dict[str, list[Slot]] = {}
+    lost: dict[str, list[Slot]] = {}
+    for key in {*before, *after}:
+        old, new = before.get(key), after.get(key)
+        was, is_ = set(old.people) if old else set(), set(new.people) if new else set()
+        if (new or old).b <= now:  # type: ignore[union-attr]
+            continue
+        for u in is_ - was:
+            gained.setdefault(u, []).append(new)  # type: ignore[arg-type]
+        for u in was - is_:
+            lost.setdefault(u, []).append(old)  # type: ignore[arg-type]
+    people = [u for u in {**gained, **lost} if u in active and u != actor]
+    for u in people:
+        tell(conn, "shift.changed" if u in lost else "shift.assigned", u, team, gained.get(u) or lost[u])
+    return len(people)

@@ -63,6 +63,9 @@ PERMISSION_LABELS: dict[str, str] = {
     "events.ack": "סימון אירועים כטופלו",
     # CR-SHIFT114 (r114): the shift / 24-hour summary. Holding it opens the screen; every section inside needs its own module's right (operator, site_admin, system_admin).
     "reports.shift": "סיכום משמרת: מה קרה בבניין (סעיפים לפי ההרשאות שלך)",
+    # SHIFT-ROSTER-2820: judged on the team's place (installation or building); a member and a team's manager need neither
+    "shift.view": "משמרת: מי עובד, הלוח והאירועים",
+    "shift.manage": "משמרת: ניהול צוותים, שיבוץ, היעדרויות ואירועים",
     "map.import": "ייבוא תוכניות",
     "map.edit": "עריכת מפה",
     "map.publish": "פרסום תוכנית",

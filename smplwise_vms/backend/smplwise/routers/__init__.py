@@ -249,6 +249,8 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("energy_virtual", "energy"),  # VIRTUAL-METER-2810: a sum of meters with a name and a place
     Mount("energy_connect", "energy"),  # METERS-EASY-CONNECT-2780: meters found, several connected at once, every measurement of a meter
     Mount("energy_meters", "energy"),  # CR-023 P1: מוני חשמל - meters, readings, consumption, settings
+    Mount("shift_roster", "shift"),  # SHIFT-ROSTER-2820: the shift area - who works now, the board, teams, absences, swaps, people, settings
+    Mount("shift_events", "shift"),  # SHIFT-ROSTER-2820: the events of a shift, their photo, the end of a shift
     Mount("shift_handover", "reports"),  # SHIFT-HANDOVER-2640: the shift handover (write, acknowledge, history; on the summary's switch)
     Mount("shift_summary", "reports"),  # CR-SHIFT114: the shift / 24-hour summary (read-only; OFF by default)
     Mount("site_handover", "reports"),  # SITE-HANDOVER-2640: the site handover report PDF and the equipment register
