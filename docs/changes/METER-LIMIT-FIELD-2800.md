@@ -31,8 +31,9 @@ Three mistakes that the dialog does not let through:
 
 Enter on the number that is stored already saves nothing.
 
-**A dialog is about the meter it was opened on.** Every dialog of the card closes when the card goes to another meter, and what was typed or confirmed in it is never saved for
-another one. An answer that arrives late is not shown on a card that has another meter by then. It is one rule for electricity and water (`electricity/meter-card-base.ts`).
+**A dialog is about the meter that is on the card.** Every dialog closes when the card, or the page of a meter, goes to another meter, and none is open until that one is here. What
+was typed or confirmed in it is never saved for another meter. What the server answers about one meter (what a replacement would do, an error, a removal) is not shown on another one.
+The dialog that removes a meter says its name. It is one rule for electricity and water (`electricity/meter-card-base.ts`).
 
 Rules: `electricity/meter-limit.ts`. Screen: `electricity/limit-dialog.ts`, used by `electricity/meter-card.ts` and `water/meter-card.ts`. The answers of the server are the same.
 In the audit trail `energy.meter.update` and `infra.water.meter.update` have `limit_from` and `limit_to`.
@@ -46,8 +47,11 @@ In the audit trail `energy.meter.update` and `infra.water.meter.update` have `li
 `tests/test_meter_limit_field_2800.py`, `frontend/tests/unit-meter-limit-2800.spec.ts`, `frontend/tests/unit-meter-limit-pages-2800.spec.ts`,
 `frontend/tests/meter-card-other-meter-2800.spec.ts` (these two against the development server).
 
-On the test server: all 6 tests of `meter-card-other-meter-2800.spec.ts` fail without the rule and pass with it, with the other specs of the card (`meters-ratio-2790`,
-`meter-place-empty-2790`, `electricity-meters`: 106 passed in all), the unit and the page specs of the limit (11) and the type checks of the source and of the tests. **Not run:** the full gate.
+On the test server: `meter-card-other-meter-2800.spec.ts` has 14 tests. 6 of them (a dialog that is open when the card goes to another meter) fail on `da16a57ab` and pass since
+`85137eee7`; the other 8 (the page of a meter while the next one is on its way, and an answer that arrives late) fail on `85137eee7` and pass now. With them the other specs of the card
+(`meters-ratio-2790`, `meter-place-empty-2790`, `electricity-meters`, `electricity-meter-rename`, `electricity-readings`): 153 passed in all. The unit and the page specs of the limit, and
+the ones of the page of a meter and of the two cards (`unit-meter-settings-pages-2790`, `unit-meters-a11y-extreme-2790`, `unit-meter-control-pages-2780`, `unit-fix-fe4-2572-ui`,
+`unit-fix-util3-2571-ui`): 36 passed. The type checks of the source and of the tests and the lint: no error. **Not run:** the full gate.
 
 ## Register rows
 

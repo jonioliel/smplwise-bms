@@ -115,8 +115,9 @@ export abstract class MeterCardBase<D extends { id: string }, K extends string> 
 
   // ---------------------------------------------------------------- shared behaviour
   willUpdate(changed: Map<string, unknown>) {
-    // METER-LIMIT-FIELD-2800: a dialog is about the meter it was opened on, and what was typed in it is never saved for another one
-    if (changed.get('meterId')) this.dlg = this.actionError = '';
+    // METER-LIMIT-FIELD-2800: a dialog is about the meter on the card, and what was typed in it is never saved for another one. No dialog is open
+    // while another meter is on its way: a page goes on showing the last one until then
+    if (this.detail && !this.isOn(this.detail)) this.dlg = this.actionError = '';
     if (changed.has('meterId') && this.meterId) void this.load();
   }
 
@@ -142,10 +143,26 @@ export abstract class MeterCardBase<D extends { id: string }, K extends string> 
     }
   }
 
-  /** A newer reading of a meter, on screen only while the card is still on that meter. */
+  /** The card is (still) on that meter. An answer that arrives after it went to another one is not shown there. */
+  protected isOn(d: { id: string }): boolean {
+    return d.id === this.meterId;
+  }
+
+  /** A newer reading of a meter. */
   protected show(d: D): D {
-    if (d.id === this.meterId) this.detail = d;
+    if (this.isOn(d)) this.detail = d;
     return d;
+  }
+
+  protected closeDialog(d: { id: string }) {
+    if (this.isOn(d)) this.dlg = '';
+  }
+
+  /** A dialog stored something about the meter. */
+  protected saved(d: { id: string }) {
+    this.closeDialog(d);
+    this.fire('changed');
+    void this.refresh();
   }
 
   /** Re-read the meter without the loading state (after a rename or a conflict). */
