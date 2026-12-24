@@ -324,6 +324,7 @@ All on the test server on 2026-12-23, with `SW_WIRE_STRICT=1`.
 | `ruff` on the server code and on the test file | clean |
 | Time of an answer with 12 virtual meters over 121 meters (median of five) | the list 149 ms, one 113 ms, the lines 62 ms, the offers 26 ms, a month by the day 115 ms; `GET /energy/control` beside them 115 ms |
 | The electricity, the water, the backups and every test of `gate_always_run.json` (180 files) | NOT_RUN: in the queue of the server |
+| The answer to the review, called directly with made-up meters and without a server: who stands behind whom, the hours and the days in which a meter stopped | right on this head; on `312a883cc6` the hour is never marked and the day only when the chart begins earlier |
 | The answer to the review (the four tests of the double count, the charts and the replaced meter) | NOT_RUN |
 | TypeScript, a browser | NOT_RUN: there is no screen here |
 
