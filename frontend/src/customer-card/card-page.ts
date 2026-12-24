@@ -155,11 +155,18 @@ export class CustomerCardPage extends LitElement {
     else replaceRoute(path, params);
   }
 
+  /** Whoever reads the bills and changes no customer has the same form, read only: his number, notes, accounts and last bills are there alone. */
+  private get reads(): boolean {
+    const { billing, may } = this.card ?? {};
+    const energy = billsAccess();
+    return !!billing && !billing.closed && !may?.details.length && energy.bills && !energy.keeps;
+  }
+
   /** The details of a customer of the bills are kept in the form he always had (his number, notes, accounts, removing him). */
   private edit() {
     const { billing, may } = this.card ?? {};
     if (billing && this.form && may?.water_details) window.location.hash = this.form;
-    else if (billing && may?.details.includes('name')) window.location.hash = `${href.customer(billing.id)}?edit=1`;
+    else if (billing && (may?.details.includes('name') || this.reads)) window.location.hash = `${href.customer(billing.id)}?edit=1`;
     else this.change = 'details';
   }
 
@@ -225,7 +232,7 @@ export class CustomerCardPage extends LitElement {
     const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
     const turns = this.card.may?.turns ?? [];
     const can = {
-      edit: this.parts.can.details || (!!this.card.billing && !this.card.billing.closed && !!this.form && !!this.card.may?.water_details), places: this.parts.can.places,
+      edit: this.parts.can.details || this.reads || (!!this.card.billing && !this.card.billing.closed && !!this.form && !!this.card.may?.water_details), places: this.parts.can.places,
       // his number is opened by whoever may change him; once he has one, an account on a meter of one's own building needs nothing more
       account: energy.keeps && (!!this.card.billing || !!this.card.may?.details.includes('name')), match: energy.keeps,
       entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
