@@ -5,7 +5,7 @@ const REM = 16;
 const NAME = 2.5 * REM;
 const BACKUP = 2.5 * REM;
 const lane = (lines: number): number => lines * 1.25 * REM + 14 + 4;
-export const MAX_LINES = 3;
+const MAX_LINES = 3;
 
 /** The parts of a team in this week; a pattern that changes in the middle of it may add one. */
 export function partsOf(t: Pick<BoardTeam, 'parts' | 'slots'>): PartHours[] {
