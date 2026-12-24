@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { askedToConfirm, askedToWithdraw, numberWords } from '../src/customer-card/new-number-words';
+import { askedToConfirm, askedToWithdraw, changedWords, numberWords } from '../src/customer-card/new-number-words';
 import { newNumber as n, SAID } from './helpers/new-number-data';
 
 // RESIDENT-BILLS-PHONE-OK-2800: what the office reads about the bills of the days before a new number - plain logic, no DOM.
@@ -47,4 +47,16 @@ test('the question names the numbers, the days and the danger, and in the watch 
   // RESIDENT-BILLS-PHONE-OK-REST-2810: in the week the server closes the earlier inquiries again too, until the week is over
   expect(askedToWithdraw(n({ ...SAID, changed_at: '2026-12-20T08:00:00Z' }), NOW).body)
     .toBe('2 חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב. גם הפניות הקודמות של הכרטיס ייסגרו לו, עד 27.12.2026.');
+});
+
+// CUSTOMER-NUMBER-CHANGED-2810 (the owner, 24.12): without such a bill the card still says that the number was changed, and when
+test('there is no bill of the days before it: the number was changed and when, never a digit of it', () => {
+  const none = { bills: { count: 0, first: null, last: null }, number: '77', number_before: '66' };
+  const said = (over: Parameters<typeof n>[0]) => changedWords(n({ ...none, ...over }));
+  for (const over of [{}, SAID, { state: 'withdrawn' }, { state: 'open' }, { receives_bills: false }] as const) expect(said(over)).toEqual({ label: 'המספר שונה', on: '01.12.2026', text: 'המספר שונה ב־01.12.2026' });
+  expect(said({ number_before: null }), 'the log does not say any more that there was another one').toEqual({ label: 'מספר חדש', on: '01.12.2026', text: 'מספר חדש נרשם ב־01.12.2026' });
+  expect(said({ changed_at: null })).toEqual({ label: 'המספר שונה', on: 'לא ידוע מתי', text: 'המספר שונה' });
+  expect(said({ state: 'none' })).toBeNull();
+  expect(said({ number_before: '' }), 'the first number of the card changed nothing').toBeNull();
+  expect(changedWords(n()), 'the bills say it').toBeNull();
 });

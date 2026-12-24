@@ -366,6 +366,64 @@ test('customer: the same row stands over his people, with the name of whose numb
   expect(s.calls.filter((c) => c.startsWith('confirm'))).toHaveLength(1);
 });
 
+// CUSTOMER-NUMBER-CHANGED-2810 (the owner, 24.12): no bill is of the days before the number, and the card still says that it was changed and when
+const NO_BILLS = { bills: { count: 0, first: null, last: null }, number: '77', number_before: '66', changed_at: '2026-11-12T08:00:00Z' };
+const cardWhole = (page: Page) => page.locator('tenants-resident-card').evaluate((el) => { const c = el.shadowRoot!.querySelector('.rcard')!; return c.scrollHeight - c.clientHeight; });
+for (const lang of ['he', 'en'] as const) {
+  const says = { he: ['המספר שונה', 'המספר שונה ב־12.11.2026'], en: ['Number changed', 'Number changed on 12.11.2026'] }[lang];
+  test(`changed: the resident's card says that the number was changed and when, without the number, ${lang}`, async ({ page }) => {
+    await openResident(page, NO_BILLS, BILLS, lang);
+    const r = page.locator(row);
+    await expect(r).toHaveAttribute('data-new-number', 'changed');
+    await expect(r).toContainText(says[0]);
+    await expect(r).toContainText('12.11.2026');
+    await expect(r).not.toContainText(/66|77/);
+    await expect(r.locator('button')).toHaveCount(0);
+    await expect(r.locator('.k'), 'its name is read on a small screen too').toBeVisible();
+    await whole(page, r);
+    expect(await cardWhole(page)).toBe(0);
+    await picture(page, `changed-resident-${lang}`);
+  });
+
+  test(`changed: in the watch week the row of the week says the date, and keeps its word, ${lang}`, async ({ page }) => {
+    await openResident(page, NO_BILLS, BILLS, lang, 'light', () => {});
+    await expect(page.locator(WATCH)).toContainText(lang === 'he' ? 'המספר שונה ב־12.11.2026' : 'Number changed on 12.11.2026');
+    await expect(page.locator(OLD_WORD)).toBeVisible();
+    await expect(page.locator(row), 'it is said once').toHaveCount(0);
+    expect(await cardWhole(page)).toBe(0);
+    await picture(page, `changed-week-${lang}`);
+  });
+
+  test(`changed: the customer's card says it with the name, ${lang}`, async ({ page }) => {
+    await bills(page, lang);
+    await serveNumber(page, NO_BILLS);
+    await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+    const card = page.locator('customer-card-view');
+    await expect(card.locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
+    if (test.info().project.name === 'mobile') await card.locator('[data-open="people"]').click();
+    const r = card.locator('[data-new-number]').first();
+    await expect(r).toContainText(says[1]);
+    await expect(r).not.toContainText(/66|77/);
+    await expect(r.locator('button')).toHaveCount(0);
+    await whole(page, r);
+    await picture(page, `changed-customer-${lang}`);
+  });
+}
+
+test('changed: the first number of a card changed nothing, and of a number whose past is not known it is said that it is new', async ({ page }) => {
+  const s = await openResident(page, { ...NO_BILLS, number_before: '' });
+  await expect.poll(() => s.calls.length).toBeGreaterThan(0);
+  await page.waitForTimeout(400);
+  await expect(page.locator(row)).toHaveCount(0);
+  s.now = { ...s.now, number_before: null, revision: 9 };
+  await readAgain(page);
+  await expect(page.locator(row)).toContainText('מספר חדש');
+  await expect(page.locator(row)).toContainText('12.11.2026');
+  s.now = { ...s.now, bills: { count: 1, first: '2026-10-01', last: '2026-10-31' }, revision: 10 };
+  await readAgain(page);
+  await expect(page.locator(row), 'a bill of those days came: the row of the bills').toContainText('חשבון אחד מחכה לאישור');
+});
+
 test('in English, on a dark screen: the row and the question', async ({ page }) => {
   await openResident(page, { changed_by: 'Example Manager' }, BILLS, 'en', 'dark');
   const r = page.locator(row);
