@@ -704,7 +704,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
     if removals is None:
-        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces)
+        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
     windows: dict[str, MeterWindow] = {}
     for mid in comp.meter_ids:
         try:
