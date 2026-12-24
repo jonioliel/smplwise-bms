@@ -76,7 +76,8 @@ What ran (24.12, on the test server):
 - The bills of the three days fell twice before that, each time by what the test expected; the code did not change. First its gateway had a right clock of its own, so nothing was kept at a
   wrong time and there was nothing to move. Then it looked at two minutes of every five, and the correction in the audit log was 3 minutes short. In both the energy at 11:30 was right
   (138.0 kWh). Now one clock for both and a gateway with its own are two cases, and the look is every minute, as on a server.
-- The neighbours (the store, the counter, bills, ratio, water, false readings, restore): NOT_RUN, in the queue of the test server.
+- The neighbours (the store, the counter, bills, ratio, water, false readings, restore): 570 pass, 2 skipped. 2 more fell because the copy on the test server had no `contracts/`
+  folder, which they read. That is not a result of the code; both again with the folder: NOT_RUN, in the queue.
 
 ## 7. Release notes
 
