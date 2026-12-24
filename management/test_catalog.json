@@ -35313,5 +35313,54 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-UNIT-WINDOW-LEAK-2800-1",
+    "requirement_ids": [
+      "R-UNIT-WINDOW-LEAK-2800-1"
+    ],
+    "task_ids": [
+      "UNIT-WINDOW-LEAK-2800"
+    ],
+    "title": "The unit specs leave no global behind, in the order that failed the gate and all in one worker",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-page-globals-2800.spec.ts",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts --workers=1 tests/unit-load-lab-2790.spec.ts tests/unit-perf-2490.spec.ts tests/unit-public-rfq.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-FLAKY-WAITS-2800-1",
+    "requirement_ids": [
+      "R-FLAKY-WAITS-2800-1"
+    ],
+    "task_ids": [
+      "FLAKY-WAITS-2800"
+    ],
+    "title": "The reconnect panel and the platform sign-in are tested without a race against the machine",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-arx-resilience-2540.spec.ts tests/unit-arx-platform-signin-2700.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

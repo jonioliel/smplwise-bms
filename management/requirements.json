@@ -22615,5 +22615,37 @@
     "test_ids": [
       "AT-BILL-JUMP-MIDNIGHT-2810-1"
     ]
+  },
+  {
+    "id": "R-UNIT-WINDOW-LEAK-2800-1",
+    "title": "A unit spec leaves the globals as it found them, and a guard fails the file that does not",
+    "statement": "The order of the specs that failed the 2.79 gate fails on the base and passes on the branch; Every unit spec that touches a global calls the guard and leaves nothing behind; No product code is changed and no check is weakened",
+    "task_ids": [
+      "UNIT-WINDOW-LEAK-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UNIT-WINDOW-LEAK-2800-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-WAITS-2800-1",
+    "title": "Two unit specs wait for the event and not for the time a loaded machine takes",
+    "statement": "With a pause of 6 s where a loaded machine pauses, the old specs fail and the new ones pass; The page's own retry after five seconds has a test of its own; No wait time raised, nothing quarantined, no product code changed",
+    "task_ids": [
+      "FLAKY-WAITS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-WAITS-2800-1"
+    ]
   }
 ]

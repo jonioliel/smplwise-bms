@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T02:43:23.438184+00:00
+Generated: 2026-12-24T03:03:34.972862+00:00
 
-Tasks: 1233 | Requirements: 1349 | Tests: 1366 | Screens: 32
+Tasks: 1235 | Requirements: 1351 | Tests: 1368 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 601
+- REVIEW: 603
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 264
+- V2: 266
 - V3: 3
 
 ## Blockers
@@ -1288,3 +1288,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [METERS-CONNECT-MIXED-2800](tasks/METERS-CONNECT-MIXED-2800.md) | V2 | REVIEW | Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others | METERS-EASY-CONNECT-2780 |
 | [RESIDENT-BILLS-PHONE-OK-UI-2800](tasks/RESIDENT-BILLS-PHONE-OK-UI-2800.md) | V2 | REVIEW | The bills of the days before a new number, on the resident's card and on his customer's card (screen) | RESIDENT-BILLS-PHONE-OK-2800, RESIDENT-BILLS-UI-2800 |
 | [BILL-JUMP-MIDNIGHT-2810](tasks/BILL-JUMP-MIDNIGHT-2810.md) | V2 | BACKLOG | A correction of a bill says that the next bill has the other part of the same jump | BILL-JUMP-REMOVE-2800 |
+| [UNIT-WINDOW-LEAK-2800](tasks/UNIT-WINDOW-LEAK-2800.md) | V2 | REVIEW | A unit spec leaves the globals as it found them, and a guard fails the file that does not | FLAKY-LOAD-2790 |
+| [FLAKY-WAITS-2800](tasks/FLAKY-WAITS-2800.md) | V2 | REVIEW | Two unit specs wait for the event and not for the time a loaded machine takes | FLAKY-LOAD-2790 |
