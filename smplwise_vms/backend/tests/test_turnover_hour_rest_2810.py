@@ -12,6 +12,7 @@ import pytest
 from energy_billing_world import utc
 from tenants_gate_world import API
 from test_customer_turnover_2780 import WATER, w, water  # noqa: F401 - the world is a fixture
+from test_energy_tou_billing import definition
 
 ENERGY = f"{API}/energy"
 NOON = {"starts_on": "2026-09-12", "starts_time": "14:00"}  # 11:00 UTC
@@ -95,6 +96,19 @@ def test_a_price_that_began_on_that_day_is_not_taken_back(w):  # noqa: F811
     assert lines(sealed) == [("2026-09-01", "2026-09-11", "0.5000"), ("2026-09-12", "2026-09-12", "0.5500")]
     assert cheaper(w, "2026-09-12")["plan"]["applies_from"] == "2026-09-13", "as before: another price has that day already"
     assert lines(correction(w, sealed)) == lines(sealed)
+
+
+def test_the_same_with_a_price_by_the_hours_of_the_day(w):  # noqa: F811
+    tariff = w.ask("POST", f"{ENERGY}/tariffs", {"name": "לפי שעות", "kind": "tou", "definition": definition(), "price_mode": "ex_vat", "effective_from": "2026-01-01"}, expect=201)
+    w.ask("PATCH", f"{ENERGY}/accounts/{w.acc['id']}", {"tariff_id": tariff["id"], "base_revision": w.acc["revision"]})
+    w.save(**NOON)
+    sealed = w.issue(last_of(w))
+    dear = {season: {"offpeak": "2.0000", "peak": "3.0000"} for season in ("summer", "winter", "transition")}
+    done = w.ask("POST", f"{ENERGY}/tariffs/{tariff['id']}/versions", {"definition": definition(dear), "price_mode": "ex_vat", "effective_from": "2026-01-01", "confirm": True})
+    assert (done["plan"]["kind"], done["plan"]["applies_from"]) == ("later_only", "2026-09-12")
+    again = correction(w, sealed)
+    assert lines(again) == lines(sealed) and again["total"] == sealed["total"]
+    assert {price for _, _, price in lines(first_of(w, {"from": "2026-09-12", "to": "2026-09-16"}))} <= {"2.0000", "3.0000"}
 
 
 def test_a_new_price_of_water_leaves_the_last_bill_as_it_is(w, water):  # noqa: F811
