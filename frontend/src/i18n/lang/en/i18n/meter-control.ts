@@ -85,6 +85,7 @@ export const en = {
   whyOld: 'The last reading is old, from {time}',
   lastWas: 'Last value: {v}',
   noRead: 'no reading',
+  noName: 'Meter without a name',
   noReads: 'No readings',
   places: 'Areas',
   allPlaces: 'All areas',
