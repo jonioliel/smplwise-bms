@@ -134,7 +134,8 @@ uniform 404.
 
 ### `GET /shift/access`
 
-`show` is false for a person who neither holds a right nor is in a team: the shell then hides the area.
+`show` is false for a person who neither holds a right nor is in a team: the shell then hides the area. A holder of `reports.shift` keeps the summary and the handover that
+exist today while `reports.shift.enabled` is on: `show` is true with `tabs: ["now"]`, also when this area is switched off (`enabled: false`).
 
 ```json access
 {"enabled": true, "show": true, "tabs": ["now", "board", "team"], "can_create_team": true, "can_configure": true, "teams": 3, "on_shift": true,
@@ -190,8 +191,17 @@ real hours before and after this slot to the person's nearest other slot in any 
  "swaps": [{"id": "sw1", "team_id": "t-security", "team_name": "אבטחה", "day": "2027-01-02", "part": "night", "part_name": "לילה", "start": "23:00",
             "from_user": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true},
             "to_user": {"user_id": "u-omer", "name": "עומר שלו", "me": false, "active": true},
-            "state": "waiting", "can_answer": false, "can_cancel": true, "created_at": "2026-12-28T09:00:00Z", "answered_at": null}]}
+            "state": "waiting", "note": null, "can_answer": false, "can_cancel": true, "created_at": "2026-12-28T09:00:00Z", "answered_at": null}]}
 ```
+
+`POST /shift/swaps`; the answer (201) is the swap as in the board:
+
+```json swap-body
+{"team_id": "t-security", "day": "2027-01-02", "part": "night", "from_user_id": null, "to_user_id": "u-omer", "note": "יש לי אירוע משפחתי"}
+```
+
+`from_user_id` is null for one's own slot; a manager names the person. `note` is optional, up to 200 characters. It is read by the two people and the managers; for others `note` is null in the answer.
+`to_user_id` is a member, the backup or the manager of the team who is active, not absent, and not already in the slot.
 
 A swap is `waiting`, `agreed`, `declined`, `cancelled` or `expired` (nobody answered before the slot started). The people of the slot do not change until the other
 person agrees. The manager sees every swap and is not asked to approve it.
@@ -379,10 +389,11 @@ screen says by name who will stop being woken; `alerts.others` = `push` keeps th
 ```json impact
 {"others": "inbox", "severities": "critical", "total": 1,
  "stop": [{"user_id": "u-dana", "name": "דנה פרץ", "me": false, "active": true, "kinds": ["doors"]}],
+ "start": [{"user_id": "u-shay", "name": "שי כרמל", "me": false, "active": true, "kinds": ["doors"]}],
  "unseen": [{"user_id": "u-ido", "name": "עידו רז", "me": false, "active": true, "kinds": ["break_in"]}]}
 ```
 
-`stop`: receives these alerts with a sound today, and will only find them in the inbox. Empty when `others` is `push`. `unseen`: people of the team whose rights do not let them see alerts of a kind they are
+`start`: a person of the team who is not woken by these alerts today and will be, while on shift. `stop`: receives these alerts with a sound today, and will only find them in the inbox. Empty when `others` is `push`. `unseen`: people of the team whose rights do not let them see alerts of a kind they are
 to receive, so these never reach them.
 
 The people are read when the alert begins. When the shift changes while nobody took it, the people of the new shift are added at the next step.
@@ -476,6 +487,7 @@ New notification sources, each to the person it concerns only, in the app and on
 
 ## 12. For the screens
 
+- The three pages have `needs: []` in the catalogue: a member of a team has no role. `GET /shift/access` alone decides whether the area is shown, and the server judges every route.
 - Pages: `#/shift/now` (also `#/live/shift`, the old address), `#/shift/board`, `#/shift/team`. The settings page keeps `#/system/security/shift`. They are in `page_catalogue.json` with the area `shift`,
   and the frontend's own list (`page-access/model.ts`, `shell/nav.ts`) must name the same pages: a frontend unit test compares them.
 - The wire types come from `scripts/gen_wire_types.py`, families `shift-roster` and `shift-alert`.
@@ -487,3 +499,7 @@ Corrections since the first commit:
 
 - 2026-12-24, by the lead: `alerts.severities` is `critical` by default (the plan the owner approved, question 3). The backup and the managers are told 5 and 10 minutes after the beginning of the alert.
   A sending that failed for the whole shift moves on at once. New route `POST /shift/alerts/impact`: the screen names who will stop being woken before a team is saved.
+- 2026-12-24, asked by the screens: the body of `POST /shift/swaps` with `note`; `start` in the impact answer; the pages have no `needs`; who sees the area through `reports.shift` alone.
+- 2026-12-24, found while building: in a rotation with several people in one part, the next person of `order` follows the one before, so the first day does not place the first three of the list
+  together. A single long duty runs down the list. Draw the board, never `order`, to show who works. A new pattern or an onward change from a day clears the one-slot changes and closes the waiting
+  swaps from that day on; an onward change stops where a later version that was already saved begins.
