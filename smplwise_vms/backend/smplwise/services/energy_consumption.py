@@ -155,7 +155,7 @@ def closing_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Any
     first number of the new one is the opening reading of whoever comes next, and no line is drawn from the one to the other."""
     read = getattr(provider, "closing_at", None) or provider.reading_at  # METERS-RATIO-2790: the ratio of the period, not of what begins at its end
     br = read(meter_id, at)
-    if getattr(br, "before_at", None) == at:
+    if at in (getattr(br, "before_at", None), getattr(br, "life_from", None)):
         old = read(meter_id, at - dt.timedelta(seconds=1))
         if getattr(old, "epoch_id", None) != getattr(br, "epoch_id", None):
             near = old.before_at is not None and at - old.before_at <= dt.timedelta(seconds=QUARTER_S)
