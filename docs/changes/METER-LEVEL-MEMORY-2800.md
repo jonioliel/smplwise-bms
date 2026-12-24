@@ -77,6 +77,9 @@ less the 100: 380.
 - What was taken off is not told as counted too much any more, in the dialog and on the paper: `overcounted` has only what nobody took off.
 - The first bill of a new customer asks too, when the one before had the meter and took the jump off. Somebody who shares the meter and paid the jump is not asked.
 - An ordinary false jump, outside of false numbers, is taken off exactly as before.
+- An electricity bill says that a consumption differs from its readings "because of a calibration or a manual reading" only when there is one in its days, and not when
+  some of these are of false numbers after which the counter was back at its level: then a reading of the bill, or what was counted between the two, is of these. When nobody knows the
+  cause, none is given.
 - One more statement runs on the main database, and only when a meter of the bill came back: the recorded statements of an ordinary bill are the same.
 - The jumps of one day are one line. When only some of them happened among false numbers, what was taken off is divided between them by their size. Somebody who took off just a
   part of such a line may have meant one of them: the bill cannot tell.
@@ -89,8 +92,25 @@ On the test server, on `75265a36a` with this change: its 35 tests pass, and 29 o
 removal, a bill before that took nothing off, a neighbour who shares the meter). With
 it, no failure: the counter and this row 270 and 104, the four conditions 311 (2 skipped), 12 and 15, the meters 605 and 154, the bills 127, 89, 85, 88, 105, 96, 219, 40 and 230
 (1 skipped), customers and turnovers 407, 153 and 86, the routes and the wire types 220, the tests that scan the source and the texts 2,072 (10 skipped, 3 expected failures), the 12
-of the review, the two dialog specs in three sizes 78, the unit spec 20, the lint and the type checks of the source and of the tests. **Not run:** the full gate, and the two
-measurements of a look with many meters.
+of the review, the two dialog specs in three sizes 78, the unit spec 20, the lint and the type checks of the source and of the tests.
+
+The sentence about the cause, on the merge with `pilot/BILL-REVIEW-FIXES-2800` at `8db287876`: the file has 40 tests now, all pass, and 8 of them fail without the change, each because
+the bill said the wrong cause. Also without a failure on `597014fef`: the counter and this row 270 and 104, the bills 127, 88, 94, 96, 105, 219, 230 (1 skipped), 76 (`test_bill_review_fixes_2800` with the ratio, the calibration and the opening
+reading) and 12, customers and turnovers 407 and 155, the routes and the wire types 220, the tests that scan the source 2,072 (10 skipped, 3 expected failures), the 12 of the review.
+Three water tests of `BILL-REVIEW-FIXES-2800` took a false jump of 3 m3, which is not counted since this row; they have the 1 m3 that the train gave them. **Not run:** the full gate.
+
+**How long it takes with many meters**, on the test server while other work ran on it. The tree without this row (`a723eb3f0`) and the one with it looked in turn, one look each, so that a slow
+moment met both; three fresh pairs of 600 looks at 300 meters, processor time. A reading is stored once in five minutes, the four looks between store nothing:
+
+| 300 meters, five minutes | Before | After |
+|---|---|---|
+| Ordinary: the look that stores, and the four between | 36 and 28 ms, 65 in all | 49 and 30 ms, 78 in all (+21%) |
+| All 300 show a thousand times too much | 53 ms in all | 249 ms in all |
+| All 300 show zero | 41 ms in all | 106 ms in all |
+
+The statements on the database are as many as before in the ordinary look; more than half of the added time is the copies of the state that every reading makes. A look that stores nothing takes 5 to 8% more. A bill of
+40 meters did not get slower, computed (1.2 s before, 1.0 after) or in the check before the issue (133 and 124 ms; with false hours 220 and 155): these were not measured in turn, and the
+same tree differed by up to 70% between two runs. The look that stores can be made cheaper; that is open.
 
 ## The eight meters that 2.79 counted right and the first version of this row did not
 
@@ -187,11 +207,21 @@ are bits that an older version does not look at.
   came back. When a customer leaves and another one comes in the middle of the false hours, part of what the first one used passes to the bill of the second, and no note says so. A
   false jump of those hours is the same: it is in the bill of the first one, cannot be taken off there once the meter is back (`offset`), and the bill of the second one is lower by
   it. Both bills are right together, and the first one is told.
+- **For 2.81, only written here:** what is counted from the readings outside of a bill does not know that a counter came back. The sum "until now" of a water account
+  (`water_billing.account_status`) can be lower than what the meter measured, by what the bill before took off a false jump. The bill itself is right. The same is likely for a period of the
+  history that is counted from the readings (`bill_removed.standing`, `of_issued`); it was read in the code and not measured.
+- **For 2.81, from the review of the sentence about the cause:** a consumption that differs from its readings while there is no calibration, no manual reading and no counter that came back
+  is not told at all any more. A wrong cause is worse than none, but then nothing points at the difference: a neutral sentence without a cause, or a word to the office, is still to be decided.
+- **For 2.81, from the same review:** a bill that begins with a false number prints that number as its opening reading, beside the fixed sentence that the consumption is the end less the
+  beginning. When nothing was counted too much, nothing on the paper explains it. The sum is right.
 - A clock of the server that jumps far ahead and comes back stops the count until the clock has passed that time. A row of its own.
 - The screens: the field of the limit on the card of a meter, with a suggestion, is `METER-LIMIT-FIELD-2800`. The button from the alert to it, the mark of a reading that
   waits, and the same for water are not written yet.
 
 ## What ran on the merged head
+
+The review of the money read `f7c471a14` (`75265a36a` differs from it by this document only) and recommended it on two conditions: that the full gate and the story of the bills pass on the
+merged tree. It then read `7e66d80f0`, the merge `95d745809` and `597014fef`, and approved them by reading; it ran nothing itself. The two conditions hold for the later heads too.
 
 On `f7c471a14`, which holds `pilot/BILL-JUMP-ALL-2800` at `e15275afe` and `pilot/TRAIN-2800` at `d30c961aa`, on the test server, no failure:
 
@@ -210,7 +240,7 @@ On `f7c471a14`, which holds `pilot/BILL-JUMP-ALL-2800` at `e15275afe` and `pilot
 
 **The recorded statements of a bill** (`bill_ledger_b_sql_golden.json`) are the ones of `BILL-JUMP-ALL-2800`: this row adds no statement to them, and `test_bill_ledger_lifecycle_b` passes with that recording.
 
-**Not run again after the merge:** the two measurements of a look with many meters (they passed on `e6676296a`), and the full gate.
+**Not run after the merge:** the full gate. The time with many meters is above.
 
 ## Register rows
 
