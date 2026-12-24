@@ -441,7 +441,7 @@ const RU: Readonly<Record<string, string>> = {
   'Corrected after it was marked as paid': 'Исправлен после отметки об оплате',
   'This bill was corrected after it was marked as paid.': 'Этот счёт исправили после отметки об оплате.',
   'The previous bill was marked as paid: {was}': 'Предыдущий счёт отмечен как оплаченный: {was}',
-  'No. {number}, {date}': '№ {number}, {date}',
+  'No. {number}, {date}': 'Счёт № {number}, {date}',
   'Refund due: {sum}': 'К возврату: {sum}',
   'Balance due: {sum}': 'К доплате: {sum}',
   'No difference': 'Разницы нет',

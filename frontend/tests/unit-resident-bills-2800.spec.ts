@@ -330,7 +330,7 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
 
   // BILL-CORRECTION-PAID-2810: the mark holds no sum, so nothing says that somebody paid
   for (const [total, way, says, end] of [
-    ['214.10', 'refund', 'להחזר ‏16.92', 'את ההפרש מסדרים מול ההנהלה.'], ['300.02', 'add', 'להשלמה ‏69.00', 'את ההפרש מסדרים מול ההנהלה.'], ['231.02', 'none', 'אין הפרש', 'אין מה לשלם.'],
+    ['214.10', 'refund', 'להחזר ‏16.92', 'את ההפרש מסדרים מול ההנהלה.'], ['300.02', 'add', 'להשלמה ‏69 ₪', 'את ההפרש מסדרים מול ההנהלה.'], ['231.02', 'none', 'אין הפרש', 'אין מה לשלם.'],
   ] as const) {
     test(`corrected after it was marked as paid: the marked bill, the difference (${way}), and nothing to report`, async () => {
       await open(corrected('electricity', '2026-11', { total }));
