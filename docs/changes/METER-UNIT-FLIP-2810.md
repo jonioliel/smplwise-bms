@@ -57,6 +57,20 @@ The same meter in 2.80: 19 kWh, and then nothing until a person turns it on.
 - A meter that changed for good to a unit of very few digits (whole MWh) is counted in steps, and between them it may be "not reporting" for a while.
 - One reading in another unit in the very minute in which a counter begins again is refused; the restart is counted from the next one.
 
+**Found here, and open: a bill that ends at the last reading of a silent meter loses a part of one quarter of an hour.** It is in 2.80 as well, for every meter, whatever its unit, and this row
+does not change it. The bill ends at the last reading, and the next one goes on from there (`energy_consumption.meter_window`, `carried_from`). When that reading is inside a quarter of an
+hour, the store divides the energy of that quarter by time, each time as it is at that moment (`EnergyStore._sum_rows`). By hand, with the meter of the test: the last reading is at 23:50.
+
+| | The quarter hour 23:45 to 24:00 has | The bill takes |
+|---|---|---|
+| The first bill, issued at 00:05 | 0.909 kWh, all of it before 23:50 | 5 of 15 minutes: 0.303 |
+| The second bill, a day later | 0.909 + 2.222 = 3.131 kWh | 10 of 15 minutes: 2.087 |
+| Together | 3.131 kWh | 2.390, so 0.741 kWh are on no bill |
+
+What is lost is what came later into that quarter hour, times the part of it that was before the last reading. It is never billed twice, and it is at most a quarter of what the meter counts
+in a quarter of an hour at a steady load. A bill that ends at the beginning of that quarter hour, with the next one going on from there, would lose nothing. That changes where the bills
+of all silent meters end, so it needs a row of its own.
+
 ## 5. Tests
 
 `tests/test_meter_unit_rules_2810.py` (the rule itself, with random numbers against the exact value) and `tests/test_meter_unit_flip_2810.py` (the sampler, the store, the
@@ -68,9 +82,9 @@ What ran (24.12, on the test server, and the same or parts of it on the PC):
 - `tests/test_meter_unit_rules_2810.py`: all pass (56). An earlier run of the random meters fell in most of the seeds: the test began the count before the first reading, so it expected the few Wh
   of the step before it. The 19 meters that finished had exactly the energy from the first reading to the last. The test begins with the first reading now, and has 15 seeds for
   each medium instead of 40 because of its time.
-- `tests/test_meter_unit_flip_2810.py`: 32 of 34 pass and 2 fell; both were in what the test expected, and the code is unchanged. A meter of two digits: the first day was a draft from five
-  minutes after midnight, and the second one was added to it, without the 2.83 kWh that became known of the first day later. The first bill is issued now, and the second has them as
-  "carried in". The water meter: the time asked for ended inside a quarter of an hour, and the answer had its part of it (1,066.667 of 1,100 litres). The corrected tests: NOT_RUN yet.
+- `tests/test_meter_unit_flip_2810.py`: 33 of 34 pass, in one run with the rules (89 of 90). The one that fell is a meter of two digits that changed for good: its two bills have 575.26 of
+  576 kWh. That is the open point of section 4, worked out there. The test now asks the meter itself for the two days (576 kWh) and has the difference of the bills as a number. That
+  corrected test: NOT_RUN yet.
 - The same file on 2.80 is red: 31 of 34 fall, "290.0 == 1800.0" litres and a meter that is paused.
 - Types of the app and of the tests, and eslint of the 7 files that changed: clean.
 - More neighbours (connecting, ratio, water alerts, water bills, wire types, texts): NOT_RUN, in the queue of the test server.

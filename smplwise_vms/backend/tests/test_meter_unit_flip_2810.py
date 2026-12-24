@@ -12,12 +12,12 @@ from decimal import Decimal
 import pytest
 import test_water_meters_s1 as s1
 from meter_control_world import ENERGY, rows
-from test_meter_false_reading_2790 import Field, codes
+from test_meter_false_reading_2790 import T0, TZ, Field, codes
 from test_meters_easy_connect_2780 import state, w  # noqa: F401 - the fixture
 from test_water_meters_s1 import app  # noqa: F401 - the fixture
 
 from smplwise.db import Database
-from smplwise.services import water_runtime
+from smplwise.services import energy_store, water_runtime
 
 DAY = 24 * 60
 Shown = Callable[[int, float], "tuple[str, str] | None"]
@@ -74,7 +74,11 @@ def test_one_reading_in_another_unit_does_not_stop_the_meter(flip, name):
 @pytest.mark.parametrize(("name", "short"), [("MWh", 0), ("Wh", 0), ("MWh of two digits", 20)])
 def test_a_meter_that_changed_its_unit_for_good_goes_on(flip, name, short):
     """From reading 20 on. A number that says the energy exactly is counted exactly; one that is rounded to 10 kWh is counted up to what is certain, never
-    more, and the rest comes with the next exact number, in the bill after an issued one."""
+    more, and the rest comes with the next exact number, in the bill after an issued one.
+
+    The meter has all of the 576 kWh of two days. The two bills have less when the last reading of the first one is inside a quarter of an hour, here
+    23:50: 1/3 of that quarter hour was billed, and the 2.22 kWh that were counted in it later are carried for the other 2/3 only. That is so for every
+    meter that is silent when its bill is issued, and not of this row (docs/changes/METER-UNIT-FLIP-2810.md, section 4)."""
     flip.shows = lambda k, kwh: ONE[name](kwh) if 20 <= k < 300 else None
     account = flip.account()
     flip.minutes(DAY + 5)
@@ -84,7 +88,10 @@ def test_a_meter_that_changed_its_unit_for_good_goes_on(flip, name, short):
     assert 288.0 - short <= float(first["kwh"]) <= 288.0 and not flip.alerts()
     flip.minutes(DAY)
     second = flip.bill(account, 2)  # with what became known of the first day after its bill
-    assert float(first["kwh"]) + float(second["kwh"]) == pytest.approx(2 * 288.0, abs=0.02) and ("carried_in" in codes(second)) == bool(short)
+    counted = energy_store.store_for(flip.settings).consumption(flip.meter[1], T0, T0 + 2 * DAY * 60, tz=TZ, interval_floor=None)["wh"]
+    assert counted == pytest.approx(576_000, abs=2)
+    split = 2.22 / 3 if short else 0
+    assert float(first["kwh"]) + float(second["kwh"]) == pytest.approx(2 * 288.0 - split, abs=0.02) and ("carried_in" in codes(second)) == bool(short)
 
 
 @pytest.mark.parametrize(("name", "unit"), [("power", "W"), ("the unit only", "MWh"), ("milliwatt hours", "mWh")])
