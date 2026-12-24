@@ -77,6 +77,24 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     elecCss,
     metersGridCss,
     css`
+      /* "new" beside the title of the virtual meters: words, as in the list of meter control */
+      .vnew {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3em;
+        min-block-size: 2.75rem;
+        padding: 0 0.75rem;
+        border: 0;
+        border-radius: var(--sw-r-md);
+        background: none;
+        color: var(--sw-accent-text);
+        font: inherit;
+        cursor: pointer;
+      }
+      .vnew:focus-visible {
+        outline: var(--sw-focus-w) solid var(--sw-focus);
+        outline-offset: -2px;
+      }
       :host {
         display: flex;
         flex-direction: column;
@@ -402,7 +420,7 @@ export class ElecMetersPage extends MetersPageBase<Meter, EnergyAccess> {
     // the heading holds the button that makes one, so it stands for a manager while there are none yet
     const heading = mine.length || (virtualStore.canManage && this.meters.length > 1 && !this.q.trim() && !this.areaFilter);
     return html`<div class="list phone-only" style="flex-direction:column" data-meters-rows>${heading ? html`<div data-virtual-head style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;min-block-size:2.75rem;padding-inline-start:0.75rem;font-weight:600"><span>${vt('group')}<span class="mut" style="margin-inline-start:0.5em;font-weight:400">${mine.length || vt('noneYet')}</span></span>
-        ${virtualStore.canManage ? html`<sw-button size="sm" icon="plus" data-virtual-new @click=${() => this.openVirtual()}>${vt('addShort')}</sw-button>` : nothing}</div>` : nothing}
+        ${virtualStore.canManage ? html`<button type="button" class="vnew" data-virtual-new aria-label=${vt('makeNew')} title=${vt('makeNew')} @click=${() => this.openVirtual()}><sw-icon name="plus" size="16"></sw-icon>${vt('addShort')}</button>` : nothing}</div>` : nothing}
       ${mine.map((v) => html`<div class="li pick" role="button" tabindex="0" data-meter=${v.id} @click=${() => this.openRow(v)} @keydown=${(e: KeyboardEvent) => this.onVirtualKey(e, v)}>
       <div class="grow"><div class="t1">${v.name}</div><div class="t2">${this.placeOf(v)}${this.fitsTag(v)} · ${tr('היום')} <span class="num">${fmtKwh(v.today.value)}</span> ${tr('קוט״ש')}</div></div>
       <div style="display:grid;justify-items:end;gap:4px">${virtualMark()}${countedMark(v.today)}</div></div>`)}

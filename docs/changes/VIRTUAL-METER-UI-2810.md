@@ -59,7 +59,11 @@ The frontend adds no meters up: every sum is the server's. The two exceptions ar
 
 Every picture of the mockup has its screen: the meters page, the list, the tiles, the comparison, the page of one with its charts, the dialog with its offers and its warning, a building with none, and the longest names.
 
-- Another way: on a phone "new" beside the title of the group is a key with a border, 44 px, and not a line of text.
+The three approved pictures (the meters page at three sizes) beside the built page, and every sentence of the mockup against the catalogue. What differs:
+
+- The offers are named by the server, so "main less the units" of the picture is "main board less the units": the name of the main meter is in it.
+- The virtual meters stand by name. In the picture they stood in the order in which they were made.
+- "87 of 90" where the picture says "86 of 90": on the meters page the number is of the day, and a meter that went silent at noon has a part of the day. On its own page "now" says 86.
 - More than the mockup, by the approved plan and the contract: a new meter that fits a virtual one is offered on its page (add, or leave out for good), an account can be shown as a virtual meter, and the dialog that removes a meter names the
   virtual meters it is counted in.
 - Not in 2.81, by the approved plan: water, alerts on a virtual meter, and readings, phases and voltage of one.
