@@ -24,7 +24,6 @@ Rules held here:
 "Today" is the installation's local date (CR section 5.1: "lives from / until" are local calendar dates)."""
 from __future__ import annotations
 
-import datetime as dt
 import re
 import sqlite3
 import threading
@@ -33,7 +32,6 @@ from collections import deque
 from typing import Any
 
 from ...i18n import Msg, register, t
-from ..timeutil import site_zone
 from . import store
 from .access import Viewer
 from .gate_unit_names import unit_names
@@ -68,9 +66,7 @@ _CARDS_SQL = (
     "WHERE f.building_id = ? AND f.deleted_at IS NULL AND u.deleted_at IS NULL")
 
 
-def today(conn: sqlite3.Connection) -> str:
-    """The installation's local calendar date, `YYYY-MM-DD`."""
-    return dt.datetime.now(site_zone(conn)).date().isoformat()
+today = store.today
 
 
 def status_of(card: dict[str, Any], on: str) -> str:

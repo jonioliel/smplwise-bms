@@ -33,18 +33,18 @@ interface ListedDoor {
 }
 
 /**
- * DOOR-NAMES-AND-STALE-2800: what a list of doors of several stations calls each of them, to tell them apart: the words of `askedDoor`
- * at the door's own station, with the station's name where the door has none and where another door of the list reads the same. (Two stations
- * of one name with one unnamed lock each still read alike: nothing in the list tells them apart.)
+ * DOOR-NAMES-AND-STALE-2800: what a list of doors of several stations calls each of them, in the order of the list, to tell them apart: the
+ * words of `askedDoor` at the door's own station, with the station's name where the door has none and where another door of the list reads the
+ * same. (Two stations of one name with one unnamed lock each still read alike: nothing in the list tells them apart.)
  */
-export function guestDoorLabel(doors: readonly ListedDoor[], at: number, numbered: (n: number) => string): string {
-  const own = (d: ListedDoor): string => {
-    const locks = doors.filter((x) => x.station_id === d.station_id).map((x) => ({ physical_index: x.relay, name: x.name }));
-    const asked = askedDoor(locks, d.relay, numbered);
+export function guestDoorLabels(doors: readonly ListedDoor[], numbered: (n: number) => string): string[] {
+  const locks = new Map<string, Lock[]>();
+  for (const d of doors) locks.set(d.station_id, [...(locks.get(d.station_id) ?? []), { physical_index: d.relay, name: d.name }]);
+  const own = doors.map((d) => {
+    const asked = askedDoor(locks.get(d.station_id) ?? [], d.relay, numbered);
     return d.name.trim() ? asked : [asked, d.station_name].filter(Boolean).join(' · ');
-  };
-  const door = doors[at];
-  const label = own(door);
-  const shared = door.name.trim() && door.station_name && doors.some((d, i) => i !== at && own(d) === label);
-  return shared ? `${label} · ${door.station_name}` : label || numbered(door.relay);
+  });
+  const alike = new Map<string, number>();
+  for (const label of own) alike.set(label, (alike.get(label) ?? 0) + 1);
+  return doors.map((d, i) => (d.name.trim() && d.station_name && alike.get(own[i])! > 1 ? `${own[i]} · ${d.station_name}` : own[i] || numbered(d.relay)));
 }

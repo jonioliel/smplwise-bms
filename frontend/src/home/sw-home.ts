@@ -486,9 +486,15 @@ export class SwHome extends LitElement implements P3Host {
   private ovlBox = () => this.renderRoot.querySelector('.app-root > .ovl');
   private modal = new HandModal({
     box: this.ovlBox,
-    close: () => { this.ovl = null; },
+    close: () => { if (!this.stepBack(true)) this.ovl = null; },
     inert: () => [this.renderRoot.querySelector('.app-root > .hs')],
   });
+
+  /** SMALL-FINDINGS-2810: a step inside a module's sheet (the doors of a guest invitation) is closed to the step before it. */
+  private stepBack(key: boolean): boolean {
+    const o = this.ovl;
+    return o?.type === 'ext' && !!this.ext.find((m) => m.id === o.mod)?.stepBack?.(o, key);
+  }
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
@@ -776,7 +782,7 @@ export class SwHome extends LitElement implements P3Host {
     shadesAll: (el) => this.a_shadesAll(el), doorAsk: (el) => this.a_doorAsk(el),
     doorOpen: (el) => this.a_doorOpen(el), doorLock: (el) => this.a_doorLock(el), cam: (el) => this.a_cam(el),
     camStep: (el) => this.a_camStep(el), period: (el) => this.a_period(el), alertTab: (el) => this.a_alertTab(el),
-    alertAck: (el) => this.a_alertAck(el), menu: () => this.a_menu(), close: () => this.a_close(), closeNav: () => this.a_closeNav(),
+    alertAck: (el) => this.a_alertAck(el), menu: () => this.a_menu(), close: (el) => this.a_close(el), closeNav: () => this.a_closeNav(),
     face: (el) => this.a_face(el), theme: (el) => this.a_theme(el), hs: (el) => this.a_hs(el), bigText: () => this.a_bigText(),
     motion: (el) => this.a_motion(el), start: (el) => this.a_start(el), setTab: (el) => this.a_setTab(el),
     roomVis: (el) => this.a_roomVis(el), welcomePick: (el) => this.a_welcomePick(el), welcomeGo: () => this.a_welcomeGo(),
@@ -1108,7 +1114,7 @@ export class SwHome extends LitElement implements P3Host {
     void notify().ack(a.id).then(() => { a.open = false; a.tone = 'ok'; this.requestUpdate(); this.toast(tr('טופל. תודה.')); }).catch((err) => this.toast(describeError(err)));
   }
   a_menu() { this.ovl = { type: 'menu' }; }
-  a_close() { const o = this.ovl; this.ovl = null; if (o?.type === 'ask') o.no?.(); }
+  a_close(el?: HTMLElement) { if (this.stepBack(!!el?.matches(':focus-visible'))) return; const o = this.ovl; this.ovl = null; if (o?.type === 'ask') o.no?.(); }
   a_closeNav() { this.ovl = null; return true; }
   a_face(el: HTMLElement) {
     const v = el.dataset.v === 'full' ? 'full' : 'home';

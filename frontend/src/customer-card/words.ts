@@ -7,7 +7,15 @@ import type { IconName } from '../components/sw-icon';
 import type { Bill, BillState, Contact, ContactRole, Customer, Holding, Inquiry, Period, Reason, Utility } from './model';
 
 export const money = (x: number | string): string => `${f2(x)} ₪`;
-export const whole = (x: number | string): string => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(x));
+/** SMALL-FINDINGS-2810: a figure of so many digits at most. A small amount is never shown as zero: when these digits would say 0 it is said by its
+ * first digit ("0.004"). Less than half a thousandth is zero (no meter counts it). */
+export function figureOf(x: number | string, digits: number): string {
+  const n = Number(x);
+  if (Math.abs(n) < 0.0005) return '0';
+  const said = new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(n);
+  return Number(said) === 0 ? new Intl.NumberFormat('en-US', { maximumSignificantDigits: 1 }).format(n) : said;
+}
+export const whole = (x: number | string): string => figureOf(x, 0);
 /** A name inside a sentence keeps its own direction: a Hebrew name in an English line never swaps places with the date beside it. */
 export const own = (name: string): string => `\u2068${name}\u2069`;
 export const day = (iso: string): string => fmtDate(iso);

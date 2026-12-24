@@ -29,11 +29,6 @@ def floor_place(conn: sqlite3.Connection, floor_id: str) -> sqlite3.Row | None:
                         "WHERE f.id = ?", (floor_id,)).fetchone()
 
 
-def live_card_count(conn: sqlite3.Connection, unit_id: str) -> int:
-    """The unit's live resident cards (routers/tenants_file.py, routers/tenants_structure.py)."""
-    return int(conn.execute("SELECT COUNT(*) FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL", (unit_id,)).fetchone()[0])
-
-
 def removed_card_count(conn: sqlite3.Connection, unit_id: str) -> int:
     """The unit's removed resident cards, the tombstones until the privacy purge (routers/tenants_file.py)."""
     return int(conn.execute("SELECT COUNT(*) FROM tenant_cards WHERE unit_id = ? AND removed_at IS NOT NULL", (unit_id,)).fetchone()[0])
