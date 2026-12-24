@@ -168,7 +168,7 @@ export class ElecAccountPage extends ElecBase {
     ];
     if (money)
       cols.push(
-        { key: 'amount', label: tr('סכום'), kind: 'num', render: (r) => (r.amount !== undefined ? f2(r.amount) + ' ₪' : '') },
+        { key: 'amount', label: tr('סכום'), kind: 'num', render: (r) => (r.amount !== undefined ? f2(r.amount) + '\u00a0₪' : '') },
         { key: 'bill', label: tr('חשבון'), kind: 'status', render: (r) => (r.bill ? html`<a data-content class="lnk num" href=${href.bill(r.bill.id)}>${r.bill.number}</a> ${billCellChip(r.bill.state)}` : html`<span class="mut">-</span>`) },
       );
     return cols;
@@ -215,7 +215,7 @@ export class ElecAccountPage extends ElecBase {
     const side = html`<div class="card"><div class="hd"><b class="h3">${tr('לקוח')}</b><span class="sp"></span>${perms.bills && c ? html`<a class="btn ghost sm" href=${href.customer(c.id)}>${tr('כרטיס לקוח')}</a>` : nothing}</div>
         <dl class="kv"><dt>${tr('שם')}</dt><dd>${customerName(s.account)}</dd><dt>${tr('מספר לקוח')}</dt><dd>${n(s.account.customer?.customer_number ?? NO_VALUE)}</dd>${perms.bills && c?.phone ? html`<dt>${tr('טלפון')}</dt><dd>${n(c.phone)}</dd>` : nothing}${perms.bills && c?.email ? html`<dt>${tr('דוא״ל')}</dt><dd>${n(c.email)}</dd>` : nothing}</dl></div>
       ${s.price && perms.bills
-        ? html`<div class="card" data-card="price"><div class="hd"><b class="h3">${tr('מחיר')}</b></div><dl class="kv"><dt>${tr('תעריף')}</dt><dd>${s.price.tariff}</dd><dt>${tr('לפני מע״מ')}</dt><dd>${n(f4(s.price.ex_vat) + ' ₪')}</dd><dt>${tr('כולל מע״מ')}</dt><dd>${n(f4(s.price.inc_vat) + ' ₪')}</dd><dt>${tr('מע״מ')}</dt><dd>${n(s.price.vat + '%')}</dd></dl></div>`
+        ? html`<div class="card" data-card="price"><div class="hd"><b class="h3">${tr('מחיר')}</b></div><dl class="kv"><dt>${tr('תעריף')}</dt><dd>${s.price.tariff}</dd><dt>${tr('לפני מע״מ')}</dt><dd>${n(f4(s.price.ex_vat) + '\u00a0₪')}</dd><dt>${tr('כולל מע״מ')}</dt><dd>${n(f4(s.price.inc_vat) + '\u00a0₪')}</dd><dt>${tr('מע״מ')}</dt><dd>${n(s.price.vat + '%')}</dd></dl></div>`
         : s.account.tariff.kind === 'tou' && perms.bills
           ? html`<div class="card" data-card="price" data-kind="tou"><div class="hd"><b class="h3">${tr('מחיר')}</b></div><dl class="kv"><dt>${tr('תעריף')}</dt><dd>${s.account.tariff.name}</dd><dt>${tr('חישוב')}</dt><dd>${tr('לפי שעות (תעו״ז)')}</dd></dl></div>`
           : nothing}
@@ -242,7 +242,7 @@ export class ElecAccountPage extends ElecBase {
         .options=${[{ value: '12', label: tr('12 תקופות'), attrs: { 'data-months': '12' } }, { value: '24', label: tr('24 תקופות'), attrs: { 'data-months': '24' } }]}></sw-segmented></div>
       <elec-chart .series=${h.comparison} table="details" .height=${this.phone ? 200 : 220}></elec-chart></div>
       <div class="card ${this.phone ? '' : 'flush'}">${this.phone
-        ? html`<div class="list">${rows.map((r) => html`<div class="li" data-history-row data-status=${r.status}><div class="grow"><div class="t1">${n(r.label)}</div><div class="t2">${kwhCell(r)}${r.kwh !== null ? html` ${tr('קוט״ש')}` : ''}${r.change_pct !== null ? html` · ${n(change(r))}` : nothing}</div></div>${money && r.amount !== undefined ? html`<b class="num">${f2(r.amount)} ₪</b>` : nothing}</div>`)}</div>`
+        ? html`<div class="list">${rows.map((r) => html`<div class="li" data-history-row data-status=${r.status}><div class="grow"><div class="t1">${n(r.label)}</div><div class="t2">${kwhCell(r)}${r.kwh !== null ? html` ${tr('קוט״ש')}` : ''}${r.change_pct !== null ? html` · ${n(change(r))}` : nothing}</div></div>${money && r.amount !== undefined ? html`<b class="num">${f2(r.amount)}\u00a0₪</b>` : nothing}</div>`)}</div>`
         : html`<sw-table bare static-rows class="t" data-elec-history-table .columns=${this.historyColumns(money, kwhCell, change) as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}
             .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-history-row': true, 'data-status': String(r.status) })}></sw-table>`}</div>`;
   }

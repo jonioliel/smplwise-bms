@@ -316,7 +316,7 @@ export class ElecBillPage extends ElecBase {
       { key: 'band', label: tr('פס'), render: (x) => html`<b>${touName('bands', x.band, t.names_en)}</b>` },
       { key: 'hours', label: tr('שעות'), kind: 'num', render: (x) => f2(x.hours) },
       { key: 'kwh', label: tr('קוט״ש'), kind: 'num', render: (x) => f2(x.kwh) },
-      { key: 'amount', label: tr('לפני מע״מ'), kind: 'num', render: (x) => `${f2(x.amount_ex_vat)} ₪` },
+      { key: 'amount', label: tr('לפני מע״מ'), kind: 'num', render: (x) => `${f2(x.amount_ex_vat)}\u00a0₪` },
     ];
   }
   /** CR-CMP2-TABLES-CONSUMPTION-2450: the daily table - the date, the day type (+ the special day's name as an info chip), one column per

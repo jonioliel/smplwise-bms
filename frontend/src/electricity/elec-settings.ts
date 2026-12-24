@@ -102,10 +102,10 @@ export class ElecSettingsPrices extends ElecBase {
     const x = (t: Tariff) => this.derived(t.current?.price ?? '0', t.current?.price_mode ?? 'ex_vat');
     return [
       { key: 'name', label: tr('שם'), render: (t) => html`<b>${t.name}</b>${t.kind === 'tou' ? html` <span class="chip" data-tone="info" data-nodot>${tr('לפי שעות')}</span>` : nothing}` },
-      { key: 'price', label: tr('מחיר שהוזן'), align: 'end', render: (t) => (t.kind === 'tou' ? html`<span class="mut">${touSummary(t)}</span>` : html`<span class="num">${f4(t.current?.price ?? 0)} ₪</span>`) },
+      { key: 'price', label: tr('מחיר שהוזן'), align: 'end', render: (t) => (t.kind === 'tou' ? html`<span class="mut">${touSummary(t)}</span>` : html`<span class="num">${f4(t.current?.price ?? 0)}\u00a0₪</span>`) },
       { key: 'mode', label: tr('הוזן'), render: (t) => mode(t) },
-      { key: 'ex', label: tr('לפני מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).ex)} ₪`) },
-      { key: 'inc', label: tr('כולל מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).inc)} ₪`) },
+      { key: 'ex', label: tr('לפני מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).ex)}\u00a0₪`) },
+      { key: 'inc', label: tr('כולל מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).inc)}\u00a0₪`) },
       { key: 'from', label: tr('בתוקף מ'), render: (t) => html`<span class="num">${fmtDate(t.current?.effective_from ?? '')}</span>` },
       { key: 'used', label: tr('קבוצות מונים'), render: (t) => String(t.used_by) },
     ];
@@ -163,7 +163,7 @@ export class ElecSettingsPrices extends ElecBase {
     this.tPlan = null;
   }
   private planText(p: TariffVersionPlan): string {
-    const part = (x: { price: string | null; price_mode: PriceMode }) => (x.price === null ? (x.price_mode === 'inc_vat' ? tr('מחירים לפי שעות כולל מע״מ') : tr('מחירים לפי שעות לפני מע״מ')) : `${f4(x.price)} ₪ ${x.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}`);
+    const part = (x: { price: string | null; price_mode: PriceMode }) => (x.price === null ? (x.price_mode === 'inc_vat' ? tr('מחירים לפי שעות כולל מע״מ') : tr('מחירים לפי שעות לפני מע״מ')) : `${f4(x.price)}\u00a0₪ ${x.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}`);
     return `${part(p.old)} ← ${part(p.new)}. ${p.message_he}`;
   }
   private async saveTariff() {
@@ -281,7 +281,7 @@ export class ElecSettingsPrices extends ElecBase {
         <div class="card ${this.phone ? '' : 'flush'}"><div class="hd"><b class="h3">${tr('תעריפים')}</b><span class="sp"></span>${edit ? html`<sw-button variant="primary" size="sm" data-new-tariff @click=${() => this.openTariff(null)}>${tr('+ תעריף')}</sw-button>` : nothing}</div>
           ${!this.tariffs.length ? stateBox('empty', 'bolt', tr('אין תעריפים עדיין'), edit ? { label: tr('+ תעריף'), primary: true, run: () => this.openTariff(null) } : undefined)
             : this.phone
-              ? html`<div class="list" data-tariffs>${this.tariffs.map((t) => html`<button type="button" class="li" data-tariff-row=${t.id} data-kind=${t.kind} ?disabled=${!edit} @click=${() => edit && this.openTariff(t)}><div class="grow"><div class="t1">${t.name}</div><div class="t2">${t.kind === 'tou' ? html`${touSummary(t)} · ` : nothing}${t.current?.price_mode === 'inc_vat' ? tr('הוזן כולל מע״מ') : tr('הוזן לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(t.current?.effective_from ?? ''))}</div></div>${t.kind === 'tou' ? html`<span class="chip c-acc nodot">${tr('לפי שעות')}</span>` : html`<b class="num">${f4(t.current?.price ?? 0)} ₪</b>`}</button>`)}</div>`
+              ? html`<div class="list" data-tariffs>${this.tariffs.map((t) => html`<button type="button" class="li" data-tariff-row=${t.id} data-kind=${t.kind} ?disabled=${!edit} @click=${() => edit && this.openTariff(t)}><div class="grow"><div class="t1">${t.name}</div><div class="t2">${t.kind === 'tou' ? html`${touSummary(t)} · ` : nothing}${t.current?.price_mode === 'inc_vat' ? tr('הוזן כולל מע״מ') : tr('הוזן לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(t.current?.effective_from ?? ''))}</div></div>${t.kind === 'tou' ? html`<span class="chip c-acc nodot">${tr('לפי שעות')}</span>` : html`<b class="num">${f4(t.current?.price ?? 0)}\u00a0₪</b>`}</button>`)}</div>`
               : html`<sw-table bare class="t" data-tariffs ?static-rows=${!edit} .columns=${this.tariffColumns() as unknown as TableColumn[]} .rows=${this.tariffs as unknown as Record<string, unknown>[]}
                   .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-tariff-row': String(r.id), 'data-kind': String(r.kind) })}
                   @row-select=${edit ? (e: CustomEvent<{ row: Record<string, unknown> }>) => this.openTariff(e.detail.row as unknown as Tariff) : nothing}></sw-table>`}
@@ -305,11 +305,11 @@ export class ElecSettingsPrices extends ElecBase {
         .options=${[{ value: 'ex_vat', label: tr('לפני מע״מ'), attrs: { 'data-tariff-mode': 'ex_vat' } }, { value: 'inc_vat', label: tr('כולל מע״מ'), attrs: { 'data-tariff-mode': 'inc_vat' } }]}></sw-segmented></div>
           <sw-field class="fld" label=${tr('בתוקף מתאריך')}><input id="tf" type="date" lang=${dateInputLang()} class="ltr ${this.tErr.effective_from ? 'err' : ''}" aria-invalid=${this.tErr.effective_from ? 'true' : 'false'} data-tariff-from .value=${this.tf.from} @change=${(e: Event) => this.setTf({ from: (e.target as HTMLInputElement).value })} />${this.tErr.effective_from ? html`<div class="msg" role="alert" slot="message">${this.tErr.effective_from}</div>` : nothing}</sw-field>
         </div>
-        ${this.tKind === 'fixed' && cur ? html`<div class="card soft" data-tariff-derived><dl class="kv"><dt>${tr('לפני מע״מ')}</dt><dd>${n(f4(d.ex) + ' ₪')}</dd><dt>${tr('מע״מ')} ${n(cur.rate_percent + '%')}</dt><dd>${n(f4(d.vat) + ' ₪')}</dd><dt>${tr('כולל מע״מ')}</dt><dd>${n(f4(d.inc) + ' ₪')}</dd></dl></div>` : nothing}
+        ${this.tKind === 'fixed' && cur ? html`<div class="card soft" data-tariff-derived><dl class="kv"><dt>${tr('לפני מע״מ')}</dt><dd>${n(f4(d.ex) + '\u00a0₪')}</dd><dt>${tr('מע״מ')} ${n(cur.rate_percent + '%')}</dt><dd>${n(f4(d.vat) + '\u00a0₪')}</dd><dt>${tr('כולל מע״מ')}</dt><dd>${n(f4(d.inc) + '\u00a0₪')}</dd></dl></div>` : nothing}
         ${this.tKind === 'tou' && this.tSource && !this.tEdit ? alertBox('info', this.tSource) : nothing}
         ${this.tKind === 'tou' && this.tDef ? html`<elec-tou-editor .definition=${this.tDef} .priceMode=${this.tf.mode} .vatRate=${cur ? Number(cur.rate_percent) / 100 : null} .errorPath=${this.tErrPath}
             @tou-change=${(e: CustomEvent<TouDefinition>) => { this.tDef = e.detail; this.tPlan = null; this.tErrPath = ''; }}></elec-tou-editor>` : nothing}
-        ${this.tEdit && this.tEdit.versions.length ? html`<b class="h3">${tr('גרסאות')}</b><div class="list" data-tariff-versions>${this.tEdit.versions.map((v) => html`<div class="ver" data-version=${v.id} aria-current=${this.tVer?.id === v.id ? 'true' : 'false'}><span class="num">${v.definition ? tr('לפי שעות') : `${f4(v.price ?? 0)} ₪`}</span><span>${v.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(v.effective_from))}</span>${energyAccess().manage ? html`<button type="button" class="btn ghost sm" data-version-edit=${v.id} aria-label=${tr('תיקון המחיר')} @click=${() => this.editVersion(v)}>${tr('תיקון')}</button>` : nothing}</div>`)}</div>` : nothing}
+        ${this.tEdit && this.tEdit.versions.length ? html`<b class="h3">${tr('גרסאות')}</b><div class="list" data-tariff-versions>${this.tEdit.versions.map((v) => html`<div class="ver" data-version=${v.id} aria-current=${this.tVer?.id === v.id ? 'true' : 'false'}><span class="num">${v.definition ? tr('לפי שעות') : `${f4(v.price ?? 0)}\u00a0₪`}</span><span>${v.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')} · ${tr('מ-')}${n(fmtDate(v.effective_from))}</span>${energyAccess().manage ? html`<button type="button" class="btn ghost sm" data-version-edit=${v.id} aria-label=${tr('תיקון המחיר')} @click=${() => this.editVersion(v)}>${tr('תיקון')}</button>` : nothing}</div>`)}</div>` : nothing}
         ${this.tPlan ? alertBox('warn', this.planText(this.tPlan)) : nothing}
         ${this.error ? alertBox('err', this.error) : nothing}
         <sw-button variant="primary" slot="actions" data-save ?disabled=${this.busy} @click=${() => void this.saveTariff()}>${this.tPlan ? tr('אישור והחלפה') : this.tVer ? tr('שמירת תיקון') : tr('שמירה')}</sw-button>

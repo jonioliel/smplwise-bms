@@ -532,7 +532,8 @@ export class McOverview extends LitElement {
       }
       /* ---- tablet and phone */
       :host([layout='mid']) .band {
-        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.3fr);
+        /* the use of today is never narrower than its number: a site of a hundred thousand kWh a day has six digits */
+        grid-template-columns: minmax(0, 1.55fr) minmax(min-content, 1fr) minmax(0, 1.2fr) minmax(0, 1.3fr);
       }
       :host([layout='mid']) .cell {
         padding: var(--sw-s-3);
@@ -935,7 +936,8 @@ export class McOverview extends LitElement {
     const sign = (text: string, icon: string, ink: string) => html`<span role="img" aria-label=${text} title=${text} style="display:inline-flex;color:var(${ink})"><sw-icon name=${icon} size="14"></sw-icon></span>`;
     const m = (r: Record<string, unknown>) => (r as Row).m;
     const sums = linesOf(virtualStore.lines);
-    const room = wide ? '17rem' : tight ? '10rem' : values === 'energy' ? '10.5rem' : '12rem';
+    // what is still too wide after everything else gave way (long words of a state, large numbers) is taken from the name, which has its hint
+    const room = wide ? '17rem' : tight ? `${10 - Math.max(0, give - 3)}rem` : values === 'energy' ? '10.5rem' : '12rem';
     const v = (key: ValueKey, slot: '' | '1' | '2' | '3' = '', label = '') => ({ key: `${key}${slot}`, label: label || `${mt(`s_${key}` as MeterControlKey)}${UNITS[key] ? `, ${unitOf(key)}` : ''}`, kind: 'num' as const, render: (r: Record<string, unknown>) => (key !== 'power' && isVirtual(m(r).id) ? NONE() : val(read(m(r), key, slot), key)) });
     const n = (id: string, label: string, f: (x: ControlMeter) => number | null, text: (x: number) => string, why: ValueKey) => ({
       key: id, label, kind: 'num' as const,
@@ -994,7 +996,7 @@ export class McOverview extends LitElement {
       if (h > 10 && Math.abs(h - this.rowH) > 0.6) this.rowH = h;
       if (head > 10 && Math.abs(head - this.headH) > 0.6) this.headH = head;
       const wide = root.querySelector('table')?.offsetWidth ?? 0;
-      if (this.give < 3 && wide > root.host.clientWidth + 1) this.give += 1;
+      if (this.give < 6 && wide > root.host.clientWidth + 1) this.give += 1;
     });
   }
 
