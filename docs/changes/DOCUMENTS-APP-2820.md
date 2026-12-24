@@ -36,3 +36,15 @@
 * `frontend/src/resident/section-documents.ts` - in the page's first load: asks for the list, and loads the rest only for whoever has documents.
 * `frontend/src/resident/documents.ts` - the card, the row and the screens, with their own style sheet; a part of its own.
 * `section-home.ts` (an open document stands in place of home), `lang-ar.ts` and `lang-ru.ts` (preliminary, like the rest of these packs).
+
+## Tests
+
+On the PC (Windows), 25.12.2026:
+
+* Before the code (`79e5510023`, the page without the documents): the screens' spec failed at the card of home, 4 of 4 before it was stopped.
+* The type check of the tests at `0cc707e2b4`: no error.
+* `unit-resident-*`: passes, but two tests that read folders a partial checkout does not have (`smplwise_vms/www-resident`, `mobile/`).
+* Size: the part is 4.8 KiB gzip (its ceiling: 5 KiB), the page's first load 41.6 KiB (its ceiling, 45 KiB, is unchanged).
+* The screens (four sizes; Hebrew, English, Arabic, Russian; dark; accessibility rules; touch targets; no sideways scroll) at `9ae115edca`: 39 of 40 passed. The one
+  that failed (Russian, 360 px: the page keys 42 px wide) is corrected after it; its next run is below or NOT_RUN.
+* NOT_RUN: against the real server; on a real phone; the full gate.
