@@ -362,6 +362,20 @@ def test_both_files_count_together_in_the_limit_of_a_person(w):
     w.get(DANA, path, 429)
 
 
+def test_the_plain_layout_draws_what_was_typed_in_hebrew_from_the_right(monkeypatch):
+    """In a line from the left the house number of a Hebrew address stood behind its comma."""
+    way, drawn = None, []
+    for c in plain("water", "en", monkeypatch):
+        if c[0] == "set_text_shaping":
+            way = c[2].get("direction") if len(c) > 2 and isinstance(c[2], dict) else None
+        elif c[0] == "multi_cell" and not c[4]:
+            drawn.append((c[3], way, c[5]["align"]))
+    typed = [d for d in drawn if re.search("[א-ת]", d[0]) and not re.search("[A-Za-z]", d[0])]
+    assert ("מים - קומה 1", "rtl", "L") in typed and ("Account: ", "ltr", "L") in drawn
+    assert any(re.search(r"\d+, ", text) for text, _way, _align in typed)
+    assert {(way, align) for _text, way, align in typed} == {("rtl", "L")}
+
+
 # ---------------------------------------------------------------- the real file
 
 @needs_render
