@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any, Iterable, Mapping
 
+from .natural_name import name_key
+
 MAX_TEXT = 2000
 MAX_METERS = 64
 MAX_DEPTH = 32
@@ -349,6 +351,12 @@ class Compiled:
         with localcontext() as ctx:
             ctx.prec = 34
             return sum((c * Decimal(values.get(m, 0)) for m, c in self.coefficients.items()), Decimal(0))
+
+
+def listed(comp: Compiled, names: Mapping[str, str]) -> list[str]:
+    """The meters of a formula as a bill lists them (METER-NAME-ORDER-2800): the ones that are added, then the ones that are taken off, and each of the two
+    in the order a person counts. The formula itself stays as it was written."""
+    return sorted(comp.meter_ids, key=lambda m: (comp.coefficients.get(m, Decimal(1)) < 0, name_key(names.get(m, m)), m))
 
 
 def compile_formula(ast: dict[str, Any], known: Iterable[str] | None = None) -> Compiled:

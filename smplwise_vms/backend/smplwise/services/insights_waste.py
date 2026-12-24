@@ -25,7 +25,9 @@ import statistics
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from . import energy_calibration as ecal
 from . import insights_common as ic
+from .natural_name import by_name
 
 PRESENCE_CLASSES = ("motion", "occupancy", "presence")
 OFF_CLIMATE = frozenset({"off"})
@@ -144,7 +146,7 @@ def energy(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: flo
     if store is None:
         return {"available": False, "items": [], "meters": 0}
     try:
-        meters = conn.execute("SELECT id, display_name, source_ref FROM energy_meters WHERE status = 'active' ORDER BY display_name").fetchall()
+        meters = by_name(conn.execute("SELECT id, display_name, source_ref FROM energy_meters WHERE status = 'active'").fetchall())
     except sqlite3.Error:
         return {"available": False, "items": [], "meters": 0}
     weeks, factor = int(cfg["baseline_weeks"]), float(cfg["energy_factor"])
@@ -168,7 +170,9 @@ def energy(conn: sqlite3.Connection, store: Any, scope: ic.Scope | None, lo: flo
         if not nights:
             continue
         span_lo = nights[0][1] - weeks * 7 * 86400
-        buckets = {bk: (wh, cs) for bk, wh, cs, _q in store.intervals(m["id"], span_lo - span_lo % bucket_s, nights[-1][2])}
+        segs = ecal.segments(conn, m["id"])  # METERS-RATIO-2790: a calibration and a corrected ratio count here too
+        buckets = {bk: (wh if len(segs) == 1 and segs[0].identity else ecal.round_int(ecal.quarter_energy(segs, bk, wh)), cs)
+                   for bk, wh, cs, _q in store.intervals(m["id"], span_lo - span_lo % bucket_s, nights[-1][2])}
         for day, a, b in nights:
             wh, cov = _window_wh(buckets, a, b, bucket_s)
             if cov < min_cov:

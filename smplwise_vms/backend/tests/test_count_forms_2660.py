@@ -31,6 +31,7 @@ EN_STOP = frozenset((
 # a plural after a `{name}` that is right as it is: "<word>": why
 ALLOW: dict[str, str] = {
     "costs": "a word after a name ('View {tickets} costs')", "belongs": "a verb after a name", "requires": "a verb after a name", "appears": "a verb after a name",
+    "stays": "a verb after a name ('The card of {name} stays')", "covers": "a verb after a number that is a name ('bill {number} covers')",
     "ms": "a unit",
 }
 # an f-string whose number is never one, by its module, expression and word

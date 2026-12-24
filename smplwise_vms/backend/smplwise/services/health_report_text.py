@@ -120,6 +120,13 @@ TEXTS: dict[str, tuple[str, str]] = {
     "backups.none_yet": ("אין עדיין", "none yet"),
     "backups.h_ago": (" · לפני {n} שע׳", " · {n} h ago"),
     "backups.detail": ("{count} גיבויים · אחרון {last}{age}", "{count} backups · last {last}{age}"),
+    # PRE-UPGRADE-COPY-2800: an upgrade that went on without its safety copy
+    "pre_upgrade.none": ("לא נוצר עותק לפני השדרוג ל־{version}: {reason}", "No copy was made before the upgrade to {version}: {reason}"),
+    "pre_upgrade.until": ("ההודעה תיעלם אחרי הגיבוי התקין הבא", "This goes away after the next good backup"),
+    "pre_upgrade.no_space": ("אין מספיק מקום בדיסק", "there is not enough space on the disk"),
+    "pre_upgrade.denied": ("אין אפשרות לכתוב לתיקיית הגיבויים", "the backups folder cannot be written to"),
+    "pre_upgrade.unread": ("קריאת הנתונים נכשלה", "the data could not be read"),
+    "pre_upgrade.failed": ("הכתיבה נכשלה", "the write failed"),
     # optional checks
     "portal.label": ("קליטת בקשות כניסה לפורטל ספקים", "Vendor portal sign-in request intake"),
     "portal.detail": ("{accepted} בקשות התקבלו · {dropped} בקשות נפלו (בשעה האחרונה: {dropped_1h}) · תור {depth}/{max}",
@@ -200,6 +207,12 @@ TEXTS: dict[str, tuple[str, str]] = {
     "step_up_methods.more": (" ועוד {n}", " and {n} more"),
     # review N5: a person with neither a display name nor a username (never the internal id)
     "step_up_methods.unnamed": ("משתמש ללא שם", "Unnamed user"),
+    # MAIL-BY-PERSON-2800: critical notifications that no address of the outgoing mail may get (services/notify_mail_unsent.py)
+    "critical_mail.label": ("התראות קריטיות במייל", "Critical notifications by e-mail"),
+    "critical_mail.one": ("התראה קריטית אחת מהשבוע האחרון לא נשלחה במייל, כי היא לא פתוחה לאף אחת מהכתובות שהוגדרו. כדאי להוסיף כתובת של מנהל מערכת.",
+                          "One critical notification of the last week was not sent by e-mail, because it is not open to any of the configured addresses. Add the address of a system administrator."),
+    "critical_mail.many": ("{n} התראות קריטיות מהשבוע האחרון לא נשלחו במייל, כי הן לא פתוחות לאף אחת מהכתובות שהוגדרו. כדאי להוסיף כתובת של מנהל מערכת.",
+                           "{n} critical notifications of the last week were not sent by e-mail, because they are not open to any of the configured addresses. Add the address of a system administrator."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

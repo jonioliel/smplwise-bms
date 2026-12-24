@@ -139,7 +139,7 @@ def test_no_meters_and_no_numbers_are_an_answer_and_not_a_zero(world):
     t = world.get(TOTALS)
     assert (t["reason"], t["main_ids"], t["unit_ids"], t["now"], t["areas"]) == ("no_meters", [], [], None, [])
     assert {number(t[k]) for k in ("today", "yesterday", "month")} == {empty}
-    assert world.control()["summary"]["totals"] == {k: t[k] for k in ("reason", "main_ids", "unit_ids", "now", "today", "yesterday", "month", "main_silent_since")}
+    assert world.control()["summary"]["totals"] == {k: t[k] for k in ("reason", "main_ids", "unit_ids", "now", "today", "yesterday", "month", "main_silent_since", "unplaced_dash")}
 
 
 def test_a_chosen_place(world):
@@ -358,7 +358,7 @@ class EveryDay:
 
     def cursor_info(self, meter_ids: list[str]) -> dict:
         ends = {m: dt.datetime.combine(last, dt.time(21), tzinfo=dt.timezone.utc).timestamp() for m, _first, last, _wh in self.spans}
-        return {m: SimpleNamespace(seen_ts=ends[m], seen_value_wh=None) for m in meter_ids if m in ends}
+        return {m: SimpleNamespace(seen_ts=ends[m], seen_value_wh=None, held_ts=None) for m in meter_ids if m in ends}
 
     def daily(self, meter_id: str, a: dt.date, b: dt.date) -> dict:
         return {d: (wh, 86400, 86400) for m, first, last, wh in self.spans if m == meter_id for n in range((b - a).days) if first <= (d := a + dt.timedelta(days=n)) <= last}
@@ -379,7 +379,7 @@ def test_a_main_meter_that_died_in_the_middle_of_the_month_is_not_the_month(site
     main, flat = add_meter(site, "ראשי"), add_meter(site, "דירה")
     mark(site, main)
     e = monthly(site, EveryDay((main, "2026-11-01", "2026-12-10", 300_000), (flat, "2026-11-01", "2026-12-31", 290_000)))
-    assert (e["total_kwh"], e["totals"]["of"], e["totals"]["missing"], e["totals"]["late"]) == (8990.0, "units", 1, False)
+    assert (e["total_kwh"], e["virtual_kwh"], e["totals"]["of"], e["totals"]["missing"], e["totals"]["late"]) == (None, 8990.0, "units", 1, False)
     assert (e["prev_total_kwh"], e["change_pct"]) == (9000.0, None) and {d["kwh"] for d in e["daily"]} == {290.0}
     assert "no reading for the whole of this period" in building_report.energy_notes(e, "en")
 

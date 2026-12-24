@@ -19,12 +19,10 @@ from typing import Any
 from ..db import now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import register, t
-from ..rbac import INSTALLATION, require
 from . import account_span, customers
 from . import customer_doors as doors
 from . import customer_turnover as turnover
 from .customers import Reach
-from .tenants.model import MANAGE as TENANTS_MANAGE
 
 DOOR = {"energy": doors.ELECTRICITY, "water": doors.WATER}  # the medium as services/meter_places.py says it
 
@@ -108,7 +106,7 @@ def change_stay(reach: Reach, settings: Any, c: Mapping[str, Any], holding_id: s
     reach.place(h["building_id"])
     in_use = customers.bills_in_use(conn)
     if in_use:
-        require(conn, reach.principal, "energy.manage", INSTALLATION)
+        reach.needs("energy.manage")
     customers._fresh(c, revision)
     days = {k: patch[k] for k in ("starts_on", "ends_on") if k in patch and patch[k] != h[k]}
     after = {**h, **days}
@@ -126,7 +124,7 @@ def change_stay(reach: Reach, settings: Any, c: Mapping[str, Any], holding_id: s
         if "starts_on" in days:
             moves = _moved_accounts(reach, media, c, h, after["starts_on"], accounts, patch.get("accounts"))
         for medium in sorted({a.medium.name for a in moves}):
-            require(conn, reach.principal, f"{medium}.manage", INSTALLATION)
+            reach.needs(f"{medium}.manage")
     with customers._whole(conn):
         customers.change_holding(reach, c, holding_id, revision, days)
         for a in moves:
@@ -192,7 +190,7 @@ def _billed(reach: Reach, stop: list[tuple[Any, sqlite3.Row]]) -> ApiError:
     """Which bills: those that were issued first. Their number only to whoever may see the bills."""
     bills = []
     for m, b in stop:
-        p, sees = turnover._period(b), reach.viewer.holds_installation(f"{m.name}.bills")
+        p, sees = turnover._period(b), reach.holds(f"{m.name}.bills")
         bills.append({"medium": m.name, "id": b["id"] if sees else None, "number": b["number"] if sees else None, "starts_on": p.start.isoformat(),
                       "ends_on": p.last_day.isoformat(), "state": b["state"]})
     bills.sort(key=lambda b: (b["state"] == "draft", b["starts_on"], b["medium"]))
@@ -204,24 +202,27 @@ def _billed(reach: Reach, stop: list[tuple[Any, sqlite3.Row]]) -> ApiError:
 
 # ---------------------------------------------------------------- it is not the same customer
 
-def separate(reach: Reach, c: Mapping[str, Any], revision: int, name: str, kind: str | None) -> dict[str, Any]:
+def separate(reach: Reach, c: Mapping[str, Any], revision: int, name: str, kind: str | None) -> tuple[dict[str, Any], bool]:
     """One customer becomes two again: he keeps the places and the people, under `name`; the billing customer is by itself, as before the
-    match, with its number, accounts, bills and readings. Whoever was given the bills of the wrong customer sees them no more."""
+    match, with its number, accounts, bills and readings. Whoever was given the bills of the wrong customer sees them no more. He gets the
+    telephone he had himself, else the one of his resident card, when this caller may see telephones in its building. Returns the billing
+    customer, and whether a telephone stays on the card alone for that reason: said also of a card that has none."""
     conn, eid = reach.conn, c["energy_customer_id"]
-    require(conn, reach.principal, "energy.manage", INSTALLATION)
+    reach.needs("energy.manage")
     held, people = customers.holdings(conn, c["id"]), customers.contacts(conn, c["id"])
     for building_id in sorted({x["building_id"] for x in (*held, *people) if x["building_id"]}):
-        require(conn, reach.principal, TENANTS_MANAGE, ("building", building_id))
+        reach.needs_keeper(building_id)
     customers._fresh(c, revision)
     if not eid or c["billing_closed"] or not (held or people):  # a number that was removed is nobody's to give back
         raise conflict("customer_nothing_to_separate", msg("nothing_to_separate"))
     if any(c["id"] in (r["from"], r["to"]) and r["accounts"] for r in turnover._records(conn)):
         raise conflict("customer_separate_turnover", msg("separate_turnover"))
-    own = next((p["card_id"] for p in people if customers.plain_name(p["name"]) == customers.plain_name(name)), None)
-    phone = conn.execute("SELECT phone FROM tenant_cards WHERE id = ?", (own,)).fetchone()
+    own = next((p for p in people if customers.plain_name(p["name"]) == customers.plain_name(name)), None)
+    sees = own is not None and reach.viewer.sees_phones(own["building_id"])
+    phone = conn.execute("SELECT phone FROM tenant_cards WHERE id = ?", (own["card_id"],)).fetchone()["phone"] if own and sees else ""
     row = conn.execute("SELECT before_bills FROM customers WHERE id = ?", (c["id"],)).fetchone()
     before = json.loads(row["before_bills"] or "{}")
-    was = {"phone": phone["phone"] if phone else "", **before.get("was", {}), "name": name}
+    was = {"phone": phone, **before.get("was", {}), "name": name}
     with customers._whole(conn):
         conn.execute(f"UPDATE customers SET energy_customer_id = NULL, before_bills = NULL, kind = ?, {', '.join(f'{k} = ?' for k in customers.DETAILS)} WHERE id = ?",
                      (kind or c["kind"], *(was.get(k) or "" for k in customers.DETAILS), c["id"]))
@@ -230,7 +231,7 @@ def separate(reach: Reach, c: Mapping[str, Any], revision: int, name: str, kind:
         for unit_id in _units(conn, held, people):  # the first matching would propose the same mistake again
             customers._answer_no(conn, eid, unit_id, reach.principal.user_id)
         customers._touch(conn, c["id"])
-    return {"id": eid, "customer_number": c["customer_number"], "name": c["name"]}
+    return {"id": eid, "customer_number": c["customer_number"], "name": c["name"]}, own is not None and not sees and not was["phone"]
 
 
 def _give_back(conn: sqlite3.Connection, energy_customer_id: str, before: Mapping[str, Any]) -> None:

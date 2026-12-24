@@ -66,6 +66,9 @@ for _s in (
     SettingSpec("energy.alert_start_minutes", 10, "int", MANAGE, 0, 120, label_he="התראה מתחילה אחרי (דקות)"),
     SettingSpec("energy.alert_end_minutes", 10, "int", MANAGE, 0, 120, label_he="התראה מסתיימת אחרי (דקות)"),
     SettingSpec("energy.alert_keep_months", 12, "int", MANAGE, 1, 120, label_he="התראות שהסתיימו (חודשים)"),
+    # METER-SUM-SETTINGS-2800: how a sum is shown (owner, 2026-12-23)
+    SettingSpec("energy.unplaced_mains", "units", "enum", MANAGE, choices=("units", "dash"), label_he="כמה מונים ראשיים שלא סודרו"),
+    SettingSpec("energy.place_sums", "place", "enum", MANAGE, choices=("place", "building"), label_he="המספרים בדף המונים כשנבחר אזור"),
 ):
     register(_s)
 

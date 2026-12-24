@@ -124,7 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.warning("database connection reuse is OFF (db_conn_pool / SW_DB_CONN_POOL=0): every request opens its own connection")
     from .services import backup as backup_svc
 
-    pre = backup_svc.pre_upgrade(settings)  # rollback safety: a copy of the data before a new version touches it
+    pre, app.state.pre_upgrade_failed = backup_svc.pre_upgrade_copy(settings)  # rollback safety: a copy of the data before a new version touches it
     if pre:
         log.info("pre-upgrade backup written: %s", pre.name)
     from .services import update_runs  # CR-021 S3 review: a start of an update's target version counts even if a migration crashes next

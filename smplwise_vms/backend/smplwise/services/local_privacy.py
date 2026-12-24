@@ -3,7 +3,7 @@
 1. `purge_due` / `purge_user` - the janitor step. With `privacy.local_purge` = on (default off), a local account that has been disabled or
    deleted for `privacy.local_purge_days` (default and minimum 30 - the owner's stated policy) is purged: every personal row of the person is
    deleted, the `users` row stays as an anonymised tombstone (`purged_at` set, name / e-mail / notes cleared, username replaced) so
-   the id keeps resolving in audit rows, ticket authorship and grants. Audit rows are NEVER touched (legal-hold style exclusion: they follow
+   the id keeps resolving in audit rows, ticket authorship and grants. The e-mail leaves the addresses of the outgoing mail too. Audit rows are NEVER touched (legal-hold style exclusion: they follow
    their own `audit.retention_days`). The period runs from the LATEST of `disabled_at` / `deleted_at`; an account that is active again is
    never due. A purged account cannot be undone.
 2. `export_bundle` - the personal data export: one JSON-able dict with what Arx holds about one person, built from an allow-list of columns
@@ -23,6 +23,7 @@ import time
 from typing import Any
 
 from ..db import get_setting, now_iso
+from . import notify_mail_people
 
 log = logging.getLogger("smplwise.local_privacy")
 
@@ -140,10 +141,13 @@ def purge_user(conn: sqlite3.Connection, user_id: str, at: str | None = None) ->
             n = conn.execute(f"UPDATE {table} SET {name_col} = ? WHERE {col} = ?", (value, user_id)).rowcount
             if n:
                 counts[table + ".name_cleared"] = n
+    own = conn.execute("SELECT email FROM users WHERE id = ? AND source = 'local'", (user_id,)).fetchone()
     conn.execute("""UPDATE users SET username = ?, display_name = ?, email = NULL, notes = NULL, active = 0,
                            deleted_at = COALESCE(deleted_at, ?), purged_at = ? WHERE id = ? AND source = 'local'""",
                  ("purged-" + user_id[-8:].lower(), ANON_NAME, stamp, stamp, user_id))
     counts["users.anonymised"] = 1
+    if own is not None and notify_mail_people.leaves(conn, own["email"], erased=True):
+        counts["notify_settings.recipient"] = 1
     return counts
 
 

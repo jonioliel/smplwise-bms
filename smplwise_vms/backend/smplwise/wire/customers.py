@@ -35,7 +35,8 @@ class CustomerHead(ExactModel):
 
 
 class CustomerHolding(ExactModel):
-    """One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included."""
+    """One place he holds or held: a unit, or a whole floor (`unit_id` null). Local calendar days, both ends included. `starts_time` / `ends_time`
+    (HH:MM): only of a stay that begins or ends inside a day."""
     id: str
     unit_id: str | None
     floor_id: str | None
@@ -47,6 +48,8 @@ class CustomerHolding(ExactModel):
     building_name: str | None
     starts_on: str | None
     ends_on: str | None
+    starts_time: str | None = None
+    ends_time: str | None = None
     running: bool
     together: bool
 
@@ -89,9 +92,11 @@ class CustomerBillsSide(ExactModel):
 
 
 class CustomerSeparated(ExactModel):
-    """Two customers again: the one of the places and the people, and the one of the bills."""
+    """Two customers again: the one of the places and the people, and the one of the bills. `phone_on_card`: a telephone of his, if there is
+    one, stays on his resident card alone, because this caller does not see the telephones of that building."""
     customer: CustomerCard
     billing: CustomerBillsSide
+    phone_on_card: bool
 
 
 class CustomerList(ExactModel):

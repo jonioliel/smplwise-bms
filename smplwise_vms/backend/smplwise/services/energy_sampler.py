@@ -23,9 +23,11 @@ from typing import Any
 from ..audit import audit
 from ..config import Settings
 from ..db import Database
+from . import account_span
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
+from . import meter_limits
 from . import meter_measurements as measurements
 from .timeutil import site_zone
 from ..test_reset import register_reset
@@ -63,7 +65,8 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
                 """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.ratio, m.max_kw, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
                           (SELECT d.attributes_json FROM energy_meter_sensors s JOIN ha_entities d ON d.entity_id = s.source_ref AND d.removed_at IS NULL AND d.disabled = 0
                            WHERE s.meter_id = m.id AND s.role = 'diagnostics') AS read_json,
-                          (SELECT id FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS epoch_id
+                          (SELECT id FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS epoch_id,
+                          (SELECT COALESCE(p.counted, p.ratio) FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS counted
                    FROM energy_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref WHERE m.status = 'active'"""
             ).fetchall()
         except sqlite3.OperationalError:  # before the migration
@@ -73,22 +76,29 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
         return {"samples": 0}
     samples: list[st.Sample] = []
     unit_changed: list[str] = []
+    scale: dict[str, float] = {}  # of a meter whose ratio was corrected: from what its counter counts to what it measures
     for r in rows:
         value = None
         last_reset = None
+        ratio = float(r["ratio"])
+        counted = float(r["counted"] or ratio)  # METERS-RATIO-2790: a corrected meter goes on being counted as it began (services/meter_ratio.py)
+        max_kw = float(r["max_kw"] or 100)
+        if counted != ratio:
+            scale[r["id"]] = ratio / counted
         if r["e_unit"] is not None and r["removed_at"] is None:
             if (r["e_unit"] or "").strip().lower() != (r["unit"] or "").lower():
                 unit_changed.append(r["id"])
                 continue
-            value = meters.numeric_wh(r["state"], int(r["unit_factor"]), float(r["ratio"]))
+            value = meters.numeric_wh(r["state"], int(r["unit_factor"]), counted)
             if value is not None and measurements.stale(_attrs(r["read_json"]), ts):
                 value = None  # METERS-EASY-CONNECT-2780: the meter was not read lately - what the mirror still shows is an old reading
             attrs = _attrs(r["attributes_json"])
             if str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
                 last_reset = str(attrs.get("last_reset"))[:40]
-        samples.append(st.Sample(r["id"], ts, value, float(r["max_kw"] or 100), last_reset, r["epoch_id"]))
+        samples.append(st.Sample(r["id"], ts, value, max_kw if counted == ratio else max_kw * counted / ratio, last_reset, r["epoch_id"]))
     store = st.store_for(settings)
     result = store.apply(samples, tz)
+    meter_limits.record(db, "electricity", {m: (at, pace * scale.get(m, 1.0)) for m, (at, pace) in meter_limits.proven(result).items()})
     if unit_changed:
         with db.connection(label="energy.sampler.unit_changed") as conn:
             for mid in unit_changed:
@@ -180,7 +190,7 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
             return {"skipped": "no_schema"}
         vals = es.values(conn)
         tz = site_zone(conn)
-        keeps = _draft_keeps(conn, tz)
+        keeps = _draft_keeps(conn, tz) + account_span.split_days(conn, "energy", tz)
         manual = st.undo_keeps(conn, "energy_meter_manual_readings", t)  # FIX-CU5-2573 (CU5-01)
     raw_before = t - int(vals["energy.raw_retention_days"]) * 86400
     intervals_before = t - int(int(vals["energy.interval_retention_months"]) * es.DAYS_PER_MONTH * 86400)

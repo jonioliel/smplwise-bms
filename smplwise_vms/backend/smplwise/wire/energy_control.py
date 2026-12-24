@@ -12,7 +12,7 @@ from .building_filter import BuildingFilter
 from .energy_connect import MeterPlace
 from .energy_totals import EnergyTotals
 
-AlertKind = Literal["silent", "voltage", "spread", "pf", "gap", "never"]
+AlertKind = Literal["silent", "voltage", "spread", "pf", "gap", "never", "limit"]
 # main = the top of the building; board = feeds other meters (or is marked main under another one); unit = of a unit; shared = the rest
 ControlRole = Literal["main", "board", "unit", "shared"]
 HistoryKey = Literal["power", "voltage", "current", "power_factor"]
@@ -47,7 +47,7 @@ class MeterTree(WireModel):
 # ---------------------------------------------------------------- the alerts
 
 class MeterAlert(WireModel):
-    """One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf); null for silent. `limit` = what it was held against when it
+    """One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf), kW (limit); null for silent. `limit` = what it was held against when it
     began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands."""
     id: str
     meter_id: str
@@ -69,6 +69,7 @@ class AlertCounts(WireModel):
     pf: int
     gap: int
     never: int
+    limit: int
 
 
 class MeterAlertList(WireModel):

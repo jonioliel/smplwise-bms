@@ -135,7 +135,7 @@ def _figure(s: str, d: dict[str, Any], lang: str) -> tuple[str, str, str] | None
     if s == "tickets":
         return extra._num(d["open_end"]), L["open_end"], f'{L["opened"]} {d["opened"]} · {L["closed"]} {d["closed"]}'
     if s == "energy" and d.get("available"):
-        return "—" if d["total_kwh"] is None else f'{extra._num(d["total_kwh"])} {L["kwh"]}', L["energy"], change(d.get("change_pct"))
+        return "—" if d["total_kwh"] is None else f'{extra._num(d["total_kwh"])} {L["kwh"]}', L["energy"], change(d.get("change_pct")) if d.get("virtual_kwh") is None else L["s_energy_virtual"].format(k=extra._num(d["virtual_kwh"]))
     if s == "water" and d.get("available"):
         return f'{extra._num(d["total_m3"])} {L["m3"]}', L["water"], change(d.get("change_pct"))
     if s == "incidents":

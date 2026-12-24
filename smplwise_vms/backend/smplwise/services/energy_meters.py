@@ -16,6 +16,7 @@ from typing import Any
 
 from ..db import new_id, now_iso
 from ..errors import ApiError, conflict, not_found
+from .natural_name import by_name, name_key
 from .timeutil import iso_from_epoch_or_none
 
 UNITS = {"kwh": ("kWh", 1000), "wh": ("Wh", 1), "mwh": ("MWh", 1_000_000)}
@@ -128,7 +129,7 @@ def judge(row: Any, *, same_device_meter: bool = False) -> Verdict:
 
 def numeric_wh(state: Any, factor: int, ratio: float = 1.0) -> int | None:
     """The counter value in Wh, or None when the state is not a usable number (unavailable, text, negative, NaN). `ratio`: the
-    current-transformer ratio of a meter that counts on the secondary side."""
+    transformer ratio of a meter that counts on the secondary side."""
     if state is None:
         return None
     text = str(state).strip()
@@ -162,13 +163,13 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
         args.append(area_id)
     rows = conn.execute(
         f"""SELECT e.entity_id, e.unique_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
-                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name
+                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name,
+                   CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END AS likely
             FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
-            WHERE {' AND '.join(where)}
-            ORDER BY CASE WHEN lower(COALESCE(e.unit, '')) IN ('kwh', 'wh', 'mwh') THEN 0 WHEN e.device_class = 'energy' THEN 1 ELSE 2 END, e.name, e.entity_id
-            LIMIT ?""",
-        (*args, max(limit * 4, limit)),
+            WHERE {' AND '.join(where)}""",
+        args,
     ).fetchall()
+    rows = sorted(rows, key=lambda r: (r["likely"], name_key(r["name"]), r["entity_id"]))[:max(limit * 4, limit)]
     live = {r["source_ref"]: r["id"] for r in conn.execute("SELECT id, source_ref FROM energy_meters WHERE status <> 'retired'").fetchall()}
     devices = _live_devices(conn)
     out: list[dict[str, Any]] = []
@@ -196,7 +197,7 @@ def _live_devices(conn: sqlite3.Connection) -> set[str]:
 
 # ---------------------------------------------------------------- registry
 
-COLUMNS = ("m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, "
+COLUMNS = ("m.id, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.status, m.status_reason, m.max_kw, m.measured_kw, m.measured_at, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, "
            "m.ratio, m.is_main, m.floor_id AS place_floor_id, m.unit_id AS place_unit_id, "  # METERS-EASY-CONNECT-2780 (0261)
            "m.stale_after_minutes")  # METER-SETTINGS-2790
 AREA_SQL = f"""SELECT {COLUMNS}, e.device_id AS device_id, {DEVICE_NAME_SQL} AS device_name, COALESCE(e.name, e.original_name) AS entity_name,
@@ -221,7 +222,7 @@ def get(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row | None:
 
 def list_rows(conn: sqlite3.Connection, include_retired: bool = False) -> list[sqlite3.Row]:
     where = "" if include_retired else " WHERE m.status <> 'retired'"
-    return conn.execute(f"{AREA_SQL}{where} ORDER BY m.display_name, m.id").fetchall()
+    return by_name(conn.execute(f"{AREA_SQL}{where}").fetchall())
 
 
 def require(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row:
@@ -310,6 +311,7 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         sets.append("area_id = ?"); args.append(fields["area_id"] or None); changed.append("area_id")
     if "max_kw" in fields and fields["max_kw"] is not None:
         sets.append("max_kw = ?"); args.append(float(fields["max_kw"])); changed.append("max_kw")
+        sets += ["measured_kw = NULL", "measured_at = NULL"]  # METER-LEVEL-MEMORY-2800: a person decided, and what is measured from now on is asked again
     if "stale_after_minutes" in fields and fields["stale_after_minutes"] != row["stale_after_minutes"]:  # null = as all the meters
         sets.append("stale_after_minutes = ?"); args.append(fields["stale_after_minutes"]); changed.append("stale_after_minutes")
     if "is_main" in fields and fields["is_main"] is not None and bool(fields["is_main"]) != bool(row["is_main"]):
@@ -368,9 +370,11 @@ def epochs(conn: sqlite3.Connection, meter_id: str) -> list[sqlite3.Row]:
 
 
 def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, final_wh: int | None, start_wh: int | None,
-            new_ref: str | None, note: str | None, actor: str | None, ratio: float | None = None) -> tuple[str, str]:
+            new_ref: str | None, note: str | None, actor: str | None, ratio: float | None = None, max_kw: float | None = None,
+            life: tuple[float | None, float | None] = (None, None)) -> tuple[str, str]:
     """Close the current epoch and open a new one in the main DB (the store side is energy_store.start_epoch). Returns
-    (new epoch id, reason). `ratio`: the current-transformer ratio of the new meter (None = as it was)."""
+    (new epoch id, reason). `ratio`: the transformer ratio of the new meter, `max_kw`: its power limit (None = as it was),
+    `life`: what the new life is counted with where that is not its ratio (meter_ratio.next_life)."""
     row = require(conn, meter_id)
     _check_revision(row, revision)
     if row["status"] == "retired":
@@ -384,16 +388,23 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     last = current_epoch(conn, meter_id)
     if last is not None and last["started_at"] >= at:
         raise ApiError(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", details={"fields": ["at"]})
-    conn.execute("UPDATE energy_meter_epochs SET ended_at = ?, end_reading_wh = ?, ratio = ? WHERE meter_id = ? AND ended_at IS NULL", (at, final_wh, row["ratio"], meter_id))
+    conn.execute("UPDATE energy_meter_epochs SET ended_at = ?, end_reading_wh = ?, ratio = COALESCE(ratio, ?) WHERE meter_id = ? AND ended_at IS NULL",
+                 (at, final_wh, row["ratio"], meter_id))
     eid = new_id()
-    conn.execute("""INSERT INTO energy_meter_epochs(id, meter_id, started_at, start_reading_wh, reason, source_ref, note, created_by, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (eid, meter_id, at, start_wh, reason, ref, (note or None) and note[:500], actor, now_iso()))
+    conn.execute("""INSERT INTO energy_meter_epochs(id, meter_id, started_at, start_reading_wh, reason, source_ref, note, created_by, created_at, ratio, counted)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (eid, meter_id, at, start_wh, reason, ref, (note or None) and note[:500], actor, now_iso(), *life))
     status, sreason = row["status"], row["status_reason"]
     if status == "paused" and sreason == "unit_changed":
         status, sreason = "active", None  # a new device with a valid unit resumes the meter
-    conn.execute("UPDATE energy_meters SET source_ref = ?, unit = ?, unit_factor = ?, ratio = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
-                 (ref, unit, factor, float(ratio) if ratio else row["ratio"], status, sreason, now_iso(), meter_id))
+    conn.execute("UPDATE energy_meters SET measured_kw = NULL, measured_at = NULL, source_ref = ?, unit = ?, unit_factor = ?, ratio = ?, max_kw = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+                 (ref, unit, factor, float(ratio) if ratio else row["ratio"], max_kw or row["max_kw"], status, sreason, now_iso(), meter_id))
     return eid, reason
+
+
+def set_before(conn: sqlite3.Connection, epoch_id: str, quarter_wh: int, day_wh: int, estimated: bool = False) -> None:
+    """METERS-RATIO-2790: what the quarter hour and the local day a counter life begins in held until then (meter_ratio.Before)."""
+    conn.execute("UPDATE energy_meter_epochs SET before_quarter_wh = ?, before_day_wh = ?, before_estimated = ? WHERE id = ?",
+                 (quarter_wh, day_wh, int(estimated), epoch_id))
 
 
 def pause_for_unit_change(conn: sqlite3.Connection, meter_id: str) -> None:
