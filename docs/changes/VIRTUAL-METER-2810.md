@@ -18,6 +18,12 @@ Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.7
 - **What the wide runs on the server found (at `f63503f677`):** ten constant refusals and one with a number had no English in the tables of the server (`error_text_en.json`, `error_text_tpl_en.json`), and
   the DELETE was not listed as a route without a body (`NO_JSON`; it answers 204, as the other deletes do, so there is nothing to model). Both are fixed.
   `test_the_built_ui_contains_no_secrets` fell because that copy is unpacked without `smplwise_vms/www` (`wtpy.sh` leaves it out), so there was no file to read. It is no fault of this row.
+- **The independent review (2026-12-24, at `fa2c1a5640`):** approved on condition. The findings of the server:
+  1. `new_meters` asked about a meter that the sum already holds through another one: a meter behind a unit that is subtracted, or a unit behind the board that replaced it. Fixed: a meter is asked about
+     only when neither it nor a meter it feeds would be counted twice (`virtual_meters._twice`, the rule of `overlaps`).
+  2. `_days`: just after midnight yesterday was held against a meter whose next reading was not late yet. Fixed as in `_hours`.
+  3. A meter could take the name of a virtual meter (the other direction was refused). Fixed in `energy_meters.check_name_free`, with the refusal `meter_name_taken` as it is.
+  4. `used` says "8 of 8" for a month in which a meter has unmeasured time in the middle, and the chart by the day marks that day. Not changed: see "Known limits".
 - **Next step:** the runs of the table under "Tests" that say NOT_RUN, on the test server after the full gate of 2.80.
 
 ## What it is
@@ -304,11 +310,13 @@ The history of the load (`measure.db`) is what was measured at the time in both,
 
 ## How it works
 - `migrations/0269_virtual_meters.sql`: the table `energy_virtual_meters`. `services/virtual_meters.py`: who may see one, what may be saved, the offers, a meter that is counted twice.
-  `services/virtual_meter_sums.py`: the numbers. `routers/energy_virtual.py`: the routes. Nothing else in the server reads the table (a test walks the services).
+  `services/virtual_meter_sums.py`: the numbers. `routers/energy_virtual.py`: the routes. Nothing else in the server reads the table, except the backup and the check that a
+  name is free (a test walks the services).
 - **One read for all.** A list reads each store once, however many virtual meters it holds: the counters in one `consumption_live_many`, the current values in one `of_meters`.
 - **No third engine.** The formula is `energy_formula` with wider `Limits` (500 meters; an account stays at 64). A long sum is stored as short chains that are added in pairs, so it stays below the depth a formula may
   have and an account can take it up to 64 meters. The energy is that of `EnergyProvider`, the load that of `meter_measurements` and `meter_history`, the parts of a building those of `meter_parts`.
-- **New meters.** The offer a virtual meter was made from is kept (`source`), with the meters that fit it and were left out (`known_json`). A new one fits it now, is not in the sum and was not left out.
+- **New meters.** The offer a virtual meter was made from is kept (`source`), with the meters that fit it and were left out (`known_json`). A new one fits it now, is not in the sum, is not measured inside it
+  already, and was not left out.
 - **Backup.** The table is in `energy_backup.MAIN_TABLES`: it travels with the meters, and an archive from before this version leaves the virtual meters as they are.
 - `meter_control.asked_time` was taken out of `meter_control.history`, so both charts read a time in the same way. Nothing changed in it.
 
@@ -319,6 +327,10 @@ The history of the load (`measure.db`) is what was measured at the time in both,
 4. A name is refused when another virtual meter or a meter in use has it: the two stand in the same lists.
 5. The day everything was connected is not held against anybody: without this a new installation would open with a warning on every sum.
 6. A sum of one meter is refused, unless it is multiplied ("30% of the stairs").
+
+## Known limits
+- `counted` of a period asks how the meter stands at the two ends of the period: connected in it, reporting at its end. Time in the middle that was not measured is not in it, while the chart by the day marks
+  the day. To count it would turn a month into "7 of 8" for a hole of twenty minutes; from what length a month is not whole is a decision of the product, and the text for it does not exist yet.
 
 ## Tests
 On the test server on 2026-12-23 unless a row says otherwise, with `SW_WIRE_STRICT=1`.
@@ -336,6 +348,8 @@ On the test server on 2026-12-23 unless a row says otherwise, with `SW_WIRE_STRI
 | `test_virtual_meters_2810`, `test_formula_text_2810` on `85e60d65fe` (PC, 2026-12-24): the answer to both readings and the merge | 49 passed, 2 failed. Both were expectations of before `f910febc8f`: one looked for the gap in the last column, which is today since that fix; one asked for the load of a day whose only reading stands exactly at the end of the chart |
 | Those two after the expectations were corrected (PC, 2026-12-24) | passed |
 | `test_i18n_errors_en_2520`, `test_i18n_runtime_errors_2520`, and of `test_remote_access`, `test_tenants_android_2690`, `test_no_ip_literals` the tests that fell on the server, on `85e60d65fe`; `test_wire_ratchet_2480` on `6ca19a57e6` (PC, 2026-12-24) | passed. The last three files fell on the server only because its copy has no built UI and no git |
+| The three tests of the independent review on the code of `fa2c1a5640` (PC, 2026-12-24) | 3 failed, each with the fault the review described |
+| The same three on the fix, with the tests of the offers, the new meters, the silent day and the closed list of readers (PC, 2026-12-24) | 8 passed. The whole file is NOT_RUN on this head |
 | `run_review.sh` of the reviewer on `6335659f89` merged with the train: his attacks, his example site, `test_formula_text_2810`, `test_customer_role_2800` | no failure |
 | `test_virtual_meters_2810` in that run | 2 failed: the examples, because the copy had no change note, and the chart that begins where a meter stopped. That one was a fault in the code: the column of today was hidden all day while a meter that stopped yesterday was awaited. Fixed in `_settled` |
 | TypeScript, a browser | NOT_RUN: there is no screen here |
