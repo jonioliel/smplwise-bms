@@ -84,10 +84,10 @@ What ran (24.12, on the test server, and the same or parts of it on the PC):
   each medium instead of 40 because of its time.
 - `tests/test_meter_unit_flip_2810.py`: 33 of 34 pass, in one run with the rules (89 of 90). The one that fell is a meter of two digits that changed for good: its two bills have 575.26 of
   576 kWh. That is the open point of section 4, worked out there. The test now asks the meter itself for the two days (576 kWh) and has the difference of the bills as a number. That
-  corrected test: NOT_RUN yet.
+  corrected test passes, and the whole file with the wire types, the texts and the water meters: 99 pass, at `b5bddbc48b`.
 - The same file on 2.80 is red: 31 of 34 fall, "290.0 == 1800.0" litres and a meter that is paused.
 - Types of the app and of the tests, and eslint of the 7 files that changed: clean.
-- More neighbours (connecting, ratio, water alerts, water bills, wire types, texts): NOT_RUN, in the queue of the test server.
+- More neighbours of the row in one run on the test server: 205 pass. ruff of the product code: clean.
 
 ## 6. Merging with 2.80
 
