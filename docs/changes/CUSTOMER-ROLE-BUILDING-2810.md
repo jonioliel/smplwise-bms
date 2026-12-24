@@ -44,7 +44,8 @@ The careful rule: what is of the other building is not shown, and nothing that r
 | An account that counts meters of both | is nowhere: 404, and in no list or sum | shown |
 
 - **The buttons of the card follow the answer of the server.** "Edit" is there when `may.details` has a field to change: with `name` in it the whole
-  form opens, otherwise only what may be changed; on the pages of the water `may.water_details` says it. "Open an electricity account" is there for
+  form opens, otherwise only what may be changed; on the pages of the water `may.water_details` says it. Whoever reads the bills and keeps no
+  customer anywhere (`energy.bills` without `energy.manage`) has the key too, as before: it opens the whole form, read only. "Open an electricity account" is there for
   whoever may change him, and also when he already has a customer number: the number belongs to all his places, an account to this building.
 - **The form of his details, electricity and water,** has `can_edit` in the answer (one field, in the list too). When it is false the form is read only and
   has no save, also when it is opened by its address.
