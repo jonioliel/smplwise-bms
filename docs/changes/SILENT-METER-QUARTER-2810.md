@@ -1,0 +1,49 @@
+# SILENT-METER-QUARTER-2810 - two bills of a silent meter have all of its energy
+
+Release 2.81. Electricity and water, fixed prices and prices by the hour. No migration, no setting, no new text. Found by `METER-UNIT-FLIP-2810` (section 4 there).
+
+## 1. What was wrong
+
+The bill of a meter that is silent when it is issued ends at its last reading, and the next bill goes on from there. The energy is kept by quarter hours, and one that is cut is divided by
+time **as it is at that moment**. At the issue the quarter hour of the last reading has only what came before that reading; later it has more. So the two bills divided two different numbers:
+
+| The quarter hour 23:45 to 24:00, last reading at 23:50 | It has | The bill took |
+|---|---|---|
+| The first bill, at the issue | 0.909 kWh, all before 23:50 | 5 of 15 minutes: 0.303 |
+| The second bill, a day later | 3.131 kWh | 10 of 15 minutes: 2.087 |
+| Together | 3.131 kWh | 2.390, so 0.741 on no bill |
+
+## 2. What is done
+
+The bill of a silent meter stops at the **beginning of the quarter hour** of its last reading (`energy_consumption.meter_window`, `next_goes_on`), and the next one goes on from there with all
+of that quarter hour. Neither of them divides it, so nothing is lost and nothing can be billed twice.
+
+- **What changes in a bill:** up to a quarter of an hour of use moves from the bill of a silent meter to the next one. Its closing reading is what the meter showed at the beginning of that
+  quarter hour, from the line between its readings, and so closing less opening is exactly what is billed. The date of the last report is still the real one.
+- **A bill that was issued by an earlier version** is sealed with its end in the middle of a quarter hour. The next bill goes on from exactly there, as before: what that one bill left out stays
+  out, and nothing is billed twice.
+- **A correction** of a bill that has a bill after it ends where the two met, as before.
+- **The last bill of an account** (`final`) is as it was: no bill goes on from it, and stopping earlier would leave more out.
+- **A meter that reported after the end** of the period is not touched: such a bill ends at midnight, or at the hour of a turnover.
+- The live numbers of an account ("until now") are not a bill and still go up to the last reading.
+
+## 3. Known limits
+
+- The final bill of somebody who leaves while the meter is silent still has only a part of the quarter hour of the last reading, and nobody is billed for the rest. To take all of that quarter
+  hour would be billed twice if the turnover is undone and the account goes on. At most a quarter of an hour of use.
+- A turnover inside a quarter hour whose final bill is issued before that quarter hour is over has the same division, and is not of this row.
+
+## 4. Tests
+
+`tests/test_silent_meter_quarter_2810.py`: in hours of use, counted by hand, electricity and water: a steady load and a burst after the last reading, a correction before and after the next
+bill, a period without a reading, a bill of an earlier version, prices by the hour, a meter that reports, a final bill.
+
+## 5. What ran
+
+Nothing yet on this commit: every test is NOT_RUN and waits in the queue of the PC (24.12). This section is updated when it ran.
+
+## 6. Release notes
+
+- **עברית:** כשמונה שתק בזמן הפקת החשבון, חלק קטן מהצריכה ברבע השעה של הקריאה האחרונה לא נכנס לשום חשבון. מעכשיו החשבון נעצר בתחילת אותו רבע שעה, והחשבון הבא ממשיך משם עם הכול.
+- **English:** When a meter was silent while its bill was issued, a small part of the use in the quarter hour of its last reading was on no bill. The bill now stops at the beginning of that
+  quarter hour, and the next one goes on from there with all of it.
