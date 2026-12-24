@@ -58,7 +58,16 @@ them or without. The limit: whoever writes the floors above the ground as "קו�
 ## Tests
 
 `tests/test_sensor_pick_fast_2810.py`, `tests/test_account_name_order_2810.py`, new cases in `tests/test_meter_name_order_2800.py` and one in
-`tests/test_resident_bills_office_2790.py`. The runs are at the end of this section when they are done; until then: NOT_RUN.
+`tests/test_resident_bills_office_2790.py`. 
+
+On 2026-12-24, at `e041cac1c0`, on the development PC, one run that was cut by its limit of ten minutes. It is **not green**, and the row does not board a train until it is:
+
+- passed: `test_sensor_pick_fast_2810.py` (4), `test_meter_name_order_2800.py` (28), `test_unmapped_2610.py` (10);
+- `test_account_name_order_2810.py`: 2 passed, 3 failed (the accounts of electricity, the accounts of water, two customers of one name);
+- `test_customers_speed_2790.py`: 6 passed, 4 failed (the customers, the form, the water meters and the water of a period, each compared with the code of 2.78), 4 not reached;
+- NOT_RUN: `test_router_sql_ratchet_2620.py`, `test_sql_boundary_report.py`, `test_resident_bills_office_2790.py`, the wide run, ruff and the backend lint.
+
+The run was cut before it wrote why the seven failed, so the reason is not known yet. It was not checked whether the four also fail on the base.
 
 ## Rows for the register
 
