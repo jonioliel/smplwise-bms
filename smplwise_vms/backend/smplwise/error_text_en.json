@@ -2575,6 +2575,7 @@
 "כבר יש צוות בשם הזה.": "There is already a team with this name.",
 "לאדם הזה כבר רשום מספר. רק מי שמנהל את ספריית המספרים יכול לשנות אותו.": "This person already has a number. Only whoever manages the directory of numbers can change it.",
 "אין מספר טלפון רשום.": "No phone number is recorded.",
+"וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.": "WhatsApp was not switched on in the system yet, so a number cannot be recorded.",
 "ההגדרות השתנו בינתיים. יש לרענן ולנסות שוב.": "The settings changed in the meantime. Refresh and try again.",
 "ההתראה השתנתה בינתיים. יש לרענן ולנסות שוב.": "The alert changed in the meantime. Refresh and try again."
 }

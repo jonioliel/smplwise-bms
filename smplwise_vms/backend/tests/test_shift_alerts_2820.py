@@ -12,7 +12,7 @@ from notify_world import fake_push  # noqa: F401 - the fixture
 from shift_world_2820 import API, NOW, World
 from test_push import Browser
 
-from smplwise.services import notify, notify_channels
+from smplwise.services import notify, notify_channels, notify_policy
 
 DOOR = "door.relock_unconfirmed"  # critical, the kind `doors`
 MIN = dt.timedelta(minutes=1)
@@ -27,6 +27,9 @@ class Alerts(World):
         self.browsers: dict[str, Browser] = {}
         for u in ("shay", "noa", "yael", "omer", "tamar", "lior", "dana"):
             bind(self.c, settings, u, "operator", "installation", "*")
+        with self.db.connection() as conn:  # the door alerts go to the managers only by default; here the administrator chose everybody who may see them
+            notify_policy.ensure_defaults(conn)
+            conn.execute("UPDATE notify_policies SET recipients_json = '{\"rule\": \"scope\"}' WHERE source LIKE 'door.%'")
 
     def subscribe(self, *users: str) -> None:
         for u in users:
@@ -167,7 +170,7 @@ def test_a_marked_alert_goes_on_waking_everybody_and_nobody_twice(w):
 def test_one_rule_is_marked_and_the_other_rules_are_not(w):
     w.set(alerts={"severities": "alert"})
     for rid in ("r1", "r2"):
-        w.run("INSERT INTO rules(id, name, trigger_json, scope_json, created_at, updated_at) VALUES (?,?,'{}','{}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')", rid, f"כלל {rid}")
+        w.run("INSERT INTO rules(id, name, trigger_json, scope_json, window_json, actions_json, created_at, updated_at) VALUES (?,?,'{}','{}','{}','[]','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')", rid, f"כלל {rid}")
     choices = {c["key"]: c for c in w.ok("GET", "/shift/settings")["alert_choices"]}
     assert choices["rule:r1"]["rule"] and choices["rule:r1"]["name"] == "כלל r1" and DOOR in choices and "rule.alert" not in choices and not any(c["on"] for c in choices.values())
     w.set(alerts={"ring_everyone": ["rule:r1"]})
@@ -247,7 +250,7 @@ def test_a_shift_that_cannot_be_reached_goes_to_the_backup_at_once(w, why):
     if why == "disabled":
         w.run("UPDATE users SET active = 0 WHERE id = ?", w.ids["shay"])
     if why == "no_right":
-        w.run("DELETE FROM role_bindings WHERE user_id = ?", w.ids["shay"])
+        w.run("DELETE FROM bindings WHERE subject_id = ?", w.ids["shay"])
     nid = w.emit()
     w.flush()
     assert w.told(nid) == {"tamar"}
@@ -380,7 +383,8 @@ def test_the_acknowledge_button_of_the_phone_takes_it_with_the_same_rule(w):
 
 
 def test_a_worker_who_was_told_needs_no_right_to_acknowledge(w):
-    bind(w.c, w.settings, "viki", "viewer", "installation", "*")
+    reads = w.ok("POST", "/access/roles", status=201, json={"name": "רואה אירועים", "permissions": ["map.read", "events.read", "shift.view"], "sensitive": []})["id"]
+    bind(w.c, w.settings, "viki", reads, "installation", "*")
     w.subscribe("viki")
     w.set(alerts={"severities": "alert"})
     w.crew("viki", kinds=("cameras",))
