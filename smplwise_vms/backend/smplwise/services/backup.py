@@ -1513,15 +1513,16 @@ def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | 
 def _way_back(settings: Settings, stored: str | None) -> set[str]:
     """PRE-UPGRADE-COPY-KEEP-2810: the copies that the version of the data (`stored`) can go back with. While a new version does not start to
     its end, every start of it writes one more copy, and once the tables were migrated the older version refuses them on data of its own. So of
-    the copies of this upgrade with the lowest schema the first and the last stay; and the same for the upgrade that is being undone, when
-    this start goes back to an older version. At most four, and the one just made: never more than are kept."""
+    the copies of upgrades from that version with the lowest schema the first and the last stay, whichever version they were to: the one that
+    did not start may be followed by its correction, which finds the tables migrated already. The same for the version of this start, when it
+    goes back. At most four, and the one just made: never more than are kept."""
     held: set[str] = set()
-    for was, to in ((stored or "unknown", __version__), (__version__, stored)):
+    for was in (stored or "unknown", __version__):
         found: list[tuple[int, float, str]] = []
         for p in backups_dir(settings).glob("auto-pre-upgrade-*.zip"):
             try:
                 m = read_manifest(p)
-                if m.get("note") == f"before upgrade {was} -> {to}" and isinstance(m.get("schema_version"), int):
+                if str(m.get("note")).startswith(f"before upgrade {was} -> ") and isinstance(m.get("schema_version"), int):
                     found.append((m["schema_version"], p.stat().st_mtime, p.name))
             except Exception:  # noqa: BLE001 - a damaged file is not a way back, and the copy of this start was made whatever is found here
                 continue

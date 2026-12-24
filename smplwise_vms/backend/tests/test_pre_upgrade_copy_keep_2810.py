@@ -101,6 +101,28 @@ def test_going_back_does_not_push_out_the_copy_to_go_back_with(settings, site):
     assert left[made.name][0] == f"before upgrade 99.0.0 -> {__version__}"
 
 
+def test_the_correction_of_a_version_that_did_not_start_keeps_the_copy_from_before_it(settings, site, monkeypatch):
+    """0.0.2 migrated the tables and never started to its end, as many times as copies are kept. This version is its correction: every copy it makes is of
+    migrated data, and only the first copy of 0.0.2 is one to go back with."""
+    first = older(settings, f"before upgrade {OLD} -> 0.0.2", site - 3, 9)
+    for i in range(KEEP - 1):
+        older(settings, f"before upgrade {OLD} -> 0.0.2", site, 8 - i)
+    for _ in range(KEEP + 1):
+        stops(settings, monkeypatch)
+        assert first in copies(settings) and len(copies(settings)) == KEEP
+    create_app(settings)
+    assert first in copies(settings)
+
+
+def test_going_back_from_the_correction_keeps_it_too(settings, site):
+    came_from(settings, "99.0.1")
+    first = older(settings, f"before upgrade {__version__} -> 99.0.0", site - 3, 9)
+    for i in range(KEEP - 1):
+        older(settings, f"before upgrade {__version__} -> 99.0.1", site, 8 - i)
+    made = svc.pre_upgrade(settings)
+    assert made is not None and {first, made.name} <= set(copies(settings)) and len(copies(settings)) == KEEP
+
+
 def test_the_copies_of_other_upgrades_go_by_their_age_as_before(settings, site):
     names = [older(settings, f"before upgrade 0.0.0.{i} -> 0.0.0.{i + 1}", 1, 20 - i) for i in range(KEEP + 1)]
     made = svc.pre_upgrade(settings)
