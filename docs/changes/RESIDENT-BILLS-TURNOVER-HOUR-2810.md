@@ -61,8 +61,8 @@ the pictures "the hour of a turnover" in `frontend/tests/evidence-resident-bills
 | the generated wire types against the server | PC | passed |
 | types of the app and of the tests | PC | passed |
 | lint | PC | passed |
-| `test_resident_bills_hour_2800.py`, a neighbour | PC | 3 of 4 passed; the fourth compared the days of a split month without the hour, and now asks for the hour too. The corrected one: NOT_RUN yet, in the queue |
-| the other neighbours: bills, office, new number, turnover, gate, wire | server | NOT_RUN: the queue of the server did not reach them behind the work of 2.80 |
+| `test_resident_bills_hour_2800.py`, a neighbour | PC | 3 of 4 passed; the fourth compared the days of a split month without the hour, and now asks for the hour too. The corrected one: NOT_RUN, in the queue of the server |
+| the other neighbours: bills, office, new number, turnover, gate, wire | server | NOT_RUN: in the queue of the server behind 2.80 |
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
