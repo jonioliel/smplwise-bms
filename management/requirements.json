@@ -22695,5 +22695,21 @@
     "test_ids": [
       "AT-METER-SETTINGS-OLDEST-2800-1"
     ]
+  },
+  {
+    "id": "R-BILL-WHOLE-STORY-2800-1",
+    "title": "The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step",
+    "statement": "After every step the bills, the hours between two customers and the days without a bill are what the meters measured; No hour is on two bills and none is on none; A resident gets his own bills, and every other bill is the same answer as one that does not exist",
+    "task_ids": [
+      "BILL-WHOLE-STORY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WHOLE-STORY-2800-1"
+    ]
   }
 ]

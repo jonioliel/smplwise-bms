@@ -52123,5 +52123,50 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-WHOLE-STORY-2800",
+    "title": "The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-SAME-DAYS-WARN-2800",
+      "TURNOVER-HOUR-AND-CARD-2800",
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "After every step the bills, the hours between two customers and the days without a bill are what the meters measured; No hour is on two bills and none is on none; A resident gets his own bills, and every other bill is the same answer as one that does not exist"
+    ],
+    "requirement_ids": [
+      "R-BILL-WHOLE-STORY-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-WHOLE-STORY-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/tests/test_bill_whole_story_2800.py",
+      "smplwise_vms/backend/tests/bill_whole_story_world.py",
+      "docs/changes/BILL-WHOLE-STORY-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-WHOLE-STORY-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 2a37e48df (branch head dfbd00cb8)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

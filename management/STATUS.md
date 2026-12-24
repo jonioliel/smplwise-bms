@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T03:52:12.726759+00:00
+Generated: 2026-12-24T03:55:31.055048+00:00
 
-Tasks: 1238 | Requirements: 1354 | Tests: 1371 | Screens: 32
+Tasks: 1239 | Requirements: 1355 | Tests: 1372 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 607
+- REVIEW: 608
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 269
+- V2: 270
 - V3: 3
 
 ## Blockers
@@ -1293,3 +1293,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CUSTOMER-PHONE-SCOPE-2800](tasks/CUSTOMER-PHONE-SCOPE-2800.md) | V2 | REVIEW | Customers: the phone of a resident card goes only to who may see phones in its building | CUSTOMER-FIXUPS-2790, TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-ROLE-2800 |
 | [METER-LIMIT-FIELD-2800](tasks/METER-LIMIT-FIELD-2800.md) | V2 | REVIEW | The limit of a meter has a field, with what its transformer can carry | — |
 | [METER-SETTINGS-OLDEST-2800](tasks/METER-SETTINGS-OLDEST-2800.md) | V2 | REVIEW | The first hour of each meter is read from the disk once | METER-SETTINGS-2790 |
+| [BILL-WHOLE-STORY-2800](tasks/BILL-WHOLE-STORY-2800.md) | V2 | REVIEW | The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step | BILL-SAME-DAYS-WARN-2800, TURNOVER-HOUR-AND-CARD-2800, METERS-CONNECT-MIXED-2800 |

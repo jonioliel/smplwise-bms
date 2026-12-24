@@ -26,7 +26,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 10 | BILL-PAPER-WATER-2800 | `4324adde3` | `d7b0883c3` |
 | 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
 | 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
-| 13 | TURNOVER-HOUR-AND-CARD-2800, and after it the reading of a meter that was replaced shortly after the customer (`ae3b70e8b`; read by somebody else, no blocker) | `9ed5818ee`, `e851be9aa` | `2cd738793`, `ef197a2e0` |
+| 13 | TURNOVER-HOUR-AND-CARD-2800, and after it the reading of a meter that was replaced shortly after the customer (`ae3b70e8b`; read by somebody else, no blocker), and the hour on the office screen of a water bill (`6cbd52eed`; the same) | `9ed5818ee`, `e851be9aa`, `6cbd52eed` | `2cd738793`, `ef197a2e0`, `da68410de` |
 | 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
@@ -49,6 +49,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 33 | METER-LEVEL-MEMORY-2800 | `f7c471a14` | `5bd2f32f6` |
 | 34 | METER-LIMIT-FIELD-2800 | `da16a57ab` | `4460ec9ca` |
 | 35 | METER-SETTINGS-OLDEST-2800 | `15d19b59e` | `753883943` |
+| 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
@@ -56,6 +57,8 @@ Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of ro
 
 Rows 33 to 35 are three merges of their own, so each of them can be taken out alone. Row 33 brings migration 0268. In `settings-alerts.ts` both sides are kept: the kinds that have a time (`TIMED_KINDS`) of row 33 and the
 common row with its name for a screen reader of row 19. Two shapes of a test follow from the two together (`7b7305728`).
+
+Row 36 is tests and a document only: every bill row of 2.80 on the same meters, with the amounts worked out by hand. It was read by somebody else, who worked the amounts out again.
 
 Checks on the merged tree, on the test server:
 
