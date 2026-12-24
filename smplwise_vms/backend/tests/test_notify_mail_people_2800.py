@@ -434,6 +434,7 @@ def test_the_administrators_are_told_when_no_address_is_left(mail):
 @pytest.mark.parametrize("new,by_person,left", [("new@example.test", True, True), (None, True, True), ("LEE@example.test", True, False), ("new@example.test", False, False)])
 def test_an_address_that_is_changed_on_its_person_leaves_the_list(lx, new, by_person, left):  # noqa: F811
     """The new one is not put in its place: who gets the mail of the installation is decided in the settings of the mail."""
+    lx.enable()
     uid = lx.ready("lee")[0]["user"]["id"]
     path = f"/api/v1/identity/local-users/{uid}"
     assert lx.admin.patch(path, json={"email": "lee@example.test"}).status_code == 200
