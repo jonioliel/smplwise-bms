@@ -1,21 +1,23 @@
 # DOOR-NAMES-AND-STALE-2800 - a door opens over a live connection only; every door has one name everywhere
 
-Written on `pilot/TRAIN-2790` (`ecf2f8d9b`). Target release: 2.80. No migration, no new permission, no new route, no new setting.
+Written on `pilot/TRAIN-2790` (`ecf2f8d9b`), with `pilot/TRAIN-2800` (`1e7831abee`) merged in. Target release: 2.80. No migration, no new permission, no new route, no new setting.
 
 ## The rule
 
 1. **A door opens only over a live WisKey connection, and with Arx's copy of the stations.** One rule in the one door path
    (`open_door`, `routers/access_control_door.py`) for both transports and for every caller: the stations screen, a notification, a
    devices tile, a map or home card, and an automation. Otherwise nothing is signed and nothing is sent, the person reads the same reason
-   in both transports, and the refusal is in the audit log with where the opening came from. A door still opens while an announcement
-   plays.
+   in both transports, and the audit log has the attempt and its outcome (`not_sent`, with the reason) and where the opening came from. The connection is tried again by itself every
+   5 to 60 seconds, and the doors open again with it. The server opens a door also while an announcement plays and the copy of the
+   stations waits to be read again.
 2. **A call offers only the doors its station can open**, on the home screen as in the call banner (`offeredDoors` in
    `components/incoming-call-logic.ts`). The sentence of the call says only what is offered. A question that is already open stays in its
    place; its "yes" waits while the door cannot be opened.
-3. **The doors of a guest invitation never read the same.** A door without a name is "lock N" and its station, the number first; two
+3. **The doors of a guest invitation are told apart.** A door without a name is "lock N" and its station, the number first; two
    doors of one name get their number, or their station when they are at two stations (`guestDoorLabel` in
    `access-control/door-question.ts`, on the rule of `askedDoor`). The server sends the lock's own name (empty when it has none) and
-   lists a station with all its doors or not at all.
+   lists a station with all its doors or not at all. Two stations that carry the very same name, with one unnamed lock each, still read
+   alike: the name of one of them has to be changed.
 4. **A numbered door is "מנעול N" ("Lock N")**, the word on the button that opens it, on every screen, in every language, and in the
    texts of the server.
 5. **A long name can be read whole.** On "תחנות ודלתות" a card, a row and a door button say the whole name when pointed at, and the
@@ -58,9 +60,9 @@ NOT_RUN yet: written before the runs; this section is completed from their outpu
 ## Registry lines (for the coordinator)
 
 * `management/tasks.json`, new row `DOOR-NAMES-AND-STALE-2800`: epic `ACCESS`, phase `V2`, `owner_role` `fullstack`, `requires_hardware`
-  false, `status` `REVIEW`, branch `pilot/DOOR-NAMES-AND-STALE-2800`, base `ecf2f8d9b`. Acceptance: "A door opens only over a live WisKey
+  false, `status` `REVIEW`, branch `pilot/DOOR-NAMES-AND-STALE-2800`, base `1e7831abee`. Acceptance: "A door opens only over a live WisKey
   connection and with the copy of the stations, by one rule for both transports and every caller, and a refusal is audited; a call on
-  the home screen offers only the doors its station can open; the doors of a guest invitation never read the same; a numbered door is
+  the home screen offers only the doors its station can open; the doors of a guest invitation are told apart; a numbered door is
   'lock N' on every screen; a long station name can be read whole; after a choice in the actions menu of a person the focus stays in the
   dialog."
 * `management/test_catalog.json`, new row `AT-DOOR-NAMES-AND-STALE-2800-1` (requirement `R-DOOR-NAMES-AND-STALE-2800-1`): `status` `NOT_RUN`

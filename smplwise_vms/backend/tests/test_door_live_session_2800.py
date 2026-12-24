@@ -1,8 +1,8 @@
 """DOOR-NAMES-AND-STALE-2800: a door opens only over a live WisKey session and with its copy of the stations - one rule in the one door
 path (`open_door`) for both transports and every caller: the stations screen, a devices tile and an automation (a converted run).
 
-A refusal reads the same in both transports, is audited for every caller, and comes before anything is signed. A live session opens,
-also while an announcement plays and the refresh of the copy waits for it.
+A refusal reads the same in both transports, is audited for every caller as an attempt that was not sent, and comes before anything is
+signed. A live session opens, also while an announcement plays and the refresh of the copy waits for it.
 
 The last tests start the whole app and let its own loop make the connection (a scripted socket): a session set by hand says nothing
 about whether one can come up.
@@ -70,6 +70,7 @@ def doors(door_world, monkeypatch):
         monkeypatch.setattr(sync, "_call", call if state == "ready" else None)
         monkeypatch.setattr(sync, "_deferred", deferred)
         monkeypatch.setattr(intercom_sync.STATE, "state", state)
+        monkeypatch.setattr(intercom_sync.STATE, "last_error", None if state == "ready" else f"{state}_why")
 
     def by_automation() -> tuple[str, str | None]:
         request = Request({"type": "http", "method": "POST", "path": "/", "query_string": b"", "headers": [], "app": door_world["app"], "state": {}})
@@ -95,7 +96,11 @@ def doors(door_world, monkeypatch):
             return [{"decision": r[0], "reason": r[1], **json.loads(r[2])} for r in
                     conn.execute("SELECT decision, reason, details_json FROM audit_log WHERE action = 'intercom.release' ORDER BY id")]
 
-    yield {"at": at, "open": open_, "audited": audited, "signed": signed, "bridge": bridge, "frames": frames}
+    def tile_row() -> tuple[str, str | None]:
+        with db.connection(mode="read") as conn:
+            return tuple(conn.execute("SELECT status, error FROM ha_actions ORDER BY rowid DESC LIMIT 1").fetchone())
+
+    yield {"at": at, "open": open_, "audited": audited, "tile_row": tile_row, "signed": signed, "bridge": bridge, "frames": frames}
     loop.call_soon_threadsafe(loop.stop)
     thread.join(5)
     loop.close()
@@ -111,8 +116,11 @@ def test_without_a_live_session_no_door_opens_and_nothing_is_signed(doors, calle
         outcome, said[mode] = doors["open"](caller)
         assert outcome == "not_sent", (mode, outcome, said[mode])
         rows = doors["audited"]()[before:]
-        assert [(r["decision"], r["reason"], r["phase"], r["outcome"]) for r in rows] == [("denied", "intercom_unavailable", "refused", "not_sent")], (mode, rows)
-        assert (rows[0]["entry_point"], rows[0].get("origin")) == ENTRY_POINT[caller] and rows[0]["mode"] == ("signed" if mode == "on" else "interim")
+        assert [(r["decision"], r["reason"], r["phase"], r.get("outcome")) for r in rows] == [
+            ("allowed", None, "attempt", None), ("allowed", f"{state}_why", "outcome", "not_sent")], (mode, rows)
+        assert {(r["entry_point"], r.get("origin"), r["mode"]) for r in rows} == {(*ENTRY_POINT[caller], "signed" if mode == "on" else "interim")}
+        if caller == "tile":
+            assert doors["tile_row"]() == ("failed", "intercom_unavailable"), mode
     assert said["on"] == said["off"] == f"הפקודה לא נשלחה: {intercom_sync.NOT_SENT_REASONS[state]}."
     assert doors["signed"] == [] and doors["bridge"].opens() == [] and doors["frames"] == []
 

@@ -33,8 +33,9 @@ interface ListedDoor {
 }
 
 /**
- * DOOR-NAMES-AND-STALE-2800: what a list of doors of several stations calls each of them, so that no two read the same: the words of
- * `askedDoor` at the door's own station, with the station's name where the door has none and where another door of the list reads the same.
+ * DOOR-NAMES-AND-STALE-2800: what a list of doors of several stations calls each of them, to tell them apart: the words of `askedDoor`
+ * at the door's own station, with the station's name where the door has none and where another door of the list reads the same. (Two stations
+ * of one name with one unnamed lock each still read alike: nothing in the list tells them apart.)
  */
 export function guestDoorLabel(doors: readonly ListedDoor[], at: number, numbered: (n: number) => string): string {
   const own = (d: ListedDoor): string => {
