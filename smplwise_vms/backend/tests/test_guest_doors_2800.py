@@ -32,12 +32,11 @@ def test_a_door_without_a_name_is_not_called_by_its_station(doors_of):
 
 
 def test_the_list_never_ends_inside_a_station(doors_of):
-    """24 doors at most. A station cut in the middle would show one door of two, and that door would look like the only one."""
+    """A station cut in the middle would show one door of two, and that door would look like the only one. The list held 24 doors at most until 2.81;
+    since then the screen pages it and no station is left out of it either (SMALL-FINDINGS-2810)."""
     stations = [_station(f"s{i:02d}", f"עמדה {i}", [(1, None)]) for i in range(23)] + [_station("two", "כניסה", [(1, None), (2, None)]), _station("one", "חניה", [(1, None)])]
     out = doors_of(stations)
-    assert len(out) <= 24
-    assert [d["station_id"] for d in out].count("two") == 0
-    assert out[-1]["station_id"] == "one", "a station that still fits is listed"
+    assert [(d["station_id"], d["relay"]) for d in out[-3:]] == [("two", 1), ("two", 2), ("one", 1)] and len(out) == 26
 
 
 def test_a_door_without_a_name_has_one_word_in_the_opening_windows(monkeypatch):

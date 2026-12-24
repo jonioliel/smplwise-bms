@@ -3,6 +3,7 @@ import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { ratio } from './helpers/skin-qa-probe';
 import { named } from './helpers/unit-types';
 
 // TENANTS-RESIDENTS-2690: the residents tab of Tenant Relations (#/tenants/residents: the category page of TENANTS-CORE-2690 draws
@@ -631,6 +632,38 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     expect(g.inside, 'the picker stays inside the heading').toBe(true);
     if (isNarrow(page)) expect(g.cut, 'the long name gives way').toBe(true);
     await noScroll(page);
+  });
+
+  test('SMALL-FINDINGS-2810: the keys of the line say their name at every width; the number of every unit in the picture is readable, light and dark', async ({ page }, info) => {
+    await install(page);
+    for (const scheme of ['light', 'dark']) {
+      await gotoApp(page, screenUrl().replace('scheme=light', `scheme=${scheme}`));
+      const s = scr(page);
+      await expect(s.getByRole('button', { name: 'סינון', exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(s.getByRole('button', { name: 'כרטיס דייר חדש', exact: true })).toBeVisible();
+      await expect(s.locator('[data-kind="vacant"]')).toHaveCount(1);
+      await noScroll(page);
+      // each number as it is drawn: its colour over the unit's own, both let through by the unit's opacity to the panel behind
+      const drawn = await s.locator('tenants-residents-picture').evaluate((el) => {
+        const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+        const at = (...layers: [string, number][]) => {
+          c.globalAlpha = 1;
+          c.clearRect(0, 0, 1, 1);
+          for (const [colour, alpha] of layers) { c.globalAlpha = alpha; c.fillStyle = colour; c.fillRect(0, 0, 1, 1); }
+          return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const panel = getComputedStyle(el.closest('.panel') as Element).backgroundColor;
+        return [...el.shadowRoot!.querySelectorAll<HTMLElement>('.u[data-unit], .fno, .ground')].map((u) => {
+          const st = getComputedStyle(u);
+          const own = Number(st.opacity);
+          return { what: `${u.dataset.kind ?? u.className} ${u.dataset.s ?? ''} ${u.textContent?.trim()}`, text: at([panel, 1], [st.backgroundColor, own], [st.color, own]), back: at([panel, 1], [st.backgroundColor, own]) };
+        });
+      });
+      expect(drawn.length).toBeGreaterThan(19);
+      expect(drawn.map((d) => ({ what: d.what, ratio: ratio(d.text, d.back) })).filter((d) => d.ratio < 4.5), scheme).toEqual([]);
+      if (process.env.SW_SHOTS) await page.screenshot({ path: `${process.env.SW_SHOTS_DIR ?? '../docs/design/evidence/SMALL-FINDINGS-2810'}/residents-${scheme}-${info.project.name}.png` });
+      await page.goto('about:blank');
+    }
   });
 
   test('an empty building and no buildings at all', async ({ page }) => {
