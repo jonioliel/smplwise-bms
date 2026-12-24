@@ -75,21 +75,21 @@ export class ShiftTeamForm extends LitElement {
     .week { display: grid; grid-template-columns: 3.25rem repeat(7, minmax(0, 1fr)); gap: var(--sw-s-1); font-size: var(--sw-fs-sm); }
     .week .d { color: var(--sw-text-2); font-size: var(--sw-fs-xs); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .week .s { color: var(--sw-text-2); font-size: var(--sw-fs-xs); align-self: center; }
-    :host([phone]) .week { grid-template-columns: 3.75rem repeat(var(--parts), minmax(0, 1fr)); row-gap: 2px; }
+    :host([phone]) .week { grid-template-columns: 3.75rem repeat(var(--parts), minmax(0, 1fr)); row-gap: 0.125rem; }
     :host([phone]) .week .d { text-align: start; align-self: center; }
-    .slot { display: grid; align-content: center; min-block-size: 1.625rem; padding: 2px var(--sw-s-1); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); text-align: center; font-size: var(--sw-fs-xs); line-height: 1.35; box-sizing: border-box; min-inline-size: 0; }
+    .slot { display: grid; align-content: center; min-block-size: 1.625rem; padding: 0.125rem var(--sw-s-1); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); text-align: center; font-size: var(--sw-fs-xs); line-height: 1.35; box-sizing: border-box; min-inline-size: 0; }
     :host([phone]) .slot { min-block-size: 1.375rem; padding-block: 0; }
     .slot [data-me] { color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); }
     .slot[data-me] { background: var(--sw-accent-soft); }
     .slot [data-close] { color: var(--sw-warning-text); font-weight: var(--sw-fw-semibold); }
-    .slot[data-short] { background: var(--sw-surface); box-shadow: inset 0 0 0 1px var(--sw-danger); }
+    .slot[data-short] { background: var(--sw-surface); box-shadow: inset 0 0 0 0.0625rem var(--sw-danger); }
     .slot .miss { color: var(--sw-danger-text); font-weight: var(--sw-fw-semibold); }
     .slot[data-off] { background: none; }
     .n1 { display: none; }
     @container (max-width: 40rem) { .n1 { display: inline; } .n2 { display: none; } }
     .order { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); }
     .order button { display: inline-flex; align-items: center; gap: var(--sw-s-2); min-block-size: 2.25rem; padding-inline: var(--sw-s-3); border-radius: var(--sw-r-pill); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); font: inherit; font-size: var(--sw-fs-sm); cursor: grab; }
-    .order button:focus-visible { outline: 2px solid var(--sw-accent); outline-offset: 1px; }
+    .order button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     .order button[aria-pressed='true'] { border-color: var(--sw-accent); background: var(--sw-accent-soft); color: var(--sw-accent-text); }
     .order small { font-size: var(--sw-fs-xs); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     .order b { font-variant-numeric: tabular-nums; }
@@ -161,15 +161,15 @@ export class ShiftTeamForm extends LitElement {
     return id ? this.draft.names[id]?.name ?? this.all.find((u) => u.user_id === id)?.name ?? id : tr('מקום פנוי');
   }
   /** A person of the system for a role; who has it now is in the list even when the search does not hold him. */
-  private person(value: string, none: string, id: string, on: (id: string) => void, disabled = false) {
+  private person(label: string, value: string, none: string, id: string, on: (id: string) => void, disabled = false, hint = '') {
     const list = this.all.filter((u) => u.active);
     const kept = value && !list.some((u) => u.user_id === value);
-    return html`<select data-pick=${id} ?disabled=${disabled} @change=${(e: Event) => {
+    return html`<sw-field label=${label} hint=${hint}><select data-pick=${id} ?disabled=${disabled} @change=${(e: Event) => {
       const v = (e.target as HTMLSelectElement).value;
       const u = this.all.find((x) => x.user_id === v);
       if (u) this.draft = { ...this.draft, names: { ...this.draft.names, [v]: { name: u.name, reach: u.reach } } };
       on(v);
-    }}><option value="" ?selected=${!value}>${none}</option>${kept ? html`<option value=${value} selected>${this.nameOf(value)}</option>` : nothing}${list.map((u) => html`<option value=${u.user_id} ?selected=${u.user_id === value}>${u.name}</option>`)}</select>`;
+    }}><option value="" ?selected=${!value}>${none}</option>${kept ? html`<option value=${value} selected>${this.nameOf(value)}</option>` : nothing}${list.map((u) => html`<option value=${u.user_id} ?selected=${u.user_id === value}>${u.name}</option>`)}</select></sw-field>`;
   }
 
   private about() {
@@ -183,7 +183,7 @@ export class ShiftTeamForm extends LitElement {
           @change=${(e: CustomEvent<ChipChoiceChange<AlertKind>>) => this.set({ kinds: e.detail.pressed ? [...d.kinds, e.detail.value] : d.kinds.filter((x) => x !== e.detail.value) })}></sw-chip-choice>
         <p class="note">${tr('מה שאף צוות לא מקבל הולך למנהלי ההתראות, כמו היום.')}</p></div>
       ${places.length > 1 ? html`<sw-field label=${tr('איפה')}><select ?disabled=${lock} data-place @change=${(e: Event) => { const p = places[Number((e.target as HTMLSelectElement).value)]; if (p) this.set({ place: { type: p.type, id: p.id } }); }}>${places.map((p, i) => html`<option value=${i} ?selected=${p.type === d.place.type && p.id === d.place.id}>${p.name ?? tr('כל האתר')}</option>`)}</select></sw-field>` : nothing}
-      <sw-field label=${tr('מי מנהל')} hint=${tr('משבץ, מחליף, ורושם וסוגר אירועים.')}>${this.person(d.manager, tr('לבחור'), 'manager', (manager) => this.set({ manager, names: this.draft.names }), lock)}</sw-field>
+      ${this.person(tr('מי מנהל'), d.manager, tr('לבחור'), 'manager', (manager) => this.set({ manager, names: this.draft.names }), lock, tr('משבץ, מחליף, ורושם וסוגר אירועים.'))}
     </div>`;
   }
 
@@ -223,7 +223,7 @@ export class ShiftTeamForm extends LitElement {
         @change=${(e: CustomEvent<ChipChoiceChange>) => { const n = Number(e.detail.value); const days = e.detail.pressed ? [...d.days, n] : d.days.filter((x) => x !== n); if (days.length) this.set({ days }); }}></sw-chip-choice></div>
       <div class="group"><span class="lbl">${tr('מתחלפים כל')}</span><sw-segmented block label=${tr('מתחלפים כל')} value=${String(d.every)} .options=${[{ value: '1', label: tr('יום') }, { value: '2', label: tr('יומיים') }, { value: '7', label: tr('שבוע') }]}
         @change=${(e: CustomEvent<SegmentedChange>) => this.set({ every: Number(e.detail.value) as TeamDraft['every'] })}></sw-segmented></div>
-      <div class="two"><sw-field label=${tr('גיבוי קבוע')}>${this.person(d.backup, tr('בלי גיבוי'), 'backup', (backup) => this.set({ backup, names: this.draft.names }))}</sw-field>
+      <div class="two">${this.person(tr('גיבוי קבוע'), d.backup, tr('בלי גיבוי'), 'backup', (backup) => this.set({ backup, names: this.draft.names }))}
         <sw-field label=${tr('מתחיל ב')}><input type="date" lang=${dateInputLang()} min=${this.today} .value=${d.start} data-start @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v >= this.today) this.set({ start: v }); else this.requestUpdate(); }}></sw-field></div>
       ${this.teamId ? html`<p class="note">${tr('שינויים חד־פעמיים וחילופים שממתינים, מיום ההתחלה והלאה, יתבטלו.')}</p>` : nothing}
     </div>`;

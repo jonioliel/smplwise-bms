@@ -20,7 +20,7 @@ export const areaPartsCss = css`
   .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
   /* a name in the other script loses its end, not its beginning, and still stands at the line's start */
   .cut[dir='auto'] { text-align: match-parent; }
-  .tag { display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 2px var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); white-space: nowrap; background: var(--sw-surface-3); color: var(--sw-text-2); }
+  .tag { display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 0.125rem var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); white-space: nowrap; background: var(--sw-surface-3); color: var(--sw-text-2); }
   .tag[data-tone='warn'] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
   .tag[data-tone='ok'] { background: var(--sw-success-soft); color: var(--sw-success-text); }
   .tag[data-tone='bad'] { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
@@ -38,8 +38,8 @@ export const areaPartsCss = css`
   .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13.5rem, 100%), 1fr)); gap: var(--sw-s-2); }
   .pick button { display: flex; align-items: center; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); min-block-size: 3.25rem; border-radius: var(--sw-r-md); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); font: inherit; text-align: start; cursor: pointer; min-inline-size: 0; transition: transform var(--sw-t-fast) var(--sw-ease); }
   .pick button:active:not(:disabled) { transform: scale(0.98); }
-  .pick button:focus-visible { outline: 2px solid var(--sw-accent); outline-offset: 1px; }
-  .pick button[aria-pressed='true'] { border-color: var(--sw-accent); background: var(--sw-accent-soft); box-shadow: inset 0 0 0 1px var(--sw-accent); }
+  .pick button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
+  .pick button[aria-pressed='true'] { border-color: var(--sw-accent); background: var(--sw-accent-soft); box-shadow: inset 0 0 0 0.0625rem var(--sw-accent); }
   .pick button:disabled { color: var(--sw-text-2); background: var(--sw-surface-2); cursor: default; }
   .turn { display: flex; justify-content: center; }
   .sk { min-block-size: 8rem; border-radius: var(--sw-r-md); background: var(--sw-surface-3); }

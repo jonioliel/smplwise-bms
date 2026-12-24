@@ -27,7 +27,7 @@ export interface ShiftEvent {
   from_earlier_shift: boolean; photo: boolean; ticket_id: string | null; revision: number; created_by: Person; created_at: string;
   closed_by: Person | null; closed_at: string | null; can_edit: boolean; can_close: boolean;
 }
-export interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
+interface MyShift { team_id: string; role: 'shift' | 'backup'; part_name: string; start: string; end: string; from: string; to: string; remaining_min: number; next_people: string[] }
 export interface TeamNow { team: TeamHead; slot: Slot | null; next: Slot | null; backup: Person | null }
 /** A round or a preventive task of the maintenance. `at` and `by_name` once it began or was done. `time`: the hour it is planned for, null = by the day.
  * `team`: whoever of it is on shift is responsible, `unassigned`: nobody is. `link` null: seen as a person of the team, with the checklist in `steps`, and not through the maintenance.
@@ -61,7 +61,7 @@ export interface MarkedAlert { key: string; name: string; kind: AlertKind; rule:
 export interface AlertChoice extends MarkedAlert { severity: string | null; on: boolean }
 export interface AlertImpact { marked: MarkedAlert[]; severities: 'alert' | 'critical'; total: number; stop: ImpactPerson[]; start: ImpactPerson[]; unseen: ImpactPerson[] }
 export interface ShiftPlan { slots: Slot[]; counts: { user_id: string; name: string; shifts: number; reach: Reach }[]; total: number; full: number; min_rest_hours: number | null; warnings: PlanWarning[] }
-export interface PlanIn { team_id: string | null; pattern: PatternIn; days: number }
+interface PlanIn { team_id: string | null; pattern: PatternIn; days: number }
 export interface ShiftTeam {
   id: string; name: string; place: ShiftPlace; kinds: AlertKind[]; manager: Person | null; backup: Person | null; take_minutes: number | null; take_minutes_effective: number;
   revision: number; manage: boolean; administer: boolean; pattern: Pattern<Person | null>; next_pattern: Pattern<Person | null> | null; members: Person[];
@@ -83,7 +83,7 @@ export interface SlotToFill extends SlotRef { team_name: string; part_name: stri
 export interface Changes { id: string | null; saved: boolean; slots: SlotToFill[]; warnings: PlanWarning[] }
 export interface Replacement extends SlotRef { version: string; user_id: string | null }
 
-export interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState }
+interface EventIn { title: string; place: { type: string; id: string } | null; at: string; team_id?: string; handler_user_id: string | null; state: EventState }
 export interface ShiftEnd {
   zone: string; from: string; source: string; default_hours: number; previous_id: string | null; items: string[];
   events: { id: string; title: string; place_name: string | null; at: string; revision: number; ticket_id: string | null; from_earlier_shift: boolean }[]; next_people: string[];
@@ -103,7 +103,7 @@ export interface ShiftAlert {
   next_step: { step: 'backup' | 'managers'; at: string; names: string[] } | null; backup_told_at: string | null; done_by: Person | null; done_at: string | null;
   can_take: boolean; can_pass: boolean; can_done: boolean; pass_to: Person[];
 }
-export interface TakeAnswer { outcome: 'taken' | 'already_mine' | 'taken_by_other' | 'closed'; alert: ShiftAlert }
+interface TakeAnswer { outcome: 'taken' | 'already_mine' | 'taken_by_other' | 'closed'; alert: ShiftAlert }
 
 const slotPath = (s: SlotRef) => path`shift/teams/${s.team_id}/slots/${s.day}/${s.part}`;
 
