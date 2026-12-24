@@ -228,7 +228,19 @@ NOT_RUN: the second ring again on this code, the wide round of the backend and o
 **The buttons, the form and the notes of a customer of two buildings** (written after the round above, `f3d7c87def`): their new tests of the server passed on a workstation (5 passed).
 NOT_RUN: the same tests on the code before, the other tests of the server on this code, the types, the unit and the screen tests. These wait in the queue of the test server.
 
-## 7. For the register
+## 7. The merge with the train of 2.80
+
+Compared with `pilot/TRAIN-2800` at `aef8844e6c`, by a trial merge; nothing was merged. Two files conflict:
+
+- `services/customer_parts.py`: keep the building filter of this row (`{1}` in `_METERS`, `.format(module, only)`, `(eid, *ids)`) and the order of the train: no `ORDER BY` in the statement, and
+  `sorted(..., key=lambda r: (name_key(r[0]["display_name"]), r[0]["id"], r[1]))`.
+- `services/customer_turnover.py`, the imports: `before_issue` of the train, `INSTALLATION, require` and `placed_meters` of this row, and no `between`, which nothing uses.
+
+CUSTOMER-PHONE-SCOPE-2800 is in that train. Its rule, that a telephone of a resident's card is copied or compared only for whoever sees telephones in that building, holds here too: the one place that
+this row added (`customers.Reach`, the details of a card without bills) asks `viewer.sees_phones(building)` for each building. After the merge: `customer_corrections.separate` returns a pair, and
+`turnover_card._no_room` gets `reach`. Then `scripts/gen_wire_types.py --check`, and the wide round.
+
+## 8. For the register
 
 `management/tasks.json`:
 
