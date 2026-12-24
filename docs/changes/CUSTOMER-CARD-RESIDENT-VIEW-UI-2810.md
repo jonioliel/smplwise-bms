@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Branch | `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810`, on `pilot/CUSTOMER-CARD-ONE-REQUEST-2810`; target version 2.81 |
-| Status | built and tested; **does not board a train until the owner approves the design** |
+| Status | built and tested; the design was approved on 2026-12-24, and it boards with `CUSTOMER-RESIDENT-VIEW-2830.md` |
 | Server | `docs/changes/CUSTOMER-CARD-RESIDENT-VIEW-2810.md`; nothing is worked out in the screen |
 
 ## Two steps, two branches

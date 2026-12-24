@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Branch | `pilot/CUSTOMER-CARD-RESIDENT-VIEW-2810`, with `pilot/TRAIN-2800` of 24.12 07:20; target version 2.81 |
-| Status | server and contract; the screen is on `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` and waits for the owner's word on its design |
+| Status | server and contract; the screen is on `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` ; the design was approved on 2026-12-24 and both board with `CUSTOMER-RESIDENT-VIEW-2830.md` |
 | Data | no migration, nothing is written |
 
 ## The rules
