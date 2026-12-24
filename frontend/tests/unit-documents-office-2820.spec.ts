@@ -72,7 +72,7 @@ test('every refusal of a file has words of its own, and only a passing one offer
   expect(new Set(said).size).toBe(codes.length);
   expect(fileRefusal(refuse(422, 'too_many_pages', { max: 12 }), LIMITS).text).toContain('12');
   expect(fileRefusal(refuse(422, 'too_many_pages'), LIMITS).text).toContain('40');
-  expect(fileRefusal(new ApiUnreachable('x'), LIMITS)).toEqual({ text: 'אין חיבור לשרת.', again: true });
+  expect(fileRefusal(new ApiUnreachable('signin_unreachable'), LIMITS)).toEqual({ text: 'אין חיבור לשרת.', again: true });
 });
 
 test('a refused change in plain words; a document that is gone', () => {

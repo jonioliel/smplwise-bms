@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T20:05:08.160728+00:00
+Generated: 2026-12-24T22:53:45.598677+00:00
 
-Tasks: 1246 | Requirements: 1362 | Tests: 1379 | Screens: 32
+Tasks: 1247 | Requirements: 1363 | Tests: 1380 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,7 +12,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 38
 - BLOCKED: 27
 - DONE: 562
-- IN_PROGRESS: 4
+- IN_PROGRESS: 5
 - REVIEW: 615
 
 ## Release scope counts
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 277
+- V2: 278
 - V3: 3
 
 ## Blockers
@@ -1301,3 +1301,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [ROLLBACK-ORDER-2800](tasks/ROLLBACK-ORDER-2800.md) | V2 | REVIEW | Going back to the previous version: restore the copy first, and install the previous version after it | METERS-RATIO-2790, PRE-UPGRADE-COPY-2800 |
 | [CUSTOMER-RESTORE-ACCESS-2800](tasks/CUSTOMER-RESTORE-ACCESS-2800.md) | V2 | BACKLOG | What an erased person leaves behind at a customer, also after a backup is merged | CUSTOMER-RESTORE-CONTACT-2800, BILLS-PAGE-ACCESS-2800, TURNOVER-HOUR-AND-CARD-2800 |
 | [TENANT-DOCUMENTS-2820](tasks/TENANT-DOCUMENTS-2820.md) | V2 | IN_PROGRESS | Documents for residents: upload, versions, audience, a dated confirmation of reading, reminders (server) | — |
+| [DOCUMENTS-OFFICE-2820](tasks/DOCUMENTS-OFFICE-2820.md) | V2 | IN_PROGRESS | Documents for residents, the office's screen: list, who read and who did not, reminder, upload, versions, delete and undo | — |
