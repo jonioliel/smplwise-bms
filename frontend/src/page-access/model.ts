@@ -14,7 +14,7 @@ import type { IconName } from '../components/sw-icon';
 import type { TabItem } from '../components/sw-tabs';
 import {
   AREA_TABS, AUTOMATIONS_HREF, CALENDARS_HREF, DOOR_WINDOWS_HREF, INFRA_ELECTRICITY_PAGES, INFRA_GENERATOR_PAGES, INFRA_TABS,
-  INFRA_WATER_PAGES, NAV_A, NOTICES_AREA, NOTICES_HREF, SCHEDULES_HREF, SECTION_TABS, SECURITY_SECTIONS, SECURITY_SETTINGS_TABS, TAB_PERMISSIONS, TENANTS_AREA,
+  INFRA_WATER_PAGES, NAV_A, NOTICES_AREA, NOTICES_HREF, SCHEDULES_HREF, SECTION_TABS, SECURITY_SECTIONS, SECURITY_SETTINGS_TABS, SHIFT_HREF, TAB_PERMISSIONS, TENANTS_AREA,
   TICKETS_MAINTENANCE_PAGES, TICKETS_REPORTS_PAGES, TICKETS_REQUESTS_PAGES, TICKETS_SCOPE_TABS, TICKETS_TABS, TICKETS_VENDORS_PAGES, WISKEY_PAGES, WISKEY_SCHEDULES_LABEL,
   infraPageNeeds, isWiskeyHref, tabPermitted, type Can,
 } from '../shell/nav';
@@ -64,6 +64,8 @@ function groupsOf(area: string): PageGroup[] {
     }
     case 'security':
       return SECURITY_SECTIONS.map((s) => group(s.id, s.label, nodes(SECTION_TABS[s.id])));
+    case 'shift': // the shift page is one page with two addresses (its own, and the one of before 2.82)
+      return [group('shift', '', nodes(AREA_TABS.shift).map((p) => (p.href === SHIFT_HREF ? { ...p, also: ['#/live/shift'] } : p)))];
     case 'multimedia':
       return [group('multimedia', '', [...nodes(AREA_TABS.multimedia), node(CAST_HREF, pt('p_cast'))])];
     case 'wiskey': {

@@ -8,8 +8,9 @@
 // `tickets` (CR-038, 2026-10-13): the optional tickets module - #/tickets/<mine|department|all>[?t=<id>], #/tickets/<id> (full screen).
 // `calendars` (CALENDARS-UI-2310): the calendars module's rail address - #/calendars/<cal|rooms|approvals|maint|manage>[/<id>] (the same screens
 // answer at #/devices/calendars/... as a tab of the home area; shell/nav.ts CALENDARS_HREF).
+// `shift` (SHIFT-NAV-2820): the shift area, #/shift/<page>; the shift page's address of 2.64, #/live/shift, leads there (nav.ts legacyRedirect)
 // TENANTS-CORE-2690: `tenants` - the Tenant Relations category, #/tenants/<section> (the notice board tab keeps #/devices/notices)
-export type Mode = 'live' | 'explore' | 'investigate' | 'system' | 'wiskey' | 'devices' | 'security' | 'multimedia' | 'infra' | 'tickets' | 'calendars' | 'home' | 'tenants';
+export type Mode = 'live' | 'explore' | 'investigate' | 'system' | 'wiskey' | 'devices' | 'security' | 'multimedia' | 'infra' | 'tickets' | 'calendars' | 'home' | 'tenants' | 'shift';
 
 export interface RouteState {
   path: string;
@@ -18,7 +19,7 @@ export interface RouteState {
   mode: Mode | null;
 }
 
-const MODES: Mode[] = ['live', 'explore', 'investigate', 'system', 'wiskey', 'devices', 'security', 'multimedia', 'infra', 'tickets', 'calendars', 'home', 'tenants'];
+const MODES: Mode[] = ['live', 'explore', 'investigate', 'system', 'wiskey', 'devices', 'security', 'multimedia', 'infra', 'tickets', 'calendars', 'home', 'tenants', 'shift'];
 
 /** LOWS-FRONTEND-2550 (review FC-10): one route segment decoded - or kept as written when it is not a valid escape (`50%`, a pasted or
  * cut link). `decodeURIComponent` throws `URIError` there, and inside the shell's render that left the previous screen (or nothing)
