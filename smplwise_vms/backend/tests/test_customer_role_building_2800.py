@@ -357,8 +357,9 @@ def test_the_forms_offer_the_meters_of_the_buildings_whose_accounts_are_hers(two
     meter(w, "mb3", "מונה שלישי ב", "b1", "floor_b1")
     person(w, "maya", ("site", "site"))
     role = w.ask("POST", f"{API}/access/roles", {"name": "residents of a building", "permissions": ["tenants.view", "tenants.manage"], "sensitive": []}, expect=201)["id"]
-    w.ask("POST", f"{API}/access/bindings", {"subject_kind": "user", "subject_id": "dev-rona", "role_id": role, "scope_type": "building", "scope_id": w.ids["building_b"], "effect": "allow"},
-          expect=201)
+    for who in ("rona", "maya"):  # both register the residents of B, and only Maya keeps its customers
+        w.ask("POST", f"{API}/access/bindings", {"subject_kind": "user", "subject_id": f"dev-{who}", "role_id": role, "scope_type": "building", "scope_id": w.ids["building_b"],
+                                                 "effect": "allow"}, expect=201)
     for user, unit, mid, offered in (("rona", "a5", "m5b", True), ("rona", "b1", "mb3", False), ("maya", "a5", "m5b", True), ("maya", "b1", "mb3", True)):
         place = {"unit_ids": [w.ids[unit]], "starts_on": "2026-09-15"}
         for body in ({"door": "electricity", "name": NEW, "customer": {"place": place}}, {"door": "residents", "name": NEW, "unit_id": w.ids[unit], "lives_from": "2026-09-15", "customer": {}}):
