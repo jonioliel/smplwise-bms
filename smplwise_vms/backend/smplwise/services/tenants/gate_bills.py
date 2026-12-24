@@ -48,7 +48,10 @@ def card_hook(conn: Any, event: str, before: dict[str, Any], after: dict[str, An
     """registry's card hook. "Receives bills" was given to the person of the number on the card, by whoever keeps the bills; the number may
     be changed without that permission, and the new one may be another person's."""
     if event == "phone_changed" and before.get("phone_key") != (after or {}).get("phone_key"):
-        store.end_marks(conn, before["id"])
+        from .. import customer_restore
+
+        for customer_id in store.end_marks(conn, before["id"]):
+            customer_restore.say_ended(conn, (customer_id, before["id"]), "number")  # so that a restore does not bring it back
 
 
 registry.register_card_hook(card_hook)

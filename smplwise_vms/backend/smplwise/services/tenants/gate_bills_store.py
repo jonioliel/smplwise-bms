@@ -27,8 +27,11 @@ def is_marked(conn: Any, card_id: str) -> bool:
     return conn.execute("SELECT 1 FROM customer_contacts WHERE card_id = ? AND sees_bills = 1", (card_id,)).fetchone() is not None
 
 
-def end_marks(conn: Any, card_id: str) -> None:
+def end_marks(conn: Any, card_id: str) -> list[str]:
+    """Returns the customers whose bills the card received."""
+    ended = [r[0] for r in conn.execute("SELECT customer_id FROM customer_contacts WHERE card_id = ? AND sees_bills = 1", (card_id,)).fetchall()]
     conn.execute("UPDATE customer_contacts SET sees_bills = 0 WHERE card_id = ? AND sees_bills = 1", (card_id,))
+    return ended
 
 
 def marked_phones(conn: Any) -> list[str]:
