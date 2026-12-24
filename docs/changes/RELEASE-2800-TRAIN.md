@@ -52,6 +52,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
 | 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
 | 38 | WATER-BILL-WORDS-2800 | `c0e59d808` | `35632c151` |
+| 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9` | `e89f0a136` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
@@ -64,6 +65,9 @@ Row 36 is tests and a document only: every bill row of 2.80 on the same meters, 
 
 Row 37 was read by somebody else, who found one thing and approved its correction (`66582f78a`). In `api/electricity-control.ts` and `electricity/control-mock.ts` both sides are kept: the two settings of row 37, and the messages of the alerts
 that have times of row 33. The guide in one page is made again.
+
+Row 39 comes from the review of the money of the whole version. Its bills and its notice about the mail were read by two others. In `services/energy_billing.py` the notes of rows 33 and 39 stand beside each other
+(`subtracted_note`, `kept_notes`).
 
 Checks on the merged tree, on the test server:
 

@@ -52255,5 +52255,52 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-REVIEW-FIXES-2800",
+    "title": "Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-JUMP-REMOVE-2800",
+      "BILL-DRAFT-CLEANUP-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A correction is computed and issued after its account was deleted, and a deleted account gets no new bill; What was taken off an issued bill is not counted either in the months of a resident, the periods of the account and the empty days of a turnover, each jump once; Days that need no bill are not said to wait for one; The paper says that the consumption is less what was taken off, and the note about it is never cut; What was taken off is not explained by a calibration too, and a calibration beside it says its own part; An issued bill stays as it was; Electricity and water alike; The notice after the upgrade says how many addresses of the outgoing mail get less and how many are nobody's, and names none, in Hebrew and in English; The settings of the outgoing mail say which addresses belong to no user"
+    ],
+    "requirement_ids": [
+      "R-BILL-REVIEW-FIXES-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-REVIEW-FIXES-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/bill_removed.py",
+      "smplwise_vms/backend/smplwise/services/energy_billing.py",
+      "smplwise_vms/backend/smplwise/services/water_billing.py",
+      "smplwise_vms/backend/smplwise/services/resident_bills.py",
+      "frontend/src/electricity/elec-format.ts",
+      "docs/changes/BILL-REVIEW-FIXES-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-REVIEW-FIXES-2800.md",
+      "2026-12-24: Boarded the 2.80 train at e89f0a136 (branch head 533cf5eb9)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

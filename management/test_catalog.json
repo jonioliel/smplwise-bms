@@ -35510,5 +35510,31 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-BILL-REVIEW-FIXES-2800-1",
+    "requirement_ids": [
+      "R-BILL-REVIEW-FIXES-2800-1"
+    ],
+    "task_ids": [
+      "BILL-REVIEW-FIXES-2800"
+    ],
+    "title": "A correction of a deleted account, a jump that was taken off counted nowhere, days that need no bill, the sentence of the paper and the forty notes, electricity and water",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_bill_review_fixes_2800.py smplwise_vms/backend/tests/test_notify_mail_people_2800.py",
+      "npx playwright test -c playwright.unit.config.ts tests/unit-bill-review-fixes-2800.spec.ts tests/unit-notify-center.spec.ts",
+      "npx playwright test tests/bill-jump-remove-2800.spec.ts tests/evidence-notifications.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

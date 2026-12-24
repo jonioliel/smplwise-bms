@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T05:29:37.136777+00:00
+Generated: 2026-12-24T05:33:13.796402+00:00
 
-Tasks: 1241 | Requirements: 1357 | Tests: 1374 | Screens: 32
+Tasks: 1242 | Requirements: 1358 | Tests: 1375 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 610
+- REVIEW: 611
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 272
+- V2: 273
 - V3: 3
 
 ## Blockers
@@ -1296,3 +1296,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BILL-WHOLE-STORY-2800](tasks/BILL-WHOLE-STORY-2800.md) | V2 | REVIEW | The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step | BILL-SAME-DAYS-WARN-2800, TURNOVER-HOUR-AND-CARD-2800, METERS-CONNECT-MIXED-2800 |
 | [METER-SUM-SETTINGS-2800](tasks/METER-SUM-SETTINGS-2800.md) | V2 | REVIEW | How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report | ELEC-VIRTUAL-METER-2790, METER-TOTALS-2790 |
 | [WATER-BILL-WORDS-2800](tasks/WATER-BILL-WORDS-2800.md) | V2 | REVIEW | The page of a water bill says what the bill is now, in both languages | BILL-PAPER-WATER-2800 |
+| [BILL-REVIEW-FIXES-2800](tasks/BILL-REVIEW-FIXES-2800.md) | V2 | REVIEW | Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes | BILL-JUMP-REMOVE-2800, BILL-DRAFT-CLEANUP-2800 |
