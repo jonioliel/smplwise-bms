@@ -151,8 +151,8 @@ A slot:
  "from": "2027-01-01T05:00:00Z", "to": "2027-01-01T13:00:00Z", "state": "future", "need": 3, "need_changed": false, "have": 2, "missing": 1,
  "version": "5b1f0c9a7e3d2468",
  "people": [
-  {"user_id": "u-shay", "name": "שי כרמל", "me": false, "via": "rotation", "active": true, "rest_hours": 16.0, "rest_short": false},
-  {"user_id": "u-ido", "name": "עידו רז", "me": false, "via": "change", "active": true, "rest_hours": 8.0, "rest_short": true}]}
+  {"user_id": "u-shay", "name": "שי כרמל", "me": false, "via": "rotation", "active": true, "unlinked": false, "rest_hours": 16.0, "rest_short": false},
+  {"user_id": "u-ido", "name": "עידו רז", "me": false, "via": "change", "active": true, "unlinked": false, "rest_hours": 8.0, "rest_short": true}]}
 ```
 
 `state`: `past`, `now`, `future`. `via`: `rotation`, `change` (a manager), `swap`, `absence` (replaces an absent person). `rest_hours` is the shorter of the
@@ -167,9 +167,9 @@ real hours before and after this slot to the person's nearest other slot in any 
    "slot": {"team_id": "t-security", "day": "2026-12-29", "part": "morning", "part_name": "בוקר", "start": "07:00", "end": "15:00",
             "from": "2026-12-29T05:00:00Z", "to": "2026-12-29T13:00:00Z", "state": "now", "need": 1, "need_changed": false, "have": 1, "missing": 0,
             "version": "0a1b2c3d4e5f6071",
-            "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "via": "rotation", "active": true, "rest_hours": 16.0, "rest_short": false}]},
-   "next": null,
-   "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true}}],
+            "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "via": "rotation", "active": true, "unlinked": false, "rest_hours": 16.0, "rest_short": false}]},
+   "also": [], "next": null,
+   "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false}}],
  "mine": {"team_id": "t-security", "role": "shift", "part_name": "בוקר", "start": "07:00", "end": "15:00", "from": "2026-12-29T05:00:00Z",
           "to": "2026-12-29T13:00:00Z", "remaining_min": 55, "next_people": ["אורן דקל", "נועה פרידמן"]},
  "events": {"open": 3, "can_record": true, "items": []},
@@ -180,7 +180,8 @@ real hours before and after this slot to the person's nearest other slot in any 
     "link": "#/tickets/maintenance?task=m2"}]}}
 ```
 
-`mine` is null for a person who is not on now; `role` is `shift` or `backup`. `slot` is null between two shifts. `events.items` is the first page of
+`mine` is null for a person who is not on now; `role` is `shift` or `backup`. `slot` is null between two shifts. With overlapping hours `slot` is the part
+that began last and `also` the others that run at this moment: everybody in them is on the shift, for the alerts as for the rights. `events.items` is the first page of
 `GET /shift/events`.
 
 ### `GET /shift/board`
@@ -191,11 +192,12 @@ real hours before and after this slot to the person's nearest other slot in any 
 {"zone": "Asia/Jerusalem", "from": "2026-12-27", "days": 7, "at": "2026-12-29T12:05:00Z",
  "teams": [{"team": {"id": "t-security", "name": "אבטחה", "kinds": ["break_in"], "manage": true}, "revision": 4,
             "parts": [{"key": "morning", "name": "בוקר", "start": "07:00", "end": "15:00", "need": 3}],
-            "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true}, "slots": []}],
+            "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": false, "active": true, "unlinked": false}, "slots": []}],
  "missing": [{"team_id": "t-security", "team_name": "אבטחה", "day": "2027-01-01", "part": "morning", "part_name": "בוקר", "start": "07:00", "have": 2, "need": 3}],
  "swaps": [{"id": "sw1", "team_id": "t-security", "team_name": "אבטחה", "day": "2027-01-02", "part": "night", "part_name": "לילה", "start": "23:00",
-            "from_user": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true},
-            "to_user": {"user_id": "u-omer", "name": "עומר שלו", "me": false, "active": true},
+            "from_user": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true, "unlinked": false},
+            "to_user": {"user_id": "u-omer", "name": "עומר שלו", "me": false, "active": true, "unlinked": false},
+            "asked_by": {"user_id": "u-yael", "name": "יעל ברגר", "me": false, "active": true, "unlinked": false},
             "state": "waiting", "note": null, "can_answer": false, "can_cancel": true, "created_at": "2026-12-28T09:00:00Z", "answered_at": null}]}
 ```
 
@@ -241,16 +243,18 @@ alert reaches), `no_backup`. Each is `{"code", "user_id", "name", "team_id", "da
 
 ```json team
 {"id": "t-security", "name": "אבטחה", "place": {"type": "installation", "id": "*", "name": null}, "kinds": ["break_in", "doors"],
- "manager": {"user_id": "u-lior", "name": "ליאור חן", "me": true, "active": true},
- "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": true, "active": true},
+ "manager": {"user_id": "u-lior", "name": "ליאור חן", "me": true, "active": true, "unlinked": false},
+ "backup": {"user_id": "u-lior", "name": "ליאור חן", "me": true, "active": true, "unlinked": false},
  "take_minutes": null, "take_minutes_effective": 5, "revision": 4, "manage": true, "administer": false,
  "pattern": {"from_day": "2026-12-27", "days": [0, 1, 2, 3, 4, 5, 6], "rotate_days": 2,
              "parts": [{"key": "morning", "name": "בוקר", "start": "07:00", "end": "15:00", "need": 3}],
-             "order": [{"user_id": "u-david", "name": "דוד אזולאי", "me": false, "active": true}, null]},
- "next_pattern": null, "members": [{"user_id": "u-david", "name": "דוד אזולאי", "me": false, "active": true}]}
+             "order": [{"user_id": "u-david", "name": "דוד אזולאי", "me": false, "active": true, "unlinked": false}, null]},
+ "next_pattern": null, "members": [{"user_id": "u-david", "name": "דוד אזולאי", "me": false, "active": true, "unlinked": false}], "covers": true}
 ```
 
-`administer` is true for `shift.manage`: only then may the place, the kinds, the manager and the removal change. `next_pattern` is a version that starts later.
+`administer` is true for `shift.manage`: only then may the place, the kinds, the manager and the removal change, and only then may `take_minutes` be longer than the setting of the
+installation: a team manager does not make a critical alert wait. `covers` is false when no member of the team is an active user here: such a team takes no alert, and the alerts of its
+kinds go to whoever receives them without a team. `unlinked` of a person: section 11. `next_pattern` is a version that starts later.
 `PUT` takes any of `name`, `place`, `kinds`, `manager_user_id`, `backup_user_id`, `take_minutes`, and always `revision`.
 `PUT .../pattern` takes `{"revision", "pattern", "notify"}`; `from_day` is today or later, else 422.
 
@@ -281,7 +285,7 @@ The answer is the slot detail with `warnings`. A slot that ended is **409** `shi
 
 ```json people
 {"total": 1, "whatsapp_connected": 0, "teams": [{"id": "t-security", "name": "אבטחה"}],
- "people": [{"user_id": "u-tamar", "name": "תמר גל", "me": false, "active": true, "teams": ["t-security"], "roles": ["member"],
+ "people": [{"user_id": "u-tamar", "name": "תמר גל", "me": false, "active": true, "unlinked": false, "teams": ["t-security"], "roles": ["member"],
              "app": true, "whatsapp": "waiting", "whatsapp_masked": "····54", "reach": "app", "shifts_14_days": 8,
              "next": {"team_id": "t-security", "day": "2026-12-29", "part": "morning", "part_name": "בוקר", "start": "07:00", "end": "15:00",
                       "from": "2026-12-29T05:00:00Z", "to": "2026-12-29T13:00:00Z", "now": true},
@@ -297,7 +301,8 @@ is sent to a team manager only, and so is `absence.reason`; others read null. On
 asked to confirm in the app. When a number is already recorded, a body without `phone` asks again; another number is **409** `shift_phone_exists`
 unless the caller holds `tickets.configure`: a team manager cannot redirect somebody's messages. The number is never in an answer, an audit row or a log.
 
-`POST .../call` answers `{"tel": "+972505550154"}`; **409** `no_address` without a number.
+`POST .../call` answers `{"tel": "+972505550154"}`; **409** `no_address` without a number. A team manager reads the number of the backup and of whoever has a shift in the plan of these weeks;
+adding a stranger to the team opens nothing, and whoever is made a member is always told (`shift.team_joined`), also when nobody is told of the shifts. A holder of `shift.manage` there is not limited so.
 
 ### `POST /shift/absences` and `POST .../leave`
 
@@ -323,10 +328,10 @@ them the rotation runs without the place), `replace` (`replace_with` takes the p
 
 ```json event
 {"id": "e1", "title": "נזילה מהתקרה ליד המעלית", "place": {"type": "floor", "id": "f-1", "name": "חניון, מפלס 1"}, "at": "2026-12-29T12:05:00Z",
- "team_id": "t-security", "day": "2026-12-29", "part": "morning", "handler": {"user_id": "u-noam", "name": "נועם ברק", "me": false, "active": true},
+ "team_id": "t-security", "day": "2026-12-29", "part": "morning", "handler": {"user_id": "u-noam", "name": "נועם ברק", "me": false, "active": true, "unlinked": false},
  "state": "open", "from_earlier_shift": false, "photo": false, "ticket_id": null, "revision": 1,
- "created_by": {"user_id": "u-shay", "name": "שי כרמל", "me": true, "active": true}, "created_at": "2026-12-29T12:06:00Z",
- "closed_by": null, "closed_at": null, "can_edit": true, "can_close": true}
+ "created_by": {"user_id": "u-shay", "name": "שי כרמל", "me": true, "active": true, "unlinked": false}, "created_at": "2026-12-29T12:06:00Z",
+ "closed_by": null, "closed_at": null, "updated_by": null, "updated_at": null, "can_edit": true, "can_close": true}
 ```
 
 ```json event-body
@@ -335,6 +340,8 @@ them the rotation runs without the place), `replace` (`replace_with` takes the p
 
 `title` up to 200 characters, cleaned like a handover note. `place` is null, a building or a floor. `at` is up to 72 hours back, never in the future. `team_id` may be left out when the person is
 on shift in one team. An event belongs to the slot in which it happened. An open event moves to the next shift by itself: it stays in the list until it is closed, with `from_earlier_shift: true`.
+A closed event stays as it was closed: to change it, open it again; only a team manager corrects it as it is (409 `shift_event_closed`, `can_edit` says so before). `updated_by` and `updated_at` are the
+last change of what it says; the audit row names the handler before and after.
 `PUT` takes `revision` and any of `title`, `place`, `at`, `handler_user_id`, `state`, `ticket_id`; another change meanwhile is 409 `shift_event_changed`.
 A ticket is opened by the existing `POST /tickets` with its own rights, and its id is then put on the event; the person must be able to see that ticket. With the
 tickets module off, `ticket_id` is refused and always null in answers. This event is a worker's record; it is not the "live event" of an alarm (`/incidents`).
@@ -384,6 +391,20 @@ installation get it. Several teams of the same level get it together, and there 
 A step with nobody who can be reached is skipped at once: an empty slot, everybody disabled, nobody with a working channel, nobody whose rights let them see the
 subject, or a sending that failed for the whole shift (read from the delivery log as soon as the last attempt has failed). When the shift and the backup are both skipped, the alert is sent as if no team had taken the kind. An alert is never left without a recipient.
 
+When a step fails three times in a row (30 seconds) because of an error in this rule, the alert goes back to the ordinary way: everybody it wakes without a team is woken, and the ordinary escalation goes on.
+A message that was dropped because the server was down for more than an hour is sent again at the next step.
+
+### When somebody holds it
+
+- Who may stop the steps: the people who were told, the running shift, the backup and the manager of the team, the alert managers, and whoever the alert really woke. An acknowledge of
+  anybody else, also from a wall screen, marks the alert as read for them and the steps go on: they were not woken, so nobody may count on them.
+- `pass` rings at the new person like a step of the shift, also in the quiet hours. A person whom no channel reaches is not in `pass_to`. The new person has `take_minutes` to open it (`open_by`): reading it in
+  the inbox or pressing "take" (`already_mine`). Otherwise, or when the sending failed, the steps begin again from the shift.
+- The holder is disabled: the steps begin again.
+- The shift of the holder ended and the alert is not done: the people of the running shift are told once, and one of them may take it over (`can_take`, outcome `taken`); when nobody of that shift can be
+  reached, the backup is told once. A backup or a manager who holds it has no shift that ends.
+- The severity rose: the holder and the whole running shift are told again. When the holder is gone, or it was already done, the steps begin again.
+
 ### When a team begins to change who is woken
 
 The upgrade changes nobody's alerts. The rule starts only when a team exists, has a pattern that is in force, and only for the kinds and the place of that team. Before saving, the
@@ -393,9 +414,9 @@ screen says by name who will stop being woken; an alert marked in `alerts.ring_e
 
 ```json impact
 {"severities": "critical", "marked": [{"key": "door.emergency.started", "name": "פתיחת חירום", "kind": "doors", "rule": false}], "total": 1,
- "stop": [{"user_id": "u-dana", "name": "דנה פרץ", "me": false, "active": true, "kinds": ["doors"]}],
- "start": [{"user_id": "u-shay", "name": "שי כרמל", "me": false, "active": true, "kinds": ["doors"]}],
- "unseen": [{"user_id": "u-ido", "name": "עידו רז", "me": false, "active": true, "kinds": ["break_in"]}]}
+ "stop": [{"user_id": "u-dana", "name": "דנה פרץ", "me": false, "active": true, "unlinked": false, "kinds": ["doors"]}],
+ "start": [{"user_id": "u-shay", "name": "שי כרמל", "me": false, "active": true, "unlinked": false, "kinds": ["doors"]}],
+ "unseen": [{"user_id": "u-ido", "name": "עידו רז", "me": false, "active": true, "unlinked": false, "kinds": ["break_in"]}]}
 ```
 
 `start`: a person of the team who is not woken by these alerts today and will be, while on shift. `stop`: receives these alerts with a sound today, and will only find them in the inbox. `kinds` holds only the kinds in which at least one alert that wakes this person today is not marked. `unseen`: people of the team whose rights do not let them see alerts of a kind they are
@@ -409,7 +430,7 @@ The people are read when the alert begins. When the shift changes while nobody t
  "people": [{"user_id": "u-shay", "name": "שי כרמל", "me": true, "step": "shift", "status": "read", "at": "2026-12-29T12:02:40Z"},
             {"user_id": "u-tamar", "name": "תמר גל", "me": false, "step": "shift", "status": "sent", "at": "2026-12-29T12:02:01Z"}],
  "taken_by": null, "taken_at": null, "next_step": {"step": "backup", "at": "2026-12-29T12:07:00Z", "names": ["ליאור חן"]}, "backup_told_at": null,
- "done_by": null, "done_at": null, "can_take": true, "can_pass": false, "can_done": false, "pass_to": []}
+ "done_by": null, "done_at": null, "can_take": true, "open_by": null, "can_pass": false, "can_done": false, "pass_to": []}
 ```
 
 `state`: `waiting`, `taken`, `done`, `ended` (the condition ended by itself). `status` of a person: `sent`, `read`, `taken`, `not_reached`.
@@ -461,7 +482,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 
 ## 10. Errors
 
-The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_whatsapp_off` (the tickets module, which carries the WhatsApp, was never switched on), `shift_swap_closed` (all 409: somebody
+The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_event_closed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_whatsapp_off` (the tickets module, which carries the WhatsApp, was never switched on), `shift_swap_closed` (all 409: somebody
 answered, it was withdrawn, or the slot changed or started), `shift_name_taken` (409). Existing codes: `not_found` 404, `validation` 422 with `fields`, `settings_conflict` 412, `no_address` 409.
 
 ## 11. Storage and audit
@@ -481,16 +502,32 @@ Migration `0271_shift_roster.sql`, new tables only:
 | `shift_handover_events` | the open events that were handed over with a handover |
 
 Migration `0272_shift_alerts.sql`: `shift_alerts` (one row for a notification: teams, steps, who took, passed and finished) and `shift_alert_people` (who was told, at which step, by which channel).
-Both migrations are additive. Going back to an older version needs nothing: it never reads these tables. The project archive does not carry these tables, like the handovers.
+Both migrations are additive. Going back to an older version needs nothing: it never reads these tables.
+
+**The project archive** carries the plan: `shift_teams`, `shift_members`, `shift_patterns`, `shift_slots`, `shift_slot_people`, `shift_absences`, `shift_swaps`, and the settings row. It does not carry
+what happened: events and their photos, `shift_handover_events`, `shift_alerts` and `shift_alert_people` stay where they happened, as the handovers and their signatures always did. The format of the archive did
+not change (`services/shifts/backup_lists.py`).
+
+- The kind of an absence never leaves the installation. A restore keeps the kind of an absence it still knows; any other comes back as `other`.
+- An archive from before the area, or without these tables, leaves the teams and the settings of the area as they are.
+- A person of the archive who has no account here keeps their place and the name they had, with `unlinked: true`. Nobody is ever put in their place by itself, not even a person with the same name; a manager does
+  it (`leave` with `replace`, or another manager or backup). The same account that arrives later is linked again by itself, because the id is the same.
+- The answer of the restore has `shifts`: `{"teams", "unlinked": [{"team_id", "team_name", "name", "role"}], "uncovered": [{"id", "name"}], "left_out": [name]}`. The manager of a team with missing people, if they
+  are here, gets the notice `shift.people_missing`; the audit row is `shift.restore`.
+- A team without an active member covers nothing (`covers: false`, `uncovered`), so a restore on another computer never silences an alert.
+- A merge adds whole teams that are not here. Nothing is added to a team that is here, and a team whose name an open team here has stays out and is named in `left_out`.
+- An archive is unsigned: a damaged row is left out and counted in `skipped_unsafe`.
+
 Closed events, swaps and past slots are kept as long as the handovers (`keep_days`, 365 days by default) and removed by the existing housekeeping.
 
+The rows of the settings and of a team hold the old and the new value; the marks of `ring_everyone` as `ring_added` and `ring_removed`; the rows of a swap name both people and who asked.
 Audit rows hold ids, days and counts, never a phone number, the reason of an absence or the text of an event:
 `shift.team.create`, `shift.team.update`, `shift.team.close`, `shift.pattern.update`, `shift.member.add`, `shift.member.leave`, `shift.slot.update`, `shift.absence.create`, `shift.absence.cancel`,
 `shift.swap.request`, `shift.swap.answer`, `shift.swap.cancel`, `shift.event.create`, `shift.event.update`, `shift.event.close`, `shift.event.reopen`, `shift.event.photo`, `shift.phone.view`,
-`shift.whatsapp.request`, `shift.settings.update`, `shift.alert.take`, `shift.alert.pass`, `shift.alert.done`, `shift.alert.step`. The end of a shift keeps `shift.handover.create`.
+`shift.whatsapp.request`, `shift.settings.update`, `shift.alert.take`, `shift.alert.pass`, `shift.alert.done`, `shift.alert.step`, `shift.alert.take_over`, `shift.alert.release`, `shift.restore`. The end of a shift keeps `shift.handover.create`.
 
 New notification sources, each to the person it concerns only, in the app and on WhatsApp when the administrator turned WhatsApp on for that source: `shift.assigned`, `shift.changed`,
-`shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp).
+`shift.swap_asked`, `shift.swap_agreed`, `shift.swap_declined`, `shift.alert_passed`, `shift.whatsapp_asked` (never by WhatsApp), `shift.team_joined`, `shift.swap_for_you` (a manager asked for a swap of your shift), `shift.people_missing` (to a team manager).
 
 ## 12. For the screens
 
@@ -498,7 +535,7 @@ New notification sources, each to the person it concerns only, in the app and on
 - Pages: `#/shift/now` (also `#/live/shift`, the old address), `#/shift/board`, `#/shift/team`. The settings page keeps `#/system/security/shift`. They are in `page_catalogue.json` with the area `shift`,
   and the frontend's own list (`page-access/model.ts`, `shell/nav.ts`) must name the same pages: a frontend unit test compares them.
 - The wire types come from `scripts/gen_wire_types.py`, families `shift-roster` and `shift-alert`.
-- Every person in an answer is `{user_id, name, me, active}`. Draw initials from `name`. Never build a number from `whatsapp_masked`.
+- Every person in an answer is `{user_id, name, me, active, unlinked}`. Draw initials from `name`. Never build a number from `whatsapp_masked`.
 - After any 409, read again and keep what the person typed.
 - On the socket (`/me/ws`) the existing `notification` and `notification_state` frames announce an alert that was taken or done; read `/shift/alerts` again on them.
 
@@ -512,7 +549,7 @@ Corrections since the first commit:
 - 2026-12-24, one-slot changes: a new pattern (`PUT .../pattern`) clears the one-slot changes and closes the waiting swaps from its first day on. An onward change, adding people and a person who leaves
   keep every slot that somebody had already changed by hand as it is, and stop where a later version that was already saved begins. `PUT .../pattern` cannot start today when a shift of today has already begun (422
   `pattern.from_day`): that shift would vanish from the history.
-- 2026-12-24, the backup of the project: the shift tables are not in the archive, like the handovers. Section 11 said otherwise.
+- 2026-12-25, the backup of the project, decided by the lead: the plan is in the archive (section 11). Until then no shift table was.
 - 2026-12-24, notices: `shift.swap_answered` is two sources, `shift.swap_agreed` and `shift.swap_declined`.
 - 2026-12-24, shapes the screens asked for: `GET /shift/users` is `{"total", "users": [{person, "reach"}]}`, `total` counts everybody who fits and the list holds the first 50. `GET /shift/places` is
   `{"places": [{"type", "id", "name", "team"}]}`; `team` is true where the reader may put a team; the installation is listed only then, and is not a place of an event. `POST .../members` takes
@@ -531,3 +568,6 @@ Corrections since the first commit:
   most. Only tasks the reader sees by `maintenance.view`; `available` false (the module is off, or no right) = no card. `can_add` = `maintenance.manage`; the button "task" and the row's action open
   the maintenance page (`link`), which has its own rights. A task that is overdue from before the shift is not listed.
   Two things of the mockup have no source today and are not sent: the hour a task is planned for (the module keeps a date only), and "whoever is on shift" as the person responsible.
+- 2026-12-25, after the security review of the server: section 8 "When somebody holds it", `open_by`, taking over, who may acknowledge; everybody of overlapping parts is on the shift (`also`); a longer
+  `take_minutes` needs `shift.manage`; a stranger's number; closed events and `updated_by`; `asked_by` in a swap; more in the audit rows. Known and left as it is: a manager who plans a person sees that
+  they are busy in another team at that time (the warning the owner approved), without the team; the impact screen names people of the whole installation to a manager of one building.

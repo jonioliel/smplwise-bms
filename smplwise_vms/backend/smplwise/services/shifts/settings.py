@@ -64,6 +64,15 @@ def _flat(d: dict[str, Any], path: str = "") -> dict[str, Any]:
     return out
 
 
+def difference(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """What the audit row says of a change: the old and the new value; of the alerts that ring for everybody, which were added and which were removed."""
+    old, new, ring = _flat(before), _flat(after), "alerts.ring_everyone"
+    names = [k for k in new if k not in ("revision", ring) and old[k] != new[k]]
+    out = {"before": {k: old[k] for k in names}, "after": {k: new[k] for k in names}}
+    gone, came = sorted(set(old[ring]) - set(new[ring])), sorted(set(new[ring]) - set(old[ring]))
+    return {**out, **({"ring_added": came, "ring_removed": gone} if came or gone else {})}
+
+
 def save(conn: sqlite3.Connection, changes: dict[str, Any], revision: int) -> list[str]:
     """Store a partial change (checked by the request model); the names of what changed. Conflict when `revision` is not the stored one."""
     cur = load(conn)
