@@ -14,6 +14,10 @@ Electricity and water. Follows TURNOVER-HOUR-AND-CARD-2800. No migration, no set
 A bill that was issued never changes, so a corrected price begins after the last bill that used it. When that bill ends inside its last day, the corrected
 price now begins on that day. It begins on the day after it, as before, when somebody else was billed for the whole day, or when another price has that day.
 
+A corrected price that no bill used yet can be corrected again, or moved to another day: it is replaced, on the day of the turnover too, and is not
+followed by another one from the next day. Moved to a day that was billed already, it stays on its own day with the new price. Once a bill used it, the
+next correction begins after that bill.
+
 Whoever left keeps the price their bill was issued with for their part of the day: a correction of that bill, and a bill that is made again after it
 was cancelled, have the same price for it (`bill_ledger.prices_kept`). The same holds for a new price of water that begins on that day.
 
@@ -46,8 +50,8 @@ The check of days that were billed already compared the hours as the clock shows
 ## 5. Where it meets BILL-JUMP-MIDNIGHT-2810
 
 Both rows add an empty list to the answer before an issue: `unbilled_hours` here, `also` there. Nothing of one replaces anything of the other: both sides
-are kept everywhere. The whole merge, with `8fd6234194`, is the branch `pilot/TURNOVER-HOUR-REST-2810-WITH-MIDNIGHT` (`52e6c11bd8`); it can be merged as it is, or read
-beside this list. Paths under `frontend/` and `smplwise_vms/backend/`.
+are kept everywhere. The whole merge, with `8073af8cd0`, is the branch `pilot/TURNOVER-HOUR-REST-2810-WITH-MIDNIGHT` (`d4bad3bfe9`, with the code of this row until `74bf866803`);
+it can be merged as it is, or read beside this list. Paths under `frontend/` and `smplwise_vms/backend/`.
 
 | File | How |
 | --- | --- |
@@ -98,7 +102,8 @@ After it (`c5e2c1b3d6`, and the tests that were changed since):
 | Unit tests of the texts | 71 passed |
 | `turnover-hour-rest-2810.spec.ts` | 18 passed |
 | The four files of the issue window and of the water bill beside it | 66 passed |
-| The backend tests that run in every gate, 12 parts | 3 parts: 743 passed, 2 skipped, 3 expected to fail; the others NOT_RUN, in the queue |
-| Together with BILL-JUMP-MIDNIGHT-2810 (`52e6c11bd8`), server | 186 passed, 3 failed, all three in the tests of that row, which had not run before: an import, a time zone and a date of the test itself |
+| The backend tests that run in every gate, 12 parts | Parts 0, 1, 2 and 4: 970 passed, 2 skipped, 3 expected to fail. Part 3: 580 passed until its time limit, and 129 of the rest; `test_get_routes_read_conn.py` of it and parts 5 to 11 NOT_RUN, in the queue |
+| Together with BILL-JUMP-MIDNIGHT-2810 (`52e6c11bd8`), server | 186 passed, 3 failed, all three in the tests of that row, which had not run before: an import, a time zone and a date of the test itself; changed there (`8073af8cd0`), and NOT_RUN since |
 | Together with it: types, lint, unit and browser tests | NOT_RUN, in the queue |
+| A price that is corrected again (`74bf866803`): the new tests, the same on the code before it, and the files of the prices | NOT_RUN, in the queue |
 | The full gate | NOT_RUN |
