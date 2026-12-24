@@ -328,7 +328,7 @@ export async function installWaterMock(page: Page, opts: WaterMockOptions = {}):
       const b = BILLS.find((x) => x.id === bi[1]);
       if (!b) return err(route, 404, 'not_found', 'לא נמצא');
       if (bi[2] === 'events') return json(route, { items: [{ at: '2026-10-01T09:12:00Z', action: 'created', actor: { kind: 'user', display_name: 'דנה' }, details: null }, ...(b.number ? [{ at: '2026-10-01T09:20:00Z', action: 'issued', actor: { kind: 'user', display_name: 'דנה' }, details: null }] : [])] });
-      if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], small: [], removed: [], unchecked_until: null, revision: null, reason_required: false });
+      if (bi[2] === 'before-issue') return json(route, { billed: [], readings: [], small: [], removed: [], unbilled_hours: [], unchecked_until: null, revision: null, reason_required: false, also: [] });
       if (bi[2] === 'pdf') {
         const no = opts.pdfError;
         if (no) return json(route, { ...no, correlation_id: 'x', details: {} }, no.retryable || no.code === 'pdf_unavailable' ? 503 : 422);

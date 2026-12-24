@@ -83,6 +83,15 @@ figures, or press "Open draft" and check it on the bills screen. Closed the wind
 The draft waits on the bills screen. It is not sent by itself: a person checks it and issues it. **While a bill of the turnover is
 issued and not cancelled, the turnover cannot be undone.**
 
+**The meter was quiet before the turnover (2.81):** the final bill ends at its last report. What was used from then until the turnover is on
+nobody's bill, and the issue window says so twice:
+
+- Before the final bill, while the meter is quiet: from what hour until what hour. It is better to wait for a report.
+- Before the first bill of whoever entered, after the meter came back: how much was used in these hours, and the number of the final bill. A
+  correction of it adds them to whoever left.
+
+It does not stop the issue.
+
 ## When something stops it, or is missing
 
 **Stops it:** you cannot approve until it is handled. Each reason says what to do.
@@ -142,6 +151,10 @@ Beside each date there is a field for the hour: **"Until (optional)"** and **"Fr
   The two parts together are exactly the consumption of the day.
 - The hour is written on both bills: on the screen, on paper and in the file.
 - A turnover of today can be recorded too, after its hour has passed, and also one of a few days ago.
+- The final bill can be issued on the day of the turnover, after its hour and after the meter reported (2.81). If it did not report yet, the
+  screen says which meter. From the next day on, the bill can be issued without that reading too.
+- A price is corrected after the final bill was issued? The new price is also for the hours of whoever entered on that day (2.81). The final
+  bill does not change, also when it is corrected later for another reason.
 - Was there time between the two? Write a different hour for each. The consumption of the time between them is on nobody's bill.
 - On the night when the clock moves back, one hour comes twice. The screen asks which one is meant, "The first" or "The second".
 - The measurements are kept by quarters of an hour. A turnover inside a quarter, for example at 14:05, divides the consumption of that quarter

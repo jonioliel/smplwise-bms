@@ -194,6 +194,14 @@ def without(removals: Iterable[Removal], meter_id: str, wh: int, start: dt.datet
     return max(Decimal(0), Decimal(wh) - sum((r.inside(start, end) for r in removals if r.meter_id == meter_id), Decimal(0)))
 
 
+def _put_back(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], have: list[Removal], one: Removal, provider: Any) -> list[Removal]:
+    """What is left when `one` is put back. The bill before may have taken the same jump off, and that is put back only there."""
+    left = [r for r in have if r is not one]
+    gone = {(r.meter_id, step) for r in left for step in r.steps}
+    theirs = before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), provider)
+    return settled(left + [r for r in theirs if not any((r.meter_id, step) in gone for step in r.steps)], provider)
+
+
 def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any = None) -> dict[str, list[dict[str, Any]]]:
     """By meter: what the bill before took off since this draft was computed, as `sealed` says it. The next computation takes it off here."""
     out: dict[str, list[dict[str, Any]]] = {}
@@ -316,7 +324,7 @@ def change(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider
     if amount is None:
         if mine is None:
             raise conflict("jump_not_removed", t("bill_removed.kept"))
-        action, one, have = RESTORED, mine, [r for r in have if r is not mine]
+        action, one, have = RESTORED, mine, _put_back(kind, conn, bill, have, mine, provider)
     else:
         jump = look(kind, conn, bill, snapshot, provider).jumps.get((meter_id, at))
         if jump is None:

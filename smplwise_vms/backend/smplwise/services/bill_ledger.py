@@ -34,7 +34,17 @@ from . import before_issue
 from . import bill_removed
 from . import energy_periods as per
 from . import energy_pricing as px
+from .energy_consumption import QUARTER_S, data_until, quarter
 from ..error_text import tpl
+from ..i18n import register, t
+
+register("bill_ledger", {
+    "period_not_over": ("התקופה עוד לא הסתיימה; אפשר להנפיק רק אחרי סופה.", "The period is not over yet. The bill can be issued only after it ends."),
+    "hour_not_over": ("אפשר להנפיק את החשבון האחרון מהשעה {at}, כשרבע השעה של ההחלפה יסתיים.",
+                      "The last bill can be issued from {at}, when the quarter of an hour of the turnover is over."),
+    "meter_not_reported": ("עוד לא התקבלה קריאה אחרי ההחלפה: {names}. אפשר להנפיק אחרי הקריאה הבאה, או ממחר.",
+                           "No reading was received since the turnover: {names}. The bill can be issued after the next reading, or from tomorrow."),
+})
 
 DETAILS = ("address", "phone", "email", "tax_id")  # what a bill prints about its customer beside the name
 
@@ -413,6 +423,42 @@ def end_caps(kind: BillKind, conn: sqlite3.Connection, aid: str, period: per.Per
     if not succ:
         return {}
     return _meter_ends(replaces["snapshot_json"], w_end)
+
+
+# ====================================================================== a bill that ends inside a day (TURNOVER-HOUR-REST-2810)
+
+def prices_kept(kind: BillKind, conn: sqlite3.Connection, account: Mapping[str, Any], period: per.Period, w_end: dt.datetime, versions: list[Any]) -> list[Any]:
+    """The prices of a bill. One that ended at the hour of a turnover keeps the price it was issued with for its part of that day: a price that was
+    added later for the same day is of the hours after it, also when the bill is corrected, or cancelled and made again."""
+    day = period.last_day
+    if w_end >= per.local_midnight_utc(period.end, account["timezone"]) or not any(v.effective_from == day for v in versions):
+        return versions
+    row = conn.execute(f"SELECT snapshot_json FROM {kind.table} WHERE account_id = ? AND period_end = ? AND number IS NOT NULL "
+                       "AND json_extract(snapshot_json, '$.period.to_time') IS NOT NULL ORDER BY revision DESC, issued_at DESC LIMIT 1",
+                       (account["id"], period.end.isoformat())).fetchone()
+    his = {ln.get("tariff_version_id") for ln in json.loads(row["snapshot_json"]).get("lines") or [] if ln.get("to") == day.isoformat()} if row else set()
+    if not his & {v.id for v in versions}:
+        return versions  # not issued yet, or with another tariff
+    return [v for v in versions if v.effective_from != day or v.id in his]
+
+
+def first_issue_day(kind: BillKind, conn: sqlite3.Connection, provider: Any, account: Mapping[str, Any], snapshot: Mapping[str, Any], period: per.Period,
+                    now: dt.datetime) -> dt.date:
+    """The first day a draft of `period` can be issued on, once it can: the day after it, or its last day itself when the bill ends at an hour of
+    it. On that day the quarter of an hour of the turnover must be over and known, because it is split between the two customers."""
+    tz = account["timezone"]
+    end = account_span.edges(conn, kind.name, account, period)[1]
+    inside = end < per.local_midnight_utc(period.end, tz)
+    if per.local_date(now, tz) >= period.end:
+        return period.last_day if inside else period.end
+    known = quarter(end + dt.timedelta(seconds=QUARTER_S - 1))
+    if not inside or now < known:
+        raise ApiError(422, "period_invalid", t("bill_ledger.hour_not_over", at=known.astimezone(per.zone(tz)).strftime("%H:%M")) if inside and per.local_date(now, tz) == period.last_day
+                       else t("bill_ledger.period_not_over"))
+    silent = [m["name"] for m in snapshot.get("meters") or [] if (until := data_until(provider, m["meter_id"])) is None or until < known]
+    if silent:
+        raise conflict("meter_not_reported", t("bill_ledger.meter_not_reported", names=", ".join(silent)), meters=silent)
+    return period.last_day
 
 
 # ====================================================================== a change of an account's billing cycle (DATA-RULES-2540: review D-01)

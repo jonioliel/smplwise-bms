@@ -19,6 +19,8 @@ from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
+from . import energy_periods as per
+
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
 
@@ -44,24 +46,34 @@ def shares(snapshot: Mapping[str, Any]) -> dict[str, tuple[str, Decimal]]:
     return out
 
 
-def _covers(start: str, end: str, from_time: str | None, to_time: str | None) -> tuple[str, str]:
-    """The local time that a bill of [start, end) charges, as text that sorts: whole days, or from and until an hour of its first and last day."""
-    return f"{start}T{from_time or '00:00'}", f"{_day_before(end)}T{to_time}" if to_time else f"{end}T00:00"
+Edge = tuple[str, int]  # a local day, and the minutes that passed since its midnight
+
+
+def _covers(start: str, end: str, period: Mapping[str, Any]) -> tuple[Edge, Edge]:
+    """What a bill of [start, end) charges: whole days, or from and until an hour of its first and last day. The minutes are counted and not read
+    off the clock, which shows some of them twice on the night it is moved back."""
+    def passed(day: str, time: str, at: str) -> int:
+        if not period.get(at):
+            return int(period[time][:2]) * 60 + int(period[time][3:])
+        since = dt.datetime.fromisoformat(period[at].replace("Z", "+00:00")) - per.local_midnight_utc(dt.date.fromisoformat(day), period["timezone"])
+        return int(since.total_seconds() // 60)
+
+    last = _day_before(end)
+    return (start, passed(start, "from_time", "start_utc") if period.get("from_time") else 0), (last, passed(last, "to_time", "end_utc")) if period.get("to_time") else (end, 0)
 
 
 def _day_before(day: str) -> str:
     return (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
 
 
-def _last_day(end: str) -> str:
-    day, time = end.split("T")
-    return _day_before(day) if time == "00:00" else day
+def _last_day(end: Edge) -> str:
+    return end[0] if end[1] else _day_before(end[0])
 
 
 def _others(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], meters: list[str]) -> dict[str, list[sqlite3.Row]]:
     rows = conn.execute(
         f"""SELECT b.id, b.account_id, b.customer_id, b.number, b.period_start, b.period_end, a.name AS account_name,
-              json_extract(b.snapshot_json, '$.period.from_time') AS from_time, json_extract(b.snapshot_json, '$.period.to_time') AS to_time,
+              json_extract(b.snapshot_json, '$.period') AS period_json,
               json_extract(b.snapshot_json, '$.customer.customer_number') AS customer_number, json_extract(b.snapshot_json, '$.customer.name') AS customer_name,
               json_extract(m.value, '$.meter_id') AS meter_id, COALESCE(json_extract(m.value, '$.coefficient'), '1') AS coefficient
             FROM {kind.table} b JOIN json_each(b.snapshot_json, '$.meters') m LEFT JOIN {kind.accounts_table} a ON a.id = b.account_id
@@ -100,13 +112,13 @@ def billed(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], sn
     """(the issued bills that would charge a meter of `bill` over once on a day of its period, each with those days; the shares behind it)."""
     mine, period = shares(snapshot), snapshot.get("period") or {}
     others = _others(kind, conn, bill, list(mine)) if mine else {}
-    begins, ends = _covers(bill["period_start"], bill["period_end"], period.get("from_time"), period.get("to_time"))
+    begins, ends = _covers(bill["period_start"], bill["period_end"], period)
     spans: dict[tuple[str, str], list[list[Any]]] = defaultdict(list)  # (bill, meter) -> [from, end, multiplied], adjoining times joined
     rows: dict[str, sqlite3.Row] = {}
     record: list[dict[str, Any]] = []
     for meter, theirs in others.items():
         share = mine[meter][1]
-        times = [(r, *_covers(r["period_start"], r["period_end"], r["from_time"], r["to_time"])) for r in theirs]
+        times = [(r, *_covers(r["period_start"], r["period_end"], json.loads(r["period_json"] or "{}"))) for r in theirs]
         times = [(r, a, b) for r, a, b in times if a < ends and b > begins]
         edges = {begins, ends, *(max(a, begins) for _r, a, _b in times), *(min(b, ends) for _r, _a, b in times)}
         for start, end in pairwise(sorted(edges)):
@@ -126,10 +138,10 @@ def billed(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], sn
                     had[-1][1] = end
                 else:
                     had.append([start, end, multiplied])
-    items: dict[tuple[str, str, str, bool], dict[str, Any]] = {}
+    items: dict[tuple[str, Edge, Edge, bool], dict[str, Any]] = {}
     for (bid, meter), found in spans.items():
         for start, end, multiplied in found:
-            r, first, last = rows[bid], start.split("T")[0], _last_day(end)
+            r, first, last = rows[bid], start[0], _last_day(end)
             item = items.setdefault((bid, start, end, multiplied), {
                 "bill_id": bid, "account_id": r["account_id"], "account_name": r["account_name"] or "",
                 "customer": {"id": r["customer_id"], "customer_number": r["customer_number"], "name": r["customer_name"]}, "number": r["number"], "meters": [],

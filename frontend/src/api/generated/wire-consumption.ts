@@ -333,6 +333,20 @@ export interface EnergyAccountTariff {
   price_mode?: "ex_vat" | "inc_vat" | null;
 }
 
+/**
+ * BILL-JUMP-MIDNIGHT-2810: another issued bill has a part of the same jump and was made with another decision about it. The later decision counts, so
+ * `needs` says which of the two is to be corrected. For whoever may not correct bills only `needs` and the jump: there is another bill, and nothing of it.
+ */
+export interface EnergyAlsoCorrect {
+  bill: EnergyOtherBill | null;
+  needs: "other" | "this";
+  correction_id: string | null;
+  change: string | null;
+  total: string | null;
+  new_total: string | null;
+  jumps: EnergyJumpApart[];
+}
+
 export interface EnergyAutoRun {
   account_id: string;
   period: EnergyPeriod;
@@ -370,9 +384,11 @@ export interface EnergyBeforeIssue {
   readings: EnergyOddReading[];
   small: EnergyOddReading[];
   removed: EnergyRemovedJump[];
+  unbilled_hours: EnergyUnbilledHours[];
   unchecked_until: string | null;
   revision: string | null;
   reason_required: boolean;
+  also: EnergyAlsoCorrect[];
 }
 
 /** A bill with its sealed document (`snapshot`, ELECTRICITY_BILL_SNAPSHOT.md), the life-cycle marks, the allowed actions and the PDF. */
@@ -448,6 +464,11 @@ export interface EnergyBillPdf {
   error_code: string | null;
   failed_at: string | null;
   engine: string | null;
+}
+
+export interface EnergyBillRef {
+  id: string;
+  number: string | null;
 }
 
 export interface EnergyBillSent {
@@ -739,6 +760,13 @@ export interface EnergyDaysGivenUp {
   by: string | null;
 }
 
+export interface EnergyDecidedBill {
+  id: string;
+  number: string;
+  period: EnergyPeriod;
+  correction_id: string | null;
+}
+
 export interface EnergyDraftFailure {
   bill_id: string;
   reason: string;
@@ -829,6 +857,14 @@ export interface EnergyHowToPay {
   phone: string;
   updated_at: string | null;
   updated_by: string | null;
+}
+
+/** A jump that is in two bills: what this one takes off, and what the other one does, over the whole of it. */
+export interface EnergyJumpApart {
+  meter: EnergyMeterRef;
+  day: string;
+  here: string;
+  there: string | null;
 }
 
 /** What the bill would be with a jump taken off or put back; nothing is written. */
@@ -999,6 +1035,13 @@ export interface EnergyOddReading {
   take_off: string | null;
   partly: boolean;
   subtracted: boolean;
+}
+
+/** Another issued bill, by its number and its days. */
+export interface EnergyOtherBill {
+  id: string;
+  number: string;
+  period: EnergyPeriod;
 }
 
 export interface EnergyPaymentTerms {
@@ -1182,6 +1225,7 @@ export interface EnergyRemovedJump {
   amount: string;
   jump: string;
   bill: string | null;
+  decided: EnergyDecidedBill | null;
 }
 
 /**
@@ -1515,6 +1559,15 @@ export interface EnergyTouTemplate {
 
 export interface EnergyTouTemplates {
   items: EnergyTouTemplate[];
+}
+
+/** Hours of a meter around a turnover that are on nobody's bill. */
+export interface EnergyUnbilledHours {
+  meter: EnergyMeterRef;
+  from: string;
+  to: string;
+  amount: string | null;
+  bill: EnergyBillRef | null;
 }
 
 export interface EnergyVatRate {

@@ -126,7 +126,9 @@ def _hours(w: W, bill: dict, **times: str | None) -> dict:
     """The bill as a turnover with an hour leaves it: `from_time`, `to_time` (local) of a period that begins or ends inside a day."""
     with w.db.connection() as conn:
         snapshot = json.loads(conn.execute("SELECT snapshot_json FROM energy_bills WHERE id = ?", (bill["id"],)).fetchone()[0])
-        snapshot["period"].update({k: v for k, v in times.items() if v})
+        for key, time in times.items():
+            if time:  # of 12 September: summer time, three hours ahead
+                snapshot["period"].update({key: time, {"from_time": "start_utc", "to_time": "end_utc"}[key]: f"2026-09-12T{int(time[:2]) - 3:02}:{time[3:]}:00Z"})
         conn.execute("UPDATE energy_bills SET snapshot_json = ? WHERE id = ?", (json.dumps(snapshot), bill["id"]))
     return bill
 
@@ -166,7 +168,7 @@ def test_a_bill_that_cannot_be_issued_is_refused_and_not_asked(w):
     long, short = _draft(w, b["id"]), _draft(w, b["id"], {"from": "2026-09-01", "to": "2026-09-05"})
     assert _issue(w, short).status_code == 200
     _issued(w, a["id"], {"from": "2026-09-06", "to": "2026-09-30"})
-    assert _days(w, long) == {"billed": [], "readings": [], "small": [], "removed": [], "unchecked_until": None, "revision": None, "reason_required": False}
+    assert _days(w, long) == {"billed": [], "readings": [], "small": [], "removed": [], "unbilled_hours": [], "unchecked_until": None, "revision": None, "reason_required": False, "also": []}
     assert _issue(w, long).json()["code"] == "period_overlap"
 
 
@@ -182,7 +184,7 @@ def test_a_void_bill_a_draft_and_the_replaced_original_are_not_counted(w):
     assert _days(w, corr.json())["billed"] == []  # a correction replaces its original
     first = w.c.get(f"{API}/bills/{first['id']}").json()
     assert w.c.post(f"{API}/bills/{first['id']}/void", json={"reason": "נשלח בטעות"}).status_code == 200
-    assert _days(w, second) == {"billed": [], "readings": [], "small": [], "removed": [], "unchecked_until": None, "revision": None, "reason_required": False}
+    assert _days(w, second) == {"billed": [], "readings": [], "small": [], "removed": [], "unbilled_hours": [], "unchecked_until": None, "revision": None, "reason_required": False, "also": []}
     assert _issue(w, second).status_code == 200
 
 
@@ -390,7 +392,7 @@ def test_a_divided_water_meter_is_issued_without_a_question(app):
     a, b = account(c, ids, "דירה 12", _share(c, "30", ids["apt"])), account(c, ids, "דירה 14", _share(c, "70", ids["apt"]))
     assert _water_issue(c, _water_draft(c, a["id"])).status_code == 200
     d = _water_draft(c, b["id"])
-    assert c.get(f"{WAPI}/bills/{d['id']}/before-issue").json() == {"billed": [], "readings": [], "small": [], "removed": [], "unchecked_until": None, "revision": None, "reason_required": False}
+    assert c.get(f"{WAPI}/bills/{d['id']}/before-issue").json() == {"billed": [], "readings": [], "small": [], "removed": [], "unbilled_hours": [], "unchecked_until": None, "revision": None, "reason_required": False, "also": []}
     assert _water_issue(c, d).status_code == 200
 
 

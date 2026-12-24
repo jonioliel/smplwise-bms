@@ -927,6 +927,16 @@ def turned_over(conn: sqlite3.Connection) -> set[str]:
     return {r["holding"] for r in _records(conn) if r["to"]}
 
 
+def beside(conn: sqlite3.Connection, medium: str, account_id: str) -> list[str]:
+    """The accounts that had the place just before this one, and just after it."""
+    out = []
+    for a in (a for r in _records(conn) for a in r["accounts"] if a["m"] == medium):
+        after = a["new"] or (a["into"] or {}).get("id")
+        if after and account_id in (a["id"], after):
+            out.append(after if a["id"] == account_id else a["id"])
+    return out
+
+
 def _keep(conn: sqlite3.Connection, record: Mapping[str, Any]) -> None:
     set_setting(conn, KEY + record["id"], json.dumps(record))
 
