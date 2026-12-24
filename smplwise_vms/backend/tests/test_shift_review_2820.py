@@ -13,7 +13,7 @@ from test_shift_alerts_2820 import Alerts, w  # noqa: F401 - the fixture
 from smplwise.db import now_iso
 from smplwise.services import messaging_accounts as ma
 from smplwise.services import messaging_runtime as mr
-from smplwise.services import mobile_push, push
+from smplwise.services import mobile_push, notify_channels, push
 from smplwise.services import notify_whatsapp as wa
 from smplwise.services.shifts import alerts
 
@@ -305,6 +305,46 @@ def test_a_message_to_the_next_shift_that_did_not_leave_goes_on_to_the_backup_an
         phones.tick()
     assert rings(w, nid, "joni") == 1 and rings(w, nid, "dana") == 0
     assert w.take(nid, "joni")["outcome"] == "taken" and w.alert(nid)["taken_by"]["user_id"] == w.ids["joni"]
+
+
+@pytest.mark.parametrize("how", ["comes_back", "restart"])
+def test_a_push_to_the_next_shift_that_failed_once(w, fake_push, how):  # noqa: F811
+    """It is tried again although somebody holds the alert; when a restart forgot the retry, the backup is told after the time to take it."""
+    w.subscribe("shay", "noa", "tamar")
+    first, second = two_shifts(w, backup="tamar")
+    nid = door(w)
+    w.take(nid, first)
+    fake_push.script[w.browsers[second].endpoint] = [503, 201]
+    w.at += dt.timedelta(minutes=56)
+    notify_channels.escalate(w.db)
+    n = push.PushNotifier()
+    n.db = w.db
+    while notify_channels.process_outbox(n):
+        pass
+    status = lambda: w.rows("SELECT status FROM notification_deliveries WHERE notification_id = ? AND user_id = ?", nid, w.ids[second])[-1]["status"]  # noqa: E731
+    assert status() == "retry"
+    if how == "comes_back":
+        assert n.run_due() == 1 and status() == "sent"
+    w.tick(1)
+    assert rings(w, nid, "tamar") == 0
+    w.tick(5)
+    w.tick(1)
+    assert rings(w, nid, "tamar") == int(how == "restart")
+
+
+def test_a_retry_that_may_not_go_out_any_more_is_written_down(w, fake_push):  # noqa: F811
+    w.subscribe("shay")
+    w.crew("shay")
+    fake_push.script[w.browsers["shay"].endpoint] = [503]
+    nid = w.emit()
+    n = push.PushNotifier()
+    n.db = w.db
+    while notify_channels.process_outbox(n):
+        pass
+    w.run("UPDATE notifications SET state = 'resolved' WHERE id = ?", nid)
+    n.run_due()
+    rows = w.rows("SELECT status, reason FROM notification_deliveries WHERE notification_id = ? AND channel = 'webpush' AND mode = 'escalate'", nid)
+    assert [(r["status"], r["reason"]) for r in rows] == [("skipped", "no_reach")]
 
 
 def test_nobody_after_the_shift_at_all_reaches_the_managers(w):  # noqa: F811

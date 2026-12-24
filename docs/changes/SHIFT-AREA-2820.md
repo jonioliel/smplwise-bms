@@ -402,7 +402,7 @@ A message that was dropped because the server was down for more than an hour is 
   the inbox or pressing "take" (`already_mine`). Otherwise, or when the sending failed, the steps begin again from the shift.
 - The holder is disabled: the steps begin again.
 - The shift of the holder ended and the alert is not done: the people of the running shift are told once. When nobody of that shift can be
-  reached, or no message to them is left on its way or sent, the backup is told, and after the backup, in the same way, the managers. Whoever was told, and the running shift, may take it over (`can_take`, outcome
+  reached, or no message to them left (one that still waits after `take_minutes` counts as not left), the backup is told, and after the backup, in the same way, the managers. Whoever was told, and the running shift, may take it over (`can_take`, outcome
   `taken`). A backup or a manager who holds it has no shift that ends.
 - A message about an alert that somebody holds is checked before every attempt like any other (ended, account, rights, consent, number); only the condition that nobody took it is left out. WhatsApp calls it an update.
 - The severity rose: the holder and the whole running shift are told again. When the holder is gone, or it was already done, the steps begin again.

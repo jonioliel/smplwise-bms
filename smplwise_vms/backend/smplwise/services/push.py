@@ -871,7 +871,7 @@ class PushNotifier:
                     if job.recheck(self.db):
                         job.run_retry(self)
                     else:
-                        STATS["retry_skipped"] += 1
+                        self._retry_dropped(job)
                 else:
                     with self.db.connection(mode="read", label="push.retry") as conn:
                         key = signing_key(conn)
@@ -879,11 +879,19 @@ class PushNotifier:
                     if key and fresh:
                         self.attempt(fresh, key)
                     else:
-                        STATS["retry_skipped"] += 1
+                        self._retry_dropped(job)
                 n += 1
             finally:
                 self.inflight -= 1
         return n
+
+    def _retry_dropped(self, job: Any) -> None:
+        """A retry that may not go out any more. Its delivery row says so (SHIFT-ALERT-2820): left at `retry` it would look like a message on its way for ever."""
+        STATS["retry_skipped"] += 1
+        did = getattr(job, "delivery_id", None)
+        if did and self.db is not None:
+            with self.db.connection(label="push.retry.dropped") as conn:
+                conn.execute("UPDATE notification_deliveries SET status = 'skipped', reason = 'no_reach' WHERE id = ? AND status IN ('queued', 'retry')", (did,))
 
     def outbox_pending(self) -> bool:
         if self.db is None:

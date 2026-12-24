@@ -390,10 +390,19 @@ def tick(conn: sqlite3.Connection) -> int:
     return done
 
 
-def _alive(conn: sqlite3.Connection, a: dict[str, Any], among: set[str] | None = None) -> bool:
-    """Somebody who was told (`among`: one of these) has a message that left or is still on its way."""
-    told = set(_told(conn, a)) if among is None else among
+def _alive(conn: sqlite3.Connection, a: dict[str, Any]) -> bool:
+    """Somebody who was told has a message that left or is still on its way."""
+    told = _told(conn, a)
     return _pending(conn, a["notification_id"]) or any(r["mode"] == "escalate" and r["status"] in GOING and r["user_id"] in told for r in _sends(conn, a))
+
+
+def _heard(conn: sqlite3.Connection, a: dict[str, Any], since: set[str], now: dt.datetime) -> bool:
+    """After the end of a shift: a message to one of them left, or is on its way for less than the time to take an alert (a restart forgets what waits for a retry)."""
+    if _pending(conn, a["notification_id"]):
+        return True
+    told = _told(conn, a)
+    fresh = any(told[u]["at"] > iso_utc(now - dt.timedelta(minutes=a["take_minutes"])) for u in since)
+    return any(r["mode"] == "escalate" and r["user_id"] in since and r["status"] in (GOING if fresh else ("sent",)) for r in _sends(conn, a))
 
 
 def _held(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.datetime) -> int:
@@ -421,7 +430,7 @@ def _held(conn: sqlite3.Connection, a: dict[str, Any], board: Board, now: dt.dat
         a["after_row"] = conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM notification_deliveries").fetchone()[0]
         conn.execute("UPDATE shift_alerts SET after_row = ? WHERE notification_id = ?", (a["after_row"], nid))
     told = _tell(conn, a, n, "shift", [u for u in _on_now(board, a) if u not in since], board, now, held=True, again=True)
-    if not told and not _alive(conn, a, since):  # nobody of the next shift, or no message to them left: the backup, and then the managers
+    if not told and not _heard(conn, a, since, now):  # nobody of the next shift, or no message to them left: the backup, and then the managers
         from .. import notify
 
         backups = [u for t in a["teams"] if t in board.teams and (u := board.teams[t]["backup_user_id"])]
