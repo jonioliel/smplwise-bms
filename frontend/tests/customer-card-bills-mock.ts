@@ -13,15 +13,18 @@ const PERSON = { id: 'uri', name: 'אורי', permissions: [...new Set([...ADMIN
 const billing = (c: Customer) => ({
   id: `e-${c.id}`, customer_number: c.number, name: c.name, revision: 1, account_count: c.accounts.power, address: '', phone: c.phone, email: c.email, tax_id: c.taxId, notes: '',
 });
-/** A day of the meter: the invented month's figure over its days, so the chart tells the card's own story. */
+/** A day of the meter: the invented month's figure over its days, so the chart tells the card's own story. A day belongs to the month of the site's
+ *  zone (two or three hours before UTC), and a month that the list has twice, a year apart, is the last one: the one the card names. */
 const series = (c: Customer, step: string, from: string, to: string) => {
   const items: { start: string; kwh: number }[] = [];
   const hour = 3_600_000;
   for (let t = Date.parse(from); t < Date.parse(to); t += step === '1d' ? 24 * hour : hour) {
-    const month = new Date(t).toISOString().slice(5, 7);
+    const local = new Date(t + 3 * hour);
+    const month = local.toISOString().slice(5, 7);
+    const days = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 0)).getUTCDate();
     const who = c.id === 'c2' && t < Date.parse(`${LEFT_ON}T22:00:00Z`) ? LEFT : c; // the meter counted for whoever was there before
-    const value = who.power.find((m) => m.month.endsWith(`-${month}`))?.value;
-    if (value) items.push({ start: new Date(t).toISOString(), kwh: Math.round((value / 30 / (step === '1d' ? 1 : 24)) * 100) / 100 });
+    const value = [...who.power].reverse().find((m) => m.month.endsWith(`-${month}`))?.value;
+    if (value) items.push({ start: new Date(t).toISOString(), kwh: Math.round((value / days / (step === '1d' ? 1 : 24)) * 100) / 100 });
   }
   return { items };
 };
