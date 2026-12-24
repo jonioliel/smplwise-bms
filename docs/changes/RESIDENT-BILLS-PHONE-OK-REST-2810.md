@@ -49,8 +49,11 @@ Neither gives anybody a permission, and no refusal of the server became softer.
 | the whole file of the screen, desktop, tablet and phone | PC | 75 passed |
 | generated wire types against the server | PC | passed (two files had not the new field at first) |
 | types of the app and of the tests | PC | passed |
-| lint | PC | NOT_RUN: work on 2.81 was paused while it ran |
-| the neighbours: customers, customer doors, residents, privacy, wire | server | NOT_RUN: in the queue of the server behind 2.80 |
+| lint | server | NOT_RUN: moved to the test server, after the gate of 2.80 |
+| the server test of the row, again, on `b72a86c0f` | PC | 2 passed |
+| neighbours on the server, first set of files | server | 81 passed |
+| neighbours on the server, third set of files | server | 252 passed |
+| neighbours on the server, second set (customers, customer doors, residents, privacy, wire): its list named a file the branch does not have | server | NOT_RUN: to run without it, after the gate of 2.80 |
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
