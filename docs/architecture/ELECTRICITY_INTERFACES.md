@@ -356,6 +356,8 @@ the server multiplies it by the ratio of that meter, and every reading it answer
 preview of a replacement has `start` (`{ratio, reading_kwh, shown_kwh, added_kwh, old_meter_shown}`) and may have the warning `start_jump`, and the
 dry run of a manual reading has `ratio`. `new_meter_kwh` of one meter is a number on the face too: what the source shows once it is not a number of
 the registered meter any more, to be offered as the start reading of the new one (METER-REPLACE-START-2800; water has `new_meter_l`).
+A replacement whose preview has warnings needs `confirm: true` (409 `replacement_needs_confirm` with the preview), and `seen`, the codes of the warnings
+that were shown: one that is not among them asks again. Without `seen` the confirmation is for all of them (METER-REPLACE-REFUSED-READING-2810, water too).
 
 Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
 
