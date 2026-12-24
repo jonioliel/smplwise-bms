@@ -85,7 +85,9 @@ A business is not changed. The office is asked about its telephone when it is hi
 ## Checks
 
 **Second review (24.12).** The review of `3176678662` found that the rule of section 1 did not hold for every backup; corrected with
-`tests/test_customer_restore_marks_2810.py`. What ran on the correction is in the state file and is written here when it is complete: NOT_RUN so far.
+`tests/test_customer_restore_marks_2810.py`. On a workstation: 13 passed on the correction
+(`321685071d`), and on `3176678662` 10 of them failed and the 3 of whoever keeps the mark passed. NOT_RUN on the correction: everything in the table below.
+It runs on the server on `pilot/CUSTOMERS-MERGE-2810`, together with the three other customers' rows.
 
 **Partial: the commit with the one rule of the mark (`17e6f7f93`) ran only in part.** Each rule before it had a test that failed on the code
 before it. On the Linux runner:
