@@ -431,7 +431,7 @@ export class ElecSettingsBusiness extends ElecBase {
       this.busy = false;
     }
   }
-  /** The save, asked about when the server asks (another bank account, payment link or free words); null: it was not confirmed, and nothing was saved. */
+  /** The save, asked about when the server asks (another bank account, payment link, free words or fixed note); null: it was not confirmed, and nothing was saved. */
   private async put(s: BillingSettings): Promise<BillingSettings | null> {
     const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }) };
     let confirmed: { pay_confirmed?: string } = {};
@@ -507,7 +507,7 @@ export class ElecSettingsBusiness extends ElecBase {
           <div class="mut">${tr('כל חשבון נושא את הפרטים כפי שהיו ביום ההפקה. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`}
         ${this.ask ? html`<div class="fld wide"><span class="lbl">${tr('כשמשנים את פרטי התשלום')}</span>
           <sw-chip-choice label=${tr('כשמשנים את פרטי התשלום')} value=${this.ask} ?disabled=${!edit} .options=${payChoices()} @change=${(e: CustomEvent<ChipChoiceChange<PayConfirm>>) => (this.ask = e.detail.value)}></sw-chip-choice>
-          <div class="mut">${tr('כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.')}</div></div>` : nothing}</div>
+          <div class="mut">${tr('ההגדרה חלה גם על ההערה הקבועה בתחתית החיוב.')} ${tr('כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.')}</div></div>` : nothing}</div>
       ${when ? html`<div class="mut" style="margin-block-start:var(--sw-s-3)" data-how-updated>${saved.updated_by ? tr('עודכן ב־{when} על ידי {who}', { when, who: saved.updated_by }) : tr('עודכן ב־{when}', { when })}</div>` : nothing}</div>`;
   }
 
@@ -533,7 +533,7 @@ export class ElecSettingsBusiness extends ElecBase {
           ${swatches.map((c) => html`<button type="button" class="tok swatch" data-swatch=${c} aria-label=${tr('צבע {c}', { c })} aria-pressed=${this.biz.accent_color.toLowerCase() === c} style="background:${c};border:2px solid ${this.biz.accent_color.toLowerCase() === c ? 'var(--sw-text)' : 'transparent'}" @click=${() => (this.biz = { ...this.biz, accent_color: c })}></button>`)}
           <input type="color" data-accent-color aria-label=${tr('בחירה חופשית של צבע')} .value=${HEX.test(this.biz.accent_color) ? this.biz.accent_color : '#2767ed'} @input=${(e: Event) => (this.biz = { ...this.biz, accent_color: (e.target as HTMLInputElement).value })} /></div>
           ${this.errs.accent_color ? html`<div class="msg" role="alert" data-field-error="accent_color">${this.errs.accent_color}</div>` : nothing}</div>
-        ${this.fld('footer_note', tr('הערה קבועה בתחתית החיוב'), { wide: true, area: true })}
+        ${this.fld('footer_note', payNames().footer_note, { wide: true, area: true })}
         <div class="fld wide"><span class="lbl">${tr('מספור חיובים')}</span><div class="row" data-numbering style="padding:8px 12px;border:1px solid var(--sw-border-strong);border-radius:var(--sw-r-sm)"><span class="num">${s.numbering.format}</span><span class="sp"></span><span class="mut">${tr('שנה-חודש-מספר לקוח, למשל')} ${n('2026-12-0001')}</span></div></div>
         <div class="fld wide"><span class="lbl" id="pt">${tr('תנאי תשלום')}</span><div class="row"><sw-segmented label=${tr('תנאי תשלום')} value=${t.mode} @change=${(e: CustomEvent<SegmentedChange>) => (this.terms = { ...t, mode: e.detail.value as 'net_days' | 'day_of_month' })}
         .options=${[{ value: 'net_days', label: tr('ימים מיום ההפקה'), attrs: { 'data-terms': 'net_days' } }, { value: 'day_of_month', label: tr('יום קבוע בחודש'), attrs: { 'data-terms': 'day_of_month' } }]}></sw-segmented>

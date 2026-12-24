@@ -518,7 +518,7 @@ class EnergyHowToPay(WireModel):
 
 class EnergyBillingSettings(WireModel):
     """The billing settings (shared with water). `pay_confirm` (PAY-DETAILS-CONFIRM-2800): a change of the bank account, the payment link or the
-    free words in `how_to_pay` is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
+    free words in `how_to_pay`, and of the fixed note `business.footer_note` (BILL-NOTE-OK-2810), is asked about (a PUT without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` = {field, from,
     to} and `details.confirm`, the `pay_confirmed` of exactly these changes), asked and told to the main administrator, or only logged.
     `pay_on_paper`: how to pay is printed on the bills that are issued from now on. `pdf_engine` on GET only (null while a test renderer is registered)."""
     revision: int

@@ -108,7 +108,7 @@ def pay_details_saved(conn: sqlite3.Connection, before: Mapping[str, Any], after
     if after["pay_confirm"] != before["pay_confirm"]:
         audit(conn, actor=actor, action="energy.billing_settings.pay_confirm", decision="allowed", resource_type="energy_settings", resource_id="pay_confirm",
               request_id=request_id, details={"from": before["pay_confirm"], "to": after["pay_confirm"], **told, **via})
-    said = how_to_pay.logged(before["how_to_pay"], after["how_to_pay"])
+    said = how_to_pay.logged(how_to_pay.words(before), how_to_pay.words(after))
     if said:
         audit(conn, actor=actor, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay",
               request_id=request_id, details={**said, **told, **via})
@@ -120,7 +120,7 @@ def pay_details_changed(conn: sqlite3.Connection, before: Mapping[str, Any], aft
     tell. Never raises: the save stays."""
     if before["pay_confirm"] != "ask_and_tell":
         return {}
-    fields = [c["field"] for c in how_to_pay.moved(before["how_to_pay"], after["how_to_pay"])]
+    fields = [c["field"] for c in how_to_pay.moved(how_to_pay.words(before), how_to_pay.words(after))]
     what = [note("pay.changed", what=notes_join(", ", [note(f"pay.{k}") for k in fields]))] if fields else []
     if after["pay_confirm"] != "ask_and_tell":
         what.append(note("pay.not_told_any_more"))

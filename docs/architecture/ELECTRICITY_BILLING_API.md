@@ -175,8 +175,8 @@ in the energy settings registry with its own route (ELECTRICITY_INTERFACES.md se
 - `payment_terms.mode`: `"net_days"` → due = issue date + `days` (0-120); `"day_of_month"` → the first `day_of_month` (1-31,
   clamped to the month's last day) strictly after the issue date.
 - `how_to_pay`: how a customer pays (`services/how_to_pay.py`), and `pay_confirm`: `ask` | `ask_and_tell` | `log`. A PUT that changes the payee, bank,
-  branch, account or link without `pay_confirmed` is answered 409 `pay_details_need_confirm` with `details.changes` and `details.confirm`
-  (docs/changes/PAY-DETAILS-CONFIRM-2800.md). `pay_on_paper` (true): a bill carries it from the day it is issued and prints it
+  branch, account, link or free words, or the fixed note `business.footer_note`, without `pay_confirmed` is answered 409 `pay_details_need_confirm` with
+  `details.changes` and `details.confirm` (docs/changes/PAY-DETAILS-CONFIRM-2800.md, docs/changes/BILL-NOTE-OK-2810.md). `pay_on_paper` (true): a bill carries it from the day it is issued and prints it
   (ELECTRICITY_BILL_SNAPSHOT.md, part 8).
 - `auto.delay_hours` (0-72): how long after a period ends the automatic draft is made (late readings arrive first).
 

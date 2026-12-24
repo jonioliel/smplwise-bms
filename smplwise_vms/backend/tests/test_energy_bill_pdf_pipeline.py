@@ -111,9 +111,11 @@ def world(settings, monkeypatch):
     points += [(local(2026, 9, 1), wh), (local(2026, 9, 16), wh + 388_100), (local(2026, 10, 1), wh + 776_200),
                (local(2026, 10, 2), wh + 800_000)]
     feed(store, main, points)
-    s = c.put(f"{API}/billing-settings", json={"business": {
+    office = {"business": {
         "name": "ניהול מבנים אורן בע״מ", "registration_no": "515000000", "address": "רחוב הנביאים 12, ירושלים",
-        "phone": "02-0000000", "email": "billing@example.invalid", "footer_note": "התשלום בהעברה בנקאית בלבד."}})
+        "phone": "02-0000000", "email": "billing@example.invalid", "footer_note": "התשלום בהעברה בנקאית בלבד."}}
+    asked = c.put(f"{API}/billing-settings", json=office).json()["details"]  # BILL-NOTE-OK-2810: the note is asked about
+    s = c.put(f"{API}/billing-settings", json={**office, "pay_confirmed": asked["confirm"]})
     assert s.status_code == 200, s.text
     up = c.put(f"{API}/billing-settings/logo", content=logo_png(), headers={"Content-Type": "image/png"})
     assert up.status_code == 200, up.text
