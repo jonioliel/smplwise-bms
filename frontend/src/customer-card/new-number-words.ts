@@ -25,9 +25,10 @@ const state = (n: BillsNewNumber): string => {
 };
 
 const more = (n: BillsNewNumber): string => {
-  if (!n.receives_bills) return tr('הדייר לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
+  if (!n.receives_bills) return tr('לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
   if (n.state === 'confirmed') return n.said_at && n.said_by ? tr('{who}, {d}', { who: own(n.said_by), d: day(n.said_at) }) : '';
   if (n.state === 'open') return '';
+  if (!n.may_confirm && !n.why_not) return tr('רק מי שאחראי על כל החשבונות, חשמל ומים, מאשר.');
   return n.why_not === 'wrote_the_number' ? tr('המספר נכתב על ידך, ולכן מנהל אחר מאשר.') : n.why_not ? tr('לא ידוע מי כתב את המספר, ולכן אי אפשר לאשר.') : '';
 };
 
@@ -41,7 +42,9 @@ export function askedToConfirm(n: BillsNewNumber, now: number): { heading: strin
   const said = [
     n.number_before ? tr('המספר שנגמר ב־{a} הוחלף ב־{d} במספר שנגמר ב־{b}.', { a: own(n.number_before), b: own(n.number), d: at }) : tr('מספר חדש, שנגמר ב־{b}, נרשם ב־{d}.', { b: own(n.number), d: at }),
     n.changed_by ? tr('כתב אותו: {who}.', { who: own(n.changed_by) }) : '',
-    n.state === 'open' ? tr('החשבונות כבר מוצגים לו. האישור משאיר אותם פתוחים.')
+    !n.receives_bills ? (n.bills.count === 1 ? tr('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצג לו חשבון אחד, מ־{from} עד {to}.', span)
+      : tr('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצגו לו {n} חשבונות, מ־{from} עד {to}.', { ...span, n: n.bills.count }))
+      : n.state === 'open' ? tr('החשבונות כבר מוצגים לו. האישור משאיר אותם פתוחים.')
       : n.bills.count === 1 ? tr('אחרי האישור יוצג לו חשבון אחד, מ־{from} עד {to}.', span) : tr('אחרי האישור יוצגו לו {n} חשבונות, מ־{from} עד {to}.', { ...span, n: n.bills.count }),
     n.changed_at && now - Date.parse(n.changed_at) < WEEK ? tr('גם הפניות הקודמות של הכרטיס ייפתחו לו.') : '',
     tr('אם המספר עבר לאדם אחר, אין לאשר: הוא יראה חשבונות שאינם שלו.'),

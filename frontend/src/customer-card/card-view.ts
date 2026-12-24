@@ -168,7 +168,7 @@ export class CustomerCardView extends CustomerScreen {
     if (this.viewLost) return html`<div class="note-box" data-view-lost><span>${tr('לא נטען אילו חשבונות מחכים לאישור מספר.')}</span><button type="button" class="pill mini" @click=${() => this.say('card-view-read')}>${tr('לנסות שוב')}</button></div>`;
     const marked = new Map(c.contacts.filter((p) => p.bills && !p.left).map((p) => [p.id, p.name]));
     return newNumbers(this.view).filter((n) => marked.has(n.card_id)).map((n) => html`<new-number-bills card-id=${n.card_id} name=${marked.get(n.card_id) ?? ''} .value=${n}
-      @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.written ? this.say('card-view-read') : this.requestUpdate())}></new-number-bills>`);
+      @new-number=${(e: CustomEvent<NewNumberSaid>) => (e.detail.reading ? undefined : this.say('card-view-read'))}></new-number-bills>`);
   }
 
   private people(c: Customer) {

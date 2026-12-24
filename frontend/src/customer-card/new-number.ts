@@ -10,8 +10,8 @@ import { residentsCss } from '../tenants/residents-styles';
 import { askedToConfirm, askedToWithdraw, numberWords } from './new-number-words';
 import { residentBillsOn } from './switch';
 
-/** What the row says of itself to the card around it: what was read, whether a row is drawn, and whether it was written here just now. */
-export interface NewNumberSaid { read: BillsNewNumber | null; shown: boolean; written: boolean }
+/** What the row says of itself to the card around it: that it reads now, what was read, whether a row is drawn, and whether it was written here just now. */
+export interface NewNumberSaid { reading: boolean; read: BillsNewNumber | null; shown: boolean; written: boolean }
 
 /**
  * RESIDENT-BILLS-PHONE-OK-2800: one row on a resident's card and on his customer's card - whether the bills of the days before a new phone number are
@@ -32,6 +32,8 @@ export class NewNumberBills extends LitElement {
   @state() private failed = false;
   @state() private busy = false;
   @state() private error = '';
+  /** Every reading and every answer of a write has its number: what was asked before a newer one is not taken. */
+  private turn = 0;
 
   static styles = [residentsCss, css`
     :host { display: contents; }
@@ -56,6 +58,7 @@ export class NewNumberBills extends LitElement {
     if (changed.has('cardId')) {
       this.n = null;
       this.error = '';
+      this.turn++;
     }
     if (this.value !== undefined) {
       if (changed.has('value') || changed.has('cardId')) this.n = this.value;
@@ -65,24 +68,34 @@ export class NewNumberBills extends LitElement {
     if ((changed.has('cardId') || changed.has('revision')) && !(this.n && this.n.revision === this.revision)) void this.read();
   }
 
-  private say(written: boolean) {
-    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { read: this.n, shown: this.failed || !!(this.n && numberWords(this.n)), written } }));
+  private say(written: boolean, reading = false) {
+    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { reading, read: this.n, shown: this.failed || !!(this.n && numberWords(this.n)), written } }));
   }
 
-  private async read() {
+  private async read(again = false): Promise<void> {
     const id = this.cardId;
     // the server answers whoever manages the residents of the building, has their page, and keeps the bills
     if (!id || !residentBillsOn() || !canAnywhere('tenants.manage') || !canOpen('#/tenants/residents') || !(canAnywhere('energy.bills') || canAnywhere('water.bills'))) return;
+    const turn = ++this.turn;
     this.failed = false;
+    this.say(false, true);
     try {
       const n = await newNumberOf(id);
-      if (this.cardId === id) this.n = n;
+      if (this.turn !== turn) return;
+      // two readings at once share one answer, so this one can be from before the card moved
+      if (n.revision < this.revision && !again) return await this.read(true);
+      this.n = n;
     } catch (e) {
-      if (this.cardId !== id) return;
+      if (this.turn !== turn) return;
       this.n = null;
       this.failed = !(e instanceof ApiError && (e.status === 403 || e.status === 404)); // he may not see it, or residents get no bills here
     }
     this.say(false);
+  }
+
+  private again() {
+    this.error = '';
+    void this.read();
   }
 
   private async answer(n: BillsNewNumber, yes: boolean) {
@@ -93,12 +106,13 @@ export class NewNumberBills extends LitElement {
     try {
       const now = await (yes ? confirmNewNumber(n) : withdrawNewNumber(n));
       if (this.cardId !== n.card_id) return;
+      this.turn++;
       this.n = now;
       this.say(true);
     } catch (e) {
       if (this.cardId !== n.card_id) return;
       this.error = describeError(e);
-      if (e instanceof ApiError && e.status === 409) await this.read(); // somebody else wrote on the card: what is shown is what there is now
+      await this.read(); // somebody else wrote on the card, or it was written and the answer was lost: what is shown is what there is now
     } finally {
       this.busy = false;
     }
@@ -113,7 +127,7 @@ export class NewNumberBills extends LitElement {
     const error = this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing;
     if (!words || !n) {
       return this.failed ? html`<div class="row" data-new-number="failed"><span class="k">${this.name || tr('חשבונות ישנים')}</span><span class="v">${tr('המצב לא נטען')}</span>
-        <button type="button" class="pill mini" @click=${() => void this.read()}>${tr('לנסות שוב')}</button></div>` : error;
+        <button type="button" class="pill mini" @click=${() => this.again()}>${tr('לנסות שוב')}</button></div>${error}` : error;
     }
     const act = n.may_confirm ? html`<button type="button" class="pill mini" data-number-confirm ?disabled=${this.busy} @click=${() => void this.answer(n, true)}>${tr('זה אותו דייר')}</button>`
       : n.may_withdraw ? html`<button type="button" class="pill mini" data-number-withdraw ?disabled=${this.busy} @click=${() => void this.answer(n, false)}>${tr('הסרת האישור')}</button>`
