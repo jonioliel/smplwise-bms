@@ -153,7 +153,10 @@ export interface TenantDocumentRemindPreview {
   token: string;
 }
 
-/** `state`: `ready`; `waiting` after a restore, until its pages are made again; `failed`: it cannot be shown. */
+/**
+ * `state`: `ready`; `waiting` after a restore, until its pages are made again; `failed`: it cannot be shown. `deleted_at`: this earlier
+ * version was deleted and can be brought back until `purge_at`.
+ */
 export interface TenantDocumentVersion {
   n: number;
   published_at: string;
@@ -163,6 +166,8 @@ export interface TenantDocumentVersion {
   file_name: string;
   bytes: number;
   state: "failed" | "ready" | "waiting";
+  deleted_at: string | null;
+  purge_at: string | null;
 }
 
 export interface TenantMessageComposeBuilding {
@@ -236,4 +241,6 @@ export interface TenantsDocumentsRoutes {
   "POST /api/v1/tenants/documents/{document_id}/show": TenantDocumentDetail;
   "DELETE /api/v1/tenants/documents/{document_id}": TenantDocumentDetail;
   "POST /api/v1/tenants/documents/{document_id}/restore": TenantDocumentDetail;
+  "DELETE /api/v1/tenants/documents/{document_id}/versions/{n}": TenantDocumentDetail;
+  "POST /api/v1/tenants/documents/{document_id}/versions/{n}/restore": TenantDocumentDetail;
 }

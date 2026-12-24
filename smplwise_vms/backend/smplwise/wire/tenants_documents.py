@@ -130,7 +130,8 @@ class TenantDocumentList(ExactModel):
 
 
 class TenantDocumentVersion(ExactModel):
-    """`state`: `ready`; `waiting` after a restore, until its pages are made again; `failed`: it cannot be shown."""
+    """`state`: `ready`; `waiting` after a restore, until its pages are made again; `failed`: it cannot be shown. `deleted_at`: this earlier
+    version was deleted and can be brought back until `purge_at`."""
     n: int
     published_at: str
     what_changed: str
@@ -139,6 +140,8 @@ class TenantDocumentVersion(ExactModel):
     file_name: str
     bytes: int
     state: Literal["ready", "waiting", "failed"]
+    deleted_at: str | None
+    purge_at: str | None
 
 
 class TenantDocumentDetail(ExactModel):

@@ -35,8 +35,11 @@ UTC = dt.timezone.utc
 PAGE_PX = 1800
 PAGES_HARD_MAX = 100
 PAGE_BYTES_MAX = 4 * 1024 * 1024
+PAGES_BYTES_MAX = 120 * 1024 * 1024  # the page pictures of one file together
 RENDER_S = 60
-STORAGE_MAX = 2 * 1024 ** 3  # the originals together
+STORAGE_MAX = 5 * 1024 ** 3  # the originals and their page pictures together
+FREE_MIN = 1024 ** 3  # what stays free on the disk for the rest of the system: below it no file is taken and no page is made
+TRIES_MAX = 5  # rounds after a restore in which a file's pages may fail for a passing reason
 PENDING_MAX = 10  # files one person uploaded and did not publish; the oldest goes
 PENDING_HOURS = 24
 NAME_MAX = 80
@@ -45,9 +48,10 @@ _WORKER = threading.Lock()
 
 
 class Refused(Exception):
-    def __init__(self, status: int, code: str, **details: Any) -> None:
+    def __init__(self, status: int, code: str, *, passing: bool = False, **details: Any) -> None:
+        """`passing`: the server was too busy, not the file at fault - the same file may well pass later."""
         super().__init__(code)
-        self.status, self.code, self.details = status, code, details
+        self.status, self.code, self.passing, self.details = status, code, passing, details
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,7 @@ class Taken:
     bytes: int
     sha256: str
     pages: int
+    pages_bytes: int
 
 
 def clean_name(raw: Any, kind: str) -> str:
@@ -77,7 +82,13 @@ def _run(tool: str, args: list[str], folder: Path, file_size: int = 0) -> pdftex
     r = pdftext.run_limited([path, *args], cwd=folder, limits=pdftext.Limits(timeout_s=RENDER_S, cpu_s=RENDER_S, file_size=file_size))
     if r.status == "unavailable":
         raise Refused(503, "renderer_unavailable")
+    if r.status == "timeout" or r.rc < 0:  # out of time, or killed (memory)
+        raise Refused(422, "render_failed", passing=True)
     return r
+
+
+def free_bytes(folder: Path) -> int:
+    return shutil.disk_usage(folder).free
 
 
 def _pdf_pages(source: Path, max_pages: int) -> int:
@@ -92,13 +103,21 @@ def _pdf_pages(source: Path, max_pages: int) -> int:
     made = sorted(source.parent.glob("raw-*.jpg"), key=lambda p: int(p.stem.rsplit("-", 1)[1]))
     if r.status != "ok" or r.rc != 0 or len(made) != pages:
         raise Refused(422, "render_failed")
+    if sum(p.stat().st_size for p in made) > PAGES_BYTES_MAX:
+        raise Refused(422, "pages_too_large")
     for n, p in enumerate(made, 1):
         p.replace(source.parent / f"p-{n:03d}.jpg")
     return pages
 
 
+def _drawn(folder: Path) -> int:
+    return sum(p.stat().st_size for p in folder.glob("p-*.jpg"))
+
+
 def _make(folder: Path, data: bytes, max_pages: int) -> tuple[str, bytes, str, int]:
     """Judge `data` and write `source.*` and the pages into `folder` (which exists): (kind, the stored original, its sha256, pages)."""
+    if free_bytes(folder) < FREE_MIN:
+        raise Refused(409, "document_storage_full", passing=True)
     try:
         if image_intake.sniff(bytes(data[:32])) == "pdf":
             sha = cost_files.check_pdf(data).sha256
@@ -128,12 +147,13 @@ def take(data_dir: Path, file_id: str, data: bytes, *, max_bytes: int, max_pages
     try:
         folder.mkdir(parents=True)
         kind, stored, sha, pages = _make(folder, data, max_pages)
+        drawn = _drawn(folder)
     except BaseException:
         drop(data_dir, file_id)
         raise
     finally:
         _SLOT.release()
-    return Taken(kind, f"{FOLDER}/{file_id}/source.{'pdf' if kind == 'pdf' else 'jpg'}", len(stored), sha, pages)
+    return Taken(kind, f"{FOLDER}/{file_id}/source.{'pdf' if kind == 'pdf' else 'jpg'}", len(stored), sha, pages, drawn)
 
 
 def drop(data_dir: Path, file_id: Any) -> bool:
@@ -158,7 +178,7 @@ def limits(conn: sqlite3.Connection) -> dict[str, int]:
 
 
 def check_room(conn: sqlite3.Connection) -> None:
-    if int(conn.execute("SELECT COALESCE(SUM(bytes), 0) FROM tenant_document_files").fetchone()[0]) >= STORAGE_MAX:
+    if int(conn.execute("SELECT COALESCE(SUM(bytes + pages_bytes), 0) FROM tenant_document_files").fetchone()[0]) >= STORAGE_MAX:
         raise Refused(409, "document_storage_full")
 
 
@@ -168,8 +188,10 @@ _PENDING = "FROM tenant_document_files f WHERE NOT EXISTS (SELECT 1 FROM tenant_
 def insert(conn: sqlite3.Connection, file_id: str, building_id: str, taken: Taken, name: Any, user_id: str) -> tuple[dict[str, Any], list[str]]:
     """The row of a stored upload, and the ids of this person's older unpublished files whose rows went (their folders after the commit)."""
     now = now_iso()
-    conn.execute("INSERT INTO tenant_document_files(id, building_id, name, kind, path, bytes, sha256, pages, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                 (file_id, building_id, clean_name(name, taken.kind), taken.kind, taken.path, taken.bytes, taken.sha256, taken.pages, user_id, now))
+    conn.execute("INSERT INTO tenant_document_files(id, building_id, name, kind, path, bytes, sha256, pages, pages_bytes, uploaded_by, created_at) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (file_id, building_id, clean_name(name, taken.kind), taken.kind, taken.path, taken.bytes, taken.sha256, taken.pages, taken.pages_bytes,
+                  user_id, now))
     old = [r[0] for r in conn.execute(f"SELECT f.id {_PENDING} AND f.uploaded_by = ? ORDER BY f.rowid DESC LIMIT -1 OFFSET ?", (user_id, PENDING_MAX)).fetchall()]
     conn.executemany("DELETE FROM tenant_document_files WHERE id = ?", [(i,) for i in old])
     return dict(conn.execute("SELECT * FROM tenant_document_files WHERE id = ?", (file_id,)).fetchone()), old
@@ -193,7 +215,7 @@ def expires_at(created_at: str) -> str:
 # ---------------------------------------------------------------- the clock (services/tenants/retention.py) and the restore
 
 def clean(conn: sqlite3.Connection, data_dir: Path, now: dt.datetime) -> tuple[int, int]:
-    """(documents, files) that went: documents deleted more than `documents.deleted_days` ago, with everything of them, files nobody published
+    """(documents, files) that went: documents and earlier versions deleted more than `documents.deleted_days` ago, files nobody published
     within a day, and folders no row names. What could not be removed from the disk keeps its row for the next pass."""
     days = int(sd.effective(conn, "documents.deleted_days"))
     gone = files = 0
@@ -209,6 +231,14 @@ def clean(conn: sqlite3.Connection, data_dir: Path, now: dt.datetime) -> tuple[i
         audit(conn, actor=None, action="tenants.document.purged", decision="allowed", resource_type="tenant_document", resource_id=did,
               details={"files": len(ids)})
         gone, files = gone + 1, files + len(ids)
+    for v in conn.execute("SELECT v.id, v.document_id, v.n, v.file_id FROM tenant_document_versions v JOIN tenant_documents d ON d.id = v.document_id "
+                          "WHERE v.deleted_at < ? AND v.n != d.version", (_iso(now - dt.timedelta(days=days)),)).fetchall():
+        if drop(data_dir, v["file_id"]):
+            conn.execute("DELETE FROM tenant_document_files WHERE id = ?", (v["file_id"],))
+            conn.execute("DELETE FROM tenant_document_versions WHERE id = ?", (v["id"],))
+            audit(conn, actor=None, action="tenants.document.version_purged", decision="allowed", resource_type="tenant_document", resource_id=v["document_id"],
+                  details={"version": int(v["n"])})
+            files += 1
     for (fid,) in conn.execute(f"SELECT f.id {_PENDING} AND f.created_at < ?", (_iso(now - dt.timedelta(hours=PENDING_HOURS)),)).fetchall():
         if drop(data_dir, fid):
             conn.execute("DELETE FROM tenant_document_files WHERE id = ?", (fid,))
@@ -222,35 +252,50 @@ def clean(conn: sqlite3.Connection, data_dir: Path, now: dt.datetime) -> tuple[i
 
 
 def after_restore(conn: sqlite3.Connection) -> None:
-    conn.execute("UPDATE tenant_document_files SET state = 'waiting'")
+    conn.execute("UPDATE tenant_document_files SET state = 'waiting', tries = 0")
 
 
 def prepare_waiting(db: Any, data_dir: Path) -> int:
-    """Check every waiting original again and make its pages; how many are ready now."""
+    """Check every waiting original again and make its pages; how many are ready now. A passing failure leaves the file waiting for the next
+    round, `TRIES_MAX` times; a file that is refused, missing or of another kind is `failed` at once. One file never holds the others."""
     with db.connection(mode="read", label="tenants.documents.prepare") as conn:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM tenant_document_files WHERE state = 'waiting' ORDER BY rowid").fetchall()]
+        rows = [dict(r) for r in conn.execute("SELECT * FROM tenant_document_files WHERE state = 'waiting' ORDER BY tries, rowid").fetchall()]
     ready = 0
     for r in rows:
-        source, pages, state = source_file(data_dir, r), int(r["pages"]), "failed"
-        if source is not None and source.parent == folder_of(data_dir, r["id"]):
-            for old in source.parent.glob("p-*.jpg"):
-                old.unlink(missing_ok=True)
-            with _SLOT:
-                try:
-                    if source.stat().st_size <= cost_files.PDF_MAX_BYTES:
-                        kind, _data, _sha, pages = _make(source.parent, source.read_bytes(), PAGES_HARD_MAX)
-                        state = "ready" if kind == r["kind"] else "failed"
-                except Refused as exc:
-                    if exc.code in ("busy", "renderer_unavailable"):
-                        continue  # nothing is wrong with the file: the next round tries again
-                except OSError:
-                    continue
+        try:
+            pages, drawn = _again(data_dir, r)
+            state, tries = "ready", 0
+        except Refused as exc:
+            if exc.code in ("renderer_unavailable", "document_storage_full"):
+                continue  # the server's, not the file's: not a try
+            pages, drawn, tries = int(r["pages"]), 0, int(r["tries"]) + 1
+            state = "waiting" if exc.passing and tries < TRIES_MAX else "failed"
+        except Exception:  # noqa: BLE001 - this file's; the others go on
+            log.warning("tenants documents: preparing a restored file failed", exc_info=True)
+            pages, drawn, tries = int(r["pages"]), 0, int(r["tries"]) + 1
+            state = "waiting" if tries < TRIES_MAX else "failed"
         with db.connection(label="tenants.documents.prepare") as conn:
-            conn.execute("UPDATE tenant_document_files SET state = ?, pages = ? WHERE id = ? AND state = 'waiting'", (state, pages, r["id"]))
+            conn.execute("UPDATE tenant_document_files SET state = ?, pages = ?, pages_bytes = ?, tries = ? WHERE id = ? AND state = 'waiting'",
+                         (state, pages, drawn, tries, r["id"]))
         ready += state == "ready"
         if state == "failed":
             log.warning("tenants documents: a restored file is missing or was refused; it is not shown")
     return ready
+
+
+def _again(data_dir: Path, r: dict[str, Any]) -> tuple[int, int]:
+    """(pages, their bytes) of a stored original, judged like an upload."""
+    source = source_file(data_dir, r)
+    if source is None or source.parent != folder_of(data_dir, r["id"]) or source.stat().st_size > cost_files.PDF_MAX_BYTES:
+        raise Refused(422, "pdf_invalid")
+    for pattern in ("p-*.jpg", "raw-*.jpg"):
+        for old in source.parent.glob(pattern):
+            old.unlink(missing_ok=True)
+    with _SLOT:
+        kind, _data, _sha, pages = _make(source.parent, source.read_bytes(), PAGES_HARD_MAX)
+    if kind != r["kind"]:
+        raise Refused(422, "pdf_invalid")
+    return pages, _drawn(source.parent)
 
 
 def janitor(db: Any, data_dir: Path) -> None:

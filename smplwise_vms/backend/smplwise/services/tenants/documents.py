@@ -1,7 +1,8 @@
 """TENANT-DOCUMENTS-2820: the management's side of the residents' documents (docs/changes/TENANT-DOCUMENTS-2820.md).
 
 A document is judged like a message to its building: whoever may send messages there manages it, whoever holds `tenants.receipts` there reads
-it, and a committee member who does not manage the building changes only what the committee published. The audience is not fixed: the people of
+it, and a committee member who does not manage the building sees only
+what is for the whole building or for the committee, and what the committee published, and changes only the latter. The audience is not fixed: the people of
 a document are today's audience, and only they are counted. The message of a publication and the reminder are ordinary messages of the messages
 module (messages.py, delivery.py); names and counts of who read follow `messages.receipts` as they do there."""
 from __future__ import annotations
@@ -76,6 +77,9 @@ class Desk:
         d = get(self.conn, document_id)
         if d is None or d["building_id"] not in {b["id"] for b in self.readable()}:
             raise NotFound()
+        if self.v.committee_bound(d["building_id"]) and self.conn.execute(f"SELECT 1 FROM tenant_documents d WHERE d.id = ? AND {COMMITTEE_SEES}",
+                                                                          (document_id,)).fetchone() is None:
+            raise NotFound()
         return d
 
     def may_change(self, d: dict[str, Any]) -> bool:
@@ -102,7 +106,10 @@ class Desk:
         return self._people[key]
 
     def receipts(self, d: dict[str, Any]) -> str:
-        return ms.receipts_mode(self.v, d["building_id"], len(self.people(d)))
+        """How this reader sees who read. After the audience was edited a reader of counts gets none (`small`) until a version asks everybody
+        again: the difference between two audiences would tell what one apartment did."""
+        mode = ms.receipts_mode(self.v, d["building_id"], len(self.people(d)))
+        return "small" if mode == "counts" and d["audience_changed"] else mode
 
     def reads(self, d: dict[str, Any]) -> dict[str, bool]:
         """{card id: confirmed} of whoever opened a version that still counts."""
@@ -138,13 +145,46 @@ class Desk:
                 "deleted_at": d["deleted_at"], "purge_at": document_files.days_after(d["deleted_at"], days) if d["deleted_at"] else None,
                 "may_change": self.may_change(d), "revision": int(d["revision"])}
 
+    def versions(self, d: dict[str, Any]) -> list[dict[str, Any]]:
+        """The versions this caller sees with their files, the newest first. The committee: of what the management published the current one alone,
+        and none that was deleted."""
+        rows = [dict(r) for r in self.conn.execute(
+            "SELECT v.*, f.name, f.bytes, f.pages, f.state, f.kind, f.path FROM tenant_document_versions v JOIN tenant_document_files f ON f.id = v.file_id "
+            "WHERE v.document_id = ? ORDER BY v.n DESC", (d["id"],)).fetchall()]
+        if self.v.committee_bound(d["building_id"]):
+            rows = [r for r in rows if r["deleted_at"] is None and (d["author_kind"] == "committee" or r["n"] == d["version"])]
+        return rows
+
+    def version(self, d: dict[str, Any], n: int, *, deleted: bool = False) -> dict[str, Any]:
+        r = next((r for r in self.versions(d) if r["n"] == n and (r["deleted_at"] is not None) == deleted), None)
+        if r is None:
+            raise NotFound()
+        return r
+
+    def version_view(self, r: dict[str, Any]) -> dict[str, Any]:
+        days = int(self.v.setting("documents.deleted_days", None))
+        return {"n": int(r["n"]), "published_at": r["published_at"], "what_changed": r["what_changed"], "ask_again": bool(r["ask_again"]),
+                "pages": int(r["pages"]), "file_name": r["name"], "bytes": int(r["bytes"]), "state": r["state"], "deleted_at": r["deleted_at"],
+                "purge_at": document_files.days_after(r["deleted_at"], days) if r["deleted_at"] else None}
+
+    def change_version(self, document_id: str, n: int, revision: int, *, deleted: bool) -> tuple[dict[str, Any], dict[str, Any]]:
+        """One earlier version, to delete it or to bring it back: the management's alone. The current one is replaced by a new version, or goes
+        with its document."""
+        d = self.change(document_id, revision)
+        if self.v.committee_bound(d["building_id"]):
+            raise Refused("tenants_document_not_yours", 403)
+        r = self.version(d, n, deleted=deleted)
+        if n == int(d["version"]):
+            raise Refused("tenants_document_current_version")
+        return d, r
+
     def left(self, d: dict[str, Any]) -> int:
         return max(0, int(self.v.setting("documents.reminders_max", None)) - int(d["reminders"]))
 
     def detail(self, document_id: str) -> dict[str, Any]:
         d = self.read(document_id)
         view, left = self.view(d), self.left(d)
-        return {"document": view, "versions": versions(self.conn, document_id), "reminders_left": left,
+        return {"document": view, "versions": [self.version_view(r) for r in self.versions(d)], "reminders_left": left,
                 "may_remind": bool(d["state"] == "published" and view["may_change"] and left and view["receipts"] in SHOWS and view["done"] < view["people"])}
 
 
@@ -157,6 +197,13 @@ def _names(conn: sqlite3.Connection, sql: str, ids: list[str]) -> list[str]:
 
 # ---------------------------------------------------------------- the store
 
+# what a committee member who does not manage the building sees: what the committee published, and the published documents for the whole building
+# or for the committee (never one apartment's or one floor's, never a hidden or a deleted one)
+COMMITTEE_SEES = ("(d.author_kind = 'committee' OR (d.state = 'published' AND CASE WHEN json_valid(d.audience_json) THEN "
+                  "json_array_length(d.audience_json, '$.floors') = 0 AND json_array_length(d.audience_json, '$.units') = 0 AND "
+                  "(json_extract(d.audience_json, '$.rule') = 'committee' OR (json_extract(d.audience_json, '$.rule') = 'all' AND "
+                  "(json_array_length(d.audience_json, '$.roles') = 0 OR json_extract(d.audience_json, '$.roles') = '[\"committee\"]'))) ELSE 0 END))")
+
 _SELECT = ("SELECT d.*, v.published_at, f.pages FROM tenant_documents d JOIN tenant_document_versions v ON v.document_id = d.id AND v.n = d.version "
            "JOIN tenant_document_files f ON f.id = v.file_id")
 
@@ -166,26 +213,16 @@ def get(conn: sqlite3.Connection, document_id: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def versions(conn: sqlite3.Connection, document_id: str) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT v.*, f.name, f.bytes, f.pages, f.state FROM tenant_document_versions v JOIN tenant_document_files f ON f.id = v.file_id "
-                        "WHERE v.document_id = ? ORDER BY v.n DESC", (document_id,)).fetchall()
-    return [{"n": int(r["n"]), "published_at": r["published_at"], "what_changed": r["what_changed"], "ask_again": bool(r["ask_again"]),
-             "pages": int(r["pages"]), "file_name": r["name"], "bytes": int(r["bytes"]), "state": r["state"]} for r in rows]
-
-
-def file_of(conn: sqlite3.Connection, document_id: str, n: int) -> dict[str, Any] | None:
-    row = conn.execute("SELECT f.* FROM tenant_document_versions v JOIN tenant_document_files f ON f.id = v.file_id WHERE v.document_id = ? AND v.n = ?",
-                       (document_id, n)).fetchone()
-    return dict(row) if row else None
-
-
-def list_for(conn: sqlite3.Connection, building_ids: list[str], *, kind: str | None, state: str | None, offset: int,
+def list_for(conn: sqlite3.Connection, building_ids: list[str], bound: list[str], *, kind: str | None, state: str | None, offset: int,
              limit: int) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """One page, the newest version first, and how many there are of every kind (whatever `kind` asks for)."""
+    """One page, the newest version first, and how many there are of every kind (whatever `kind` asks for). `bound`: the buildings where the
+    caller is a committee member and no more."""
     if not building_ids:
         return [], dict.fromkeys(KINDS, 0)
     where = f"WHERE d.building_id IN ({','.join('?' * len(building_ids))}) AND " + ("d.state = ?" if state else "d.state != 'deleted'")
     args: list[Any] = [*building_ids, *([state] if state else [])]
+    if bound:
+        where, args = f"{where} AND (d.building_id NOT IN ({','.join('?' * len(bound))}) OR {COMMITTEE_SEES})", [*args, *bound]
     kinds = dict.fromkeys(KINDS, 0)
     kinds.update({r[0]: int(r[1]) for r in conn.execute(f"SELECT d.kind, COUNT(*) FROM tenant_documents d {where} GROUP BY d.kind", args).fetchall()})
     if kind:
@@ -290,13 +327,19 @@ def add_version(desk: Desk, d: dict[str, Any], *, file_id: str, what_changed: st
     conn, n = desk.conn, int(d["version"]) + 1
     _file(conn, file_id, d["building_id"], user_id)
     _version(conn, d["id"], n, file_id, what_changed, ask_again, token, user_id, now_iso())
-    set_fields(conn, d, version=n, **({"read_from": n, "reminders": 0, "reminded_at": None} if ask_again else {}))
+    set_fields(conn, d, version=n, **({"read_from": n, "audience_changed": 0, "reminders": 0, "reminded_at": None} if ask_again else {}))
     return n
 
 
 def _version(conn: sqlite3.Connection, did: str, n: int, file_id: str, changed: str, again: bool, key: str | None, user_id: str, now: str) -> None:
     conn.execute("INSERT INTO tenant_document_versions(id, document_id, n, file_id, what_changed, ask_again, send_key, published_by, published_at) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (new_id(), did, n, file_id, changed, int(again), key, user_id, now))
+
+
+def mark_version(conn: sqlite3.Connection, d: dict[str, Any], version_id: str, deleted_by: str | None) -> None:
+    """Delete one version, or bring it back (`deleted_by` None)."""
+    conn.execute("UPDATE tenant_document_versions SET deleted_at = ?, deleted_by = ? WHERE id = ?", (now_iso() if deleted_by else None, deleted_by, version_id))
+    set_fields(conn, d)
 
 
 # ---------------------------------------------------------------- the reminder

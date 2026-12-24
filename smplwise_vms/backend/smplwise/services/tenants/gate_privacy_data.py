@@ -142,7 +142,7 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
                                 "created_us"),
     "tenant_card_units": ("id", "card_id", "unit_id"),
     "tenant_document_reads": ("document_id", "card_id", "unit_id", "building_id"),
-    "tenant_documents": ("id", "building_id", "audience_json", "ask_read", "state", "version", "read_from", "reminders", "reminded_at", "send_key",
+    "tenant_documents": ("id", "building_id", "audience_json", "ask_read", "state", "version", "read_from", "audience_changed", "reminders", "reminded_at", "send_key",
                          "author_id", "author_kind", "created_at", "updated_at", "deleted_at", "deleted_by", "revision"),
     # who enabled or ended it (a user id), the building id, bookkeeping; the device row's id and who decided
     "tenant_committee_members": ("id", "card_id", "building_id", "started_by", "ended_by", "updated_at", "revision"),

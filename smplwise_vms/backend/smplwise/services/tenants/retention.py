@@ -82,7 +82,7 @@ RULES: dict[str, Rule] = {
     "tenant_documents": Rule("clock", "documents.deleted_days after it was deleted; a published or hidden document is kept"),
     "tenant_document_versions": Rule("with_parent", "go with their document"),
     "tenant_document_files": Rule("clock", "go with their document, the stored files first; a file nobody published is kept 24 hours"),
-    "tenant_document_reads": Rule("with_parent", "go with their document"),
+    "tenant_document_reads": Rule("purge", "go with the resident's card (privacy.purge_card), or with their document"),
     "tenant_message_templates": Rule("clock", "a deleted template is kept 30 days"),
     "tenant_inquiries": Rule("clock", "retention.inquiries_months after it was closed (an open inquiry is kept)"),
     "tenant_inquiry_messages": Rule("with_parent", "go with their inquiry"),

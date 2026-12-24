@@ -105,7 +105,8 @@ _LINKED = ("SELECT c.*, u.id AS place_id, u.label AS unit_label, u.floor_id AS f
            "WHERE c.removed_at IS NULL AND u.deleted_at IS NULL AND hu.deleted_at IS NULL AND f.deleted_at IS NULL AND b.deleted_at IS NULL")
 
 
-def _linked(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], roles: set[str] | None, have: set[str]) -> list[dict[str, Any]]:
+def _linked(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], roles: set[str] | None, have: set[str],
+            only: set[tuple[str, str]] | None = None) -> list[dict[str, Any]]:
     """TENANTS-MULTI-UNIT: the live cards the rule reaches only through an extra unit (not already in `have`), each once, with the
     first such unit in the building's order as its place (`unit_id`, `unit_label`, `floor_id`, `level`)."""
     sql = f"{_LINKED} AND f.building_id = ?"
@@ -124,7 +125,7 @@ def _linked(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], ro
         args.extend(sorted(roles))
     out: list[dict[str, Any]] = []
     for r in conn.execute(sql + " ORDER BY f.level, f.sort_order, u.sort_order, u.label, c.id", args).fetchall():
-        if r["id"] in have:
+        if r["id"] in have or (only is not None and (r["id"], r["place_id"]) not in only):
             continue
         have.add(r["id"])
         row = dict(r)
@@ -133,18 +134,20 @@ def _linked(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], ro
     return out
 
 
-def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], only: list[str] | None = None) -> list[dict[str, Any]]:
+def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], only: set[tuple[str, str]] | None = None) -> list[dict[str, Any]]:
     """The live cards the (clean) rule selects, in the building picture's order (floor level, unit, name). Each item carries what
     the channel plan needs - the card row of services/tenants/store (`phone` / `phone_key` stay on the server; the views never copy
     them) plus `unit_label`, `unit_name` (UNIT-TYPES-2780), `floor_id`, `level` and `devices` (active paired phones of the card's number).
-    `only` (TENANT-DOCUMENTS-2820): the same rule asked about these cards alone - a resident's own."""
+    `only` (TENANT-DOCUMENTS-2820): the same rule asked about these (card, unit) places alone - a resident's own,
+    each a place where the resident is already; the card is answered by the first of them the rule reaches."""
     sql = f"{_CARDS} AND f.building_id = ?"
     args: list[Any] = [building_id]
     if only is not None:
         if not only:
             return []
-        sql += f" AND c.id IN ({','.join('?' * len(only))})"
-        args.extend(only)
+        ids = sorted({card_id for card_id, _unit in only})
+        sql += f" AND c.id IN ({','.join('?' * len(ids))})"
+        args.extend(ids)
     places: list[str] = []
     if rule["units"]:
         places.append(f"c.unit_id IN ({','.join('?' * len(rule['units']))})")
@@ -164,8 +167,8 @@ def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], on
         sql += f" AND c.role IN ({','.join('?' * len(roles))})"
         args.extend(sorted(roles))
     sql += " ORDER BY f.level, f.sort_order, u.sort_order, u.label, c.name, c.id"
-    found = [dict(r) for r in conn.execute(sql, args).fetchall()]
-    found += [c for c in _linked(conn, building_id, rule, roles, {c["id"] for c in found}) if only is None or c["id"] in only]
+    found = [dict(r) for r in conn.execute(sql, args).fetchall() if only is None or (r["id"], r["unit_id"]) in only]
+    found += _linked(conn, building_id, rule, roles, {c["id"] for c in found}, only)
     cards = _with_devices(conn, found)
     if rule["rule"] == "without_app":
         cards = [c for c in cards if c["devices"] == 0]
