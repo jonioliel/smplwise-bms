@@ -4,8 +4,8 @@ Continues `BASE-IMAGE-ALPINE324-2750` (its note, `docs/changes/BASE-IMAGE-ALPINE
 rollback). Branch `pilot/BASE-IMAGE-2810` from `pilot/ELEC-METERS-2780` at d445cf73b, with the row (89ff1a733) merged in without a conflict.
 No migration, no change of a Python package version, no product code changed.
 
-**State, 23.12.2026: the whole backend suite on CPython 3.14 is NOT_RUN.** Everything for it is ready (section 4). The runner went to the 2.78 gate and
-then to the 2.79 rows; the run is planned for the night after the full gate of 2.79. Until it is green this row does not board a release.
+**State, 24.12.2026: the whole backend suite on CPython 3.14 has no result yet.** The run (section 4) was handed to the server queue on 24.12 at 07:55, behind
+everything else there, and is expected after the weekend. Until it is green this row does not board a release. Section 8 says what to fill in here, and from which file.
 
 ## 1. What the earlier note proved, and what it only stated
 
@@ -96,3 +96,28 @@ A failure is run again on the runner's 3.12 venv in the same checkout before it 
 - tasks.json `BASE-IMAGE-ALPINE324-2750`: stays REVIEW; branch `pilot/BASE-IMAGE-2810`; release 2.81; note "suite on 3.14 prepared, NOT_RUN".
 - test_catalog.json: `BASE-IMAGE-2810-READY` - `test_python314_ready_2810.py`: 24 passed (3.12). `BASE-IMAGE-2750-SUITE-314`: NOT_RUN.
   `BASE-IMAGE-2810-COMPARE` - `base_image_compare.sh`: NOT_RUN.
+
+## 8. To finish this note
+
+The run writes into `~/work/BASE-IMAGE-2810/` on the test server. It tests `75bf32f143`, the 2.78 tree of this branch: the commits after it are this document only.
+`progress.txt` has one line per step and ends with `ALLDONE`. A `STOP:` line there means that the steps after it did not run and stay NOT_RUN.
+
+| Fill in | From |
+|---|---|
+| section 5, "the image of this tree: build, smoke"; section 1, first line | `new/report.txt`: PASS or FAIL per step, last line `BASE_IMAGE_SMOKE: ...`; a log per step beside it |
+| section 5, "the whole suite, on 3.14"; section 1, "the whole backend suite on 3.14" | `suite/summary.txt`: one line per attempt of a part, 48 parts. `REFUSED` is an attempt that a gate turned away and is repeated, so the last line of a part counts. All 48 have to say PASS; the totals of the lines are the number of tests |
+| section 2, last paragraph: `test_route_cache.py` on 3.14; section 5, `test_python314_ready_2810.py` on 3.14 | the part whose `suite/p<K>of48.s<1 or 2>.files` names the file, and its `.log` and `.xml` |
+| section 1, "memory, start-up time and size" and "data written on the new base"; section 5, the comparison; section 6, items 3, 4 and 5 | `compare.out`: `== size`, `== start` (three starts of each), `== openapi`, `== rollback`, last line `BASE_IMAGE_COMPARE: ...` |
+| section 7, the three statuses | the lines above |
+
+What to do with what is not green, in the checkout `~/work/BASE-IMAGE-2810/src`, each through the queue:
+
+1. FAIL: the names are in the `short test summary info` of `suite/p<K>of48.s<n>.log`. Run the same tests on the 3.12 venv of the server. Red there too: the tree or the
+   machine, not 3.14. Green there: `scripts/addon_image/backend_suite_in_image.sh only ~/work/BASE-IMAGE-2810/suite NAME tests/test_x.py::test_y` once more on 3.14. Red again
+   is a finding of 3.14, and is fixed in this branch.
+2. CUT: a process passed 300 seconds. It is no result. Run the files of its `.files` list with `only`, in two halves, with `SUITE_LIMIT_S=300`.
+3. The tree that ships is not the tree of this run. Before the row boards 2.81 the branch is merged with the line of 2.81; the smoke and the suite run on the merged tree, at
+   least the test files that were added or changed since `75bf32f143` and those of the product files that were (`git diff --name-only 75bf32f143 <merged head> -- smplwise_vms/backend`).
+4. Afterwards the cleanup of section 4, last line.
+
+Independent of the run and still open: section 6, items 2 (aarch64) and 6 (a day on a lab installation, with the owner's approval).
