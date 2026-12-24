@@ -71,7 +71,7 @@ What ran (24.12, on the PC, one process):
 - `unit-fix-util3-2571-ui.spec.ts` and `unit-bill-same-days-2800.spec.ts` in a browser: 34 pass, 4 skipped (pictures that are made on request).
 - Types of the app and of the tests, and eslint of the 47 files that differ from the train: clean.
 - The confirmation of what was shown, server: the new file has 20 tests now, and all pass on the test server, in one run with `test_util3_replace_2571.py` and others (55 pass). The two new
-  ones on the code before them (`8c4edafe83`), on the PC: both fail, as they should. The screen: `unit-fix-util3-2571-ui.spec.ts` 29 pass, 4 skipped; on the code before, the two tests of a number that
+  ones on the code before them (`8c4edafe83`), on the PC: both fail, as they should; on this code the 20 pass there too. The screen: `unit-fix-util3-2571-ui.spec.ts` 29 pass, 4 skipped; on the code before, the two tests of a number that
   was changed meanwhile fail, and so does the one that asks for `seen`. Types of the app and of the tests, and eslint of the files of the screen: clean.
 - The window itself was looked at by hand before. Now a test measures it for electricity and water, in Hebrew and English, at 1440x900, 820x1180 and 390x844, in the font of the product: the title, the
   numbers, what is said, the confirmation and the key are all in the window, no word is over its side, and the answer is sent only after the confirmation. 12 of 12 pass. Its pictures come from the
