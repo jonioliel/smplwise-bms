@@ -40,7 +40,13 @@ too much.
 
 ## 5. What ran
 
-Nothing yet on this commit: every test is NOT_RUN and waits in the queue of the PC (24.12). This section is updated when it ran.
+On the PC, 24.12:
+
+- Base 962b3f9180, the new tests that repeat the finding: 4 FAILED as expected (18 hours told as too much where 8 are left, and where nothing is left). The guard of a correction
+  that is not issued yet passed there too, as it should: 2 passed.
+- c086bab366, `tests/test_late_bill_words_2810.py`: 14 passed.
+
+NOT_RUN: the neighbouring bill and meter tests, ruff, types, screens. They wait for the runner.
 
 ## 6. Release notes
 
