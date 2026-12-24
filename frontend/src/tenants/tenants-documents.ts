@@ -14,7 +14,7 @@ import { confirmDialog } from '../components/confirm-dialog';
 import { ToastController } from '../components/toast-controller';
 import { describeError } from '../api/client';
 import {
-  deleteDocument, documentDetail, documentMissing, documentRemindPreview, documentsCompose, documentsList, hideDocument, remindDocument, restoreDocument, showDocument,
+  deleteDocument, deleteVersion, documentDetail, documentMissing, documentRemindPreview, documentsCompose, documentsList, hideDocument, remindDocument, restoreDocument, restoreVersion, showDocument,
   type DocumentCompose, type DocumentKind, type DocumentMissingPerson, type DocumentRemindPreview, type TenantDocument, type TenantDocumentDetail, type TenantDocumentMissing, type TenantDocumentVersion,
 } from '../api/tenants-documents';
 import { tr } from '../i18n/msg/tenants-documents';
@@ -123,7 +123,7 @@ export class TenantsDocuments extends LitElement {
     .person span { flex: 1 1 50%; }
     .person small { flex: 0 1 auto; }
     .vers { display: grid; flex: none; }
-    .ver { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sw-s-3); align-items: center; min-block-size: 2rem; font-size: var(--sw-fs-sm); }
+    .ver { display: grid; grid-template-columns: auto minmax(0, 1fr) auto var(--sw-ctl-h-sm); gap: var(--sw-s-3); align-items: center; min-block-size: 2rem; font-size: var(--sw-fs-sm); }
     .ver b { font-variant-numeric: tabular-nums; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); flex: none; }
     .pg { display: flex; justify-content: center; flex: none; }
@@ -306,6 +306,20 @@ export class TenantsDocuments extends LitElement {
     });
   }
 
+  /** An earlier version alone (a file that should not have been there): asked twice; it can be brought back until the server's day. */
+  private async removeVersion(doc: TenantDocument, v: TenantDocumentVersion) {
+    const n = v.n;
+    const sure = await confirmDialog({ heading: tr('למחוק את גרסה {n}?', { n }), body: tr('הקובץ והעמודים שלה לא ייפתחו יותר. הדיירים ממשיכים לראות את הגרסה הנוכחית.'), confirmLabel: tr('המשך'), danger: true })
+      && await confirmDialog({ heading: tr('בטוח למחוק את גרסה {n}?', { n }), body: tr('אפשר להחזיר אותה מרשימת הגרסאות, עד שהיא נמחקת לתמיד.'), confirmLabel: tr('מחיקת גרסה {n}', { n }), danger: true, focusCancel: true });
+    if (!sure) return;
+    await this.change('version', () => deleteVersion(doc.id, n, doc.revision), (d) => this.say(tr('גרסה {n} נמחקה.', { n }), () => void this.versionBack(d.document, n)));
+  }
+
+  private async versionBack(doc: TenantDocument, n: number) {
+    if (this.chosen !== doc.id) return;
+    await this.change('version', () => restoreVersion(doc.id, n, this.detail?.document.revision ?? doc.revision), () => this.say(tr('גרסה {n} חזרה.', { n })));
+  }
+
   /** Out of the list it no longer belongs to (deleted from the documents, or brought back from the deleted). */
   private leave(id: string) {
     this.docs = this.docs?.filter((x) => x.id !== id) ?? null;
@@ -433,7 +447,7 @@ export class TenantsDocuments extends LitElement {
   private readers(d: TenantDocumentDetail): TemplateResult {
     const doc = d.document;
     if (doc.state === 'deleted') return html`<p class="note" data-purge>${doc.purge_at ? tr('נמחק {when}. אפשר להחזיר אותו עד {until}, ואחרי זה הוא נמחק לתמיד.', { when: day(doc.deleted_at), until: day(doc.purge_at) }) : tr('המסמך נמחק.')}</p><span class="sp"></span>`;
-    if (doc.done === null) return html`<p class="note" data-receipts=${doc.receipts}>${doc.receipts === 'small' ? tr('בקהל של פחות משלושה אנשים לא מראים כמה קראו.') : tr('אישורי הקריאה כבויים בהגדרות, ולכן לא רואים כאן מי קרא.')}</p><span class="sp"></span>`;
+    if (doc.done === null) return html`<p class="note" data-receipts=${doc.receipts}>${doc.receipts === 'small' ? tr('כשרק מעטים רואים את המסמך, או כשהקהל שלו השתנה, לא מראים כמה קראו. כך לא נחשף מי קרא.') : tr('אישורי הקריאה כבויים בהגדרות, ולכן לא רואים כאן מי קרא.')}</p><span class="sp"></span>`;
     const left = missingCount(doc) ?? 0;
     const read = doc.counted === 'read';
     const hero = html`<div class="hero" data-done=${doc.done}><b>${num(doc.done)}</b><span class="muted">${read ? tr('מתוך {all} קראו', { all: num(doc.people) }) : tr('מתוך {all} פתחו', { all: num(doc.people) })}</span></div>
@@ -460,11 +474,14 @@ export class TenantsDocuments extends LitElement {
   private versions(d: TenantDocumentDetail): TemplateResult {
     const pages = Math.ceil(d.versions.length / VERSIONS_SHOWN);
     const at = Math.min(this.versionPage, pages);
-    const first = Math.min(...d.versions.map((v) => v.n));
+    const may = d.document.may_change && d.document.state !== 'deleted' && this.compose?.author !== 'committee'; // a single version: the management alone
+    const act = (v: TenantDocumentVersion) => (!may || v.n === d.document.version ? nothing
+      : v.deleted_at ? html`<sw-button iconOnly size="sm" variant="ghost" icon="refresh" label=${tr('החזרת גרסה {n}', { n: v.n })} data-version-back ?disabled=${!!this.busy} @click=${() => void this.versionBack(d.document, v.n)}></sw-button>`
+        : html`<sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת גרסה {n}', { n: v.n })} data-version-delete ?disabled=${!!this.busy} @click=${() => void this.removeVersion(d.document, v)}></sw-button>`);
     return html`<h3>${tr('גרסאות')}${pages > 1 ? html`<sw-pager label=${tr('גרסאות')} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.versionPage = e.detail.page; }}></sw-pager>` : nothing}</h3>
       <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * VERSIONS_SHOWN, at * VERSIONS_SHOWN).map((v) => {
-        const what = v.what_changed || (v.n === first ? tr('גרסה ראשונה') : '');
-        return html`<div class="ver" role="listitem" data-version=${v.n}><b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span><small>${day(v.published_at)}</small></div>`;
+        const what = v.deleted_at ? tr('נמחקה. אפשר להחזיר עד {until}', { until: day(v.purge_at) }) : v.what_changed || (v.n === 1 ? tr('גרסה ראשונה') : '');
+        return html`<div class="ver" role="listitem" data-version=${v.n}><b>${v.n}</b><span class="cut" dir="auto" title=${what}>${what}</span><small>${day(v.published_at)}</small>${act(v)}</div>`;
       })}</div>`;
   }
 

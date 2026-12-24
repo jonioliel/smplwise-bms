@@ -61,7 +61,7 @@ test('a chosen file: what is wrong is said before it is sent', () => {
 });
 
 test('every refusal of a file has words of its own, and only a passing one offers the same file again', () => {
-  const codes: [number, string, boolean][] = [[413, 'too_large', false], [415, 'unsupported_format', false], [422, 'pdf_invalid', false], [422, 'pdf_refused', false], [422, 'too_many_pages', false],
+  const codes: [number, string, boolean][] = [[413, 'too_large', false], [415, 'unsupported_format', false], [422, 'pdf_invalid', false], [422, 'pdf_refused', false], [422, 'too_many_pages', false], [422, 'pages_too_large', false],
     [422, 'image_invalid', false], [422, 'render_failed', true], [409, 'document_storage_full', false], [503, 'renderer_unavailable', true], [429, 'busy', true]];
   const said = codes.map(([status, code, again]) => {
     const r = fileRefusal(refuse(status, code), LIMITS);
@@ -76,7 +76,7 @@ test('every refusal of a file has words of its own, and only a passing one offer
 });
 
 test('a refused change in plain words; a document that is gone', () => {
-  const codes = ['tenants_document_moved', 'tenants_document_not_yours', 'tenants_preview_changed', 'document_file_gone', 'document_preparing', 'tenants_receipts_off', 'tenants_receipts_small', 'tenants_remind_limit', 'tenants_nobody_missing'];
+  const codes = ['tenants_document_moved', 'tenants_document_not_yours', 'tenants_preview_changed', 'document_file_gone', 'document_preparing', 'document_unreadable', 'tenants_document_current_version', 'tenants_receipts_off', 'tenants_receipts_small', 'tenants_remind_limit', 'tenants_nobody_missing'];
   const said = codes.map((c) => changeRefusal(refuse(409, c)));
   expect(new Set(said).size).toBe(codes.length);
   for (const s of said) expect(s).not.toContain('server ');

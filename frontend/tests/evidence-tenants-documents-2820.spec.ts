@@ -169,6 +169,33 @@ test.describe('Tenant Relations - documents for residents', () => {
     expect(m.rows.find((x) => x.doc.id === 'd1')!.doc.state).toBe('hidden');
   });
 
+  test('one earlier version: asked twice, deleted, brought back; the committee has no such button', async ({ page }) => {
+    const { m, s } = await start(page);
+    await open(s, 'd1');
+    const d = s.locator('[data-doc-detail]');
+    await expect(d.locator('[data-version-delete]')).toHaveCount(1); // never the version the residents see
+    await d.locator('[data-version="1"] [data-version-delete]').click();
+    const yes = page.getByRole('button', { name: 'המשך', exact: true });
+    await yes.click();
+    expect(m.calls.some((c) => c.method === 'DELETE')).toBe(false);
+    await shot(page, 'version-delete');
+    await page.getByRole('button', { name: 'מחיקת גרסה 1' }).last().click();
+    await expect(s.locator('[data-toast]')).toContainText('גרסה 1 נמחקה');
+    expect(m.calls.find((c) => c.method === 'DELETE')!.path).toBe('tenants/documents/d1/versions/1?revision=3&confirm=1');
+    await expect(d.locator('[data-version="1"]')).toContainText('אפשר להחזיר עד');
+    await fits(page, 'version deleted');
+    await shot(page, 'version-deleted');
+    await d.locator('[data-version-back]').click();
+    await expect(d.locator('[data-version-delete]')).toHaveCount(1);
+  });
+
+  test('a committee member deletes documents, never a single version', async ({ page }) => {
+    const { s } = await start(page, { author: 'committee' });
+    await open(s, 'd1');
+    await expect(s.locator('[data-delete]')).toHaveCount(1);
+    await expect(s.locator('[data-version-delete]')).toHaveCount(0);
+  });
+
   test('opened page by page; deleted by somebody else while it is open; changed by somebody else', async ({ page }) => {
     const { m, s } = await start(page);
     await open(s, 'd1');

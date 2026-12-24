@@ -22,6 +22,8 @@ A tab "Documents" beside "Messages" in Tenant Relations, for whoever may send me
   confirmation and whether to send a message. "Publish" waits for the server's count, and a count that changed asks for another press.
   A dialog closed by mistake keeps what was filled in.
 * **A new version** needs "what changed", may ask everybody to read again, and keeps the versions before it.
+* **Deleting one earlier version** (the management alone, never the current one): asked twice, stays in the list with the day it goes for good,
+  and can be brought back until then.
 * **Hiding, correcting the details, deleting.** The undo right after a deletion puts the document back as it was; from "Deleted" it comes back
   hidden, as the server decides, and the screen says so. A deleted document says until when it can be brought back.
 * **Opening** shows the pages as the residents see them; the original file can only be downloaded.

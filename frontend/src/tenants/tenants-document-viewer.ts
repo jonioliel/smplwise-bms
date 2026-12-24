@@ -21,6 +21,8 @@ export class TenantsDocumentViewer extends LitElement {
   @state() private shown = 0;
   @state() private error = '';
   @state() private wait = false;
+  /** the file cannot be shown at all: asking again cannot help */
+  @state() private dead = false;
   @state() private saving = false;
   @state() private saveError = '';
   private seq = 0;
@@ -52,6 +54,7 @@ export class TenantsDocumentViewer extends LitElement {
     const mine = ++this.seq;
     this.error = '';
     this.wait = false;
+    this.dead = false;
     try {
       const blob = await documentPage(this.doc.id, this.version.n, this.page);
       if (mine !== this.seq) return;
@@ -62,6 +65,7 @@ export class TenantsDocumentViewer extends LitElement {
       if (mine !== this.seq) return;
       this.error = changeRefusal(err);
       this.wait = codeOf(err) === 'document_preparing';
+      this.dead = codeOf(err) === 'document_unreadable';
       if (isGone(err)) this.dispatchEvent(new CustomEvent('moved'));
     }
   }
@@ -82,7 +86,7 @@ export class TenantsDocumentViewer extends LitElement {
     const name = tr('עמוד {n} מתוך {all}', { n: this.page, all: v.pages });
     return html`<sw-dialog open xl heading=${this.doc.title} subheading=${tr('גרסה {n}', { n: v.n })} data-document-viewer @close=${() => this.dispatchEvent(new CustomEvent('close'))}>
       <div class="page" aria-busy=${String(!this.error && this.shown !== this.page)}>${this.error
-        ? html`<sw-state-panel bare state=${this.wait ? 'stale' : 'error'} heading=${this.wait ? tr('העמודים עוד לא מוכנים') : tr('אי אפשר להציג את העמוד')} hint=${this.error} actionLabel=${tr('ניסיון חוזר')} @action=${() => void this.load()}></sw-state-panel>`
+        ? html`<sw-state-panel bare state=${this.wait ? 'stale' : 'error'} heading=${this.wait ? tr('העמודים עוד לא מוכנים') : tr('אי אפשר להציג את העמוד')} hint=${this.error} actionLabel=${this.dead ? '' : tr('ניסיון חוזר')} @action=${() => void this.load()}></sw-state-panel>`
         : this.src ? html`<img src=${this.src} alt=${name} ?data-old=${this.shown !== this.page} data-page=${this.shown}>` : html`<sw-state-panel bare state="loading"></sw-state-panel>`}</div>
       <div class="bar"><sw-pager label=${tr('עמודים')} .page=${this.page} .pages=${v.pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.page = e.detail.page; void this.load(); }}></sw-pager></div>
       ${this.saveError ? html`<p class="err" role="alert">${this.saveError}</p>` : nothing}

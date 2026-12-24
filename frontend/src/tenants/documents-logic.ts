@@ -109,6 +109,7 @@ export function fileRefusal(err: unknown, l: Limits): Refusal {
       const max = Number((err as ApiError).body.details['max']);
       return other(tr('יש במסמך יותר מדי עמודים. אפשר להעלות עד {n} עמודים.', { n: max > 0 ? max : l.max_pages }));
     }
+    case 'pages_too_large': return other(tr('העמודים של המסמך כבדים מדי. שמרו אותו באיכות נמוכה יותר, או חלקו אותו לשני מסמכים.'));
     case 'image_invalid': return other(tr('לא הצלחנו לקרוא את התמונה. כנראה הקובץ פגום.'));
     case 'render_failed': return later(tr('לא הצלחנו להפוך את המסמך לעמודים. נסו שוב, ואם זה חוזר שמרו אותו כ־PDF מחדש.'));
     case 'document_storage_full': return other(tr('נגמר המקום למסמכים. מחקו מסמכים ישנים או פנו למנהל המערכת.'));
@@ -131,8 +132,10 @@ export function changeRefusal(err: unknown): string {
     case 'tenants_preview_changed': return tr('מי שיקבל את המסמך השתנה. זה המצב המעודכן, אפשר לפרסם שוב.');
     case 'document_file_gone': return tr('הקובץ שהועלה כבר לא זמין. העלו אותו שוב.');
     case 'document_preparing': return tr('השרת מכין את העמודים מחדש אחרי שחזור. נסו שוב בעוד כמה דקות.');
+    case 'document_unreadable': return tr('אי אפשר להציג את הקובץ. העלו אותו שוב כגרסה חדשה.');
+    case 'tenants_document_current_version': return tr('זו הגרסה שהדיירים רואים עכשיו, ולכן אי אפשר למחוק רק אותה.');
     case 'tenants_receipts_off': return tr('אישורי הקריאה כבויים בהגדרות, ולכן אי אפשר לשלוח תזכורת.');
-    case 'tenants_receipts_small': return tr('בקהל של פחות משלושה אנשים אין תזכורות, כדי לא לחשוף מי קרא.');
+    case 'tenants_receipts_small': return tr('כשרק מעטים רואים את המסמך, או כשהקהל שלו השתנה, אין תזכורות. כך לא נחשף מי קרא.');
     case 'tenants_remind_limit': return tr('כבר נשלחו כל התזכורות שמותר לשלוח על המסמך הזה.');
     case 'tenants_nobody_missing': return tr('בינתיים כולם כבר קראו.');
     default: return describeError(err) || tr('הפעולה לא הצליחה.');
