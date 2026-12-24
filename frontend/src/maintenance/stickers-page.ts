@@ -78,6 +78,7 @@ export class MaintStickersPage extends CustomerScreen {
     .row.head { min-block-size: 1.75rem; font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
     .ic { inline-size: 36px; block-size: 36px; border-radius: var(--sw-r-md); display: grid; place-items: center; background: var(--sw-surface-2); color: var(--sw-text-2); }
     .tx { display: grid; min-inline-size: 0; }
+    .tx > * { justify-self: start; max-inline-size: 100%; } /* a name in another direction stays beside its icon */
     .tx b { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .tx small, .dim { color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }

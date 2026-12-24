@@ -112,9 +112,9 @@ export class TicketsStickerReport extends LitElement {
         <b dir="auto">${[s.name, stickerProblem(s.problem)].filter(Boolean).join(' · ')}</b><span class="pl" dir="auto">${s.place}</span>
         <span class="side"><span class="tag"><sw-icon name="qr" size="12"></sw-icon>${tr('ממדבקה')}</span>
           <span>${n > 1 ? tr('{n} דיווחים, האחרון {t}', { n, t: fmtInstant(this.draft.last_message_at) }) : fmtInstant(this.draft.received_at)}</span></span></div>
-      ${more > 0 ? html`<p class="more" data-sticker-danger-more>${more === 1 ? tr('ועוד דיווח סכנה אחד בלי טקסט') : tr('ועוד {n} דיווחי סכנה בלי טקסט', { n: more })}</p>` : nothing}
       ${r ? this.one(r) : nothing}
       ${all > 1 ? html`<sw-pager label=${tr('פרטים מהמדווחים')} .page=${Math.min(this.at, all)} .pages=${all} @page-change=${(e: CustomEvent<{ page: number }>) => { this.at = e.detail.page; }}></sw-pager>` : nothing}
+      ${more > 0 ? html`<p class="more" data-sticker-danger-more>${more === 1 ? tr('ועוד דיווח סכנה אחד בלי טקסט') : tr('ועוד {n} דיווחי סכנה בלי טקסט', { n: more })}</p>` : nothing}
       ${this.large && this.photo ? html`<sw-dialog open wide heading=${tr('תמונה מהדיווח')} @close=${(e: Event) => { e.stopPropagation(); this.large = false; }}><img class="full" src=${this.photo.url} alt=${tr('תמונה מהדיווח')}></sw-dialog>` : nothing}`;
   }
 }

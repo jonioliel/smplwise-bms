@@ -21,11 +21,6 @@ const NUMBER_ROWS: Array<{ key: IntakeLimitKey; label: Parameters<typeof itx>[0]
   { key: 'unlisted_reply_per_day', label: 'unlistedPerDay' },
 ];
 const KNOWN_PAGE = 5;
-/** Who hears "the request was approved" after a sticker's report. The second choice says its risk beside it (the owner asked for it). */
-const REPLY_TO = [
-  { id: 'first3', label: 'עד 3 מספרים, בשעות השליחה', risk: '' },
-  { id: 'all', label: 'לכל מי שהשאיר מספר, בכל שעה', risk: 'המספר נכתב על ידי מי שדיווח ולא נבדק, ולכן ההודעה עלולה להגיע לאדם זר, וגם בלילה.' },
-] as const;
 
 /**
  * CR-INTAKE99 / TENANTINTAKE098-295 (owner answers 143-156): Settings > the module > message channel > "קליטת פניות בטקסט חופשי".
@@ -49,9 +44,7 @@ export class TicketsIntakeSettings extends LitElement {
   static styles = [settingsStyles, ticketSettingsCss, css`
     :host { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
     input.in.short { inline-size: 6em; }
-    fieldset.reply { margin: 0; padding: var(--sw-s-2) 0; border: 0; min-inline-size: 0; }
-    fieldset.reply legend { padding: 0 0 6px; }
-    fieldset.reply small { display: block; margin-block-start: 2px; font-size: var(--sw-fs-sm); font-weight: normal; color: var(--sw-text-2); }
+    .set-choice small { display: block; margin-block-start: 2px; font-size: var(--sw-fs-sm); font-weight: normal; color: var(--sw-text-2); }
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sw-s-4); }
     @media (max-width: 720px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
     .addrow { display: flex; flex-wrap: wrap; gap: var(--sw-s-2); align-items: end; padding-block: var(--sw-s-2); }
@@ -128,19 +121,21 @@ export class TicketsIntakeSettings extends LitElement {
       <sw-toggle controlled label=${st('מדבקות לדיווח תקלה')} labelHidden .checked=${raw.stickers} ?disabled=${this.busy || off} data-intake="stickers"
         @change=${(e: CustomEvent<{ checked: boolean }>) => void this.save({ stickers: e.detail.checked })}></sw-toggle></div>
       <div class="row"><span class="lbl">${st('טלפון לחיוג במקרה דחוף')}</span>
-        <span class="end"><input class="in" type="tel" inputmode="tel" dir="ltr" maxlength="24" size="14" placeholder=${st('למשל 03-5550100')} .value=${draft} ?disabled=${this.busy || off || !raw.stickers} data-intake="sticker_emergency_phone"
+        <span class="end"><input class="in" type="tel" inputmode="tel" dir="ltr" maxlength="24" size="20" placeholder=${st('למשל 03-5550100')} .value=${draft} ?disabled=${this.busy || off || !raw.stickers} data-intake="sticker_emergency_phone"
           aria-invalid=${String(!ok)} aria-label=${st('טלפון לחיוג במקרה דחוף')} @input=${(e: Event) => (this.drafts = { ...this.drafts, sticker_emergency_phone: (e.target as HTMLInputElement).value })} />
           <sw-button size="sm" ?disabled=${this.busy || off || !raw.stickers || !ok || draft.trim() === now} data-intake-save="sticker_emergency_phone" @click=${() => void this.save({ sticker_emergency_phone: draft.trim() })}>${itx('saveSetting')}</sw-button></span></div>
       ${this.replyTo(raw.sticker_reply_to, off || !raw.stickers)}`;
   }
 
-  /** A server without the choice shows nothing. `live`: a refused save puts the mark back on what is really saved. */
+  /** Who hears "the request was approved" after a sticker's report; the second choice says its risk beside it. A server without the choice shows nothing. `live`: a refused save puts the mark back on what is really saved. */
   private replyTo(now: IntakeSettings['sticker_reply_to'], off: boolean) {
     if (!now) return nothing;
-    return html`<fieldset class="reply" ?disabled=${this.busy || off} data-intake="sticker_reply_to"><legend>${st('למי נשלחת הודעת אישור על דיווח מהמדבקה')}</legend>
-      <div class="set-choices">${REPLY_TO.map((c) => html`<label class="set-choice"><input type="radio" name="sticker_reply_to" value=${c.id} .checked=${live(now === c.id)}
+    const choices = [{ id: 'first3', label: st('עד 3 מספרים, בשעות השליחה'), risk: '' }, { id: 'all', label: st('לכל מי שהשאיר מספר, בכל שעה'),
+      risk: st('המספר נכתב על ידי מי שדיווח ולא נבדק, ולכן ההודעה עלולה להגיע לאדם זר, וגם בלילה.') }] as const;
+    return html`<div class="row stack" role="radiogroup" aria-labelledby="reply-to" data-intake="sticker_reply_to"><span class="lbl" id="reply-to">${st('למי נשלחת הודעת אישור על דיווח מהמדבקה')}</span>
+      <div class="set-choices">${choices.map((c) => html`<label class="set-choice"><input type="radio" name="sticker_reply_to" value=${c.id} ?disabled=${this.busy || off} .checked=${live(now === c.id)}
         aria-describedby=${c.risk ? 'reply-risk' : nothing} @change=${() => void this.save({ sticker_reply_to: c.id })} />
-        <span>${st(c.label)}${c.risk ? html`<small id="reply-risk">${st(c.risk)}</small>` : nothing}</span></label>`)}</div></fieldset>`;
+        <span>${c.label}${c.risk ? html`<small id="reply-risk">${c.risk}</small>` : nothing}</span></label>`)}</div></div>`;
   }
 
   private numberRow(key: IntakeLimitKey, label: Parameters<typeof itx>[0], s: IntakeSettings, off: boolean) {
