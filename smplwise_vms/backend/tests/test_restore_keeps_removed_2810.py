@@ -258,7 +258,8 @@ def test_a_user_whose_details_were_deleted_stays_deleted(mail, settings, scope, 
         assert _is_here(mail) == before
         assert UID not in (said["passwords"] or {}).get("need_reset", []), "nobody is asked for a password for them"
     logged = _purges_logged(mail)
-    assert [d["by"] for d in logged] == (["restore"] * 2 if scope == "project+access" else []) and OPS3 not in json.dumps(logged)
+    came_in = scope == "project+access" and mode == "replace"  # a merge brings nothing of somebody who is here and was deleted, so it has nothing to say
+    assert [d["by"] for d in logged] == (["restore"] * 2 if came_in else []) and OPS3 not in json.dumps(logged)
 
 
 def test_who_the_log_says_was_deleted_is_deleted_again(mail, settings):  # noqa: F811
