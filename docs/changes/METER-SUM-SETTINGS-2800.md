@@ -1,7 +1,7 @@
 # METER-SUM-SETTINGS-2800 - how a sum of meters is shown is a choice, and a virtual meter has its name everywhere
 
 Row `METER-SUM-SETTINGS-2800`, version 2.80. Branch `pilot/METER-SUM-SETTINGS-2800`, cut from `pilot/ELEC-VIRTUAL-METER-2790` at `d64be9d52`. It follows `ELEC-VIRTUAL-METER-2790`
-and `METER-TOTALS-2790`. No migration, no permission changed. All data in the tests is invented; no site and no device was touched.
+and `METER-TOTALS-2790`. On 2026-12-24 the train of 2.80 (`pilot/TRAIN-2800` at `1e7831abe`) was merged in. No migration, no permission changed. All data in the tests is invented; no site and no device was touched.
 
 ## Why
 
@@ -17,7 +17,10 @@ Settings, "איזה מונה מזין איזה", the card "סכומים במסכ
 | `energy.unplaced_mains`: several main meters that nobody placed | `units`: the sum of the units, as in 2.79 | `dash`: a dash, "כמה מונים ראשיים שלא סודרו", and the sum of the units as a virtual meter |
 | `energy.place_sums`: the numbers above the list of the meters page when a floor, a unit or an area is chosen | `place`: of what was chosen, as in 2.79 | `building`: of the whole building; each number says "כל האזורים". The list, the control page and the home page are not changed by it |
 
-So that both are on the first screen of a desktop, under the list, a page of the list "which meter feeds which" has 9 meters (13 before).
+So that both are on the first screen of a desktop, under the list, a page of the list "which meter feeds which" has 9 meters (13 before). Approved.
+
+**Until somebody chooses**, every page and every report is the one of 2.79, except: the nine meters on a page, and a main meter that has no number (below). A report whose number stands
+is said to the letter as in 2.79, in Hebrew and in English; a dash that was chosen has sentences of its own (`energy_several_mains_dash`).
 
 They change what is written and never what is counted: the sums, the history and the bills are the same with every choice.
 
@@ -42,11 +45,23 @@ The demo without a server now adds up the load of several unplaced main meters, 
 ## Tests
 
 - `smplwise_vms/backend/tests/test_meter_sum_settings_2800.py` - the defaults, a wrong value, the sums do not change with the choice, the place and the whole building, the report in both
-  languages and all its forms, several main meters by the setting, the month before.
-- `frontend/tests/meter-sum-settings-2800.spec.ts` - the choices are made in the settings and seen on the pages; the load; the numbers of the whole building. Three sizes.
+  languages and all its forms, several main meters by the setting, the month before; five buildings whose report is, until somebody chooses, to the letter the one of 2.79.
+- `frontend/tests/meter-sum-settings-2800.spec.ts` - the choices are made in the settings and seen on the pages; the load; the numbers of the whole building; the pages before a choice;
+  the words beside the number of the control page, in every frame. Three sizes.
+- `frontend/tests/elec-one-number-2790.spec.ts` waits for the words beside the number of the control page, where it read them once.
 - `frontend/tests/unit-energy-totals-2790.spec.ts` - the rule of the two states, and of the load.
 - Changed with the rule: `test_a_month_before_the_main_meter_was_there...` now has a main meter that was connected after that month, as its name says;
   `unit-meter-control-pages-2780.spec.ts` expects the load the server gives for several main meters.
+
+## Beside the rows of 2.80 that are not in the train yet
+
+A trial merge of 2026-12-24 (local, not pushed), on this branch:
+
+| Row | Head read | Result |
+|---|---|---|
+| `METER-NAME-ORDER-2800` | `359eb317c` | no conflict |
+| `METER-TREE-ONLY-MAIN-2800` | `968d72510` | one, in `frontend/src/screens/electricity/settings-tree.ts`, two constants on the same lines. Both stay: `PER = 9` with its comment from here, `NAMED = 12` with its comment from there; `PER = 13` goes |
+| `A11Y-EXTREME-2800` | `9c9ef65f1` | none with this branch. Three with the train itself, in `customer-card/turnover-{dialog,logic,styles}.ts`, which this branch does not touch |
 
 ## Runs
 

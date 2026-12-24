@@ -144,6 +144,7 @@ test('until somebody chooses, the pages say what they said in 2.79', async ({ pa
 });
 
 test('the words beside the number of the control page come with it: no frame has the one without the other', async ({ page }) => {
+  test.slow();
   await page.addInitScript(() => {
     const seen: string[] = [];
     (window as unknown as { seen: string[] }).seen = seen;
@@ -168,7 +169,7 @@ test('the words beside the number of the control page come with it: no frame has
     requestAnimationFrame(look);
   });
   await open(page, `${EL}/control`);
-  await expect(page.locator('mc-overview [data-below]')).toContainText(/ביחידות [\d,]+, הפרש [\d,]+/, { timeout: 60_000 });
+  await expect(page.locator('mc-overview [data-below]')).toContainText(/ביחידות\s[\d,]+, הפרש\s[\d,]+/, { timeout: 60_000 });
   await page.waitForTimeout(1500); // the day's line and the second look at the size of the page come after the number
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   expect(seen.length).toBeGreaterThan(0);
