@@ -106,7 +106,7 @@ def leave_out_erased(conn: sqlite3.Connection, data: dict[str, list[dict[str, An
     return left
 
 
-def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[str, dict[str, Any]] | None = None,
+def after_restore(conn: sqlite3.Connection, data_dir: Any = None, people: Any = None,
                   numbers: dict[str, tuple[Any, ...]] | None = None) -> dict[str, int]:
     """End every live pairing on `conn` (inside the restore's transaction); with `data_dir`, also erase / purge again the residents the
     log says were erased or purged after the archive was made (services/tenants/privacy.after_restore - review P5; a card that fails is
@@ -115,8 +115,8 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[s
     erased, purged, removed, failed} - the restore's answer carries them; the audit row adds `held` and `withdrawn`
     (TENANTS-PRIVACY-BEHALF-HARDEN-2720), `watched` (TENANTS-PRIVACY-DEPARTED-FOLLOWUPS-2730: the cards whose watch week after a
     number change was filled from the log) and `committee_suspended` / `committee_ended` (TENANTS-COMMITTEE-SCREEN-2740). Never raises
-    on a database before the module's migrations (nothing to end). `marked` (RESIDENT-BILLS-2790), after a restore that replaced the rows: who
-    received bills before it, when the customers stayed (services/customer_restore.end_marks; `bill_marks_ended`, also in the counts, when there are any). `numbers`
+    on a database before the module's migrations (nothing to end). `people` (RESIDENT-BILLS-2790), after a restore that replaced the rows: what
+    the cards and the people of the customers were before it (services/customer_restore.today, end_marks; `bill_marks_ended`, also in the counts, when there are any). `numbers`
     (RESIDENT-BILLS-PHONE-OK-2800): what was said of the numbers on the cards before it (`new_numbers`: the cards that got it back)."""
     from ...audit import audit
     from ...db import now_iso
@@ -152,7 +152,7 @@ def after_restore(conn: sqlite3.Connection, data_dir: Any = None, marked: dict[s
     # suspended or ended. The answer keeps its counts (its wire model)
     from .. import customer_restore
 
-    ended = customer_restore.end_marks(conn, marked) if marked is not None else 0
+    ended = customer_restore.end_marks(conn, people) if people is not None else 0
     audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
           details={**counts, **{k: int(again.get(k, 0)) for k in ("held", "withdrawn", "watched")},
                    "committee_suspended": committee["suspended"], "committee_ended": committee["ended"],
