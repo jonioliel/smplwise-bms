@@ -84,6 +84,12 @@ def account(w, name: str, base: str = "/energy") -> dict[str, Any]:
     return max(found, key=lambda a: (a["first_period_start"], a["status"] == "active"))
 
 
+def billing(w, name: str) -> str:
+    """The billing customer of a card. A turnover that no account goes with opens none, so the office opens it."""
+    card = w.api("GET", f"/customers/{w.customers[name]['id']}")
+    return (card["billing"] or w.api("POST", f"/customers/{card['id']}/billing", {"revision": card["revision"]})["billing"])["id"]
+
+
 def issue_last(w, name: str, base: str = "/energy") -> dict[str, Any]:
     """The final bill that the turnover drafted for whoever left."""
     [draft] = [b for b in w.api("GET", f"{base}/bills?customer_id={w.customers[name]['billing']['id']}")["items"] if b["state"] == "draft"]
@@ -343,6 +349,7 @@ def test_a_bill_with_the_whole_day_opens_to_neither(w, monkeypatch, kind, period
     uses(w, (local(12, 5, 14), 10_000))
     w.turn_water_on(monkeypatch)
     turn(w, DANA, NOAM, when("2026-12-05", "14:00", accounts=[]))
+    billing(w, NOAM)  # his page of bills is open, and has nothing on it
     before = ("2026-11-01", "2026-11-04")
     make = w.water_bill if kind == "water" else w.bill
     hers, bill = make(DANA, before)["id"], make(DANA, period)["id"]
@@ -361,9 +368,7 @@ def test_an_account_opened_by_hand_from_the_day_shows_only_whole_days_of_its_own
     residents(w, NOAM)
     uses(w, (local(12, 5, 14), 10_000))
     turn(w, DANA, NOAM, when("2026-12-05", "14:00", accounts=[]))
-    card = w.api("GET", f"/customers/{w.customers[NOAM]['id']}")
-    billing = card["billing"] or w.api("POST", f"/customers/{card['id']}/billing", {"revision": card["revision"]})["billing"]
-    w.account(NOAM, "מונה 5", "2026-12-05", billing["id"])
+    w.account(NOAM, "מונה 5", "2026-12-05", billing(w, NOAM))
     shared, his = w.bill(NOAM, ("2026-12-05", "2026-12-06"))["id"], w.bill(NOAM, ("2026-12-07", "2026-12-08"))["id"]
     sign_in(w, DANA, NOAM)
     assert (w.ids(DANA), w.ids(NOAM)) == ([], [his])
