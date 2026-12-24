@@ -187,6 +187,14 @@ def test_a_reading_that_is_still_held_or_turned_out_a_jump_goes_on_waiting(w):
     assert _bill(w, a["id"])["waits_for"] == "meter_reading"
 
 
+def test_a_reading_that_was_deleted_with_the_old_ones_was_not_settled(w):
+    a = _one(w, _jump(400_000, 390_000))
+    _draft(w, a["id"])
+    w.r.odd, w.r.kept = [], {"m1": utc(2026, 9, 24, 9)}
+    eb.auto_generate(w.db, now=utc(2026, 12, 20, 9))
+    assert [b["waits_for"] for b in w.c.get(f"{API}/bills", params={"account_id": a["id"]}).json()["items"] if b["period"]["from"] == "2026-09-01"] == ["meter_reading"]
+
+
 def test_a_draft_that_cannot_be_read_again_stops_no_other(w, monkeypatch):
     a = _one(w, _held())
     b = _more(w, a, MAIN)
@@ -253,6 +261,18 @@ def _account_of(args: tuple) -> str | None:
     if isinstance(bill, str):
         return conn.execute(f"SELECT account_id FROM {kind.table} WHERE id = ?", (bill,)).fetchone()[0]
     return bill["account_id"]
+
+
+def test_an_unusual_reading_is_said_before_the_failure(w, monkeypatch):
+    """It has to be approved in any case, and a turnover asks whether the last draft waits for one."""
+    a = _one(w, _jump(400_000, 390_000))
+    _breaks(monkeypatch, before_issue, "look", lambda args: True)
+    assert _auto(w, a["id"]).created == 1
+    monkeypatch.undo()
+    assert _bill(w, a["id"])["waits_for"] == "meter_reading" and len(_failed_rows(w.db, "energy.")) == 1
+    w.r.odd = []
+    eb.auto_generate(w.db, now=utc(2026, 10, 2, 10))
+    assert _bill(w, a["id"])["waits_for"] == "auto_failed"
 
 
 def test_a_draft_that_cannot_be_stored_is_tried_again_and_the_others_go_on(w, monkeypatch):

@@ -36,12 +36,13 @@ what it found in the history of the draft (`reading_waits`) when it is something
 
 - Only the reason changes. The amount is computed when the bill is issued, as always, and a draft that is not up to date is said then (`draft_stale`).
 - A person still issues an automatic bill that was held, also when it has no reason any more.
-- A draft that cannot be read again goes on waiting, and stops no other.
+- A draft that cannot be read again goes on waiting, and stops no other. So does a draft with days whose readings were deleted since
+  (`energy.raw_retention_days`, 90): a jump that is not there any more was not settled.
 
 ## 4. Something unexpected in one automatic bill
 
 - In the check or in the issue itself: everything of the issue is taken back, the number too. The bill stays a draft and waits with a reason of its own, `auto_failed`,
-  in the list, on its page and in the notice. The log of the bill has `auto_held`, and the audit log has `energy.bill.auto_failed` /
+  in the list, on its page and in the notice. An unusual reading is said first, because it has to be approved in any case. The log of the bill has `auto_held`, and the audit log has `energy.bill.auto_failed` /
   `infra.water.bill.auto_failed` with the bill. A person issues it.
 - When even the draft could not be stored: a failure like that of a computation, in the audit log, tried again after 6 hours.
 - An error of the database itself (locked, a full disk) still ends the pass, and the next one goes on five minutes later.

@@ -188,7 +188,8 @@ def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readi
 
 def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any], log: logging.Logger) -> None:
     """The meters of the drafts that wait for a reading are read again: a held reading is settled by the next one, a limit is corrected in the
-    settings of the meter, and nobody computes the draft again for that. Only what it waits for is kept: an issue computes the amount anyway."""
+    settings of the meter, and nobody computes the draft again for that. Only what it waits for is kept: an issue computes the amount anyway.
+    A draft with days whose readings were deleted goes on waiting: a reading that is not there any more was not settled."""
     with db.connection(mode="read", label=f"{kind.name}.waiting.scan") as rconn:
         waiting_now = [r["id"] for r in rconn.execute(
             f"""SELECT b.id FROM {kind.table} b WHERE b.state = 'draft' AND json_array_length((SELECT e.details_json FROM {kind.events_table} e
@@ -198,7 +199,7 @@ def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any
             with db.connection(mode="read", label=f"{kind.name}.waiting.read") as rconn:
                 bill = rconn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()
                 readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"])) if bill is not None else None
-                if readings is None or _changed(kind, rconn, bill_id, readings) is None:
+                if readings is None or readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
                     continue
             with db.connection(label=f"{kind.name}.waiting.write") as conn:
                 if conn.execute(f"SELECT 1 FROM {kind.table} WHERE id = ? AND state = 'draft' AND row_version = ?", (bill_id, bill["row_version"])).fetchone():
@@ -220,15 +221,14 @@ def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict
     if bill["state"] != "draft":
         return said(None)
     held = _last(kind, conn, bill["id"], HELD)["why"] if bill["origin"] == "auto" else []
-    if AUTO_FAILED in held:
-        return said(AUTO_FAILED)
+    otherwise = AUTO_FAILED if AUTO_FAILED in held else None  # what a person has to approve is said first
     if BILLED_DAYS in held and same_days.billed(kind, conn, bill, json.loads(bill["snapshot_json"]))[0]:
         return said(BILLED_DAYS)
     last = _last(kind, conn, bill["id"], WAITS)
     if "jumps" in last:
         if bill_removed.done(kind, conn, bill, last["jumps"]):
-            return said(None)
+            return said(otherwise)
         other = bill_removed.by(kind, conn, bill, last["jumps"])
         if other is not None:
             return said(PREVIOUS_BILL, other)
-    return said(next(iter(last["why"]), None))
+    return said(next(iter(last["why"]), otherwise))
