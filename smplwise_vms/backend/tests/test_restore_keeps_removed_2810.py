@@ -11,7 +11,8 @@ from test_energy_billing_api import w  # noqa: F401 - a fixture of theirs
 from test_notify_mail_people_2800 import ADMIN, API, NOBODY, OPS2, OPS3, _erase, _fault, _got, _own, _save, _send, fake_push, mail, smtp  # noqa: F401
 from test_water_billing_s3 import app  # noqa: F401 - a fixture of theirs
 
-from smplwise.services import backup, customer_restore, notify_mail_people
+from smplwise.audit import audit
+from smplwise.services import backup, customer_restore, local_identity_store, local_privacy, notify_mail_people
 
 pytestmark = pytest.mark.usefixtures("daytime_clock")
 
@@ -211,6 +212,76 @@ def test_the_log_of_the_restore_counts_and_names_no_address(mail, settings):  # 
     with mail.db.connection(mode="read") as conn:
         [(details,)] = [tuple(x) for x in conn.execute("SELECT details_json FROM audit_log WHERE action = 'backup.restore'")]
     assert r.json()["mail_recipients"] == json.loads(details)["mail_recipients"] == {"left": 1, "waiting": 1} and "example.test" not in details
+
+
+# ---------------------------------------------------------------- a user whose details were deleted
+
+UID = "dev-ops3"
+
+
+def _signs_in_here(world) -> None:
+    """A user of Arx with a password, a grant and a view of the cameras under their name."""
+    with world.db.connection() as conn:
+        conn.execute("UPDATE users SET source = 'local', email = ?, notes = 'night shift' WHERE id = ?", (OPS3, UID))
+        conn.execute("INSERT INTO auth_local_credentials(user_id, password_hash, set_at, updated_at) VALUES(?, 'not a hash', '2026-12-01T08:00:00Z', '2026-12-01T08:00:00Z')", (UID,))
+        conn.execute("INSERT INTO saved_views(id, name, cameras_json, cols, rows, shared, kiosk, owner_user_id, owner_username, created_at, updated_at) "
+                     "VALUES('view-1', 'gates', '[]', 1, 1, 0, 0, ?, 'ops3', '2026-12-01T08:00:00Z', '2026-12-01T08:00:00Z')", (UID,))
+
+
+def _is_here(world) -> dict:
+    with world.db.connection(mode="read") as conn:
+        one = lambda sql: conn.execute(sql, (UID,)).fetchone()  # noqa: E731
+        return {"user": tuple(one("SELECT username, display_name, email, notes, active, purged_at FROM users WHERE id = ?")),
+                "passwords": one("SELECT COUNT(*) FROM auth_local_credentials WHERE user_id = ?")[0],
+                "grants": one("SELECT COUNT(*) FROM bindings WHERE subject_id = ? AND revoked_at IS NULL")[0],
+                "names": [r[0] for r in conn.execute("SELECT owner_username FROM saved_views WHERE owner_user_id = ?", (UID,))]}
+
+
+def _purges_logged(world) -> list[dict]:
+    with world.db.connection(mode="read") as conn:
+        return [json.loads(r[0]) for r in conn.execute("SELECT details_json FROM audit_log WHERE action = ?", (local_privacy.AUDIT_PURGED,))]
+
+
+@SCOPES
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_a_user_whose_details_were_deleted_stays_deleted(mail, settings, scope, mode):  # noqa: F811
+    _signs_in_here(mail)
+    path = _archive(mail.db, settings)
+    with mail.db.connection() as conn:
+        assert local_identity_store.revoke_user_bindings(conn, UID, "2026-12-02T08:00:00Z")
+    _erase(mail, "ops3")
+    before = _is_here(mail)
+    assert before["user"][:5] == ("purged-dev-ops3", local_privacy.ANON_NAME, None, None, 0) and before["user"][5]
+    assert (before["passwords"], before["grants"], before["names"]) == (0, 0, [None])
+    for _ in range(2):
+        said = _restore(mail.db, settings, path, mode=mode, scope=scope)
+        assert _is_here(mail) == before
+        assert UID not in (said["passwords"] or {}).get("need_reset", []), "nobody is asked for a password for them"
+    logged = _purges_logged(mail)
+    assert [d["by"] for d in logged] == (["restore"] * 2 if scope == "project+access" else []) and OPS3 not in json.dumps(logged)
+
+
+def test_who_the_log_says_was_deleted_is_deleted_again(mail, settings):  # noqa: F811
+    """A restore before this rule brought them back."""
+    _signs_in_here(mail)
+    with mail.db.connection() as conn:
+        audit(conn, actor=None, action=local_privacy.AUDIT_PURGED, decision="allowed", resource_type="user", resource_id=UID, details={"by": "retention"})
+    path = _archive(mail.db, settings)
+    _restore(mail.db, settings, path, scope="project+access")
+    now = _is_here(mail)
+    assert now["user"][:5] == ("purged-dev-ops3", local_privacy.ANON_NAME, None, None, 0) and now["user"][5]
+    assert (now["passwords"], now["grants"], now["names"]) == (0, 0, [None])
+
+
+def test_a_user_who_was_only_taken_off_comes_back_with_the_users(mail, settings):  # noqa: F811
+    _signs_in_here(mail)
+    path = _archive(mail.db, settings)
+    before = _is_here(mail)
+    with mail.db.connection() as conn:
+        local_identity_store.mark_user_deleted(conn, UID, "2026-12-02T08:00:00Z", None)
+        local_identity_store.revoke_user_bindings(conn, UID, "2026-12-02T08:00:00Z")
+    _restore(mail.db, settings, path, scope="project+access")
+    assert _is_here(mail) == before and before["grants"] and _purges_logged(mail) == []
 
 
 # ---------------------------------------------------------------- days that need no bill
