@@ -582,7 +582,8 @@ def test_a_silent_day_is_a_gap_in_the_energy(world):
     v = make(world)
     quiet(world, 5, 2)
     days = world.get(f"{VIRTUAL}/{v['id']}/history", key="energy", by="day", **{"from": "2026-12-20T00:00:00Z", "to": iso(world.at)})
-    assert [m["meter_id"] for m in days["meters"]] == [world.meter[3]] and [g["who"] for g in days["gaps"]] == [[0]] and days["gaps"][0]["start"] == days["t"][-1]
+    assert [m["meter_id"] for m in days["meters"]] == [world.meter[3]] and len(days["t"]) == 3
+    assert days["gaps"] == [{"start": days["t"][-2], "end": days["end"], "who": [0]}], "from the day in which it stopped, and today is shown without it"
 
 
 def test_a_chart_that_begins_where_a_meter_stopped_says_it(world):
@@ -607,10 +608,11 @@ def test_a_chart_that_begins_where_a_meter_stopped_says_it(world):
     second = world.get(path, key="energy", by="day", **{"from": "2026-12-22T22:00:00Z", "to": now})
     assert len(second["t"]) == 2, "today is shown although the meter that stopped yesterday was not read in it"
     assert second["gaps"][0]["start"] == second["t"][0], "the first day of the chart is not the first day of the meters"
-    load = world.get(path, **{"from": "2026-10-25T00:00:00Z", "to": now})
-    assert (load["step_seconds"], load["t"][-1], load["v"][-1]) == (86400, second["t"][-1], 12.0), "the load by the day as well"
     first = world.get(path, key="energy", by="day", **{"from": "2026-12-21T22:00:00Z", "to": now})
     assert len(first["t"]) == 3 and [g["start"] for g in first["gaps"]] == [first["t"][1]], "the day everything was connected is not held against anybody"
+    quiet(world, 1, 2)  # a reading of today before the end of the chart
+    load = world.get(path, **{"from": "2026-10-25T00:00:00Z", "to": iso(world.at)})
+    assert (load["step_seconds"], load["t"][-1], load["v"][-1]) == (86400, second["t"][-1], 12.0), "the load by the day as well"
 
 
 def test_an_hour_that_ended_just_now_is_not_held_against_a_slow_meter(world):
