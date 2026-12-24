@@ -43,6 +43,16 @@ So the difference was there after the merge, and was measured against a count by
 `bill_unbilled` now adds what came later into the quarter of an hour that the last bill cut, up to the part of the quarter that belongs to the customer who left. A meter that goes on
 reporting is not told. `tests/test_unbilled_quarter_2810.py`.
 
+The review of `68812eec10` found two more, both fixed:
+
+| Finding | Now |
+| --- | --- |
+| The last bill was rounded down (350.004, billed 350.00): the difference, 1.254, was a little over the part of the quarter, 1.250, and nothing was told | the difference may be over the part by the rounding of the bill, and the part is told: 1.25 |
+| The quarter hours of the day on which the last bill began were deleted years ago, and that hid the hours after its end too | what came after the end is told by itself: 12.50 |
+
+An account of several meters, as a virtual meter is billed, is told of each meter by its own name, with what that meter counted. For a meter that the formula subtracts this is not what the bill
+would grow by: with two equal meters, one less the other, 1.17 is told of each and a correction changes nothing. That is of TURNOVER-HOUR-REST-2810 and was not changed here.
+
 ## Tests
 
 `tests/test_bills_together_2810.py`: the meeting places, in electricity and water.
