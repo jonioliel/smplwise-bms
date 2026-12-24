@@ -30,7 +30,7 @@ test('why he may not say it is said in words, and who said it', () => {
   expect(more({ may_confirm: false, why_not: 'writer_unknown' })).toBe('לא ידוע מי כתב את המספר, ולכן אי אפשר לאשר.');
   expect(more(SAID)).toBe('מנהל לדוגמה, 22.12.2026');
   expect(more({ may_confirm: false }), 'he keeps the bills of one kind only').toBe('רק מי שאחראי על כל החשבונות, חשמל ומים, מאשר.');
-  expect(more({ receives_bills: false })).toBe('הדייר לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
+  expect(more({ receives_bills: false })).toBe('לא מסומן כמקבל חשבונות, ולכן לא מוצג לו דבר.');
 });
 
 test('the question names the numbers, the days and the danger, and in the watch week the inquiries too', () => {
