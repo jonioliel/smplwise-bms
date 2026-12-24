@@ -33,6 +33,13 @@ export const elecCss = css`
        inner button stretches to this height */
     min-block-size: var(--elec-key-md);
   }
+  sw-chip-choice {
+    --sw-chipc-h: var(--elec-key-md);
+  }
+  /* the switch is drawn at its own size; a press on the box around it flips it too, so that box is the hit area */
+  sw-toggle {
+    min-block-size: var(--elec-touch);
+  }
   :host([data-skin='bubble']) {
     --elec-touch: var(--sw-touch-desktop);
   }

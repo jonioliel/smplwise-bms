@@ -481,6 +481,8 @@ export const METER_SOURCES: readonly SourceInfo[] = [
   S('meters.gap', tr('מונה חשמל: הפרש בלוח'), 'device_faults', 'info', 'bolt'),
   S('meters.never', tr('מונה חשמל שלא סופר'), 'device_faults', 'info', 'bolt'),
 ];
+/** PAY-DETAILS-CONFIRM-2800: another bank account or payment link in the bills; listed by the server only while the billing settings send it. */
+export const BILL_SOURCES: readonly SourceInfo[] = [S('billing.pay_details_changed', tr('חשבונות: שינוי בפרטי התשלום'), 'security', 'alert', 'shield')];
 const CATALOG_BY_KEY = new Map(SOURCE_CATALOG.map((s) => [s.key, s]));
 export const sourceInfo = (key: string): SourceInfo | undefined => CATALOG_BY_KEY.get(key);
 /** The source filter / settings matrix groups, in order. */

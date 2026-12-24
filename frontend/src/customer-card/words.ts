@@ -12,7 +12,11 @@ export const whole = (x: number | string): string => new Intl.NumberFormat('en-U
 export const own = (name: string): string => `\u2068${name}\u2069`;
 export const day = (iso: string): string => fmtDate(iso);
 
-export const spanText = (p: Period): string => (!p.from ? (p.until ? tr('עד {to}', { to: day(p.until) }) : tr('יום הכניסה לא נרשם')) : p.until ? tr('{from} עד {to}', { from: day(p.from), to: day(p.until) }) : tr('מ־{from}', { from: day(p.from) }));
+const at = (iso: string, time?: string): string => (time ? tr('{date} בשעה {time}', { date: day(iso), time }) : day(iso));
+export function spanText(p: Period & Pick<Partial<Holding>, 'fromTime' | 'untilTime'>): string {
+  const [from, to] = [at(p.from, p.fromTime), p.until ? at(p.until, p.untilTime) : ''];
+  return !p.from ? (to ? tr('עד {to}', { to }) : tr('יום הכניסה לא נרשם')) : to ? tr('{from} עד {to}', { from, to }) : tr('מ־{from}', { from });
+}
 export const kindText = (c: Pick<Customer, 'kind'>): string => (c.kind === 'company' ? tr('עסק') : tr('אדם פרטי'));
 export const numberText = (c: Pick<Customer, 'number'>): string => (c.number ? tr('לקוח {n}', { n: c.number }) : tr('עוד בלי מספר לקוח'));
 /** The name of a place on the server's answer: the unit as it is called everywhere (i18n/unit-name.ts), or the whole floor. The one place that says it. */

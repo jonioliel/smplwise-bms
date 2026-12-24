@@ -206,12 +206,19 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
               f"חשבון: {cust.account_name}" if cust.account_name else ""):
         if t:
             write(t)
-    write(f"תקופת החיוב: {dmy(s.period_start)} - {dmy(s.period_end)} ({counted(s.days, 'ימים')})", 10, True)
+    begins, ends = (f"{dmy(d)} בשעה {t}" if t else dmy(d) for d, t in ((s.period_start, s.start_time), (s.period_end, s.end_time)))
+    write(f"תקופת החיוב: {begins} - {ends} ({counted(s.days, 'ימים')})", 10, True)
     if s.tariff_name:
         write(f"תעריף: {s.tariff_name}")
     if s.due_date:
         write(f"לתשלום עד: {dmy(s.due_date)}")
     write(f"סה״כ לתשלום: {money(s.total)} ₪", 15, True)
+    if s.pay:
+        write("איך משלמים", 10, True)
+        for row in s.pay.lines:
+            write("   ".join(f"{name}: {value}" for name, value in row), 9)
+        if s.pay.text:
+            write(s.pay.text, 9)
     pdf.ln(2)
     flagged = [m for m in s.meters if m.last_report is not None]
     table(["מונה", "קריאה בתחילת התקופה", "קריאה בסוף התקופה", f"צריכה ({s.unit})", "חלק", f"לחיוב ({s.unit})"],

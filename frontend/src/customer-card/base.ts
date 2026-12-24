@@ -62,7 +62,7 @@ export abstract class CustomerScreen extends LitElement {
       const across = look.display === 'grid' ? look.gridTemplateColumns.split(' ').length : 1;
       const holds = (room: number) => across * Math.max(1, Math.floor((room + gap) / (tall + gap)));
       const pager = box.nextElementSibling instanceof HTMLElement && box.nextElementSibling.localName === 'sw-pager' ? box.nextElementSibling : null;
-      const pagerTakes = pager ? pager.offsetHeight + (Number.parseFloat(getComputedStyle(box.parentElement ?? this).rowGap) || 0) : 0;
+      const pagerTakes = pager && getComputedStyle(pager).position !== 'absolute' ? pager.offsetHeight + (Number.parseFloat(getComputedStyle(box.parentElement ?? this).rowGap) || 0) : 0;
       const whole = !pager && rows.length === all && last.offsetTop + last.offsetHeight - (rows[0]?.offsetTop ?? 0) <= box.clientHeight + 1;
       const place = `${all}/${box.clientWidth}/${this.clientHeight}`;
       if (!pager && rows.length === all && !whole) this.needsPager.set(id, place); // tried without a pager and it did not fit: not again in this room
@@ -76,13 +76,13 @@ export abstract class CustomerScreen extends LitElement {
     this.pages = { ...this.pages, [id]: page };
   }
 
-  /** A list that shows the rows its panel holds; the pager comes only when there are more. */
-  protected list<T>(id: string, rows: readonly T[], draw: (row: T) => TemplateResult): TemplateResult {
+  /** A list that shows the rows its panel holds; the pager comes only when there are more. `name`: what it turns, for a reader of a screen with several lists. */
+  protected list<T>(id: string, rows: readonly T[], draw: (row: T) => TemplateResult, name = ''): TemplateResult {
     const per = this.rooms[id] ?? 3;
     const count = Math.max(1, Math.ceil(rows.length / per));
     const page = Math.min(this.pages[id] ?? 1, count);
     return html`<div class="fit" data-fit=${id} data-of=${rows.length} role="list">${rows.slice((page - 1) * per, page * per).map(draw)}</div>
-      ${count > 1 ? html`<sw-pager .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => this.goTo(id, e.detail.page)}></sw-pager>` : nothing}`;
+      ${count > 1 ? html`<sw-pager label=${name} .page=${page} .pages=${count} @page-change=${(e: CustomEvent<{ page: number }>) => this.goTo(id, e.detail.page)}></sw-pager>` : nothing}`;
   }
 
   /** A row of parts, as every tab row of the product: its look, and tabs / hybrid / dropdown, come from the settings (`section` of `ui.tabs`; the

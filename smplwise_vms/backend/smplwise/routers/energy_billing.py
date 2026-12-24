@@ -16,14 +16,14 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, bill_gaps, customers, how_to_pay
+from ..services import account_span, bill_gaps, customers
 from ..services import bill_ledger as bl
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
@@ -222,6 +222,9 @@ class SettingsPut(_Body):
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
     how_to_pay: HowToPayIn | None = None
+    pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
+    pay_on_paper: StrictBool | None = None
+    pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 
 class BillCreate(_Body):
@@ -484,8 +487,7 @@ def account_status(aid: str, request: Request, principal: Principal = Depends(_a
     provider = get_provider(conn, settings_of(request))
     today = _today(acc["timezone"])
     p = per.period_containing(eb.cycle_of(acc), max(today, eb.cycle_of(acc).first_start))
-    last = account_span.of(conn, "energy", aid).last
-    if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
+    if account_span.of(conn, "energy", aid).over(eb.now_utc(), acc["timezone"]):  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         p = None
     out: dict[str, Any] = {"period": p.as_api() if p else None, "kwh_so_far": None, "meters": [], "notes": [],
                            **bill_gaps.status(eb.KIND, conn, acc, _money(conn, principal))}
@@ -845,12 +847,12 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     body = _parse(request, raw, SettingsPut)
     patch = body.model_dump(exclude_unset=True, exclude_none=True)
     base = patch.pop("base_revision", None)
-    before = eb.read_settings(conn)["how_to_pay"]
-    out, changed = eb.update_settings(conn, patch, base, principal.display_name or principal.username)
+    confirmed = patch.pop("pay_confirmed", None)
+    before = eb.read_settings(conn)
+    by = principal.display_name or principal.username
+    out, changed = eb.update_settings(conn, patch, base, by, confirmed)
     audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
-    said = how_to_pay.logged(before, out["how_to_pay"])
-    if said:  # RESIDENT-BILLS-2790: its own row, because it is where residents are told to send money
-        audit(conn, actor=principal, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay", request_id=_rid(request), details=said)
+    enotify.pay_details_saved(conn, before, out, by, principal, _rid(request))
     return out
 
 

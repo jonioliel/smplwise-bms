@@ -34,6 +34,8 @@ test.skip(!BUNDLE, 'the residents\' page is not built here (npm run build:reside
 interface Gate {
   paired: boolean;
   pending: boolean;
+  /** the gate answers the exchange with `not_yet` and this day */
+  firstDay?: string;
   session: string | null;
   n: number;
   attempts: Map<string, { phone: string; tries: number; dead: boolean }>;
@@ -124,6 +126,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       case 'POST /session':
         if (!gate.paired) return json(route, 401, { code: 'credential_invalid' });
         if (gate.pending) return json(route, 403, { code: 'pending_approval' });
+        if (gate.firstDay) return json(route, 403, { code: 'not_yet', first_day: gate.firstDay });
         gate.session = `s${(gate.n += 1)}`;
         return json(route, 200, { session: gate.session, expires_in: 900, device_id: 'd1' });
       default:
@@ -249,6 +252,25 @@ test('first opening: the building\'s name and one field; the code screen continu
   expect(gate.bodies.filter((b) => b.route === 'POST /pair/verify').map((b) => (b.body as { code: string }).code)).toEqual([CODE, '111111', CODE]);
   expect(gate.calls.every((c) => !c.includes('/v1'))).toBe(true);
   expect(errors.filter((e) => !/40[134]|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('RESIDENT-FIRST-DAY-2800: a phone that waits for the day of moving in is told the day, keeps nothing of the place before, and opens by itself', async ({ page }, info) => {
+  const gate = newGate({ paired: true });
+  await open(page, gate, '/home/');
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  gate.firstDay = '2026-12-31';
+  gate.session = null;
+  await page.reload();
+  const wait = page.locator('[data-screen="early"]');
+  await expect(wait).toContainText('הכניסה עוד לא נפתחה');
+  await expect(wait).toContainText('31');
+  await expect(page.locator('body'), 'nothing of the place before').not.toContainText('23');
+  expect(await page.evaluate(() => JSON.stringify(Object.values(localStorage)))).not.toContain('דנה לוי');
+  await healthy(page);
+  await shot(page, info, 'he-early');
+  gate.firstDay = '';
+  await wait.getByRole('button').click();
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
 });
 
 test('the link the management sends opens the download page first (row LINK); "continue in the browser" opens the first screen', async ({ page }) => {

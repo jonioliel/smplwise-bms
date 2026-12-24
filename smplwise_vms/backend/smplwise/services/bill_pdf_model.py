@@ -32,6 +32,7 @@ MAX_NOTES = 40
 MAX_NOTES_CHARS = 2000
 MAX_NAME_CHARS = 200
 MAX_LINE_CHARS = 300
+MAX_PAY_CHARS = 500
 
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f  ]")
 # Bidi embeddings, overrides and isolates (U+202A-202E, U+2066-2069) can visually reorder the surrounding text.
@@ -115,6 +116,12 @@ def _opt_date(value: Any, field_name: str) -> date | None:
     return None if value in (None, "") else to_date(value, field_name)
 
 
+def _time(value: Any, field_name: str) -> str:
+    if value not in (None, "") and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(value)):
+        raise BillSnapshotError(f"{field_name}: HH:MM expected")
+    return str(value or "")
+
+
 def _local_moment(value: Any, tz_name: str, field_name: str) -> datetime | None:
     """A UTC instant ('...Z') shown in the account's time zone, as a naive local datetime."""
     if value in (None, ""):
@@ -170,6 +177,25 @@ class Customer:
     address: str = ""
     number: str = ""
     account_name: str = ""
+
+
+@dataclass(frozen=True)
+class HowToPay:
+    """How to pay, as it was sealed into the bill (services/how_to_pay.py); an empty field is not printed."""
+
+    payee: str = ""
+    bank: str = ""
+    branch: str = ""
+    account: str = ""
+    link: str = ""
+    phone: str = ""
+    text: str = ""
+
+    @property
+    def lines(self) -> tuple[tuple[tuple[str, str], ...], ...]:
+        """The printed lines, each of (name, value): where to transfer; the payment site and whom to ask."""
+        rows = ((("לזכות", self.payee), ("בנק", self.bank), ("סניף", self.branch), ("חשבון", self.account)), (("קישור לתשלום", self.link), ("לבירורים", self.phone)))
+        return tuple(row for row in (tuple((name, value) for name, value in r if value) for r in rows) if row)
 
 
 @dataclass(frozen=True)
@@ -259,6 +285,9 @@ class BillSnapshot:
     snapshot_hash: str = ""  # first 12 hex of sha256(canonical snapshot), printed in the footer
     tou_bands: tuple[str, ...] = ()  # EL5: band names of the daily table, in the tariff's order
     tou_daily: tuple[TouDay, ...] = ()  # EL5: the daily time-of-use table (empty for a fixed price)
+    start_time: str = ""  # HH:MM of a bill that begins, or ends, inside a day (TURNOVER-HOUR-AND-CARD-2800)
+    end_time: str = ""
+    pay: HowToPay | None = None  # None: the bill was issued without it
     water: bool = False  # the quantities (the `..kwh` fields) are cubic metres, 3 places
 
     @property
@@ -371,6 +400,7 @@ class BillSnapshot:
         p_start, p_end = to_date(period.get("from"), "period.from"), to_date(period.get("to"), "period.to")
         if p_end < p_start:
             raise BillSnapshotError("period.to is before period.from")
+        start_time, end_time = (_time(period.get(k), f"period.{k}") for k in ("from_time", "to_time"))
         if (p_end - p_start).days > 800:
             raise BillSnapshotError("period is implausibly long")
 
@@ -386,7 +416,7 @@ class BillSnapshot:
 
         due = _opt_date(bill.get("due_date") or bill.get("expected_due_date"), "bill.due_date")
         return cls(
-            mark=mark, number=number, period_start=p_start, period_end=p_end, business=business, customer=customer,
+            mark=mark, number=number, period_start=p_start, period_end=p_end, start_time=start_time, end_time=end_time, business=business, customer=customer,
             meters=tuple(meters), charges=tuple(charges),
             total_kwh=to_decimal(totals.get(q), f"totals.{q}"), water=water,
             subtotal=to_decimal(totals.get("amount_ex_vat"), "totals.amount_ex_vat"),
@@ -403,7 +433,14 @@ class BillSnapshot:
             footer_note=clean_text(biz.get("footer_note"), MAX_NOTES_CHARS, multiline=True),
             previous_kwh=prev_kwh, history=points, same_period_last_year=ly,
             snapshot_hash=str(raw["sealed_id"]) if _SEALED_ID.match(str(raw.get("sealed_id") or "")) else sealed_id(raw),
-            tou_bands=tou_bands, tou_daily=tou_daily)
+            tou_bands=tou_bands, tou_daily=tou_daily, pay=_how_to_pay(raw.get("how_to_pay")))
+
+
+def _how_to_pay(value: Any) -> HowToPay | None:
+    if not isinstance(value, Mapping):
+        return None
+    said = {k: clean_text(v, MAX_PAY_CHARS, multiline=k == "text") for k in HowToPay.__dataclass_fields__ if isinstance(v := value.get(k), str)}
+    return HowToPay(**said) if any(said.values()) else None
 
 
 def _tou_table(t: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[TouDay, ...]]:
