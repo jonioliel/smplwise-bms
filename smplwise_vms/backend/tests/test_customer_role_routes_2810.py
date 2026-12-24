@@ -14,7 +14,7 @@ from customer_role_world import API, FAMILIES, NOTHING, routes
 from fastapi.testclient import TestClient
 from test_customer_role_2800 import OPENS
 from test_customer_role_building_2800 import BINA, BOTH, OF_B, OREN, hidden, person, two  # noqa: F401 (the world: building A, building B, a customer of both)
-from test_customer_turnover_2780 import AUGUST, NEW, OLD, URL, codes, w, water  # noqa: F401
+from test_customer_turnover_2780 import AUG1, AUGUST, NEW, NOW, OLD, URL, WATER, codes, w, water  # noqa: F401
 from test_page_routes_2770 import app_routes
 
 THING = "what the path names is of her building, or is nowhere"
@@ -165,6 +165,38 @@ def test_days_billed_in_another_building_are_told_without_whose_they_are(two):  
     assert joined["number"] in kept.text and read.status_code == 200 and [m for m in marks if m in read.text] == []
     [confirmed] = [e for e in read.json()["items"] if e["action"] == "issue_confirmed"]
     assert sorted(b["number"] for b in confirmed["details"]["bills"]) == sorted(["", w.bs["both_a"]["number"]])
+
+
+def test_the_same_is_told_of_the_water(two, water, settings):  # noqa: F811
+    """The warning, the refusal and the history of a water bill: another issued bill of the meter, in an account that reaches B."""
+    from test_water_billing_s3 import feed_hourly, meter
+
+    from smplwise.services import energy_formula as fx
+
+    w, base, hers_too, of_b = two, WATER, two.water_meter, meter(two.c, "sensor.water_main")  # noqa: F811
+    feed_hourly(settings, {of_b: 20}, int(AUG1.timestamp()), int(NOW.timestamp()))
+    with w.db.connection() as conn:
+        conn.execute("UPDATE water_meters SET floor_id = ?, unit_id = ? WHERE id = ?", (w.ids["floor2"], w.ids["a5"], hers_too))
+        conn.execute("UPDATE water_meters SET floor_id = ?, unit_id = NULL WHERE id = ?", (w.ids["floor_b1"], of_b))
+    account = lambda c, name, text: w.ask("POST", f"{base}/accounts", {  # noqa: E731
+        "name": name, "customer_id": c["billing"]["id"], "tariff_id": water["tariff"]["id"], "auto_mode": "off", "first_period_start": "2026-08-01",
+        "formula": {"ast": fx.parse_text(text, {hers_too: "x", of_b: "y"})}}, expect=201)
+    joined = w.issue(w.draft(account(w.both, "מים משותף", "[x] + [y]")["id"], AUGUST, base), base)
+    bill = w.draft(account(w.oren, "מים שלה", "[x]")["id"], AUGUST, base)
+    url, marks = f"{base}/bills/{bill['id']}", [joined["id"], joined["number"], joined["account_id"], "מים משותף", BOTH]
+    ask = lambda user, method, path, body=None: w.c.request(method, path, json=body, headers=as_user(user) if user else {})  # noqa: E731
+    everything, hers = (ask(u, "GET", f"{url}/before-issue") for u in ("", "rona"))
+    assert everything.status_code == hers.status_code == 200, hers.text
+    assert all(m in everything.text for m in marks) and [m for m in marks if m in hers.text] == []
+    [told] = hers.json()["billed"]
+    assert (told["number"], told["meters"][0]["id"]) == ("", hers_too) and hers.json()["revision"] == everything.json()["revision"]
+    body = {"row_version": bill["row_version"], "client_request_id": "k" * 32}
+    refused = ask("rona", "POST", f"{url}/issue", body)
+    assert refused.status_code == 409 and "issue_needs_confirmation" in refused.text and [m for m in marks if m in refused.text] == []
+    done = ask("rona", "POST", f"{url}/issue", {**body, "seen": hers.json()["revision"], "reason": "נבדק"})
+    assert done.status_code == 200, done.text
+    kept, read = (ask(u, "GET", f"{url}/events") for u in ("", "rona"))
+    assert joined["number"] in kept.text and read.status_code == 200 and [m for m in marks if m in read.text] == []
 
 
 # ================================================================ a mix of permissions
