@@ -5,6 +5,7 @@ from __future__ import annotations
 import email
 import email.policy
 import json
+import re
 import time
 
 import pytest
@@ -329,18 +330,27 @@ def _started(world) -> list[dict]:
         return [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE source = 'notify.mail_people'").fetchall()]
 
 
-def test_after_the_upgrade_the_administrators_are_told_once_which_addresses_get_less(mail):
+def _told(row: dict) -> int:
+    """How many addresses it says. It stays in the notification centre long after the details of a person were deleted, so it never says which."""
+    assert "@" not in json.dumps(row, ensure_ascii=False), "neither in the text nor in its data"
+    [n] = re.findall(r"\d+", row["body"])
+    return int(n)
+
+
+def test_after_the_upgrade_the_administrators_are_told_once_how_many_addresses_get_less(mail):
     (row,) = _upgraded(mail, ADMIN, OPS2, OPS3, NOBODY)
     assert mail.recipients(row["id"]) == {"joni"} and row["severity"] == "info" and row["link"] == "#/system/notifications?section=mail"
-    assert OPS2 in row["body"] and OPS3 in row["body"] and ADMIN not in row["body"] and NOBODY not in row["body"]
-    assert "דואר יוצא" in row["body"] and len(row["body"]) <= 180
+    assert _told(row) == 2, "not the one of the administrator, and not the one that is nobody's"
+    assert "הגדרות › התראות › דואר יוצא" in row["body"] and len(row["body"]) <= 180
     _send(mail)
     assert _got(mail) == [], "in the notification centre only"
     assert _started(mail) == [], "once"
+    seen = mail.c.get(f"{API}/notifications/settings").json()["email"]["people"]
+    assert {p["address"] for p in seen} == {ADMIN, OPS2, OPS3}, "which they are is in the settings"
     assert mail.c.put(f"{API}/me/prefs", json={"ui.lang": "en"}).status_code == 200
     (row,) = _upgraded(mail, OPS2)
     (shown,) = [n for n in mail.inbox() if n["source"] == "notify.mail_people"]
-    assert "Outgoing mail" in shown["body"] and OPS2 in shown["body"]
+    assert _told(row) == _told(shown) == 1 and "Settings › Notifications › Outgoing mail" in shown["body"]
 
 
 @pytest.mark.parametrize("recipients", [(), (NOBODY,), (ADMIN,), (ADMIN, NOBODY)])
@@ -354,19 +364,19 @@ def test_a_blocked_person_and_an_administrator_who_is_left_out_of_a_source_get_l
     with mail.db.connection() as conn:
         conn.execute("UPDATE users SET active = 0 WHERE id = 'dev-ops2'")
     (row,) = _upgraded(mail, ADMIN, OPS2)
-    assert OPS2 in row["body"] and ADMIN not in row["body"]
+    assert _told(row) == 1
     _policy(mail, "camera.offline", rule="users", user_ids=["dev-vera"])
     (row,) = _upgraded(mail, ADMIN)
-    assert ADMIN in row["body"]
+    assert _told(row) == 1, "now the administrator, who is not among the people of a mailed source"
 
 
-def test_many_long_addresses_are_counted_and_the_way_to_the_setting_is_never_cut(mail):
-    addresses = [f"{'x' * 40}{i}@example.test" for i in range(6)]
+def test_many_addresses_are_only_counted(mail):
+    addresses = [f"{'x' * 40}{i}@example.test" for i in range(12)]
     with mail.db.connection() as conn:
         for i, a in enumerate(addresses):
             conn.execute("INSERT INTO users(id, username, source, email, active, first_seen_at, last_seen_at) VALUES (?, ?, 'dev', ?, 1, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')", (f"dev-x{i}", f"x{i}", a))
     (row,) = _upgraded(mail, *addresses)
-    assert addresses[0] in row["body"] and "ועוד 5" in row["body"] and "דואר יוצא" in row["body"] and len(row["body"]) < 180
+    assert _told(row) == 12 and "דואר יוצא" in row["body"] and len(row["body"]) <= 180
 
 
 # ---------------------------------------------------------------- an address that is a person's no more
