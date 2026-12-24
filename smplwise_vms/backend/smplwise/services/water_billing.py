@@ -43,6 +43,7 @@ from . import energy_formula as fx
 from . import energy_periods as per
 from . import energy_pricing as px
 from . import energy_store as st
+from . import how_to_pay
 from . import water_meters as wm
 from . import water_settings as ws
 from .customer_span import among
@@ -776,6 +777,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": notes[:MAX_NOTES],
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
+        **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
     }
     return Computed(snapshot, totals["m3"], totals["total"])
 
