@@ -240,6 +240,17 @@ CUSTOMER-PHONE-SCOPE-2800 is in that train. Its rule, that a telephone of a resi
 this row added (`customers.Reach`, the details of a card without bills) asks `viewer.sees_phones(building)` for each building. After the merge: `customer_corrections.separate` returns a pair, and
 `turnover_card._no_room` gets `reach`. Then `scripts/gen_wire_types.py --check`, and the wide round.
 
+### With the other customers' rows of 2.81
+
+A trial merge on `962b3f9180` is on `pilot/CUSTOMERS-MERGE-2810`, in this order: `CUSTOMER-RESTORE-ACCESS-2800`, `RESTORE-KEEPS-REMOVED-2810`, this row,
+`CUSTOMER-CARD-ONE-REQUEST-2810`. The conflicts are resolved there. One rule is added there and is needed by whoever merges by hand: the two routes
+`GET /customers/{customer_id}/resident-view` and `.../{card_id}` are **id, whole**: only whoever reads every bill of the customer reads them.
+
+2.80 also opened six routes to the role after this row was cut: `before-issue`, `jumps` and `jumps/preview` of a bill, electricity and water. They stand
+behind the same gate, and the trial merge `pilot/CUSTOMERS-MERGE-2810` adds them to `HOW`. What is said before an issue may speak of a bill of another
+building; there the meter and the days are told, and not the customer, the account or the number (`before_issue.Found.named`, `as_read` for the history of the
+bill). Take `services/before_issue.py`, both billing routers, `before-issue-text.ts` and the tests from that branch (`bec6d660cd`).
+
 ## 8. For the register
 
 `management/tasks.json`:
