@@ -79,7 +79,7 @@ class BillKind:
 def get_bill(kind: BillKind, conn: sqlite3.Connection, bid: str) -> sqlite3.Row:
     row = conn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bid,)).fetchone()
     if not row:
-        raise not_found("החיוב לא נמצא.")
+        raise not_found("החשבון הזה לא נמצא.")
     return row
 
 
@@ -101,7 +101,7 @@ def audit(kind: BillKind, conn: sqlite3.Connection, actor: Any | None, action: s
 
 def check_version(row: sqlite3.Row, row_version: int | None) -> None:
     if row_version is not None and row["row_version"] != row_version:
-        raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
+        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
 
 
 def mark_sent(kind: BillKind, conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, actor: Any, request_id: str | None,
@@ -109,7 +109,7 @@ def mark_sent(kind: BillKind, conn: sqlite3.Connection, bid: str, at: str, how: 
     row = get_bill(kind, conn, bid)
     check_version(row, row_version)
     if row["state"] not in ("issued", "sent"):
-        raise conflict("bill_state", tpl("אי אפשר לסמן כנשלח חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לסמן כנשלח חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     conn.execute(f"UPDATE {kind.table} SET state = 'sent', sent_at = ?, sent_how = ?, sent_note = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (at, how, note, now_iso(), bid))
     event(kind, conn, bid, "sent", actor, {"how": how})
@@ -121,7 +121,7 @@ def mark_paid(kind: BillKind, conn: sqlite3.Connection, bid: str, at: str, refer
     row = get_bill(kind, conn, bid)
     check_version(row, row_version)
     if row["state"] not in ("issued", "sent"):
-        raise conflict("bill_state", tpl("אי אפשר לסמן כשולם חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לסמן כשולם חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     conn.execute(f"UPDATE {kind.table} SET state = 'paid', paid_at = ?, paid_ref = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (at, reference, now_iso(), bid))
     event(kind, conn, bid, "paid", actor)
@@ -135,7 +135,7 @@ def void_bill(kind: BillKind, conn: sqlite3.Connection, bid: str, reason: str, a
     if not reason or not reason.strip():
         raise ApiError(422, "reason_required", "חובה לציין סיבת ביטול.", details={})
     if row["state"] not in ("issued", "sent"):
-        raise conflict("bill_state", tpl("אי אפשר לבטל חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לבטל חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     conn.execute(f"UPDATE {kind.table} SET state = 'void', void_reason = ?, voided_at = ?, row_version = row_version + 1, updated_at = ? WHERE id = ?",
                  (reason.strip(), now_iso(), now_iso(), bid))
     event(kind, conn, bid, "void", actor, {"reason": reason.strip()})
@@ -148,10 +148,10 @@ def open_correction(kind: BillKind, conn: sqlite3.Connection, bid: str) -> sqlit
 
 def check_correctable(kind: BillKind, conn: sqlite3.Connection, row: sqlite3.Row) -> None:
     if row["state"] not in kind.issued_states:
-        raise conflict("bill_state", tpl("אי אפשר לתקן חיוב במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
+        raise conflict("bill_state", tpl("אי אפשר לתקן חשבון במצב {state_he}.", state_he=kind.state_he[row['state']]), state=row["state"])
     existing = open_correction(kind, conn, row["id"])
     if existing:
-        raise conflict("bill_state", "כבר קיימת טיוטת תיקון לחיוב זה.", bill_id=existing["id"], state=row["state"])
+        raise conflict("bill_state", "כבר קיימת טיוטת תיקון לחשבון זה.", bill_id=existing["id"], state=row["state"])
 
 
 # ====================================================================== overlap, numbering and the seal
@@ -176,7 +176,7 @@ def overlapping(kind: BillKind, conn: sqlite3.Connection, aid: str, p: per.Perio
 
 
 def overlap_error(r: sqlite3.Row) -> ApiError:
-    return conflict("period_overlap", tpl("התקופה חופפת לחיוב {number} שכבר הונפק.", number=r['number']), bill_id=r["id"], number=r["number"])
+    return conflict("period_overlap", tpl("התקופה חופפת לחשבון {number} שכבר הונפק.", number=r['number']), bill_id=r["id"], number=r["number"])
 
 
 def refuse_days(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> None:
@@ -206,7 +206,7 @@ def number_for(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, cust
     number = base + (f"/{seq}" if seq > 1 else "") + (f"-{rev}" if rev > 1 else "")
     for t in kind.number_tables:
         if conn.execute(f"SELECT 1 FROM {t} WHERE number = ?", (number,)).fetchone():
-            raise conflict("number_taken", "מספר החיוב כבר נוצל. יש לנסות שוב.", number=number)
+            raise conflict("number_taken", "מספר החשבון כבר נוצל. יש לנסות שוב.", number=number)
     return number, base, seq
 
 
@@ -363,9 +363,9 @@ def store_recalculated(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.R
     """`said`: the event (its action and details) of an act that changed the draft, instead of a plain computation; its caller audits it."""
     cur = get_bill(kind, conn, bill["id"])
     if cur["state"] != "draft":
-        raise conflict("bill_not_draft", "החיוב אינו טיוטה.", state=cur["state"])
+        raise conflict("bill_not_draft", "החשבון אינו טיוטה.", state=cur["state"])
     if cur["row_version"] != row_version:
-        raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["row_version"])
+        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["row_version"])
     eb = _eb()  # TURNOVER-SEAL-2790: a draft that cannot be issued gets no new total to look at
     account_span.refuse_bill(conn, kind.name, cur["account_id"], per.Period(eb._date(cur["period_start"]), eb._date(cur["period_end"])))
     snap = comp.snapshot
@@ -386,7 +386,7 @@ def delete_draft(kind: BillKind, conn: sqlite3.Connection, bid: str, row_version
     if row["state"] != "draft":
         raise conflict("bill_not_draft", "אפשר למחוק רק טיוטה.", state=row["state"])
     if row["row_version"] != row_version:
-        raise conflict("revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
+        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["row_version"])
     conn.execute(f"DELETE FROM {kind.table} WHERE id = ?", (bid,))
     conn.execute(f"DELETE FROM {kind.events_table} WHERE bill_id = ?", (bid,))
     audit(kind, conn, actor, "bill.delete", bid, request_id, {"account_id": row["account_id"]})
@@ -516,11 +516,11 @@ def guard_cycle_change(kind: BillKind, conn: sqlite3.Connection, row: sqlite3.Ro
         return None
     draft = conn.execute(f"SELECT id FROM {kind.table} WHERE account_id = ? AND state = 'draft' ORDER BY created_at LIMIT 1", (row["id"],)).fetchone()
     if draft is not None:
-        raise conflict("cycle_change_open_draft", "אי אפשר לשנות את מחזור החיוב כשיש לחשבון טיוטה פתוחה. יש להנפיק או למחוק אותה קודם.",
+        raise conflict("cycle_change_open_draft", "אי אפשר לשנות כל כמה זמן מופק חשבון כשיש לקבוצת המונים טיוטה פתוחה. יש להנפיק או למחוק אותה קודם.",
                        bill_id=draft["id"])
     if "first_period_start" in changed:
         if str(f["first_period_start"]) != str(last):
-            raise conflict("cycle_start_mismatch", tpl("אחרי שהונפקו חיובים, המחזור החדש מתחיל ביום שבו הסתיים החיוב האחרון ({last_billed_end}).",
+            raise conflict("cycle_start_mismatch", tpl("אחרי שהונפקו חשבונות, המחזור החדש מתחיל ביום שבו הסתיים החשבון האחרון ({last_billed_end}).",
                                                        last_billed_end=str(last)),
                            last_billed_end=str(last), first_period_start=str(f["first_period_start"]))
         return str(last)

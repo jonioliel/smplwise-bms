@@ -36,8 +36,8 @@ _EN: dict[str, str] = {
     # the customer and the period
     "לכבוד": "To",
     "מספר לקוח: {}": "Customer number: {}",
-    "חשבון: {}": "Account: {}",
-    "תקופת החיוב": "Billing period",
+    "קבוצת מונים: {}": "Account: {}",
+    "תקופת החשבון": "Billing period",
     "{} בשעה {}": "{} at {}",
     "ימים": "days",
     "תעריף: {}": "Tariff: {}",
@@ -71,7 +71,7 @@ _EN: dict[str, str] = {
     "על המונה: {}": "On the meter: {}",
     "יחס שנאי {}": "Transformer ratio {}",
     "יחס שנאי {} בתחילת התקופה, {} בסופה": "Transformer ratio {} at period start, {} at its end",
-    "נוסחת החשבון: {}": "Account formula: {}",
+    "נוסחת החישוב: {}": "Account formula: {}",
     # the lines
     "פירוט": "Item",
     "כמות": "Quantity",
@@ -98,18 +98,18 @@ _EN: dict[str, str] = {
     "פירוט יומי לפי שעות (קוט״ש)": "Daily usage by hours (kWh)",
     "תאריך": "Date",
     "סה״כ": "Total",
-    "הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחיוב מחושב מסיכום כל פס בתקופה.":
+    "הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחשבון מחושב מסיכום כל פס בתקופה.":
         "The daily table is for information; each value is rounded on its own, and the charge is worked out from the total of each band in the period.",
     # the notes
     "המחיר נקבע כולל מע״מ": "The price was set including VAT.",
     "הערות:": "Notes:",
-    "* המונה {} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {}. החיוב כולל רק מה שנמדד.":
+    "* המונה {} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {}. החשבון כולל רק מה שנמדד.":
         "* Meter {} was not reporting when the bill was issued. Last report: {}. Only what was measured is billed.",
     " תאריך הדיווח האחרון: {}.": " Last report: {}.",
     "חשבון מתוקן: חשבון זה מחליף את חשבון מספר {}.": "Corrected bill: this bill replaces bill number {}.",
     "חשבון זה בוטל ואינו בתוקף.": "This bill was cancelled and is not valid.",
     "העתק של החשבון המקורי.": "A copy of the original bill.",
-    "טיוטה ללא צריכה: המונים לא דיווחו בתקופה, ולכן אין שורות חיוב. החישוב יתעדכן כשיגיעו קריאות.":
+    "טיוטה ללא צריכה: המונים לא דיווחו בתקופה, ולכן אין שורות בחשבון. החישוב יתעדכן כשיגיעו קריאות.":
         "A draft without usage: the meters did not report in this period, so there are no charge lines. It is worked out again when readings arrive.",
     # the foot of the page
     "עמוד": "Page",

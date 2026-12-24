@@ -215,7 +215,7 @@ test.describe('bill page: every state', () => {
     await screen(page, 'bill');
     await page.locator('[data-act="pdf"]').click();
     await expect(page.locator('[data-pdf-error]')).toHaveAttribute('data-pdf-code', 'pdf_no_lines');
-    await expect(page.locator('[data-pdf-error]')).toContainText('אין שורות חיוב');
+    await expect(page.locator('[data-pdf-error]')).toContainText('אין שורות בחשבון');
     await expect(page.locator('[data-pdf-retry]')).toHaveCount(0); // the blind retry cannot help: the bill itself has nothing to print
     await open(page, bill('b104'), { ctl: { pdf_error: 'pdf_invalid_snapshot' } });
     await screen(page, 'bill');
@@ -363,7 +363,7 @@ test.describe('generate a bill', () => {
     await screen(page, 'account');
     await page.locator('[data-create-bill]').click();
     const d = page.locator('[data-bill-create]');
-    await expect(d.locator('.alert.err')).toContainText('כבר קיים חיוב 2026-09-0001');
+    await expect(d.locator('.alert.err')).toContainText('כבר קיים חשבון 2026-09-0001');
     await expect(d.locator('[data-create]')).toHaveAttribute('disabled', '');
     await shot(page, info, 'dialog-generate-overlap');
     // the current period up to today is free

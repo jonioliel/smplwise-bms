@@ -520,7 +520,7 @@ test.describe('an account', () => {
     const e = page.locator('elec-formula-editor');
     await e.locator('[data-add-virtual]').click();
     await e.locator('[data-virtual-option="vm-offices"]').click();
-    await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לחשבון');
+    await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לקבוצת המונים');
     await expect(page.locator('[data-virtual-copied]')).toContainText('לא ישנה את החשבון');
     // the nine offices, one chain as the server makes it: pluses and no brackets
     await expect(e.locator('[data-tok="meter"]')).toHaveCount(9);
@@ -579,7 +579,7 @@ test.describe('an account', () => {
     await expect(e.locator('[data-tok="meter"]')).toHaveCount(3);
     await page.waitForTimeout(2000);
     await expect(e.locator('[data-tok="meter"]')).toHaveCount(3);
-    await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לחשבון');
+    await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לקבוצת המונים');
     // and what a person writes while a copy is on its way stays
     await e.locator('[data-add-virtual]').click();
     await e.locator('[data-virtual-option="vm-offices"]').click();

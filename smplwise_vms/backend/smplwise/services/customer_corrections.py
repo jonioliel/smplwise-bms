@@ -37,7 +37,7 @@ register("customer_corrections", {
     "billed_plain": ("כבר הופק חשבון לימים {first} עד {last}, ולכן אי אפשר לתקן את תאריך הכניסה.",
                      "A bill was already issued for {first} to {last}, so the first day cannot be corrected."),
     "draft": ("יש טיוטת חשבון לימים {first} עד {last}. יש למחוק אותה ולתקן שוב.", "There is a draft bill for {first} to {last}. Delete it and correct the day again."),
-    "accounts_needed": ("ללקוח יש עוד מקומות. יש לסמן אילו חשבונות שייכים למקום הזה, כי תאריך הכניסה משנה גם אותם.",
+    "accounts_needed": ("ללקוח יש עוד מקומות. יש לסמן אילו קבוצות מונים שייכות למקום הזה, כי תאריך הכניסה משנה גם אותם.",
                         "The customer holds more places. Mark the accounts that belong to this one, because the first day changes them too."),
     "nothing_to_separate": ("אין מה להפריד: הלקוח רשום רק בצד אחד, בחשבונות או בדיירים.", "There is nothing to separate: the customer is on one side only, the bills or the residents."),
     "separate_turnover": ("הלקוח השתתף בהחלפת לקוח עם חשבונות. מבטלים קודם את ההחלפה, ואז אפשר להפריד.",

@@ -40,7 +40,7 @@ function renderMeterBackup(h: SystemDiagnostics) {
   const m = h.meterBackup;
   if (!m) return nothing;
   const size = m.bytes != null && m.bytes > 0 ? tr(' (כרגע {fmtBytes})', { fmtBytes: fmtBytes(m.bytes) }) : '';
-  return html`<div class="row" data-backup-meters><span class="lbl">${tr('נתוני מוני החשמל')}<span class="muted">${m.on ? tr('כל הקריאות נכנסות לגיבוי{size}', { size }) : tr('בלי הקריאות עצמן; מונים, חיובים וסיכומים יומיים נכנסים תמיד')}</span></span>
+  return html`<div class="row" data-backup-meters><span class="lbl">${tr('נתוני מוני החשמל')}<span class="muted">${m.on ? tr('כל הקריאות נכנסות לגיבוי{size}', { size }) : tr('בלי הקריאות עצמן; מונים, חשבונות וסיכומים יומיים נכנסים תמיד')}</span></span>
       <sw-toggle data-backup-meters-toggle ?checked=${m.on} ?disabled=${!m.editable || h.meterBackupBusy} label=${tr('לכלול את נתוני המונים בגיבוי')} labelHidden
         @change=${(e: CustomEvent<{ checked: boolean }>) => void toggleMeterBackup(h, e.detail.checked)}></sw-toggle></div>
     ${h.meterBackupError ? html`<div class="msg err" role="alert" data-backup-meters-error>${h.meterBackupError}</div>` : nothing}`;

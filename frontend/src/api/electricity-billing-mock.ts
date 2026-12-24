@@ -459,7 +459,7 @@ function buildSnapshot(a: MA, from: string, to: string, number: string | null, s
     const end = building ? building.endReading(id, to) : r2(m.reading - (to === MOCK_TODAY ? 0 : m.month));
     const k = coef[id] ?? 1;
     const stale = m.status === 'stale' && !building; // the mockup's bills end before its silent meters stopped
-    if (stale) notes.push({ code: 'meter_not_reporting', text_he: `${m.name} לא מדווח מאז 03.10.2026 18:40. הצריכה שלאחר מכן תחויב בחיוב הבא.` });
+    if (stale) notes.push({ code: 'meter_not_reporting', text_he: `${m.name} לא מדווח מאז 03.10.2026 18:40. הצריכה שלאחר מכן תחויב בחשבון הבא.` });
     return {
       meter_id: id, name: m.name, coefficient: String(k),
       start: { at: `${from}T00:00:00Z`, reading_kwh: dec(r2(end - use)), kind: 'reading' },
@@ -596,7 +596,7 @@ function seedOpening(s: BillSnapshot): void {
   }
   if (m1) {
     m1.start = { at: `${addDays(s.period.from, -1)}T21:00:00Z`, reading_kwh: null, kind: 'none' };
-    s.notes.push({ code: 'opening_unknown', text_he: `קריאת הפתיחה של המונה ${m1.name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.` });
+    s.notes.push({ code: 'opening_unknown', text_he: `קריאת הפתיחה של המונה ${m1.name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החשבון כולל רק צריכה שנמדדה.` });
   }
 }
 seedBills();
@@ -611,7 +611,7 @@ async function tick(): Promise<void> {
 const persona = () => demoControl().persona ?? 'full';
 const moneyAllowed = () => persona() !== 'view';
 const guardMoney = (): void => {
-  if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחיובים.');
+  if (!moneyAllowed()) throw err(403, 'forbidden', 'אין הרשאה לחשבונות.');
 };
 const guardManage = (): void => {
   if (persona() !== 'full') throw err(403, 'forbidden', 'אין הרשאה לניהול.');
@@ -730,12 +730,12 @@ function wireAccount(a: MA): Account {
 }
 const getAccWire = (id: string): MA => {
   const a = accounts.find((x) => x.id === id);
-  if (!a) throw err(404, 'not_found', 'החשבון לא נמצא.');
+  if (!a) throw err(404, 'not_found', 'קבוצת המונים לא נמצאה.');
   return a;
 };
 const getBillRaw = (id: string): StoredBill => {
   const b = bills.find((x) => x.id === id);
-  if (!b) throw err(404, 'not_found', 'החיוב לא נמצא.');
+  if (!b) throw err(404, 'not_found', 'החשבון הזה לא נמצא.');
   return b;
 };
 /** bills whose PDF was produced on request in this session (stored), and the last failed attempt per bill */
@@ -771,7 +771,7 @@ const log = (b: StoredBill, text: string): void => {
 };
 /** `row_version` given and not the bill's: someone changed the bill meanwhile */
 const staleVersion = (b: StoredBill, v: number | undefined): void => {
-  if (v !== undefined && v !== b.row_version) throw err(409, 'revision_conflict', 'החיוב השתנה בינתיים. רעננו ונסו שוב.');
+  if (v !== undefined && v !== b.row_version) throw err(409, 'revision_conflict', 'החשבון השתנה בינתיים. רעננו ונסו שוב.');
 };
 const overlaps = (accountId: string, from: string, to: string): StoredBill | undefined =>
   bills.find((b) => b.account_id === accountId && b.state !== 'void' && b.state !== 'draft' && !(to < b.period.from || from > b.period.to));
@@ -855,7 +855,7 @@ export const mockBackend: ElecBackend = {
   async createAccount(body: AccountBody, afterSave) {
     await tick();
     guardManage();
-    if (!body.name.trim()) throw err(422, 'validation', 'צריך לתת שם לחשבון.', { fields: { name: 'צריך לתת שם לחשבון' } });
+    if (!body.name.trim()) throw err(422, 'validation', 'צריך לתת שם לקבוצת המונים.', { fields: { name: 'צריך לתת שם לקבוצת המונים' } });
     if (!customers.some((x) => x.id === body.customer_id)) throw err(422, 'validation', 'צריך לבחור לקוח.', { fields: { customer_id: 'צריך לבחור לקוח' } });
     const a: MA = {
       id: `a${accounts.length + 10}`, name: body.name.trim(), customer_id: body.customer_id, ast: body.formula.ast, tariff_id: body.tariff_id, months: body.period_months, anchor_day: body.period_anchor_day,
@@ -877,7 +877,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardManage();
     const a = getAccWire(id);
-    if (a.revision !== revision) throw err(409, 'revision_conflict', 'החשבון השתנה בינתיים. רעננו ונסו שוב.');
+    if (a.revision !== revision) throw err(409, 'revision_conflict', 'קבוצת המונים השתנתה בינתיים. רעננו ונסו שוב.');
     if (body.name !== undefined) a.name = body.name;
     if (body.customer_id) a.customer_id = body.customer_id;
     if (body.formula) a.ast = body.formula.ast;
@@ -937,7 +937,7 @@ export const mockBackend: ElecBackend = {
   async deleteCustomer(id) {
     await tick();
     guardManage();
-    if (accounts.some((a) => a.customer_id === id)) throw err(409, 'customer_has_accounts', 'ללקוח יש חשבונות פעילים. אי אפשר למחוק אותו.');
+    if (accounts.some((a) => a.customer_id === id)) throw err(409, 'customer_has_accounts', 'ללקוח יש קבוצות מונים פעילות. אי אפשר למחוק אותו.');
     customers = customers.filter((c) => c.id !== id);
   },
   async listTariffs() {
@@ -1005,7 +1005,7 @@ export const mockBackend: ElecBackend = {
       applies_from: applyFrom,
       old: { effective_from: target.effective_from, price: target.price, price_mode: target.price_mode },
       new: { effective_from: applyFrom, price: b.definition ? null : b.price, price_mode: b.price_mode },
-      message_he: sealedThrough ? `החשבונות שכבר הופקו לא ישתנו. המחיר המתוקן יחול מ-${applyFrom.split('-').reverse().join('.')}.` : 'המחיר יוחלף. טיוטות, תחזית וחיובים עתידיים יחושבו במחיר החדש.',
+      message_he: sealedThrough ? `החשבונות שכבר הופקו לא ישתנו. המחיר המתוקן יחול מ-${applyFrom.split('-').reverse().join('.')}.` : 'המחיר יוחלף. טיוטות, תחזית וחשבונות עתידיים יחושבו במחיר החדש.',
     };
     if (!o.confirm) return { applied: false, plan };
     t.name = b.name.trim();
@@ -1072,7 +1072,7 @@ export const mockBackend: ElecBackend = {
     guardManage();
     const v = vatItems.find((x) => x.id === id);
     if (!v) throw err(404, 'not_found', 'שיעור המע״מ לא נמצא.');
-    if (v.used) throw err(409, 'tariff_in_use', 'שיעור המע״מ שימש בחיוב שהונפק ואינו ניתן למחיקה.');
+    if (v.used) throw err(409, 'tariff_in_use', 'שיעור המע״מ שימש בחשבון שהונפק ואינו ניתן למחיקה.');
     vatItems = vatItems.filter((x) => x.id !== id);
     return mockBackend.getVat();
   },
@@ -1119,9 +1119,9 @@ export const mockBackend: ElecBackend = {
     if (code === 'tariff_missing') throw err(422, 'tariff_missing', 'אין מחיר בתוקף בתאריך הזה. הגדירו מחיר בהגדרות.');
     if (code === 'vat_missing') throw err(422, 'vat_missing', 'אין שיעור מע״מ בתוקף בתאריך הזה. הגדירו שיעור בהגדרות.');
     if (!isIsoDate(from) || !isIsoDate(to) || to < from) throw err(422, 'period_invalid', 'תאריך הסיום חייב להיות אחרי תאריך ההתחלה.');
-    if (to > MOCK_TODAY) throw err(422, 'period_invalid', 'אי אפשר להפיק חיוב לתקופה שעוד לא הסתיימה.');
+    if (to > MOCK_TODAY) throw err(422, 'period_invalid', 'אי אפשר להפיק חשבון לתקופה שעוד לא הסתיימה.');
     const o = overlaps(accountId, from, to);
-    if (o || code === 'period_overlap') throw err(409, 'period_overlap', `כבר קיים חיוב ${o?.number ?? '2026-09-0001'} לתקופה הזו. אפשר לתקן אותו במקום ליצור חדש.`, { number: o?.number ?? '2026-09-0001', bill_id: o?.id ?? 'b102' });
+    if (o || code === 'period_overlap') throw err(409, 'period_overlap', `כבר קיים חשבון ${o?.number ?? '2026-09-0001'} לתקופה הזו. אפשר לתקן אותו במקום ליצור חדש.`, { number: o?.number ?? '2026-09-0001', bill_id: o?.id ?? 'b102' });
     const dup = bills.find((b) => b.account_id === accountId && b.state === 'draft' && b.period.from === from && b.period.to === to);
     if (dup) throw err(409, 'draft_exists', 'כבר קיימת טיוטה לתקופה הזו.', { bill_id: dup.id });
     const b = pushBill({ a: accountId, from, to, kwh: periodKwh(a, from, to), state: 'draft', issued: null, number: null, events: [{ at: `${MOCK_TODAY}T09:30`, text: 'טיוטה נוצרה' }] });
@@ -1216,7 +1216,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
-    if (b.state !== 'issued') throw err(409, 'bill_state', 'אפשר לסמן כנשלח רק חיוב שהונפק.', { state: b.state });
+    if (b.state !== 'issued') throw err(409, 'bill_state', 'אפשר לסמן כנשלח רק חשבון שהונפק.', { state: b.state });
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
@@ -1229,7 +1229,7 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
-    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לסמן כשולם רק חיוב שהונפק או נשלח.', { state: b.state });
+    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לסמן כשולם רק חשבון שהונפק או נשלח.', { state: b.state });
     staleVersion(b, body.row_version);
     const at = body.at ?? MOCK_TODAY;
     if (!isIsoDate(at)) throw err(422, 'validation', 'תאריך לא תקין.', { fields: { at: 'תאריך לא תקין' } });
@@ -1243,9 +1243,9 @@ export const mockBackend: ElecBackend = {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
-    if (b.state === 'draft' || b.state === 'void') throw err(409, 'bill_state', 'אפשר לתקן רק חיוב שהונפק.', { state: b.state });
+    if (b.state === 'draft' || b.state === 'void') throw err(409, 'bill_state', 'אפשר לתקן רק חשבון שהונפק.', { state: b.state });
     const exists = bills.find((x) => x.replaces_bill_id === b.id && x.state === 'draft');
-    if (exists) throw err(409, 'bill_state', 'כבר קיימת טיוטה מתוקנת לחיוב הזה.', { bill_id: exists.id });
+    if (exists) throw err(409, 'bill_state', 'כבר קיימת טיוטה מתוקנת לחשבון הזה.', { bill_id: exists.id });
     const n = pushBill({ a: b.account_id, from: b.period.from, to: b.period.to, kwh: periodKwh(accOf(b.account_id), b.period.from, b.period.to), state: 'draft', issued: null, number: null, revision: b.revision + 1, replaces: b, customer: b.snapshot.customer.id, events: [{ at: `${MOCK_TODAY}T09:30`, text: `טיוטה מתוקנת של ${b.number}` }] });
     n.snapshot.history = b.snapshot.history;
     if (inPair(b) && (b.period.from === '2026-08-01' || counted.has(standing('a1', '2026-08-01')?.id ?? ''))) counted.add(n.id);
@@ -1259,7 +1259,7 @@ export const mockBackend: ElecBackend = {
     guardMoney();
     if (!reason.trim()) throw err(422, 'reason_required', 'צריך לכתוב סיבה.');
     const b = getBillRaw(id);
-    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לבטל רק חיוב שהונפק או נשלח.', { state: b.state });
+    if (b.state !== 'issued' && b.state !== 'sent') throw err(409, 'bill_state', 'אפשר לבטל רק חשבון שהונפק או נשלח.', { state: b.state });
     b.state = 'void';
     b.void = { at: `${MOCK_TODAY}T09:30:00Z`, reason: reason.trim() };
     log(b, `בוטל: ${reason.trim()}`);

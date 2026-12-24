@@ -348,7 +348,7 @@ def test_bill_notes_in_the_readers_language_outside_the_sealed_snapshot(w):
     w.r.read("m1", SEP1, 0)
     w.r.read("m1", utc(2026, 9, 25, 21), 250_000)  # silent from 26.09
     first = issue(w, draft(w, s["account"]["id"], SEPT).json()).json()
-    he_text = "המונה לוח ראשי לא מדווח מאז 26.09.2026 00:00. הצריכה שלאחר מכן תחויב בחיוב הבא."
+    he_text = "המונה לוח ראשי לא מדווח מאז 26.09.2026 00:00. הצריכה שלאחר מכן תחויב בחשבון הבא."
     [n] = [n for n in first["snapshot"]["notes"] if n["code"] == "meter_not_reporting"]
     assert n["text_he"] == he_text and n["text_i18n"]["k"] == "note.bill.not_reporting" and n["text_i18n"]["p"]["since"]["k"] == "note.bill.since"
     assert first["snapshot_sha256"] == eb.sha256_of(first["snapshot"]), "the answered snapshot is the sealed one"

@@ -87,7 +87,7 @@ test.describe('a turnover after its window was closed', () => {
 
   test('of one place that passed on in two steps: the last step alone', async ({ page }) => {
     await bills(page);
-    await turned(page, 'c1', [{ ...LEFT, id: 't9' }, { ...LEFT, starts_on: null, undo: { possible: false, why: [{ code: 'changed_since', text: 'המקום או אחד החשבונות השתנו מאז ההחלפה.' }], permanent: [] } }]);
+    await turned(page, 'c1', [{ ...LEFT, id: 't9' }, { ...LEFT, starts_on: null, undo: { possible: false, why: [{ code: 'changed_since', text: 'המקום או אחת מקבוצות המונים השתנו מאז ההחלפה.' }], permanent: [] } }]);
     await card(page, 'c1');
     await expect(await rowOf(page, 't9')).toBeVisible();
     await noRow(page, 't1');
@@ -255,7 +255,7 @@ test.describe('the customers page opens to whoever the server lets create a cust
     await bills(page, 'he', true, MANAGER);
     await gotoApp(page, at('/infra/electricity/customers'));
     await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'לקוחות' })).toBeVisible();
-    await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'חיובים' }), 'the bills stay with the permission of the bills').toHaveCount(0);
+    await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'חשבונות' }), 'the bills stay with the permission of the bills').toHaveCount(0);
     await expect(page.locator('customer-list-view [data-customer-row]').first()).toBeVisible();
     await expect(page.locator('customer-list-view a[href$="/customers/new"]')).toBeVisible();
   });

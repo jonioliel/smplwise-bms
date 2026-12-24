@@ -57,7 +57,7 @@ test.describe('HOME-PERMS-WARN-2550 site-wide data warning', () => {
     await expect(warn.locator('b')).toHaveText('יובל לביא יראה בממשק הביתי נתונים של כל האתר');
     const lines = warn.locator('li');
     await expect(lines).toHaveCount(3);
-    await expect(lines.nth(0)).toHaveText('חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר (לקוחות: 4, חשבונות פעילים: 6), לא רק של הבית שלו.');
+    await expect(lines.nth(0)).toHaveText('חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר (לקוחות: 4, קבוצות מונים פעילות: 6), לא רק של הבית שלו.');
     await expect(lines.nth(1)).toHaveText('חשמל: הצריכה של כל מוני החשמל באתר (מונים: 14).');
     await expect(lines.nth(2)).toContainText('מים: הצריכה של כל מוני המים באתר (מונים: 5).');
     await expect(warn).toContainText('עדיין אין קישור בין אדם ללקוח החשבון או למונה שלו');

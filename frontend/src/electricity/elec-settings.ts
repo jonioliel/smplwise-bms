@@ -107,7 +107,7 @@ export class ElecSettingsPrices extends ElecBase {
       { key: 'ex', label: tr('לפני מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).ex)} ₪`) },
       { key: 'inc', label: tr('כולל מע״מ'), kind: 'num', render: (t) => (t.kind === 'tou' ? '-' : `${f4(x(t).inc)} ₪`) },
       { key: 'from', label: tr('בתוקף מ'), render: (t) => html`<span class="num">${fmtDate(t.current?.effective_from ?? '')}</span>` },
-      { key: 'used', label: tr('חשבונות'), render: (t) => String(t.used_by) },
+      { key: 'used', label: tr('קבוצות מונים'), render: (t) => String(t.used_by) },
     ];
   }
 
@@ -230,7 +230,7 @@ export class ElecSettingsPrices extends ElecBase {
    * confirmation; the server refuses a used one (409) and audits both. */
   private async deleteVat(v: VatRates['items'][number]) {
     if (this.busy || !vatDeletable(v) || !energyAccess().manage) return;
-    const ok = await confirmDialog({ heading: tr('מחיקת שיעור המע״מ'), body: tr('למחוק את שיעור המע״מ {r}% מ-{d}? אף חיוב לא השתמש בו.', { r: v.rate_percent, d: fmtDate(v.effective_from) }), confirmLabel: tr('מחיקה'), danger: true });
+    const ok = await confirmDialog({ heading: tr('מחיקת שיעור המע״מ'), body: tr('למחוק את שיעור המע״מ {r}% מ-{d}? אף חשבון לא השתמש בו.', { r: v.rate_percent, d: fmtDate(v.effective_from) }), confirmLabel: tr('מחיקה'), danger: true });
     if (!ok) return;
     this.busy = true;
     this.error = '';
@@ -276,7 +276,7 @@ export class ElecSettingsPrices extends ElecBase {
     const mode = this.settings?.default_price_mode ?? 'ex_vat';
     return html`<div class="page" data-elec="settings-prices" data-state="ready">
       ${this.error && !this.tOpen && !this.vOpen ? alertBox('err', this.error) : nothing}
-      ${!cur ? alertBox('warn', tr('לא הוגדר שיעור מע״מ. בלי שיעור אי אפשר להפיק חיובים.')) : nothing}
+      ${!cur ? alertBox('warn', tr('לא הוגדר שיעור מע״מ. בלי שיעור אי אפשר להפיק חשבונות.')) : nothing}
       <div class="cols side-l">
         <div class="card ${this.phone ? '' : 'flush'}"><div class="hd"><b class="h3">${tr('תעריפים')}</b><span class="sp"></span>${edit ? html`<sw-button variant="primary" size="sm" data-new-tariff @click=${() => this.openTariff(null)}>${tr('+ תעריף')}</sw-button>` : nothing}</div>
           ${!this.tariffs.length ? stateBox('empty', 'bolt', tr('אין תעריפים עדיין'), edit ? { label: tr('+ תעריף'), primary: true, run: () => this.openTariff(null) } : undefined)
@@ -339,7 +339,7 @@ function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: bo
     period: { from: '2026-09-01', to: '2026-09-30', days: 30 },
     business: { ...b, logo: hasLogo ? { sha256: 'x', mime: 'image/png' } : null },
     customer: { id: 'c', customer_number: '0001', name: 'לקוח לדוגמה', address: 'רחוב הדוגמה 12, עיר לדוגמה', phone: '', email: '', tax_id: '' },
-    account: { id: 'a', name: 'חשבון לדוגמה', tariff: { id: 't', name: 'תעריף' }, formula: { text: '[מונה]', sentence_he: 'מונה לדוגמה' } },
+    account: { id: 'a', name: 'קבוצה לדוגמה', tariff: { id: 't', name: 'תעריף' }, formula: { text: '[מונה]', sentence_he: 'מונה לדוגמה' } },
     meters: [{ meter_id: 'm', name: 'מונה לדוגמה', coefficient: '1', start: { at: '2026-09-01T00:00:00Z', reading_kwh: '1000.00', kind: 'reading' }, end: { at: '2026-09-30T23:59:00Z', reading_kwh: '1776.20', kind: 'reading' }, consumption_kwh: '776.20', contribution_kwh: '776.20' }],
     // i18n-keep-end
     lines: [{ from: '2026-09-01', to: '2026-09-30', kwh: '776.20', price_entered: '0.5430', price_mode: 'ex_vat', unit_price_ex_vat: '0.5430', amount_ex_vat: '421.48', vat_rate_percent: '18', vat_amount: '75.87', total: '497.35' }],
@@ -507,7 +507,7 @@ export class ElecSettingsBusiness extends ElecBase {
           <div class="mut">${tr('כל חשבון נושא את הפרטים כפי שהיו ביום ההפקה. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`}
         ${this.ask ? html`<div class="fld wide"><span class="lbl">${tr('כשמשנים את פרטי התשלום')}</span>
           <sw-chip-choice label=${tr('כשמשנים את פרטי התשלום')} value=${this.ask} ?disabled=${!edit} .options=${payChoices()} @change=${(e: CustomEvent<ChipChoiceChange<PayConfirm>>) => (this.ask = e.detail.value)}></sw-chip-choice>
-          <div class="mut">${tr('ההגדרה חלה גם על ההערה הקבועה בתחתית החיוב.')} ${tr('כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.')}</div></div>` : nothing}</div>
+          <div class="mut">${tr('ההגדרה חלה גם על ההערה הקבועה בתחתית החשבון.')} ${tr('כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.')}</div></div>` : nothing}</div>
       ${when ? html`<div class="mut" style="margin-block-start:var(--sw-s-3)" data-how-updated>${saved.updated_by ? tr('עודכן ב־{when} על ידי {who}', { when, who: saved.updated_by }) : tr('עודכן ב־{when}', { when })}</div>` : nothing}</div>`;
   }
 
@@ -534,7 +534,7 @@ export class ElecSettingsBusiness extends ElecBase {
           <input type="color" data-accent-color aria-label=${tr('בחירה חופשית של צבע')} .value=${HEX.test(this.biz.accent_color) ? this.biz.accent_color : '#2767ed'} @input=${(e: Event) => (this.biz = { ...this.biz, accent_color: (e.target as HTMLInputElement).value })} /></div>
           ${this.errs.accent_color ? html`<div class="msg" role="alert" data-field-error="accent_color">${this.errs.accent_color}</div>` : nothing}</div>
         ${this.fld('footer_note', payNames().footer_note, { wide: true, area: true })}
-        <div class="fld wide"><span class="lbl">${tr('מספור חיובים')}</span><div class="row" data-numbering style="padding:8px 12px;border:1px solid var(--sw-border-strong);border-radius:var(--sw-r-sm)"><span class="num">${s.numbering.format}</span><span class="sp"></span><span class="mut">${tr('שנה-חודש-מספר לקוח, למשל')} ${n('2026-12-0001')}</span></div></div>
+        <div class="fld wide"><span class="lbl">${tr('מספור חשבונות')}</span><div class="row" data-numbering style="padding:8px 12px;border:1px solid var(--sw-border-strong);border-radius:var(--sw-r-sm)"><span class="num">${s.numbering.format}</span><span class="sp"></span><span class="mut">${tr('שנה-חודש-מספר לקוח, למשל')} ${n('2026-12-0001')}</span></div></div>
         <div class="fld wide"><span class="lbl" id="pt">${tr('תנאי תשלום')}</span><div class="row"><sw-segmented label=${tr('תנאי תשלום')} value=${t.mode} @change=${(e: CustomEvent<SegmentedChange>) => (this.terms = { ...t, mode: e.detail.value as 'net_days' | 'day_of_month' })}
         .options=${[{ value: 'net_days', label: tr('ימים מיום ההפקה'), attrs: { 'data-terms': 'net_days' } }, { value: 'day_of_month', label: tr('יום קבוע בחודש'), attrs: { 'data-terms': 'day_of_month' } }]}></sw-segmented>
           ${t.mode === 'net_days'

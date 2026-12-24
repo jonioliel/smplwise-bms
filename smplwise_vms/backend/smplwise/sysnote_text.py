@@ -347,13 +347,13 @@ NOTES: dict[str, tuple[str, str]] = {
     # services/water_billing.py. The sealed snapshot keeps the Hebrew in `text_he` (the bill paper and the PDF print it) and the note's
     # key + params in `text_i18n`; the bill's answer and the account status give `text` in the reader's language. The English uses the
     # words of the frontend's electricity catalogue (i18n/lang/en/...: "usage", "spread over time", "kWh").
-    "bill.opening_unknown": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החיוב כולל רק צריכה שנמדדה.",
+    "bill.opening_unknown": ("קריאת הפתיחה של המונה {name} לא נקלטה. מנהל יכול להזין אותה ידנית; עד אז החשבון כולל רק צריכה שנמדדה.",
                              "The opening reading of meter {name} was not captured. An administrator can enter it manually; until then the bill "
                              "includes only measured usage."),
     "bill.opening_first_reading": ("קריאת הפתיחה של המונה {name} היא הקריאה הראשונה שנקלטה במערכת, ב-{at}. צריכה שלפניה לא נמדדה ולא חויבה.",
                                    "The opening reading of meter {name} is the first reading the system captured, on {at}. Usage before it was not "
                                    "measured and not billed."),
-    "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
+    "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החשבון לפי הצריכה שנמדדה.",
                                 "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
                                 "calibration or a manual reading. The bill follows the measured usage."),
     # beside "bill.jump_removed_kwh": only what the false jump does not explain
@@ -380,7 +380,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.readings_pruned": ("הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
                              "The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
                              "The consumption is calculated from the measured quarter-hour data."),
-    "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחיוב הבא.",
+    "bill.not_reporting": ("המונה {name} לא מדווח {since}. הצריכה שלאחר מכן תחויב בחשבון הבא.",
                            "Meter {name} has not reported {since}. The usage after that will be billed in the next bill."),
     # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
     "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",

@@ -847,8 +847,8 @@ export const INFRA_TABS: TabItem[] = [
 export const INFRA_ELECTRICITY_PAGES: TabItem[] = [
   { id: 'meters', label: tr('מונים'), href: INFRA_METERS_HREF },
   { id: 'control', label: navMc('tab'), href: INFRA_CONTROL_HREF }, // METER-CONTROL-2780
-  { id: 'accounts', label: tr('חשבונות'), href: '#/infra/electricity/accounts' },
-  { id: 'bills', label: tr('חיובים'), href: '#/infra/electricity/bills' },
+  { id: 'accounts', label: tr('קבוצות מונים'), href: '#/infra/electricity/accounts' },
+  { id: 'bills', label: tr('חשבונות'), href: '#/infra/electricity/bills' },
   { id: 'customers', label: tr('לקוחות'), href: '#/infra/electricity/customers' },
 ];
 /** METER-CONTROL-2780: the views of the meter control page (`infra.electricity.control`) and the parts of a meter's page (`infra.electricity.meter`), two more rows of
@@ -887,8 +887,8 @@ export const INFRA_WATER_PAGES: TabItem[] = [
   { id: 'meters', label: tr('מונים'), href: INFRA_WATER_HREF },
   { id: 'usage', label: tr('צריכה'), href: '#/infra/water/usage' },
   { id: 'alerts', label: tr('התראות'), href: '#/infra/water/alerts' },
-  { id: 'accounts', label: tr('חשבונות'), href: '#/infra/water/accounts' },
-  { id: 'bills', label: tr('חיובים'), href: '#/infra/water/bills' },
+  { id: 'accounts', label: tr('קבוצות מונים'), href: '#/infra/water/accounts' },
+  { id: 'bills', label: tr('חשבונות'), href: '#/infra/water/bills' },
   { id: 'customers', label: tr('לקוחות'), href: '#/infra/water/customers' },
   { id: 'settings', label: tr('הגדרות'), href: '#/infra/water/settings' },
 ];

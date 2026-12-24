@@ -184,8 +184,8 @@ export class CustomerCardView extends CustomerScreen {
       ${c.bills.length ? this.list('bills', billsInOrder(c.bills), (b: Bill) => this.row(b.href, html`<sw-icon name=${utilityIcon(b.utility)} size="18"></sw-icon>
         <div class="tx"><b title=${billTitle(b)}>${billTitle(b)}</b><small>${b.state !== 'paid' && b.due ? tr('לתשלום עד {date}', { date: day(b.due) }) : b.number ? tr('חשבון {n}', { n: b.number }) : b.utility === 'house' ? tr('ועד הבית') : monthText(b.to)}</small></div>
         <bdi class="sum num">${money(b.amount)}</bdi><span class="tag ${b.said ? '' : stateTone(b.state)}">${b.said ?? stateText(b.state)}</span>`), tr('חשבונות ותשלומים'))
-        : this.nothingHere('list', lost || (c.partial && !c.owed ? tr('אין תשלומי ועד.') : c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשייפתח החשבון הראשון.')),
-          this.can.account || again !== nothing ? html`${again}${this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת חשבון חשמל')}</button>` : nothing}` : undefined)}`;
+        : this.nothingHere('list', lost || (c.partial && !c.owed ? tr('אין תשלומי ועד.') : c.number ? tr('אין עדיין חשבונות.') : tr('אין חשבונות. מספר לקוח ייקבע כשתיפתח קבוצת המונים הראשונה.')),
+          this.can.account || again !== nothing ? html`${again}${this.can.account ? html`<button type="button" class="pill" data-open-account @click=${() => this.say('card-account')}><sw-icon name="bolt" size="15"></sw-icon>${tr('פתיחת קבוצת מוני חשמל')}</button>` : nothing}` : undefined)}`;
   }
 
   /** The product's card shows the chart of the meters themselves; the invented customers have months only. */

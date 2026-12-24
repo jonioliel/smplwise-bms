@@ -291,7 +291,7 @@ def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> d
     """The shared delete (energy_billing.delete_customer also refuses while a water account exists)."""
     eb.get_customer(conn, cid)
     if water_accounts_of(conn, cid):
-        raise conflict("customer_has_accounts", "ללקוח יש חשבונות פעילים. יש להעביר או למחוק אותם קודם.")
+        raise conflict("customer_has_accounts", "ללקוח יש קבוצות מונים פעילות. יש להעביר או למחוק אותן קודם.")
     return eb.delete_customer(conn, cid, base_revision)
 
 
@@ -404,7 +404,7 @@ def update_version(conn: sqlite3.Connection, tid: str, vid: str, effective_from:
     the values the editor saw - a mismatch is a `revision_conflict` (two managers editing the same version: no silent last write)."""
     row = _version_row(conn, tid, vid)
     if vid in _sealed_version_ids(conn):
-        raise conflict("tariff_period_sealed", "חיובים שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
+        raise conflict("tariff_period_sealed", "חשבונות שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
     if base is not None and (base.get("effective_from") != row["effective_from"] or base.get("price_mode") != row["price_mode"]
                              or _dec_or_none(base.get("water_price")) != Decimal(row["water_price"])
                              or _dec_or_none(base.get("sewage_price")) != Decimal(row["sewage_price"])):
@@ -414,7 +414,7 @@ def update_version(conn: sqlite3.Connection, tid: str, vid: str, effective_from:
         sealed = conn.execute("""SELECT 1 FROM water_bills WHERE number IS NOT NULL AND json_extract(snapshot_json, '$.account.tariff.id') = ?
                                  AND period_start < ? AND period_end > ? LIMIT 1""", (tid, old_from, effective_from.isoformat())).fetchone()
         if sealed:
-            raise conflict("tariff_period_sealed", "חיובים שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
+            raise conflict("tariff_period_sealed", "חשבונות שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
     clash = conn.execute("SELECT 1 FROM water_tariff_versions WHERE tariff_id = ? AND effective_from = ? AND id != ?", (tid, effective_from.isoformat(), vid)).fetchone()
     if clash:
         raise conflict("version_exists", "כבר קיים מחיר מהתאריך הזה. יש לערוך אותו במקום.")
@@ -441,14 +441,14 @@ def delete_version(conn: sqlite3.Connection, tid: str, vid: str) -> None:
     if conn.execute("SELECT COUNT(*) FROM water_tariff_versions WHERE tariff_id = ?", (tid,)).fetchone()[0] <= 1:
         raise conflict("tariff_in_use", "זה המחיר היחיד של התעריף.")
     if vid in _sealed_version_ids(conn):
-        raise conflict("tariff_in_use", "המחיר שימש בחיוב שהונפק ואינו ניתן למחיקה.")
+        raise conflict("tariff_in_use", "המחיר שימש בחשבון שהונפק ואינו ניתן למחיקה.")
     conn.execute("DELETE FROM water_tariff_versions WHERE id = ?", (vid,))
 
 
 def delete_tariff(conn: sqlite3.Connection, tid: str) -> None:
     get_tariff(conn, tid)
     if conn.execute("SELECT 1 FROM water_accounts WHERE tariff_id = ? AND deleted_at IS NULL LIMIT 1", (tid,)).fetchone():
-        raise conflict("tariff_in_use", "התעריף משמש חשבון פעיל.")
+        raise conflict("tariff_in_use", "התעריף משמש קבוצת מונים פעילה.")
     conn.execute("UPDATE water_tariffs SET deleted_at = ?, updated_at = ? WHERE id = ?", (now_iso(), now_iso(), tid))
 
 
@@ -457,14 +457,14 @@ def delete_tariff(conn: sqlite3.Connection, tid: str) -> None:
 def get_account(conn: sqlite3.Connection, aid: str) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM water_accounts WHERE id = ? AND deleted_at IS NULL", (aid,)).fetchone()
     if not row:
-        raise not_found("החשבון לא נמצא.")
+        raise not_found("קבוצת המונים לא נמצאה.")
     return row
 
 
 def get_account_any(conn: sqlite3.Connection, aid: str) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM water_accounts WHERE id = ?", (aid,)).fetchone()
     if not row:
-        raise not_found("החשבון לא נמצא.")
+        raise not_found("קבוצת המונים לא נמצאה.")
     return row
 
 
@@ -527,7 +527,7 @@ def _set_meters(conn: sqlite3.Connection, aid: str, meters: list[str]) -> None:
 def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, body: dict[str, Any], installation_tz: str) -> list[str]:
     row = get_account(conn, aid)
     if body["base_revision"] != row["revision"]:
-        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
+        raise conflict("revision_conflict", "קבוצת המונים השתנתה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
     f = _account_fields(conn, provider, body, row, installation_tz)
     meters = f.pop("_meters", None)
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
@@ -546,7 +546,7 @@ def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, 
 def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> int:
     row = get_account(conn, aid)
     if base_revision != row["revision"]:
-        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
+        raise conflict("revision_conflict", "קבוצת המונים השתנתה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
     drafts = conn.execute("DELETE FROM water_bills WHERE account_id = ? AND state = 'draft'", (aid,)).rowcount
     conn.execute("UPDATE water_accounts SET deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (now_iso(), now_iso(), aid))
     conn.execute("DELETE FROM water_account_meters WHERE account_id = ?", (aid,))
@@ -739,7 +739,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         exact = m3(comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}))
         if px.r3(exact) < 0:
             last = piece.end - dt.timedelta(days=1)
-            raise _err(422, "formula_negative", "התוצאה של נוסחת החשבון שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(last)
+            raise _err(422, "formula_negative", "התוצאה של נוסחת החישוב שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(last)
                        + ". יש לתקן את הנוסחה או את המונים.", period={"from": piece.start.isoformat(), "to": last.isoformat()}, m3=s3(exact))
         lines.append(_line(piece, "water", exact, piece.price.price))
         sewage = sewage_of.get(piece.price.id, Decimal(0))

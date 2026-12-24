@@ -503,7 +503,7 @@ const demoNow: MeterAdapter = {
   },
   remove: (id) => {
     const m = find(id);
-    if (m.accounts.length) return demoError(409, 'meter_in_use', tr('המונה משמש בחשבון ולכן אי אפשר להסיר אותו'));
+    if (m.accounts.length) return demoError(409, 'meter_in_use', tr('המונה נמצא בקבוצת מונים, ולכן אי אפשר להסיר אותו'));
     demoMeters = dm().filter((x) => x.id !== id);
     return delay(undefined);
   },

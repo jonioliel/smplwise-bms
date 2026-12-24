@@ -529,7 +529,7 @@ export class SwHomeAdmin extends LitElement {
     const lines: string[] = [];
     if (wide.has('bills') && modOn('bills')) {
       lines.push(known(sc?.customers, sc?.bill_accounts)
-        ? tr('חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר (לקוחות: {c}, חשבונות פעילים: {a}), לא רק של הבית שלו.', { c: sc!.customers!, a: sc!.bill_accounts! })
+        ? tr('חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר (לקוחות: {c}, קבוצות מונים פעילות: {a}), לא רק של הבית שלו.', { c: sc!.customers!, a: sc!.bill_accounts! })
         : tr('חשבון חשמל: החשבונות והסכומים של כל הלקוחות באתר, לא רק של הבית שלו.'));
     }
     if (wide.has('energy') && modOn('energy')) {

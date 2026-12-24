@@ -40,7 +40,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -65,7 +65,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -115,7 +115,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"09/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"09/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -140,7 +140,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -165,7 +165,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -412,7 +412,7 @@
    "INSERT INTO notify_policies(source, enabled, severity, category, after_s, dedupe_window_s, resolve_notice, recipients_json, channels_json, revision, updated_at) VALUES ('ticket.budget_exceeded',1,'alert','tickets',0,0,0,'{\"rule\": \"ticket_managers\"}','{\"inbox\": true, \"webpush\": true, \"email\": false, \"app\": false, \"announce\": false, \"ha_mobile\": false, \"whatsapp\": false}',1,'<TS>')",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"09/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"09/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -466,7 +466,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"09/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"09/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -560,7 +560,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -585,7 +585,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -636,7 +636,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -661,7 +661,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -686,7 +686,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"10/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -711,7 +711,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'energy.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'energy.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חיוב חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','energy.bill_draft','system','info','energy_bills','<HEX>',NULL,'טיוטת חשבון חשמל מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/electricity/bills/<HEX>','{\"period\": \"11/2026\"}','energy.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"energy_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -822,7 +822,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -846,7 +846,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -895,7 +895,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"09/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"09/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -919,7 +919,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -943,7 +943,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1189,7 +1189,7 @@
    "INSERT INTO notify_policies(source, enabled, severity, category, after_s, dedupe_window_s, resolve_notice, recipients_json, channels_json, revision, updated_at) VALUES ('ticket.budget_exceeded',1,'alert','tickets',0,0,0,'{\"rule\": \"ticket_managers\"}','{\"inbox\": true, \"webpush\": true, \"email\": false, \"app\": false, \"announce\": false, \"ha_mobile\": false, \"whatsapp\": false}',1,'<TS>')",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"09/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"09/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1242,7 +1242,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"09/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 09/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"09/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1333,7 +1333,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1357,7 +1357,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1407,7 +1407,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1431,7 +1431,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1455,7 +1455,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 10/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"10/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1479,7 +1479,7 @@
    "SAVEPOINT notify_emit",
    "SELECT * FROM notify_policies WHERE source = 'water.bill_draft'",
    "SELECT * FROM notifications WHERE dedupe_key = 'water.bill_draft:<HEX>' AND state != 'resolved'",
-   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חיוב מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
+   "INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, area_id, title, body, place, link, params_json, dedupe_key, count, first_at, last_at, state, origin_json, initiator_user_id, escalation_step, escalate_at, created_at) VALUES ('<HEX>','water.bill_draft','system','info','water_bills','<HEX>',NULL,'טיוטת חשבון מים מוכנה','טיוטה לתקופה 11/2026 מוכנה לעיון.',NULL,'#/infra/water/bills/<HEX>','{\"period\": \"11/2026\"}','water.bill_draft:<HEX>',1,'<TS>','<TS>','open','{\"kind\": \"water_bill_draft\"}',NULL,0,NULL,'<TS>')",
    "INSERT INTO notification_events(notification_id, at, kind, step, count, by_user_id, channel) VALUES ('<HEX>','<TS>','created',NULL,NULL,NULL,NULL)",
    "SELECT * FROM notifications WHERE id = '<HEX>'",
    "SELECT failures_audience FROM notify_settings WHERE id = 1",
@@ -1576,7 +1576,7 @@
   ],
   "delete_draft_conflict": [
    "SELECT * FROM energy_bills WHERE id = '<HEX>'",
-   "-- ApiError 409 revision_conflict החיוב שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
+   "-- ApiError 409 revision_conflict החשבון שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
   ],
   "delete_draft_not_draft": [
    "SELECT * FROM energy_bills WHERE id = '<HEX>'",
@@ -1636,7 +1636,7 @@
   "insert_draft_overlap": [
    "SELECT value FROM settings WHERE key = 'customers.account.energy.acc-1'",
    "SELECT * FROM energy_bills WHERE account_id = 'acc-1' AND state IN ('issued','sent','paid') AND period_start < '2026-10-01' AND period_end > '2026-09-01'",
-   "-- ApiError 409 period_overlap התקופה חופפת לחיוב 2026-09-0042 שכבר הונפק. [('bill_id', '<HEX>'), ('number', '2026-09-0042')]"
+   "-- ApiError 409 period_overlap התקופה חופפת לחשבון 2026-09-0042 שכבר הונפק. [('bill_id', '<HEX>'), ('number', '2026-09-0042')]"
   ],
   "prev_bill": [
    "SELECT * FROM energy_bills WHERE account_id = 'acc-1' AND period_end = '2026-10-01' AND state IN ('issued','sent','paid') ORDER BY revision DESC, issued_at DESC LIMIT 1",
@@ -1657,11 +1657,11 @@
   ],
   "store_recalculated_conflict": [
    "SELECT * FROM energy_bills WHERE id = '<HEX>'",
-   "-- ApiError 409 revision_conflict החיוב שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
+   "-- ApiError 409 revision_conflict החשבון שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
   ],
   "store_recalculated_not_draft": [
    "SELECT * FROM energy_bills WHERE id = '<HEX>'",
-   "-- ApiError 409 bill_not_draft החיוב אינו טיוטה. [('state', 'issued')]"
+   "-- ApiError 409 bill_not_draft החשבון אינו טיוטה. [('state', 'issued')]"
   ]
  },
  "drafts:water": {
@@ -1690,7 +1690,7 @@
   ],
   "delete_draft_conflict": [
    "SELECT * FROM water_bills WHERE id = '<HEX>'",
-   "-- ApiError 409 revision_conflict החיוב שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
+   "-- ApiError 409 revision_conflict החשבון שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
   ],
   "delete_draft_not_draft": [
    "SELECT * FROM water_bills WHERE id = '<HEX>'",
@@ -1750,7 +1750,7 @@
   "insert_draft_overlap": [
    "SELECT value FROM settings WHERE key = 'customers.account.water.acc-1'",
    "SELECT * FROM water_bills WHERE account_id = 'acc-1' AND state IN ('issued','sent','paid') AND period_start < '2026-10-01' AND period_end > '2026-09-01'",
-   "-- ApiError 409 period_overlap התקופה חופפת לחיוב 2026-09-0042 שכבר הונפק. [('bill_id', '<HEX>'), ('number', '2026-09-0042')]"
+   "-- ApiError 409 period_overlap התקופה חופפת לחשבון 2026-09-0042 שכבר הונפק. [('bill_id', '<HEX>'), ('number', '2026-09-0042')]"
   ],
   "prev_bill": [
    "SELECT * FROM water_bills WHERE account_id = 'acc-1' AND period_end = '2026-10-01' AND state IN ('issued','sent','paid') ORDER BY revision DESC, issued_at DESC LIMIT 1",
@@ -1771,11 +1771,11 @@
   ],
   "store_recalculated_conflict": [
    "SELECT * FROM water_bills WHERE id = '<HEX>'",
-   "-- ApiError 409 revision_conflict החיוב שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
+   "-- ApiError 409 revision_conflict החשבון שונה בינתיים. יש לרענן ולנסות שוב. [('current_revision', 2)]"
   ],
   "store_recalculated_not_draft": [
    "SELECT * FROM water_bills WHERE id = '<HEX>'",
-   "-- ApiError 409 bill_not_draft החיוב אינו טיוטה. [('state', 'issued')]"
+   "-- ApiError 409 bill_not_draft החשבון אינו טיוטה. [('state', 'issued')]"
   ]
  },
  "retention:energy": {

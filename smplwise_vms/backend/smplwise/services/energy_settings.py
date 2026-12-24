@@ -48,7 +48,7 @@ def register(spec: SettingSpec) -> None:
 for _s in (
     SettingSpec("energy.raw_retention_days", 90, "int", CONFIGURE, 7, 366, label_he="נתונים גולמיים (ימים)"),
     SettingSpec("energy.interval_retention_months", 26, "int", CONFIGURE, 3, 120, label_he="נתוני רבע שעה (חודשים)"),
-    SettingSpec("energy.bill_retention_years", 7, "int", CONFIGURE, 1, 15, label_he="חיובים, קבצים וסיכומים יומיים (שנים)"),
+    SettingSpec("energy.bill_retention_years", 7, "int", CONFIGURE, 1, 15, label_he="חשבונות, קבצים וסיכומים יומיים (שנים)"),
     SettingSpec("energy.draft_retention_days", 30, "int", MANAGE, 7, 365, label_he="טיוטות (ימים)"),
     SettingSpec("energy.stale_after_minutes", 60, "int", MANAGE, 15, 1440, label_he="מונה לא מדווח אחרי (דקות)"),
     SettingSpec("energy.include_history_in_backup", False, "bool", BACKUP, label_he="לכלול את נתוני המונים בגיבוי"),

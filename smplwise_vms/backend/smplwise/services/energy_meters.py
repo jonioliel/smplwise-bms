@@ -338,7 +338,7 @@ def retire(conn: sqlite3.Connection, meter_id: str, revision: int) -> None:
         raise conflict("meter_retired", "המונה כבר הוצא משימוש.")
     used = accounts_using(conn, meter_id)
     if used:
-        raise conflict("meter_in_use", "המונה משמש בחשבונות פעילים. הסירו אותו מהנוסחה קודם.", accounts=used)
+        raise conflict("meter_in_use", "המונה נמצא בקבוצות מונים פעילות. הסירו אותו מהנוסחה קודם.", accounts=used)
     now = now_iso()
     conn.execute("UPDATE energy_meters SET status = 'retired', status_reason = NULL, retired_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (now, now, meter_id))
     conn.execute("UPDATE energy_meter_epochs SET ended_at = ? WHERE meter_id = ? AND ended_at IS NULL", (now, meter_id))

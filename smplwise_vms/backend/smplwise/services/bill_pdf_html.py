@@ -316,7 +316,7 @@ def tou_daily_section(s: BillSnapshot) -> str:
         rows.append(f"<tr><td>{num(dmy(d.day))}{mark}</td>{cells}<td class='n'>{E(kwh(d.total))}</td></tr>")
     return (f"<section class='daily'><h2>{w('פירוט יומי לפי שעות (קוט״ש)')}</h2>"
             f"<table class='mini daily'><thead><tr><th>{w('תאריך')}</th>{head}<th class='n'>{w('סה״כ')}</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-            f"<div class='note'>{w('הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחיוב מחושב מסיכום כל פס בתקופה.')}</div></section>")
+            f"<div class='note'>{w('הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחשבון מחושב מסיכום כל פס בתקופה.')}</div></section>")
 
 
 def _names(lang: str) -> Callable[[str], str]:
@@ -453,8 +453,8 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     if cust.number:
         cust_lines.append(w("מספר לקוח: {}").format(num(cust.number)))
     if cust.account_name:
-        cust_lines.append(w("חשבון: {}").format(own(cust.account_name)))
-    per_lines = [f"<b>{w('תקופת החיוב')}</b>",
+        cust_lines.append(w("קבוצת מונים: {}").format(own(cust.account_name)))
+    per_lines = [f"<b>{w('תקופת החשבון')}</b>",
                  f"{_moment(s.period_start, s.start_time, lang)} - {_moment(s.period_end, s.end_time, lang)} ({counted(s.days, w('ימים'))})"]
     if s.tariff_name:
         per_lines.append(w("תעריף: {}").format(own(s.tariff_name)))
@@ -497,7 +497,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
               + "".join(rows) + "</tbody></table>")
     formula = ""
     if s.formula_text:
-        formula = f'<div class="note">{w("נוסחת החשבון: {}").format(sentence(s.formula_text, names) if english else typed(s.formula_text))}</div>'
+        formula = f'<div class="note">{w("נוסחת החישוב: {}").format(sentence(s.formula_text, names) if english else typed(s.formula_text))}</div>'
 
     # --- charges
     crow = []
@@ -537,7 +537,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         line += " " + note("bill.pdf_previous", kwh=num(kwh(s.previous_kwh))).render(lang)
     notes_html.append(f'<div class="note">{line}</div>')
     for m in flagged:
-        text = w("* המונה {} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {}. החיוב כולל רק מה שנמדד.").format(bare(m.name), num(moment(m.last_report)))
+        text = w("* המונה {} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {}. החשבון כולל רק מה שנמדד.").format(bare(m.name), num(moment(m.last_report)))
         if m.report_note:  # the server's own sentence says where the rest of the energy goes
             text = f"* {say(m.report_note)}"
             if dmy(m.last_report.date()) not in m.report_note:  # the last report date must always be on the bill

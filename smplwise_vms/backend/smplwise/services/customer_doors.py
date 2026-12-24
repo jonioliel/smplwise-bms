@@ -47,9 +47,9 @@ register("customer_doors", {
     "turnover_needed": ("ביחידה הזו כבר יש לקוח. כדי להכניס לקוח אחר במקומו משתמשים בהחלפת לקוח.", "This unit already has a customer. Another one takes its place by a customer turnover."),
     "holds_floor": ("הלקוח מחזיק בכל הקומה. החלפת לקוח אפשרית כרגע רק לכל הקומה, ולא ליחידה אחת ממנה.",
                     "This customer holds the whole floor. For now only the whole floor can pass to another customer, not one unit of it."),
-    "meter_taken": ("אחד המונים כבר נכלל בחשבון, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
+    "meter_taken": ("אחד המונים כבר נמצא בקבוצת מונים, או שהוא לא שייך למקום הזה. יש לרענן ולבחור שוב.", "One of the meters is already in an account, or does not belong to this place. Refresh and choose again."),
     "start_needed": ("צריך תאריך התחלה, כי לקוח אחר היה כאן קודם.", "A start date is needed, because another customer was here before."),
-    "tariff_needed": ("צריך לבחור תעריף לחשבון.", "Choose a tariff for the account."),
+    "tariff_needed": ("צריך לבחור תעריף לקבוצת המונים.", "Choose a tariff for the account."),
     "contact_unit": ("איש קשר נרשם ביחידה. יש לבחור יחידה, או לשמור בלי איש קשר.", "A contact is registered in a unit. Choose a unit, or save without a contact."),
 })
 

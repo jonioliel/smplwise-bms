@@ -6,7 +6,7 @@ import type { HowField } from './how-to-pay';
 /** One name for each, here, on the paper of both bills (elec-bill-paper.ts `PAY_HE`, water/i18n.ts, bill_pdf_model.py) and on the page of the resident. */
 export const payNames = (): Record<HowField | 'footer_note', string> => ({
   payee: tr('למי משלמים'), bank: tr('בנק'), branch: tr('סניף'), account: tr('חשבון בנק'), phone: tr('טלפון לבירורים'), link: tr('קישור לתשלום'), text: tr('הסבר חופשי'),
-  footer_note: tr('הערה קבועה בתחתית החיוב'), // BILL-NOTE-OK-2810: of the business details, asked about in the same window
+  footer_note: tr('הערה קבועה בתחתית החשבון'), // BILL-NOTE-OK-2810: of the business details, asked about in the same window
 });
 
 /** What is asked: about the details, unless only the note changes. */

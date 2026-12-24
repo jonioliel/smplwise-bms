@@ -59,7 +59,7 @@ for (const lang of ['he', 'en'] as const) {
       await expect(page).toHaveURL(/electricity\/accounts$/);
       await expect(page.locator('[data-elec="accounts"][data-state]')).not.toHaveAttribute('data-state', 'forbidden');
       await expect(page.locator('[data-new-account]').first()).toBeVisible();
-      if (!phone()) await expect(page.locator('[data-infra-pages]').getByRole('tab')).toHaveText([say('חשבונות', 'Accounts'), say('חיובים', 'Bills'), say('לקוחות', 'Customers')]);
+      if (!phone()) await expect(page.locator('[data-infra-pages]').getByRole('tab')).toHaveText([say('קבוצות מונים', 'Accounts'), say('חשבונות', 'Bills'), say('לקוחות', 'Customers')]);
       await whole(page);
       await shot(page, 'role-accounts', lang);
       await gotoApp(page, at('/infra/electricity/meters'));

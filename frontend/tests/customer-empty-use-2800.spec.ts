@@ -83,8 +83,8 @@ for (const [width, height] of [[360, 740], [768, 1024], [1366, 768]] as const) {
   });
 }
 
-const ALONE = [['electricity with a reading, water without', small('96', null), /^96\s\S+, בלי חיוב · מים: אין קריאה$/], ['electricity alone, without a reading', small(null), /^בלי חיוב · אין קריאה$/],
-  ['neither has a reading', small(null, null), /^בלי חיוב · אין קריאה$/], ['both were read, and nothing was used', small('0', '0'), /^בלי חיוב$/]] as const;
+const ALONE = [['electricity with a reading, water without', small('96', null), /^96\s\S+, בלי חשבון · מים: אין קריאה$/], ['electricity alone, without a reading', small(null), /^בלי חשבון · אין קריאה$/],
+  ['neither has a reading', small(null, null), /^בלי חשבון · אין קריאה$/], ['both were read, and nothing was used', small('0', '0'), /^בלי חשבון$/]] as const;
 for (const [width, height] of [[360, 740], [1366, 768]] as const) {
   for (const [name, grow, text] of ALONE) {
     test(`one meter of a kind says that it has no reading: ${name}, ${width}x${height}`, async ({ page }) => {
@@ -104,7 +104,7 @@ for (const [width, height] of [[360, 740], [1366, 768]] as const) {
 
 test('one meter of a kind: before the empty days are over no reading is missing', async ({ page }) => {
   await preview(page, small(null), '2026-12-27');
-  await expect(page.locator('.over .gap span').last()).toHaveText('בלי חיוב');
+  await expect(page.locator('.over .gap span').last()).toHaveText('בלי חשבון');
 });
 
 test('in a turnover at an hour of the day the list is called empty time, as the head says', async ({ page }) => {

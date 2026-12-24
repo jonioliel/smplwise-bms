@@ -52,8 +52,8 @@ export function adviceText(fix: Fix): string {
     case 'bill': return tr('בטלו את החשבון ובדקו שוב, או בחרו יום אחר.');
     case 'draft': return tr('מחקו את הטיוטה ובדקו שוב, או בחרו יום אחר.');
     case 'same': return tr('בדקו אם זה אותו לקוח.');
-    case 'accounts': return tr('סמנו למטה אילו חשבונות עוברים.');
-    case 'account': return tr('תקנו את החשבון, ואז חזרו לכאן.');
+    case 'accounts': return tr('סמנו למטה אילו קבוצות מונים עוברות.');
+    case 'account': return tr('תקנו את קבוצת המונים, ואז חזרו לכאן.');
     case 'next': return tr('בחרו לקוח אחר, או פתחו מחדש את כרטיס החשבונות.');
     case 'enter': return tr('טענו מחדש כדי לראות את המצב עכשיו.');
     default: return tr('שנו את הבחירה ונסו שוב.');

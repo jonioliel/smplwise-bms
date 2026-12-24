@@ -22,5 +22,5 @@ test('the end of the restore says what stayed out and what waits, and nothing wh
   expect(mailLeftText()).toBe('');
   expect(mailLeftText({ left: 0, waiting: 0 })).toBe('');
   expect(mailLeftText({ left: 1, waiting: 2 })).toBe(' · כתובת אחת לא חזרה לדואר היוצא, כי הוסרה מאז הגיבוי · 2 כתובות בדואר היוצא מחכות לאישור');
-  expect(leftOutText({ given_up: 1 })).toBe(' · לא הוחזרו, כי היום רשום אחרת: החלטה אחת שאין צורך בחיוב');
+  expect(leftOutText({ given_up: 1 })).toBe(' · לא הוחזרו, כי היום רשום אחרת: החלטה אחת שאין צורך בחשבון');
 });

@@ -615,7 +615,7 @@ def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: Zone
         raise ApiError(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", details={"fields": ["at"]})
     billed = billed_until(conn, meter["id"])
     if billed is not None and at < billed:
-        raise conflict("replace_billed", "מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החיוב האחרון.", fields=["at"], billed_until=_iso(billed))
+        raise conflict("replace_billed", "מועד ההחלפה בתוך תקופה שכבר חויבה. אפשר להחליף רק אחרי סוף החשבון האחרון.", fields=["at"], billed_until=_iso(billed))
     last = store.last_reading_ts(meter["id"])
     if explicit_at and last is not None and at <= last:
         raise ApiError(422, "replace_before_last_reading", "מועד ההחלפה לפני הקריאה האחרונה של המונה במערכת.",
@@ -814,7 +814,7 @@ def undo_calibration(conn: sqlite3.Connection, meter: sqlite3.Row, calibration_i
         raise conflict("undo_window_passed", "עבר הזמן שבו אפשר לבטל את הכיול (24 שעות). אפשר להגדיר כיול חדש.")
     billed = billed_until(conn, meter["id"])
     if billed is not None and billed > int(parse_utc(c["effective_from"]).timestamp()):
-        raise conflict("calibration_billed", "חיוב שהופק כבר משתמש בכיול הזה, ולכן אי אפשר לבטל אותו. אפשר להגדיר כיול חדש.")
+        raise conflict("calibration_billed", "חשבון שהופק כבר משתמש בכיול הזה, ולכן אי אפשר לבטל אותו. אפשר להגדיר כיול חדש.")
     conn.execute("UPDATE energy_meter_calibrations SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
                  (_iso(now), actor, (reason or "").strip()[:300] or None, calibration_id))
 

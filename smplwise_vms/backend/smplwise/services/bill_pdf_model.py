@@ -426,7 +426,7 @@ class BillSnapshot:
         if not charges and state != "draft":
             raise BillSnapshotError("lines: at least one line is required")
         if not charges:  # a draft with no consumption still prints (watermarked) so the owner can see what the bill holds
-            general.append(told("טיוטה ללא צריכה: המונים לא דיווחו בתקופה, ולכן אין שורות חיוב. החישוב יתעדכן כשיגיעו קריאות."))
+            general.append(told("טיוטה ללא צריכה: המונים לא דיווחו בתקופה, ולכן אין שורות בחשבון. החישוב יתעדכן כשיגיעו קריאות."))
         tou_bands, tou_daily = _tou_table(_obj(raw, "tou"), english)
         said = _obj(acc, "formula").get("sentence_he") or _obj(acc, "formula").get("text")
         if english:
