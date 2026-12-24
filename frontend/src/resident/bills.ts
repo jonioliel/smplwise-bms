@@ -310,7 +310,7 @@ function file(ctx: SectionCtx, b: BillRow, lang: FileLang): void {
   s.filing = lang;
   s.said = null;
   const view = s.view;
-  void ctx.api.image(`bills/${b.kind}/${b.id}/file${lang === 'en' ? '/en' : ''}`).then((r) => {
+  void ctx.api.image(lang === 'en' ? `bills/${b.kind}/${b.id}/file/en` : `bills/${b.kind}/${b.id}/file`).then((r) => {
     if (!live(ctx)) return;
     s.filing = null;
     if (s.view === view) { // whoever left the bill meanwhile gets no file on his way
