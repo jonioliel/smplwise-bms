@@ -810,9 +810,10 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
     except fx.FormulaError as e:
         raise eb.formula_error(e) from None
     carried = _carried_from(conn, acc["id"], p, a)
+    off = bill_removed.before(KIND, conn, acc["id"], p.start, provider)
     values: dict[str, Decimal] = {}
     for mid in fx.listed(comp, names):
-        w = meter_window(provider, mid, [a, max(a, now)], carried.get(mid))
+        w = meter_window(provider, mid, [a, max(a, now)], carried.get(mid), removals=off)
         values[mid] = w.wh
         stale = _is_stale(conn, provider, mid)
         cur = provider.reading_at(mid, now) if not stale else None
@@ -997,7 +998,7 @@ def recompute_drafts(conn: sqlite3.Connection, provider: WaterReadings, tid: str
     for bill in drafts_on_tariff(conn, tid):
         conn.execute("SAVEPOINT water_recompute")
         try:
-            acc = bl.owned(get_account(conn, bill["account_id"]), bill)
+            acc = bl.owned(get_account_any(conn, bill["account_id"]), bill)
             p = per.Period(_date(bill["period_start"]), _date(bill["period_end"]))
             replaces = get_bill(conn, bill["replaces_bill_id"]) if bill["replaces_bill_id"] else None
             store_recalculated(conn, bill, compute(conn, provider, acc, p, origin=bill["origin"], replaces=replaces, bill_id=bill["id"]), actor, request_id, bill["row_version"])
