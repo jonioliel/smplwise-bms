@@ -50,7 +50,7 @@ const BILL_WORDS = {
   markedBill: { he: 'מספר {number}, {date}', en: 'No. {number}, {date}' },
   refund: { he: 'להחזר {sum}', en: 'Refund due: {sum}' },
   add: { he: 'להשלמה {sum}', en: 'Balance due: {sum}' },
-  none: { he: 'אין הפרש', en: 'No difference' },
+  noGap: { he: 'אין הפרש', en: 'No difference' },
   settle: { he: 'את ההפרש מסדרים מול ההנהלה.', en: 'The difference is settled with the management.' },
   nothingNow: { he: 'אין מה לשלם.', en: 'There is nothing to pay.' },
   outside: { he: 'התשלום נעשה מחוץ לאפליקציה. "שילמתי" רק מודיע להנהלה.', en: 'The payment itself happens outside the app. "I paid" only tells the management.' },
@@ -465,7 +465,7 @@ function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
     return [
       note(ICONS.refresh, say(ctx, 'marked', { was: money(ctx, was.paid_total) }), 'corrected'),
       h('p', { class: 'hint' }, say(ctx, 'markedBill', { number: was.number, date: day(ctx, was.paid_on) })),
-      h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, say(ctx, gap.way, { sum: money(ctx, gap.sum) }))),
+      h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, say(ctx, gap.way === 'none' ? 'noGap' : gap.way, { sum: money(ctx, gap.sum) }))),
       h('p', null, say(ctx, gap.way === 'none' ? 'nothingNow' : 'settle')),
     ];
   }
