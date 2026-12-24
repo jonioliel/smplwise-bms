@@ -11,7 +11,7 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { shiftArea, type Candidate, type SlotDetail, type SlotRef } from '../api/shift-area';
 import { tr } from '../i18n/msg/shift-area';
 import { areaPartsCss } from './area-css';
-import { candidateText, failText, isConflict, slotText, warningsText } from './area-text';
+import { candidateText, failText, isConflict, offText, slotText, warningsText } from './area-text';
 import './need-stepper';
 
 /**
@@ -106,7 +106,7 @@ export class ShiftSlotDialog extends LitElement {
 
   private edit(d: SlotDetail) {
     const here = d.slot.people.filter((p) => !this.gone.includes(p.user_id));
-    const inside = [...here.map((p) => ({ id: p.user_id, name: p.name, off: !p.active, fresh: false })), ...this.added.map((c) => ({ id: c.user_id, name: c.name, off: false, fresh: true }))];
+    const inside = [...here.map((p) => ({ id: p.user_id, name: p.name, off: offText(p), fresh: false })), ...this.added.map((c) => ({ id: c.user_id, name: c.name, off: '', fresh: true }))];
     const need = this.need || d.slot.need;
     const have = inside.filter((p) => !p.off).length;
     const missing = Math.max(0, need - have);
@@ -119,7 +119,7 @@ export class ShiftSlotDialog extends LitElement {
     return { changed: this.added.length > 0 || this.gone.length > 0 || need !== d.slot.need, save: () => void this.save(d, people, need), body: html`
       <div class="group"><div class="line"><span class="lbl">${tr('במשמרת')} <span class=${missing ? 'bad' : ''} data-count>${tr('{a} מתוך {b}', { a: have, b: need })}</span></span><small>${tr('כמה צריך')}</small>
           <need-stepper .value=${need} label=${tr('כמה עובדים צריך במשמרת הזו')} @value=${(e: CustomEvent<number>) => { this.need = e.detail; }}></need-stepper></div>
-        <ul class="in">${inside.map((p) => html`<li ?data-fresh=${p.fresh}><sw-avatar name=${p.name} size="32" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span>${p.off ? html`<small data-tone="bad">${tr('המשתמש לא פעיל')}</small>` : nothing}</span>
+        <ul class="in">${inside.map((p) => html`<li ?data-fresh=${p.fresh}><sw-avatar name=${p.name} size="32" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span>${p.off ? html`<small data-tone="bad">${p.off}</small>` : nothing}</span>
           <sw-button iconOnly size="sm" variant="ghost" icon="close" label=${tr('הוצאה מהמשמרת: {n}', { n: p.name })} data-out=${p.id} @click=${out(p.id)}></sw-button></li>`)}
           ${missing ? html`<li data-miss>${missing === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: missing })}</li>` : nothing}</ul></div>
       ${free.length ? html`<div class="group"><span class="lbl">${tr('מי יכול להצטרף')}</span>${this.choices(free, tr('מי יכול להצטרף'), null, join)}</div>` : nothing}

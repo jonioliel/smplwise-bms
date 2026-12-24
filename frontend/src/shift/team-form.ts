@@ -288,7 +288,7 @@ export class ShiftTeamForm extends LitElement {
       el.value = take === null ? '' : String(take);
       if (take !== this.draft.take) this.set({ take });
     };
-    return html`<sw-field class="take" label=${tr('דקות עד שההתראה עוברת לגיבוי')} hint=${tr('ריק: לפי ההגדרה של כל האתר')}><input type="number" inputmode="numeric" min="1" max="60" placeholder=${tr('לפי האתר')} .value=${this.draft.take === null ? '' : String(this.draft.take)} data-take @change=${set}></sw-field>`;
+    return html`<sw-field class="take" label=${tr('דקות עד שההתראה עוברת לגיבוי')} hint=${this.administer ? tr('ריק: לפי ההגדרה של כל האתר') : tr('ריק: לפי ההגדרה של כל האתר. זמן ארוך יותר קובע רק מנהל המערכת.')}><input type="number" inputmode="numeric" min="1" max="60" placeholder=${tr('לפי האתר')} .value=${this.draft.take === null ? '' : String(this.draft.take)} data-take @change=${set}></sw-field>`;
   }
 
   /** The alerts of these kinds that go on waking everybody, and the way to each of them for whoever may change that. */
@@ -309,7 +309,9 @@ export class ShiftTeamForm extends LitElement {
       ${people.length ? html`<ul>${people.slice(0, show).map((p) => html`<li><sw-avatar name=${p.name} size="28" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span><small class="cut" title=${kindNames(p.kinds)}>${kindNames(p.kinds)}</small></span></li>`)}</ul>${people.length > show ? html`<p class="note">${tr('ועוד {n}', { n: people.length - show })}</p>` : nothing}` : html`<p class="note">${none}</p>`}</section>`;
     if (!this.draft.kinds.length) return html`<div class="part" data-part="alerts"><p class="note">${tr('הצוות לא מקבל התראות, ולכן שום דבר לא משתנה למי שמקבל אותן היום.')}</p></div>`;
     if (this.unknown) return html`<div class="part" data-part="alerts"><p class="note">${tr('השרת הזה עוד לא מעביר התראות למי שבמשמרת. ההתראות מגיעות כמו היום.')}</p></div>`;
-    return html`<div class="part" data-part="alerts" aria-busy=${String(!i)}>${this.takeField()}${i ? html`
+    const d = this.draft;
+    const alone = !d.covers && !peopleOf(d).some((id) => d.names[id]?.reach); // whoever is picked now has an account here
+    return html`<div class="part" data-part="alerts" aria-busy=${String(!i)}>${alone ? html`<p class="err" data-uncovered>${tr('אין בצוות אף אחד עם חשבון פעיל. לכן ההתראות מגיעות למי שמקבל אותן בלי הצוות.')}</p>` : nothing}${this.takeField()}${i ? html`
       <p class="note">${i.severities === 'critical' ? tr('רק התראות קריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.') : tr('ההתראות החשובות והקריטיות הולכות למי שבמשמרת. השאר מגיעות כמו היום.')}</p>
       <div class="who">${list('stop', tr('יפסיקו לקבל צלצול'), i.stop, tr('אף אחד. מי שמקבל היום ימשיך לקבל.'))}${list('start', tr('יתחילו לקבל צלצול, במשמרת שלהם'), i.start, tr('אף אחד. כל אנשי הצוות כבר מקבלים.'))}
         ${i.unseen.length ? list('unseen', tr('לא יקבלו, כי אין להם הרשאה'), i.unseen, '') : nothing}</div>

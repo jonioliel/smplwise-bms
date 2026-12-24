@@ -1,6 +1,6 @@
 /** SHIFT-SCREENS-2820: the words and the days the shift area's screens share. A day is the server's local date; a time is the server's `HH:MM`. */
 import { ApiError, describeError } from '../api/client';
-import type { AlertKind, Candidate, PlanWarning, Reach, SlotRef, Swap } from '../api/shift-area';
+import type { AlertKind, Candidate, Person, PlanWarning, Reach, Slot, SlotPerson, SlotRef, Swap, TeamNow } from '../api/shift-area';
 import type { IconName } from '../components/sw-icon';
 import { tr } from '../i18n/msg/shift-area';
 
@@ -24,6 +24,11 @@ export function instantOf(zone: string, day: string, time: string): Date {
 }
 export const slotText = (s: { day: string; part_name: string }): string => tr('{day} {date}, {shift}', { day: SHORT_DAYS[weekday(s.day)] ?? '', date: dm(s.day), shift: s.part_name });
 export const sameSlot = (a: SlotRef, b: SlotRef): boolean => a.team_id === b.team_id && a.day === b.day && a.part === b.part;
+/** Why a person of the plan is not here, or nothing. */
+export const offText = (p: Pick<Person, 'active' | 'unlinked'>): string => (p.active ? '' : p.unlinked ? tr('אין חשבון במערכת הזו') : tr('המשתמש לא פעיל'));
+/** Who is on the shift of a team now, once each, with the slot: overlapping hours run together. */
+export const runningOf = (t: TeamNow): { person: SlotPerson; slot: Slot }[] =>
+  (t.slot ? [t.slot, ...t.also] : t.also).flatMap((slot) => slot.people.filter((p) => p.active).map((person) => ({ person, slot }))).filter((x, i, all) => all.findIndex((y) => y.person.user_id === x.person.user_id) === i);
 export const hoursText = (h: number): string => String(Math.round(h * 10) / 10);
 
 /** A first name is enough in a narrow slot; two people with the same one also get the first letter of the family name. */
@@ -68,7 +73,7 @@ export const isConflict = (e: unknown): boolean => e instanceof ApiError && CONF
 export function failText(e: unknown): string {
   if (isConflict(e)) return tr('מישהו שינה את זה בינתיים. הנתונים נטענו מחדש, אפשר לשמור שוב.');
   if (e instanceof ApiError) {
-    const own: Readonly<Record<string, string>> = { shift_slot_past: tr('המשמרת כבר נגמרה.'), shift_phone_exists: tr('כבר רשום לאדם הזה מספר אחר. רק מנהל המערכת משנה אותו.'), shift_swap_closed: tr('הבקשה כבר לא פתוחה.'), shift_name_taken: tr('יש כבר צוות בשם הזה.'), no_address: tr('לא רשום לו מספר טלפון.') };
+    const own: Readonly<Record<string, string>> = { shift_slot_past: tr('המשמרת כבר נגמרה.'), shift_phone_exists: tr('כבר רשום לאדם הזה מספר אחר. רק מנהל המערכת משנה אותו.'), shift_event_closed: tr('האירוע כבר טופל. כדי לשנות אותו, פותחים אותו מחדש.'), shift_whatsapp_off: tr('וואטסאפ עוד לא הופעל במערכת.'), shift_swap_closed: tr('הבקשה כבר לא פתוחה.'), shift_name_taken: tr('יש כבר צוות בשם הזה.'), no_address: tr('לא רשום לו מספר טלפון.') };
     const text = own[e.body.code];
     if (text) return text;
   }
