@@ -37,19 +37,20 @@ from smplwise.services.bill_pdf_model import BillSnapshot, BillSnapshotError  # 
 HEBREW = re.compile(r"[\u0590-\u05ff]")
 NAMES = sorted(P.papers())
 # the first 16 digits of the sha256 of the page, and of every call of the plain layout, drawn by the code of 36b7b0ebcb, before this row
+# opening, silent and rich: the page also says the ID of the sample, and a note sealed in it says "חשבון" since BILL-ONE-WORD-2810 (nothing else differs)
 BEFORE = {
     "base": ("ef60941f84381583", "80702528c4a27831"),
     "copy": ("f171cfc39ad0c14a", "547d07a08312001b"),
     "void": ("988dae82cdd23b17", "3a8ab2b03e646ef8"),
     "draft": ("01e73e9d56c50ed0", "5350cc64fc504bba"),
     "revision": ("2ec52225bc611ec4", "6eaedc8f8a2bc901"),
-    "opening": ("e8bbb8e87a0a8e0b", "5dc9ba1d89024fea"),
-    "silent": ("ada31483a92d7a5a", "d5540df1b4d74280"),
+    "opening": ("ea9e1678b4812c8c", "5dc9ba1d89024fea"),
+    "silent": ("ba1f0e4c4f2f06e4", "d5540df1b4d74280"),
     "alone": ("b3476b0449c2ed6c", "b72a56cbbaec1152"),
     "big": ("1ed086bb53b81cdb", "da502f2a5f7fe37e"),
     "water": ("2355028cb7907898", "bf20734f33a5fb2c"),
     "tou": ("d4f873a14b44a47b", "bbbc722cf720eaac"),
-    "rich": ("1eab5be43ef8dba8", "d6ccb4005aeb7809"),
+    "rich": ("6065bdd453fa0703", "d6ccb4005aeb7809"),
     "nothing": ("24fba8daaff1500b", "133337a5fd2257bc"),
 }
 
@@ -86,9 +87,20 @@ def numbers(text: str) -> Counter:
 
 # ---------------------------------------------------------------- the Hebrew file
 
+# BILL-ONE-WORD-2810 changed these words of the Hebrew file on purpose; BEFORE is of the words before it, so nothing but them may differ
+ONE_WORD = {"קבוצת מונים: ": "חשבון: ", "תקופת החשבון": "תקופת החיוב", "נוסחת החישוב: ": "נוסחת החשבון: ", "והחשבון מחושב": "והחיוב מחושב",
+            "החשבון כולל רק": "החיוב כולל רק", "אין שורות בחשבון": "אין שורות חיוב", "בחשבון הבא": "בחיוב הבא"}
+
+
+def in_the_words_of_then(text: str) -> str:
+    for now, then in ONE_WORD.items():
+        text = text.replace(now, then)
+    return text
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_the_hebrew_file_does_not_change_by_a_letter(name, monkeypatch):
-    assert (sha(page(name)), sha(repr(plain(name, "he", monkeypatch)))) == BEFORE[name]
+    assert (sha(in_the_words_of_then(page(name))), sha(in_the_words_of_then(repr(plain(name, "he", monkeypatch))))) == BEFORE[name]
 
 
 def test_hebrew_is_what_is_drawn_when_nobody_says_a_language(monkeypatch):
