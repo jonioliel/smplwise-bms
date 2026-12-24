@@ -178,7 +178,7 @@ export class ShiftPersonDialog extends LitElement {
     const known = p.whatsapp === 'waiting';
     return this.frame({ heading: tr('חיבור וואטסאפ'), sub: p.name, go: tr('שליחת בקשת אישור'), ready: known || this.number.replace(/\D/g, '').length >= 9, run: () => void this.ask(p, known ? null : this.number.trim()),
       body: html`${known ? html`<p class="note">${tr('כבר רשום מספר. הבקשה תישלח שוב.')}</p>` : html`<sw-field label=${tr('טלפון נייד')}><input type="tel" dir="ltr" autocomplete="off" .value=${this.number} data-phone @input=${(e: Event) => { this.number = (e.target as HTMLInputElement).value; }}></sw-field>`}
-        <p class="note">${tr('האישור נעשה באפליקציה של {n}. רק אחריו נשלחות התראות למספר הזה.', { n: p.name })}</p>` });
+        <p class="note">${tr('האישור נעשה באפליקציה של {who}. רק אחריו נשלחות התראות למספר הזה.', { who: p.name })}</p>` });
   }
 }
 

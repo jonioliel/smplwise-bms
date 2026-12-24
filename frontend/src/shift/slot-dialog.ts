@@ -121,7 +121,7 @@ export class ShiftSlotDialog extends LitElement {
           <need-stepper .value=${need} label=${tr('כמה עובדים צריך במשמרת הזו')} @value=${(e: CustomEvent<number>) => { this.need = e.detail; }}></need-stepper></div>
         <ul class="in">${inside.map((p) => html`<li ?data-fresh=${p.fresh}><sw-avatar name=${p.name} size="32" decorative></sw-avatar><span class="tx"><span class="cut" dir="auto">${p.name}</span>${p.off ? html`<small data-tone="bad">${tr('המשתמש לא פעיל')}</small>` : nothing}</span>
           <sw-button iconOnly size="sm" variant="ghost" icon="close" label=${tr('הוצאה מהמשמרת: {n}', { n: p.name })} data-out=${p.id} @click=${out(p.id)}></sw-button></li>`)}
-          ${missing ? html`<li data-miss>${missing === 1 ? tr('חסר עובד אחד') : tr('חסרים {n} עובדים', { n: missing })}</li>` : nothing}</ul></div>
+          ${missing ? html`<li data-miss>${missing === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: missing })}</li>` : nothing}</ul></div>
       ${free.length ? html`<div class="group"><span class="lbl">${tr('מי יכול להצטרף')}</span>${this.choices(free, tr('מי יכול להצטרף'), null, join)}</div>` : nothing}
       <div class="group"><span class="lbl">${tr('השינוי חל')}</span><sw-segmented label=${tr('השינוי חל')} value=${this.apply} .options=${[{ value: 'once', label: tr('רק הפעם') }, { value: 'onward', label: tr('מכאן והלאה') }]} @change=${(e: CustomEvent<SegmentedChange>) => { this.apply = e.detail.value as 'once' | 'onward'; }}></sw-segmented>
         ${this.apply === 'onward' ? html`<p class="note">${tr('משמרות ששונו ביד מהיום הזה והלאה נשארות כמו שהן.')}</p>` : nothing}</div>` };
@@ -151,7 +151,7 @@ export class ShiftSlotDialog extends LitElement {
     }
     const edit = d?.manage && d.slot.state !== 'past' ? this.edit(d) : null;
     const readOnly = () => html`<ul class="in">${d?.slot.people.map((p) => html`<li><sw-avatar name=${p.name} size="32" decorative></sw-avatar><span class="cut" dir="auto">${p.name}</span></li>`)}
-      ${d?.slot.missing ? html`<li data-miss>${d.slot.missing === 1 ? tr('חסר עובד אחד') : tr('חסרים {n} עובדים', { n: d.slot.missing })}</li>` : nothing}</ul>`;
+      ${d?.slot.missing ? html`<li data-miss>${d.slot.missing === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: d.slot.missing })}</li>` : nothing}</ul>`;
     return html`<sw-dialog wide open heading=${edit ? tr('שינוי משמרת') : tr('משמרת')} subheading=${head} data-shift-slot @close=${close}>
       ${d ? html`<div class="form">${edit ? edit.body : readOnly()}${problem}</div>`
         : this.error ? html`<sw-state-panel bare compact state="error" heading=${this.error} actionLabel=${tr('ניסיון נוסף')} @action=${() => { this.error = ''; void this.load(); }}></sw-state-panel>`
