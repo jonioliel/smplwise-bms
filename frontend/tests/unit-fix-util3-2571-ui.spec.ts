@@ -130,7 +130,7 @@ const SHOTS = process.env.SW_SHOTS_DIR || '';
 async function productFont(page: Page) {
   const dir = path.join(HERE, '../public');
   const css = readFileSync(path.join(dir, 'fonts.css'), 'utf8').replace(/url\('\.\/(fonts\/[^']+)'\)/g, (_, f: string) => `url('data:font/woff2;base64,${readFileSync(path.join(dir, f)).toString('base64')}')`);
-  await page.addStyleTag({ content: css });
+  await page.addStyleTag({ content: `${css}\nbody { font-family: Heebo, sans-serif; }` });
 }
 const posts = (sent: Sent[], p: string) => sent.filter((s) => s.method === 'POST' && s.path === p);
 

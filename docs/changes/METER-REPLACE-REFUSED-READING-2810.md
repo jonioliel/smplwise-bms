@@ -71,7 +71,11 @@ What ran (24.12, on the PC, one process):
 - `unit-fix-util3-2571-ui.spec.ts` and `unit-bill-same-days-2800.spec.ts` in a browser: 34 pass, 4 skipped (pictures that are made on request).
 - Types of the app and of the tests, and eslint of the 47 files that differ from the train: clean.
 - The confirmation of what was shown, server: the new file has 20 tests now, and all pass on the test server, in one run with `test_util3_replace_2571.py` and others (55 pass). The two new
-  ones on the code before them: NOT_RUN, in the queue. The two screen tests: NOT_RUN, red and green are in the queue.
+  ones on the code before them (`8c4edafe83`), on the PC: both fail, as they should. The screen: `unit-fix-util3-2571-ui.spec.ts` 29 pass, 4 skipped; on the code before, the two tests of a number that
+  was changed meanwhile fail, and so does the one that asks for `seen`. Types of the app and of the tests, and eslint of the files of the screen: clean.
+- The window itself was looked at by hand before. Now a test measures it for electricity and water, in Hebrew and English, at 1440x900, 820x1180 and 390x844, in the font of the product: the title, the
+  numbers, what is said, the confirmation and the key are all in the window, no word is over its side, and the answer is sent only after the confirmation. 12 of 12 pass. Its pictures come from the
+  same run (`SW_SHOTS_DIR`).
 - The neighbours, bills and jumps: 535 pass, 2 skipped. The others: 363 pass and 26 fell or did not begin, one of them because of this row:
   - `test_meters_ratio_2780.py`: the record of the answers of 2.77 did not know the two new fields of a preview. They are empty there, and the test says so now. Its run: NOT_RUN, in the queue.
   - 20 in the two files `test_meters_ratio_2790.py` and `test_meters_ratio_swap_2790.py`: a helper of the branch this row is based on asks for one argument more than they give. The train has
