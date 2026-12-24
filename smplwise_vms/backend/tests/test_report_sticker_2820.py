@@ -116,7 +116,7 @@ def files(s4) -> list[str]:
 
 def test_everything_ships_off(s4):
     doc = s4.c.get(f"{API}/tickets/settings").json()["intake"]
-    assert doc["stickers"] is False and doc["sticker_emergency_phone"] == ""
+    assert doc["stickers"] is False and doc["sticker_emergency_phone"] == "" and doc["sticker_reply_to"] == "first3"
     state = s4.c.get(ST).json()
     assert state["available"] is False and "stickers_off" in state["missing"]
     r = make(s4)
@@ -748,6 +748,37 @@ def test_a_day_of_approvals_writes_to_a_limited_number_of_people(s4, monkeypatch
     approve_all(s4)
     got = rows(s4, "SELECT idempotency_key FROM ticket_outbox WHERE purpose = 'intake_reply'")
     assert len(got) == 4 and all(x["idempotency_key"].startswith("sticker-approved:") for x in got)
+
+
+def test_the_owner_may_write_to_every_reporter_at_any_hour_and_the_daily_cap_stays(s4, monkeypatch):
+    assert s4.c.get(f"{API}/tickets/settings").json()["intake"]["sticker_reply_to"] == "first3"
+    monkeypatch.setattr(rs, "REPLIES_PER_DAY", 30)
+    _item, code, _c = world(s4)
+    turn(s4, sticker_reply_to="all")
+    log = rows(s4, "SELECT details_json FROM audit_log WHERE action = 'tickets.settings.update' ORDER BY rowid DESC LIMIT 1")[0]["details_json"]
+    assert "intake.sticker_reply_to" in log and '"all"' in log
+    with_phones(s4, code, "between", 100, rs.REPORTS_WITH_TEXT + 5)
+    approve_all(s4)
+    sql = "SELECT idempotency_key FROM ticket_outbox WHERE purpose = 'intake_reply'"
+    got = rows(s4, sql)
+    assert len(got) == rs.REPORTS_WITH_TEXT + 5 and not any(x["idempotency_key"].startswith(rs.hours.STICKER_REPLY) for x in got), "not held"
+    turn(s4, sticker_reply_to="first3")
+    with_phones(s4, code, "noise", 100, 2)
+    approve_all(s4)
+    assert rows(s4, sql) == got, "one message a day to a number, whatever the setting was"
+    turn(s4, sticker_reply_to="all")
+    with_phones(s4, code, "door", 200, 9)
+    approve_all(s4)
+    assert len(rows(s4, sql)) == 30
+
+
+def test_only_who_configures_the_system_changes_who_is_written_to(s4):
+    on(s4)
+    rev = s4.c.get(f"{API}/tickets/settings").json()["revision"]
+    body = {"revision": rev, "intake": {"sticker_reply_to": "all"}}
+    assert s4.c.put(f"{API}/tickets/settings", json=body, headers=s4.h("tom")).status_code == 403
+    assert s4.c.put(f"{API}/tickets/settings", json={"revision": rev, "intake": {"sticker_reply_to": "everybody"}}).status_code == 422
+    assert s4.c.get(f"{API}/tickets/settings").json()["intake"]["sticker_reply_to"] == "first3"
 
 
 def test_the_message_to_a_reporter_waits_for_the_send_hours():

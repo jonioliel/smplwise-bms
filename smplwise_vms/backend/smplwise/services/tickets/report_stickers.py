@@ -55,6 +55,7 @@ DANGER_INSTALLATION = 20
 # ---- the message "your report was approved" (a typed number may belong to a stranger)
 REPLIES_PER_DRAFT = 3
 REPLIES_PER_DAY = 50
+_REPLY_KEYS = (hours.STICKER_REPLY, hours.STICKER_REPLY_NOW)
 # ---- one draft
 REPORTS_WITH_TEXT = 20
 DANGER_TEXTS = 60  # words of danger kept beyond REPORTS_WITH_TEXT; past them the report still counts and rings
@@ -403,6 +404,8 @@ def submit(conn: sqlite3.Connection, code_hash: str, rep: Report, image: StoredI
     rang = draft is not None and danger and not _count(
         conn, "report_sticker_reports WHERE draft_id = ? AND rang = 1 AND problem_key = ? AND at > ?", did, rep.problem, iso_s(now - dt.timedelta(minutes=RING_AGAIN_MIN)))
     phone = rep.phone if before < REPORTS_WITH_TEXT else None
+    if phone is None and rep.phone and intake.cfg(conn)["sticker_reply_to"] == "all":  # no more numbers than a day may write to
+        phone = rep.phone if _count(conn, "report_sticker_reports WHERE draft_id = ? AND phone IS NOT NULL", did) < REPLIES_PER_DAY else None
     conn.execute("INSERT INTO report_sticker_reports(id, sticker_id, draft_id, client_request_id, problem_key, opened, danger, rang, details, phone, last4, lang, photo_path, "
                  "photo_sha256, photo_bytes, photo_width, photo_height, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                  (new_id(), s["id"], did, rep.client_request_id, rep.problem, 0 if draft is not None else 1, int(danger), int(rang), words or None, phone, phone[-4:] if phone else None,
@@ -548,26 +551,30 @@ def carry(conn: sqlite3.Connection, viewer: access.Viewer, r: Mapping[str, Any],
 
 
 def tell_reporters(conn: sqlite3.Connection, r: Mapping[str, Any], number: int, rt: Any | None) -> bool:
-    """The one fixed message to the first REPLIES_PER_DRAFT numbers left with the draft, only after an approval; at most one a day to a number
-    whatever was scanned (it may belong to somebody else), REPLIES_PER_DAY in all, and only in the send hours (hours.STICKER_REPLY: the outbox
-    holds it; the number waits in memory, so a restart in the night drops the message). Nothing a reporter wrote is in it."""
-    if rt is None or not intake.cfg(conn)["approval_reply"]:
+    """The one fixed message to the numbers left with the draft, only after an approval. A number may belong to somebody else, so in every case:
+    at most one a day to a number whatever was scanned, REPLIES_PER_DAY in all, and nothing a reporter wrote is in it. `intake.sticker_reply_to`:
+    "first3" - the first REPLIES_PER_DRAFT numbers, held by the outbox until the send hours (hours.STICKER_REPLY; the number waits in memory, so a
+    restart in the night drops the message); "all" - every number, at once."""
+    c = intake.cfg(conn)
+    if rt is None or not c["approval_reply"]:
         return False
     from .keyring import KEYS
 
+    every = c["sticker_reply_to"] == "all"
     queued = False
     day = dt.datetime.now(UTC).date().isoformat()
-    seen: set[str] = set()
-    for x in reports_of(conn, r["id"]):
-        if not x["phone"] or x["phone"] in seen:
-            continue
-        if len(seen) >= REPLIES_PER_DRAFT or _count(conn, "ticket_outbox WHERE idempotency_key LIKE ?", f"{hours.STICKER_REPLY}{day}:%") >= REPLIES_PER_DAY:
+    phones = list(dict.fromkeys(x["phone"] for x in reports_of(conn, r["id"]) if x["phone"]))
+    lang = {x["phone"]: x["lang"] for x in reversed(reports_of(conn, r["id"]))}
+    for phone in phones if every else phones[:REPLIES_PER_DRAFT]:
+        if sum(_count(conn, "ticket_outbox WHERE idempotency_key LIKE ?", f"{p}{day}:%") for p in _REPLY_KEYS) >= REPLIES_PER_DAY:
             break
-        seen.add(x["phone"])
         try:
             _kid, key = KEYS.current(create=False)
-            rt.enqueue(conn, purpose="intake_reply", channel="whatsapp", test_target=x["phone"], template_id=f"starter:intake_approved:{x['lang']}",
-                       params={"number": str(number)}, idempotency_key=f"{hours.STICKER_REPLY}{day}:{keyed_hash(key, x['phone'])}")
+            tail = f"{day}:{keyed_hash(key, phone)}"
+            if _count(conn, "ticket_outbox WHERE idempotency_key IN (?, ?)", *(p + tail for p in _REPLY_KEYS)):
+                continue  # written to today, perhaps under the other setting
+            rt.enqueue(conn, purpose="intake_reply", channel="whatsapp", test_target=phone, template_id=f"starter:intake_approved:{lang[phone]}",
+                       params={"number": str(number)}, idempotency_key=_REPLY_KEYS[every] + tail)
             queued = True
         except Exception as exc:  # noqa: BLE001 - the request exists; a failed message never undoes an approval
             log.warning("sticker approval message not queued (%s)", type(exc).__name__)
