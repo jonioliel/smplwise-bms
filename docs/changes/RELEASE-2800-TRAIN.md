@@ -34,7 +34,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
 | 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
-| 21 | METER-TREE-ONLY-MAIN-2800 | `865753286` | `e23a2a350` |
+| 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
 | 22 | METERS-CONNECT-MIXED-2800 | `9a26cd4e2` | `e8b173042` |
 <!-- end of the rows in the train -->
 
