@@ -614,7 +614,7 @@ const failIf = (kind: string): void => {
 };
 const fullCust = (c: MCust, deep = false): Customer => {
   const accs = accounts.filter((a) => a.customer_id === c.id);
-  const out: Customer = { ...c, account_count: accs.length };
+  const out: Customer = { ...c, account_count: accs.length, can_edit: true };
   if (!moneyAllowed()) {
     delete out.address;
     delete out.phone;

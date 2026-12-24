@@ -4,7 +4,7 @@
  */
 import { apiBlob, get, path, post, query } from '../api/client';
 import { dispositionName, saveBlob } from '../api/download';
-import type { TenantPrivacyRecorded, TenantPrivacyRequestOne, TenantPrivacyRequests, TenantRetention } from '../api/generated/wire-tenants-privacy';
+import type { TenantPrivacyFulfilled, TenantPrivacyRecorded, TenantPrivacyRequestOne, TenantPrivacyRequests, TenantRetention } from '../api/generated/wire-tenants-privacy';
 import type { BehalfBody } from './privacy-behalf-logic';
 
 export type { TenantPrivacyRequest, TenantRetention } from '../api/generated/wire-tenants-privacy';
@@ -14,7 +14,7 @@ export type DeclineReason = 'not_verified' | 'records_kept' | 'duplicate' | 'oth
 
 export const privacyRequests = (filter: PrivacyFilter) => get<TenantPrivacyRequests>('tenants/privacy/requests' + (filter === 'open' ? query({ state: 'open' }) : ''));
 export const fulfilRequest = (requestId: string, revision: number, confirm?: string) =>
-  post<TenantPrivacyRequestOne>(path`tenants/privacy/requests/${requestId}/fulfil`, { revision, ...(confirm ? { confirm } : {}) });
+  post<TenantPrivacyFulfilled>(path`tenants/privacy/requests/${requestId}/fulfil`, { revision, ...(confirm ? { confirm } : {}) });
 export const declineRequest = (requestId: string, revision: number, reason: DeclineReason) =>
   post<TenantPrivacyRequestOne>(path`tenants/privacy/requests/${requestId}/decline`, { revision, reason });
 export const retentionView = () => get<TenantRetention>('tenants/privacy/retention');

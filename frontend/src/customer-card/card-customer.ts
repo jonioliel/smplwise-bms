@@ -10,7 +10,6 @@ import { tr } from '../i18n/msg/customer-card';
 import { accountsList, madeTags } from './door-parts';
 import { accountsOf, previewCustomer, type Medium, type PreviewBody, type ResidentSaid } from './doors';
 import { customerCss, formCss } from './styles';
-import { canTurnover } from './turnover';
 import { own } from './words';
 
 const PREVIEW_MS = 300;
@@ -92,7 +91,7 @@ export class CustomerOfCard extends LitElement {
 
   /** Whom the person may be with here: each customer of the unit, and `new` for whoever may replace the one there is. */
   private choices(p: CustomerPreview): string[] {
-    return [...p.customers.map((c) => c.id), ...(p.customers.length === 1 && canTurnover(true) ? ['new'] : [])];
+    return [...p.customers.map((c) => c.id), ...(p.customers.length === 1 && p.customers[0]?.turns ? ['new'] : [])];
   }
   private choose(id: string) {
     this.choice = id;

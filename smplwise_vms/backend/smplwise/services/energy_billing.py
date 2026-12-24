@@ -46,6 +46,7 @@ from . import energy_settings as es
 from . import energy_tou as tou
 from . import meter_ratio as mr
 from . import safe_paths
+from .customer_span import among
 from .energy_billing_provider import BillingReadings, get_provider
 from .energy_consumption import QUARTER_S, Anchor, MeterWindow, between, data_until, is_held, meter_window
 from ..test_reset import register_reset
@@ -320,8 +321,10 @@ def next_customer_number(conn: sqlite3.Connection) -> str:
     return str(best + 1).rjust(digits, "0")
 
 
-def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool) -> dict[str, Any]:
-    n = conn.execute("SELECT COUNT(*) FROM energy_accounts WHERE customer_id = ? AND deleted_at IS NULL", (row["id"],)).fetchone()[0]
+def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, only: frozenset[str] | None = None) -> dict[str, Any]:
+    """`only`: the accounts that are counted (services/customer_span.py); None: all."""
+    mine, args = among("id", only)
+    n = conn.execute(f"SELECT COUNT(*) FROM energy_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine}", (row["id"], *args)).fetchone()[0]
     out = {"id": row["id"], "customer_number": row["customer_number"], "name": row["name"], "revision": row["revision"],
            "created_at": row["created_at"], "updated_at": row["updated_at"], "account_count": n}
     if contact:

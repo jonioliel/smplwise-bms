@@ -40,6 +40,7 @@ export function demoTurnovers(state: DemoState): TurnoverSource {
     id: 'c2', kind: 'person', name: leaver, revision: 3, billing: { id: 'e-c2', customer_number: '1067', closed: false }, phone: '050-555-0171',
     holdings: [{ id: HOLDING, unit_id: 'u412', floor_id: null, label: '412', kind: 'apartment', unit_name: NAMED, floor_name: 'קומה 4', building_id: 'b1', building_name: 'מגדל האלה', starts_on: '2026-03-01', ends_on: null, running: true, together: false }],
     contacts: ['נועה ברקת', 'איתן ברקת', 'חיה דרורי'].map((name, i) => ({ card_id: `p${i + 1}`, name, role: i === 2 ? 'owner' : 'renter', unit_id: 'u412', left: false, sees_bills: i === 0, bills_until: null })), elsewhere: false,
+    may: { details: [], gives_bills: true, entry_day: false, separate: false, turns: [HOLDING] },
   };
   let last: TurnoverPreview | null = null;
   let kept: Turnover[] = [];
