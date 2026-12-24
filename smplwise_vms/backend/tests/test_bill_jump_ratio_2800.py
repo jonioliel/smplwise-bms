@@ -45,7 +45,7 @@ def _take_off(f: dict, bill: dict) -> tuple[str, dict]:
 
 
 def _log(f: dict, bill: dict) -> list[tuple]:
-    """What the log says about jumps: (the action, how much, whether the scale was the reason, the bill it came from)"""
+    """What the log says about jumps: (the action, how much, whether it is because of the scale, the bill it came from)"""
     with f["db"].connection(mode="read") as conn:
         rows = conn.execute("SELECT action, details_json, actor_id FROM energy_bill_events WHERE bill_id = ? AND action LIKE 'jump_%' ORDER BY rowid", (bill["id"],)).fetchall()
     assert all(r["actor_id"] is None for r in rows if json.loads(r["details_json"]).get("rescaled")), "nobody did that"
@@ -67,39 +67,45 @@ def test_a_false_jump_is_told_and_taken_off_on_the_scale_of_the_bill(app):  # no
     assert (d["waits_for"], d["kwh"]) == (None, "8940.00")
 
 
+@pytest.mark.parametrize("deleted", [False, True])
 @pytest.mark.parametrize("ratio,first", [(60, ("9705.00", "3000.00", "6705.00")), (100, ("16175.00", "5000.00", "11175.00"))])
-def test_a_corrected_ratio_ends_what_was_taken_off_before_it(app, ratio, first):  # noqa: F811
-    """3,000 or 5,000 were right with the ratio of that day. With 80 the same jump is 4,000, so nobody has decided about it."""
+def test_what_was_taken_off_follows_a_corrected_ratio(app, ratio, first, deleted):  # noqa: F811
+    """3,000 or 5,000 of the counter, and with 80 the same false part is 4,000. Also when the readings that showed it were deleted."""
     f = _connected_with_60(app, 12_000, 4_000_000, ratio=ratio)
-    d = draft(f["c"], account(f["c"], "shop", "[feeder]", tariffs(f["c"])[0]), "2026-10-01", "2026-10-31")
+    c = f["c"]
+    d = draft(c, account(c, "shop", "[feeder]", tariffs(c)[0]), "2026-10-01", "2026-10-31")
     off, after = _take_off(f, d)
     assert (d["kwh"], off, after["kwh"], after["waits_for"]) == (*first, None)
+    if deleted:
+        ok(c.patch(f"{E}/settings", json={"energy.raw_retention_days": 7}))
+        st.store_for(f["settings"]).prune(raw_before=ts(local(2026, 10, 26)), intervals_before=0, daily_before=dt.date(2000, 1, 1))
     fix(f, "2026-10-01", 80)
+    for n in (1, 2):
+        d = _bill(f, d)
+        assert (d["kwh"], d["waits_for"], _asked(f, d)) == ("8940.00", None, []), "745 hours of 12 kWh"
+        [gone] = d["snapshot"]["meters"][0]["removed"]
+        assert (gone["kwh"], gone["jump"]) == ("4000.00", "4012.00")
+        assert _log(f, d) == [("jump_removed", first[1], False, None), ("jump_removed", "4000.00", True, None)], f"computed {n} times, told once"
+        ok(c.post(f"{E}/bills/{d['id']}/recalculate", json={"row_version": d["row_version"]}))
+    fix(f, "2026-10-01", ratio)
     d = _bill(f, d)
-    assert (d["waits_for"], d["kwh"]) == ("meter_reading", "12940.00"), "all of it is in the bill again, and somebody decides"
-    assert _log(f, d) == [("jump_removed", first[1], False, None), ("jump_restored", first[1], True, None)]
-    off, d = _take_off(f, d)
-    assert (off, d["kwh"], d["waits_for"]) == ("4000.00", "8940.00", None)
-    d = ok(f["c"].post(f"{E}/bills/{d['id']}/recalculate", json={"row_version": d["row_version"]}))
-    assert (d["kwh"], d["waits_for"], len(_log(f, d))) == ("8940.00", None, 3), "the second decision is on the scale of today"
-    assert issue(f["c"], d)["kwh"] == "8940.00"
+    assert (d["kwh"], d["snapshot"]["meters"][0]["removed"][0]["kwh"]) == first[:0:-1], "and back"
 
 
-def test_a_calibration_ends_what_was_taken_off_before_it(app):  # noqa: F811
-    """A calibration does not compute the drafts again. The list and the dialog still say at once that this one waits."""
+def test_what_was_taken_off_follows_a_calibration(app):  # noqa: F811
+    """A calibration does not compute the drafts again. The next computation, and so the issue, has both."""
     f = _connected_with_60(app, 12_000, 4_000_000, ratio=80)
     c = f["c"]
-    aid = account(c, "shop", "[feeder]", tariffs(c)[0])
-    d = draft(c, aid, "2026-10-01", "2026-10-31")
+    d = draft(c, account(c, "shop", "[feeder]", tariffs(c)[0]), "2026-10-01", "2026-10-31")
     assert _take_off(f, d)[1]["kwh"] == "8940.00"
     ok(c.post(f"{E}/meters/{f['mid']}/calibrations", json={"effective_date": "2026-10-01", "factor": "1.1"}))
     d = _bill(f, d)
-    assert (d["kwh"], d["waits_for"], [r["kind"] for r in _asked(f, d)]) == ("8940.00", "meter_reading", ["jump"])
-    assert [b["waits_for"] for b in ok(c.get(f"{E}/bills"))["items"]] == ["meter_reading"]
-    d = ok(c.post(f"{E}/bills/{d['id']}/recalculate", json={"row_version": d["row_version"]}))
-    assert (d["kwh"], d["waits_for"]) == ("14234.00", "meter_reading"), "(8,940 and 4,000) x 1.1"
-    off, d = _take_off(f, d)
-    assert (off, d["kwh"], d["waits_for"]) == ("4400.00", "9834.00", None)
+    r = c.post(f"{E}/bills/{d['id']}/issue", json={"row_version": d["row_version"], "client_request_id": uuid.uuid4().hex})
+    assert (r.status_code, r.json()["code"]) == (409, "draft_stale")
+    d = _bill(f, d)
+    assert (d["kwh"], d["waits_for"]) == ("9834.00", None), "8,940 x 1.1"
+    assert _log(f, d) == [("jump_removed", "4000.00", False, None), ("jump_removed", "4400.00", True, None)]
+    assert issue(c, d)["kwh"] == "9834.00"
 
 
 def test_a_calibration_from_a_later_day_changes_nothing_that_was_taken_off(app):  # noqa: F811
@@ -108,14 +114,12 @@ def test_a_calibration_from_a_later_day_changes_nothing_that_was_taken_off(app):
     d = draft(c, account(c, "shop", "[feeder]", tariffs(c)[0]), "2026-10-01", "2026-10-31")
     _take_off(f, d)
     ok(c.post(f"{E}/meters/{f['mid']}/calibrations", json={"effective_date": "2026-10-25", "factor": "1.1"}))
-    d = _bill(f, d)
-    assert (d["waits_for"], _asked(f, d)) == (None, [])
-    d = ok(c.post(f"{E}/bills/{d['id']}/recalculate", json={"row_version": d["row_version"]}))
+    d = ok(c.post(f"{E}/bills/{d['id']}/recalculate", json={"row_version": _bill(f, d)["row_version"]}))
     assert (d["kwh"], d["waits_for"], len(_log(f, d))) == ("9142.80", None, 1), "169 hours of 1.2 kWh more"
 
 
 def test_a_corrected_ratio_from_the_midnight_a_jump_passes_over(app):  # noqa: F811
-    """September was issued without its half of the jump, with 60. October has 80, so its half is another amount, and somebody decides there."""
+    """September was issued without its half of the jump, with 60. October has 80, and its half is taken off as 2,000."""
     f = _connected_with_60(app, 12_000, 4_000_000, since=(9, 1), at=(10, 1, 1), silent=((10, 1),))
     c = f["c"]
     aid = account(c, "shop", "[feeder]", tariffs(c)[0])
@@ -127,12 +131,21 @@ def test_a_corrected_ratio_from_the_midnight_a_jump_passes_over(app):  # noqa: F
     issue(c, one)
     fix(f, "2026-10-01", 80)
     two = _bill(f, two)
-    assert (two["kwh"], two["waits_for"]) == ("10940.00", "meter_reading"), "745 hours of 12 kWh, and 2,000"
-    off, two = _take_off(f, two)
-    assert (off, two["kwh"], two["waits_for"]) == ("3500.00", "8940.00", None), "each part of the jump on the scale of its own time"
+    assert (two["kwh"], two["waits_for"], _asked(f, two)) == ("8940.00", None, []), "745 hours of 12 kWh"
+    assert two["snapshot"]["meters"][0]["removed"][0]["kwh"] == "2000.00"
 
 
-def test_a_correction_of_a_bill_takes_over_only_what_is_still_right(app):  # noqa: F811
+def test_a_jump_over_the_midnight_of_a_corrected_ratio_is_counted_on_two_scales(app):  # noqa: F811
+    f = _connected_with_60(app, 12_000, 4_000_000, at=(10, 11, 1), silent=((10, 11),))
+    c = f["c"]
+    fix(f, "2026-10-11", 80)
+    d = draft(c, account(c, "shop", "[feeder]", tariffs(c)[0]), "2026-10-01", "2026-10-31")
+    assert (d["kwh"], d["waits_for"]) == ("11720.00", "meter_reading"), "240 hours of 9 kWh, 505 of 12, and 1,500 and 2,000 of the jump"
+    off, d = _take_off(f, d)
+    assert (off, d["kwh"], d["waits_for"]) == ("3500.00", "8220.00", None)
+
+
+def test_a_correction_of_a_bill_takes_over_what_was_taken_off_on_the_scale_of_today(app):  # noqa: F811
     """An issued bill closes the days of its meter to corrections, so a scale that changed under it comes from outside, such as a restored copy."""
     f = _connected_with_60(app, 12_000, 4_000_000, ratio=80)
     c = f["c"]
@@ -149,8 +162,8 @@ def test_a_correction_of_a_bill_takes_over_only_what_is_still_right(app):  # noq
         conn.execute("""INSERT INTO energy_meter_calibrations(id, meter_id, epoch_id, effective_date, effective_from, factor, created_at)
                         SELECT 'cal', meter_id, id, '2026-10-01', '2026-09-30T21:00:00Z', '1.1', '2026-11-02T00:00:00Z' FROM energy_meter_epochs WHERE meter_id = ?""", (f["mid"],))
     new = correct()
-    assert (new["kwh"], new["waits_for"]) == ("14234.00", "meter_reading")
-    assert _log(f, new) == [("jump_removed", "4000.00", False, sealed["number"]), ("jump_restored", "4000.00", True, None)]
+    assert (new["kwh"], new["waits_for"]) == ("9834.00", None)
+    assert _log(f, new) == [("jump_removed", "4000.00", False, sealed["number"]), ("jump_removed", "4400.00", True, None)]
     assert _bill(f, sealed)["kwh"] == "8940.00", "the issued bill stays as it was printed"
 
 

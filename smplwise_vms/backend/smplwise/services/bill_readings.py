@@ -13,12 +13,13 @@ The steps are known from the readings themselves, which are kept for a while. Da
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+from . import energy_calibration as cal
 from .energy_consumption import QUARTER_S, iso, measured_before, quarter
 
 if TYPE_CHECKING:
@@ -37,7 +38,7 @@ class Jump:
     at: str  # of the first
     steps: tuple[str, ...]  # the time of each
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...]  # from, to, how much; each is counted evenly over its time
-    scale: tuple[str, ...] = ()  # of each part, what the counter stood for (EnergyProvider.scale); empty: this source has no scale
+    scale: tuple[str, ...] = ()  # of each part, what the counter stood for (energy_calibration.scale); empty: this source has no scale
 
     @property
     def counted(self) -> int:
@@ -76,14 +77,8 @@ def at_of(value: str) -> dt.datetime:
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def scales(provider: Any, meter_id: str, parts: Iterable[tuple[dt.datetime, dt.datetime, int]]) -> tuple[str, ...]:
-    of = getattr(provider, "scale", None)
-    return () if of is None else tuple(of(meter_id, a, b) for a, b, _wh in parts)
-
-
-def as_it_was(provider: Any, meter_id: str, removed: Mapping[str, Any]) -> bool:
-    """Whether the counter still stands for what it did when this was taken off (`removed` of a document). If not, its amount says nothing any more."""
-    return not removed.get("scale") or list(scales(provider, meter_id, ((at_of(a), at_of(b), wh) for a, b, wh in removed["parts"]))) == removed["scale"]
+def scales(segs: Sequence[cal.Segment] | None, parts: Iterable[tuple[dt.datetime, dt.datetime, int]]) -> tuple[str, ...]:
+    return () if segs is None else tuple(cal.scale(segs, int(a.timestamp()), int(b.timestamp())) for a, b, _wh in parts)
 
 
 def _deleted_until(provider: Any, meter_id: str, start: dt.datetime, end: dt.datetime) -> dt.datetime | None:
@@ -124,7 +119,7 @@ class _Line:
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending)."""
-    steps, period = getattr(provider, "steps", None), snapshot.get("period")
+    steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
     whole, places = UNITS[kind.quantity]
@@ -150,7 +145,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         since = min(start, at_of(m["start"]["at"])) if carried else start
         gone.append(_deleted_until(provider, m["meter_id"], since, end))
         meter, share = {"id": m["meter_id"], "name": m["name"]}, _number(m.get("coefficient", "1"), "1")
-        off = [r for r in (*(m.get("removed") or ()), *(also or {}).get(m["meter_id"], ())) if as_it_was(provider, m["meter_id"], r)]
+        off = [*(m.get("removed") or ()), *(also or {}).get(m["meter_id"], ())]
         removed += [{"meter": meter, "at": r["at"], "day": at_of(r["at"]).astimezone(tz).date().isoformat(), "amount": r[kind.quantity], "jump": r["jump"],
                      "bill": r["bill"]} for r in off]
         settled = {step for r in off for step in r["steps"]}
@@ -209,7 +204,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         row = said(line)
         odd.append(row)
         if line.kind == "jump" and line.parts:
-            jump = can[(line.meter["id"], row["at"])] = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts), scales(provider, line.meter["id"], line.parts))
+            jump = can[(line.meter["id"], row["at"])] = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts), scales(segments(line.meter["id"]) if segments else None, line.parts))
             _m, a, b = span(line.meter["id"])
             row["partly"] = jump.inside(a, b) < jump.counted
             rate = ordinary(line.meter["id"])

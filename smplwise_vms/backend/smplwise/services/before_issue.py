@@ -189,6 +189,4 @@ def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict
         other = bill_removed.by(kind, conn, bill, last["jumps"])
         if other is not None:
             return said(PREVIOUS_BILL, other)
-    if not last["why"] and bill_removed.outdated(conn, bill):
-        return said(METER_READING)
     return said(next(iter(last["why"]), None))
