@@ -1047,6 +1047,11 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             member = f"data/{t}.json"
             if member in names:
                 data[t] = json.loads(read_member_capped(z, member, TABLE_MEMBER_MAX_BYTES).decode("utf-8"))
+        from . import local_privacy
+
+        purged = local_privacy.purged(conn)  # RESTORE-KEEPS-REMOVED-2810: whose personal data was deleted; nobody needs a password for them
+        if sens.HASH_TABLE in data:
+            data[sens.HASH_TABLE] = [r for r in data[sens.HASH_TABLE] if not (isinstance(r, dict) and r.get("user_id") in purged)]
         # BACKUP-HASH-ENC: decided before any row is deleted
         sens_state, payload, sens_skipped = _open_sensitive(manifest, z, names, backup_password, skip_sensitive)
         plaintext_ignored = sens.strip_plaintext(data) if sens_state != "legacy" else 0
@@ -1056,11 +1061,6 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         if legacy_hashes:
             log.warning("restore of an archive from before encrypted backups: %s local password hash(es) were stored in the clear", legacy_hashes)
         restored_hashes = sens.merge_into(data, payload) if payload else legacy_hashes
-        from . import local_privacy
-
-        purged = local_privacy.purged(conn)  # RESTORE-KEEPS-REMOVED-2810: whose personal data was deleted; nobody needs a password for them
-        if sens.HASH_TABLE in data:
-            data[sens.HASH_TABLE] = [r for r in data[sens.HASH_TABLE] if not (isinstance(r, dict) and r.get("user_id") in purged)]
         passwords = _fill_missing_hashes(data, _current_hashes(conn), restored_hashes, legacy_hashes > 0) if sens.HASH_TABLE in data else None
         # a sensitive setting the archive does not bring (omitted / skipped section) keeps its current value
         brought = {r.get("key") for r in data.get("settings") or [] if isinstance(r, dict)}
