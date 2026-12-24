@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Callable
@@ -91,6 +92,10 @@ def render_weasyprint(s: BillSnapshot, logo_png: bytes | None, max_pages: int = 
 
 
 # ---------------------------------------------------------------------------------------------------- fpdf2
+# On the English page: a label, and what somebody typed in Hebrew (an address with a house number, a note) up to the end of the text.
+TYPED = re.compile(r"((?:[^\u0590-\u05ff]*[A-Za-z][^\u0590-\u05ff]*: )?)([^A-Za-z]*[\u0590-\u05ff][^A-Za-z]*)")
+
+
 def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_PAGES) -> bytes:
     """Fallback layout: the same sections and numbers as the main layout, drawn by hand (no watermark rotation
     tricks, a simple bar chart, tables that break across pages with a repeated header). Used only when WeasyPrint
@@ -156,7 +161,16 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         setf(size, bold)
         pdf.set_text_shaping(**shaping)
         pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(page_w, 5.2, text, align=start, new_x="LMARGIN", new_y="NEXT")
+        room, typed = page_w, TYPED.fullmatch(text) if english else None
+        if typed:  # a line from left to right would put the numbers and the commas of a Hebrew text in the wrong places
+            label, text = typed.groups()
+            if label:
+                wide = pdf.get_string_width(label) + 2 * pdf.c_margin
+                pdf.multi_cell(wide, 5.2, label, align=start, new_x="RIGHT", new_y="TOP")
+                pdf.set_x(pdf.l_margin + wide - 2 * pdf.c_margin)
+                room -= wide - 2 * pdf.c_margin
+            pdf.set_text_shaping(**HEBREW)
+        pdf.multi_cell(room, 5.2, text, align=start, new_x="LMARGIN", new_y="NEXT")
 
     def line() -> None:
         y = pdf.get_y() + 1
@@ -182,7 +196,8 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
                 pdf.set_xy(x, y + 0.8)
                 numeric = i >= numeric_from and not bold and not any("\u0590" <= ch <= "\u05ff" for ch in text)
                 setf(8.5, bold)
-                pdf.set_text_shaping(False) if numeric else pdf.set_text_shaping(**shaping)
+                typed = english and TYPED.fullmatch(text)
+                pdf.set_text_shaping(False) if numeric else pdf.set_text_shaping(**(HEBREW if typed and not typed[1] else shaping))
                 pdf.multi_cell(widths[i], 4.6, text, align=end if numeric or (english and i >= numeric_from) else start, new_x="RIGHT", new_y="TOP")
                 x += widths[i] if english else 0
             pdf.set_xy(14, y + h)

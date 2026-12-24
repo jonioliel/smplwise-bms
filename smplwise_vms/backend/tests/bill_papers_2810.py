@@ -121,6 +121,11 @@ class Pen:
         self.y = y
         self.asked.append(("set_xy", round(x, 3), round(y, 3)))
 
+    c_margin = 1.0
+
+    def get_string_width(self, text: str) -> float:
+        return 2.0 * len(text)
+
     def ln(self, h: float = 0) -> None:
         self.y += h
 
