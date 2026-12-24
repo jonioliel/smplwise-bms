@@ -919,3 +919,28 @@ import test names it for that file only.
 **Residual risks.** (1) A wrong entry date on a card or a customer moves the first day seen: the dates are the control. (2) A person marked by mistake sees the customer's bills until the mark is taken away; every opening is in the
 log. (3) An account that moved before this version, was never billed to the former customer, and whose edit the audit log no longer keeps
 (`audit.retention_days`) is taken for his own on the days of his stay.
+
+## 17. The building's documents (row TENANT-DOCUMENTS-2820)
+
+House rules, minutes and guides reach the gate through `gate_documents.py` and one question, `gate_document_store.visible`: which published
+documents are these live cards in the audience of, now. A list, one document, a page and a confirmation all begin there.
+
+* **An id proves nothing.** Another audience's or another building's document, a hidden, deleted or unknown one, an old version and a page that
+  does not exist are the uniform not-found. The audience is the rule of messages (`audience.resolve`), judged on every request and never
+  kept: whoever moved out, was removed or lost the role gets the not-found on the next request, with an address he kept as well.
+* **The uploaded file never leaves through the gate.** The type is what the bytes say. A picture is encoded again; a PDF passes the check of the
+  tickets' invoice files (no active content, attachments or encryption) and its pages become JPEG pictures at the upload, by poppler in a child process
+  with a limit on time, processor, memory and output size, one at a time. A resident receives only these pictures (`image/jpeg`, `nosniff`,
+  `no-store`), so nothing in the file can run in a browser, and no request of a resident starts a parser.
+* **The original** is for the management alone, as a download (`attachment`, `nosniff`, `Content-Security-Policy: sandbox`), each one in the audit log.
+* **Paths** come from the server's own ids. The file's name is cleaned, is shown and never used as a path; a stored path is confined to
+  the folder of its own row (`safe_paths.COLUMN_ROOTS`), in serving and in a restore.
+* **A restore** proves nothing about a file: each original is checked again and its pages are made again before anything of it is served.
+* **"I have read it"** is written once, with the time of the server, and is apart from the opening. During the watch week of a new number on a
+  card, what the previous holder opened and confirmed is not shown to the new phone.
+* **Who read** is shown to the management by the rule of read receipts (`messages.receipts`): no names, and no numbers for an audience under three.
+* **The log** (`document.opened`, `document.read`) carries the document's id and version, never a title. Erasing a resident deletes his rows of
+  who read; the copy of his data has a section `documents`.
+
+**Residual risks.** (1) A picture can be photographed or kept by whoever may see it, like a printed page. (2) The pages are pictures: a screen
+reader does not read them. (3) Poppler reads a file of the management at the upload; the limits above and the check before it are the control.

@@ -980,6 +980,7 @@ def erase_card(conn: sqlite3.Connection, data_dir: Path, card_id: str, actor: ac
         out["inquiries"] += 1
     out["deliveries"] = int(conn.execute("DELETE FROM tenant_message_recipients WHERE card_id = ?", (card_id,)).rowcount or 0)
     out["link_sends"] = int(conn.execute("DELETE FROM tenant_link_sends WHERE card_id = ?", (card_id,)).rowcount or 0)
+    conn.execute("DELETE FROM tenant_document_reads WHERE card_id = ?", (card_id,))  # TENANT-DOCUMENTS-2820
     remove_card_anyway(conn, card_id, actor)
     purge_card(conn, card_id, why="erased", keep_request=request_id)
     _forget_watch(conn, card_id, unless_open=False)  # also on a card purged earlier (an erasure of what is left)

@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANT-DOCUMENTS-2820`, from `release/2800-all` (`647109dc5`); target version 2.82 |
 | Approved | the owner approved the mockup on 23.12.2026 (`pilot/MOCKUP-2820`, pictures 7 and 8); "I have read it" is a dated reading confirmation, not a signature |
-| Status | contract only; the server code follows on this branch |
+| Status | the server is written on this branch; what ran is in "Tests" below |
 | Migrations | 0275 (0276 and 0277 are reserved for this row) |
 | Next step | the server; the management screen (row 9) and the residents' app (row 10) may start from this file |
 
@@ -68,7 +68,8 @@ audience under three people, numbers hidden: `opened`, `read` and `done` are nul
 * Files: `<data>/tenants/documents/<file id>/source.pdf|.jpg` and `p-001.jpg`...
 
 Backup: the tables and the original files travel; the page pictures do not. After a restore a file is `waiting` until the server has checked the
-original again and made its pages (minutes); a page asked meanwhile gives 409 `document_preparing`. Pending files do not travel.
+original again and made its pages (minutes); a page asked meanwhile gives 409 `document_preparing`. A pending file travels too and still expires
+a day after its upload.
 An erased resident's rows of `tenant_document_reads` are deleted; the resident's own copy of data has a section `documents`.
 
 ## The management
@@ -76,14 +77,15 @@ An erased resident's rows of `tenant_document_reads` are deleted; the resident's
 ### `GET /tenants/documents/compose?building_id=`
 
 ```json
-{"buildings": [{"id": "b1", "name": "Oak Tower", "site_name": "Oak"}], "building_id": "b1",
+{"buildings": [{"id": "b1", "name": "Oak Tower", "site_name": "Oak"}], "building_id": "b1", "may_publish": true,
  "rules": ["all", "owners", "tenants", "committee", "business"], "kinds": ["rules", "minutes", "guide"],
  "floors": [{"id": "f3", "name": "3", "level": 3, "units": [{"id": "u21", "label": "21", "kind": "apartment", "cards": 2}]}],
  "limits": {"title": 80, "what_changed": 160, "max_bytes": 10485760, "max_pages": 40, "types": ["application/pdf", "image/jpeg", "image/png"]},
  "defaults": {"ask_read": true, "notify": true}, "author": "management"}
 ```
 
-`floors` is the picture of `GET /tenants/messages/compose` (units there carry the same extra name fields).
+Whoever may only read (`tenants.receipts`) gets the buildings it may read; `may_publish` is about the chosen building. Without `building_id` the first
+building the caller may publish in is chosen, else the first it may read. `floors` is the picture of `GET /tenants/messages/compose` (units there carry the same extra name fields).
 
 ### `POST /tenants/documents/files?building_id=` (multipart, one field `file`) -> 201
 
@@ -93,7 +95,8 @@ An erased resident's rows of `tenant_document_reads` are deleted; the resident's
 
 The type is what the content says, never the name or the header. Refusals: 413 `too_large`, 415 `unsupported_format`, 422 `pdf_invalid`,
 `pdf_refused` (active content, attachments or encryption), `too_many_pages` (`details.max`), `image_invalid`, `render_failed`;
-409 `document_storage_full`, `document_files_waiting` (too many pending files of this person); 503 `renderer_unavailable`; 429 `busy` when another file is being read.
+409 `document_storage_full`; 503 `renderer_unavailable`; 429 `busy` when another file is being read.
+A person has at most 10 pending files: an eleventh takes the place of the oldest.
 
 ### `POST /tenants/documents/preview`
 
@@ -106,19 +109,21 @@ The type is what the content says, never the name or the header. Refusals: 413 `
  "token": "<plan>.<nonce>"}
 ```
 
-`message` is null without `notify`. `in_app` = people with the app: only they can open it. No names and no numbers. For a new version, send
+`message` is null without `notify`, for an audience of nobody and for the next version of a hidden document. The `token` always comes, and
+publishing asks for it with `notify: false` too. `in_app` = people with the app: only they can open it. No names and no numbers. For a new version, send
 `{"document_id": "...", "notify": true}` alone: building, title and audience are the document's.
 
 ### `POST /tenants/documents` -> 201
 
 `{"building_id", "file_id", "title", "kind", "audience", "ask_read": true, "notify": true, "token"}`. The token is one-time: the same request again gives
 the document it made. 409 `tenants_preview_changed` (`details.preview`) when the audience or the channels changed since the preview,
-409 `tenants_audience_empty`, 409 `document_file_gone` (used, expired or another person's file).
-The answer is that of `GET /tenants/documents/{id}`.
+409 `document_file_gone` (used, expired or another person's file).
+An audience of nobody is not refused (a new building): the document waits for its residents and no message is sent. The answer is that of
+`GET /tenants/documents/{id}`.
 
 ### `GET /tenants/documents?building_id=&kind=&state=published|hidden|deleted&offset=&limit=`
 
-Without `state`: published and hidden. Newest change first. `limit` 1-100, 50 by default.
+Without `state`: published and hidden. The newest version first. `limit` 1-100, 50 by default.
 
 ```json
 {"documents": [{"id": "d1", "building_id": "b1", "title": "House rules", "kind": "rules", "audience": {"rule": "all", "floors": [], "units": [], "roles": []},
@@ -152,8 +157,9 @@ Who is still missing, in the building's order: `{"people": [{"card_id": "c1", "n
 | `DELETE /tenants/documents/{id}?revision=` | - | deleted; can be brought back for `documents.deleted_days` |
 | `POST /tenants/documents/{id}/restore` | `{revision}` | brings a deleted one back, **hidden** |
 
-All answer as `GET /tenants/documents/{id}`. Reminder refusals: 409 `tenants_receipts_off`, `tenants_receipts_small`, `tenants_remind_limit`,
-`tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted). WhatsApp in a reminder follows `messages.whatsapp_reminders`.
+All, the DELETE too, answer 200 with the body of `GET /tenants/documents/{id}`. The state of a file is in `versions[].state` only. Reminder refusals: 409 `tenants_receipts_off`, `tenants_receipts_small`, `tenants_remind_limit`,
+`tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted). WhatsApp in a reminder follows `messages.whatsapp_reminders`, and
+only the first reminder may use it, as in messages.
 
 ### Files
 

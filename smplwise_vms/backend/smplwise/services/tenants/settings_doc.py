@@ -240,6 +240,15 @@ SCHEMA: dict[str, Spec] = {
     # Q18 / Q19: the app invitation - sends of the live link per card per day; whether those who got it and did not install get it again
     "invite.per_card_day": _int(1, 1, 10),
     "invite.resend": _bool(True),
+    # TENANT-DOCUMENTS-2820: the building's documents for its residents. ask_read / notify: the first position of the two switches of a new
+    # document; reminders_max: for a version that asks to be read (0 = none); deleted_days: how long a deleted document can be brought back
+    "documents.enabled": _bool(True, "mgmt", True),
+    "documents.ask_read": _bool(True, "mgmt", True),
+    "documents.notify": _bool(True, "mgmt", True),
+    "documents.reminders_max": _int(3, 1, 10, zero_ok=True),
+    "documents.deleted_days": _int(30, 1, 365),
+    "documents.max_mb": _int(10, 1, 10, "sys"),
+    "documents.max_pages": _int(40, 1, 100, "sys"),
     # Q34: the residents' page name ('' = the page's own "הבניין שלי" / "My Building")
     "page.name": Spec("", "text", "mgmt", max_len=40),
     # Q35: the first screen - our logo, the developer's logo (the company logo of Settings > General > system look), the site name
