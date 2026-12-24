@@ -15,7 +15,7 @@ from test_energy_tou_billing import definition
 
 from smplwise.services import energy_store as st
 
-THIRD = {"from": "2026-10-21", "to": "2026-10-30"}
+THIRD = {"from": "2026-10-21", "to": "2026-10-24"}  # before the clock changes
 
 
 class Feed:
@@ -77,12 +77,18 @@ def test_a_correction_before_the_next_bill_has_all_of_its_days(feed, world):  # 
     assert (fixed[world.q], _sum(world, fixed, world.issue(world.draft(SECOND)))) == (world.text(240), Decimal(world.text(480)))
 
 
-def test_a_bill_in_which_the_meter_said_nothing_moves_nothing(feed, world):  # noqa: F811
+def test_a_bill_in_which_the_meter_said_nothing_moves_nothing(feed, world, monkeypatch):  # noqa: F811
+    from smplwise.services import energy_billing, water_billing
+
+    later = dt.datetime(2026, 11, 2, 9, tzinfo=dt.timezone.utc)
+    for module in (energy_billing, water_billing):
+        monkeypatch.setattr(module, "now_utc", lambda: later)
+    water_billing.set_now(later.timestamp())
     bills = [world.issue(world.draft()), world.issue(world.draft(SECOND))]
     assert bills[1][world.q] == world.text(0)
-    feed.hourly(500, 744)
+    feed.hourly(500, 600)
     bills.append(world.issue(world.draft(THIRD)))
-    assert _sum(world, *bills) == Decimal(world.text(720))
+    assert _sum(world, *bills) == Decimal(world.text(576))
 
 
 def test_after_a_bill_of_an_earlier_version_nothing_is_billed_twice(feed, world):  # noqa: F811
