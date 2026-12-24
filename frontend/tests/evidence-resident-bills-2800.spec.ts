@@ -407,6 +407,39 @@ for (const lang of ['ar', 'ru'] as const) {
   });
 }
 
+// RESIDENT-BILLS-TURNOVER-HOUR-2810: a home that passed on inside a day. The hour stands beside its own day, on the smallest phone and with the text
+// at twice its size too, and a month that the hour cuts is not compared with a whole one.
+for (const lang of ['he', 'en', 'ar', 'ru'] as Lang[]) {
+  test(`${lang}: the hour of a turnover on the bills and on the consumption`, async ({ page }, info) => {
+    test.skip((lang === 'ar' || lang === 'ru') && info.project.name !== 'phone-360', 'the longest words on the smallest phone');
+    const first = toPay('electricity', '2026-12', '2027-01-20', { period: { start: '2026-12-05', end: '2026-12-31', start_time: '14:00' } });
+    const oneDay = row('electricity', '2026-11', { period: { start: '2026-11-30', end: '2026-11-30', start_time: '10:00', end_time: '16:00' } });
+    const [use] = USAGE.items;
+    const cut = { start_time: '14:00' };
+    const gate = newGate({
+      lang, bills: bills([first, oneDay], { since: '2026-11-30', unbilled: [{ kind: 'water', places: first.places, period: { start: '2026-12-05', end: '2026-12-31', ...cut } }] }),
+      usage: { items: [{ ...use, months: use.months.slice(-2).map((m) => (m.month === '2026-12' ? { ...m, period: { start: '2026-12-05', end: '2026-12-31', ...cut } } : m)) }] },
+    });
+    await open(page, gate);
+    await expect(page.locator(`[data-bill="${first.id}"]`)).toContainText('14:00');
+    await tap(page, `[data-bill="${first.id}"]`);
+    await expect(page.locator('.bl-facts li').first()).toContainText('14:00');
+    await shot(page, info, `hour-${lang}-1-bill`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, PAYMENTS);
+    await tap(page, '[data-action="bills-all"]');
+    await expect(page.locator(`[data-bill="${oneDay.id}"]`)).toContainText('10:00 - 16:00');
+    await shot(page, info, `hour-${lang}-2-list`);
+    await tap(page, '[data-action="bills-back"]');
+    await tap(page, '[data-action="bills-use"]');
+    await expect(page.locator('.bl-big')).toBeVisible();
+    await expect(page.locator('[aria-live="polite"]')).toContainText('14:00');
+    await shot(page, info, `hour-${lang}-3-use`);
+    await large(page);
+    await shot(page, info, `hour-${lang}-4-use-200`);
+  });
+}
+
 test.describe('dark', () => {
   test.use({ colorScheme: 'dark' });
   test('the bill and the consumption on a dark phone', async ({ page }, info) => {

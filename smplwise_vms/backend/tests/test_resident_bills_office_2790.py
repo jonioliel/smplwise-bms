@@ -146,7 +146,7 @@ def pay(w, expect: int = 200, headers: dict | None = None, **fields):
 
 def shown(w, bill_id: str, name: str = DANA, kind: str = "electricity"):
     got = w.get(name, f"/{kind}/{bill_id}")
-    assert TW.ResidentBill.model_validate(got).model_dump(mode="json") == got
+    assert TW.ResidentBill.model_validate(got).model_dump(mode="json", exclude_unset=True) == got
     return got["how_to_pay"]
 
 

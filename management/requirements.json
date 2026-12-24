@@ -22791,5 +22791,21 @@
     "test_ids": [
       "AT-ROLLBACK-ORDER-2800-1"
     ]
+  },
+  {
+    "id": "R-CUSTOMER-RESTORE-ACCESS-2800-1",
+    "title": "What an erased person leaves behind at a customer, also after a backup is merged",
+    "statement": "A resident who is erased also leaves the customers he was in before; a customer that somebody else is in takes the name of who stays; a merge of a backup brings neither back; who may still be asked about a customer is decided in one place, also after a turnover at an hour",
+    "task_ids": [
+      "CUSTOMER-RESTORE-ACCESS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-RESTORE-ACCESS-2800-1"
+    ]
   }
 ]

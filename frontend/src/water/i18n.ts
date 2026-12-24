@@ -390,6 +390,8 @@ const he = {
   evReason: '{said}. הסיבה: {reason}',
   evJumpRemoved: 'הורדו {n} מ״ק מהמונה {meter}, קפיצה של {jump}',
   evJumpRestored: 'הקפיצה של המונה {meter} הוחזרה לחשבון, {n} מ״ק',
+  evJumpReturned: 'המונה {meter} חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של {n} מ״ק',
+  evJumpReturnedPart: 'המונה {meter} חזר לרמה שלו, וחלק מהקפיצה כבר קוזז. עכשיו יורדים {n} מ״ק',
   evFromBill: '{said}, כמו בחשבון {no}',
   evDeleted: 'נמחק',
   // customers

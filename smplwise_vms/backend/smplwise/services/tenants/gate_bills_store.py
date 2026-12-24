@@ -97,7 +97,7 @@ def number_before(conn: Any, card_id: str, tail: str) -> str | None:
 
 def holdings_of(conn: Any, customer_ids: Sequence[str]) -> list[dict[str, Any]]:
     """What the customers held and when. A unit that was merged is told as the unit it became, where its cards are now (`merged`)."""
-    rows = conn.execute(f"SELECT customer_id, unit_id, floor_id, starts_on, ends_on FROM customer_holdings WHERE customer_id IN ({_marks(customer_ids)}) "
+    rows = conn.execute(f"SELECT customer_id, unit_id, floor_id, starts_on, ends_on, starts_at, ends_at FROM customer_holdings WHERE customer_id IN ({_marks(customer_ids)}) "
                         "ORDER BY rowid", tuple(customer_ids)).fetchall()
     became = {r[0]: r[1] for r in conn.execute("SELECT id, merged_into FROM tenant_units WHERE merged_into IS NOT NULL").fetchall()}
     out = []

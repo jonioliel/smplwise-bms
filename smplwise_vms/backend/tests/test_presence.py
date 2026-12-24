@@ -78,7 +78,8 @@ def test_presence_permissions_in_every_role_but_kiosk_and_labelled():
         # ANNOUNCE-295 (REL2200 assembly): the delegable `announcer` role (media.announce + devices.read) is the same kind of add-on grant
         # CR-TENANTS-2690 7.3: the three tenants_* roles are built-in delegated module roles whose permissions the change request lists
         # exactly (tests/test_tenants_core_2690.py::test_the_built_in_delegated_roles_are_exactly_the_change_request): no presence.report
-        assert ("presence.report" in perms) == (role not in ("kiosk", "door_opener", "announcer", *DOOR_GRANT_ROLES) and not role.startswith(("tickets_", "notices_", "calendar_", "tenants_"))), role  # CR-NOTICE106: notices_* are add-on grants too; CALENDARS-298: the five calendar_* roles are add-on grants next to a base role (the base roles carry the calendar.* they need and presence.report)
+        # CUSTOMER-ROLE-2800: customers_manager is the same kind, with its own three permissions (tests/test_customer_role_2800.py): no presence.report
+        assert ("presence.report" in perms) == (role not in ("kiosk", "door_opener", "announcer", *DOOR_GRANT_ROLES) and not role.startswith(("tickets_", "notices_", "calendar_", "tenants_", "customers_"))), role  # CR-NOTICE106: notices_* are add-on grants too; CALENDARS-298: the five calendar_* roles are add-on grants next to a base role (the base roles carry the calendar.* they need and presence.report)
     assert "presence.sensors.view" in ROLES["system_admin"] and "presence.sensors.view" not in ROLES["operator"]
     assert PERMISSION_LABELS["presence.report"] and PERMISSION_LABELS["presence.sensors.view"]
     contract = json.loads((ROOT / "contracts" / "examples" / "role-catalog.design.json").read_text(encoding="utf-8"))
