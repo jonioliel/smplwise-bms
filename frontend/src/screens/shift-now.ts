@@ -182,7 +182,7 @@ export class ShiftNowScreen extends ControlScreen {
     const mates = this.mates(d);
     const next = d.teams.find((t) => t.team.id === d.mine?.team_id && t.next) ?? d.teams.find((t) => t.next);
     const short = d.teams.reduce((n, t) => n + (t.slot?.missing ?? 0), 0);
-    return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('חסרים {n} עובדים', { n: short })}</span>` : nothing}</h2>
+    return html`<section class="card grow" data-on-shift><h2>${tr('עכשיו במשמרת')}<small>${mates.length || ''}</small>${short ? html`<span class="tag" data-tone="bad">${short === 1 ? tr('חסר עובד אחד') : tr('{n} עובדים חסרים', { n: short })}</span>` : nothing}</h2>
       ${mates.length ? this.fitList('mates', mates, (m) => html`<div class="mate" role="listitem"><sw-avatar name=${m.name} size="36" decorative></sw-avatar><span class="tx"><strong class="cut" dir="auto">${m.me ? tr('אני') : m.name}</strong><small class="cut">${tr('{t}, עד {h}', { t: m.team, h: m.until })}</small></span>
         ${m.me ? nothing : html`<sw-button iconOnly size="sm" icon="phone" label=${tr('חיוג אל {n}', { n: m.name })} @click=${() => void this.call(m)}></sw-button>`}</div>`) : html`<p class="note">${tr('אין עכשיו אף אחד במשמרת.')}</p>`}
       ${next?.next ? html`<p class="next cut" title=${this.nextOf(next)}>${tr('הבאים ב{t}, {h}: {n}', { t: next.team.name, h: this.until(d, next.next.from), n: this.nextOf(next) || tr('עוד לא שובץ') })}</p>` : nothing}</section>`;

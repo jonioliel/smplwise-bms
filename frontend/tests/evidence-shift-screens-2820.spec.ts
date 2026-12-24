@@ -267,7 +267,7 @@ test.describe('team', () => {
     await next();
     await expect(dlg.locator('[data-part="hours"]')).toBeVisible();
     if (phone()) { await noScroll(page); await shot(page, 'setup-hours'); await next(); }
-    await expect(dlg.locator('[data-checks]')).toContainText('כל 42 המשמרות מלאות');
+    await expect(dlg.locator('[data-checks]')).toContainText('42 משמרות מלאות');
     await dlg.locator('[data-place-of="u-shay"]').click();
     await dlg.locator('[data-earlier]').click();
     await expect(dlg.locator('[data-place-of]').first()).toContainText('שי');
