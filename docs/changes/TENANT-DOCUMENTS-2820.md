@@ -1,0 +1,203 @@
+# TENANT-DOCUMENTS-2820 - documents for residents (server)
+
+## State and next step
+
+| | |
+|---|---|
+| Branch | `pilot/TENANT-DOCUMENTS-2820`, from `release/2800-all` (`647109dc5`); target version 2.82 |
+| Approved | the owner approved the mockup on 23.12.2026 (`pilot/MOCKUP-2820`, pictures 7 and 8); "I have read it" is a dated reading confirmation, not a signature |
+| Status | contract only; the server code follows on this branch |
+| Migrations | 0275 (0276 and 0277 are reserved for this row) |
+| Next step | the server; the management screen (row 9) and the residents' app (row 10) may start from this file |
+
+Every example below is invented. Paths of the management are under `/api/v1`, paths of the residents under the gate's own prefix.
+
+## The rules
+
+1. A document belongs to **one building** and has versions. Residents see the **current version only**; the earlier ones stay for the management.
+2. **Who sees it** is the audience rule of a message (`services/tenants/audience.py`: `rule`, `floors`, `units`, `roles`), with one difference: a
+   message fixes its recipients when it is sent, a document is judged **again on every request**. A new resident sees the house rules; a resident
+   who moved out, was removed, or no longer has the role stops seeing it on the next request. The rule `without_app` is refused: a document is
+   read in the app. A person with several units is one person.
+3. **Opening is not reading.** `opened_at` is written when the resident opens the document, `read_at` only when the resident presses "I have read it".
+   A confirmation belongs to a version and to a resident card, and its date never changes.
+4. **A new version** says what changed. With `ask_again`, whoever read an earlier version is asked to read again; without it, the earlier
+   confirmations still count.
+5. **A reminder goes only to whoever did not read** (for a document that asks for no confirmation: did not open), through the messages module.
+6. **An id proves nothing.** A document outside the resident's audience, a hidden, deleted or unknown one, and an old version all give the same
+   uniform 404. The same holds in the management for a document of a building the caller may not see.
+7. **A resident never receives the uploaded file.** The server turns the pages into JPEG pictures at the upload, in a separate limited process,
+   and the app shows the pictures. Nothing in the file can run in a browser, and a resident's request never starts a parser.
+8. While the module or `documents.enabled` is off, every route gives the uniform 404 (the residents' list is empty, `enabled: false`).
+
+## Permissions
+
+No new permission: a document is judged like a message to the same building.
+
+| Who | May |
+|---|---|
+| may send messages to the building (`tenants.messages.send` there; the committee only while `committee.messages` is on) | everything below, on that building |
+| `tenants.receipts` on the building | read the list, a document and its counts |
+| a committee member who does not manage the building | publish; change, hide, delete and remind only for documents the committee published (else 403 `tenants_document_not_yours`; `may_change: false` in the answers) |
+| anybody else, and any other building | 404 |
+
+Who has read follows `messages.receipts`, exactly as in messages. `receipts` in the answers: `names` (people by name), `counts`, `small` (an
+audience under three people, numbers hidden: `opened`, `read` and `done` are null), `none` (null too). The names need `names`; a reminder needs `names` or `counts`.
+
+## Settings (`tenants.settings`)
+
+| Key | Default | Range | Who | Per building |
+|---|---|---|---|---|
+| `documents.enabled` | true | - | management | yes |
+| `documents.ask_read` | true | - | management | yes: the first position of the switch "ask for a confirmation" |
+| `documents.notify` | true | - | management | yes: the first position of the switch "send a message" |
+| `documents.reminders_max` | 3 | 1-10, 0 = none | management | no: reminders per request to read |
+| `documents.max_mb` | 10 | 1-10 | system administrator | no |
+| `documents.max_pages` | 40 | 1-100 | system administrator | no |
+| `documents.deleted_days` | 30 | 1-365 | management | no: days a deleted document can be brought back; then it and its files are gone |
+
+## Tables (migration 0275)
+
+* `tenant_documents`: `id, building_id, title, kind (rules | minutes | guide), audience_json, ask_read, state (published | hidden | deleted), version`
+  (the current number), `read_from` (the earliest version whose confirmation still counts), `reminders, reminded_at` (since `read_from`),
+  `send_key` (one-time), `author_id, author_kind (management | committee), created_at, updated_at, deleted_at, deleted_by, revision`.
+* `tenant_document_versions`: `id, document_id, n, file_id, what_changed, ask_again, send_key, published_by, published_at`; unique `(document_id, n)`.
+* `tenant_document_files`: `id, building_id, name` (shown only, never a path), `kind (pdf | image), path, bytes, sha256, pages, state (ready | waiting | failed),
+  uploaded_by, created_at`. No version refers to it yet = pending: its uploader only, 24 hours.
+* `tenant_document_reads`: `document_id, version, card_id, unit_id, building_id, opened_at, read_at`; unique `(document_id, version, card_id)`.
+* Files: `<data>/tenants/documents/<file id>/source.pdf|.jpg` and `p-001.jpg`...
+
+Backup: the tables and the original files travel; the page pictures do not. After a restore a file is `waiting` until the server has checked the
+original again and made its pages (minutes); a page asked meanwhile gives 409 `document_preparing`. Pending files do not travel.
+An erased resident's rows of `tenant_document_reads` are deleted; the resident's own copy of data has a section `documents`.
+
+## The management
+
+### `GET /tenants/documents/compose?building_id=`
+
+```json
+{"buildings": [{"id": "b1", "name": "Oak Tower", "site_name": "Oak"}], "building_id": "b1",
+ "rules": ["all", "owners", "tenants", "committee", "business"], "kinds": ["rules", "minutes", "guide"],
+ "floors": [{"id": "f3", "name": "3", "level": 3, "units": [{"id": "u21", "label": "21", "kind": "apartment", "cards": 2}]}],
+ "limits": {"title": 80, "what_changed": 160, "max_bytes": 10485760, "max_pages": 40, "types": ["application/pdf", "image/jpeg", "image/png"]},
+ "defaults": {"ask_read": true, "notify": true}, "author": "management"}
+```
+
+`floors` is the picture of `GET /tenants/messages/compose` (units there carry the same extra name fields).
+
+### `POST /tenants/documents/files?building_id=` (multipart, one field `file`) -> 201
+
+```json
+{"file": {"id": "9f0c...", "name": "garden-rules.pdf", "kind": "pdf", "bytes": 182044, "pages": 4, "expires_at": "2026-12-25T10:00:00Z"}}
+```
+
+The type is what the content says, never the name or the header. Refusals: 413 `too_large`, 415 `unsupported_format`, 422 `pdf_invalid`,
+`pdf_refused` (active content, attachments or encryption), `too_many_pages` (`details.max`), `image_invalid`, `render_failed`;
+409 `document_storage_full`, `document_files_waiting` (too many pending files of this person); 503 `renderer_unavailable`; 429 `busy` when another file is being read.
+
+### `POST /tenants/documents/preview`
+
+`{"building_id": "b1", "title": "Garden rules", "audience": {"rule": "all", "floors": [], "units": []}, "notify": true}` ->
+
+```json
+{"building_id": "b1", "people": 52, "units": 27, "in_app": 41,
+ "message": {"title": "New document: Garden rules", "body": "...", "in_app": 41, "by_whatsapp": 9, "not_reached": [{"reason": "no_phone", "n": 2}],
+             "whatsapp": {"count": 9, "mapped": true, "minutes": 4, "share_pct": 50, "urgent": false, "late": false}},
+ "token": "<plan>.<nonce>"}
+```
+
+`message` is null without `notify`. `in_app` = people with the app: only they can open it. No names and no numbers. For a new version, send
+`{"document_id": "...", "notify": true}` alone: building, title and audience are the document's.
+
+### `POST /tenants/documents` -> 201
+
+`{"building_id", "file_id", "title", "kind", "audience", "ask_read": true, "notify": true, "token"}`. The token is one-time: the same request again gives
+the document it made. 409 `tenants_preview_changed` (`details.preview`) when the audience or the channels changed since the preview,
+409 `tenants_audience_empty`, 409 `document_file_gone` (used, expired or another person's file).
+The answer is that of `GET /tenants/documents/{id}`.
+
+### `GET /tenants/documents?building_id=&kind=&state=published|hidden|deleted&offset=&limit=`
+
+Without `state`: published and hidden. Newest change first. `limit` 1-100, 50 by default.
+
+```json
+{"documents": [{"id": "d1", "building_id": "b1", "title": "House rules", "kind": "rules", "audience": {"rule": "all", "floors": [], "units": [], "roles": []},
+  "floor_names": [], "unit_labels": [], "state": "published", "version": 3, "pages": 12, "published_at": "2026-12-14T09:00:00Z", "ask_read": true,
+  "author": "management", "receipts": "names", "people": 52, "opened": 45, "read": 41, "counted": "read", "done": 41, "reminders": 1,
+  "reminded_at": "2026-12-18T08:00:00Z", "deleted_at": null, "purge_at": null, "may_change": true, "revision": 4}],
+ "total": 8, "offset": 0, "limit": 50, "kinds": {"rules": 2, "minutes": 3, "guide": 3}}
+```
+
+`people` is today's audience. `counted` says what `done` counts: `read` for a document that asks for a confirmation, else `opened`. Only people in
+today's audience are counted, so `done` never passes `people`.
+
+### `GET /tenants/documents/{id}`
+
+`{"document": {...as above}, "versions": [{"n": 3, "published_at": "...", "what_changed": "Guest parking added", "ask_again": true, "pages": 12, "file_name": "house-rules.pdf", "bytes": 240112, "state": "ready"}], "may_remind": true, "reminders_left": 2}`
+
+### `GET /tenants/documents/{id}/missing?offset=&limit=`
+
+Who is still missing, in the building's order: `{"people": [{"card_id": "c1", "name": "Alon", "unit": "3", "unit_name": null, "state": "not_opened"}], "total": 11, "offset": 0, "limit": 50, "receipts": "names"}`.
+`state`: `not_opened`, `opened` (opened, not confirmed), `no_app`. Without `names`: `people` is empty, and `total` is null unless `counts`.
+
+### Changes (each with `revision`; an old one gives 409 `tenants_document_moved`)
+
+| Route | Body | What |
+|---|---|---|
+| `PATCH /tenants/documents/{id}` | `{revision, title?, kind?, audience?, ask_read?}` | corrects the document; no message is sent |
+| `POST /tenants/documents/{id}/versions` | `{revision, file_id, what_changed, ask_again, notify, token}` | a new version; `what_changed` is required |
+| `POST /tenants/documents/{id}/remind/preview` | - | `{"missing": 11, "in_app": 8, "by_whatsapp": 0, "not_reached": [...], "whatsapp": {...}, "reminders_left": 2, "token": "..."}` |
+| `POST /tenants/documents/{id}/remind` | `{revision, token}` | the reminder |
+| `POST /tenants/documents/{id}/hide`, `/show` | `{revision}` | takes it from the residents, brings it back; confirmations stay |
+| `DELETE /tenants/documents/{id}?revision=` | - | deleted; can be brought back for `documents.deleted_days` |
+| `POST /tenants/documents/{id}/restore` | `{revision}` | brings a deleted one back, **hidden** |
+
+All answer as `GET /tenants/documents/{id}`. Reminder refusals: 409 `tenants_receipts_off`, `tenants_receipts_small`, `tenants_remind_limit`,
+`tenants_nobody_missing`, `tenants_document_moved` (hidden or deleted). WhatsApp in a reminder follows `messages.whatsapp_reminders`.
+
+### Files
+
+* `GET /tenants/documents/{id}/versions/{n}/pages/{p}` - `image/jpeg`, for "open" in the screen. 409 `document_preparing` after a restore.
+* `GET /tenants/documents/{id}/versions/{n}/file` - the original, always as a download (`attachment`, `nosniff`, `Content-Security-Policy: sandbox`, `no-store`).
+
+Any version, for whoever may read the document in the management.
+
+## The residents' app (gate)
+
+The feature word in `/api/me` is `documents`. Session as in messages. No query strings.
+
+### `GET /api/documents`
+
+```json
+{"enabled": true, "waiting": 1, "documents": [
+  {"id": "d1", "title": "House rules", "kind": "rules", "building": "Oak Tower", "version": 3, "published_at": "2026-12-14T09:00:00Z", "pages": 12,
+   "what_changed": "Guest parking added", "ask_read": true, "state": "new", "read_at": null, "waiting": true, "reminded_at": null}]}
+```
+
+* `state`: `new`, `opened`, `read`. `waiting`: asks for a confirmation that was not given - the card on the home screen. Waiting ones come first, then the newest.
+* `what_changed` is empty for a first version. After a new version without `ask_again`, `state` stays `read` with the earlier date.
+* `ask_read: false`: there is no button; `state` is `new` or `opened`, never waiting.
+
+### `GET /api/documents/{id}`
+
+`{"document": {...as above}}`; marks the current version opened. Listing does not.
+
+### `GET /api/documents/{id}/versions/{n}/pages/{p}`
+
+`image/jpeg`, the longer side at most 1800 px, `p` from 1. Only the current version. 409 `document_preparing` after a restore: try again later. Ask for one page at a time.
+
+### `POST /api/documents/{id}/read`
+
+`{"client_request_id": "...", "version": 3}` -> `{"ok": true, "id": "d1", "version": 3, "read_at": "2026-12-24T12:05:00Z"}`. Again: the first date.
+409 `document_changed` when a newer version was published meanwhile (load the document again); 409 `not_asked` when it asks for no confirmation;
+404 as everywhere. Two people of one apartment confirm separately; one person with two cards confirms once.
+
+In the watch week after the management wrote a new number on a card, what the previous holder opened and confirmed is not shown to the new
+phone, and a confirmation given now replaces it (the rule of messages).
+
+## The log
+
+* Resident activity (ids only, never a title): `document.opened` (first time for a version), `document.read` - `{"doc", "version"}`.
+* Audit: `tenants.document.published`, `.version_published`, `.changed` (field names), `.reminded`, `.hidden`, `.shown`, `.deleted`, `.restored`,
+  `.purged`, `.file_uploaded`, `.file_refused` (the code), `.downloaded` - ids, counts and closed words, never the title or the file name.
+* The message of a publication and of a reminder is an ordinary message of the messages module, in its list, its log and its limits.
