@@ -76,7 +76,7 @@ test('every refusal of a file has words of its own, and only a passing one offer
 });
 
 test('a refused change in plain words; a document that is gone', () => {
-  const codes = ['tenants_document_moved', 'tenants_document_not_yours', 'tenants_preview_changed', 'document_file_gone', 'document_preparing', 'document_unreadable', 'tenants_document_current_version', 'tenants_receipts_off', 'tenants_receipts_small', 'tenants_remind_limit', 'tenants_nobody_missing'];
+  const codes = ['tenants_document_moved', 'tenants_document_not_yours', 'tenants_preview_changed', 'document_file_gone', 'document_preparing', 'document_unreadable', 'tenants_document_current_version', 'tenants_document_version_kept', 'tenants_receipts_off', 'tenants_receipts_small', 'tenants_remind_limit', 'tenants_nobody_missing'];
   const said = codes.map((c) => changeRefusal(refuse(409, c)));
   expect(new Set(said).size).toBe(codes.length);
   for (const s of said) expect(s).not.toContain('server ');
@@ -91,9 +91,10 @@ test('a list read in parts holds a row once', () => {
 });
 
 test('the settings of documents stand with the messages, each with its words', () => {
-  for (const k of ['enabled', 'ask_read', 'notify', 'reminders_max', 'max_mb', 'max_pages', 'deleted_days']) {
+  for (const k of ['enabled', 'ask_read', 'notify', 'reminders_max', 'max_mb', 'max_pages', 'delete_scope', 'deleted_days']) {
     expect(groupOf(`documents.${k}`)).toBe('messages');
     expect(tsHas(`k.documents.${k}`), k).toBe(true);
+    if (k === 'delete_scope') for (const c of ['version', 'document']) expect(tsHas(`c.documents.${k}.${c}`), c).toBe(true);
     expect((SCREENS_EN as Record<string, string>)[`k.documents.${k}`], k).toBeTruthy();
   }
 });

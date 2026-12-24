@@ -474,10 +474,11 @@ export class TenantsDocuments extends LitElement {
   private versions(d: TenantDocumentDetail): TemplateResult {
     const pages = Math.ceil(d.versions.length / VERSIONS_SHOWN);
     const at = Math.min(this.versionPage, pages);
-    const may = d.document.may_change && d.document.state !== 'deleted' && this.compose?.author !== 'committee'; // a single version: the management alone
-    const act = (v: TenantDocumentVersion) => (!may || v.n === d.document.version ? nothing
-      : v.deleted_at ? html`<sw-button iconOnly size="sm" variant="ghost" icon="refresh" label=${tr('החזרת גרסה {n}', { n: v.n })} data-version-back ?disabled=${!!this.busy} @click=${() => void this.versionBack(d.document, v.n)}></sw-button>`
-        : html`<sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת גרסה {n}', { n: v.n })} data-version-delete ?disabled=${!!this.busy} @click=${() => void this.removeVersion(d.document, v)}></sw-button>`);
+    const doc = d.document;
+    const may = doc.may_change && doc.state !== 'deleted' && this.compose?.author !== 'committee'; // a single version: the management alone
+    const act = (v: TenantDocumentVersion) => (!may || (!v.deleted_at && !this.compose?.may_delete_version) || v.n === doc.version ? nothing
+      : v.deleted_at ? html`<sw-button iconOnly size="sm" variant="ghost" icon="refresh" label=${tr('החזרת גרסה {n}', { n: v.n })} data-version-back ?disabled=${!!this.busy} @click=${() => void this.versionBack(doc, v.n)}></sw-button>`
+        : html`<sw-button iconOnly size="sm" variant="ghost" icon="trash" label=${tr('מחיקת גרסה {n}', { n: v.n })} data-version-delete ?disabled=${!!this.busy} @click=${() => void this.removeVersion(doc, v)}></sw-button>`);
     return html`<h3>${tr('גרסאות')}${pages > 1 ? html`<sw-pager label=${tr('גרסאות')} .page=${at} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => { this.versionPage = e.detail.page; }}></sw-pager>` : nothing}</h3>
       <div class="vers" role="list" aria-label=${tr('גרסאות')}>${d.versions.slice((at - 1) * VERSIONS_SHOWN, at * VERSIONS_SHOWN).map((v) => {
         const what = v.deleted_at ? tr('נמחקה. אפשר להחזיר עד {until}', { until: day(v.purge_at) }) : v.what_changed || (v.n === 1 ? tr('גרסה ראשונה') : '');
