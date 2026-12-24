@@ -419,29 +419,34 @@ test.describe('TENANTS-STRUCTURE-FLOOR-FIT-BY-HEIGHT-2750 the floor step fits th
       await expect(s.locator('[data-cell-edit="1"], [data-unit-list] .ucell[data-cell="1"]').first()).toBeVisible();
     });
 
-    test(`${lang}: loading, an error, no buildings and an empty floor never scroll, at every size`, async ({ page }, info) => {
-      const data: Data = { n: 4, state: 'ready' };
-      await install(page, lang, data);
-      const s = structure(page);
-      for (const size of SIZES[info.project.name] ?? []) {
-        await page.setViewportSize(size);
-        for (const state of ['loading', 'error', 'empty', 'no-units'] as const) {
-          data.state = state;
-          await page.goto('about:blank');
-          await page.goto(url('/tenants/structure'));
-          if (state === 'loading') await expect(s.locator('sw-state-panel[state="loading"]')).toBeVisible({ timeout: 30_000 });
-          if (state === 'error') await expect(s.locator('sw-state-panel[state="error"]')).toBeVisible({ timeout: 30_000 });
-          if (state === 'empty') await expect(s.locator('[data-structure-state="no-buildings"]')).toBeVisible({ timeout: 30_000 });
-          if (state === 'no-units') {
-            await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
-            await s.locator('[data-structure-picture] [data-floor="f3"] .fno').click();
-            await expect(s.locator('[data-structure-state="no-units"]')).toBeVisible();
+    // FLOOR-FIT-PHONE-2810: one test for each size. The four states of every size in one test were 24 loads of the screen on the phone
+    // project (12 on the tablet, 8 on the computer) against one time limit: 34-38 s of its 60 in the full gate, over it on a busy machine.
+    for (const [project, sizes] of Object.entries(SIZES)) {
+      for (const size of sizes) {
+        test(`${lang} ${sizeName(size)}: loading, an error, no buildings and an empty floor never scroll`, async ({ page }, info) => {
+          test.skip(info.project.name !== project, `the ${project} project's size`);
+          const data: Data = { n: 4, state: 'ready' };
+          await page.setViewportSize(size);
+          await install(page, lang, data);
+          const s = structure(page);
+          for (const state of ['loading', 'error', 'empty', 'no-units'] as const) {
+            data.state = state;
+            await page.goto('about:blank');
+            await page.goto(url('/tenants/structure'));
+            if (state === 'loading') await expect(s.locator('sw-state-panel[state="loading"]')).toBeVisible({ timeout: 30_000 });
+            if (state === 'error') await expect(s.locator('sw-state-panel[state="error"]')).toBeVisible({ timeout: 30_000 });
+            if (state === 'empty') await expect(s.locator('[data-structure-state="no-buildings"]')).toBeVisible({ timeout: 30_000 });
+            if (state === 'no-units') {
+              await expect(s.locator('[data-structure-picture]')).toBeVisible({ timeout: 30_000 });
+              await s.locator('[data-structure-picture] [data-floor="f3"] .fno').click();
+              await expect(s.locator('[data-structure-state="no-units"]')).toBeVisible();
+            }
+            const m = await measure(page);
+            keep(`${lang}-${state}-${sizeName(size)}`, m);
+            expect.soft(m.overflow, `${lang} ${sizeName(size)} ${state}: nothing scrolls`).toEqual(FITS);
           }
-          const m = await measure(page);
-          keep(`${lang}-${state}-${sizeName(size)}`, m);
-          expect.soft(m.overflow, `${lang} ${sizeName(size)} ${state}: nothing scrolls`).toEqual(FITS);
-        }
+        });
       }
-    });
+    }
   }
 });
