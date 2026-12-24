@@ -651,12 +651,15 @@ export class SwIncomingCall extends LitElement {
     const t = ict().banner;
     const ask = this.doorAsk?.startsWith(`${c.call_id}/`) ? Number(this.doorAsk.split('/')[1]) : null;
     if (ask !== null) {
+      // DOOR-FINDINGS-2810: as on the home screen, the question stays in its place and only its "yes" waits while the door is not offered
+      const offered = offeredDoors(c, this.caps).some((l) => l.physical_index === ask);
       return html`<div class="ask" role="group" data-call-door-ask=${ask}>
         <span>${doorQuestion(c, ask, ict())}</span>
         <div class="row">
-          <wk-action-button tone="primary" icon="unlock" size="lg" block data-call-door-yes @click=${() => { if (this.settled(c)) void this.openDoor(c, ask); }}>${t.doorYes}</wk-action-button>
+          <wk-action-button tone="primary" icon="unlock" size="lg" block data-call-door-yes ?disabled=${!offered} @click=${() => { if (offered && this.settled(c)) void this.openDoor(c, ask); }}>${t.doorYes}</wk-action-button>
           <wk-action-button size="lg" block data-call-door-no @click=${() => (this.doorAsk = null)}>${t.doorNo}</wk-action-button>
         </div>
+        ${offered ? nothing : html`<span class="line" role="status" data-call-door-wait>${t.doorNotNow}</span>`}
       </div>`;
     }
     return nothing;
