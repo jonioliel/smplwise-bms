@@ -26,7 +26,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 10 | BILL-PAPER-WATER-2800 | `4324adde3` | `d7b0883c3` |
 | 11 | CUSTOMER-ROLE-2800 | `f96c4047f` | `cc123adf0` |
 | 12 | ANNOUNCE-CARD-SAVE-2800 | `bb0137e78` | `32e06659c` |
-| 13 | TURNOVER-HOUR-AND-CARD-2800 | `9ed5818ee` | `2cd738793` |
+| 13 | TURNOVER-HOUR-AND-CARD-2800, and after it the reading of a meter that was replaced shortly after the customer (`ae3b70e8b`; read by somebody else, no blocker) | `9ed5818ee`, `e851be9aa` | `2cd738793`, `ef197a2e0` |
 | 14 | PAY-DETAILS-CONFIRM-2800 | `c0447610f` | `7c3904881` |
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
@@ -231,6 +231,9 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 * **`test_count_forms_2660.py`** fails in one case also without rows 8 and 8b, as their author says: on four texts of other rows. The release lead checks it on the head of 2.79.
 * A search for names defined twice, calls with other arguments than the function takes, and texts with one key twice, over the tree of the whole order, found nothing but the `_consumption()` above. It ran on
   the heads of 10:24.
+
+* **Tests that fall only when two rows are together.** `pilot/TRIAL-GATE-2800` has what they need in `9b06d4d39`, in tests only: `test_bill_hours_2800` when METER-REPLACE-START-2800 boards (a replacement is asked for the first reading of the new meter);
+  `test_bill_jump_hour_2800` and `test_bill_note_and_question_2800` only when METER-LEVEL-MEMORY-2800 boards (a jump over fifty times the limit is not counted any more). `GUIDE_ALL_HE.html` is made again at the cut.
 
 ## 5. Migrations
 
