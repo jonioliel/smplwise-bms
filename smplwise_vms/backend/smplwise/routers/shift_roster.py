@@ -47,6 +47,7 @@ CONFLICTS = {
     "shift_name_taken": "כבר יש צוות בשם הזה.",
     "shift_phone_exists": "לאדם הזה כבר רשום מספר. רק מי שמנהל את ספריית המספרים יכול לשנות אותו.",
     "no_address": "אין מספר טלפון רשום.",
+    "shift_whatsapp_off": "וואטסאפ עוד לא הופעל במערכת, ולכן אי אפשר לרשום מספר.",
 }
 
 
@@ -831,7 +832,7 @@ def connect_whatsapp(user_id: str, request: Request, body: PhoneIn, principal: P
     unless the caller manages the directory: whoever runs a team must not turn somebody's messages to another phone."""
     from ..services import notify_whatsapp as wa
     from ..services.tickets import staff_links
-    from ..services.tickets.access import Viewer
+    from ..services.tickets.access import Viewer, module_on
 
     ctx = Ctx(conn, principal, None, Board(conn).today + dt.timedelta(days=28))
     teams = _person(ctx, user_id)
@@ -846,7 +847,10 @@ def connect_whatsapp(user_id: str, request: Request, body: PhoneIn, principal: P
     if body.phone is not None:
         if has and not authorize(conn, principal, "tickets.configure", INSTALLATION).allowed:
             raise conflict("shift_phone_exists")
-        staff_links.set_mobile_checked(conn, Viewer(conn, principal), user_id, {"phone": body.phone}, _rid(request), {"via": "shift"})
+        try:
+            staff_links.set_mobile_checked(conn, Viewer(conn, principal), user_id, {"phone": body.phone}, _rid(request), {"via": "shift"})
+        except ApiError as exc:  # the key of the numbers is made when the tickets module is first switched on; before that nothing is missing or broken
+            raise conflict("shift_whatsapp_off") if exc.code == "module_key_missing" and not module_on(conn) else exc
         if wa.raw_number(conn, user_id) is None:
             raise bad("phone")
     if user_id != ctx.me:

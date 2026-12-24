@@ -461,7 +461,7 @@ One row `shift.settings` in `settings`, read and written through `/shift/setting
 
 ## 10. Errors
 
-The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_swap_closed` (all 409: somebody
+The usual envelope. New codes: `shift_slot_changed`, `shift_team_changed`, `shift_event_changed`, `shift_alert_changed`, `shift_slot_past`, `shift_phone_exists`, `shift_whatsapp_off` (the tickets module, which carries the WhatsApp, was never switched on), `shift_swap_closed` (all 409: somebody
 answered, it was withdrawn, or the slot changed or started), `shift_name_taken` (409). Existing codes: `not_found` 404, `validation` 422 with `fields`, `settings_conflict` 412, `no_address` 409.
 
 ## 11. Storage and audit

@@ -37,6 +37,10 @@ class World:
     def tree(self) -> dict[str, str]:
         return seed_tree(self.c)
 
+    def numbers(self) -> None:
+        """The directory of numbers belongs to the tickets module; its key is made when the module is switched on."""
+        assert self.c.patch(f"{API}/settings", json={"tickets.enabled": "true"}).status_code == 200
+
     def call(self, method: str, path: str, user: str | None = None, **kw) -> Any:
         return self.c.request(method, f"{API}{path}", headers=as_user(user) if user else {}, **kw)
 
