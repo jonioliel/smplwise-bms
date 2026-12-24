@@ -49,7 +49,6 @@ export const en = {
   'אין כרטיסים שמתאימים': 'No matching cards',
   'נסו מילה אחרת, או נקו את הסינון.': 'Try another word, or clear the filters.',
   'ניקוי הסינון': 'Clear filters',
-  '{n} כרטיסים מתאימים': '{n} matching cards',
   'מוצגים {m} הראשונים': 'showing the first {m}',
   'תוצאות': 'Results',
   'כרטיס שנמחק': 'Deleted card',
