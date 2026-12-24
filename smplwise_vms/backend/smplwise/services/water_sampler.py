@@ -22,6 +22,7 @@ from ..audit import audit
 from ..config import Settings
 from ..db import Database
 from . import energy_store as st
+from . import final_reading
 from . import water_meters as wm
 from . import water_settings as ws
 from .timeutil import iso_from_epoch
@@ -154,7 +155,7 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
         vals = ws.values(conn)
         tz = wm.tz_of(conn)
         keeps = _draft_keeps(conn, tz)
-        manual = st.undo_keeps(conn, "water_meter_manual_readings", t)  # FIX-CU5-2573 (CU5-01): undoable readings keep their raw rows
+        manual = st.undo_keeps(conn, "water_meter_manual_readings", t) + final_reading.keeps(conn)  # FIX-CU5-2573 (CU5-01): undoable readings keep their raw rows
     raw_before = t - int(vals["water.raw_retention_days"]) * 86400
     intervals_before = t - int(int(vals["water.interval_retention_months"]) * 30.44 * 86400)
     intervals_before -= intervals_before % st.BUCKET_S

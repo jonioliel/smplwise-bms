@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 from ..db import has_table, new_id
 from ..errors import ApiError, conflict
 from . import energy_store as st
+from . import final_reading
 from . import meter_ratio as mr
 from .timeutil import iso_from_epoch_or_none, parse_utc
 from ..error_text import tpl
@@ -58,6 +59,7 @@ EFFECT_TEXT = {
     # FIX-UTIL3-2571 (CU3-03): the final reading typed at a meter replacement is kept here too, so it can be undone like a manual reading
     "replacement_final": "הקריאה הסופית של המונה שהוחלף. הצריכה מהדיווח האחרון עד ההחלפה נוספה לפי זמן.",
     "replacement_kept": "הקריאה הסופית של המונה שהוחלף נשמרה להשוואה בלבד. לא נוספה צריכה.",
+    "replacement_above_limit": "הקריאה הסופית של המונה שהוחלף הייתה מעל מה שהמונה יכול למדוד. ההפרש לא נספר.",
     # FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept, while the measured energy of that time is kept
     "already_measured": "הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.",
 }
@@ -562,22 +564,20 @@ def undo_reading(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, 
         _follow_tail(conn, meter["id"], tail, tz)
     conn.execute("UPDATE energy_meter_manual_readings SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
                  (_iso(now), actor, (reason or "").strip()[:300] or None, reading_id))
-    if r["effect_reason"] in REPLACEMENT_REASONS:  # the closed counter life no longer shows the undone final reading
+    if r["effect_reason"] in final_reading.REASONS:  # the closed counter life no longer shows the undone final reading
         conn.execute("UPDATE energy_meter_epochs SET end_reading_wh = NULL WHERE id = ? AND meter_id = ?", (r["epoch_id"], meter["id"]))
     return conn.execute("SELECT * FROM energy_meter_manual_readings WHERE id = ?", (reading_id,)).fetchone()
 
 
 # ---------------------------------------------------------------- FIX-UTIL3-2571 (review CU3-03 / CU3-16): a meter replacement's final reading
 
-REPLACEMENT_REASONS = ("replacement_final", "replacement_kept")
-
-
 def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, meter: sqlite3.Row, *, at: int, final_wh: int | None,
                        face_final: int | None, explicit_at: bool) -> dict[str, Any]:
     """The checks a replacement and its preview share (raises the refusals) and what the typed final reading does.
     - CU3-16: never inside a billed span, and an explicit `at` never at or before the counter's latest reading (the screens never send it);
-    - CU3-03: the final reading is never lower than an earlier manual reading of the same counter life, never above the meter's power cap
-      over the gap since the last report (422 `implausible`), and is judged against the recent daily use (`plan.warnings`).
+    - CU3-03: the final reading is never lower than an earlier manual reading of the same counter life, and is judged against the recent daily use.
+      METER-REPLACE-REFUSED-READING-2810: one that is not counted - above the meter's power cap over the gap since the last report, lower than the
+      last reading, or after an unclear one - is said with its amount and needs a confirmation (`plan.warnings`).
     `final_wh` is the energy, `face_final` what is written on the meter; `max_kw` the power limit on the scale of its counter.
     Returns {epoch, lo, seg, counter_final, max_kw, plan} (plan None without a typed final reading)."""
     if meter["status"] == "retired":
@@ -599,9 +599,6 @@ def replacement_checks(conn: sqlite3.Connection, store: st.EnergyStore, tz: Zone
     _monotonic(conn, meter["id"], epoch["id"], at - 1, face_final)
     counter_final = seg.counter(final_wh)
     plan = store.plan_final(meter["id"], at=at, final_wh=counter_final, max_kw=max_kw, epoch_lo=lo, tz=tz)
-    if plan.effect == "refuse":
-        raise ApiError(422, "implausible", "הקריאה הסופית גבוהה מהסביר להספק המרבי של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
-                       details={"fields": ["old_final_reading_kwh"], "added_kwh": _kwh(round_int(seg.energy(plan.wh))), "from": _iso(plan.t0)})
     return {"epoch": epoch, "lo": lo, "seg": seg, "counter_final": counter_final, "max_kw": max_kw, "plan": plan}
 
 
@@ -665,6 +662,8 @@ def replacement_preview(chk: dict[str, Any], *, at: int) -> dict[str, Any]:
             "last_reading_kwh": _kwh(seg.physical(plan.v0)), "added_kwh": _kwh(round_int(seg.energy(plan.wh)) if alloc else 0),
             "typical_daily_kwh": None if plan.typical_daily_wh is None else _kwh(round_int(seg.energy(plan.typical_daily_wh))),
             "expected_kwh": None if plan.expected_wh is None else _kwh(round_int(seg.energy(plan.expected_wh))),
+            "not_counted_kwh": None if plan.left_out is None else _kwh(round_int(seg.energy(plan.left_out))),
+            "possible_kwh": None if plan.cap_wh is None else _kwh(round_int(seg.energy(plan.cap_wh))),
         }
     warnings = [{"code": c, "at": _iso(t)} for c, t in (plan.warnings if plan is not None else ())]
     start = chk["start"]
@@ -687,7 +686,7 @@ def record_replacement_final(conn: sqlite3.Connection, meter: sqlite3.Row, chk: 
         """INSERT INTO energy_meter_manual_readings(id, meter_id, epoch_id, read_at, value_wh, typed_value, typed_unit, counter_wh, system_raw_wh,
            system_exact, effect, effect_reason, span_from, span_to, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (rid, meter["id"], chk["epoch"]["id"], _iso(at - 1), final_wh, typed, "kWh", chk["counter_final"], plan.v0, 0,
-         "allocation" if alloc else "record", "replacement_final" if alloc else "replacement_kept",
+         "allocation" if alloc else "record", final_reading.reason(plan.effect, plan.reason),
          _iso(plan.t0) if alloc else None, _iso(at) if alloc else None, None, actor, _iso(now)))
     return rid
 

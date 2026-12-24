@@ -36,6 +36,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
+from ..services import final_reading
 from ..services import meter_places as mp
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
@@ -383,14 +384,13 @@ class MeterReplace(_Body):
     confirm: bool = False
 
 
-REPLACEMENT_REASONS = ("replacement_final", "replacement_kept")
 START_SLACK_ML = 100_000  # METER-REPLACE-START-2800: a new meter without a history to judge by may have counted this much before it was registered
 
 
 def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, body: MeterReplace) -> dict[str, Any]:
     """FIX-UTIL3-2571 (CU3-03 / CU3-16): the checks a replacement and its preview share (electricity's rules on litres): never inside a
-    billed span, an explicit `at` never at or before the counter's latest reading, the final reading never above the meter's flow cap over
-    the gap since the last report (422 `implausible`), and judged against the recent daily use (`plan.warnings`)."""
+    billed span, an explicit `at` never at or before the counter's latest reading, and the final reading judged against the flow cap and the recent
+    daily use (`plan.warnings`)."""
     now = int(time.time())
     at = _instant(body.at, "at", now)
     if at > now + 300:
@@ -420,10 +420,6 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     plan = None
     if final_ml is not None:
         plan = store.plan_final(meter_id, at=at, final_wh=final_ml, max_kw=float(row["max_flow_lph"]), epoch_lo=lo, tz=tz)
-        if plan.effect == "refuse":
-            raise _err(422, "implausible", "הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
-                       "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
-                       fields=["old_final_reading_l"], added_l=wm.litres(plan.wh), **{"from": _iso(plan.t0)})
     shown = wm.shown_ml(conn, body.new_source_ref or row["source_ref"])
     old = body.new_source_ref in (None, row["source_ref"]) and ecal.shows_old_meter(
         shown, store.cursor_info([row["id"]]).get(row["id"]), final=final_ml, max_rate=float(row["max_flow_lph"]), now=now)
@@ -437,7 +433,8 @@ def _replace_preview_out(c: dict[str, Any]) -> dict[str, Any]:
     if plan is not None:
         alloc = plan.effect == "allocation"
         final = {"effect": plan.effect, "reason": plan.reason, "from": _iso(plan.t0), "to": _iso(c["at"]), "last_reading_l": wm.litres(plan.v0),
-                 "added_l": wm.litres(plan.wh if alloc else 0), "typical_daily_l": wm.litres(plan.typical_daily_wh), "expected_l": wm.litres(plan.expected_wh)}
+                 "added_l": wm.litres(plan.wh if alloc else 0), "typical_daily_l": wm.litres(plan.typical_daily_wh), "expected_l": wm.litres(plan.expected_wh),
+                 "not_counted_l": wm.litres(plan.left_out), "possible_l": wm.litres(plan.cap_wh)}
     warnings = [{"code": code, "at": _iso(t)} for code, t in (plan.warnings if plan is not None else ())]
     start = c["start"]
     if start["jump"]:
@@ -460,7 +457,7 @@ def replace_preview(meter_id: str, request: Request, principal: Principal = Depe
 def replace_meter(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Meter replacement or a new source sensor: closes the counter life and starts a new one (water.manage). FIX-UTIL3-2571 (CU3-03): a
     final reading far above the recent daily use, or after a recent counter reset, needs `confirm` (409 `replacement_needs_confirm` with the
-    preview); one above the flow cap is refused (422 `implausible`); the final reading is kept in the meter's manual readings, where it can
+    preview), and so does one that will not be counted (warning `final_not_counted`); the final reading is kept in the meter's manual readings, where it can
     be undone within 24 hours while nothing billed depends on it."""
     body: MeterReplace = _parse(request, raw, MeterReplace)
     _manage_check(conn, principal)
@@ -470,6 +467,9 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     if c["start"]["jump"] and not (plan is not None and plan.warnings) and not body.confirm:
         raise _err(409, "replacement_needs_confirm", "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.",
                    "The start reading is far from what the meter shows now. Check it and confirm the replacement explicitly.", preview=preview)
+    if plan is not None and plan.warnings == st.NOT_COUNTED and not body.confirm:  # METER-REPLACE-REFUSED-READING-2810
+        raise _err(409, "replacement_needs_confirm", "הקריאה הסופית לא תיספר. בדקו אותה ואשרו את ההחלפה במפורש.",
+                   "The final reading will not be counted. Check it and confirm the replacement explicitly.", preview=preview)
     if plan is not None and plan.warnings and not body.confirm:
         raise _err(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
                    "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.", preview=preview)
@@ -486,7 +486,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
         try:
             wstore.insert_manual_reading(conn, reading_id=rid, meter_id=meter_id, epoch_id=c["epoch"]["id"], read_at=_iso(at - 1), value_ml=final_ml,
                                          typed_value=_typed(body.old_final_reading_l), typed_unit="L", effect="allocation" if alloc else "record",
-                                         effect_reason=REPLACEMENT_REASONS[0] if alloc else REPLACEMENT_REASONS[1], note=None, created_by=principal.user_id,
+                                         effect_reason=final_reading.reason(plan.effect, plan.reason), note=None, created_by=principal.user_id,
                                          created_at=now_iso())
         except sqlite3.Error:
             if res["manual_wh"]:  # keep water.db and the main database in step
@@ -787,20 +787,20 @@ def undo_manual(meter_id: str, reading_id: str, request: Request, principal: Pri
         _e, lo, hi = _epoch_bounds(conn, meter_id, ts)
         store = wm.store_for(settings_of(request))
         # FIX-UTIL3-2571 (review CU4-10): a replaced meter's final reading is judged by what the sealed bills billed of THIS meter
-        billed = wb.billed_through(conn, meter_id) if r["effect_reason"] == REPLACEMENT_REASONS[0] else wb.billed_until(conn, meter_id)
+        billed = wb.billed_through(conn, meter_id) if r["effect_reason"] == final_reading.COUNTED else wb.billed_until(conn, meter_id)
         if billed is not None:
             before, _after = store.reading_around(meter_id, ts - 1)  # the span the reading split starts at the reading before it
             if billed > (before[0] if before is not None and before[0] >= lo else ts):
                 raise _err(409, "reading_billed", "הצריכה שהקריאה שינתה כבר חויבה, ולכן אי אפשר לבטל אותה.",
                            "The consumption this reading changed is already billed, so it cannot be undone.")
-        if r["effect_reason"] == REPLACEMENT_REASONS[0]:  # FIX-UTIL3-2571 (CU3-03): the volume a replaced meter's final reading added
+        if r["effect_reason"] == final_reading.COUNTED:  # FIX-UTIL3-2571 (CU3-03): the volume a replaced meter's final reading added
             why = store.undo_epoch_final(meter_id, ts=ts, raw_wh=int(r["value_ml"]), epoch_lo=lo, tz=wm.tz_of(conn))
         else:
             why = store.undo_manual_reading(meter_id, ts=ts, raw_wh=int(r["value_ml"]), epoch_lo=lo, epoch_hi=hi, tz=wm.tz_of(conn))
         if why is not None:
             raise _err(409, "reading_undo_refused", "אי אפשר לבטל את הקריאה: המונה המשיך מאז.", "The reading cannot be undone: the counter moved on.", reason=why)
     wstore.void_manual_reading(conn, reading_id, at=now_iso(), by=principal.user_id, reason=body.reason)
-    if r["effect_reason"] in REPLACEMENT_REASONS:  # the closed counter life no longer shows the undone final reading
+    if r["effect_reason"] in final_reading.REASONS:  # the closed counter life no longer shows the undone final reading
         wstore.clear_epoch_end(conn, r["epoch_id"], meter_id)
     audit(conn, actor=principal, action="infra.water.reading.undo", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reading_id": reading_id})

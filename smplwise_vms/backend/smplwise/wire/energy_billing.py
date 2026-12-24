@@ -663,9 +663,10 @@ class EnergyOddReading(WireModel):
     """Steps of a meter that were not an ordinary reading, those of one kind (on one day, when they wait for a person) together; `amount` in kWh
     or m3, null when the reading was lower than the one before it."""
     meter: EnergyMeterRef
-    kind: Literal["jump", "uncounted", "reset", "held", "low_limit"]
+    kind: Literal["jump", "uncounted", "reset", "held", "low_limit", "final_above_limit", "final_unclear"]
     """jump: counted; uncounted: a jump that was not; reset: `amount` was counted since; held: waits for the next reading; low_limit: the meter is far
-    above its limit every day, so the limit is probably too low (asked about once)."""
+    above its limit every day, so the limit is probably too low (asked about once); final_above_limit, final_unclear: the meter was replaced, and this part
+    of its final reading was not counted (only told; `amount` null: not known any more)."""
     at: str
     day: str
     last_day: str

@@ -86,6 +86,14 @@ test('a jump that stops nothing says so: one, and many', () => {
   expect([many.rows.length, many.more]).toEqual([2, 'ועוד 3']);
 });
 
+test('the final reading of a replaced meter that was not counted: how much, why, and without an amount when nobody knows', () => {
+  expect(smallSteps([step({ kind: 'final_above_limit', amount: '500.00' }), step({ kind: 'final_unclear', amount: '5.000' })], 'energy').rows).toEqual([
+    'בהחלפת המונה לוח ראשי ב־10 בספטמבר לא נספרו 500.00 קוט״ש: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד.',
+    'בהחלפת המונה לוח ראשי ב־10 בספטמבר לא נספרו 5.000 קוט״ש: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.',
+  ]);
+  expect(smallSteps([step({ kind: 'final_above_limit', amount: null })], 'water').rows).toEqual(['בהחלפת המונה לוח ראשי ב־10 בספטמבר הקריאה הסופית לא נספרה: היא הייתה מעל מה שהמונה יכול למדוד.']);
+});
+
 test('many steps: three lines and how many are left', () => {
   const t = readingsText(Array.from({ length: 8 }, () => step()), 'energy');
   expect(t.rows).toHaveLength(3);

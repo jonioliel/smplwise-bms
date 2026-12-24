@@ -1,15 +1,15 @@
 # Project status — generated view
 
-Generated: 2026-12-23T19:52:24.853511+00:00
+Generated: 2026-12-24T00:31:10.680531+00:00
 
-Tasks: 1226 | Requirements: 1342 | Tests: 1359 | Screens: 32
+Tasks: 1227 | Requirements: 1343 | Tests: 1360 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 51
+- BACKLOG: 52
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
@@ -20,7 +20,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 257
+- V2: 258
 - V3: 3
 
 ## Blockers
@@ -1272,6 +1272,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [BILL-JUMP-HOLD-2800](tasks/BILL-JUMP-HOLD-2800.md) | V2 | BACKLOG | A bill that holds a jump of a meter that was counted stays a draft until a person approves it | METER-FALSE-READING-2790, BILL-SAME-DAYS-WARN-2800 |
 | [CAMERA-DENY-SESSIONS-2800](tasks/CAMERA-DENY-SESSIONS-2800.md) | V2 | BACKLOG | Each list of the live and the playback sessions of a camera is checked by its own permission | CAMERA-DENY-REST-2790 |
 | [BILL-JUMP-REMOVE-2800](tasks/BILL-JUMP-REMOVE-2800.md) | V2 | BACKLOG | A false jump of a meter is taken off a draft bill, with a reason | BILL-JUMP-HOLD-2800 |
+| [METER-REPLACE-REFUSED-READING-2810](tasks/METER-REPLACE-REFUSED-READING-2810.md) | V2 | BACKLOG | A final reading of a replaced meter that is not counted is said before it is saved, and on the bill | BILL-JUMP-REMOVE-2800, METER-REPLACE-START-2800 |
 | [RESIDENT-BILLS-PHONE-OK-2800](tasks/RESIDENT-BILLS-PHONE-OK-2800.md) | V2 | REVIEW | The bills of the days before a new number on a resident's card: the office confirms, or they open after a week (server) | RESIDENT-BILLS-2790 |
 | [RELEASE-2800-TRAIN](tasks/RELEASE-2800-TRAIN.md) | V2 | REVIEW | Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued | — |
 | [METER-UNIT-FLIP-2810](tasks/METER-UNIT-FLIP-2810.md) | V2 | BACKLOG | One reading of a meter in another unit does not stop the meter without a word | METERS-RATIO-2790 |

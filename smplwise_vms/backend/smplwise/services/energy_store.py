@@ -20,7 +20,7 @@ import math
 import os
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Sequence
 from zoneinfo import ZoneInfo
@@ -64,9 +64,10 @@ RESET_FLAGS = ec.F_RESET | ec.F_REBASE | ec.F_LAST_RESET | ec.F_JUMP_ACCEPTED
 @dataclass(frozen=True)
 class FinalPlan:
     """FIX-UTIL3-2571 (CU3-03): what a replaced meter's typed final reading does. effect 'allocation' (reason replacement_final: `wh` is
-    added over [t0, at]), 'record' (no_counter_data | reported | counter_events | below_counter: kept for comparison, nothing added) or
-    'refuse' (implausible: above the meter's power cap). `warnings` ((code, at)): outlier (far above the recent daily use) and
-    reset_seen (a counter reset in the last 7 days - possibly the swap itself); either needs an explicit confirmation."""
+    added over [t0, at]) or 'record' (no_counter_data | reported | counter_events | below_counter | implausible, above the meter's power cap: kept
+    for comparison, nothing added; `wh` is what it is above the last reading, and `cap_wh` what the cap allowed). `warnings` ((code, at)): outlier
+    (far above the recent daily use), reset_seen (a counter reset in the last 7 days - possibly the swap itself) and final_not_counted
+    (METER-REPLACE-REFUSED-READING-2810: the reading differs from the last one and is not counted); each needs an explicit confirmation."""
 
     effect: str
     reason: str
@@ -76,6 +77,15 @@ class FinalPlan:
     typical_daily_wh: int | None = None
     expected_wh: int | None = None
     warnings: tuple[tuple[str, int | None], ...] = ()
+    cap_wh: int | None = None
+
+    @property
+    def left_out(self) -> int | None:
+        """How much a final reading that is not counted is above the last reading; None when nothing is missing, or nobody can know."""
+        return self.wh if self.effect == "record" and self.wh > 0 else None
+
+
+NOT_COUNTED = (("final_not_counted", None),)
 
 
 @dataclass
@@ -318,10 +328,12 @@ class EnergyStore:
     def _plan_final(self, conn: sqlite3.Connection, mid: int | None, at: int, final_wh: int, *, max_kw: float, epoch_lo: int, tz: ZoneInfo) -> FinalPlan:
         cur = self._cursor(conn, mid) if mid is not None else None
         if mid is None or cur is None or cur["last_ts"] is None or cur["last_value_wh"] is None:
-            return FinalPlan("record", "no_counter_data")
+            return FinalPlan("record", "no_counter_data", warnings=NOT_COUNTED)
         t0, v0 = int(cur["last_ts"]), int(cur["last_value_wh"])
+        d = final_wh - v0
+        kept = FinalPlan("record", "reported", t0, v0, d, warnings=NOT_COUNTED if d else ())
         if at <= t0:
-            return FinalPlan("record", "reported", t0, v0)
+            return kept
         prev = conn.execute("SELECT ts, value_wh FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) = 0 ORDER BY ts DESC LIMIT 1",
                             (mid, at - 1, NOT_ACCEPTED)).fetchone()
         if prev is None:
@@ -332,12 +344,12 @@ class EnergyStore:
         else:
             clean = int(prev["ts"]) == t0 and int(prev["value_wh"]) == v0
         if cur["held_ts"] is not None or not clean:
-            return FinalPlan("record", "counter_events", t0, v0)  # the counter's own state is not one clean reading: never guess the energy
-        d = final_wh - v0
+            return replace(kept, reason="counter_events")  # the counter's own state is not one clean reading: never guess the energy
         if d < 0:
-            return FinalPlan("record", "below_counter", t0, v0)
-        if d > ec.cap_wh(max_kw, t0, at, self.profile):
-            return FinalPlan("refuse", "implausible", t0, v0, d)
+            return replace(kept, reason="below_counter")
+        cap = ec.cap_wh(max_kw, t0, at, self.profile)
+        if d > cap:
+            return replace(kept, reason="implausible", cap_wh=int(cap))
         typical = self._typical_daily(conn, mid, t0, tz)
         expected = None if typical is None else int(round(typical * (at - t0) / 86400))
         warnings: list[tuple[str, int | None]] = []
@@ -351,7 +363,7 @@ class EnergyStore:
 
     def plan_final(self, ext_id: str, *, at: int, final_wh: int, max_kw: float, epoch_lo: int, tz: ZoneInfo) -> FinalPlan:
         """What a typed final reading of the replaced meter (on the counter's own scale) would do - read only (the preview and the
-        route's checks). `allocation` adds `wh` over [t0, at]; `record` keeps the reading only; `refuse` = above the power cap."""
+        route's checks). `allocation` adds `wh` over [t0, at]; `record` keeps the reading only."""
         with self.db.connection(mode="read", label="energy.final_plan") as conn:
             return self._plan_final(conn, self._mid(conn, ext_id, create=False), at, final_wh, max_kw=max_kw, epoch_lo=epoch_lo, tz=tz)
 
@@ -989,12 +1001,12 @@ class EnergyStore:
 
     def kept_from(self, ext_id: str, raw_before: int) -> int | None:
         """BILL-SAME-DAYS-WARN-2800: the time from which the readings of the meter are all kept (`raw_before`: older ones are deleted, `prune`); None: no
-        reading is left. A single reading that is kept longer, because a manual reading beside it can still be undone, does not count."""
+        reading is left. A single reading that is kept longer (`undo_keeps`, final_reading.keeps) does not count."""
         with self.db.connection(mode="read", label="energy.kept_from") as conn:
             mid = self._mid(conn, ext_id, create=False)
             if mid is None:
                 return None
-            manual = conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) != 0 LIMIT 1", (mid, raw_before, ec.F_MANUAL_READING)).fetchone()
+            manual = conn.execute("SELECT 1 FROM readings WHERE meter_id = ? AND ts < ? AND (flags & ?) != 0 LIMIT 1", (mid, raw_before, ec.F_MANUAL_READING | ec.F_MANUAL)).fetchone()
             return conn.execute("SELECT MIN(ts) FROM readings WHERE meter_id = ? AND ts >= ?", (mid, raw_before if manual else 0)).fetchone()[0]
 
     def accepted_window(self, ext_id: str, start: int, end: int) -> list[tuple[int, int, int]]:

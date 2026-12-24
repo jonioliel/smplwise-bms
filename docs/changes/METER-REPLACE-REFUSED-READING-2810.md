@@ -1,0 +1,78 @@
+# METER-REPLACE-REFUSED-READING-2810 - a final reading that is not counted is said before it is saved, and on the bill
+
+Release 2.81. Electricity and water. Base: `pilot/BILL-JUMP-ALL-2800` (METER-REPLACE-START-2800 and BILL-JUMP-REMOVE-2800 are in it). No migration.
+The plan was METER-REPLACE-REFUSED-READING-2800; the release lead decided on it (section 2).
+
+## 1. Before
+
+When a meter is replaced, its final reading may be one that the counter does not take:
+
+- Above what the meter can measure in the time since its last reading (its limit). It was refused, and could only be corrected or left out. Then nothing was written.
+- Lower than the last reading, after a reading that was not clear, or of a meter that never reported. It was kept in the list of readings and not counted. The dialog said so
+  without the amount and did not ask, and the bill said nothing.
+
+So up to the whole difference was missing from a bill, and nobody who read the bill could know.
+
+## 2. The rule
+
+1. The dialog says before it is saved that the final reading will not be counted, why, and how much is left out.
+2. Above the limit it also says how much the meter can measure in that time, and what to do when the reading is right: raise the limit of the meter first, and then it is counted.
+3. Nothing is saved without a confirmation. The server asks for it too (409 `replacement_needs_confirm`, warning `final_not_counted`).
+4. The bill of that time has a note, on the screen and on the paper: the day, the amount and the reason. The dialog of issuing the bill says it too. The bill does not wait for
+   another approval.
+5. A reading lower than the last one, and one of a meter that never reported, need the confirmation. The bill has no note: no amount is known to be missing.
+6. A final reading that equals the last one leaves nothing out, and needs nothing.
+7. A replacement from before the upgrade is said in every draft that is computed from now on. An issued bill never changes.
+8. A final reading that was taken back (within 24 hours, as before) is not said any more.
+
+## 3. By hand, against the system
+
+The meter has a limit of 10 kW and counts 1 kWh an hour: 994 kWh at midnight, 1,000 at 06:00, and then it is silent. At 12:00 it is replaced, and the new one counts 1 kWh an hour from 0.
+
+| The final reading | By hand | The system | The bill of the day |
+|---|---|---|---|
+| 1,090 | 10 kW x 6 h x 1.5 = 90 kWh (and 0.05) are possible, so 90 are counted | counted, 90.0 | 6 + 90 + 12 = 108 kWh, no note |
+| 1,500 | 500 more than the last one, and 90 are possible | not counted: 500.0, up to 90.05 | 6 + 12 = 18.00 kWh, and "500.00 kWh were not counted" |
+| 1,400.5, after a jump to 1,400 at 07:00 that nothing confirmed | 1,400.5 - 1,000 = 400.5 | not counted: 400.5 | 18.00 kWh, and "400.50 kWh were not counted" |
+| 900 | lower than the last one | not counted, no amount | 18.00 kWh, no note |
+| 1,500 on a meter whose limit was corrected to 100 kW first | up to 900 kWh are possible | counted, 500.0 | |
+| 37.5 on the face of a meter behind 200/5 that showed 25 | 12.5 x 40 = 500 kWh | not counted: 500.0 | "500.00 kWh" |
+
+The meter is silent from 18:00 (1,012 kWh) and is replaced at 10:00 of the next day with 1,600: the first bill is 18.00 kWh and ends with the reading 1,012, the second has 14.00 kWh
+and the note, 588.00 kWh. Water: a limit of 100 litres an hour and six silent hours, so up to 920 litres are possible; 5,000 more were typed. The bill is
+222 h x 50 + 12 h x 50 = 11,700 litres = 11.700 m3, and 5.000 m3 are said.
+
+## 4. How
+
+- `energy_store.EnergyStore._plan_final`: a reading above the limit is kept like the others that are not counted, with the amount and with what was possible. All of them have the warning
+  `final_not_counted`. `replacement_checks` and the same check of water do not refuse it any more. The preview has `not_counted_kwh` / `not_counted_l` and `possible_kwh` / `possible_l`.
+- `services/final_reading.py` (new): which readings these are, the amount, and which of them are kept. A final reading above the limit has a reason of its own in the list of readings,
+  `replacement_above_limit`; 2.80 wrote `replacement_kept` for all of them, and these are read as "after an unclear reading".
+- The amount is the typed reading less the last one that was counted. Electricity has the two beside each other in the list. For water the last one is in the readings of the meter, so
+  the retention keeps the two readings beside such a replacement. When they are gone (a restore brings back the days and not the readings), a reading above the limit is said without an amount.
+- `energy_billing.final_notes`, one function for both bills: the note `final_not_counted`. `bill_readings.read` puts the same into what the issue dialog tells and does not ask about.
+- The reading that is printed at the end of a period which falls between the last reading and the replacement is the last one that was counted, not a part of the way to the typed one. The hours
+  in between are not told as a gap whose energy was divided by time, because there is none.
+
+## 5. Tests
+
+`tests/test_meter_replace_refused_2810.py`, on the real stores up to the issued bill: 18 tests. Each was called directly on the PC (not under pytest): 18 pass.
+The same file on the code before this row: 16 fall; the two that pass are "the limit was corrected first" and "the same number needs nothing", which worked before.
+The runs under pytest, the neighbours, the types and the screen tests wait in the queues: NOT_RUN until their results are written here.
+
+Changed with intent, because they said that such a reading is refused for good: `tests/test_util3_replace_2571.py`, the electricity and the water test of a reading above the limit.
+Screens: three tests in `unit-fix-util3-2571-ui.spec.ts` and one in `unit-bill-same-days-2800.spec.ts`.
+
+## 6. Known limits
+
+- Of a water replacement from before the upgrade whose readings were deleted already (90 days by default) nothing can be said: how much was left out is not known, and neither is whether
+  anything was.
+- The note has no language of its own on the paper: the paper is Hebrew, as before. On the screen it is in the language of the reader.
+
+## 7. Release notes
+
+- **עברית:** בהחלפת מונה, קריאה סופית שהמערכת לא תספור נאמרת לפני השמירה: כמה לא ייספר, למה, ומה לעשות אם הקריאה נכונה. בלי אישור לא נשמר דבר, והחשבון של אותה תקופה אומר כמה לא
+  חויב ולמה. גם החלפות ישנות נאמרות בטיוטות חדשות. חשבון שכבר הופק לא משתנה. כך בחשמל וגם במים.
+- **English:** When a meter is replaced, a final reading that will not be counted is said before it is saved: how much is left out, why, and what to do when the reading is right. Nothing is
+  saved without a confirmation, and the bill of that time says how much was not billed and why. Replacements from before are said in new drafts too. An issued bill does not change.
+  The same in electricity and in water.

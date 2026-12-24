@@ -214,6 +214,56 @@ test.describe('METER-REPLACE-START-2800: the start reading is typed by a person,
   });
 });
 
+test.describe('METER-REPLACE-REFUSED-READING-2810: a final reading that is not counted is said before it is saved', () => {
+  const warnings = [{ code: 'final_not_counted', at: null }];
+  const kept = { effect: 'record', added_kwh: 0, typical_daily_kwh: null, expected_kwh: null };
+
+  test('electricity: the amount, what the meter can measure, what to do, and a confirmation', async ({ page }) => {
+    const over = { ...ELEC_PV, warnings, final: { ...ELEC_PV.final, ...kept, reason: 'implausible', not_counted_kwh: 500, possible_kwh: 90.05 } };
+    const sent = await setup(page, (s) => (s.path.endsWith('/replace/preview') ? { body: over } : elecAnswer(s)));
+    await openElecReplace(page, '9510');
+    await page.locator('elec-meter-card [data-replace-save]').click();
+    const pv = page.locator('elec-meter-card [data-replace-preview="confirm"]');
+    await expect(pv.locator('[data-replace-preview-main]')).toContainText('היא גבוהה ב־500');
+    await expect(pv.locator('[data-replace-preview-main]')).toContainText('90.05 קוט״ש');
+    await expect(pv.locator('[data-replace-warning="final_not_counted"]')).toHaveText('ההפרש לא יחויב, והחשבון של התקופה יגיד את זה. אם הקריאה נכונה, העלו קודם את המגבלה של המונה, ואז היא תיספר.');
+    await expect(page.locator('elec-meter-card [data-replace-save]')).toHaveAttribute('disabled', '');
+    await pv.locator('[data-replace-confirm]').click();
+    await page.locator('elec-meter-card [data-replace-save]').click();
+    await expect.poll(() => posts(sent, 'energy/meters/m1/replace').length).toBe(1);
+    expect((posts(sent, 'energy/meters/m1/replace')[0].body as { confirm?: boolean }).confirm).toBe(true);
+  });
+
+  test('electricity: after an unclear reading the amount is said, and a lower one has none', async ({ page }) => {
+    let final: Record<string, unknown> = { ...ELEC_PV.final, ...kept, reason: 'counter_events', not_counted_kwh: 400.5, possible_kwh: null };
+    await setup(page, (s) => (s.path.endsWith('/replace/preview') ? { body: { ...ELEC_PV, warnings, final } } : elecAnswer(s)));
+    await openElecReplace(page, '9410.5');
+    await page.locator('elec-meter-card [data-replace-save]').click();
+    await expect(page.locator('elec-meter-card [data-replace-preview-main]')).toContainText('היא גבוהה ממנה ב־400.5');
+    await expect(page.locator('elec-meter-card [data-replace-warning]')).toHaveText('ההפרש לא יחויב, והחשבון של התקופה יגיד את זה.');
+    final = { ...ELEC_PV.final, ...kept, reason: 'below_counter', not_counted_kwh: null, possible_kwh: null };
+    await page.locator('elec-meter-card [data-replace-final]').fill('9000');
+    await page.locator('elec-meter-card [data-replace-save]').click();
+    await expect(page.locator('elec-meter-card [data-replace-preview-main]')).toContainText('נמוכה מהקריאה האחרונה');
+    await expect(page.locator('elec-meter-card [data-replace-warning]')).toHaveText('הקריאה הסופית לא תיספר. בדקו אותה.');
+  });
+
+  test('water: the same words in cubic metres', async ({ page }) => {
+    const final = { ...WATER_PV.final, effect: 'record', reason: 'implausible', added_l: 0, typical_daily_l: null, expected_l: null, not_counted_l: 5000, possible_l: 920 };
+    await setup(page, (s) => (s.path.endsWith('/replace/preview') ? { body: { ...WATER_PV, warnings, final } } : waterAnswer({ alertsDown: false })(s)));
+    await mount(page, 'water-meter-card', { meterId: 'w1', canManage: true, canAck: true });
+    await expect(page.locator('water-meter-card [data-epochs]')).toBeVisible();
+    await call(page, 'water-meter-card', 'openDlg', 'replace');
+    await page.locator('water-meter-card #wfr').fill('53.2');
+    await page.locator('water-meter-card #wsr').fill('0');
+    await page.locator('water-meter-card [data-meter-replace-dialog] [data-dialog-save]').click();
+    await expect(page.locator('water-meter-card [data-replace-preview-main]')).toContainText('היא גבוהה ב־5.000 מ״ק');
+    await expect(page.locator('water-meter-card [data-replace-preview-main]')).toContainText('0.920 מ״ק');
+    await expect(page.locator('water-meter-card [data-replace-warning="final_not_counted"]')).toContainText('העלו קודם את המגבלה של המונה');
+    await expect(page.locator('water-meter-card [data-replace-confirm]')).toBeVisible();
+  });
+});
+
 // ------------------------------------------------------------------------------------------------ CU3-03 / CU3-37: water
 
 const WATER = {

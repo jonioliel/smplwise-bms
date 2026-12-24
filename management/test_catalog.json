@@ -34914,6 +34914,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-METER-REPLACE-REFUSED-READING-2810-1",
+    "requirement_ids": [
+      "R-METER-REPLACE-REFUSED-READING-2810-1"
+    ],
+    "task_ids": [
+      "METER-REPLACE-REFUSED-READING-2810"
+    ],
+    "title": "The final reading of a replaced meter that is not counted: said before it is saved, confirmed, and on the bill with the exact amount",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_meter_replace_refused_2810.py smplwise_vms/backend/tests/test_util3_replace_2571.py smplwise_vms/backend/tests/test_meter_replace_start_2800.py",
+      "npx playwright test --project=unit tests/unit-fix-util3-2571-ui.spec.ts tests/unit-bill-same-days-2800.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 for 2.81.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-RESIDENT-BILLS-PHONE-OK-2800-1",
     "requirement_ids": [
       "R-RESIDENT-BILLS-PHONE-OK-2800-1"

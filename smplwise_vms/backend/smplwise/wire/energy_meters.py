@@ -64,7 +64,7 @@ class EnergyMeterEpoch(WireModel):
 
 class EnergyReplaceFinal(WireModel):
     """FIX-UTIL3-2571 (CU3-03): what the typed final reading does. effect `allocation` adds `added_kwh` over [from, to]; `record` keeps
-    the reading only (reason no_counter_data | reported | counter_events | below_counter)."""
+    the reading only (reason no_counter_data | reported | counter_events | below_counter | implausible)."""
     effect: Literal["allocation", "record"]
     reason: str
     from_: str | None = Field(alias="from")
@@ -73,10 +73,12 @@ class EnergyReplaceFinal(WireModel):
     added_kwh: float | None
     typical_daily_kwh: float | None
     expected_kwh: float | None
+    not_counted_kwh: float | None = Field(description="How much a reading that is not counted is above the last one; null when nothing is left out, or nobody can know.")
+    possible_kwh: float | None = Field(description="Only of a reading above the limit of the meter (reason `implausible`): the most that can be counted since the last one.")
 
 
 class EnergyReplaceWarning(WireModel):
-    code: Literal["outlier", "reset_seen", "start_jump"]
+    code: Literal["outlier", "reset_seen", "start_jump", "final_not_counted"]
     at: str | None
 
 

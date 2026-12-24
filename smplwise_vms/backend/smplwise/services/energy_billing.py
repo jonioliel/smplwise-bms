@@ -1044,6 +1044,19 @@ def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: 
     return out
 
 
+def final_notes(provider: Any, mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str]) -> list[dict[str, Any]]:
+    """METER-REPLACE-REFUSED-READING-2810: the meter was replaced, and what its final reading showed above the last one is not in the bill (both bills)."""
+    finals = getattr(provider, "finals_not_counted", None)
+    out: list[dict[str, Any]] = []
+    for f in finals(mid, w.start.at, w.end.at) if finals is not None else ():
+        text = {"name": name, "day": _fmt_date(per.local_date(f.at, tz))}
+        if f.wh is None:
+            out.append(bill_note("final_not_counted", note("bill.final_above_limit", **text), meter_id=mid, at=_iso(f.at)))
+        elif Decimal(n := amount(f.wh)):
+            out.append(bill_note("final_not_counted", note(f"bill.{f.kind}_{unit}", **text, amount=n), meter_id=mid, at=_iso(f.at)))
+    return out
+
+
 def removed_notes(kind: bl.BillKind, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
     """BILL-JUMP-REMOVE-2800: what was taken off this bill, and in a jump over midnight of the period, that the rest is in the bill beside it (both bills)."""
     out = []
@@ -1163,6 +1176,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         for r in w.resets:
             notes.append(bill_note("meter_reset", note("bill.meter_reset", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
         notes.extend(jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))))
+        notes.extend(final_notes(provider, mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh))))))
         notes.extend(removed_notes(KIND, mid, name, w, tz))
         for g0, g1 in w.long_gaps:
             notes.append(bill_note("allocated_by_time", note("bill.allocated_by_time", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))

@@ -126,6 +126,12 @@ export const en = {
   replacePreviewNone: 'Without a final reading no consumption is added to the old meter.',
   replacePreviewBelow: 'The final reading is lower than the last reading in the system ({v} m³). It is kept for comparison only and no consumption is added.',
   replacePreviewKept: 'The final reading is kept for comparison only and no consumption is added (the system has no clear last reading of the meter).',
+  // METER-REPLACE-REFUSED-READING-2810
+  replacePreviewOver: 'The final reading will not be counted: it is {v} m³ above the last reading ({from}), and the meter can measure up to {most} m³ since then.',
+  replacePreviewUnclear: 'The final reading will not be counted, because the last reading of the meter in the system is not clear. It is {v} m³ above it.',
+  replaceLeftOut: 'The difference will not be billed, and the bill of that period will say so.',
+  replaceRaiseLimit: 'If the reading is right, raise the limit of the meter first, and then it is counted.',
+  replaceNotCounted: 'The final reading will not be counted. Check it.',
   replaceTypical: 'A typical day in the last month: {v} m³. Expected for this gap: {e} m³.',
   replaceProposal: 'The meter shows {v} m³ now, use this number',
   replaceStartAbove: 'The meter shows {shown} m³ now, less than the start reading {start}. Check that you typed the number shown on the meter.',

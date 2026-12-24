@@ -25,6 +25,7 @@ from . import energy_counter as ec
 from . import energy_meters as meters
 from . import energy_settings as es
 from . import energy_store as st
+from . import final_reading
 from . import meter_measurements as measurements
 from .timeutil import parse_utc, site_zone_name, zone
 
@@ -373,6 +374,18 @@ class EnergyProvider:
         rows, line = cal.readings_between(self.conn, meter_id, _ts(start), _ts(end)), mr.corrected(self.conn, meter_id)
         return [(parse_utc(r["read_at"]), int(cal.valued(r, line)["value_wh"]), r["effect"]) for r in rows]
 
+    def finals_not_counted(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[final_reading.NotCounted]:
+        """METER-REPLACE-REFUSED-READING-2810: the final readings of a replaced meter inside (start, end] that left something out."""
+        if not cal.has_tables(self.conn):
+            return []
+        segs = self.segments(meter_id)
+        return final_reading.left_out(final_reading.NotCounted(
+            at := final_reading.when(r), cal.round_int(cal.segment_at(segs, _ts(at)).energy(r["counter_wh"] - r["system_raw_wh"])), r["effect_reason"] == final_reading.ABOVE_LIMIT)
+            for r in final_reading.rows(self.conn, final_reading.ELECTRICITY, meter_id, start, end) if r["system_raw_wh"] is not None)
+
+    def _left_out(self, meter_id: str, ts: int) -> bool:
+        return cal.has_tables(self.conn) and final_reading.is_at(self.conn, final_reading.ELECTRICITY, meter_id, ts)
+
     # meters
     @staticmethod
     def _info(r: sqlite3.Row) -> MeterInfo:
@@ -510,7 +523,7 @@ class EnergyProvider:
         out: list[tuple[dt.datetime, dt.datetime, int]] = []
         need = int(min_gap.total_seconds())
         for (t0, v0, _f0), (t1, v1, _f1) in zip(rows, rows[1:]):
-            if t1 - t0 >= need and v1 > v0 and t1 > _ts(start) and t0 < _ts(end):
+            if t1 - t0 >= need and v1 > v0 and t1 > _ts(start) and t0 < _ts(end) and not self._left_out(meter_id, t1):
                 out.append((_dt(t0), _dt(t1), v1 - v0))  # type: ignore[arg-type]
         return out
 
@@ -582,7 +595,7 @@ class EnergyProvider:
         if after is not None and after[0] - t <= EXACT_S:
             exact = True
         if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
-            value = before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
+            value = before[1] if self._left_out(meter_id, after[0]) else before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
         elif before is not None and t - before[0] <= EXACT_S:
             value = before[1]
         elif after is not None and before is None and after[0] - t <= EXACT_S:

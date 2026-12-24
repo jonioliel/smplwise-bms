@@ -127,6 +127,7 @@ the same in seven years.
     {"code": "jump_counted", "meter_id": "...", "at": "...", "text_he": "הצריכה כוללת קפיצה של 41.00 קוט״ש במונה לוח ראשי ב-12.10.2026 08:19."},
     {"code": "jump_not_counted", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי קפץ ב-12.10.2026 08:19 ב-150002.00 קוט״ש. ההפרש לא נספר ולא חויב."},
                                              // one of each kind when there are more than five: how many, between which times, and their sum
+    {"code": "final_not_counted", "meter_id": "...", "at": "...", "text_he": "בהחלפת המונה לוח ראשי ב-12.10.2026 לא נספרו ולא חויבו 500.00 קוט״ש: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד."},
     {"code": "period_split", "text_he": "התקופה פוצלה ב-15.10.2026 בגלל שינוי מחיר או שיעור מע״מ."}
   ],
   "history": {                               // owner round 3: the consumption chart; computed at generation, never invented

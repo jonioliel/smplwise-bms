@@ -325,8 +325,8 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
 def replace_preview(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body),
                     conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """FIX-UTIL3-2571 (review CU3-03): what a replacement with this body would do - the consumption the typed final reading adds, the
-    recent daily use it is judged against and the warnings that need `confirm` - without saving anything (energy.manage). The same
-    refusals as the replacement itself (billed span, power cap, ...)."""
+    recent daily use it is judged against, what is not counted of it and the warnings that need `confirm` - without saving anything (energy.manage).
+    The same refusals as the replacement itself (billed span, ...)."""
     body: MeterReplace = _parse(request, raw, MeterReplace)
     require(conn, principal, MANAGE, INSTALLATION)
     at, _final, _start, chk, _p = _replace_prepare(request, conn, meter_id, body)
@@ -337,7 +337,8 @@ def replace_preview(meter_id: str, request: Request, principal: Principal = Depe
 def replace_meter(meter_id: str, request: Request, principal: Principal = Depends(_manager), raw: bytes = Depends(_raw_body), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Meter replacement or a new source sensor: closes the counter life and starts a new one (energy.manage). FIX-UTIL3-2571 (CU3-03):
     a final reading far above the recent daily use, or typed after a recent counter reset, needs `confirm` (409 `replacement_needs_confirm`
-    with the preview); one above the power cap is refused (422 `implausible`); the final reading is kept in the meter's manual readings,
+    with the preview), and so does one that will not be counted (warning `final_not_counted`: above the power cap, below the last reading, or after an
+    unclear one); the final reading is kept in the meter's manual readings,
     where it can be undone within 24 hours while nothing billed depends on it."""
     body: MeterReplace = _parse(request, raw, MeterReplace)
     require(conn, principal, MANAGE, INSTALLATION)
@@ -345,6 +346,8 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     at_s = int(at.timestamp())
     preview = ecal.replacement_preview(chk, at=at_s)
     if preview["needs_confirm"] and not body.confirm:
+        if chk["plan"] is not None and chk["plan"].warnings == st.NOT_COUNTED:  # METER-REPLACE-REFUSED-READING-2810
+            raise ApiError(409, "replacement_needs_confirm", "הקריאה הסופית לא תיספר. בדקו אותה ואשרו את ההחלפה במפורש.", details={"preview": preview})
         if chk["plan"] is None or not chk["plan"].warnings:
             raise ApiError(409, "replacement_needs_confirm", "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.", details={"preview": preview})
         raise ApiError(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",

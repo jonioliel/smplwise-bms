@@ -403,8 +403,11 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
 - While a reading is held the meter is known only up to P: `data_until` is t0, a bill whose period ends there says that the meter does not report, and the
   alert of a silent meter comes after the usual time. `EnergyStore.steps` finds every jump that was counted and every one that was not in the stored
   readings, at the time of the reading that jumped; the bill tells each of them (`jump_counted`, `jump_not_counted`).
-- Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0) over [t0, at]; the new
+- Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0 and within the cap) over [t0, at]; the new
   epoch starts at the typed start reading (or the first reading seen, contributing nothing).
+- A final reading that is not counted (above the cap, below P, or while P is not one clean reading) needs a confirmation (warning `final_not_counted` with
+  `not_counted_kwh`, and `possible_kwh` above the cap) and is kept as a manual reading with the effect `record`. What it shows above P is told by the bill
+  (`final_not_counted`) and by the issue dialog, in electricity and in water (METER-REPLACE-REFUSED-READING-2810, `services/final_reading.py`).
 - A meter that has a reading sensor (`diagnostics`) and was not read for 20 minutes gives no sample: what the mirror still shows is an old
   reading. A constant value of a fresh reading is a sample like any other. A reading sensor that was disabled or removed is ignored
   (METERS-EASY-CONNECT-2780).

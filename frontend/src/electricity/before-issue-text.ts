@@ -75,6 +75,12 @@ const paceText = (s: Step, medium: Medium): string => {
 function stepText(s: Step, unit: string, medium: Medium): string {
   const p = stepWords(s, unit);
   if (s.kind === 'low_limit') return tr('המגבלה של המונה {meter} כנראה נמוכה מדי: הוא מודד {pace}, הרבה מעליה. אם הצריכה נכונה, כדאי לתקן את המגבלה בהגדרות המונה.', { ...p, pace: paceText(s, medium) });
+  if (s.kind === 'final_unclear') return tr('בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה האחרונה לפני ההחלפה לא הייתה ברורה.', p);
+  if (s.kind === 'final_above_limit') {
+    return s.amount === null
+      ? tr('בהחלפת המונה {meter} ב־{day} הקריאה הסופית לא נספרה: היא הייתה מעל מה שהמונה יכול למדוד.', p)
+      : tr('בהחלפת המונה {meter} ב־{day} לא נספרו {n} {unit}: הקריאה הסופית הייתה מעל מה שהמונה יכול למדוד.', p);
+  }
   if (s.kind === 'reset') return tr('המונה {meter} התחיל מחדש ב־{day}. בקריאה הראשונה אחרי האיפוס נספרו {n} {unit}.', p);
   if (s.count > 1 && s.amount !== null && s.kind === 'jump') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות נספרו בחשבון.', p);
   if (s.count > 1 && s.kind === 'uncounted') return tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול. הקפיצות לא נספרו בחשבון.', p);

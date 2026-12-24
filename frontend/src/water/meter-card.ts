@@ -281,7 +281,7 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     return html`<div class="row"><h3 class="sec">${wt('readings')}</h3><span class="sp"></span><sw-button size="sm" data-reading @click=${() => this.openDlg('reading')}>${wt('manualReading')}</sw-button></div>
       ${this.readings.length
         ? html`<div class="list" data-readings>${this.readings.slice(0, 5).map((r) => html`<div class="li"><div class="grow"><div class="t1"><span class="num">${m3OfL(r.litres)}</span> ${wt('m3')}</div>
-            <div class="t2">${zonedDateTime(r.read_at, waterZone())} · ${r.voided_at ? wt('readingVoided') : r.effect_reason === 'replacement_final' || r.effect_reason === 'replacement_kept' ? wt('effFinal') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
+            <div class="t2">${zonedDateTime(r.read_at, waterZone())} · ${r.voided_at ? wt('readingVoided') : r.effect_reason.startsWith('replacement_') ? wt('effFinal') : r.effect === 'allocation' ? wt('effAllocation') : wt('effRecorded')}${r.note ? ` · ${r.note}` : ''}</div></div>
             ${r.voided_at ? nothing : html`<sw-button variant="ghost" size="sm" data-undo-reading ?disabled=${this.busy} @click=${() => void this.act(() => water.undoManual(this.meterId, r.id), () => { void this.loadReadings(); void this.refresh(); })}>${wt('readingUndo')}</sw-button>`}</div>`)}</div>`
         : html`<div class="mut">${wt('noReadings')}</div>`}`;
   }
@@ -351,6 +351,12 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
       : wt('replaceStartBelow', { shown: m3OfL(s.shown_l), start: m3OfL(s.reading_l), v: m3OfL(s.added_l) });
   }
 
+  /** METER-REPLACE-REFUSED-READING-2810: what happens with a final reading that is not counted, and what to do when it is right. */
+  private finalLeftOut(f: Wire.WaterReplacePreview['final']): string {
+    if (f?.not_counted_l == null) return wt('replaceNotCounted');
+    return f.possible_l == null ? wt('replaceLeftOut') : `${wt('replaceLeftOut')} ${wt('replaceRaiseLimit')}`;
+  }
+
   /** FIX-UTIL3-2571 (CU3-03): the preview - the volume the final reading adds, the recent daily use, the warnings, the undo window. */
   private replacePreview() {
     const p = this.replacePv;
@@ -362,13 +368,17 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ? wt('replacePreviewAdd', { v: m3OfL(f.added_l), from: zonedDateTime(f.from, waterZone()) })
         : f.reason === 'below_counter'
           ? wt('replacePreviewBelow', { v: m3OfL(f.last_reading_l) })
-          : wt('replacePreviewKept');
+          : f.not_counted_l == null
+            ? wt('replacePreviewKept')
+            : f.possible_l == null
+              ? wt('replacePreviewUnclear', { v: m3OfL(f.not_counted_l) })
+              : wt('replacePreviewOver', { v: m3OfL(f.not_counted_l), from: zonedDateTime(f.from, waterZone()), most: m3OfL(f.possible_l) });
     return html`<div class="alert ${p.needs_confirm ? 'warn' : 'info'} wide" role="status" data-replace-preview=${p.needs_confirm ? 'confirm' : 'ok'}>
       <div>
         <div data-replace-preview-main>${main}</div>
         ${p.start.old_meter_shown ? html`<div data-replace-old-shown>${wt('replaceOldShown')}</div>` : nothing}
         ${f?.typical_daily_l != null ? html`<div class="mut" data-replace-typical>${wt('replaceTypical', { v: m3OfL(f.typical_daily_l), e: m3OfL(f.expected_l) })}</div>` : nothing}
-        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : w.code === 'start_jump' ? this.startJump(p.start) : wt('replaceResetSeen', { at: zonedDateTime(w.at, waterZone()) })}</b></div>`)}
+        ${p.warnings.map((w) => html`<div data-replace-warning=${w.code}><b>${w.code === 'outlier' ? wt('replaceOutlier') : w.code === 'start_jump' ? this.startJump(p.start) : w.code === 'final_not_counted' ? this.finalLeftOut(f) : wt('replaceResetSeen', { at: zonedDateTime(w.at, waterZone()) })}</b></div>`)}
         ${p.needs_confirm
           ? html`<sw-checkbox data-replace-confirm .checked=${this.replaceOk} label=${wt('replaceConfirm')} @change=${(e: Event) => { this.replaceOk = checkedOf(e); this.actionError = ''; }}></sw-checkbox>`
           : nothing}

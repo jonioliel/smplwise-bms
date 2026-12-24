@@ -46,6 +46,7 @@ from . import energy_formula as fx
 from . import energy_periods as per
 from . import energy_pricing as px
 from . import energy_store as st
+from . import final_reading
 from . import water_meters as wm
 from . import water_settings as ws
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
@@ -159,7 +160,7 @@ class WaterReadings:
         value: int | None = None
         exact = (before is not None and t - before[0] <= EXACT_S) or (after is not None and after[0] - t <= EXACT_S)
         if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
-            value = before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
+            value = before[1] if final_reading.is_at(self.conn, final_reading.WATER, meter_id, after[0]) else before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
         elif before is not None and t - before[0] <= EXACT_S:
             value = before[1]
         elif after is not None and before is None and after[0] - t <= EXACT_S:
@@ -171,6 +172,17 @@ class WaterReadings:
         rows = self.conn.execute("""SELECT read_at, value_ml, effect FROM water_meter_manual_readings WHERE meter_id = ? AND voided_at IS NULL
                                     AND read_at >= ? AND read_at < ? ORDER BY read_at""", (meter_id, _iso(start), _iso(end))).fetchall()
         return [(_parse_iso(r["read_at"]), int(r["value_ml"]), r["effect"]) for r in rows]
+
+    def finals_not_counted(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[final_reading.NotCounted]:
+        """METER-REPLACE-REFUSED-READING-2810: electricity's rule. The last reading before it is the one that was counted last."""
+        out = []
+        for r in final_reading.rows(self.conn, final_reading.WATER, meter_id, start, end):
+            at = final_reading.when(r)
+            last = self.store.reading_around(meter_id, int(at.timestamp()) - 1)[0]
+            life = self.conn.execute("SELECT started_at FROM water_meter_epochs WHERE id = ?", (r["epoch_id"],)).fetchone()
+            known = last is not None and life is not None and last[0] >= int(_parse_iso(life["started_at"]).timestamp())
+            out.append(final_reading.NotCounted(at, int(r["value_ml"]) - last[1] if known and last is not None else None, r["effect_reason"] == final_reading.ABOVE_LIMIT))
+        return final_reading.left_out(out)
 
 
 def _dt(ts: int | None) -> dt.datetime | None:
@@ -754,6 +766,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         for r in w.resets:
             notes.append(eb.bill_note("meter_reset", note("bill.meter_reset_or_replaced", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
         notes.extend(eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))))
+        notes.extend(eb.final_notes(provider, mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))))
         notes.extend(eb.removed_notes(KIND, mid, name, w, tz))
     if len(pieces) > 1:
         notes.append(eb.period_split_note(pieces))

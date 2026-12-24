@@ -508,9 +508,9 @@ const demoNow: MeterAdapter = {
     const up = final >= last;
     const added = Math.max(0, Math.round((final - last) * 1000) / 1000);
     return delay<ReplacePreview>({
-      at: fx().FIXTURE_NOW, warnings: [], needs_confirm: false, undo_window_hours: 24,
+      at: fx().FIXTURE_NOW, warnings: up ? [] : [{ code: 'final_not_counted', at: null }], needs_confirm: !up, undo_window_hours: 24,
       final: { effect: up ? 'allocation' : 'record', reason: up ? 'replacement_final' : 'below_counter',
-        from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null },
+        from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null, not_counted_kwh: null, possible_kwh: null },
       start: { ratio: m.ratio ?? 1, reading_kwh: body.start_reading_kwh * (m.ratio ?? 1), shown_kwh: null, added_kwh: null, old_meter_shown: true },
     });
   },
