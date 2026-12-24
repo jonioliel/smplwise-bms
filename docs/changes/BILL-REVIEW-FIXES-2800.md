@@ -59,7 +59,21 @@ No migration, no new route and no new field of the API; permissions are unchange
 
 ## 4. Tests
 
-RESULTS
+Run on 2026-12-24 on the test server. The code of the server is the same from `bb7571b1ca` on.
+
+| What | On | Result |
+| --- | --- | --- |
+| The tests of this row and of MAIL-BY-PERSON-2800, on the code of the base (`3cbcabbc93`) | `533cf5eb98` | 27 fail, as they have to |
+| The same, with the system notes in both languages | `533cf5eb98` | 77 pass |
+| The ledger with its recorded statements (unchanged), the paper, the PDF, the engine, the opening readings, the ratio and the false readings | `533cf5eb98` | 678 pass, 3 skipped |
+| Residents, turnovers, the start of the server | `533cf5eb98` | 389 pass |
+| The other tests of the bills, the notifications, the texts and the shapes of the answers | `bb7571b1ca` | pass |
+| Unit specs of the bills, the notifications, the residents and the catalogues | `8db287876f` | 508 pass |
+| Types, lint, waits of the specs, count forms, the English ratchet, the design ratchet, the generated types, the inventory of the API | `8db287876f` | pass |
+| Screens: how to pay, the same days, the bills, the health of the mail | `533cf5eb98` | pass |
+| Screens: the removal of a jump and the notifications, three widths | `8db287876f` | pass. In the run of all three widths the first two tests of the run failed, on the wide screen only (108 passed). They passed when the wide screen ran again after a warm-up (38 passed) |
+
+NOT_RUN: the full gate, the pixel comparison of the screens, and the merge with the train.
 
 ## 5. For the register
 
