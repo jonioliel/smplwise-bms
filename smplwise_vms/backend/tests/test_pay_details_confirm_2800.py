@@ -218,7 +218,7 @@ def test_an_english_reader_is_told_in_english(w):
     save(w, account="000999888")
     row = notices(w)[0]
     title, body = notify_policy.render(SOURCE, json.loads(row["params_json"]), "en")
-    assert "Payment details" in title and "account number" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
+    assert "Payment details" in title and "bank account" in body and not any("א" <= c <= "ת" for c in body.replace(json.loads(row["params_json"])["name"], ""))
 
 
 # ---------------------------------------------------------------- a backup that is restored

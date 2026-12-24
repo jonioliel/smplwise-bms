@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { PAPER_NAMES } from '../src/electricity/how-to-pay';
 import { afterPayChange, payNames } from '../src/electricity/pay-change-words';
 import { wt } from '../src/water/i18n';
 
@@ -29,12 +28,13 @@ test('one name for each detail: the settings, the electricity bill, the water bi
   const names = { payee: 'למי משלמים', bank: 'בנק', branch: 'סניף', account: 'חשבון בנק', link: 'קישור לתשלום', phone: 'טלפון לבירורים' };
   const english = { payee: 'Pay to', bank: 'Bank', branch: 'Branch', account: 'Bank account', link: 'Payment link', phone: 'Phone for questions' };
   expect(payNames()).toMatchObject(names);
-  expect(PAPER_NAMES).toMatchObject(names);
   const water = (lang: 'he' | 'en') => ({ payee: wt('payPayee', {}, lang), bank: wt('payBank', {}, lang), branch: wt('payBranch', {}, lang), account: wt('payAccount', {}, lang), link: wt('payLink', {}, lang), phone: wt('payPhone', {}, lang) });
   expect(water('he')).toEqual(names);
   const read = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
   const [resident, settings, paper] = [read('resident/bills.ts'), read('i18n/lang/en/i18n/msg/electricity.ts'), read('i18n/lang/en/water/i18n.ts')];
+  const printed = /const PAY_HE[^\n]*/.exec(read('electricity/elec-bill-paper.ts'))![0]; // the page itself needs a browser
   for (const k of Object.keys(names) as (keyof typeof names)[]) {
+    expect(printed, k).toContain(`${k}: '${names[k]}'`);
     expect(resident, k).toContain(`{ he: '${names[k]}', en: '${english[k]}' }`);
     expect(settings, k).toContain(`'${names[k]}': '${english[k]}'`);
     expect(paper, k).toContain(`pay${k[0].toUpperCase()}${k.slice(1)}: '${english[k]}'`);

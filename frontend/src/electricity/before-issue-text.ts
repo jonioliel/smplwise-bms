@@ -89,6 +89,8 @@ function stepText(s: Step, unit: string, medium: Medium): string {
   if (s.count > 1 && s.kind === 'overcounted') return tr('המונה {meter} הראה {count} פעמים מספרים שגויים וחזר לרמה שלו ({days}). נספרו בו עד {n} {unit} יותר ממה שהוא מדד.', p);
   if (s.kind === 'maybe_reset') return tr('המונה {meter} הראה ב־{day} מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, חסרים {n} {unit} ממה שהוא מדד.', p);
   if (s.kind === 'overcounted') return tr('המונה {meter} הראה מספרים שגויים וחזר לרמה שלו ב־{day}. נספרו בו עד {n} {unit} יותר ממה שהוא מדד.', p);
+  if (s.kind === 'offset') return s.count > 1 ? tr('המונה {meter} קפץ ב־{day} {count} פעמים, {n} {unit} בסך הכול, ואחרי סוף התקופה חזר לרמה שלו. הקפיצות מקוזזות בחשבון הבא, ולכן אי אפשר להוריד אותן כאן.', p) : tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}, ואחרי סוף התקופה חזר לרמה שלו. הקפיצה מקוזזת בחשבון הבא, ולכן אי אפשר להוריד אותה כאן.', p);
+  if (s.kind === 'taken_twice') return s.count > 1 ? tr('המונה {meter} חזר לרמה שלו {count} פעמים ({days}), וקפיצות שכבר הורדו בחשבון קודם קוזזו שוב. חסרים {n} {unit} ממה שהוא מדד. תיקון של החשבון הקודם מחזיר אותם.', p) : tr('המונה {meter} חזר לרמה שלו ב־{day}, וקפיצה שכבר הורדה בחשבון קודם קוזזה שוב. חסרים {n} {unit} ממה שהוא מדד. תיקון של החשבון הקודם מחזיר אותם.', p);
   if (s.kind === 'jump') return s.amount === null ? tr('המונה {meter} קפץ ב־{day}. הקפיצה נספרה בחשבון.', p) : tr('המונה {meter} קפץ ב־{day} ב־{n} {unit}. הקפיצה נספרה בחשבון.', p);
   return s.amount === null
     ? tr('המונה {meter} שלח ב־{day} קריאה נמוכה מהקודמת. היא עוד לא נספרה.', p)

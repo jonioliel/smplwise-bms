@@ -34717,7 +34717,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/CUSTOMER-RESTORE-CONTACT-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_customer_restore_removed_2800.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -34741,7 +34741,7 @@
       "Build tied to a recorded commit"
     ],
     "procedure": [
-      "The test files are named in docs/changes/BILLS-PAGE-ACCESS-2800.md when the row is built"
+      "python -m pytest smplwise_vms/backend/tests/test_customer_page_access_2800.py"
     ],
     "expected": "All tests pass",
     "status": "NOT_RUN",
@@ -35583,6 +35583,30 @@
     "expected": "All tests pass",
     "status": "NOT_RUN",
     "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CUSTOMER-RESTORE-ACCESS-2800-1",
+    "requirement_ids": [
+      "R-CUSTOMER-RESTORE-ACCESS-2800-1"
+    ],
+    "task_ids": [
+      "CUSTOMER-RESTORE-ACCESS-2800"
+    ],
+    "title": "What an erased person leaves behind at a customer, also after a backup is merged",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "The test files are named in docs/changes/CUSTOMER-RESTORE-ACCESS-2800.md when the row is built"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24. The row is for 2.81.",
     "commit": null,
     "environment": null,
     "evidence": [],

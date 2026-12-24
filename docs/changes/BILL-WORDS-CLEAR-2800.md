@@ -73,7 +73,7 @@ What ran, and on which commit: at the end of this file.
  "requires_hardware": false,
  "acceptance": ["The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too", "Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident", "The branch, the bank account and the telephone on the PDF are read from left to right"],
  "requirement_ids": ["R-BILL-WORDS-CLEAR-2800-1", "R-BILL-WORDS-CLEAR-2800-2"], "test_ids": ["AT-BILL-WORDS-CLEAR-2800-1"], "status": "REVIEW", "blocker": null,
- "priority": "P1", "deliverables": ["frontend/src/electricity/pay-change-words.ts", "frontend/src/electricity/how-to-pay.ts", "frontend/src/resident/bills.ts", "smplwise_vms/backend/smplwise/services/bill_pdf_model.py", "smplwise_vms/backend/smplwise/services/bill_pdf_html.py", "docs/changes/BILL-WORDS-CLEAR-2800.md"],
+ "priority": "P1", "deliverables": ["frontend/src/electricity/pay-change-words.ts", "frontend/src/electricity/elec-bill-paper.ts", "frontend/src/resident/bills.ts", "smplwise_vms/backend/smplwise/services/bill_pdf_model.py", "smplwise_vms/backend/smplwise/services/bill_pdf_html.py", "docs/changes/BILL-WORDS-CLEAR-2800.md"],
  "evidence": [], "owner": null, "commit": null, "actual_cost_usd": null}
 ```
 
@@ -90,4 +90,26 @@ What ran, and on which commit: at the end of this file.
 
 ## What ran
 
-Nothing yet (NOT_RUN): the code was pushed first, the runs wait in the queue.
+On `4686636b6f` (the head of the code), 2026-12-24:
+
+| What | Result |
+|---|---|
+| Types of the app and of the tests, eslint on the changed files | PASS |
+| `build:addon` | PASS |
+| The unit specs | PASS, 500 |
+| Server: the words, the printed bill, the payment details, the new number, the PDF of electricity and of water | PASS, 195 |
+| Server: the turnover files | PASS, 204 |
+
+On `c5e5f4a55d` (one server test and the place of the names on the paper differ from the head): the design and
+i18n ratchets, `count_forms_check.mjs`, the wire types, `project_status`, the spec lint and ruff: PASS.
+
+On `bad0dbf0ff` (the tests before the code): four server tests failed as expected. The unit spec failed because the
+file it reads was not there yet, so it says nothing about the old words.
+
+NOT_RUN on this branch, they wait in the queue of the runner:
+
+- `test_count_forms_2660`
+- the wide server scan: one run was cut at its own 40 minute limit, after 28% with no failure. It counts as not run.
+- the browser specs `pay-details-confirm-2800`, `bill-paper-how-to-pay-2800`, `how-to-pay-2800`, `bill-gaps-2800`,
+  `resident-bills-desk-2800`, `bills-new-number-2800`, and the pixel spec `pixel-data-rules-2-2550`
+- the pictures of the residents' page in four languages
