@@ -51,6 +51,7 @@ const cut = (page: Page, doc = false) => page.evaluate((isDoc) => {
   const walk = (root: ParentNode, host: string) => {
     for (const el of root.querySelectorAll<HTMLElement>('*')) {
       if (el.shadowRoot) walk(el.shadowRoot, el.localName);
+      if (host === 'mc-overview' && el.localName === 'sw-table' && el.scrollWidth > el.clientWidth + 1) out.push(`the list: ${el.scrollWidth - el.clientWidth}px too wide`);
       if (!/^(vm-|mc-|elec-)/.test(host) || !el.matches('section, .card, .grid, .main, .list, .band, .cell, .in, .note, .see, .box, .top, .figs, .view, .form, .pair, .two, .chips')) continue;
       if (el.clientHeight && el.scrollHeight > el.clientHeight + 4 && !isDoc) out.push(`${host} ${el.className || el.localName}: ${el.scrollHeight - el.clientHeight}px too tall`);
       if (el.clientWidth && el.scrollWidth > el.clientWidth + 4) out.push(`${host} ${el.className || el.localName}: ${el.scrollWidth - el.clientWidth}px too wide`);
@@ -80,6 +81,7 @@ test.describe('the meters page', () => {
   test('the virtual meters stand first under a heading of their own, and are in no number of the page', async ({ page }) => {
     await open(page, 'meters', { q: '' });
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
+    await expect(page.locator('[data-tiles]')).not.toContainText('טוען'); // the sums come after the list
     const tiles = await flat(page.locator('[data-tiles]'));
     const all = await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first());
     await expect(page.locator('[data-virtual-mark]')).toHaveCount(0);
@@ -87,6 +89,7 @@ test.describe('the meters page', () => {
 
     await open(page, 'meters');
     await expect(page.locator('[data-silent-alerts]').first()).toBeAttached();
+    await expect(page.locator('[data-tiles]')).not.toContainText('טוען'); // the sums come after the list
     expect(await flat(page.locator('[data-tiles]'))).toBe(tiles);
     expect(await flat(page.locator('sw-place-tree').first().locator('[data-place="all"], [role="treeitem"], button').first())).toBe(all);
     const heads = page.locator('sw-table tr.group');
@@ -410,6 +413,7 @@ test.describe('making one', () => {
     await expect(d).toHaveCount(0);
     await expect(page.locator('vm-page [data-meter-name]')).toHaveText('חנויות הקומה');
     await page.locator('[data-vm-edit]').click();
+    await expect(d.locator('[data-vm-name]')).toHaveValue('חנויות הקומה'); // until it was read nothing can be deleted
     await d.locator('[data-vm-remove]').click();
     const ask = page.locator('sw-dialog[data-confirm-dialog]');
     await expect(ask.getByText('למחוק את המונה הווירטואלי חנויות הקומה?')).toBeVisible();
@@ -604,20 +608,21 @@ test.describe('every size, both languages, the names that break a screen', () =>
           await open(page, 'meters', { ...c, q: data });
           const before = await cut(page, true);
           const bare: Record<string, string[]> = {};
-          for (const words of ['control', 'control?dense=1']) {
+          for (const words of ['control', 'control?values=energy', 'control?dense=1']) {
             await go(page, words);
             bare[words] = await cut(page);
           }
           await open(page, 'control', c);
-          for (const words of ['control', 'control?place=_virtual&values=energy', 'control?dense=1', 'control?view=compare&ids=vm-shops,vm-rest,sh1', 'control?meter=vm-shops', 'control?meter=vm-shops&part=charts', 'control?meter=vm-shops&part=use', 'control?meter=vm-rest', 'control?meter=vm-shared']) {
+          for (const words of ['control', 'control?values=energy', 'control?place=_virtual&values=energy', 'control?dense=1', 'control?view=compare&ids=vm-shops,vm-rest,sh1', 'control?meter=vm-shops', 'control?meter=vm-shops&part=charts', 'control?meter=vm-shops&part=use', 'control?meter=vm-rest', 'control?meter=vm-shared']) {
             await go(page, words);
+            // the band on top is that of the whole building in its own entry too: a number that is too long for it there is not of the virtual meters
             // how many rows fit is measured after they are drawn: on a busy machine the right number of them comes a moment later
             let now = await cut(page);
             for (let i = 0; i < 8 && now.length; i++) {
               await page.waitForTimeout(500);
               now = await cut(page);
             }
-            expect.soft(now, `${words}${data}`).toEqual(bare[words] ?? []);
+            expect.soft(now, `${words}${data}`).toEqual(bare[words] ?? (words.includes('place=_virtual') ? bare['control?values=energy'] : []));
             if (lang === 'en' && !data) expect.soft(await hebrew(page, 'vm-page, mc-compare .pick'), words).toEqual([]);
           }
           await go(page, 'meters');
