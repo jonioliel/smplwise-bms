@@ -358,8 +358,8 @@ def secrets(w: World) -> list[str]:
 
 @pytest.mark.parametrize("name, permissions, sensitive", [
     ("nobody", [], []),
-    ("sees the residents", ["tenants.view", "tenants.phones"], []),
-    ("manages the residents", ["tenants.view", "tenants.manage", "tenants.phones"], []),
+    ("sees the residents", ["tenants.view"], ["tenants.phones"]),
+    ("manages the residents", ["tenants.view", "tenants.manage"], ["tenants.phones"]),
     ("sees consumption", ["tenants.view", "energy.view", "water.view"], []),
     ("keeps the accounts", ["tenants.view", "energy.view", "energy.manage", "water.view", "water.manage"], []),
     ("keeps the customers without the bills", ["tenants.view"], ["customers.manage"]),
@@ -382,7 +382,8 @@ def test_whoever_sees_no_residents_is_sent_none_of_them(told, scope):
     w = told
     who = signed(w, "vered", [], KEEPS)
     if scope == "another building":
-        role(w.g, "vered", ["tenants.view", "tenants.manage"], [], ("building", w.g.ids["building_b"]))
+        r = w.g.c.post(f"{API}/access/roles", json={"name": "the residents of building b", "permissions": ["tenants.view", "tenants.manage"], "sensitive": []})
+        w.g.bind("vered", r.json()["id"], "building", w.g.ids["building_b"])
     got = view(w, headers=who)
     assert (got["people"], got["elsewhere"], got["issued"]) == ([], True, 3)
     assert not [x for x in secrets(w) if x in json.dumps(got, ensure_ascii=False)]
@@ -458,13 +459,14 @@ def test_closed_pages_of_the_bills_close_it(told):
 
 
 def test_of_the_built_in_roles_only_these_get_it(told):
+    """The administrator of a site sees the bills and no residents: the figures of the customer, and none of his people."""
     w = told
-    got = {}
-    for name in ROLES:
-        who = w.g.bind(f"user-{name}", name)
-        got[name] = w.g.c.get(f"{API}/customers/{w.customers[DANA]['id']}/resident-view", headers=who).status_code
-    assert {name for name, status in got.items() if status == 200} == {"system_admin", "customers_manager"}
-    assert {status for status in got.values()} == {200, 403}
+    got = {name: w.g.c.get(f"{API}/customers/{w.customers[DANA]['id']}/resident-view", headers=w.g.bind(f"user-{name}", name)) for name in ROLES}
+    assert {r.status_code for r in got.values()} == {200, 403}
+    assert {name for name, r in got.items() if r.status_code == 200} == {"system_admin", "customers_manager", "site_admin"}
+    assert {name for name, r in got.items() if r.json().get("people")} == {"system_admin", "customers_manager"}
+    for name, r in got.items():
+        assert r.json().get("people") or not [x for x in secrets(w) if x in r.text], name
 
 
 def test_one_person_is_a_person_of_this_customer(w):
