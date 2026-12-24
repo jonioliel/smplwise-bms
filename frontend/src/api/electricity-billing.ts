@@ -10,6 +10,7 @@
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
 import type { PaidBefore } from '../electricity/paid-before';
+import { pdfQuery, type BillPdfLang } from './bill-pdf';
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
 import { accountChoices } from './customers';
 import { canAnywhere, isApi } from './session';
@@ -256,6 +257,7 @@ export interface BillSnapshot {
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
 }
 export type BillAction = Wire.EnergyBill['actions'][number];
+export { pdfName, type BillPdfLang } from './bill-pdf';
 /** The PDF codes of the server (GET /energy/bills/{id}/pdf): 503 render_failed / timeout (retryable), 422 page_limit / too_large / no_lines / invalid_snapshot (none of them retryable: the same bill gives the same answer), 503 unavailable. */
 export type PdfErrorCode = 'pdf_render_failed' | 'pdf_timeout' | 'pdf_page_limit' | 'pdf_too_large' | 'pdf_no_lines' | 'pdf_invalid_snapshot' | 'pdf_unavailable';
 export const PDF_RETRYABLE: readonly string[] = ['pdf_render_failed', 'pdf_timeout'];
@@ -521,8 +523,8 @@ export interface ElecBackend {
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
   voidBill(id: string, reason: string): Promise<Bill>;
-  /** fetches the PDF; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
-  fetchPdf(id: string): Promise<Blob>;
+  /** fetches the PDF, the bill itself or (`en`) its English translation; rejects with a PdfErrorCode: 503 pdf_render_failed / pdf_timeout (retryable), 422 pdf_page_limit / pdf_too_large, 503 pdf_unavailable */
+  fetchPdf(id: string, lang?: BillPdfLang): Promise<Blob>;
   getSettings(): Promise<BillingSettings>;
   saveSettings(revision: number, body: BillingSettingsPatch): Promise<BillingSettings>;
   uploadLogo(file: File): Promise<void>;
@@ -799,9 +801,9 @@ const rest: ElecBackend = {
   takeDaysBack: (accountId, days) => api<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),
   voidBill: (id, reason) => post<Bill>(`${E}bills/${id}/void`, { reason }),
-  fetchPdf: async (id) => {
+  fetchPdf: async (id, lang) => {
     try {
-      return (await apiBlob(`${E}bills/${id}/pdf`)).blob;
+      return (await apiBlob(`${E}bills/${id}/pdf${pdfQuery(lang)}`)).blob;
     } catch (err) {
       // the PDF's own retry rule (a render still running / failed once), whatever the body says
       if (err instanceof ApiError) throw new ApiError(err.status, { ...err.body, retryable: PDF_RETRYABLE.includes(err.body.code), correlation_id: '', details: {} });

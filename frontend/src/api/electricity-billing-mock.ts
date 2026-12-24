@@ -1265,7 +1265,7 @@ export const mockBackend: ElecBackend = {
     log(b, `בוטל: ${reason.trim()}`);
     return full(b);
   },
-  async fetchPdf(id) {
+  async fetchPdf(id, lang) {
     await tick();
     guardMoney();
     const b = getBillRaw(id);
@@ -1273,10 +1273,11 @@ export const mockBackend: ElecBackend = {
     if (code) {
       // the server answers 503 for render_failed / timeout / unavailable, 422 for page_limit / too_large; a failed render of an issued bill is remembered
       const status = ['pdf_page_limit', 'pdf_too_large', 'pdf_no_lines', 'pdf_invalid_snapshot'].includes(code) ? 422 : 503;
-      if (b.state !== 'draft' && code !== 'pdf_unavailable') pdfFailedAt.set(id, { code, at: `${MOCK_TODAY}T09:32:00Z` });
+      if (b.state !== 'draft' && code !== 'pdf_unavailable' && lang !== 'en') pdfFailedAt.set(id, { code, at: `${MOCK_TODAY}T09:32:00Z` });
       throw new ApiError(status, { code, user_message: ERROR_TEXT[code] ?? '', retryable: PDF_RETRYABLE.includes(code), correlation_id: '', details: {} });
     }
     // pdf_failed: the last attempt failed (pdf.state = failed); "create the PDF again" renders and stores it
+    if (lang === 'en') return new Blob(['%PDF-1.4\n%mock in English\n'], { type: 'application/pdf' }); // drawn at every request, never stored
     pdfFailedAt.delete(id);
     if (b.state !== 'draft') pdfStored.add(id);
     return new Blob(['%PDF-1.4\n%mock\n'], { type: 'application/pdf' });

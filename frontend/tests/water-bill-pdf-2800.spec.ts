@@ -28,6 +28,25 @@ test('an issued bill is saved with its number, and a draft is only looked at', a
   await expect(line(page)).toHaveCount(0);
 });
 
+test('BILL-PDF-ENGLISH-2810: the file in English beside it, saved by a name of its own; a draft has none; "again" asks for the same one', async ({ page }) => {
+  const english = page.locator('[data-act="pdf-en"]');
+  await open(page, 'b1');
+  await expect(english).toHaveText('PDF באנגלית');
+  const [asked, saved] = await Promise.all([page.waitForRequest(/bills\/b1\/pdf\?lang=en$/), page.waitForEvent('download'), english.click()]);
+  expect(asked.method()).toBe('GET');
+  expect(saved.suggestedFilename()).toMatch(/^W-[\d-]+-en\.pdf$/);
+  await page.goto(waterUrl('/infra/water/bills/b4'));
+  await expect(button(page)).toHaveText('תצוגת PDF');
+  await expect(english).toHaveCount(0);
+});
+
+test('BILL-PDF-ENGLISH-2810: a translation that was not made is asked for again in English', async ({ page }) => {
+  await open(page, 'b1', { pdfError: { code: 'pdf_timeout', user_message: 'הפקת ה-PDF ארכה זמן רב מדי. אפשר לנסות שוב.', retryable: true } });
+  await page.locator('[data-act="pdf-en"]').click();
+  await expect(line(page)).toContainText('זמן רב מדי');
+  await Promise.all([page.waitForRequest(/bills\/b1\/pdf\?lang=en$/), line(page).locator('[data-pdf-retry]').click()]);
+});
+
 test('a file that was not made: why, and again only when it may help', async ({ page }) => {
   await open(page, 'b1', { pdfError: { code: 'pdf_timeout', user_message: 'הפקת ה-PDF ארכה זמן רב מדי. אפשר לנסות שוב.', retryable: true } });
   await expect(line(page), 'nothing before a request').toHaveCount(0);

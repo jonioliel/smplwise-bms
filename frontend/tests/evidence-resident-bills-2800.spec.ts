@@ -81,10 +81,10 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       if (!d) return json(route, 404, { code: 'not_found' });
       if (name === 'GET /bills') return json(route, 200, d);
       if (name === 'GET /bills/usage') return json(route, 200, gate.usage);
-      const one = /^(GET|POST) \/bills\/(electricity|water)\/([^/]+)(?:\/(file|report))?$/.exec(name);
+      const one = /^(GET|POST) \/bills\/(electricity|water)\/([^/]+)(?:\/(file|file\/en|report))?$/.exec(name);
       const b = d.items.find((x) => x.kind === one?.[2] && x.id === one?.[3]);
       if (!one || !b || gate.gone.has(b.id)) return json(route, 404, { code: 'not_found' });
-      if (one[4] === 'file') return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': 'application/pdf' }, body: '%PDF-1.7 invented' });
+      if (one[4]?.startsWith('file')) return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': 'application/pdf' }, body: '%PDF-1.7 invented' });
       if (one[4] === 'report') {
         const now: BillRow = { ...b, report: { state: 'waiting', on: TODAY }, can_report: false };
         gate.bills = { ...d, items: d.items.map((x) => (x === b ? now : x)) };
@@ -202,7 +202,12 @@ for (const lang of ['he', 'en'] as const) {
     await shot(page, info, `${lang}-2-bill`);
     const file = page.waitForEvent('download');
     await tap(page, '[data-action="bill-file"]');
-    expect((await file).suggestedFilename()).toBe('bill-2026-12-1007.pdf');
+    // BILL-PDF-ENGLISH-2810: the file of the page's language first, the other one beside it
+    const names = ['bill-2026-12-1007.pdf', 'bill-2026-12-1007-en.pdf'];
+    expect((await file).suggestedFilename()).toBe(names[lang === 'he' ? 0 : 1]);
+    const other = page.waitForEvent('download');
+    await tap(page, '[data-action="bill-file-other"]');
+    expect((await other).suggestedFilename()).toBe(names[lang === 'he' ? 1 : 0]);
     await tap(page, '[data-action="bill-paid"]');
     await tap(page, '[data-means="transfer"]');
     await shot(page, info, `${lang}-3-paid-ask`, false);

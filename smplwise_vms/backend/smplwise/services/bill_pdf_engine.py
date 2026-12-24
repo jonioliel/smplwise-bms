@@ -17,9 +17,10 @@ from typing import Any, Callable
 
 from ..count_form import counted
 from .bill_pdf_html import (ASSET_SCHEME, BRAND_FILE, BRAND_URL, FONT_FILES, LOGO_URL, STATE_MARKS, build_html, chart_series, dmy, kwh, moment,
-                            money, price, ratio_text, reading)
+                            money, price, ratio_text, reading, shekel)
 from .bill_pdf_model import BillSnapshot
-from .pdf_shaping import HEBREW
+from .bill_pdf_words import EN, HE, TRANSLATION_MARK, translation, words
+from .pdf_shaping import ENGLISH, HEBREW
 from ..sysnote import note
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets" / "bill"
@@ -93,12 +94,16 @@ def render_weasyprint(s: BillSnapshot, logo_png: bytes | None, max_pages: int = 
 def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_PAGES) -> bytes:
     """Fallback layout: the same sections and numbers as the main layout, drawn by hand (no watermark rotation
     tricks, a simple bar chart, tables that break across pages with a repeated header). Used only when WeasyPrint
-    or Pango cannot be loaded on the target."""
+    or Pango cannot be loaded on the target. The English translation (`s.lang`) is the same drawing from left to right."""
 
     from fpdf import FPDF
 
+    english = s.lang == EN
+    w = words(s.lang)
+    shaping, start, end = (ENGLISH, "L", "R") if english else (HEBREW, "R", "L")
+
     he_regular, la_regular = str(FONT_DIR / "Heebo-he-400.ttf"), str(FONT_DIR / "Heebo-la-400.ttf")
-    mark = STATE_MARKS.get(s.mark or "")
+    mark = w(STATE_MARKS[s.mark]) if s.mark in STATE_MARKS else None
 
     class Doc(FPDF):
         def footer(self) -> None:  # noqa: D401
@@ -106,25 +111,25 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
             self.text_mode = "FILL"
             self.set_font("HeeboLa", size=8)
             self.set_text_shaping(False)
-            self.cell(0, 6, f"{self.page_no()} / {{nb}}", align="C")
+            self.cell(0, 6, (f"{TRANSLATION_MARK} · " if english else "") + f"{self.page_no()} / {{nb}}", align="C")
             self.set_x(self.l_margin)
-            self.set_text_shaping(**HEBREW)
+            self.set_text_shaping(**shaping)
             self.set_font("HeeboHe", size=8)
-            self.cell(0, 6, "הופק ב-SmplWise Arx", align="R")
+            self.cell(0, 6, w("הופק ב-SmplWise Arx"), align=start)
 
         def header(self) -> None:  # noqa: D401
             if mark:
                 with self.local_context(fill_opacity=0.10):
                     self.set_font("HeeboHe", "", 110)
                     self.set_text_color(39, 103, 237 if s.mark != "void" else 200)
-                    self.set_text_shaping(**HEBREW)
+                    self.set_text_shaping(**shaping)
                     with self.rotation(24, x=105, y=150):
                         self.text(40, 150, mark)
                 self.set_text_color(29, 36, 51)
 
     pdf = Doc(format="A4")
     pdf.set_creator("SmplWise Arx")
-    pdf.set_title(f"{s.title} {s.number or 'טיוטה'}")
+    pdf.set_title(f"{s.title} {s.number or w('טיוטה')}" + (f" - {TRANSLATION_MARK}" if english else ""))
     pdf.add_font("HeeboHe", fname=he_regular)
     pdf.add_font("HeeboLa", fname=la_regular)
     # 2.0.2: Cyrillic and Arabic names fall through to the Noto subsets (glyph-level fallback; each run is
@@ -147,11 +152,11 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         pdf.set_line_width(size * 0.012 if bold else 0.2)
         pdf.set_draw_color(29, 36, 51)
 
-    def write(text: str, size: float = 10, bold: bool = False, align: str = "R", w: float = 0, h: float = 5.2) -> None:
+    def write(text: str, size: float = 10, bold: bool = False) -> None:
         setf(size, bold)
-        pdf.set_text_shaping(**HEBREW)
+        pdf.set_text_shaping(**shaping)
         pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(w or page_w, h, text, align=align, new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(page_w, 5.2, text, align=start, new_x="LMARGIN", new_y="NEXT")
 
     def line() -> None:
         y = pdf.get_y() + 1
@@ -163,7 +168,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
             lines = 1
             for i, text in enumerate(cells):
                 setf(8.5, bold)
-                pdf.set_text_shaping(**HEBREW) if i < numeric_from or bold else pdf.set_text_shaping(False)
+                pdf.set_text_shaping(**shaping) if i < numeric_from or bold else pdf.set_text_shaping(False)
                 lines = max(lines, len(pdf.multi_cell(widths[i], 4.6, text, dry_run=True, output="LINES")))
             h = lines * 4.6 + 1.6
             if pdf.get_y() + h > pdf.page_break_trigger:
@@ -171,14 +176,15 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
                 if not bold:
                     draw(headers, True, True)
             y = pdf.get_y()
-            x = right
+            x = 14 if english else right
             for i, text in enumerate(cells):
-                x -= widths[i]
+                x -= 0 if english else widths[i]
                 pdf.set_xy(x, y + 0.8)
                 numeric = i >= numeric_from and not bold and not any("\u0590" <= ch <= "\u05ff" for ch in text)
                 setf(8.5, bold)
-                pdf.set_text_shaping(False) if numeric else pdf.set_text_shaping(**HEBREW)
-                pdf.multi_cell(widths[i], 4.6, text, align="L" if numeric else "R", new_x="RIGHT", new_y="TOP")
+                pdf.set_text_shaping(False) if numeric else pdf.set_text_shaping(**shaping)
+                pdf.multi_cell(widths[i], 4.6, text, align=end if numeric or (english and i >= numeric_from) else start, new_x="RIGHT", new_y="TOP")
+                x += widths[i] if english else 0
             pdf.set_xy(14, y + h)
             pdf.text_mode = "FILL"
             pdf.set_line_width(0.2)
@@ -193,68 +199,71 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     biz, cust = s.business, s.customer
     write(s.title, 16, True)
     write(s.subtitle, 9)
-    write(f"מספר: {s.number or 'טיוטה'}" + (f"  (מחליף את {s.replaces_number})" if s.replaces_number else ""))
+    write(f"{w('מספר:')} {s.number or w('טיוטה')}" + ("  " + w("(מחליף את {})").format(s.replaces_number) if s.replaces_number else ""))
     if s.issue_date:
-        write(f"תאריך הפקה: {dmy(s.issue_date)}")
+        write(f"{w('תאריך הפקה:')} {dmy(s.issue_date)}")
+    if english:  # what this file is, before anything it says
+        for text, bold in zip(translation(s.number), (True, False)):
+            write(text, 10, bold)
     write(biz.name, 11, True)
-    for t in (f"ח.פ. {biz.reg_no}" if biz.reg_no else "", biz.address, " · ".join(x for x in (biz.phone, biz.email) if x)):
+    for t in (w("ח.פ. {}").format(biz.reg_no) if biz.reg_no else "", biz.address, " · ".join(x for x in (biz.phone, biz.email) if x)):
         if t:
             write(t, 9)
     line()
-    write("לכבוד: " + cust.name, 10, True)
-    for t in (cust.address, f"מספר לקוח: {cust.number}" if cust.number else "",
-              f"חשבון: {cust.account_name}" if cust.account_name else ""):
+    write(w("לכבוד") + ": " + cust.name, 10, True)
+    for t in (cust.address, w("מספר לקוח: {}").format(cust.number) if cust.number else "",
+              w("חשבון: {}").format(cust.account_name) if cust.account_name else ""):
         if t:
             write(t)
-    begins, ends = (f"{dmy(d)} בשעה {t}" if t else dmy(d) for d, t in ((s.period_start, s.start_time), (s.period_end, s.end_time)))
-    write(f"תקופת החיוב: {begins} - {ends} ({counted(s.days, 'ימים')})", 10, True)
+    begins, ends = (w("{} בשעה {}").format(dmy(d), t) if t else dmy(d) for d, t in ((s.period_start, s.start_time), (s.period_end, s.end_time)))
+    write(f"{w('תקופת החיוב')}: {begins} - {ends} ({counted(s.days, w('ימים'))})", 10, True)
     if s.tariff_name:
-        write(f"תעריף: {s.tariff_name}")
+        write(w("תעריף: {}").format(s.tariff_name))
     if s.due_date and not s.before:
-        write(f"לתשלום עד: {dmy(s.due_date)}")
-    sum_name = "סה״כ החשבון" if s.before else "סה״כ לתשלום"
-    write(f"{sum_name}: {money(s.total)} ₪", 15, True)
+        write(w("לתשלום עד: {}").format(dmy(s.due_date)))
+    sum_name = w("סה״כ החשבון" if s.before else "סה״כ לתשלום")
+    write(f"{sum_name}: {shekel(money(s.total), s.lang)}", 15, True)
     if s.before:
         b = s.before
-        write(f"החשבון הקודם סומן כשולם: {money(b.total)} ₪", 10)
-        write(f"מספר {b.number}" + (f", {dmy(b.on)}" if b.on else ""), 9)
-        write(f"{b.result} {money(abs(b.difference))} ₪" if b.result else "אין הפרש", 11, True)
+        write(f"{w('החשבון הקודם סומן כשולם:')} {shekel(money(b.total), s.lang)}", 10)
+        write(w("מספר {}").format(b.number) + (f", {dmy(b.on)}" if b.on else ""), 9)
+        write(f"{w(b.result)} {shekel(money(abs(b.difference)), s.lang)}" if b.result else w("אין הפרש"), 11, True)
     if s.pay:
-        write("איך משלמים", 10, True)
+        write(w("איך משלמים"), 10, True)
         for row in s.pay.lines:
-            write("   ".join(f"{name}: {value}" for name, value in row), 9)
+            write("   ".join(f"{w(name)}: {value}" for name, value in row), 9)
         if s.pay.text:
             write(s.pay.text, 9)
     pdf.ln(2)
     flagged = [m for m in s.meters if m.last_report is not None]
-    table(["מונה", "קריאה בתחילת התקופה", "קריאה בסוף התקופה", f"צריכה ({s.unit})", "חלק", f"לחיוב ({s.unit})"],
-          [[m.name + (" *" if m.last_report is not None else ""), reading(m.start_reading), reading(m.end_reading),
+    table([w("מונה"), w("קריאה בתחילת התקופה"), w("קריאה בסוף התקופה"), w("צריכה ({})").format(s.unit), w("חלק"), w("לחיוב ({})").format(s.unit)],
+          [[m.name + (" *" if m.last_report is not None else ""), reading(m.start_reading, s.lang), reading(m.end_reading, s.lang),
             s.qty(m.consumption_kwh), m.share_text.replace("\u2212", "-"),
             s.qty(m.billed_kwh)] for m in s.meters], [48, 30, 30, 28, 16, 30])
     for m in s.meters:  # METERS-RATIO-2790: the number written on a meter with a transformer ratio
-        sides = [f"{reading(f[0])} {where}" for f, where in ((m.start_face, "בתחילת התקופה"), (m.end_face, "בסופה")) if f is not None]
+        sides = [f"{reading(f[0])} {w(where)}" for f, where in ((m.start_face, "בתחילת התקופה"), (m.end_face, "בסופה")) if f is not None]
         if sides:
-            write(f"{m.name}: {ratio_text(m.start_face, m.end_face)}. על המונה: {', '.join(sides)}", 9)
+            write(f"{m.name}: {ratio_text(m.start_face, m.end_face, s.lang)}. {w('על המונה: {}').format(', '.join(sides))}", 9)
     if s.formula_text:
-        write("נוסחת החשבון: " + s.formula_text, 9)
+        write(w("נוסחת החשבון: {}").format(s.formula_text), 9)
     pieces = {(c.period_start, c.period_end) for c in s.charges}
-    rows = [[c.label + (f" {dmy(c.period_start)} - {dmy(c.period_end)}" if (len(pieces) > 1 or (len(s.charges) > 1 and not c.band and not c.name))
-                        and c.period_start and c.period_end else ""), f"{s.qty(c.kwh)} {s.unit}", f"{price(c.price_per_kwh)} ₪",
+    rows = [[c.said(s.lang) + (f" {dmy(c.period_start)} - {dmy(c.period_end)}" if (len(pieces) > 1 or (len(s.charges) > 1 and not c.band and not c.name))
+                        and c.period_start and c.period_end else ""), f"{s.qty(c.kwh)} {s.unit}", shekel(price(c.price_per_kwh), s.lang),
              money(c.amount)] for c in s.charges]
-    rows.append(["סה״כ לפני מע״מ", "", "", money(s.subtotal)])
+    rows.append([w("סה״כ לפני מע״מ"), "", "", money(s.subtotal)])
     rates: dict[Any, Any] = {}
     for c in s.charges:
         rates[c.vat_rate_pct] = rates.get(c.vat_rate_pct, 0) + c.vat_amount
     for rate, amount in rates.items():
-        rows.append([f"מע״מ {rate.normalize():f}%", "", "", money(amount)])
-    rows.append([sum_name, "", "", money(s.total) + " ₪"])
-    table(["פירוט", "כמות", "מחיר ליחידה", "סכום (₪)"], rows, [80, 38, 32, 32])
+        rows.append([w("מע״מ {}%").format(f"{rate.normalize():f}"), "", "", money(amount)])
+    rows.append([sum_name, "", "", shekel(money(s.total), s.lang)])
+    table([w("פירוט"), w("כמות"), w("מחיר ליחידה"), w("סכום (₪)")], rows, [80, 38, 32, 32])
 
     prev, ly = chart_series(s)
     if prev or ly:
         if pdf.get_y() > 200:
             pdf.add_page()
-        write(f"צריכה בתקופות קודמות ({s.unit})", 10, True)
+        write(w("צריכה בתקופות קודמות ({})").format(s.unit), 10, True)
         pts = [(p.period_end, p.kwh, "p") for p in prev] + [(s.period_end, s.total_kwh, "c")]
         if ly is not None:
             pts.append((ly.period_end, ly.kwh, "y"))
@@ -265,9 +274,9 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         for i, (d, v, kind) in enumerate(pts):
             h = float(v / vmax) * 30
             x = 14 + slot * i + slot * 0.18
-            w = slot * 0.64
+            bar = slot * 0.64
             pdf.set_fill_color(*((39, 103, 237) if kind == "c" else (255, 255, 255) if kind == "y" else (217, 222, 232)))
-            pdf.rect(x, base - h, w, h, style="DF")
+            pdf.rect(x, base - h, bar, h, style="DF")
             pdf.set_font("HeeboLa", size=7)
             pdf.set_text_shaping(False)
             pdf.set_xy(x - slot * 0.18, base - h - 4)
@@ -277,39 +286,38 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
         pdf.set_xy(14, base + 6)
         pdf.ln(1)
         if ly is not None:
-            write("העמודה הלבנה: אותה תקופה אשתקד", 8)
+            write(w("העמודה הלבנה: אותה תקופה אשתקד"), 8)
     notes = []
     if s.price_note:
         notes.append(s.price_note)
-    # I18N-SYSNOTES-2631: catalogue notes (smplwise/sysnote_text.py `bill.pdf_*`); the PDF is a Hebrew document and prints their Hebrew
-    notes.append(note("bill.pdf_readings_removed" if s.removed else "bill.pdf_readings"))
+    # I18N-SYSNOTES-2631: catalogue notes (smplwise/sysnote_text.py `bill.pdf_*`); the bill is a Hebrew document and prints their Hebrew
+    notes.append(note("bill.pdf_readings_removed" if s.removed else "bill.pdf_readings").render(s.lang))
     if s.previous_kwh is not None:
-        notes.append(note("bill.pdf_previous", kwh=kwh(s.previous_kwh)))
+        notes.append(note("bill.pdf_previous", kwh=kwh(s.previous_kwh)).render(s.lang))
     write(" ".join(notes), 9)
     for m in flagged:
         if m.report_note:
-            extra = "" if dmy(m.last_report.date()) in m.report_note else f" תאריך הדיווח האחרון: {moment(m.last_report)}."
+            extra = "" if dmy(m.last_report.date()) in m.report_note else w(" תאריך הדיווח האחרון: {}.").format(moment(m.last_report))
             write(f"* {m.report_note}{extra}", 9)
         else:
-            write(f"* המונה {m.name} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {moment(m.last_report)}. "
-                  "החיוב כולל רק מה שנמדד.", 9)
+            write(w("* המונה {} לא דיווח בעת הפקת החשבון. תאריך הדיווח האחרון: {}. החיוב כולל רק מה שנמדד.").format(m.name, moment(m.last_report)), 9)
     if s.replaces_number:
-        write(f"חשבון מתוקן: חשבון זה מחליף את חשבון מספר {s.replaces_number}.", 9)
+        write(w("חשבון מתוקן: חשבון זה מחליף את חשבון מספר {}.").format(s.replaces_number), 9)
     if s.mark == "void":
-        write("חשבון זה בוטל ואינו בתוקף.", 9, True)
+        write(w("חשבון זה בוטל ואינו בתוקף."), 9, True)
     for text in s.notes:
         write(text, 9)
     if s.footer_note:
-        write("הערות: " + s.footer_note, 9)
+        write(w("הערות:") + " " + s.footer_note, 9)
     if s.tou_daily:  # EL5: the daily time-of-use table
         pdf.ln(2)
-        write("פירוט יומי לפי שעות (קוט״ש)", 10, True)
+        write(w("פירוט יומי לפי שעות (קוט״ש)"), 10, True)
         n = len(s.tou_bands)
         band_w = min(30.0, (page_w - 40 - 26) / max(n, 1))
-        table(["תאריך", *s.tou_bands, "סה״כ"],
+        table([w("תאריך"), *s.tou_bands, w("סה״כ")],
               [[dmy(d.day) + (f" {d.marker}" if d.marker else ""), *[kwh(v) if v is not None else "" for v in d.kwh], kwh(d.total)] for d in s.tou_daily],
               [page_w - band_w * n - 26, *([band_w] * n), 26])
-        write("הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחיוב מחושב מסיכום כל פס בתקופה.", 8)
+        write(w("הפירוט היומי הוא לעיון; כל ערך מעוגל בנפרד, והחיוב מחושב מסיכום כל פס בתקופה."), 8)
     if pdf.page > max_pages:
         raise RenderRefused("pdf_page_limit")
     out = pdf.output()
@@ -410,7 +418,7 @@ def child_main(run: Callable[[dict[str, Any]], tuple[bytes, str]], selfcheck: Ca
 
 def run_job(job: dict[str, Any]) -> tuple[bytes, str]:
     logo = base64.b64decode(job["logo"]) if job.get("logo") else None
-    s = BillSnapshot.from_billing_snapshot(job["snapshot"], logo=logo, watermark=job.get("watermark"))
+    s = BillSnapshot.from_billing_snapshot(job["snapshot"], logo=logo, watermark=job.get("watermark"), lang=job.get("lang") or HE)
     max_pages = int(job.get("max_pages") or MAX_PAGES)
     engine = job.get("engine") or "auto"
     if engine in ("auto", "weasyprint"):

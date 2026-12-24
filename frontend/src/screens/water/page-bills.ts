@@ -11,6 +11,7 @@ import { alsoNotice, asks, beforeIssueNotice, beforeIssueOf, lacksReason, reason
 import { ApiError, describeError } from '../../api/client';
 import '../../customer-card/resident-bills-desk';
 import { residentBillsOn } from '../../customer-card/switch';
+import { pdfName, type BillPdfLang } from '../../api/bill-pdf';
 import { waterBilling, type Bill, type BillEvent, type BillLine, type BillState, type BillSummary } from '../../api/water-billing';
 import { navigate } from '../../router';
 import { onWaterAccess, waterAccess, waterToday, type WaterAccess } from '../../water/access';
@@ -82,7 +83,7 @@ export class WaterBillsPage extends LitElement {
   @state() private ref = '';
   @state() private busy = false;
   /** the last PDF request of this bill failed */
-  @state() private pdfFail: { text: string; again: boolean } | null = null;
+  @state() private pdfFail: { text: string; again: boolean; lang?: BillPdfLang } | null = null;
   @state() private error = '';
   /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
   @state() private told: BeforeIssue | null = null;
@@ -224,23 +225,23 @@ export class WaterBillsPage extends LitElement {
     return alsoNotice(this.also, 'water', { id: b.id, open: (c) => this.openCorrection(c), busy: this.busy });
   }
 
-  /** A draft opens beside the page, an issued bill is saved with its number. */
-  private async pdf(b: Bill) {
+  /** A draft opens beside the page, an issued bill is saved with its number; `lang` 'en': its English translation. */
+  private async pdf(b: Bill, lang: BillPdfLang = 'he') {
     if (this.busy) return;
     this.busy = true;
     this.pdfFail = null;
     try {
-      const url = URL.createObjectURL(await waterBilling.billPdf(b.id));
+      const url = URL.createObjectURL(await waterBilling.billPdf(b.id, lang));
       if (b.state === 'draft') window.open(url, '_blank', 'noopener');
       else {
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${b.number ?? b.id}.pdf`;
+        a.download = pdfName(b.number ?? b.id, lang);
         a.click();
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (e) {
-      if (this.shown === b.id) this.pdfFail = { text: describeError(e), again: e instanceof ApiError && e.body.retryable };
+      if (this.shown === b.id) this.pdfFail = { text: describeError(e), again: e instanceof ApiError && e.body.retryable, lang };
     } finally {
       this.busy = false;
     }
@@ -248,9 +249,9 @@ export class WaterBillsPage extends LitElement {
 
   private pdfNotice(b: Bill) {
     const off = b.pdf?.state === 'unavailable';
-    const fail = this.pdfFail ?? (off ? { text: wt('pdfUnavailable'), again: false } : null);
+    const fail: { text: string; again: boolean; lang?: BillPdfLang } | null = this.pdfFail ?? (off ? { text: wt('pdfUnavailable'), again: false } : null);
     if (!fail) return nothing;
-    return html`<div class="alert ${fail.again ? 'err' : 'warn'}" role="alert" data-pdf-error><span class="x" aria-hidden="true">!</span><div>${fail.text}</div>${fail.again ? html`<sw-button size="sm" data-pdf-retry ?disabled=${this.busy} @click=${() => void this.pdf(b)}>${wt('pdfAgain')}</sw-button>` : nothing}</div>`;
+    return html`<div class="alert ${fail.again ? 'err' : 'warn'}" role="alert" data-pdf-error><span class="x" aria-hidden="true">!</span><div>${fail.text}</div>${fail.again ? html`<sw-button size="sm" data-pdf-retry ?disabled=${this.busy} @click=${() => void this.pdf(b, fail.lang)}>${wt('pdfAgain')}</sw-button>` : nothing}</div>`;
   }
 
   private exportCsv(list: BillSummary[]) {
@@ -367,7 +368,8 @@ export class WaterBillsPage extends LitElement {
         ${b.replaces_bill_id && b.snapshot.bill?.replaces ? html`<span class="mut">${wt('replaces', { no: '' })}<a class="lnk num" href=${`#${BASE}/${b.replaces_bill_id}`}>${b.snapshot.bill.replaces.number ?? ''}</a></span>` : nothing}
         ${b.replaced_by_bill_id ? html`<a class="lnk mut" href=${`#${BASE}/${b.replaced_by_bill_id}`}>${wt('replacedBy')}</a>` : nothing}
         <span class="sp"></span>${acts.map(btn)}
-        <sw-button icon=${b.state === 'draft' ? 'eye' : 'download'} data-act="pdf" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b)}>${wt(b.state === 'draft' ? 'pdfView' : 'pdfDownload')}</sw-button></div>
+        <span class="pdfs"><sw-button icon=${b.state === 'draft' ? 'eye' : 'download'} data-act="pdf" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b)}>${wt(b.state === 'draft' ? 'pdfView' : 'pdfDownload')}</sw-button>
+        ${b.state === 'draft' ? nothing : html`<sw-button icon="download" data-act="pdf-en" ?disabled=${this.busy || b.pdf?.state === 'unavailable'} @click=${() => void this.pdf(b, 'en')}>${wt('pdfEnglish')}</sw-button>`}</span></div>
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? html`<div class="alert err" role="alert"><span class="x" aria-hidden="true">!</span><div><b>${BILL_STATE.void.label}:</b> ${b.void.reason}</div></div>` : nothing}
       ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
