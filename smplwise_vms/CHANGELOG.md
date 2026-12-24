@@ -1,6 +1,6 @@
 # Changelog — SmplWise Arx add-on
 
-## 2.80.0 (pilot) - DRAFT - The bills of a resident in the residents' app (off by default); the transformer ratio of a running meter can be corrected; days without a bill are named; a role for whoever keeps the customers; a unit passes to the next customer at an hour of a day; a bill with an unusual jump of a meter waits for an approval; a water bill as a PDF; and fixes
+## 2.80.0 (pilot) - 2026-12-24 - The bills of a resident in the residents' app (off by default); the transformer ratio of a running meter can be corrected; days without a bill are named; a role for whoever keeps the customers; a unit passes to the next customer at an hour of a day; a bill with an unusual jump of a meter waits for an approval; a water bill as a PDF; and fixes
 
 תקציר: דייר שמקבל חשבונות יכול לראות באפליקציה את חשבונות החשמל והמים שלו. זה כבוי אחרי העדכון, ורק מנהל המערכת מפעיל. יחס שנאי של מונה פעיל אפשר לתקן מתאריך מסוים, בלי להחליף מונה. ימים שהחשבון שלהם בוטל נשארים כתובים עד שמחייבים אותם או מוותרים עליהם. תפקיד חדש, "ניהול לקוחות", מנהל את הלקוחות ומכין להם חשבונות, בלי שום דבר אחר במערכת. אפשר להחליף לקוח ביחידה בשעה מסוימת, גם כשרושמים את ההחלפה כמה ימים אחרי. חשבון עם קפיצה חריגה של מונה, או עם ימים שחשבון אחר כבר חייב, שואל לפני ההפקה, ואפשר להוריד ממנו קפיצה שגויה. הכול נבדק על נתונים מומצאים, ועוד לא באתר.
 
