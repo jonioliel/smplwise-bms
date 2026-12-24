@@ -1,7 +1,7 @@
 # CUSTOMER-RESTORE-ACCESS-2800 - four rules of the customers
 
-Branch `pilot/CUSTOMER-RESTORE-ACCESS-2800`, on the 2.79.0 release commit (`30aaeb8e3`). No migration, no route, no
-setting that anybody sets.
+Branch `pilot/CUSTOMER-RESTORE-ACCESS-2800`, merged onto the 2.80 train (`1e7831abe`). It goes on in 2.81, after 2.80 is released. No migration, no
+route, no setting that anybody sets.
 
 ## 1. CUSTOMER-RESTORE-CONTACT-2800: who was taken off a customer stays off
 
@@ -72,14 +72,23 @@ A business is not changed. The office is asked about its telephone when it is hi
 
 ## Checks
 
-Each rule had a test that failed on the code before it. On the Linux runner, on the files of the commit that added section 4:
+**Not ready: five tests fail on the merged commit.** Each rule had a test that failed on the code before it. On the Linux runner, on `fae1c82de`:
 
 | What | Result |
 |---|---|
-| The restore, erase and customer files of this change: `test_customer_erase_number_2800`, `test_customer_restore_access_review_2800`, `test_customer_erase_former_2800`, `test_customer_restore_removed_2800`, `test_restore_erased_2790` and three more | 151 passed |
-| All `test_customer*`, `test_page_access*`, `test_site_delete*` and `test_restore_erased_2790` (20 files, with the ones above) | 650 passed, 1 skipped |
-| `test_tenants_privacy*` and `test_restore_safety` (9 files) | 216 passed |
-| Unit specs of the screens (restore message, page access, customers, turnover, privacy, languages) | 230 passed |
-| In a browser, on a build of these files: `customer-left-over-2800`, `evidence-tenants-privacy-2690`, `customer-fixups-2790` | 72 passed |
-| Types, eslint, wire types, design ratchet, count forms, waits in specs | clean |
+| Who goes and who stays, and the restores: `test_customer_erase_number_2800`, `test_customer_left_over_review_2800`, `test_customer_restore_access_review_2800`, `test_customer_erase_former_2800`, `test_customer_restore_removed_2800`, `test_restore_erased_2790`, `test_customer_restore_2790`, `test_customer_restore_merge_2790` | FAILED: 147 passed, 5 failed (below) |
+| The other `test_customer*`, `test_page_access*` and `test_site_delete*` | 594 passed, 1 skipped |
+| `test_tenants_privacy*` and `test_restore_safety` | 216 passed |
+| `test_resident_bills*`, `test_turnover_*_2800`, `test_backup`, `test_meter_restore_keep_2790`, `test_bill_number_restore_2790`, `test_wire_*` | 903 passed, 3 skipped |
+| Types, eslint, wire types, design ratchet, the build | clean |
+| Unit specs of the screens; the screens in a browser | NOT_RUN on this commit (230 and 72 passed on `68ad3ca40`, before the address) |
+| `test_a_number_of_somebody_who_went_out_an_hour_ago_does_not_stay` on the rule without the hour (must fail) | NOT_RUN |
 | A full gate | NOT_RUN |
+
+What fails, and what is left to do:
+
+1. `test_whoever_carries_the_erasure_out_is_told`, both cases: the test looks for the customer's address in the answer, and it is also the name of
+   the resident's unit there. The test needs an address of its own.
+2. `test_a_card_that_was_somebody_else_does_not_get_the_bills[2.78]` and `test_a_card_that_is_written_another_way_still_sees_the_bills`, both cases: the
+   train ends the mark "receives the bills" of a card whose number is not written as it was (`gate_bills_store.end_marks_of_other_numbers`), before
+   `customer_restore.settle` compares the name and the number however they are written. The two become one rule, counted in one place.
