@@ -131,6 +131,10 @@ export class CustomerUnitStrip extends LitElement {
       if (!this.parentElement?.querySelector('sw-state-panel[state="loading"]')) this.tight = false;
       return;
     }
+    if (Number(inside?.host instanceof HTMLElement ? inside.host.dataset.fit : 0) > 0) { // LOW-SCREEN-CUTS-2810: his card is already short of room
+      this.tight = true;
+      return;
+    }
     const rows = [...card.children] as HTMLElement[];
     const look = getComputedStyle(card);
     const needs = rows.reduce((sum, r) => sum + Math.max(r.offsetHeight, r.scrollHeight), 0) + (Number.parseFloat(look.rowGap) || 0) * Math.max(0, rows.length - 1)
