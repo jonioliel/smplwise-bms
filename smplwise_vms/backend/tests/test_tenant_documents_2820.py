@@ -842,3 +842,45 @@ def test_the_committee_deletes_no_version_not_even_its_own(g):
     own = new_version(g, publish(g, headers=h), again=False, headers=h)
     r = g.c.delete(f"{DOCS}/{own['document']['id']}/versions/1", params={"revision": own["document"]["revision"], "confirm": 1}, headers=h)
     assert (r.status_code, r.json()["code"]) == (403, "tenants_document_not_yours")
+
+
+def test_the_system_administrator_decides_whether_one_version_may_be_deleted(g):
+    doc = publish(g)
+    doc = new_version(g, doc, again=False)
+    did = doc["document"]["id"]
+
+    def may(headers=None):
+        return g.c.get(f"{DOCS}/compose", params={"building_id": g.ids["building"]}, headers=headers or {}).json()["may_delete_version"]
+
+    assert may() is True, "one version may be deleted, by default"
+    h = g.bind("moshe", "tenants_manager", "building", g.ids["building"])
+    m = g.bind("tova", "tenants_manager")
+    c = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    assert may(h) is True and may(c) is False, "never the committee"
+    for who in (h, m):  # the management of the residents does not change it
+        s = g.c.get(f"{API}/tenants/settings", headers=who)
+        if s.status_code == 200:
+            r = g.c.put(f"{API}/tenants/settings", json={"revision": s.json()["revision"], "values": {"documents.delete_scope": "document"}}, headers=who)
+            assert r.status_code == 403, r.text
+
+    def drop(n, headers=None):
+        q = {"revision": one(g, doc)["document"]["revision"], "confirm": n}
+        return g.c.delete(f"{DOCS}/{did}/versions/{n}", params=q, headers=headers or {})
+
+    assert drop(1).status_code == 200
+    g.put_settings({"documents.delete_scope": "document"})
+    rows = g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.settings' ORDER BY rowid DESC LIMIT 1")
+    assert "documents.delete_scope" in rows[0]["details_json"] and '"document"' in rows[0]["details_json"], "the log keeps the new value"
+    assert may() is False and may(h) is False
+    now = {"revision": one(g, doc)["document"]["revision"]}
+    r = g.c.post(f"{DOCS}/{did}/versions/1/restore", json=now)
+    assert r.status_code == 200 and r.json()["versions"][1]["deleted_at"] is None, "what was deleted before may still be brought back"
+    for headers in (None, h):
+        r = drop(1, headers)
+        assert (r.status_code, r.json()["code"]) == (409, "tenants_document_version_kept")
+    assert one(g, doc)["versions"][1]["deleted_at"] is None
+    r = g.c.delete(f"{DOCS}/{did}", params={"revision": one(g, doc)["document"]["revision"]})
+    assert r.status_code == 200, "the whole document may always be deleted"
+    g.put_settings({"documents.delete_scope": "version"})
+    act(g, r.json(), "restore")
+    assert drop(1).status_code == 200
