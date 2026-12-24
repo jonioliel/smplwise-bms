@@ -4,7 +4,8 @@ Sampler: ONE poll a minute for ALL active meters. It reads the state mirror that
 session keeps current (services/ha_sync.py) - no second connection, no service call, nothing written to the
 infrastructure (read-only by construction). While that session is disconnected nothing is sampled (a stale mirror is not
 a reading); the counter closes the gap when it is back. Readings go to energy.db in one transaction under its own gate;
-the main database is only read (a read-mode connection), except the rare pause of a meter whose unit changed.
+the main database is only read (a read-mode connection). A reading in another unit never stops a meter (services/meter_unit.py); one that an older
+version stopped for that goes on.
 
 Retention (hourly, from the janitor): raw readings after `energy.raw_retention_days`, quarter-hour buckets after
 `energy.interval_retention_months` (never inside the period of an open draft bill), daily totals after
@@ -18,6 +19,7 @@ import os
 import sqlite3
 import threading
 import time
+from decimal import Decimal
 from typing import Any
 
 from ..audit import audit
@@ -29,6 +31,7 @@ from . import energy_settings as es
 from . import energy_store as st
 from . import meter_limits
 from . import meter_measurements as measurements
+from . import meter_unit
 from .timeutil import site_zone
 from ..test_reset import register_reset
 
@@ -62,12 +65,13 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
     with db.connection(mode="read", label="energy.sampler.read") as conn:
         try:
             rows = conn.execute(
-                """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.ratio, m.max_kw, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
+                """SELECT m.id, m.source_ref, m.unit, m.unit_factor, m.ratio, m.max_kw, m.status, e.state, e.unit AS e_unit, e.attributes_json, e.removed_at,
                           (SELECT d.attributes_json FROM energy_meter_sensors s JOIN ha_entities d ON d.entity_id = s.source_ref AND d.removed_at IS NULL AND d.disabled = 0
                            WHERE s.meter_id = m.id AND s.role = 'diagnostics') AS read_json,
                           (SELECT id FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS epoch_id,
                           (SELECT COALESCE(p.counted, p.ratio) FROM energy_meter_epochs p WHERE p.meter_id = m.id AND p.ended_at IS NULL ORDER BY p.started_at DESC LIMIT 1) AS counted
-                   FROM energy_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref WHERE m.status = 'active'"""
+                   FROM energy_meters m LEFT JOIN ha_entities e ON e.entity_id = m.source_ref
+                   WHERE m.status = 'active' OR (m.status = 'paused' AND m.status_reason = 'unit_changed')"""
             ).fetchall()
         except sqlite3.OperationalError:  # before the migration
             return {"skipped": "no_schema", "samples": 0}
@@ -75,10 +79,15 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
     if not rows:
         return {"samples": 0}
     samples: list[st.Sample] = []
-    unit_changed: list[str] = []
     scale: dict[str, float] = {}  # of a meter whose ratio was corrected: from what its counter counts to what it measures
+    if stopped := [r["id"] for r in rows if r["status"] != "active"]:
+        with db.connection(label="energy.sampler.resume") as conn:
+            for mid in stopped:
+                meters.resume_after_unit_change(conn, mid)
+                audit(conn, actor=None, action="energy.meter.resume", decision="allowed", resource_type="energy_meter", resource_id=mid, reason="unit_changed")
     for r in rows:
         value = None
+        other = None
         last_reset = None
         ratio = float(r["ratio"])
         counted = float(r["counted"] or ratio)  # METERS-RATIO-2790: a corrected meter goes on being counted as it began (services/meter_ratio.py)
@@ -86,26 +95,22 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
         if counted != ratio:
             scale[r["id"]] = ratio / counted
         if r["e_unit"] is not None and r["removed_at"] is None:
-            if (r["e_unit"] or "").strip().lower() != (r["unit"] or "").lower():
-                unit_changed.append(r["id"])
-                continue
-            value = meters.numeric_wh(r["state"], int(r["unit_factor"]), counted)
-            if value is not None and measurements.stale(_attrs(r["read_json"]), ts):
-                value = None  # METERS-EASY-CONNECT-2780: the meter was not read lately - what the mirror still shows is an old reading
+            unit = meters.unit_of(r["e_unit"])
+            if unit is not None and unit[0] == r["unit"]:
+                value = meters.numeric_wh(r["state"], int(r["unit_factor"]), counted)
+            elif unit is not None:
+                times = Decimal(str(counted))
+                other = meter_unit.reading(r["state"], unit[1] * times, int(r["unit_factor"]) * times)
+            if (value is not None or other is not None) and measurements.stale(_attrs(r["read_json"]), ts):
+                value = other = None  # METERS-EASY-CONNECT-2780: the meter was not read lately - what the mirror still shows is an old reading
             attrs = _attrs(r["attributes_json"])
             if str(attrs.get("state_class") or "") == "total" and attrs.get("last_reset"):
                 last_reset = str(attrs.get("last_reset"))[:40]
-        samples.append(st.Sample(r["id"], ts, value, max_kw if counted == ratio else max_kw * counted / ratio, last_reset, r["epoch_id"]))
+        samples.append(st.Sample(r["id"], ts, value, max_kw if counted == ratio else max_kw * counted / ratio, last_reset, r["epoch_id"], other))
     store = st.store_for(settings)
     result = store.apply(samples, tz)
     meter_limits.record(db, "electricity", {m: (at, pace * scale.get(m, 1.0)) for m, (at, pace) in meter_limits.proven(result).items()})
-    if unit_changed:
-        with db.connection(label="energy.sampler.unit_changed") as conn:
-            for mid in unit_changed:
-                meters.pause_for_unit_change(conn, mid)
-                audit(conn, actor=None, action="energy.meter.pause", decision="allowed", resource_type="energy_meter", resource_id=mid, reason="unit_changed")
-        log.warning("paused %d electricity meter(s) whose unit changed", len(unit_changed))
-    return {"samples": len(samples), "stored": sum(1 for v in result.values() if v.get("stored")), "paused": unit_changed}
+    return {"samples": len(samples), "stored": sum(1 for v in result.values() if v.get("stored")), "resumed": stopped}
 
 
 def beat(db: Database, settings: Settings, now: float | None = None) -> dict[str, Any]:

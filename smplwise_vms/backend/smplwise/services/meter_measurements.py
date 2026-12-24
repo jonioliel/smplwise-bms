@@ -96,6 +96,17 @@ def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Rea
     return out
 
 
+def other_units(conn: sqlite3.Connection, now: float) -> dict[str, str]:
+    """METER-UNIT-FLIP-2810: {meter in use: the unit its counter shows now, when it is not the meter's own}. Of a meter that is not reporting this is the
+    reason: its number cannot be counted. A meter that shows no number, or was not read lately, is not in it."""
+    rows = conn.execute("""SELECT m.id, m.unit AS own, e.unit, e.state, (SELECT d.attributes_json FROM energy_meter_sensors s JOIN ha_entities d ON d.entity_id = s.source_ref
+                             AND d.removed_at IS NULL AND d.disabled = 0 WHERE s.meter_id = m.id AND s.role = 'diagnostics') AS read_json
+                           FROM energy_meters m JOIN ha_entities e ON e.entity_id = m.source_ref AND e.removed_at IS NULL
+                           WHERE m.status = 'active' AND e.unit <> '' AND e.unit <> m.unit""").fetchall()
+    return {r["id"]: r["unit"].strip() for r in rows if (em.unit_of(r["unit"]) or (None,))[0] != r["own"] and md._number(r["state"]) is not None
+            and not stale(em._attrs({"attributes_json": r["read_json"]}), now)}
+
+
 def last_reads(conn: sqlite3.Connection) -> dict[str, float]:
     """{meter id: when its counter was last read} for the meters that have a reading sensor of their own; the others are not in it."""
     out: dict[str, float] = {}

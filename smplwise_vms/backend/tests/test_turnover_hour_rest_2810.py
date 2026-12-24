@@ -233,7 +233,7 @@ def test_whoever_issues_sees_the_hours_that_nobody_pays_for(w, monkeypatch):  # 
     assert before_issue(w, first)["unbilled_hours"] == [{"meter": {"id": "m5", "name": "מונה 5"}, "from": "2026-09-12T05:00:00Z", "to": "2026-09-12T11:00:00Z", "amount": "6.00",
                                                          "bill": {"id": sealed["id"], "number": sealed["number"]}}]
     with monkeypatch.context() as m:  # CUSTOMER-ROLE-BUILDING-2810: the last bill is of an account outside her building
-        m.setattr("smplwise.routers.energy_billing._named", lambda _conn, _principal: frozenset({first["account"]["id"]}))
+        m.setattr("smplwise.routers.energy_billing._named", lambda _conn, _principal: frozenset({first["account_id"]}))
         [hours] = before_issue(w, first)["unbilled_hours"]
         assert (hours["amount"], hours["bill"]) == ("6.00", {"id": "other", "number": ""})
     again = correction(w, sealed)
