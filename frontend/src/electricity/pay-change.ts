@@ -13,7 +13,7 @@ const LTR: readonly string[] = ['branch', 'account', 'link'];
 export class PayChange extends LitElement {
   @property({ attribute: false }) changes: readonly PayMove[] = [];
   /** What the change does (pay-change-words.ts `afterPayChange`). */
-  @property({ attribute: false }) after: readonly string[] = [];
+  @property({ attribute: false }) effects: readonly string[] = [];
 
   static styles = css`
     :host { display: block; color: var(--sw-text); font-size: var(--sw-fs-md); line-height: 1.45; }
@@ -38,13 +38,13 @@ export class PayChange extends LitElement {
     return html`<ul>${this.changes.map((m) => html`<li data-change=${m.field}><b>${name[m.field]}</b>
       <div><small>${tr('עכשיו')}</small> ${this.value(m, m.from, tr('לא רשום'))}</div>
       <div class="will"><small>${tr('אחרי השינוי')}</small> ${this.value(m, m.to, tr('יימחק'))}</div></li>`)}</ul>
-      ${this.after.length ? html`<p>${this.after.join(' ')}</p>` : nothing}`;
+      ${this.effects.length ? html`<p>${this.effects.join(' ')}</p>` : nothing}`;
   }
 }
 
 /** The question itself. It opens on "cancel": a key that was pressed by mistake changes nothing. */
 export const askPayChange = (changes: readonly PayMove[], how: Parameters<typeof afterPayChange>[0]): Promise<boolean> =>
-  confirmDialog({ heading: tr('לשנות את פרטי התשלום?'), body: html`<pay-change .changes=${changes} .after=${afterPayChange(how)}></pay-change>`, confirmLabel: tr('אישור השינוי'), focusCancel: true });
+  confirmDialog({ heading: tr('לשנות את פרטי התשלום?'), body: html`<pay-change .changes=${changes} .effects=${afterPayChange(how)}></pay-change>`, confirmLabel: tr('אישור השינוי'), focusCancel: true });
 
 declare global {
   interface HTMLElementTagNameMap {
