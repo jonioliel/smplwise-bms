@@ -46,7 +46,7 @@ The check of days that were billed already compared the hours as the clock shows
 ## 5. Where it meets BILL-JUMP-MIDNIGHT-2810
 
 Both rows add an empty list to the answer before an issue: `unbilled_hours` here, `also` there. Nothing of one replaces anything of the other: both sides
-are kept everywhere. The whole merge, with `c31d7cc426`, is the branch `pilot/TURNOVER-HOUR-REST-2810-WITH-MIDNIGHT` (`3acbbf272e`); it can be merged as it is, or read
+are kept everywhere. The whole merge, with `8fd6234194`, is the branch `pilot/TURNOVER-HOUR-REST-2810-WITH-MIDNIGHT` (`52e6c11bd8`); it can be merged as it is, or read
 beside this list. Paths under `frontend/` and `smplwise_vms/backend/`.
 
 | File | How |
@@ -57,7 +57,7 @@ beside this list. Paths under `frontend/` and `smplwise_vms/backend/`.
 | `src/electricity/before-issue.ts` | the import has `alsoKey, alsoText` and `unbilledText`; the notice is theirs (`removedKey`, `alsoNotice`), with the block `data-unbilled-hours` between `data-removed` and `alsoNotice(...)`. The line `const hours = unbilledText(...)` stays |
 | `src/screens/water/page-bills.ts` | not of this row: the issue window is theirs (`this.openCorrection`, `this.issue(b)`, the window `also`), and the period in it is the one of the 2.80 train, `<dd class="num" data-period>${billed(b)}</dd>` |
 | `smplwise/services/before_issue.py` | the import has `bill_neighbours` and `bill_unbilled`; `Found` has `hours` and then `also` (`look` gives `hours` by its place, so it stays the fourth); `api()` has both; `preview` ends with `replace(look(kind, conn, bill, snapshot, readings, bill_unbilled.read(kind, conn, provider, bill, snapshot)), also=bill_neighbours.also(...))` |
-| `smplwise/services/bill_removed.py` | not of this row: `of_issued`, `standing` and `without` of the 2.80 train, and `_put_back` of theirs |
+| `smplwise/services/bill_removed.py` | not of this row: `of_issued`, `standing` and `without` of the 2.80 train, and `_put_back` of theirs. One name for the reader of a sealed bill, `_sealed`, in all of them and in `bill_neighbours.py` |
 | `smplwise/wire/energy_billing.py` | all four classes: `EnergyBillRef`, `EnergyUnbilledHours`, `EnergyJumpApart`, `EnergyAlsoCorrect`. The fields of `EnergyBeforeIssue` merge by themselves |
 | `src/api/generated/wire-consumption.ts` | merges by itself; `scripts/gen_wire_types.py` says whether it is right |
 | `tests/bill-jump-remove-2800.spec.ts`, `tests/bill-same-days-2800.spec.ts`, `tests/wkwater-mocks.ts` | the lines are theirs (`also: []`, `decided: null`), with `unbilled_hours: []` added |
@@ -99,5 +99,5 @@ After it (`c5e2c1b3d6`, and the tests that were changed since):
 | `turnover-hour-rest-2810.spec.ts` | 18 passed |
 | The four files of the issue window and of the water bill beside it | 66 passed |
 | The backend tests that run in every gate, 12 parts | 2 parts: 453 passed, 1 skipped; the others NOT_RUN, in the queue |
-| Together with BILL-JUMP-MIDNIGHT-2810 (`3acbbf272e`) | NOT_RUN, in the queue |
+| Together with BILL-JUMP-MIDNIGHT-2810 (`52e6c11bd8`) | NOT_RUN, in the queue |
 | The full gate | NOT_RUN |
