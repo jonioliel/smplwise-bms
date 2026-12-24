@@ -1048,26 +1048,39 @@ def _swap_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow, 
                        if s.before is not None and s.before.estimated and a < s.start < b)]
 
 
+def _follows(w: MeterWindow) -> bool:
+    """The consumption is the difference of the two readings that the bill prints."""
+    return w.start.reading_wh is not None and w.end.reading_wh is not None and w.end.reading_wh - w.start.reading_wh == w.wh
+
+
 def false_numbers(provider: BillingReadings, mid: str, w: MeterWindow) -> list[Any]:
     """METER-LEVEL-SPEED-2810: the false numbers that touch this bill, after which the counter was back at its level (energy_provider.Back). Not asked when the
-    consumption is the difference of the two readings: nothing is to be explained then, and that is nearly every bill."""
-    if w.start.reading_wh is not None and w.end.reading_wh is not None and w.end.reading_wh - w.start.reading_wh == w.wh:
-        return []
-    return [b for b in bill_readings.returns(provider, mid, w.start.at) if b.then < w.end.at]
+    consumption is the difference of the two readings and nothing was taken off: nothing is to be explained then, and that is nearly every bill."""
+    return [] if _follows(w) and not w.removed else [b for b in bill_readings.returns(provider, mid, w.start.at) if b.then < w.end.at]
 
 
-def false_reading_note(mid: str, name: str, w: MeterWindow, false: Sequence[Any]) -> list[dict[str, Any]]:
+def _is_false(provider: BillingReadings, mid: str, a: Anchor, back: Any) -> bool:
+    """The reading that the bill has for the instant `a` is of the false numbers before `back`. In their first minutes it is still the last true one: from
+    that to a lower number no line is drawn (energy_counter.reading_between)."""
+    if a.reading_wh is None or not back.then < a.at <= back.at:
+        return False
+    r = provider.reading_at(mid, a.at)
+    return r.before_at != back.then or (r.after_wh is not None and r.after_wh >= r.before_wh)
+
+
+def false_reading_note(provider: BillingReadings, mid: str, name: str, w: MeterWindow, false: Sequence[Any]) -> list[dict[str, Any]]:
     """A reading of the bill is one of these `false_numbers`: it is printed, and the consumption does not follow from it (both bills)."""
-    ends = [end for end, anchor in (("opening", w.start), ("closing", w.end)) if anchor.reading_wh is not None and any(b.then < anchor.at <= b.at for b in false)]
+    ends = [] if _follows(w) else [end for end, a in (("opening", w.start), ("closing", w.end)) if any(_is_false(provider, mid, a, b) for b in false)]
     return [bill_note("reading_false", note(f"bill.reading_false_{'both' if len(ends) == 2 else ends[0]}", name=name), meter_id=mid)] if ends else []
 
 
-def _cause(w: MeterWindow, cals: Sequence[Any], manual: Sequence[Any], ratio_notes: Sequence[Mapping[str, Any]], false: Sequence[Any]) -> str | None:
+def _cause(w: MeterWindow, cals: Sequence[Any], manual: Sequence[Any], ratio_notes: Sequence[Mapping[str, Any]], false: Sequence[Any], false_reading: bool) -> str | None:
     """Why the consumption is not the difference of the readings: "corrected", a calibration or a manual reading; "told", a note of its own says why, a ratio that
-    changed or false numbers (METER-LEVEL-MEMORY-2800: what they added too much, or `false_reading_note`); None, nobody knows."""
-    if false or any(n["at"] != _iso(w.start.at) for n in ratio_notes):
+    changed or false numbers (`false_reading_note`, or what they added too much: METER-LEVEL-MEMORY-2800, also when it was taken off); None, nobody knows. False
+    numbers that explain nothing are not told, and beside them a calibration is not named as the cause (the same row)."""
+    if false_reading or (false and (w.over or w.removed)) or any(n["at"] != _iso(w.start.at) for n in ratio_notes):
         return "told"
-    return "corrected" if cals or any(eff == "allocation" for _at, _v, eff in manual) else None
+    return "corrected" if not false and (cals or any(eff == "allocation" for _at, _v, eff in manual)) else None
 
 
 def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, cause: str | None = None) -> list[dict[str, Any]]:
@@ -1246,8 +1259,9 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         meters_out.append(entry)
         ratio_notes = _ratio_notes(provider, mid, name, w, tz)
         false = false_numbers(provider, mid, w)
-        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, _cause(w, cals, manual, ratio_notes, false)))
-        notes.extend(false_reading_note(mid, name, w, false))
+        false_reading = false_reading_note(provider, mid, name, w, false)
+        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, _cause(w, cals, manual, ratio_notes, false, bool(false_reading))))
+        notes.extend(false_reading)
         notes.extend(ratio_notes)
         notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:

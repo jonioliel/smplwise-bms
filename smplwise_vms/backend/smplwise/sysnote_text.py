@@ -358,19 +358,19 @@ NOTES: dict[str, tuple[str, str]] = {
                                      "Apart from what was taken off because of a false jump, the usage of meter {name} differs by {rest} kWh from the difference of "
                                      "its readings, because of a calibration or a manual reading."),
     # METER-LEVEL-SPEED-2810: the same two when nobody knows why, and a reading of the bill that is a false number (both bills)
-    "bill.reading_difference_unknown": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש). החיוב לפי הצריכה שנמדדה.",
+    "bill.reading_difference_unknown": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש). החשבון לפי הצריכה שנמדדה.",
                                         "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh). The bill follows "
                                         "the measured usage."),
-    "bill.reading_difference_rest_unknown": ("מלבד מה שהורד בגלל קפיצה שגויה, הצריכה של המונה {name} שונה ב-{rest} קוט״ש מהפרש הקריאות. החיוב לפי הצריכה שנמדדה.",
+    "bill.reading_difference_rest_unknown": ("מלבד מה שהורד בגלל קפיצה שגויה, הצריכה של המונה {name} שונה ב-{rest} קוט״ש מהפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
                                              "Apart from what was taken off because of a false jump, the usage of meter {name} differs by {rest} kWh from the "
                                              "difference of its readings. The bill follows the measured usage."),
-    "bill.reading_false_opening": ("קריאת הפתיחה של המונה {name} היא מספר שגוי שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החיוב לפי הצריכה שנמדדה.",
+    "bill.reading_false_opening": ("קריאת הפתיחה של המונה {name} היא מספר שגוי שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
                                    "The opening reading of meter {name} is a false number that the meter showed, so its usage is not the difference of the "
                                    "readings. The bill follows the measured usage."),
-    "bill.reading_false_closing": ("קריאת הסוף של המונה {name} היא מספר שגוי שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החיוב לפי הצריכה שנמדדה.",
+    "bill.reading_false_closing": ("קריאת הסוף של המונה {name} היא מספר שגוי שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
                                    "The closing reading of meter {name} is a false number that the meter showed, so its usage is not the difference of the "
                                    "readings. The bill follows the measured usage."),
-    "bill.reading_false_both": ("קריאות הפתיחה והסוף של המונה {name} הן מספרים שגויים שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החיוב לפי הצריכה שנמדדה.",
+    "bill.reading_false_both": ("קריאות הפתיחה והסוף של המונה {name} הן מספרים שגויים שהמונה הראה, ולכן הצריכה שלו אינה הפרש הקריאות. החשבון לפי הצריכה שנמדדה.",
                                 "The opening and closing readings of meter {name} are false numbers that the meter showed, so its usage is not the difference "
                                 "of the readings. The bill follows the measured usage."),
     # the English is the `text_en` CAL-BILL-2580 already stored beside it
