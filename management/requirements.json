@@ -22608,10 +22608,7 @@
       "BILL-JUMP-MIDNIGHT-2810"
     ],
     "chapters": [],
-    "screens": [
-      "#/infra/electricity/bills",
-      "#/infra/water/bills"
-    ],
+    "screens": [],
     "phase": "V2",
     "priority": "P2",
     "status": "PLANNED",

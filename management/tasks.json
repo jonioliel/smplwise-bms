@@ -51875,10 +51875,7 @@
       "BILL-JUMP-REMOVE-2800"
     ],
     "chapters": [],
-    "screens": [
-      "#/infra/electricity/bills",
-      "#/infra/water/bills"
-    ],
+    "screens": [],
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
