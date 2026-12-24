@@ -228,6 +228,7 @@ export async function installStationsMock(page: Page, m: StationsMock): Promise<
       if (m.stationsStatus === 403) return err(route, 403, 'forbidden', 'אין הרשאה לבצע את הפעולה (בדיקה).');
       if (m.stationsStatus) return err(route, m.stationsStatus, 'http_error', 'שגיאת שרת (בדיקה).');
       if (m.feed === 'ready') return json(route, { ...head(), stations: m.stations.map((s) => view(m, s)), default_zone: zone });
+      if (m.feed === 'waiting') return json(route, { ...head({ fresh: false }), stations: m.stations.map((s) => view(m, s)), default_zone: zone });
       if (m.feed === 'stale') return json(route, { ...head({ state: 'ha_unavailable', fresh: false, fetched_at: '2026-10-12T08:10:07Z' }), stations: m.stations.map((s) => view(m, s)), default_zone: zone });
       return json(route, { ...head({ state: m.feed, fresh: false, fetched_at: null, last_error: m.feed }), stations: null, default_zone: null });
     }
