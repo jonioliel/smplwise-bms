@@ -218,10 +218,10 @@ def test_a_draft_that_cannot_be_read_again_stops_no_other(w, monkeypatch):
     w.r.odd = []
     read = before_issue.bill_readings.read
 
-    def broken(kind, provider, snapshot, also=None):
+    def broken(kind, provider, snapshot, also=None, **more):
         if snapshot["bill"]["id"] == first["id"]:
             raise RuntimeError("the store of the readings")
-        return read(kind, provider, snapshot, also)
+        return read(kind, provider, snapshot, also, **more)
 
     monkeypatch.setattr(before_issue.bill_readings, "read", broken)
     eb.auto_generate(w.db, now=utc(2026, 10, 2, 10))

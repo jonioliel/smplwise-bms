@@ -30,6 +30,20 @@ def test_a_price_that_is_corrected_and_moved_back(w, wrong_from):  # noqa: F811
     assert prices(done) == [first, ("2026-09-10", 0.6, wrong[2])]
 
 
+def test_a_price_is_not_moved_back_over_another_one(w):  # noqa: F811
+    """Then the one between them would be in force from its own day on, and the corrected price only until then: it is refused, and nothing changes."""
+    w.issue(w.draft(w.acc["id"], BILLED))
+    version(w, "0.6000", "2026-10-20", expect=201)
+    [_first, _between, wrong] = had = prices(version(w, "0.7000", "2026-11-01", expect=201))
+    refused = version(w, "0.7500", "2026-09-01", expect=409, replace_version_id=wrong[2], confirm=True)
+    assert refused["code"] == "version_between"
+    [tariff] = [t for t in w.ask("GET", f"{ENERGY}/tariffs")["items"] if t["id"] == w.tariff]
+    assert prices(tariff) == had
+    # not over it: the day after the last bill, or any day after the other price, is accepted
+    done = version(w, "0.7500", "2026-10-25", replace_version_id=wrong[2], confirm=True)
+    assert [x[:2] for x in prices(done)] == [("2026-01-01", 0.5), ("2026-10-20", 0.6), ("2026-10-25", 0.75)]
+
+
 def test_a_price_that_was_billed_stays(w):  # noqa: F811
     """0.50 is on the bill: the corrected one is added after it."""
     [tariff] = [t for t in w.ask("GET", f"{ENERGY}/tariffs")["items"] if t["id"] == w.tariff]

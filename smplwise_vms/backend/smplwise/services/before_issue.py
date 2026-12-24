@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_neighbours, bill_removed, bill_unbilled, meter_pace
+from . import bill_neighbours, bill_readings, bill_removed, bill_unbilled, meter_pace
 from . import bill_same_days as same_days
 from .bill_readings import LOW_LIMIT, Readings
 
@@ -201,8 +201,11 @@ def settle(kind: BillKind, db: Any, provider: Callable[[sqlite3.Connection], Any
         try:
             with db.connection(mode="read", label=f"{kind.name}.waiting.read") as rconn:
                 bill = rconn.execute(f"SELECT * FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone()
-                readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"])) if bill is not None else None
-                if readings is None or readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
+                if bill is None:
+                    continue
+                taken = bill_removed.elsewhere(kind, rconn, bill["account_id"], bill_id, bill["replaces_bill_id"])  # as the computation reads it
+                readings = bill_readings.read(kind, provider(rconn), json.loads(bill["snapshot_json"]), elsewhere=taken)
+                if readings.unchecked_until or _changed(kind, rconn, bill_id, readings) is None:
                     continue
             with db.connection(label=f"{kind.name}.waiting.write") as conn:
                 if conn.execute(f"SELECT 1 FROM {kind.table} WHERE id = ? AND state = 'draft' AND row_version = ?", (bill_id, bill["row_version"])).fetchone():

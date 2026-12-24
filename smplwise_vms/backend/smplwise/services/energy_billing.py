@@ -592,6 +592,8 @@ def plan_version_change(conn: sqlite3.Connection, tid: str, target: sqlite3.Row,
         apply_from = max(effective_from, *(b for b, _, _ in sealed))
     if apply_from in others or (nxt is not None and apply_from >= nxt):
         raise conflict("tariff_period_sealed", "החשבונות שכבר הופקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
+    if any(apply_from < d < old_from for d in others):  # that one would be in force from its own day on, instead of the corrected one
+        raise conflict("version_between", "יש מחיר אחר בין התאריך החדש לתאריך של המחיר הזה, והוא היה מחליף את המחיר המתוקן. תקנו את המחיר בלי להזיז אותו, או מחקו קודם את המחיר האחר.")
     new["effective_from"] = apply_from.isoformat()
     n = len(_drafts_in_range(conn, tid, apply_from, nxt))
     return {"kind": "later_only", "applies_from": apply_from.isoformat(), "old": old, "new": new, "drafts": n, "range_to": nxt.isoformat() if nxt else None,

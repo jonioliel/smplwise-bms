@@ -5,9 +5,15 @@
 * A quiet meter at a turnover inside a day, and a jump in the hours that nobody pays for (TURNOVER-HOUR-REST-2810): what whoever entered takes off is not told as used."""
 from __future__ import annotations
 
+import logging
+
 import pytest
+from smplwise.services import before_issue
+from smplwise.services import energy_billing as eb
+from smplwise.services import water_billing as wb
 from test_bill_jump_hour_turnover_2810 import _correct, _issue, _jump
-from test_bill_removed_and_back_2800 import FIRST, JUMP, NEVER, WHY, World, energy_app, water_app, world  # noqa: F401 - fixtures
+from test_bill_removed_and_back_2800 import SECOND as SECOND_WHOLE
+from test_bill_removed_and_back_2800 import FIRST, JUMP, NEVER, WHY, World, _over_the_end, energy_app, water_app, world  # noqa: F401 - fixtures
 from test_customer_turnover_2780 import utc, w  # noqa: F401 - the world is a fixture
 from test_turnover_hour_2800 import NOON
 from test_turnover_hour_beside_2800 import FIRST as DAYS
@@ -63,6 +69,19 @@ def test_putting_a_jump_back_leaves_what_the_bill_before_still_takes_off(world):
     d = world.ok(world.c.post(f"{world.api}/bills/{d['id']}/jumps", json={"row_version": world.now(d)["row_version"], "meter_id": world.mid, "at": line["at"], "amount": None, "reason": WHY}))
     assert d[world.q] == world.text(97), "the first bill took it off too, and it stays off as far as it still stands"
     assert world.again(d)[world.q] == world.text(97)
+
+
+def test_a_draft_goes_on_waiting_for_what_the_bill_before_took_twice(world, caplog):  # noqa: F811
+    """The meters of the drafts that wait are read again by the automatic pass (BILL-SAME-DAYS-REST-2810), and what other bills took off counts there too."""
+    world.issue(_over_the_end(world))
+    world.until(504)
+    second = world.draft(SECOND_WHOLE)
+    assert second["waits_for"] == "meter_reading" and world.asked(second) == [("taken_twice", world.text(JUMP), None)]
+    settings = world.c.app.state.settings
+    kind, provider = (eb.KIND, eb.get_provider) if world.q == "kwh" else (wb.KIND, wb.provider_for)
+    before_issue.settle(kind, world.db, lambda conn: provider(conn, settings), logging.getLogger("smplwise"))
+    assert "could not be read again" not in caplog.text
+    assert world.now(second)["waits_for"] == "meter_reading"
 
 
 def test_a_false_jump_is_not_told_as_hours_that_nobody_pays_for(w):  # noqa: F811

@@ -171,13 +171,13 @@ def test_whatever_the_hours_are_nothing_is_lost_or_paid_twice(env, seed):  # noq
     """A meter, perhaps replaced that day by one whose ratio was forgotten, and a turnover at any minute. Counted here a second time, from the readings alone."""
     rnd = random.Random(seed)
     right, at = rnd.choice([1.5, 20, 40]), local(2026, 9, 15) + dt.timedelta(minutes=rnd.randint(1, 1439))
-    swap = local(2026, 9, 15) + dt.timedelta(minutes=15 * rnd.randint(1, 95)) if rnd.random() < 0.7 else None
+    swap = local(2026, 9, 15) + dt.timedelta(minutes=15 * rnd.randint(1, 95)) if rnd.random() < 0.7 else None  # a minute after that reading: not at or before one
     w = World(env, until=local(2026, 9, 14, 0))
     q, wh, used = local(2026, 9, 14, 0), 14 * 24_000, []  # used: (quarter hour, Wh the counter moved, by the meter with the wrong ratio)
     while q < local(2026, 9, 18):
         if q == swap:
             revision = ok(w.c.get(f"{E}/meters/{w.mid}"))["revision"]
-            ok(w.c.post(f"{E}/meters/{w.mid}/replace", json={"revision": revision, "at": q.isoformat(), "confirm": True, "old_final_reading_kwh": wh / 1000,
+            ok(w.c.post(f"{E}/meters/{w.mid}/replace", json={"revision": revision, "at": (q + dt.timedelta(minutes=1)).isoformat(), "confirm": True, "old_final_reading_kwh": wh / 1000,
                                                               "new_start_reading_kwh": 0, "ratio": 1}))
             wh = 0
         step = rnd.randint(0, 900)
