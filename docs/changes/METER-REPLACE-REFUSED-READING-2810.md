@@ -70,8 +70,13 @@ What ran (24.12, on the PC, one process):
 - `tests/test_util3_replace_2571.py`: 12 pass.
 - `unit-fix-util3-2571-ui.spec.ts` and `unit-bill-same-days-2800.spec.ts` in a browser: 34 pass, 4 skipped (pictures that are made on request).
 - Types of the app and of the tests, and eslint of the 47 files that differ from the train: clean.
-- The confirmation of what was shown (2 server tests, 2 screen tests, added after the runs above): NOT_RUN, red and green are in the queues.
-- The neighbours (ratio, jumps, bills, water, wire types, texts): NOT_RUN, they wait in the queue of the test server.
+- The confirmation of what was shown, server: the new file has 20 tests now, and all pass on the test server, in one run with `test_util3_replace_2571.py` and others (55 pass). The two new
+  ones on the code before them: NOT_RUN, in the queue. The two screen tests: NOT_RUN, red and green are in the queue.
+- The neighbours, bills and jumps: 535 pass, 2 skipped. The others: 363 pass and 26 fell or did not begin, one of them because of this row:
+  - `test_meters_ratio_2780.py`: the record of the answers of 2.77 did not know the two new fields of a preview. They are empty there, and the test says so now. Its run: NOT_RUN, in the queue.
+  - 20 in the two files `test_meters_ratio_2790.py` and `test_meters_ratio_swap_2790.py`: a helper of the branch this row is based on asks for one argument more than they give. The train has
+    it right since `fdd6bc4e4b`. Again with that helper: NOT_RUN, in the queue.
+  - 5 because the copy on the test server had no `contracts/` and no `docs/i18n/`, or not all the generated client types. Again with them: NOT_RUN, in the queue.
 
 Changed with intent, because they said that such a reading is refused for good: `tests/test_util3_replace_2571.py`, the electricity and the water test of a reading above the limit.
 Screens: three tests in `unit-fix-util3-2571-ui.spec.ts` and one in `unit-bill-same-days-2800.spec.ts`.
@@ -82,7 +87,23 @@ Screens: three tests in `unit-fix-util3-2571-ui.spec.ts` and one in `unit-bill-s
   anything was.
 - The note has no language of its own on the paper: the paper is Hebrew, as before. On the screen it is in the language of the reader.
 
-## 7. Release notes
+## 7. Merging with 2.80
+
+`BILL-JUMP-ALL-2800`, which this row is based on, is in the 2.80 train. A trial merge with the train (`aef8844e6c`; nothing was committed) stops in these places. The board, the status pages and
+the generated client types are made again by their scripts.
+
+- **The reading at the end of a period** (`energy_provider._reading_at`, `water_billing.reading_at`). The train has one function for it, `energy_counter.reading_between`, and it draws no line over
+  the beginning of a counter life. The final reading stands one second before that beginning, so the function would still draw a line to a final reading that was not counted. Take the lines of
+  the train, and give it the second of such a reading as one more beginning: `after[0]`, when `final_reading.is_at(...)` says so. `test_the_reading_at_the_end_of_a_period_is_the_one_that_was_counted`
+  tells whether it is right.
+- **The notes** (`energy_billing.py`, `water_billing.py`): `final_notes` goes into the list `steps` of the train, after `jump_notes`, so that a meter that is taken off a bill has it said as well. The functions
+  of the train (`subtracted_note`, `kept_notes`) and `final_notes` all stay.
+- `water_sampler.py`, the retention: `split_days` of the train and `final_reading.keeps` of this row both stay.
+- The two dialogs (`electricity/meter-card.ts`, `water/meter-card.ts`): the conditions stand together, `this.isOn(d) && ask === this.replaceAsk`. The saving is the one of the train, `this.show(...)` and
+  `this.closeDialog(d)`, with `seen` in the body.
+- `sysnote_text.py`, `ELECTRICITY_INTERFACES.md`: both texts stay. `wire/energy_billing.py`: the list of kinds has those of the train and `final_above_limit`, `final_unclear`.
+
+## 8. Release notes
 
 - **עברית:** בהחלפת מונה, קריאה סופית שהמערכת לא תספור נאמרת לפני השמירה: כמה לא ייספר, למה, ומה לעשות אם הקריאה נכונה. בלי אישור לא נשמר דבר, והחשבון של אותה תקופה אומר כמה לא
   חויב ולמה. גם החלפות ישנות נאמרות בטיוטות חדשות. חשבון שכבר הופק לא משתנה. כך בחשמל וגם במים.
