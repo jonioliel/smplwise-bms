@@ -52168,5 +52168,49 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "METER-SUM-SETTINGS-2800",
+    "title": "How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "ELEC-VIRTUAL-METER-2790",
+      "METER-TOTALS-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The sum of several main meters nobody placed is the units or a dash, as chosen in the settings; The numbers of the meters page are of the chosen place or of the whole building, as chosen in the settings; The defaults are what 2.79 shows; The load now and the monthly report show a dash and a virtual meter when the main meter has no number"
+    ],
+    "requirement_ids": [
+      "R-METER-SUM-SETTINGS-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-SUM-SETTINGS-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/screens/electricity/settings-sums.ts",
+      "smplwise_vms/backend/smplwise/services/meter_totals.py",
+      "docs/changes/METER-SUM-SETTINGS-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-SUM-SETTINGS-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 47fea780a (branch head 0a154ead4)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
