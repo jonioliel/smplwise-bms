@@ -598,7 +598,8 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'auto_issue':
       return d.replaces ? tr('הונפק, מחליף את {replaces}', { replaces: String(d.replaces) }) : tr('הונפק');
     case 'issue_confirmed': {
-      const numbers = ((d.bills as { number: string }[] | undefined) ?? []).map((b) => b.number).join(', ');
+      const bills = (d.bills as { number: string }[] | undefined) ?? [];
+      const numbers = bills.map((b) => b.number || tr('חשבון שאינו בהרשאה שלך')).join(', ');
       const p = { numbers, name: e.actor?.display_name ?? '' };
       const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
       if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;

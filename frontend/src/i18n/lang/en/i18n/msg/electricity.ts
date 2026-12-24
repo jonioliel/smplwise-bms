@@ -953,6 +953,8 @@ export const en = {
   '{a} ב{ma} עד {b} ב{mb}': '{a} {ma} to {b} {mb}',
   'מ־{a} ב{ma} עד {b} ב{mb}': 'for {a} {ma} to {b} {mb}',
   'המונה {meter} כבר חויב {at} אצל {who}, חשבון {no}.': 'The meter {meter} was already billed {at} to {who}, bill {no}.',
+  'המונה {meter} כבר חויב {at} בחשבון שאינו בהרשאה שלך.': 'The meter {meter} was already billed {at} in a bill outside your permission.',
+  'חשבון שאינו בהרשאה שלך': 'A bill outside your permission',
   'המונה {meter} כבר חויב בימים האלה ב־{n} חשבונות אחרים:': 'The meter {meter} was already billed for these days in {n} other bills:',
   'הימים האלה כבר חויבו בחשבונות אחרים:': 'These days were already billed in other bills:',
   'ועוד {n}': 'and {n} more',
