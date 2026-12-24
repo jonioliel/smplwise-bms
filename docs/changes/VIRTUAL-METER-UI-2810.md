@@ -74,4 +74,20 @@ Every picture of the mockup has its screen: the meters page, the list, the tiles
 
 The layout tests compare with the same page of a building without virtual meters: what is cut there too belongs to the page, and is not counted here.
 
-What ran is written at the end of the work.
+## What ran (2026-12-24, on the PC)
+
+The work was paused on 2026-12-24 at 09:25, before a run of the head. **Nothing ran on the head after the two merges of `pilot/TRAIN-2800`** (`6f46ee40d5`, `33ae6a8914`).
+
+| Check | At | Result |
+| --- | --- | --- |
+| Types of the product and of the tests; ESLint on the 34 changed files | `6fe55452f4` | clean |
+| `unit-virtual-meters-2810`, `unit-i18n-cal-elec-lint` | `6fe55452f4` | 21 passed |
+| 334 unit tests that scan the sources | `6fe55452f4` | 332 passed, 2 failed: Hebrew outside a catalogue (corrected in `b2582d5c15`, the report then counts 0; the test did not run again), and a local file of the PC that is not in the repository |
+| `unit-virtual-meters-pages-2810`, all 36 | before `c0fea99a9b` | 34 passed, 2 failed; both were corrected and passed later |
+| the same, the dialog and the account, 9 tests | `6fe55452f4` to `b2582d5c15` | 9 passed |
+| `evidence-virtual-meters-2810` (pictures, three sizes) | `b2582d5c15` | 64 passed, the others are not for their size |
+| the pages of meter control and of the meters that were there before | before `c0fea99a9b` | 45 passed, 1 failed: the first page did not load in 90 s |
+| Types, ESLint, unit and page tests after the merges, and of `833f114004`, `c82e7db870`, `8122187f29` | head | NOT_RUN: paused in the queue. Only the syntax of the five changed files was read |
+| The build, its first load against the budget, the existing electricity specs on it | head | NOT_RUN: paused in the queue |
+| The tests of the server after the merges | head | NOT_RUN: paused in the queue. Two files of the server were in conflict, and both sides are kept |
+| The whole round and the baseline images, on the runner | head | NOT_RUN: after 2.80 |
