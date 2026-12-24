@@ -178,7 +178,8 @@ export class TenantsResidentCard extends LitElement {
 
   /** TENANTS-PRIVACY-PHONE-SWAP-2730: the week after the management changed the card's number (the management's view only) - until
    * when it runs and, for another manager than the one who changed it, "the same resident" (the new number's phone then sees the
-   * card's earlier inquiries; the privacy requests keep their wait). */
+   * card's earlier inquiries; the privacy requests keep their wait). The day of the change is said here while no bill waits for the word, and
+   * after the week by the row below (CUSTOMER-NUMBER-CHANGED-2810). */
   private watchRow(c: TenantCardDetail) {
     const w = c.number_watch;
     const st = numberWatchState(w, this.canManage);
@@ -190,7 +191,7 @@ export class TenantsResidentCard extends LitElement {
     const action = this.wordBelow ? html`<span></span>` : closed ? nothing : st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
       : st === 'confirm' ? html`<button type="button" class="pill mini" data-same-person ?disabled=${this.sameBusy} @click=${() => void this.samePerson(c)}>${tr('זה אותו דייר')}</button>`
         : html`<span></span>`;
-    return html`<div class="kv" data-watch-row><span class="k">${tr('המספר שונה')}</span>${value}${action}</div>
+    return html`<div class="kv" data-watch-row><span class="k">${this.wordBelow ? tr('המספר שונה') : tr('המספר שונה ב־{d}', { d: instantDay(w.changed_at) })}</span>${value}${action}</div>
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
   }
 
@@ -521,7 +522,7 @@ export class TenantsResidentCard extends LitElement {
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}
       ${this.watchRow(c)}
-      ${this.canManage ? html`<new-number-bills card-id=${c.id} .revision=${c.revision} @new-number=${(e: CustomEvent<NewNumberSaid>) => this.numberSaid(e.detail)}></new-number-bills>` : nothing}
+      ${this.canManage ? html`<new-number-bills card-id=${c.id} .revision=${c.revision} ?watched=${!!c.number_watch} @new-number=${(e: CustomEvent<NewNumberSaid>) => this.numberSaid(e.detail)}></new-number-bills>` : nothing}
       ${c.wa_consent ? html`<div class="kv"><span class="k">${tr('וואטסאפ')}</span>
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
         <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}

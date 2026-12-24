@@ -7,7 +7,7 @@ import { canAnywhere } from '../api/session';
 import { canOpen } from '../shell/can-open';
 import { tr } from '../i18n/msg/customer-card';
 import { residentsCss } from '../tenants/residents-styles';
-import { askedToConfirm, askedToWithdraw, numberWords } from './new-number-words';
+import { askedToConfirm, askedToWithdraw, changedWords, numberWords } from './new-number-words';
 import { residentBillsOn } from './switch';
 
 /** What the row says of itself to the card around it: that it reads now, what was read, whether a row is drawn, and whether it was written here just now. */
@@ -16,7 +16,8 @@ export interface NewNumberSaid { reading: boolean; read: BillsNewNumber | null; 
 /**
  * RESIDENT-BILLS-PHONE-OK-2800: one row on a resident's card and on his customer's card - whether the bills of the days before a new phone number are
  * shown to that number, and the office's word that it is the same resident. The server says the state and who may say it (`may_confirm`,
- * `may_withdraw`); nothing is drawn when no such bill exists, or for whoever may not see it.
+ * `may_withdraw`). Without such a bill it says only that the number was changed, and when (CUSTOMER-NUMBER-CHANGED-2810). Nothing is drawn when no
+ * number was replaced, or for whoever may not see it.
  */
 @customElement('new-number-bills')
 export class NewNumberBills extends LitElement {
@@ -25,6 +26,8 @@ export class NewNumberBills extends LitElement {
   @property({ type: Number }) revision = 0;
   /** On the customer's card, where he has several people: whose number it is. */
   @property() name = '';
+  /** The card around it says by itself that the number was changed: the row of the watch week. */
+  @property({ type: Boolean }) watched = false;
   @state() private n: BillsNewNumber | null = null;
   @state() private failed = false;
   @state() private busy = false;
@@ -48,8 +51,8 @@ export class NewNumberBills extends LitElement {
     /* on a small screen the card is as tall as the screen: the sentence says by itself that it is about bills, and with the whole width it takes fewer lines */
     @media (max-width: 45em), (max-height: 50em) {
       :host(:not([name])) .row { padding-block: 0; }
-      .row:not([data-new-number='failed']) { grid-template-columns: minmax(0, 1fr) auto; }
-      .row:not([data-new-number='failed']) .k { display: none; }
+      .row:not([data-new-number='failed'], [data-new-number='changed']) { grid-template-columns: minmax(0, 1fr) auto; }
+      .row:not([data-new-number='failed'], [data-new-number='changed']) .k { display: none; }
     }
     :host([name]) .row { grid-template-columns: minmax(0, 1fr) auto; padding: var(--sw-s-2) var(--sw-s-3); border: 0; border-radius: var(--sw-r-md); background: var(--sw-surface-3); }
     :host([name]) .row[data-new-number='waiting'], :host([name]) .row[data-new-number='withdrawn'] { background: var(--sw-warning-soft); }
@@ -66,8 +69,18 @@ export class NewNumberBills extends LitElement {
     if ((changed.has('cardId') || changed.has('revision')) && !(this.n && this.n.revision === this.revision)) void this.read();
   }
 
+  protected updated(changed: Map<string, unknown>) {
+    if (changed.has('watched') && this.n && !this.reading) this.say(false); // the week is over, or began: the row came or went without a reading
+  }
+
+  /** Only that the number was changed: no bill is of the days before it. */
+  private get changed() {
+    return this.n && !this.watched ? changedWords(this.n) : null;
+  }
+
   private say(written: boolean, reading = false) {
-    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { reading, read: this.n, shown: this.failed || !!(this.n && numberWords(this.n)), written } }));
+    const shown = this.failed || !!(this.n && numberWords(this.n)) || !!this.changed;
+    this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { reading, read: this.n, shown, written } }));
   }
 
   private async read(again = false): Promise<void> {
@@ -138,6 +151,11 @@ export class NewNumberBills extends LitElement {
     const { n } = this;
     const words = n && numberWords(n);
     const error = this.error ? html`<div class="err" role="alert">${this.error}</div>` : nothing;
+    const { changed } = this;
+    if (changed) {
+      return html`<div class="row" data-new-number="changed">${this.name ? html`<span class="v"><bdi>${this.name}</bdi>: ${changed.text}</span>`
+        : html`<span class="k">${changed.label}</span><span class="v">${changed.on}</span>`}</div>${error}`;
+    }
     if (!words || !n) {
       return this.failed ? html`<div class="row" data-new-number="failed"><span class="k">${this.name || tr('חשבונות ישנים')}</span><span class="v">${tr('המצב לא נטען')}</span>
         <button type="button" class="pill mini" @click=${() => void this.again()}>${tr('לנסות שוב')}</button></div>${error}` : error;

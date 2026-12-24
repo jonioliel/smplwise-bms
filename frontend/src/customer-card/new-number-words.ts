@@ -37,6 +37,15 @@ const more = (n: BillsNewNumber): string => {
 /** The row; null: no number was replaced, or there is no bill of the days before it. */
 export const numberWords = (n: BillsNewNumber): { text: string; more: string } | null => (n.state === 'none' || !n.bills.count ? null : { text: state(n), more: more(n) });
 
+/** CUSTOMER-NUMBER-CHANGED-2810: no bill is of the days before the number, so only that it was changed, and when - never a digit of it. The log may not
+ *  know any more whether another number was there: then it is a new number. null: a bill says it, or nothing was changed. */
+export function changedWords(n: BillsNewNumber): { label: string; on: string; text: string } | null {
+  if (n.state === 'none' || n.bills.count || n.number_before === '') return null;
+  const d = n.changed_at ? day(n.changed_at) : '';
+  const [label, text] = n.number_before ? [tr('המספר שונה'), d && tr('המספר שונה ב־{d}', { d })] : [tr('מספר חדש'), d && tr('מספר חדש נרשם ב־{d}', { d })];
+  return { label, on: d || tr('לא ידוע מתי'), text: text || label };
+}
+
 /** Before the word is given: which number came instead of which, what it opens, and when it must not be given. */
 export function askedToConfirm(n: BillsNewNumber, now: number): { heading: string; body: string; confirmLabel: string } {
   const at = n.changed_at ? day(n.changed_at) : '';
