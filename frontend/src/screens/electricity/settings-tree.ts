@@ -6,6 +6,7 @@ import '../../components/sw-icon';
 import '../../components/sw-pager';
 import '../../components/sw-segmented';
 import '../../components/sw-state-panel';
+import { confirmDialog } from '../../components/confirm-dialog';
 import { focusIfLost } from '../../components/focus-return';
 import { toggled } from '../../components/sw-toggle';
 import type { DropdownItem } from '../../components/sw-dropdown';
@@ -14,7 +15,7 @@ import { ApiError, describeError } from '../../api/client';
 import { controlApi, notReady, type MeterTree } from '../../api/electricity-control';
 import { SkinController } from '../../design/skin';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../../electricity/access';
-import { boardsOf, changesOf, feedersFor, isPlaced, parentOf, proposals, rowsOf, takeAll, type TreeDraft, type TreeRow } from '../../electricity/meter-tree-model';
+import { boardsOf, changesOf, feedersFor, isPlaced, parentOf, proposals, rowsOf, takeAll, weakOf, type TreeDraft, type TreeRow } from '../../electricity/meter-tree-model';
 import { elecCss } from '../../electricity/styles';
 import { mt, type MeterControlKey } from '../../i18n/meter-control';
 import { matches } from '../../meter-control/model';
@@ -23,11 +24,13 @@ import { bubbleChrome } from '../../styles/bubble-chrome';
 /** The answer "nothing feeds it": a main meter, fed from the street. */
 const TOP = '_top';
 const PER = 13;
+/** The names a question lists; the rest are counted, and are in the list behind it. */
+const NAMED = 12;
 
 /**
  * Settings, electricity, "which meter feeds which" (METER-CONTROL-2780): every meter under the one that feeds it. The server proposes a place by the main
- * meter, the names and the floors; a proposal counts for nothing until a person takes it. The whole change is saved at once, with the revision it was
- * read at, so two people never write over each other, and a circle cannot be chosen.
+ * meter, the names and the floors; a proposal counts for nothing until a person takes it, and the weak ones are never taken together unseen. The whole
+ * change is saved at once, with the revision it was read at, so two people never write over each other, and a circle cannot be chosen.
  */
 @customElement('elec-settings-meter-tree')
 export class ElecSettingsMeterTree extends LitElement {
@@ -218,6 +221,20 @@ export class ElecSettingsMeterTree extends LitElement {
     this.feed([id], offer ?? TOP);
     void this.updateComplete.then(() => focusIfLost(row?.querySelector('sw-dropdown')?.shadowRoot?.querySelector('button')));
   }
+  /** Every proposal at once. What rests only on there being one main meter is asked first: how many meters, which, and under which one. */
+  private async takeOffers(): Promise<void> {
+    const items = this.data?.items ?? [];
+    const weak = weakOf(items, this.draft);
+    const top = weak[0]?.suggested_parent_id;
+    if (top) {
+      const [n, name] = [weak.length, this.nameOf(top)];
+      const names = weak.slice(0, NAMED).map((i) => i.name).join(', ');
+      const body = [mt('weakWhy', { name }), n > NAMED ? mt('weakMore', { names, n: n - NAMED }) : names, ...(proposals(items, this.draft).get(top) === null ? [mt('weakTop', { name })] : [])].join('\n\n');
+      if (!(await confirmDialog({ heading: n === 1 ? mt('weakOne', { name }) : mt('weakN', { n, name }), body, confirmLabel: mt('weakYes') }))) return;
+    }
+    this.draft = takeAll(items, this.draft);
+    this.note = null;
+  }
   private pick(id: string, on: boolean): void {
     const next = new Set(this.picked);
     if (on) next.add(id);
@@ -273,7 +290,7 @@ export class ElecSettingsMeterTree extends LitElement {
     return html`<div class="card" data-elec="meter-tree" data-state="ready">
       <div class="top"><h3>${mt('treeTitle')}</h3><span class="mut" data-tree-left>${left ? (left === 1 ? mt('leftOne') : mt('leftN', { n: left })) : mt('allPlaced')}</span><span class="sp"></span>
         ${editable && !this.many ? html`<sw-button variant="ghost" size="sm" data-tree-many @click=${() => (this.many = true)}>${mt('pickMany')}</sw-button>` : nothing}
-        ${offers.size && editable ? html`<sw-button variant="primary" size="sm" data-tree-take-all @click=${() => { this.draft = takeAll(data.items, draft); this.note = null; }}>${mt('takeAll', { n: offers.size })}</sw-button>` : nothing}</div>
+        ${offers.size && editable ? html`<sw-button variant="primary" size="sm" data-tree-take-all @click=${() => void this.takeOffers()}>${mt('takeAll', { n: offers.size })}</sw-button>` : nothing}</div>
       <div class="top"><input type="search" placeholder=${mt('search')} aria-label=${mt('search')} .value=${q} @input=${(e: Event) => { this.q = (e.target as HTMLInputElement).value; this.page = 1; }} />
         <sw-segmented size="sm" label=${mt('treeTitle')} .value=${this.only} .options=${[{ value: 'all', label: `${mt('all')} (${data.items.length})` }, { value: 'left', label: `${mt('notPlacedShort')} (${left})` }]}
           @change=${(e: CustomEvent<SegmentedChange>) => { this.only = e.detail.value as 'all' | 'left'; this.page = 1; }}></sw-segmented></div>

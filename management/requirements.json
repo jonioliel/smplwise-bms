@@ -21978,8 +21978,8 @@
   },
   {
     "id": "R-A11Y-EXTREME-2800-1",
-    "title": "The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen",
-    "statement": "No sum is cut and no name covers a sum, at 360, 390, 768, 1024 and 1366 pixels; The final bill of a turnover shows its amount on a tablet held upright; What is found in the residents' bills is corrected on their own branch",
+    "title": "The card of a customer, the turnover and the meter pages with the data of real installations",
+    "statement": "Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole; On a phone all the alerts can be reached after one kind was chosen; The keyboard keeps its place in the meter pages and in the wizard, and a screen reader is told what each field, chart and pager is",
     "task_ids": [
       "A11Y-EXTREME-2800"
     ],
@@ -22026,8 +22026,8 @@
   },
   {
     "id": "R-TENANT-COUNT-2800-1",
-    "title": "A resident of several units is counted once in every sum of the building tree",
-    "statement": "In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum",
+    "title": "A person who holds several units is counted once on a floor, in the building and in a search",
+    "statement": "Somebody with two units on one floor and one on another is one person on each floor and one in the building; A unit still shows everybody who is in it; One function on the server counts; no screen adds up the counts of the units",
     "task_ids": [
       "TENANT-COUNT-2800"
     ],
@@ -22443,7 +22443,7 @@
   {
     "id": "R-EMPTY-DAYS-SUM-2800-1",
     "title": "The empty days of a turnover: one sum of electricity and one of water, and the accounts by name on a press",
-    "statement": "The empty days of a turnover are said as one sum of electricity and one of water; A press shows the accounts by name",
+    "statement": "With several accounts the head of the preview has one sum for each unit, and an account that stays is not in it; A press opens the accounts by name; Escape and a press elsewhere close the list and leave the window open; An account without a reading is said and is not counted as 0; Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole",
     "task_ids": [
       "EMPTY-DAYS-SUM-2800"
     ],
@@ -22502,6 +22502,102 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ]
+  },
+  {
+    "id": "R-PAY-DETAILS-CONFIRM-2800-1",
+    "title": "A change of the bank account, the payment link or the free words of the bills is confirmed, old beside new",
+    "statement": "The server saves a change of the payee, the bank, the branch, the account, the payment link or the free words only with a confirmation of exactly that change, unless the setting says it is only logged; The setting asks (default), asks and tells the main administrator, or only logs; its own change is always logged, and only whoever manages the billing settings changes it; The settings screen shows every changed detail old beside new, and a refused question saves nothing; A restored backup that brings other details is logged, and told by the setting that was there before it",
+    "task_ids": [
+      "PAY-DETAILS-CONFIRM-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAY-DETAILS-CONFIRM-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-PAPER-HOW-TO-PAY-2800-1",
+    "title": "The printed electricity and water bill says how to pay, as on the day it was issued",
+    "statement": "How to pay is sealed into a bill when it is issued and printed after the sum; a bill issued before keeps its paper to the letter; It is not printed when the setting is off, nothing is to pay, or the bill corrects a paid one; the setting prints by default; The usual bill stays on the same number of pages in both PDF layouts, and the longest details stay inside the sheet",
+    "task_ids": [
+      "BILL-PAPER-HOW-TO-PAY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PAPER-HOW-TO-PAY-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-NAME-ORDER-2800-1",
+    "title": "Meters are listed in counting order: 1, 2, 3, 10",
+    "statement": "Every list of meters, electricity and water, is in counting order (1, 2, 3, 10 and not 1, 10, 2): the meters, the diagram, which meter feeds which, the choice of a meter, a customer, the form of a new account, the reports; The meters of a new bill are listed the same way and its sums do not change; A bill that was already issued stays exactly as it was; Paging and choosing several meters work as before",
+    "task_ids": [
+      "METER-NAME-ORDER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-NAME-ORDER-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-TREE-ONLY-MAIN-2800-1",
+    "title": "The only main meter is proposed as the feeder of the others only where it can be true, and taking such proposals together asks first",
+    "statement": "The main meter is not proposed when another meter stands at the top of the tree in the building, when it is in another building, or when it measured clearly less in the last day than the meters it would feed; Take all suggestions asks first, with the names, when a proposal rests only on there being one main meter; a refusal changes nothing; The other proposals are as they were",
+    "task_ids": [
+      "METER-TREE-ONLY-MAIN-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-TREE-ONLY-MAIN-2800-1"
+    ]
+  },
+  {
+    "id": "R-METERS-CONNECT-MIXED-2800-1",
+    "title": "Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others",
+    "statement": "A device with both counters is listed as an electricity meter and a water meter, and each can be connected; A device that cannot be read is left out with one line in the log, and the others are listed; A ratio is refused over readings that carry it, also when the device was left out",
+    "task_ids": [
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-CONNECT-MIXED-2800-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BILLS-PHONE-OK-UI-2800-1",
+    "title": "The bills of the days before a new number, on the resident's card and on his customer's card (screen)",
+    "statement": "Both cards say whether the bills of the days before a new number wait, are open or are closed, and who confirmed it; The word is given and taken back only by the buttons that the server allows, after a question that says what it opens; why there is no button is said in words; Whoever may not see it, and an installation whose residents get no bills, see the cards as they were",
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
     ]
   }
 ]

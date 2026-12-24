@@ -3,6 +3,7 @@ import type { TurnoverAccount, TurnoverPreview } from '../src/api/generated/wire
 import { emptyUse } from '../src/customer-card/turnover-logic';
 import { TURNOVER, installTurnoverMock } from './customer-turnover-mock';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { at } from './page-access-mock';
 
 // A11Y-EXTREME-2800: what the meters counted in the empty days of a turnover - one sum for electricity and one for water at the head of the
@@ -65,6 +66,7 @@ for (const [width, height] of [[360, 740], [768, 1024], [1366, 768]] as const) {
     const list = page.locator('[data-uses]');
     await expect(list.getByRole('listitem')).toHaveCount(6);
     await expect(list.getByRole('listitem').nth(3)).toContainText('אין קריאה');
+    await settle(page);
     const cut = await list.evaluate((e) => {
       const box = e.getBoundingClientRect();
       const inner = [...e.querySelectorAll<HTMLElement>('b, span')].filter((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0).map((x) => x.textContent?.trim());

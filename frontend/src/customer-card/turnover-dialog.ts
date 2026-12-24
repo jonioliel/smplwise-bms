@@ -557,8 +557,9 @@ export class CustomerTurnoverDialog extends LitElement {
       return html`<span>${text} · ${part ? `${mediumText(lacks[0]?.unit === 'm3' ? 'water' : 'energy')}: ` : ''}${tr('אין קריאה')}</span>`;
     }
     const list = this.page('uses', use.rows, 8);
+    const label = v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : tr('הצריכה בימים הריקים');
     return html`<button type="button" class="use" data-use aria-expanded=${this.using ? 'true' : 'false'} aria-controls="uses" @click=${() => (this.using = !this.using)}><span>${text}${use.silent ? html` · ${tr('חסרה קריאה')}` : nothing}</span><sw-icon name=${this.using ? 'chevronUp' : 'chevronDown'} size="16"></sw-icon></button>
-      <div class="uses" id="uses" data-uses ?hidden=${!this.using}><div role="list" aria-label=${v.empty?.from_time || v.empty?.to_time ? tr('זמן ריק') : tr('הצריכה בימים הריקים')}>${list.rows.map((r) => html`<div role="listitem"><sw-icon name=${mediumIcon(r.unit === 'm3' ? 'water' : 'energy')} size="16"></sw-icon><b>${r.name}</b><span class="nb">${r.quantity === null ? tr('אין קריאה') : amount(r.quantity, r.unit)}</span></div>`)}</div>${this.pager('uses', list, tr('הצריכה בימים הריקים'))}</div>`;
+      <div class="uses" id="uses" data-uses ?hidden=${!this.using}><div role="list" aria-label=${label}>${list.rows.map((r) => html`<div role="listitem"><sw-icon name=${mediumIcon(r.unit === 'm3' ? 'water' : 'energy')} size="16"></sw-icon><b>${r.name}</b><span class="nb">${r.quantity === null ? tr('אין קריאה') : amount(r.quantity, r.unit)}</span></div>`)}</div>${this.pager('uses', list, label)}</div>`;
   }
 
   /** The list of the empty days closes with Escape (the window stays), with a press elsewhere and when the keyboard goes on. */

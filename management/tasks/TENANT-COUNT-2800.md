@@ -1,8 +1,8 @@
-# TENANT-COUNT-2800 — A resident of several units is counted once in every sum of the building tree
+# TENANT-COUNT-2800 — A person who holds several units is counted once on a floor, in the building and in a search
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
-**Phase:** V2 | **Priority:** P2 | **Status:** BACKLOG
+**Phase:** V2 | **Priority:** P2 | **Status:** REVIEW
 
 **Owner role:** fullstack | **Hardware:** False
 
@@ -23,9 +23,11 @@
 ```
 
 ## Acceptance
-- **R-TENANT-COUNT-2800-1 / AT-TENANT-COUNT-2800-1:** In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum
+- **R-TENANT-COUNT-2800-1 / AT-TENANT-COUNT-2800-1:** Somebody with two units on one floor and one on another is one person on each floor and one in the building; A unit still shows everybody who is in it; One function on the server counts; no screen adds up the counts of the units
 
 ## Deliverables
+- smplwise_vms/backend/smplwise/services/tenants/store.py
+- frontend/src/tenants/residents-logic.ts
 - docs/changes/TENANT-COUNT-2800.md
 
 ## Guardrails
