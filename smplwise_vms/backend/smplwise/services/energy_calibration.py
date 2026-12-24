@@ -360,6 +360,13 @@ def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
     return _ts(row[0]) if row and row[0] else None
 
 
+def first_free_day(billed: int, tz: ZoneInfo) -> dt.date:
+    """TURNOVER-RATIO-SAME-DAY-2810: the first day whose midnight is not in a bill that ends at `billed`. A final bill can end at an hour (2.80), and
+    then it is the day after: a calibration begins at a midnight."""
+    day = st.local_date(billed, tz)
+    return day if local_midnight(day, tz) >= billed else day + dt.timedelta(days=1)
+
+
 def billed_through(conn: sqlite3.Connection, meter_id: str) -> int | None:
     """FIX-UTIL3-2571 (review CU4-10): the point up to which the issued / sent / paid bills billed THIS meter - the latest `meters[].end.at`
     of the meter in their sealed snapshots (what `carried_from` uses); None = never billed. A meter that stopped reporting before a period
@@ -695,7 +702,7 @@ def save_calibration(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneIn
                        fields=["effective_date"], last_date=last["effective_date"])
     billed = billed_until(conn, meter["id"])
     if billed is not None and at < billed:
-        day = st.local_date(billed, tz)
+        day = first_free_day(billed, tz)
         raise conflict("calibration_billed", "התקופה עד " + _fmt_date(day.isoformat()) + " כבר חויבה. אפשר לכייל רק מהתאריך הזה והלאה.",
                        fields=["effective_date"], first_date=day.isoformat())
     line = mr.corrected(conn, meter["id"])
@@ -810,7 +817,7 @@ def meter_log(conn: sqlite3.Connection, store: st.EnergyStore, tz: ZoneInfo, met
         "suggestion": suggestion(readings if line is None else [dict(r) | {"value_wh": primary_wh(typed_wh(r), line.spans[-1].counted)} for r in readings],
                                  epoch["id"] if epoch else None),
         "billed_until": _iso(billed),
-        "first_calibration_date": (st.local_date(billed, tz).isoformat() if billed else None),
+        "first_calibration_date": (first_free_day(billed, tz).isoformat() if billed else None),
         "undo_window_hours": UNDO_WINDOW_S // 3600,
         "units": list(UNIT_WH),
     }

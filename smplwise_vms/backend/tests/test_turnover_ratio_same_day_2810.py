@@ -138,6 +138,16 @@ def test_the_prices_of_the_hours_are_those_of_the_right_ratio(env):  # noqa: F81
     assert all(abs(k - 3 * b) <= Decimal("0.02") for (_c, k), (_d, b) in zip(now, was))
 
 
+def test_the_first_day_that_is_offered_for_a_calibration_is_one_that_is_accepted(env):  # noqa: F811
+    """A calibration begins at a midnight, and the one of that day is in the final bill."""
+    w, _at, _sealed = left(env, 18, 15)
+    assert ok(w.c.get(f"{E}/meters/{w.mid}/manual-readings"))["first_calibration_date"] == "2026-09-16"
+    path, body = f"{E}/meters/{w.mid}/calibrations", {"factor": "1.02"}
+    refused = ok(w.c.post(path, json={**body, "effective_date": "2026-09-15"}), 409)
+    assert (refused["code"], refused["details"]["first_date"]) == ("calibration_billed", "2026-09-16")
+    assert w.c.post(path, json={**body, "effective_date": "2026-09-16"}).status_code in (200, 201)
+
+
 @pytest.mark.parametrize("mode", ["merge", "replace"])
 def test_the_hour_of_the_correction_comes_back_from_a_backup(env, mode):  # noqa: F811
     w, at, sealed = left(env, 18, 15)
