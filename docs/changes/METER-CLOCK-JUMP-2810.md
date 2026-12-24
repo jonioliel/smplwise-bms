@@ -58,6 +58,9 @@ clock that was ahead by less than 20 minutes. The two do not touch the same line
 Merging with METER-UNIT-FLIP-2810 (both rows are from the same time) stops in the end of `sample_once` of the two samplers: the pause of a meter whose unit changed goes away
 (that row removed it), and the lines about `moved` stay, before the `return` of that row. Both imports of `energy_store.py` stay.
 
+A trial merge with the 2.80 train (`aef8844e6c`; nothing was committed) stops at the same call in both samplers. `store.apply(...)` is the one of this row, with who was billed until when,
+and the line `meter_limits.record(...)` of the train comes right after it. Then the lines about `moved`. In `energy_store.py` both imports stay.
+
 ## 5. Known limits
 
 - A meter that was connected while the clock was ahead has no reading from before, so it waits for that time.
