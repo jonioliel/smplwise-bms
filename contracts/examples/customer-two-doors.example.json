@@ -146,6 +146,7 @@
     "email": "hello@ofek-studio.example",
     "tax_id": "510000183",
     "notes": "",
+    "can_edit": true,
     "customer": {
      "id": "c-78",
      "kind": "company",
@@ -365,6 +366,7 @@
     "email": "hello@ofek-studio.example",
     "tax_id": "510000183",
     "notes": "",
+    "can_edit": true,
     "customer": {
      "id": "c-78",
      "kind": "company",
@@ -465,6 +467,7 @@
     "email": "hello@ofek-studio.example",
     "tax_id": "510000183",
     "notes": "",
+    "can_edit": true,
     "customer": {
      "id": "c-78",
      "kind": "company",
@@ -570,6 +573,7 @@
     "email": "hello@ofek-studio.example",
     "tax_id": "510000183",
     "notes": "",
+    "can_edit": true,
     "customer": {
      "id": "c-78",
      "kind": "company",
@@ -908,6 +912,7 @@
     "email": "",
     "tax_id": "510000142",
     "notes": "",
+    "can_edit": true,
     "customer": {
      "id": "c-42",
      "kind": "company",
@@ -1003,6 +1008,7 @@
     "email": "",
     "tax_id": "",
     "notes": "",
+    "can_edit": true,
     "customer": {
      "id": "c-78",
      "kind": "company",

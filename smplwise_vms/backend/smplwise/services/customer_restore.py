@@ -92,16 +92,17 @@ def _people_said(conn: sqlite3.Connection) -> dict[tuple[Any, Any], dict[str, An
     """{(customer, card): the last the log says of him there}: whether he is `in` it, whether he `sees` the bills (None: not said) and when, and
     `until`, his last day, only where something is said of it (None: there is none). (customer, None): the customer was separated from its bills,
     so nobody of then sees them. (None, None): the `customers` and the `cards` that were here when the log was silent of some of them: such a card
-    was not marked at such a customer, unless it is said here (`_not_any_more`). (None, card): `number`, the last writing of a number on that card
-    that a restore replaced (`_older_number`)."""
+    was not marked at such a customer, unless it is said here (`_not_any_more`). `given`: the office marked him after the last restore that replaced the rows.
+    (None, card): the `number` that was on that card, by when it was written, and `at`: the restore that said so (`_other_number`)."""
     out: dict[tuple[Any, Any], dict[str, Any]] = {}
     for r in conn.execute("SELECT at, action, resource_id, details_json FROM audit_log WHERE action IN "
                           "('customers.contact.set', 'customers.contact.remove', 'customers.separate', ?) ORDER BY id", (ROWS_BEFORE,)).fetchall():
         said = json.loads(r["details_json"] or "{}")
         if r["action"] == ROWS_BEFORE:
+            out = {k: {**v, "given": False} for k, v in out.items()}
             for sees, k in ((True, "marked"), (False, "ended")):
                 out |= {(c, card): {**out.get((c, card), {}), "in": True, "sees": sees, "at": r["at"]} for c, card in said[k]}  # a last day that was said stays
-            out |= {(None, card): {"number": max(tuple(n), out.get((None, card), {}).get("number", ("", 0)))} for card, n in said["numbers"].items()}
+            out |= {(None, card): {"number": tuple(n), "at": r["at"]} for card, n in said["numbers"].items()}
             if "cards" in said:
                 out[(None, None)] = {"customers": set(said["customers"]), "cards": set(said["cards"]), "at": r["at"]}
             for c, card, day in said["until"]:
@@ -113,7 +114,8 @@ def _people_said(conn: sqlite3.Connection) -> dict[tuple[Any, Any], dict[str, An
             continue
         pair, is_in = (r["resource_id"], said.get("card")), r["action"] == "customers.contact.set"
         was, sees = out.get(pair) or out.get((pair[0], None)) or {}, said.get("sees_bills")
-        now = {"in": is_in, "sees": False if not is_in else was.get("sees") if sees is None else bool(sees), "at": r["at"]}
+        now = {"in": is_in, "sees": False if not is_in else was.get("sees") if sees is None else bool(sees), "at": r["at"],
+               "given": is_in and bool(was.get("given") if sees is None else sees)}
         if "bills_until" in said or sees is not None:
             now["until"] = said.get("bills_until")  # whoever is marked again has them without a last day (customers.set_contact)
         elif is_in and "until" in was:
@@ -136,10 +138,11 @@ def _number(card: Mapping[str, Any]) -> tuple[str, int]:
     return card.get("phone_changed_at") or "", card.get("phone_changed_us") or 0
 
 
-def _older_number(said: Mapping[tuple[Any, Any], Mapping[str, Any]], card: Mapping[str, Any]) -> bool:
-    """`card` came from an archive, and another number was written on it here after that archive was made: whom the marks of that archive were
-    given to is not who has the card since."""
-    return _number(card) < said.get((None, card.get("id")), {}).get("number", ("", 0))
+def _other_number(said: Mapping[tuple[Any, Any], Mapping[str, Any]], card: Mapping[str, Any]) -> bool:
+    """`card` came from an archive, with another number than the last one that a restore replaced here, and not one that was written since: whom the
+    marks of that archive were given to is not who had the card after it."""
+    last, its = said.get((None, card.get("id"))), _number(card)
+    return last is not None and its != last["number"] and its[0] < last["at"]
 
 
 class _Merge:
@@ -348,10 +351,10 @@ class _Merge:
         here = {tuple(r) for r in self.conn.execute("SELECT customer_id, card_id FROM customer_contacts").fetchall()}
         others = self._somebody_else()
         erased = {r[0]: r[1] is not None for r in self.conn.execute("SELECT id, purged_at FROM tenant_cards").fetchall()}
-        older = {c.get("id") for c in _rows(self.data, "tenant_cards") if _older_number(said, c)}
+        passed_on = {c.get("id") for c in _rows(self.data, "tenant_cards") if _other_number(said, c)}
         for r in _rows(self.data, "customer_contacts"):
             if r.get("sees_bills") and (r.get("customer_id"), r.get("card_id")) not in here and (
-                    r.get("card_id") in erased or r.get("card_id") in older or r.get("customer_id") in others or _not_any_more(said, r)):
+                    r.get("card_id") in erased or r.get("card_id") in passed_on or r.get("customer_id") in others or _not_any_more(said, r)):
                 r["sees_bills"] = 0
                 self.left["marks"] += not erased.get(r.get("card_id"))  # an erased one stays out with his card, and is told with it
             elif r.get("sees_bills"):
@@ -410,13 +413,16 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
     def silent(pair: tuple[str, str]) -> bool:
         return (said.get(pair) or said.get((pair[0], None)) or {}).get("sees") is None
 
+    given = {p[1] for p, (sees, _) in before.people.items() if sees and said.get(p, {}).get("given")}  # so the card is known since the last restore
+
     def another(card: Mapping[str, Any]) -> bool:
         was = before.cards.get(card["id"])
-        if was is not None and (replaced is None or was["updated_at"] >= replaced):
-            return not all(_alike(k, card[k], was[k]) for k in ("name", "phone"))
-        return _older_number(said, card)
+        known = was is not None and (replaced is None or was["updated_at"] >= replaced or card["id"] in given)
+        if known and not all(_alike(k, card[k], was[k]) for k in ("name", "phone")):
+            return True
+        return card["id"] not in given and _other_number(said, card)
 
-    others = {r["id"] for r in conn.execute("SELECT id, name, phone, phone_changed_at, phone_changed_us FROM tenant_cards").fetchall() if another(r)}
+    others = {r["id"] for r in conn.execute("SELECT id, name, phone, phone_changed_at, phone_changed_us FROM tenant_cards").fetchall() if another(dict(r))}
     own = replaced is None  # the rows of before were made here
     # also a day that the log says today: what is said now is kept longer, and a turnover of before 2.81 wrote the day in the row alone
     until = {p: day for p, (sees, day) in before.people.items() if own and sees and day}
@@ -433,22 +439,18 @@ def end_marks(conn: sqlite3.Connection, before: Today) -> int:
         day = _earlier(r["bills_until"], until.get(pair) or said.get(pair, {}).get("until"))
         if day != r["bills_until"]:
             conn.execute("UPDATE customer_contacts SET bills_until = ? WHERE customer_id = ? AND card_id = ?", (day, *pair))
-    numbers = {i: _number(c) for i, c in before.cards.items() if _number(c)[0] >= (replaced or "0")}
+    numbers = {i: _number(c) for i, c in before.cards.items() if _number(c)[0] >= (replaced or "0") or (i in given and not own)}
     if before.people or numbers or conn.execute("SELECT 1 FROM customer_contacts LIMIT 1").fetchone():
         marked = [p for p, (sees, _) in before.people.items() if sees]
         audit(conn, actor=None, action=ROWS_BEFORE, decision="allowed", resource_type="customer", resource_id="*",
               details={"marked": sorted(p for p in marked if own and silent(p)), "ended": sorted(p for p in marked if p[1] in others),
                        "until": sorted([*p, day] for p, day in until.items()), "numbers": numbers,
                        **({"customers": sorted(before.customers), "cards": sorted(before.cards)} if own else {})})
+    from .tenants.gate_bills_store import say_ended
+
     for pair in ended:
         say_ended(conn, pair, "restore")
     return len(lost)
-
-
-def say_ended(conn: sqlite3.Connection, pair: tuple[str, str], why: str) -> None:
-    """A mark that ended without the office saying it, in the words `_people_said` reads."""
-    audit(conn, actor=None, action="customers.contact.set", decision="allowed", resource_type="customer", resource_id=pair[0],
-          details={"card": pair[1], "sees_bills": False, "why": why})
 
 
 def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:

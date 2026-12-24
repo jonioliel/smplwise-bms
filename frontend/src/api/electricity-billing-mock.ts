@@ -104,7 +104,7 @@ const meter = (id: string): MM => meters.find((m) => m.id === id) ?? meters[0];
 const STALE_AT = '2026-10-03T18:40:00Z';
 
 
-type MCust = Omit<Customer, 'accounts' | 'bills' | 'account_count'>;
+type MCust = Omit<Customer, 'accounts' | 'bills' | 'account_count' | 'can_edit'>;
 const cust = (id: string, no: string, name: string, address: string, phone: string, email: string, tax_id: string): MCust => ({ id, customer_number: no, name, revision: 1, address, phone, email, tax_id, notes: '' });
 let customers: MCust[] = [
   cust('c1', '0001', 'סטודיו אורן לעיצוב', 'רחוב הדוגמה 12, קומה 1, עיר לדוגמה', '050-0000001', 'studio@example.co.il', ''),
