@@ -84,7 +84,8 @@ change (72). 40 unit tests, lint.
 - When other bills and a jump are in one dialog, one of the other bills is shown instead of two, because the key that takes the jump off needs the height
   (`bill-same-days-2800.spec.ts`).
 - BILL-PAPER-WATER-2800: the page of a water bill draws the notes of the bill, so it says what was taken off, as the page of an electricity bill does.
-- The recorded statements of the ledger (`bill_ledger_b_sql_golden.json`) have 6 more, all of them reads. They are recorded again after the rows of the release are merged.
+- The recorded statements of the ledger (`bill_ledger_b_sql_golden.json`), recorded on the four rows together: 50 more than on the train before them. 48 are reads (what a draft waits for, the
+  other bills of its meters, and what was taken off when a draft is computed); two write the default of the new notice of MAIL-BY-PERSON-2800 into its policy table. No statement went away or changed.
 
 ## 6. For the register
 
