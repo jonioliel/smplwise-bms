@@ -1374,5 +1374,6 @@ export const en = {
   '{address}: רק התראות שפתוחות למשתמש {name}': '{address}: only the notifications open to {name}',
   '{address}: רק התראות שפתוחות לכל המשתמשים האלה: {name}': '{address}: only the notifications open to all of these users: {name}',
   '{address}: לא תקבל התראות. הגישה ל־Arx חסומה: {name}': '{address}: gets no notifications. Access to Arx is blocked: {name}',
+  '{address}: לא שייכת למשתמש, ומקבלת את כל ההתראות': '{address}: belongs to no user, and gets all notifications',
   'שאר הכתובות: כל ההתראות של ההתקנה': 'The other addresses: all installation notifications',
 };

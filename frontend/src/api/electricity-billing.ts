@@ -188,6 +188,8 @@ export interface SnapshotMeter {
   contribution_kwh: string;
   carried_in_kwh?: string;
   resets?: { at: string }[];
+  /** BILL-JUMP-REMOVE-2800: false jumps that were taken off, so the consumption is less than the two readings say */
+  removed?: { at: string }[];
   last_report_at?: string | null;
   reported_to_end?: boolean;
 }

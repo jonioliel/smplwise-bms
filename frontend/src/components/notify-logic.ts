@@ -286,18 +286,20 @@ export const mailDraftDirty = (draft: MailDraft, saved: NotifySettings | null): 
  */
 export const mailDraftAfterReload = (draft: MailDraft, before: NotifySettings | null, after: NotifySettings): MailDraft => (mailDraftDirty(draft, before) ? draft : mailDraftOf(after));
 
-/** What the addresses of the form get (MAIL-BY-PERSON-2800): a line for each that is a person's own, as far as the saved settings know, and one for the rest. */
-export function mailGetsLines(m: Pick<MailDraft, 'recipients' | 'byPerson'>, people: EmailSettings['people']): string[] {
+/** What the addresses of the form get (MAIL-BY-PERSON-2800): a line for each that the saved settings know, a person's own or nobody's, and one for the rest. */
+export function mailGetsLines(m: Pick<MailDraft, 'recipients' | 'byPerson'>, { people, recipients }: Pick<EmailSettings, 'people' | 'recipients'>): string[] {
   const typed = parseRecipients(m.recipients);
-  const own = m.byPerson ? people.filter((p) => typed.some((a) => a.toLowerCase() === p.address.toLowerCase())) : [];
-  const all = tr('מקבלות את כל ההתראות של ההתקנה');
-  if (!own.length) return [all];
+  const has = (list: string[], address: string) => list.some((a) => a.toLowerCase() === address.toLowerCase());
+  const own = m.byPerson ? people.filter((p) => has(typed, p.address)) : [];
+  const nobodys = m.byPerson ? typed.filter((a) => has(recipients, a) && !has(people.map((p) => p.address), a)) : [];
+  if (!own.length && !nobodys.length) return [tr('מקבלות את כל ההתראות של ההתקנה')];
   const lines = own.map((p) => {
     const at = { address: ltrIsolate(p.address), name: p.names.join(', ') };
     if (!p.active) return tr('{address}: לא תקבל התראות. הגישה ל־Arx חסומה: {name}', at);
     return p.names.length > 1 ? tr('{address}: רק התראות שפתוחות לכל המשתמשים האלה: {name}', at) : tr('{address}: רק התראות שפתוחות למשתמש {name}', at);
   });
-  return typed.length > own.length ? [...lines, tr('שאר הכתובות: כל ההתראות של ההתקנה')] : lines;
+  lines.push(...nobodys.map((a) => tr('{address}: לא שייכת למשתמש, ומקבלת את כל ההתראות', { address: ltrIsolate(a) })));
+  return typed.length > lines.length ? [...lines, tr('שאר הכתובות: כל ההתראות של ההתקנה')] : lines;
 }
 
 /** The sections of הגדרות › התראות (one shown at a time, AUDIT30-I6), in tab order. */
