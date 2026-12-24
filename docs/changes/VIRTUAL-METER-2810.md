@@ -24,7 +24,7 @@ Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.7
   2. `_days`: just after midnight yesterday was held against a meter whose next reading was not late yet. Fixed as in `_hours`.
   3. A meter could take the name of a virtual meter (the other direction was refused). Fixed in `energy_meters.check_name_free`, with the refusal `meter_name_taken` as it is.
   4. `used` says "8 of 8" for a month in which a meter has unmeasured time in the middle, and the chart by the day marks that day. Not changed: see "Known limits".
-- **Next step:** the runs of the table under "Tests" that say NOT_RUN, on the test server after the full gate of 2.80.
+- **Next step:** the merge into the train of 2.81, with the screens (`pilot/VIRTUAL-METER-UI-2810`, which holds this branch). 2.80.0 (`647109dc5`) is merged in; the wide runs passed after it.
 
 ## What it is
 A name, a place (a building or a floor), the meters that are added and the meters that are subtracted. The owner approved the pictures of `VIRTUAL-METER-2800` on 2026-12-23,
@@ -342,17 +342,20 @@ On the test server on 2026-12-23 unless a row says otherwise, with `SW_WIRE_STRI
 | One rule broken at a time, eight times: a missing meter counts as 0; a sum is shown to who may not see its meters; an offer names, or a request takes, a meter of a closed floor; no word of a double count; a stale revision is taken; the last quarter hour is told at once; the table is not in the backup | red every time |
 | `ruff` on the server code and on the test file | clean |
 | Time of an answer with 12 virtual meters over 121 meters (median of five) | the list 149 ms, one 113 ms, the lines 62 ms, the offers 26 ms, a month by the day 115 ms; `GET /energy/control` beside them 115 ms |
-| The electricity, the water, the backups and every test of `gate_always_run.json` (180 files) | NOT_RUN on this head: after the full gate of 2.80. On `f63503f677` two of the three parts ran to their end with 8 failures, which are named above |
+| After 2.80.0 was merged in, on `0c43fbcfb5` (this branch at `ca35dddd0e` with the screens), test server, 2026-12-24: the electricity, the water, the backups and every test of `gate_always_run.json`, in three parts | no failure: 1742 passed, 3 skipped; 2272 passed, 1 skipped; 1530 passed, 10 skipped, 3 expected failures |
+| There too: `test_customer_role_2800`, `test_virtual_meters_2810`, `test_formula_text_2810`, `test_energy_billing_engine` | 124 passed |
+| There too: the tests of the files that were in conflict (meters connect, ratio, restore, totals) and `test_migrations` | 111 passed |
+| The three parts before that, on `f63503f677` | two ran to their end with 8 failures, which are named above and fixed |
 | The answer to the review, called directly with made-up meters and without a server: who stands behind whom, the hours and the days in which a meter stopped | right on this head; on `312a883cc6` the hour is never marked and the day only when the chart begins earlier |
 | The tests of the three low findings on the code of `f910febc8f` (PC, 2026-12-24) | 3 failed, each with the fault the review described |
 | `test_virtual_meters_2810`, `test_formula_text_2810` on `85e60d65fe` (PC, 2026-12-24): the answer to both readings and the merge | 49 passed, 2 failed. Both were expectations of before `f910febc8f`: one looked for the gap in the last column, which is today since that fix; one asked for the load of a day whose only reading stands exactly at the end of the chart |
 | Those two after the expectations were corrected (PC, 2026-12-24) | passed |
 | `test_i18n_errors_en_2520`, `test_i18n_runtime_errors_2520`, and of `test_remote_access`, `test_tenants_android_2690`, `test_no_ip_literals` the tests that fell on the server, on `85e60d65fe`; `test_wire_ratchet_2480` on `6ca19a57e6` (PC, 2026-12-24) | passed. The last three files fell on the server only because its copy has no built UI and no git |
 | The three tests of the independent review on the code of `fa2c1a5640` (PC, 2026-12-24) | 3 failed, each with the fault the review described |
-| The same three on the fix, with the tests of the offers, the new meters, the silent day and the closed list of readers (PC, 2026-12-24) | 8 passed. The whole file is NOT_RUN on this head |
+| The same three on the fix, with the tests of the offers, the new meters, the silent day and the closed list of readers (PC, 2026-12-24) | 8 passed. The whole file ran later, on `0c43fbcfb5` |
 | `run_review.sh` of the reviewer on `6335659f89` merged with the train: his attacks, his example site, `test_formula_text_2810`, `test_customer_role_2800` | no failure |
 | `test_virtual_meters_2810` in that run | 2 failed: the examples, because the copy had no change note, and the chart that begins where a meter stopped. That one was a fault in the code: the column of today was hidden all day while a meter that stopped yesterday was awaited. Fixed in `_settled` |
-| TypeScript, a browser | NOT_RUN: there is no screen here |
+| TypeScript, a browser | not here: `VIRTUAL-METER-UI-2810.md` |
 
 The code was written before its tests, except the examples of the contract; the second and the third row show that the tests see what they are for.
 
