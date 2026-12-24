@@ -35562,5 +35562,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-ROLLBACK-ORDER-2800-1",
+    "requirement_ids": [
+      "R-ROLLBACK-ORDER-2800-1"
+    ],
+    "task_ids": [
+      "ROLLBACK-ORDER-2800"
+    ],
+    "title": "The way back to the previous version says: restore the copy in the current version first, and only then install the previous one",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "npx playwright test -c playwright.unit.config.ts tests/unit-rollback-order-2800.spec.ts",
+      "npx playwright test tests/evidence-system-update-apply.spec.ts --project=desktop --project=mobile"
+    ],
+    "expected": "All tests pass",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-24 with the 2.80 train.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

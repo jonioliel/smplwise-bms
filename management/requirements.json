@@ -22775,5 +22775,21 @@
     "test_ids": [
       "AT-BILL-WORDS-CLEAR-2800-1"
     ]
+  },
+  {
+    "id": "R-ROLLBACK-ORDER-2800-1",
+    "title": "Going back to the previous version: restore the copy first, and install the previous version after it",
+    "statement": "The screen after a failed update, the page of the backups, the guides and the runbook say: the backup of the home system first; without one, the copy from before the update is restored in the version that runs, and only then is the previous version installed; when the new version does not start, the previous one is installed and the same copy is restored in it at once; both languages say the same",
+    "task_ids": [
+      "ROLLBACK-ORDER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ROLLBACK-ORDER-2800-1"
+    ]
   }
 ]

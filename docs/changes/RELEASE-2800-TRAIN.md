@@ -54,6 +54,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 38 | WATER-BILL-WORDS-2800 | `c0e59d808`, `23880a8dc` | `35632c151`, `c00afed5c` |
 | 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc`, `8db287876` | `e89f0a136`, `baca1322e`, `d979c425d` |
 | 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55` | `410e93cf9` |
+| 41 | ROLLBACK-ORDER-2800 | `8b224663d` | `037781bdf` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with

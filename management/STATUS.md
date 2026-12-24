@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-24T05:38:00.962482+00:00
+Generated: 2026-12-24T06:42:49.787177+00:00
 
-Tasks: 1243 | Requirements: 1359 | Tests: 1376 | Screens: 32
+Tasks: 1244 | Requirements: 1360 | Tests: 1377 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,14 +13,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 561
 - IN_PROGRESS: 3
-- REVIEW: 612
+- REVIEW: 613
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 274
+- V2: 275
 - V3: 3
 
 ## Blockers
@@ -1298,3 +1298,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WATER-BILL-WORDS-2800](tasks/WATER-BILL-WORDS-2800.md) | V2 | REVIEW | The page of a water bill says what the bill is now, in both languages | BILL-PAPER-WATER-2800 |
 | [BILL-REVIEW-FIXES-2800](tasks/BILL-REVIEW-FIXES-2800.md) | V2 | REVIEW | Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes | BILL-JUMP-REMOVE-2800, BILL-DRAFT-CLEANUP-2800 |
 | [BILL-WORDS-CLEAR-2800](tasks/BILL-WORDS-CLEAR-2800.md) | V2 | REVIEW | What is said about the bills is true, and the payment details have one name | PAY-DETAILS-CONFIRM-2800, BILL-PAPER-HOW-TO-PAY-2800, RESIDENT-BILLS-UI-2800 |
+| [ROLLBACK-ORDER-2800](tasks/ROLLBACK-ORDER-2800.md) | V2 | REVIEW | Going back to the previous version: restore the copy first, and install the previous version after it | METERS-RATIO-2790, PRE-UPGRADE-COPY-2800 |

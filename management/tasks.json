@@ -52350,5 +52350,49 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "ROLLBACK-ORDER-2800",
+    "title": "Going back to the previous version: restore the copy first, and install the previous version after it",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-RATIO-2790",
+      "PRE-UPGRADE-COPY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The screen after a failed update, the page of the backups, the guides and the runbook say: the backup of the home system first; without one, the copy from before the update is restored in the version that runs, and only then is the previous version installed; when the new version does not start, the previous one is installed and the same copy is restored in it at once; both languages say the same"
+    ],
+    "requirement_ids": [
+      "R-ROLLBACK-ORDER-2800-1"
+    ],
+    "test_ids": [
+      "AT-ROLLBACK-ORDER-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/api/system-update-runs.ts",
+      "docs/operations/PILOT_ROLLBACK_RUNBOOK_HE.md",
+      "docs/changes/ROLLBACK-ORDER-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/ROLLBACK-ORDER-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 037781bdf (branch head 8b224663d)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
