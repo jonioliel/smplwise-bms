@@ -26,11 +26,12 @@ The words of the reason named water; electricity has its own: "too much electric
 ## 3. Known limits
 
 - As in WATER-CLIMB-WARN-2810, part 3: while the counter is still up nobody can know. A bill that is issued before the counter falls has no warning.
-- A meter that the formula subtracts counts the other way: its climb makes the bill smaller, so it does not hold it. The dialog says it.
+- A climb of a meter that the formula subtracts holds the bill as well, by its size. If it is false the bill is too small, and the reason still says that too much may have been counted: that is said
+  of the meter. The dialog adds that this meter is subtracted.
 
 ## 4. Tests
 
-`tests/test_elec_climb_hold_2810.py` (the automatic run: 10 Wh above a tenth, exactly a tenth, no climb, the other choice, no late issue and no second bill, what an upgrade finds, who may choose
+`tests/test_elec_climb_hold_2810.py` (the automatic run: 10 Wh above a tenth, exactly a tenth, both also of a meter that is subtracted, a tariff by the hours of the day, no climb, the other choice, no late issue and no second bill, what an upgrade finds, who may choose
 and what the audit log keeps, water and electricity apart), `tests/unit-bill-same-days-2800.spec.ts` (the sentences) and `tests/elec-climb-warn-2810.spec.ts` (the setting, the list,
 the page of the bill and the dialog in three sizes, Hebrew and English). The turnover: `tests/test_turnover_jump_hold_2800.py`, an electricity bill.
 

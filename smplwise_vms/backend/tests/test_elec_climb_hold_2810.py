@@ -8,14 +8,19 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
+from fractions import Fraction
 
 import pytest
+from bill_ratio_story_2790 import account as energy_account
 from conftest import as_user
 from test_bill_removed_and_back_2800 import E, Energy, energy_app  # noqa: F401 - a fixture
 from test_bill_same_days_2800 import _backdate, _notices, bind
+from test_energy_store import add_meter
+from test_water_billing_s3 import TZ
 
 from smplwise.services import before_issue, notify_policy
 from smplwise.services import energy_billing as eb
+from smplwise.services import energy_store as st
 from smplwise.services import water_settings as ws
 
 NOW = dt.datetime(2026, 11, 1, 9, tzinfo=dt.timezone.utc)
@@ -30,6 +35,8 @@ class Auto(Energy):
     def __init__(self, app, monkeypatch) -> None:
         super().__init__(app)
         self.settings = app[2]
+        ids = {x["name"]: x["id"] for x in self.ok(self.c.get(f"{E}/tariffs"))["items"]}
+        self.tariffs = ids["fixed"], ids["hours"]
         monkeypatch.setattr(eb, "now_utc", lambda: NOW)
 
     def run(self, now: dt.datetime = NOW) -> tuple[int, int]:
@@ -41,7 +48,7 @@ class Auto(Energy):
         return self.ok(self.c.get(f"{E}/bills", params={"account_id": self.aid}))["items"]
 
     def climb(self, wh: int) -> None:
-        self.shown = lambda h: self.base + h * self.hour + wh * (UP_AT <= h < DOWN_AT)
+        self.shown = lambda h: self.base + int(h * self.hour) + wh * (UP_AT <= h < DOWN_AT)
         self.until(DOWN_AT + 5)
 
     def month(self, wh: int) -> tuple[int, int, dict]:
@@ -111,6 +118,39 @@ def test_exactly_a_tenth_is_issued_and_says_it(auto):
 def test_without_a_climb_nothing_is_said(auto):
     created, issued, bill = auto.month(0)
     assert (created, issued, bill["kwh"], auto.events(bill)) == (1, 1, "6705.00", [])
+
+
+def _the_rest(auto: Auto, main_wh: int) -> None:
+    """The bill is of a main meter, which has this much in the month, without the feeder."""
+    main = add_meter(auto.db, "main")
+    auto.store.apply([st.Sample(main, auto.start + h * 3600, 10**9 + h * main_wh // 745, auto.limit) for h in range(-24, DOWN_AT + 6)], TZ)
+    auto.aid = energy_account(auto.c, "the rest", "[main] - [feeder]", auto.tariffs[0])
+
+
+@pytest.mark.parametrize("wh,kwh,state,waits", [(TENTH, "7450.00", "issued", None), (TENTH + 10, "7449.99", "draft", "meter_climb")], ids=["a tenth", "above it"])
+def test_a_meter_that_is_subtracted_counts_by_its_size(auto, wh, kwh, state, waits):
+    """The main meter has 14900 kWh, less the 6705 of the feeder and its climb: 8195 - 745 = 7450, and the climb is again exactly a tenth."""
+    _the_rest(auto, 14_900_000)
+    created, _issued, bill = auto.month(wh)
+    assert (created, bill["kwh"], bill["state"], bill["waits_for"]) == (1, kwh, state, waits)
+
+
+def test_a_bill_that_a_false_climb_makes_too_small_waits(auto):
+    """7000 kWh less the 1650 of the feeder, of which 650 are the climb: 5350, and 650 is more than 535."""
+    _the_rest(auto, 7_000_000)
+    auto.hour = Fraction(1_000_000, 745)
+    created, issued, bill = auto.month(650_000)
+    assert (created, issued, bill["kwh"], bill["state"], bill["waits_for"]) == (1, 0, "5350.00", "draft", "meter_climb")
+    assert [(r["kind"], r["amount"], r["subtracted"]) for r in auto.said(bill)["small"]] == [("climbed", "650.00", True)]
+
+
+@pytest.mark.parametrize("wh,kwh,state,waits", [(TENTH, "7450.00", "issued", None), (TENTH + 10, "7450.01", "draft", "meter_climb")], ids=["a tenth", "above it"])
+def test_a_tariff_by_the_hours_of_the_day_is_the_same(auto, wh, kwh, state, waits):
+    """The climb is in one band and is measured against the whole bill, not against its band."""
+    auto.aid = energy_account(auto.c, "by the hours", "[feeder]", auto.tariffs[1])
+    created, _issued, bill = auto.month(wh)
+    assert (created, bill["kwh"], bill["state"], bill["waits_for"]) == (1, kwh, state, waits)
+    assert bill["snapshot"]["tou"]
 
 
 def test_the_other_choice_issues_it_and_the_bill_says_it(auto):
