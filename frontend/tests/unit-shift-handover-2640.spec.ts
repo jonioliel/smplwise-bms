@@ -30,7 +30,7 @@ test.afterEach(() => applyShift(false));
 test('the page is the first of the shift area, needs reports.shift and is offered only while the part is on', () => {
   expect(ids(AREA_TABS.shift)[0]).toBe('now'); // SHIFT-NAV-2820: an area of its own
   expect(SHIFT_TAB.href).toBe(SHIFT_HREF);
-  expect(TAB_PERMISSIONS[SHIFT_HREF]).toEqual(['reports.shift']);
+  expect(TAB_PERMISSIONS[SHIFT_HREF], 'SHIFT-SCREENS-2820: the server says who has the page; without its answer the holders of reports.shift').toBeUndefined();
   applyShift(false);
   expect(shiftModuleOn()).toBe(false);
   expect(ids(visibleTabs(AREA_TABS.shift, true, ALL))).not.toContain('now');

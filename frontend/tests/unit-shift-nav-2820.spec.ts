@@ -63,7 +63,7 @@ test('the page choice of a person holds at both addresses', () => {
   expect([addressOpen('#/shift/now'), addressOpen('#/live/shift'), addressOpen('#/shift'), addressOpen('#/live/wall')]).toEqual([true, true, true, false]);
   expect(ids(visibleAreas(true, ALL))).toEqual(['shift']);
   const area = pageAreas().find((a) => a.id === 'shift');
-  expect(area?.groups.flatMap((g) => g.pages.map((p) => [p.href, p.also]))).toEqual([['#/shift/now', ['#/live/shift']]]);
+  expect(area?.groups.flatMap((g) => g.pages.map((p) => [p.href, p.also]))).toEqual([['#/shift/now', ['#/live/shift']], ['#/shift/board', []], ['#/shift/team', []]]);
 });
 
 test('a handover that waits is a dot on the area and on its tab', () => {

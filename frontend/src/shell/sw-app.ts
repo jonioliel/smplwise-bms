@@ -3205,7 +3205,7 @@ export class SwApp extends LitElement {
       case 'shift':
         // SHIFT-SCREENS-2820: what happens now, the plan, the people. Without a team the first page is the summary of SHIFT-HANDOVER-2640
         return s[1] === 'board' ? html`<shift-board></shift-board>` : s[1] === 'team' ? html`<shift-team></shift-team>`
-          : shiftAccess()?.teams && this.route.params.get('view') !== 'full' ? html`<shift-now></shift-now>` : html`<live-shift></live-shift>`;
+          : shiftAccess()?.teams && r.params.get('view') !== 'full' ? html`<shift-now></shift-now>` : html`<live-shift></live-shift>`;
       case 'calendars':
         // CALENDARS-UI-2310: the rail entry's address; the screen checks the module and the rights itself
         return html`<calendars-page .route=${r}></calendars-page>`;
