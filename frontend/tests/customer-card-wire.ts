@@ -49,7 +49,7 @@ export function unitWire(id: string) {
   const last = before[0];
   const h = c?.holdings.find((x) => isRunning(x, TODAY) && (x.place === id || x.place === unitById(id)?.floor_id));
   return {
-    customer: c ? headOf(c) : null, holding: h ? holdingOf(h) : null, others: 0, also: [] as ReturnType<typeof headOf>[], bills: c ? owedOf(c) : null, use: c ? useOf(c) : { power: null, water: null }, meters: c ? metersWire(c) : [],
+    customer: c ? headOf(c) : null, holding: h ? holdingOf(h) : null, others: 0, also: [] as ReturnType<typeof headOf>[], turns: c ? [c.id] : [], bills: c ? owedOf(c) : null, use: c ? useOf(c) : { power: null, water: null }, meters: c ? metersWire(c) : [],
     before: last ? { id: CUSTOMERS.find((x) => x.name === last.name)?.id ?? 'left', name: last.name, starts_on: last.from, ends_on: last.until } : null,
   };
 }
@@ -73,7 +73,7 @@ const channelOf = (p: Customer['contacts'][number]) => p.channel ?? (p.app ? 'ap
 /** `GET /customers/{id}`. */
 export const cardWire = (c: Customer) => ({
   ...headOf(c), holdings: c.holdings.map(holdingOf), elsewhere: false,
-  may: { details: ['address', 'email', 'kind', 'name', 'phone', 'tax_id'], gives_bills: true, entry_day: true, separate: !!c.number && c.holdings.length > 0 },
+  may: { details: ['address', 'email', 'kind', 'name', 'phone', 'tax_id'], water_details: true, gives_bills: true, entry_day: true, separate: !!c.number && c.holdings.length > 0, turns: c.holdings.map((h) => holdingOf(h).id) },
   contacts: c.contacts.map((p) => ({ card_id: `${c.id}-${p.id}`, name: p.name, role: p.role === 'owner' ? 'owner' : c.kind === 'company' ? 'business' : 'tenant', unit_id: c.holdings[0]?.whole ? '' : (c.holdings[0]?.place ?? ''), left: false, sees_bills: p.bills, bills_until: p.billsUntil || null })),
 });
 /** `GET /customers/{id}/parts`. */
@@ -105,7 +105,7 @@ export function previewWire(unit: string, said: { accounts?: unknown[] }) {
   const meter = { id: `m-${unit}`, name: u ? meterName(u) : '', unit_id: unit, value: 9120, read_at: `${TODAY}T06:00:00Z` };
   return {
     makes: [...(opens ? ['customer'] : []), 'contact', ...(said.accounts?.length ? ['electricity_account'] : [])], more: false, can_contact: true, same: [],
-    customers: c ? [{ id: c.id, kind: c.kind, name: c.name, customer_number: c.number || null, holding_id: `h-${unit}`, unit_id: unit, floor_id: null, starts_on: null, ends_on: null, together: false }] : [],
+    customers: c ? [{ id: c.id, kind: c.kind, name: c.name, customer_number: c.number || null, holding_id: `h-${unit}`, unit_id: unit, floor_id: null, starts_on: null, ends_on: null, together: false, turns: true }] : [],
     people: c ? peopleOf(unit, 'demo').map((x, i) => ({ card_id: `${unit}-${i}`, name: x.name, role: 'tenant', unit_id: unit, customer_ids: [c.id] })) : [],
     accounts: opens ? [{ medium: 'electricity', tariffs: [{ id: 't1', name: 'תעריף הבניין' }], tariff_id: 't1', meters: [meter], left_out: [], by_hand: null }] : [],
   };

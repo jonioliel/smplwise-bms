@@ -75,6 +75,8 @@ export interface ViewCtx {
   defaultZone: DisplayZone | null;
   /** The feed is live and fresh: nothing physical is offered on a last-known copy. */
   live: boolean;
+  /** The server would open a door now: the feed is live, also while its copy waits to be read again. */
+  opens: boolean;
   rights: Rights;
   policy: StationsPolicy;
   places: PlaceMap | null;
@@ -277,7 +279,7 @@ export function doorButtons(v: ViewCtx, s: AccessStation): TemplateResult | type
       title=${label}
       data-state=${state}
       ?busy=${sending}
-      ?disabled=${!v.live || !s.online || sending || held}
+      ?disabled=${!v.opens || !s.online || sending || held}
       @click=${stop(() => v.door(s, lock.physical_index))}
       >${label}</wk-action-button
     >`;
@@ -629,7 +631,7 @@ export function drawerBody(v0: ViewCtx, s: AccessStation): TemplateResult {
                         data-wk-door=${`${s.id}/${lock.physical_index}`}
                         data-state=${v.actions.isHeld(`${s.id}/${lock.physical_index}`) ? 'held' : v.actions.releasing.has(`${s.id}/${lock.physical_index}`) ? 'sending' : 'idle'}
                         ?busy=${v.actions.releasing.has(`${s.id}/${lock.physical_index}`)}
-                        ?disabled=${!v.live || !s.online || v.actions.releasing.has(`${s.id}/${lock.physical_index}`) || v.actions.isHeld(`${s.id}/${lock.physical_index}`)}
+                        ?disabled=${!v.opens || !s.online || v.actions.releasing.has(`${s.id}/${lock.physical_index}`) || v.actions.isHeld(`${s.id}/${lock.physical_index}`)}
                         @click=${stop(() => v.door(s, lock.physical_index))}
                         >${v.actions.isHeld(`${s.id}/${lock.physical_index}`) ? t.door.held : v.actions.releasing.has(`${s.id}/${lock.physical_index}`) ? t.door.sending : t.door.open}</wk-action-button
                       >`

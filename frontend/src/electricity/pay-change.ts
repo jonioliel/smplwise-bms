@@ -3,12 +3,12 @@ import { customElement, property } from 'lit/decorators.js';
 import { confirmDialog } from '../components/confirm-dialog';
 import type { PayMove } from '../api/electricity-billing';
 import { tr } from '../i18n/msg/electricity';
-import { afterPayChange, payNames } from './pay-change-words';
+import { afterPayChange, payNames, payQuestion } from './pay-change-words';
 
 /** Read from left to right whatever stands around them. */
 const LTR: readonly string[] = ['branch', 'account', 'link'];
 
-/** PAY-DETAILS-CONFIRM-2800: what changes in the details the customers pay by, each as it is now and as it will be. */
+/** PAY-DETAILS-CONFIRM-2800, BILL-NOTE-OK-2810: what changes in the details the customers pay by and in the fixed note of the bills, each as it is now and as it will be. */
 @customElement('pay-change')
 export class PayChange extends LitElement {
   @property({ attribute: false }) changes: readonly PayMove[] = [];
@@ -44,7 +44,7 @@ export class PayChange extends LitElement {
 
 /** The question itself. It opens on "cancel": a key that was pressed by mistake changes nothing. */
 export const askPayChange = (changes: readonly PayMove[], how: Parameters<typeof afterPayChange>[0]): Promise<boolean> =>
-  confirmDialog({ heading: tr('לשנות את פרטי התשלום?'), body: html`<pay-change .changes=${changes} .effects=${afterPayChange(how)}></pay-change>`, confirmLabel: tr('אישור השינוי'), focusCancel: true });
+  confirmDialog({ heading: payQuestion(changes), body: html`<pay-change .changes=${changes} .effects=${afterPayChange(how, changes)}></pay-change>`, confirmLabel: tr('אישור השינוי'), focusCancel: true });
 
 declare global {
   interface HTMLElementTagNameMap {

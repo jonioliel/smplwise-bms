@@ -46,12 +46,15 @@ from . import energy_formula as fx
 from . import energy_periods as per
 from . import energy_pricing as px
 from . import energy_store as st
+from . import final_reading
 from . import how_to_pay
 from . import water_meters as wm
 from . import water_settings as ws
+from .customer_span import among
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
 from .energy_consumption import MeterWindow, between, data_until, is_held, meter_window
 from .energy_provider import Back, backs, climbed, coverage_of, odd_events
+from .natural_name import by_name
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water_billing")
@@ -163,7 +166,10 @@ class WaterReadings:
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         t = int(at.timestamp())
         lives = wm.epochs(self.conn, meter_id)
-        value, exact, before, after = ec.reading_between(*self.store.reading_around(meter_id, t), t, [int(_began(e).timestamp()) for e in lives[1:]])
+        around, begins = self.store.reading_around(meter_id, t), [int(_began(e).timestamp()) for e in lives[1:]]
+        if around[1] is not None and final_reading.is_at(self.conn, final_reading.WATER, meter_id, around[1][0]):
+            begins.append(around[1][0])  # as in electricity (energy_provider._between)
+        value, exact, before, after = ec.reading_between(*around, t, begins)
         life = next((e for e in reversed(lives) if _began(e).timestamp() <= t), None)
         return BoundaryReading(meter_id, at, _dt(before[0]) if before else None, before[1] if before else None,
                                _dt(after[0]) if after else None, after[1] if after else None, value, exact, life["id"] if life else None,
@@ -173,6 +179,17 @@ class WaterReadings:
         rows = self.conn.execute("""SELECT read_at, value_ml, effect FROM water_meter_manual_readings WHERE meter_id = ? AND voided_at IS NULL
                                     AND read_at >= ? AND read_at < ? ORDER BY read_at""", (meter_id, _iso(start), _iso(end))).fetchall()
         return [(_parse_iso(r["read_at"]), int(r["value_ml"]), r["effect"]) for r in rows]
+
+    def finals_not_counted(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[final_reading.NotCounted]:
+        """METER-REPLACE-REFUSED-READING-2810: electricity's rule. The last reading before it is the one that was counted last."""
+        out = []
+        for r in final_reading.rows(self.conn, final_reading.WATER, meter_id, start, end):
+            at = final_reading.when(r)
+            last = self.store.reading_around(meter_id, int(at.timestamp()) - 1)[0]
+            life = self.conn.execute("SELECT started_at FROM water_meter_epochs WHERE id = ?", (r["epoch_id"],)).fetchone()
+            known = last is not None and life is not None and last[0] >= int(_parse_iso(life["started_at"]).timestamp())
+            out.append(final_reading.NotCounted(at, int(r["value_ml"]) - last[1] if known and last is not None else None, r["effect_reason"] == final_reading.ABOVE_LIMIT))
+        return final_reading.left_out(out)
 
 
 def _began(epoch: sqlite3.Row) -> dt.datetime:
@@ -251,17 +268,21 @@ def billed_until(conn: sqlite3.Connection, meter_id: str) -> int | None:
 
 # ====================================================================== customers (the shared card, water's view of it)
 
-def water_accounts_of(conn: sqlite3.Connection, cid: str) -> list[sqlite3.Row]:
-    return conn.execute("SELECT id, name, status FROM water_accounts WHERE customer_id = ? AND deleted_at IS NULL ORDER BY name", (cid,)).fetchall()
+def water_accounts_of(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
+    mine, args = among("id", only)
+    return by_name(conn.execute(f"SELECT id, name, status FROM water_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine}", (cid, *args)).fetchall(), "name")
 
 
-def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, money: bool) -> dict[str, Any]:
-    """The shared customer card as the water screens show it: the water accounts count, the open water balance (money only)."""
-    out = eb.customer_dict(conn, row, contact)
+def customer_dict(conn: sqlite3.Connection, row: sqlite3.Row, contact: bool, money: bool, only: frozenset[str] | None = None,
+                  only_energy: frozenset[str] | None = None) -> dict[str, Any]:
+    """The shared customer card as the water screens show it: the water accounts count, the open water balance (money only). `only`,
+    `only_energy`: the accounts that are counted (services/customer_span.py); None: all."""
+    out = eb.customer_dict(conn, row, contact, only_energy)
     out["energy_account_count"] = out.pop("account_count")
-    out["account_count"] = len(water_accounts_of(conn, row["id"]))
+    out["account_count"] = len(water_accounts_of(conn, row["id"], only))
     if money:
-        open_ = conn.execute("SELECT total FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent')", (row["id"],)).fetchall()
+        mine, args = among("account_id", only)
+        open_ = conn.execute(f"SELECT total FROM water_bills WHERE customer_id = ? AND state IN ('issued', 'sent'){mine}", (row["id"], *args)).fetchall()
         out["open_balance"] = str(px.r2(sum((Decimal(r["total"] or "0") for r in open_), Decimal("0.00"))))
     return out
 
@@ -270,7 +291,7 @@ def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> d
     """The shared delete (energy_billing.delete_customer also refuses while a water account exists)."""
     eb.get_customer(conn, cid)
     if water_accounts_of(conn, cid):
-        raise conflict("customer_has_accounts", "ללקוח יש חשבונות פעילים. יש להעביר או למחוק אותם קודם.")
+        raise conflict("customer_has_accounts", "ללקוח יש קבוצות מונים פעילות. יש להעביר או למחוק אותן קודם.")
     return eb.delete_customer(conn, cid, base_revision)
 
 
@@ -383,7 +404,7 @@ def update_version(conn: sqlite3.Connection, tid: str, vid: str, effective_from:
     the values the editor saw - a mismatch is a `revision_conflict` (two managers editing the same version: no silent last write)."""
     row = _version_row(conn, tid, vid)
     if vid in _sealed_version_ids(conn):
-        raise conflict("tariff_period_sealed", "חיובים שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
+        raise conflict("tariff_period_sealed", "חשבונות שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
     if base is not None and (base.get("effective_from") != row["effective_from"] or base.get("price_mode") != row["price_mode"]
                              or _dec_or_none(base.get("water_price")) != Decimal(row["water_price"])
                              or _dec_or_none(base.get("sewage_price")) != Decimal(row["sewage_price"])):
@@ -393,7 +414,7 @@ def update_version(conn: sqlite3.Connection, tid: str, vid: str, effective_from:
         sealed = conn.execute("""SELECT 1 FROM water_bills WHERE number IS NOT NULL AND json_extract(snapshot_json, '$.account.tariff.id') = ?
                                  AND period_start < ? AND period_end > ? LIMIT 1""", (tid, old_from, effective_from.isoformat())).fetchone()
         if sealed:
-            raise conflict("tariff_period_sealed", "חיובים שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
+            raise conflict("tariff_period_sealed", "חשבונות שכבר הונפקו נשענים על המחיר הזה ולא ניתן לתקן אותו. הוסיפו מחיר חדש מתאריך מאוחר יותר.")
     clash = conn.execute("SELECT 1 FROM water_tariff_versions WHERE tariff_id = ? AND effective_from = ? AND id != ?", (tid, effective_from.isoformat(), vid)).fetchone()
     if clash:
         raise conflict("version_exists", "כבר קיים מחיר מהתאריך הזה. יש לערוך אותו במקום.")
@@ -420,14 +441,14 @@ def delete_version(conn: sqlite3.Connection, tid: str, vid: str) -> None:
     if conn.execute("SELECT COUNT(*) FROM water_tariff_versions WHERE tariff_id = ?", (tid,)).fetchone()[0] <= 1:
         raise conflict("tariff_in_use", "זה המחיר היחיד של התעריף.")
     if vid in _sealed_version_ids(conn):
-        raise conflict("tariff_in_use", "המחיר שימש בחיוב שהונפק ואינו ניתן למחיקה.")
+        raise conflict("tariff_in_use", "המחיר שימש בחשבון שהונפק ואינו ניתן למחיקה.")
     conn.execute("DELETE FROM water_tariff_versions WHERE id = ?", (vid,))
 
 
 def delete_tariff(conn: sqlite3.Connection, tid: str) -> None:
     get_tariff(conn, tid)
     if conn.execute("SELECT 1 FROM water_accounts WHERE tariff_id = ? AND deleted_at IS NULL LIMIT 1", (tid,)).fetchone():
-        raise conflict("tariff_in_use", "התעריף משמש חשבון פעיל.")
+        raise conflict("tariff_in_use", "התעריף משמש קבוצת מונים פעילה.")
     conn.execute("UPDATE water_tariffs SET deleted_at = ?, updated_at = ? WHERE id = ?", (now_iso(), now_iso(), tid))
 
 
@@ -436,14 +457,14 @@ def delete_tariff(conn: sqlite3.Connection, tid: str) -> None:
 def get_account(conn: sqlite3.Connection, aid: str) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM water_accounts WHERE id = ? AND deleted_at IS NULL", (aid,)).fetchone()
     if not row:
-        raise not_found("החשבון לא נמצא.")
+        raise not_found("קבוצת המונים לא נמצאה.")
     return row
 
 
 def get_account_any(conn: sqlite3.Connection, aid: str) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM water_accounts WHERE id = ?", (aid,)).fetchone()
     if not row:
-        raise not_found("החשבון לא נמצא.")
+        raise not_found("קבוצת המונים לא נמצאה.")
     return row
 
 
@@ -506,7 +527,7 @@ def _set_meters(conn: sqlite3.Connection, aid: str, meters: list[str]) -> None:
 def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, body: dict[str, Any], installation_tz: str) -> list[str]:
     row = get_account(conn, aid)
     if body["base_revision"] != row["revision"]:
-        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
+        raise conflict("revision_conflict", "קבוצת המונים השתנתה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
     f = _account_fields(conn, provider, body, row, installation_tz)
     meters = f.pop("_meters", None)
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
@@ -525,7 +546,7 @@ def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, 
 def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> int:
     row = get_account(conn, aid)
     if base_revision != row["revision"]:
-        raise conflict("revision_conflict", "החשבון שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
+        raise conflict("revision_conflict", "קבוצת המונים השתנתה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
     drafts = conn.execute("DELETE FROM water_bills WHERE account_id = ? AND state = 'draft'", (aid,)).rowcount
     conn.execute("UPDATE water_accounts SET deleted_at = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (now_iso(), now_iso(), aid))
     conn.execute("DELETE FROM water_account_meters WHERE account_id = ?", (aid,))
@@ -534,8 +555,8 @@ def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> in
 
 def meters_in_use(conn: sqlite3.Connection, meter_id: str) -> list[str]:
     """Names of the live accounts whose formula uses the meter (the retire guard, `meter_in_use`)."""
-    return [r[0] for r in conn.execute("""SELECT a.name FROM water_account_meters m JOIN water_accounts a ON a.id = m.account_id
-                                          WHERE m.meter_id = ? AND a.deleted_at IS NULL ORDER BY a.name""", (meter_id,)).fetchall()]
+    return [r["name"] for r in by_name(conn.execute("""SELECT a.id, a.name FROM water_account_meters m JOIN water_accounts a ON a.id = m.account_id
+                                                       WHERE m.meter_id = ? AND a.deleted_at IS NULL""", (meter_id,)).fetchall(), "name")]
 
 
 def account_dict(conn: sqlite3.Connection, provider: WaterReadings, row: sqlite3.Row, money: bool) -> dict[str, Any]:
@@ -692,15 +713,15 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         comp = fx.compile_formula(json.loads(account["formula_json"]), known=names_all.keys())
     except fx.FormulaError as e:
         raise eb.formula_error(e) from None
-    prices = price_versions(conn, account["tariff_id"])
+    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
+    w_end = until or w_end
+    prices = bl.prices_kept(KIND, conn, account, period, w_end, price_versions(conn, account["tariff_id"]))
     sewage_of = {p.id: p.sewage for p in prices}
     try:
         pieces = px.pieces(period.start, period.end, [px.PriceVersion(p.id, p.effective_from, p.water, p.mode) for p in prices], vat_rates(conn))
     except px.MissingRate as e:
         msg = "אין מחיר מים בתוקף לתאריך " if e.code == "tariff_missing" else "אין שיעור מע״מ בתוקף לתאריך "
         raise _err(422, e.code, msg + _fmt_date(e.day) + ".", date=e.day.isoformat()) from None
-    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
-    w_end = until or w_end
     bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
@@ -710,7 +731,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     windows: dict[str, MeterWindow] = {}
     for mid in comp.meter_ids:
         try:
-            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid), removals=removals)
+            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid), removals=removals, next_goes_on=not final)
         except ValueError:
             raise eb.edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
     lines: list[dict[str, Any]] = []
@@ -718,7 +739,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         exact = m3(comp.evaluate({mid: windows[mid].pieces_wh[i] for mid in comp.meter_ids}))
         if px.r3(exact) < 0:
             last = piece.end - dt.timedelta(days=1)
-            raise _err(422, "formula_negative", "התוצאה של נוסחת החשבון שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(last)
+            raise _err(422, "formula_negative", "התוצאה של נוסחת החישוב שלילית בתקופה " + _fmt_date(piece.start) + " - " + _fmt_date(last)
                        + ". יש לתקן את הנוסחה או את המונים.", period={"from": piece.start.isoformat(), "to": last.isoformat()}, m3=s3(exact))
         lines.append(_line(piece, "water", exact, piece.price.price))
         sewage = sewage_of.get(piece.price.id, Decimal(0))
@@ -753,6 +774,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.pruned_note(mid, name))
         elif w.start.kind == "first_reading":
             notes.append(eb.first_reading_note(mid, name, w.start.at, tz))
+        notes.extend(eb.false_reading_note(provider, mid, name, w, eb.false_numbers(provider, mid, w)))
         # I18N-SYSNOTES-2631: catalogue notes (`text_he` as before + `text_i18n`; energy_billing.bill_note), the sentences shared with
         # the electricity bill from there
         if known_to is None or known_to < w_end - patience:
@@ -764,7 +786,8 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
         bill_removed.tell_over(KIND, provider, w, w_start, taken)
         steps = [*eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
-                 *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))))]
+                 *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))),
+                 *eb.final_notes(provider, mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))))]
         notes += [*steps, *eb.subtracted_note(mid, name, coef, steps)]
         notes.extend(eb.removed_notes(KIND, mid, name, w, tz))
     if len(pieces) > 1:
@@ -773,6 +796,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     names = {mid: names_all.get(mid, mid) for mid in comp.meter_ids}
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
+    before = bl.paid_before(KIND, conn, replaces, totals["total"])
     snapshot = {
         "schema": SCHEMA, "medium": "water",
         "doc": {"title_he": "חשבון סופי לצריכת מים ודרישת תשלום" if final else "חשבון צריכת מים ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
@@ -790,7 +814,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
-        **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
+        **how_to_pay.for_paper(settings, totals["total"], bool(before)), **before,
     }
     return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 

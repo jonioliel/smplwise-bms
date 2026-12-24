@@ -94,6 +94,18 @@ def test_a_rollback_note_makes_a_not_compatible_migration_pass_and_a_short_one_d
     assert not not_a_comment.ok and not_a_comment.note is None
 
 
+def test_a_guarded_migration_leaves_out_a_column_that_is_there_and_an_ordinary_one_does_not():
+    """0266 names a column of 0261: the start-up leaves it out (db.GUARDED_MIGRATIONS), so once both are shipped the look at the next
+    release must be able to build the older schema."""
+    twice = "ALTER TABLE people ADD COLUMN ratio REAL;\n"
+    old = {**OLD, "0261_a.sql": twice, "0266_b.sql": twice + "ALTER TABLE people ADD COLUMN more TEXT;\n"}
+    verdicts, problems = run({"0268_c.sql": "ALTER TABLE people ADD COLUMN last TEXT;\n"}, old=old)
+    assert problems == [] and verdicts[0].compatible
+    assert "0263" not in md.guarded()
+    with pytest.raises(md.sqlite3.OperationalError, match="duplicate column"):
+        run({"0268_c.sql": "ALTER TABLE people ADD COLUMN last TEXT;\n"}, old={**OLD, "0261_a.sql": twice, "0263_b.sql": twice})
+
+
 def test_a_shipped_migration_changed_removed_or_renumbered_fails():
     old = {**OLD, "0002_doors.sql": "-- first text\nALTER TABLE doors ADD COLUMN floor TEXT;\n"}
     # only the comments changed: fine

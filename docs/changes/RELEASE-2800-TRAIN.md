@@ -352,3 +352,17 @@ with BILL-DRAFT-CLEANUP-2800 the merged `API_INVENTORY.md` said 2,214 routes and
 The rows in the train have their lines in `smplwise_vms/CHANGELOG.md`, in the section of 2.80.0 (DRAFT until the release). Here stand the lines of the rows that did not board yet, in both languages.
 
 None now: TURNOVER-HOUR-AND-CARD-2800 was the last one.
+
+## 8. The release gate and the publish (2026-12-24)
+
+* **Run 1, full:** at `962b3f9180`, 24 December 10:20 to 14:00 UTC, 219 min: **FAIL**.
+  requirements 1 pass; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 4 pass; release_check 1 pass; preview 36115 pass, 1 fail, 2 flaky, 12350 skipped; dev 1304 pass, 188 skipped; fixture 322 pass, 2 fail, 173 skipped; visual 72 pass; pixel 536 pass, 6 fail, 89 skipped; addon_build 1 pass; backend 55906 pass, 2 fail, 39 skipped.
+  11 failures in 6 places, all fixed in `01bb0be9e`:
+  * fixture: `evidence-local-user-create-2438.spec.ts` (2): **a fault of the product.** The pickers of a user offered a site, a building or a floor for the role of the customers, and the server refused it. They offer the whole installation only, and the test reads the scopes of each role.
+  * pixel: `evidence-wiskey-installer.spec.ts` (4) and `evidence-wiskey-live-validation-2390.spec.ts` (2): the pictures were from before DOOR-NAMES-AND-STALE-2800, which says "lock 1". Taken again.
+  * preview: `meters-ratio-2790.spec.ts` (1): the bill of a meter with a ratio opens the billing harness, which only the dev server has. The test is now `meters-ratio-bill-2790.spec.ts`, a file of the dev server.
+  * backend: `test_presence.py` (1): `customers_manager` is an add-on role, like the roles of the tenants, and has no `presence.report`. The test knows it now.
+  * backend: `test_wall_rooms_2630.py` (1): `scripts/migration_downgrade_check.py` did not apply a guarded migration as the start-up does. It does now, and has a test of its own.
+* **Run 2, targeted (`--after` run 1):** at `3970af4e3d` (`01bb0be9e` and the UI built from it), 24 December 14:51 to 15:12 UTC, 20 min: **PASS**. It ran what fell, what the fix touches and the core, not the whole gate again.
+  requirements 1 pass; tsc 1 pass; build 1 pass; build_resident 1 pass; fe_static 4 pass; release_check 1 pass; preview 3856 pass, 1092 skipped; dev 22 pass, 4 skipped; fixture 11 pass; visual 72 pass; pixel 25 pass, 1 skipped; addon_build 1 pass; backend 5990 pass, 12 skipped.
+* Tested on invented data only. Nothing was installed at a site.

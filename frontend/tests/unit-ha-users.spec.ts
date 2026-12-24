@@ -16,7 +16,7 @@ const user = (over: Partial<ManagedUser> = {}): ManagedUser => ({
   state: 'active', repair: null, person: true, created_at: '2026-10-16T08:00:00Z', created_by_name: 'מנהל', is_self: false, ...over,
 });
 const view = (over: Partial<HaUsersView> = {}): HaUsersView => ({
-  users: [], can_manage: true, actor_ha_admin: true, transport: 'supervisor', access: { state: 'ok', checked_at: null }, roles: [{ id: 'viewer', name: 'צופה' }],
+  users: [], can_manage: true, actor_ha_admin: true, transport: 'supervisor', access: { state: 'ok', checked_at: null }, roles: [{ id: 'viewer', name: 'צופה', building_least: false }],
   scopes: [{ type: 'installation', id: '*', name: 'כל ההתקנה' }], password: { min_length: 10, max_length: 128 }, limit: 50, ...over,
 });
 

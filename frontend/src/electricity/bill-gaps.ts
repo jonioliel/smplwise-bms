@@ -71,12 +71,12 @@ export class BillGaps extends ElecBase {
   private renderGap(g: Wire.EnergyBillingGap) {
     const words = { from: fmtDate(g.from), to: fmtDate(g.to) };
     return alertBox('warn', html`<span data-billing-gap=${g.from} ?data-cancelled=${g.cancelled}>${g.cancelled
-        ? tr('הימים {from} - {to} בלי חיוב. בוטל חיוב שכלל ימים מהם.', words)
-        : tr('פער בחיובים: הימים {from} - {to} נמצאים בין חיובים שהונפקו ואינם כלולים באף חיוב.', words)}</span>
+        ? tr('הימים {from} - {to} בלי חשבון. בוטל חשבון שכלל ימים מהם.', words)
+        : tr('פער בחשבונות: הימים {from} - {to} נמצאים בין חשבונות שהונפקו ואינם כלולים באף חשבון.', words)}</span>
       ${this.actions
         ? html`<div class="row" style="margin-block-start:0.7em">
             <sw-button size="sm" data-gap-draft ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.draft({ from: g.from, to: g.to }))}>${tr('הכנת טיוטה לימים האלה')}</sw-button>
-            ${this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-give-up ?disabled=${this.busy} @click=${() => this.ask({ from: g.from, to: g.to })}>${tr('אין צורך בחיוב')}</sw-button>` : nothing}
+            ${this.settles ? html`<sw-button size="sm" variant="ghost" data-gap-give-up ?disabled=${this.busy} @click=${() => this.ask({ from: g.from, to: g.to })}>${tr('אין צורך בחשבון')}</sw-button>` : nothing}
           </div>`
         : nothing}`);
   }
@@ -84,10 +84,10 @@ export class BillGaps extends ElecBase {
   private renderDialog(error: unknown) {
     const empty = !this.reason.trim();
     const days = this.asked;
-    return html`<elec-dialog heading=${tr('ימים בלי חיוב')} ?open=${days !== null} data-dialog="give-up" @close=${() => (this.asked = null)}>
+    return html`<elec-dialog heading=${tr('ימים בלי חשבון')} ?open=${days !== null} data-dialog="give-up" @close=${() => (this.asked = null)}>
       ${days
-        ? html`<div>${tr('הימים')} ${daysText(days)} ${tr('יישארו בלי חיוב, והאזהרה תיסגר. אפשר להחזיר אותה בכל זמן.')}</div>
-            <div class="fld"><label for="gr">${tr('למה אין צורך בחיוב')}</label>
+        ? html`<div>${tr('הימים')} ${daysText(days)} ${tr('יישארו בלי חשבון, והאזהרה תיסגר. אפשר להחזיר אותה בכל זמן.')}</div>
+            <div class="fld"><label for="gr">${tr('למה אין צורך בחשבון')}</label>
               <textarea id="gr" data-reason maxlength="300" class=${empty && this.touched ? 'err' : ''} aria-required="true" placeholder=${tr('חובה')} .value=${this.reason}
                 @input=${(e: Event) => { this.reason = (e.target as HTMLTextAreaElement).value; this.touched = true; }} @blur=${() => (this.touched = true)}></textarea>
               ${empty && this.touched ? html`<div class="msg" role="alert" data-reason-error>${tr('צריך לכתוב סיבה')}</div>` : nothing}</div>
@@ -100,7 +100,7 @@ export class BillGaps extends ElecBase {
 
   private renderSettled() {
     if (!this.givenUp.length) return nothing;
-    return html`<div class="card" data-card="given-up"><div class="hd"><b class="h3">${tr('ימים בלי חיוב')}</b></div>
+    return html`<div class="card" data-card="given-up"><div class="hd"><b class="h3">${tr('ימים בלי חשבון')}</b></div>
       <div class="list">${this.givenUp.map((g) => html`<div class="li" data-given-up=${g.from}><div class="grow"><div class="t1">${daysText(g)}</div>
           <div class="t2">${g.reason}</div><div class="t2">${g.by ? html`${g.by} · ` : nothing}${n(fmtDate(g.at))}</div></div>
         ${this.actions && this.settles ? html`<sw-button size="sm" variant="ghost" data-take-back ?disabled=${this.busy} @click=${() => void this.run(() => this.actions!.takeBack({ from: g.from, to: g.to }))}>${tr('החזרת האזהרה')}</sw-button>` : nothing}</div>`)}</div></div>`;

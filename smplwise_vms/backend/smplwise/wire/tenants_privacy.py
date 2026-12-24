@@ -84,6 +84,11 @@ class TenantPrivacyRequestOne(ExactModel):
     request: TenantPrivacyRequest
 
 
+class TenantPrivacyFulfilled(TenantPrivacyRequestOne):
+    """`left_over`, after an erasure: the customers that still have a detail the system does not know whose it is (the card asks)."""
+    left_over: list[str] = []
+
+
 class TenantPrivacyRecorded(ExactModel):
     """A request recorded on a resident's behalf (TENANTS-PRIVACY-ON-BEHALF). `existing`: an open request of that kind was there already
     (asked in the app, or recorded earlier) - it is the answer, and nothing new was recorded or logged."""

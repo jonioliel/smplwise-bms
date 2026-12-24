@@ -36,7 +36,7 @@ test.beforeEach(() => { globalThis.Date = StoryDate as DateConstructor; });
 test.afterEach(() => { globalThis.Date = RealDate; });
 
 /** The page around the bills: a home screen with the bills' part, and the payments tab; `gate` answers by path. */
-async function world(gate: Record<string, Answer>, over: { online?: boolean; features?: string[]; appVersion?: string | null; saved?: Record<string, unknown>; device?: string } = {}) {
+async function world(gate: Record<string, Answer>, over: { online?: boolean; features?: string[]; appVersion?: string | null; saved?: Record<string, unknown>; device?: string; lang?: 'he' | 'en' | 'ar' | 'ru' } = {}) {
   const dom = installMiniDom();
   await import('../src/resident/sections');
   const reg = await import('../src/resident/registry');
@@ -58,7 +58,7 @@ async function world(gate: Record<string, Answer>, over: { online?: boolean; fea
   const me = { device: { id: over.device ?? 'd1', kind: 'browser', label: 'Chrome', paired_at: '2026-06-12T10:00:00Z' }, cards: [], consent: { asked: false, answer: 'yes' }, new_devices: 0, features: over.features ?? ['payments', 'bills'] };
   let at = 'home';
   const ctx = {
-    lang: 'he', online: over.online ?? true, generation: ++generation, appVersion: over.appVersion ?? null, me,
+    lang: over.lang ?? 'he', online: over.online ?? true, generation: ++generation, appVersion: over.appVersion ?? null, me,
     api: { get: (p: string) => answer(p, p), send: (m: string, p: string, body: unknown) => answer(`${m} ${p} ${JSON.stringify(body)}`, `${m} ${p}`), image: (p: string) => answer(p, p) },
     saved: { read: (k: string) => saved.get(k) ?? null, write: (k: string, v: unknown) => { saved.set(k, v); } },
     t: (w: { he: string }) => w.he,
@@ -142,6 +142,7 @@ test.describe('RESIDENT-BILLS-UI-2800 what the screens decide', () => {
     expect([L.stepOf('0', 10), L.stepOf('0.001', 10), L.stepOf('5', 10), L.stepOf('10', 10), L.stepOf(null, 10), L.stepOf('0', 0)]).toEqual([0, 1, 25, 50, 0, 0]);
     expect(L.fileName('2026-12-1007/2')).toBe('bill-2026-12-1007-2.pdf');
     expect(L.fileName('../..\\חשבון 7')).toBe('bill-7.pdf');
+    expect(L.fileName('2026-12-1007/2', 'en')).toBe('bill-2026-12-1007-2-en.pdf');
     expect(L.numText('en', '12480.620', 3)).toBe('12,480.62');
     expect(L.minorOf('221.18')).toBe(22118);
     expect(L.minorOf('1234567.89')).toBe(123456789);
@@ -328,21 +329,30 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
     expect(w.all('[data-action="bill-paid-confirm"]')).toHaveLength(1);
   });
 
-  test('corrected after it was paid: what was paid, when, the right amount, and nothing to pay', async () => {
-    const b = corrected('electricity', '2026-11', { total: '214.10' });
-    await open(b);
-    const words = w.words();
-    expect(words).toContain('231.02');
-    expect(words).toContain('214.10');
-    expect(words).toContain('בינתיים אין מה לשלם.');
-    expect(w.all('[data-action="bill-paid"]')).toHaveLength(0);
-    expect(w.all('.tag')).toHaveLength(0);
-    w.end();
-    await open(corrected('electricity', '2026-11', { total: '231.02' }));
-    expect(w.words()).toContain('והסכום לא השתנה');
-    w.end();
-    await open(corrected('electricity', '2026-11', { corrected: null }));
-    expect(w.words()).toContain('החשבון הזה תוקן אחרי ששולם.');
+  // BILL-CORRECTION-PAID-2810: the mark holds no sum, so nothing says that somebody paid
+  for (const [total, way, says, end] of [
+    ['214.10', 'refund', 'להחזר ‏16.92', 'את ההפרש מסדרים מול ההנהלה.'], ['300.02', 'add', 'להשלמה ‏69 ₪', 'את ההפרש מסדרים מול ההנהלה.'], ['231.02', 'none', 'אין הפרש', 'אין מה לשלם.'],
+  ] as const) {
+    test(`corrected after it was marked as paid: the marked bill, the difference (${way}), and nothing to report`, async () => {
+      await open(corrected('electricity', '2026-11', { total }));
+      const words = w.words(), plain = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069\u00a0]/g, ' ').replace(/\s+/g, ' ');
+      expect(words).toContain('החשבון הקודם סומן כשולם');
+      for (const v of ['231.02', total, '2026-11-1007', end]) expect(words).toContain(v);
+      for (const v of plain(says).split(' ')) expect(plain(w.all('[data-difference]')[0].textContent ?? '')).toContain(v);
+      expect(w.all('[data-difference]')[0].getAttribute('data-difference')).toBe(way);
+      expect(words).not.toMatch(/שילמת|ששולם/);
+      expect(w.all('[data-action="bill-paid"]')).toHaveLength(0);
+      expect(w.all('.tag')).toHaveLength(0);
+    });
+  }
+
+  test('corrected after it was marked as paid: an answer without the difference says that alone', async () => {
+    for (const was of [null, { paid_total: '231.02', paid_on: '2026-12-14' } as never]) {
+      await open({ ...corrected('electricity', '2026-11'), corrected: was });
+      expect(w.words()).toContain('החשבון הזה תוקן אחרי שסומן כשולם.');
+      expect(w.all('[data-difference]')).toHaveLength(0);
+      w.end();
+    }
   });
 
   test('a cancelled bill (the gate has it no more) says so, and the list is read again', async () => {
@@ -384,6 +394,32 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
     w.end();
     await open({ ...STORY.items[0], file: false });
     expect(w.all('[data-action="bill-file"]')).toHaveLength(0);
+  });
+
+  test('BILL-PDF-ENGLISH-2810: both files, the one of the page\'s language first, each asked for at its own address and kept under its own name', async () => {
+    const files = { [`${DEC}/file`]: ok(PDF()), [`${DEC}/file/en`]: ok(PDF()) };
+    for (const [lang, first, second] of [['he', '', '/en'], ['ar', '', '/en'], ['en', '/en', ''], ['ru', '/en', '']] as const) {
+      await open(STORY.items[0], files, { lang });
+      const at = (action: string) => w.all(`[data-action="${action}"]`);
+      expect([at('bill-file').length, at('bill-file-other').length]).toEqual([1, 1]);
+      await w.press('[data-action="bill-file"]');
+      await w.press('[data-action="bill-file-other"]');
+      expect(w.asked.filter((p) => p.includes('/file')), lang).toEqual([`${DEC}/file${first}`, `${DEC}/file${second}`]);
+      w.end();
+    }
+    await open(STORY.items[0], { [`${DEC}/file`]: ok(PDF()), [`${DEC}/file/en`]: no(409, 'file_failed') });
+    expect(w.words()).toContain('הקובץ באנגלית');
+    await w.press('[data-action="bill-file-other"]');
+    expect(w.words()).toContain('הקובץ לא נפתח.');
+    expect(w.urls.made).toHaveLength(0);
+    await w.press('[data-action="bill-file"]');
+    expect(w.urls.made, 'the bill itself is still there').toHaveLength(1);
+    w.end();
+    await open({ ...STORY.items[0], file: false });
+    expect(w.all('[data-action="bill-file-other"]')).toHaveLength(0);
+    w.end();
+    await open(STORY.items[0], {}, { appVersion: '2.81.0' });
+    expect(w.all('[data-action="bill-file-other"]')).toHaveLength(0);
   });
 
   /** the story's bill, with what the management wrote about paying */
@@ -696,7 +732,7 @@ test.describe('RESIDENT-BILLS-UI-2800 what the page loads', () => {
 
   test('the bills reach the gate by its own routes only, and never through the operator\'s', () => {
     const paths = [...(code('bills.ts') + code('section-bills.ts')).matchAll(/['`](bills[^'`]*)['`]/g)].map((m) => m[1]).filter((p) => /^bills(\/|$)/.test(p));
-    expect([...new Set(paths)].sort()).toEqual(['bills', 'bills/${b.kind}/${b.id}/file', 'bills/${b.kind}/${b.id}/report', 'bills/${view.kind}/${view.id}', 'bills/usage']);
+    expect([...new Set(paths)].sort()).toEqual(['bills', 'bills/${b.kind}/${b.id}/file', 'bills/${b.kind}/${b.id}/file/en', 'bills/${b.kind}/${b.id}/report', 'bills/${view.kind}/${view.id}', 'bills/usage']);
   });
 });
 

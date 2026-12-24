@@ -13,7 +13,7 @@ import { ApiError, describeError } from '../api/client';
 import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
-import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, restoreBackup, setMeterBackup, uploadBackup, type BackupEntry } from '../api/backup';
+import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, mailLeftText, restoreBackup, setMeterBackup, uploadBackup, type BackupEntry } from '../api/backup';
 import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
@@ -40,7 +40,7 @@ function renderMeterBackup(h: SystemDiagnostics) {
   const m = h.meterBackup;
   if (!m) return nothing;
   const size = m.bytes != null && m.bytes > 0 ? tr(' (כרגע {fmtBytes})', { fmtBytes: fmtBytes(m.bytes) }) : '';
-  return html`<div class="row" data-backup-meters><span class="lbl">${tr('נתוני מוני החשמל')}<span class="muted">${m.on ? tr('כל הקריאות נכנסות לגיבוי{size}', { size }) : tr('בלי הקריאות עצמן; מונים, חיובים וסיכומים יומיים נכנסים תמיד')}</span></span>
+  return html`<div class="row" data-backup-meters><span class="lbl">${tr('נתוני מוני החשמל')}<span class="muted">${m.on ? tr('כל הקריאות נכנסות לגיבוי{size}', { size }) : tr('בלי הקריאות עצמן; מונים, חשבונות וסיכומים יומיים נכנסים תמיד')}</span></span>
       <sw-toggle data-backup-meters-toggle ?checked=${m.on} ?disabled=${!m.editable || h.meterBackupBusy} label=${tr('לכלול את נתוני המונים בגיבוי')} labelHidden
         @change=${(e: CustomEvent<{ checked: boolean }>) => void toggleMeterBackup(h, e.detail.checked)}></sw-toggle></div>
     ${h.meterBackupError ? html`<div class="msg err" role="alert" data-backup-meters-error>${h.meterBackupError}</div>` : nothing}`;
@@ -192,7 +192,7 @@ async function doRestore(h: SystemDiagnostics) {
     const safety = r.safety_archive ? ` · ${obr('safetyDone', { safety: r.safety_archive.name })}` : '';
     const parts = Object.entries(r.tables).filter(([k]) => TABLE_LABEL[k]).map(([k, n]) => counted(n, TABLE_LABEL[k]));
     const reset = r.passwords?.need_reset_count ? ` · ${bpt('resultNeedReset', { n: r.passwords.need_reset_count })}` : '';
-    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out);
+    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out) + mailLeftText(r.mail_recipients);
     h.restoreTarget = null;
     invalidateSettings();
     await h.loadBackups();

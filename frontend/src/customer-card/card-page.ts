@@ -7,12 +7,12 @@ import './card-corrections';
 import './card-view';
 import { ApiError, describeError } from '../api/client';
 import { turnovers } from '../api/customer-turnover';
-import { customerCard, customerParts, openBilling } from '../api/customers';
+import { customerCard, customerParts, openBilling, patchCustomer } from '../api/customers';
 import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { CustomerCard } from '../api/generated/wire-customers';
 import type { CustomerParts } from '../api/generated/wire-customer-parts';
 import { billsAccess, billsOpen, mayDraft } from '../electricity/access';
-import { canTurnover, turnoverDialog } from './turnover';
+import { turnoverDialog } from './turnover';
 import { href } from '../electricity/elec-routes';
 import { onRouteChange, parseRoute, pushRoute, replaceRoute } from '../router';
 import { residentsCss } from '../tenants/residents-styles';
@@ -22,6 +22,7 @@ import { tr } from '../i18n/msg/customer-card';
 import type { Layout } from './base';
 import type { CardChange } from './card-changes';
 import type { CardCorrection } from './card-corrections';
+import { leftOver, leftOverCss, type LeftOverAnswer } from './left-over';
 import type { Customer } from './model';
 import { billHref } from './routes';
 import { customerFrom } from './source';
@@ -59,6 +60,7 @@ export class CustomerCardPage extends LitElement {
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
+  @state() private deciding = false;
   private billing = false;
   /** The part that is open on a phone, or the pair on a tablet. In the address (`?part=`): Back closes it, and whoever comes back from a
    * bill is where he was. */
@@ -69,7 +71,7 @@ export class CustomerCardPage extends LitElement {
   private ro?: ResizeObserver;
   private stopRoute?: () => void;
 
-  static styles = [residentsCss, css`
+  static styles = [residentsCss, leftOverCss, css`
     :host { flex: 1 1 0; contain: size; gap: var(--sw-s-2); }
     .back { align-self: flex-start; flex: none; }
     .err { margin: 0; color: var(--sw-danger-text); flex: none; }
@@ -155,9 +157,9 @@ export class CustomerCardPage extends LitElement {
 
   /** The details of a customer of the bills are kept in the form he always had (his number, notes, accounts, removing him). */
   private edit() {
-    const billing = this.card?.billing;
-    if (billing && this.form && waterAccess().keeps) window.location.hash = this.form;
-    else if (billing && billsAccess().bills) window.location.hash = `${href.customer(billing.id)}?edit=1`;
+    const { billing, may } = this.card ?? {};
+    if (billing && this.form && may?.water_details) window.location.hash = this.form;
+    else if (billing && may?.details.includes('name')) window.location.hash = `${href.customer(billing.id)}?edit=1`;
     else this.change = 'details';
   }
 
@@ -171,6 +173,22 @@ export class CustomerCardPage extends LitElement {
     } catch (e) {
       this.problem = describeError(e);
       void this.load();
+    }
+  }
+
+  /** CUSTOMER-ERASE-NUMBER-2800: a detail that may be of a resident who was erased is kept as it is, or emptied. */
+  private async decide({ field, keep }: LeftOverAnswer) {
+    const c = this.card;
+    if (!c || this.deciding) return;
+    this.deciding = true;
+    this.problem = '';
+    try {
+      this.wrote(await patchCustomer(c.id, { revision: c.revision, [field]: keep ? (c[field] ?? '') : '' }));
+    } catch (e) {
+      this.problem = describeError(e);
+      void this.load();
+    } finally {
+      this.deciding = false;
     }
   }
 
@@ -205,14 +223,17 @@ export class CustomerCardPage extends LitElement {
     const energy = billsAccess();
     const now = this.card.holdings.filter((h) => h.running);
     const unit = now.length === 1 ? (now[0]?.unit_id ?? '') : '';
+    const turns = this.card.may?.turns ?? [];
     const can = {
-      edit: this.card.billing && !this.card.billing.closed ? energy.bills || (!!this.form && waterAccess().keeps) || this.parts.can.details : this.parts.can.details, places: this.parts.can.places,
-      account: energy.keeps, match: energy.keeps,
+      edit: this.parts.can.details || (!!this.card.billing && !this.card.billing.closed && !!this.form && !!this.card.may?.water_details), places: this.parts.can.places,
+      // his number is opened by whoever may change him; once he has one, an account on a meter of one's own building needs nothing more
+      account: energy.keeps && (!!this.card.billing || !!this.card.may?.details.includes('name')), match: energy.keeps,
       entry: !!this.card.may?.entry_day, apart: !!this.card.may?.separate,
-      turned: { next: canTurnover(this.parts.can.places), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && mayDraft(waterAccess()) : mayDraft(energy)) },
-      turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
+      turned: { next: (holding: string) => turns.includes(holding), bill: (medium: 'energy' | 'water') => (medium === 'water' ? billsOpen('water') && mayDraft(waterAccess()) : mayDraft(energy)) },
+      turnover: !now.some((h) => turns.includes(h.id)) ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
+      ${leftOver(this.card, this.deciding, (a) => void this.decide(a))}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
         @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-entry=${() => (this.correct = 'entry')} @card-apart=${() => (this.correct = 'apart')} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.wrote(e.detail.card)}></customer-card-changes>

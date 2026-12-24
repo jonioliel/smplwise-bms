@@ -1,1 +1,0 @@
-import{bl as o,J as s,bn as c}from"./index-DPJXFNu7.js";const n=()=>o("recording-proof"),t=()=>s("recording-proof/check"),g=()=>o("recording-proof/settings"),i=r=>c("recording-proof/settings",r);export{g as a,t as c,n as r,i as s};

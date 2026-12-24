@@ -51,8 +51,8 @@ interface SessionAnswer { session: string; expires_in: number; device_id?: strin
  * consent in the app) stays optional here: an older gate does not send it - see flow.consentMode. */
 export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts' | 'privacy_behalf'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
-/** RESIDENT-BILLS-UI-2800: the gate's answers about bills (`bills`, `bills/{kind}/{id}`, `bills/usage`). `how_to_pay` is what the management wrote
- * about paying: with a bill to pay only, and a field nobody filled is empty. */
+/** RESIDENT-BILLS-UI-2800: the gate's answers about bills (`bills`, `bills/{kind}/{id}`, `bills/usage`). `how_to_pay`: how to pay, as printed on
+ * the bill or, when it was not, as the management has it: with a bill to pay only, and a field nobody filled is empty. */
 export type BillRow = ResidentBillRow;
 export type Bills = ResidentBills;
 export type BillPlace = ResidentPlace;

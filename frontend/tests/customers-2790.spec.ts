@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CUSTOMERS } from '../src/customer-card/fixtures';
+import { CUSTOMERS, customerOf } from '../src/customer-card/fixtures';
 import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
-import { rowsWire } from './customer-card-wire';
+import { cardWire, rowsWire } from './customer-card-wire';
 import { ENTERED, FIRST, LEFT, card, limited, noRow, rowOf, turned } from './customer-turned-mock';
 import { ADMIN } from './page-access-fixtures';
 import { gotoApp } from './helpers/app-ready';
@@ -87,7 +87,7 @@ test.describe('a turnover after its window was closed', () => {
 
   test('of one place that passed on in two steps: the last step alone', async ({ page }) => {
     await bills(page);
-    await turned(page, 'c1', [{ ...LEFT, id: 't9' }, { ...LEFT, starts_on: null, undo: { possible: false, why: [{ code: 'changed_since', text: 'המקום או אחד החשבונות השתנו מאז ההחלפה.' }], permanent: [] } }]);
+    await turned(page, 'c1', [{ ...LEFT, id: 't9' }, { ...LEFT, starts_on: null, undo: { possible: false, why: [{ code: 'changed_since', text: 'המקום או אחת מקבוצות המונים השתנו מאז ההחלפה.' }], permanent: [] } }]);
     await card(page, 'c1');
     await expect(await rowOf(page, 't9')).toBeVisible();
     await noRow(page, 't1');
@@ -153,6 +153,16 @@ test('the card of a customer with one unit opens the turnover, on a phone as wel
   await expect(key).toHaveCount(1);
   await key.click();
   await expect(page.locator('customer-turnover-dialog [data-stage="choose"]')).toBeVisible(FIRST);
+});
+
+test('a stay the server does not let this person turn over has no key, whatever else he may do', async ({ page }) => {
+  await bills(page);
+  await turned(page, 'c7', []);
+  const wire = cardWire(customerOf('c7', 'demo'));
+  await page.route(/\/api\/v1\/customers\/c7$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...wire, may: { ...wire.may, turns: [] } }) }));
+  const units = await card(page, 'c7');
+  await expect(units.getByRole('listitem').first()).toBeVisible();
+  await expect(page.locator('customer-card-view').locator('[data-turnover], [data-turnover-hint]')).toHaveCount(0);
 });
 
 test('the last 24 hours in the card: the hour that has begun again is a bar of its own', async ({ page }) => {
@@ -245,7 +255,7 @@ test.describe('the customers page opens to whoever the server lets create a cust
     await bills(page, 'he', true, MANAGER);
     await gotoApp(page, at('/infra/electricity/customers'));
     await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'לקוחות' })).toBeVisible();
-    await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'חיובים' }), 'the bills stay with the permission of the bills').toHaveCount(0);
+    await expect(page.locator('[data-infra-pages]').getByRole('tab', { name: 'חשבונות' }), 'the bills stay with the permission of the bills').toHaveCount(0);
     await expect(page.locator('customer-list-view [data-customer-row]').first()).toBeVisible();
     await expect(page.locator('customer-list-view a[href$="/customers/new"]')).toBeVisible();
   });

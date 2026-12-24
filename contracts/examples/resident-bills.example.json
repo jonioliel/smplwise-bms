@@ -52,7 +52,7 @@
         "unit": "kwh",
         "total": "127.58",
         "state": "corrected_after_payment",
-        "corrected": {"paid_total": "131.02", "paid_on": "2030-02-20"},
+        "corrected": {"number": "2030-01-1007", "paid_total": "131.02", "paid_on": "2030-02-20", "difference": "-3.44"},
         "receipt": null,
         "report": null,
         "can_report": false,

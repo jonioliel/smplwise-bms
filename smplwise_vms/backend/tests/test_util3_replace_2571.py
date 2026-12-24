@@ -96,11 +96,12 @@ def _gap_wh(store, mid) -> int:
     return int(store.consumption(mid, LAST, int(time.time()) + 3600, tz=TZ, interval_floor=None)["wh"] or 0)
 
 
-def test_a_final_reading_above_the_power_cap_is_refused_and_nothing_changes(el):
+def test_a_final_reading_above_the_power_cap_is_not_saved_without_a_yes(el):
     c, db, store, mid, last = el
     before = c.get(f"{API}/meters/{mid}").json()
     r = c.post(f"{API}/meters/{mid}/replace", json=_body(c, mid, (last + 5_000_000) / 1000))  # 5,000 kWh in 12 h on a 100 kW meter
-    assert r.status_code == 422 and r.json()["code"] == "implausible", r.text
+    assert r.status_code == 409 and r.json()["code"] == "replacement_needs_confirm", r.text
+    assert r.json()["details"]["preview"]["final"]["reason"] == "implausible"  # METER-REPLACE-REFUSED-READING-2810: it was refused for good
     after = c.get(f"{API}/meters/{mid}").json()
     assert after["revision"] == before["revision"] and len(after["epochs"]) == len(before["epochs"]) == 1
     assert _gap_wh(store, mid) == 0
@@ -226,7 +227,7 @@ def _wgap(store, mid) -> int:
 def test_water_final_reading_cap_outlier_confirm_and_undo(water):
     c, store, mid, last = water
     r = c.post(f"{WAPI}/meters/{mid}/replace", json=_wbody(c, mid, (last + 3_000_000) / 1000))  # 3,000 L in 12 h at 100 L/h
-    assert r.status_code == 422 and r.json()["code"] == "implausible", r.text
+    assert r.status_code == 409 and r.json()["details"]["preview"]["final"]["reason"] == "implausible", r.text
     final = (last + 500_000) / 1000  # 500 L in 12 h where a day is 200 L
     p = c.post(f"{WAPI}/meters/{mid}/replace/preview", json=_wbody(c, mid, final))
     assert p.status_code == 200, p.text

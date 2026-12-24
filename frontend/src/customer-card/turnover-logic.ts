@@ -5,7 +5,7 @@
  */
 import { addDays, daysInclusive } from '../format/day-key';
 import type { AccountRef, NextAsk, ResidentAsk, TurnoverAsk, TypedAsk } from '../api/customer-turnover';
-import type { CustomerHolding } from '../api/generated/wire-customers';
+import type { CustomerCard, CustomerHolding } from '../api/generated/wire-customers';
 import type { Turnover, TurnoverAccount, TurnoverIssue, TurnoverManual, TurnoverPreview, TurnoverReading, TurnoverSame } from '../api/generated/wire-customer-turnover';
 import type { TurnoverStart } from './turnover';
 
@@ -253,6 +253,9 @@ export const idsOfSame = (same: readonly TurnoverSame[]): string[] => same.flatM
 // ------------------------------------------------------------------------------------------------ after the save
 
 /** A turnover of this stay that this customer left by: the newest one. */
+/** Whether the server lets this person go on with a stay: turn it over, or read (and undo) the turnover that was made of it. */
+export const mayTurn = (card: Pick<CustomerCard, 'may'>, stay: Pick<CustomerHolding, 'id'>, made: Pick<Turnover, 'undo'> | null): boolean =>
+  !!card.may?.turns.includes(stay.id) || (!!made && !made.undo.why.some((w) => w.code === 'not_allowed'));
 export const turnoverOf = (list: readonly Turnover[], holdingId: string): Turnover | null => list.find((t) => t.side === 'leaving' && t.place?.holding_id === holdingId) ?? null;
 export const textsOf = (issues: readonly TurnoverIssue[]): string[] => [...new Set(issues.map((i) => i.text))];
 

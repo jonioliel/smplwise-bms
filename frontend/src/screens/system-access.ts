@@ -89,6 +89,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { secondaryIdentity } from './user-identity'; // UXREST2-295: name and username shown once when equal
 import '../home/sw-home-admin'; // HOME-SIMPLE-2420: the home interface tab
 import { tr } from '../i18n/msg/system-a';
+import { forCustomers, keptScope, scopesFor } from '../api/role-scope';
 import { errLineStyles, ltrStyles } from '../styles/fragments';
 import { ToastController } from '../components/toast-controller';
 
@@ -619,6 +620,10 @@ export class SystemAccess extends LitElement {
     this.wizard = { subjectKind: kind, subjectId: id, subjectName: name, roleId, scopeKey: first ? `${first.type}:${first.id}` : 'installation:*', effect: 'allow' };
   }
 
+  private pickRole(w: Wizard, roleId: string) {
+    this.wizard = { ...w, roleId, scopeKey: keptScope(forCustomers(this.roles?.roles.find((r) => r.id === roleId)), w.scopeKey) };
+  }
+
   /** T055: switch the wizard between a place (installation / site / building / floor) and a single camera. */
   private pickScopeKind(w: Wizard, camera: boolean) {
     const opts = this.scopeOptions.filter((s) => (s.type === 'camera') === camera);
@@ -666,7 +671,7 @@ export class SystemAccess extends LitElement {
 
   private async saveWizard() {
     const w = this.wizard;
-    if (!w) return;
+    if (!w?.scopeKey) return;
     const [scopeType, scopeId] = w.scopeKey.split(':') as [string, string];
     if (w.subjectKind === 'group') {
       const g = this.groups?.find((x) => x.id === w.subjectId);
@@ -845,7 +850,8 @@ export class SystemAccess extends LitElement {
     const deny = w.effect === 'deny';
     // T055: a camera is its own kind of scope - the picker lists only the cameras the server says are in reach
     const assignRole = role?.permissions.includes('rbac.assign') ?? false;
-    const placeOpts = this.scopeOptions.filter((s) => s.type !== 'camera');
+    const customers = forCustomers(role); // CUSTOMER-ROLE-BUILDING-2810: for a building at least
+    const placeOpts = scopesFor(customers, this.scopeOptions.filter((s) => s.type !== 'camera'));
     const cameraOpts = this.scopeOptions.filter((s) => s.type === 'camera');
     const onCamera = w.scopeKey.startsWith('camera:');
     return html`<div class="wiz">
@@ -857,14 +863,14 @@ export class SystemAccess extends LitElement {
             <option value="allow" ?selected=${!deny}>${tr('הרשאה — מוסיף את הרשאות התפקיד בהיקף')}</option>
             <option value="deny" ?selected=${deny}>${tr('חסימה — מסיר את הרשאות התפקיד בהיקף, גם אם שיוך אחר מרשה')}</option>
           </select></sw-field>`}
-      <sw-field label=${tr('תפקיד')}><select data-wizard-role @change=${(e: Event) => (this.wizard = { ...w, roleId: (e.target as HTMLSelectElement).value })}>${this.roles.roles.map((r) => html`<option value=${r.id} ?selected=${r.id === w.roleId}>${r.name}</option>`)}</select></sw-field>
+      <sw-field label=${tr('תפקיד')}><select data-wizard-role @change=${(e: Event) => this.pickRole(w, (e.target as HTMLSelectElement).value)}>${this.roles.roles.map((r) => html`<option value=${r.id} ?selected=${r.id === w.roleId}>${r.name}</option>`)}</select></sw-field>
       <sw-field label=${tr('סוג היקף')}><select data-wizard-scope-kind @change=${(e: Event) => this.pickScopeKind(w, (e.target as HTMLSelectElement).value === 'camera')}>
         <option value="place" ?selected=${!onCamera}>${tr('התקנה / אתר / מבנה / קומה')}</option>
-        <option value="camera" ?selected=${onCamera} ?disabled=${!cameraOpts.length || systemRole || assignRole}>${tr('מצלמה')}</option>
+        <option value="camera" ?selected=${onCamera} ?disabled=${!cameraOpts.length || systemRole || assignRole || customers}>${tr('מצלמה')}</option>
       </select></sw-field>
       ${onCamera
         ? html`<sw-field label=${tr('מצלמה')}><select data-wizard-camera @change=${(e: Event) => (this.wizard = { ...w, scopeKey: (e.target as HTMLSelectElement).value })}>${cameraOpts.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === w.scopeKey}>${s.name.replace(/^מצלמה · /, '')}</option>`)}</select></sw-field>`
-        : html`<sw-field label=${tr('היקף')}><select data-wizard-scope @change=${(e: Event) => (this.wizard = { ...w, scopeKey: (e.target as HTMLSelectElement).value })}>${placeOpts.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === w.scopeKey} ?disabled=${systemRole && s.type !== 'installation'}>${s.name}</option>`)}</select></sw-field>`}
+        : html`<sw-field label=${tr('היקף')}><select data-wizard-scope @change=${(e: Event) => (this.wizard = { ...w, scopeKey: (e.target as HTMLSelectElement).value })}>${w.scopeKey ? nothing : html`<option value="" disabled selected>${tr('יש לבחור היקף')}</option>`}${placeOpts.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === w.scopeKey} ?disabled=${systemRole && s.type !== 'installation'}>${s.name}</option>`)}</select></sw-field>`}
       ${onCamera ? html`<div class="hint" data-camera-scope-hint>${tr('היקף מצלמה: ההרשאות חלות על המצלמה הזו בלבד — שידור חי, הקלטות, אירועים וייצוא שלה. במפה תוצג תוכנית הקומה שלה עם המצלמה הזו בלבד, בלי התקנים ובלי מצלמות אחרות. חסימה ברמה רחבה יותר (קומה, אתר, התקנה) גוברת גם עליה.')}</div>` : nothing}
       ${this.directory?.delegated ? html`<div class="hint" data-delegated-hint>${tr('כמנהל אתר מוצגים רק התפקידים שמותר לך להאציל וההיקפים שבאחריותך. אינך משנה את השיוכים של עצמך ואינך יוצר חסימות.')}</div>` : nothing}
       ${w.subjectKind === 'group' ? html`<div class="hint">${tr('לפני השמירה תוצג ההשפעה על כל אחד מחברי הקבוצה.')}</div>` : nothing}
@@ -979,7 +985,7 @@ export class SystemAccess extends LitElement {
                   <div class="hint">${tr('אין כאן כפתור לשינוי הסיסמה של מערכת הבית או להפיכה למנהל שלה. מנהל במערכת הבית אינו מקבל תפקיד ב־Arx אוטומטית.')}</div>`}
               <div slot="footer" class="dfoot">
                 ${this.wizard
-                  ? html`<sw-button variant="primary" size="sm" icon="check" data-wizard-save ?disabled=${this.busy} @click=${() => this.saveWizard()}>${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.wizard = null)}>${tr('ביטול')}</sw-button>`
+                  ? html`<sw-button variant="primary" size="sm" icon="check" data-wizard-save ?disabled=${this.busy || !this.wizard?.scopeKey} @click=${() => this.saveWizard()}>${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.wizard = null)}>${tr('ביטול')}</sw-button>`
                   : html`${canAssign && !(dir.delegated && u.is_self) ? html`<sw-button variant="primary" size="sm" icon="plus" data-assign @click=${() => this.startWizard('user', u.id, u.name)}>${tr('שיוך תפקיד')}</sw-button>` : nothing}
                     <sw-button variant="ghost" size="sm" icon="shield" data-user-effective @click=${() => { this.previewUser = u.id; this.selected = null; this.setTab('effective'); void this.runPreview(); }}>${tr('הרשאות אפקטיביות')}</sw-button>
                     ${this.pageButton('user', u.id)}`}
@@ -1033,7 +1039,7 @@ export class SystemAccess extends LitElement {
                     ${canManage && inUse ? html`<div class="hint" data-group-in-use>${tr('מחיקה אפשרית רק לקבוצה ללא חברים וללא שיוכים — הסר אותם קודם.')}</div>` : nothing}`}
                 <div slot="footer" class="dfoot">
                   ${this.wizard
-                    ? html`<sw-button variant="primary" size="sm" icon="check" data-wizard-save ?disabled=${this.busy} @click=${() => this.saveWizard()}>${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.wizard = null)}>${tr('ביטול')}</sw-button>`
+                    ? html`<sw-button variant="primary" size="sm" icon="check" data-wizard-save ?disabled=${this.busy || !this.wizard?.scopeKey} @click=${() => this.saveWizard()}>${tr('שמור שיוך')}</sw-button><sw-button variant="ghost" size="sm" @click=${() => (this.wizard = null)}>${tr('ביטול')}</sw-button>`
                     : html`${canAssign
                         ? html`<sw-button variant="primary" size="sm" icon="check" data-group-save-members ?disabled=${this.busy || !this.members} @click=${() => this.saveMembers(g)}>${tr('שמור חברים')}</sw-button>
                           <sw-button size="sm" icon="plus" data-group-bind ?disabled=${this.busy} @click=${() => this.startWizard('group', g.id, g.name)}>${tr('שיוך תפקיד')}</sw-button>`
