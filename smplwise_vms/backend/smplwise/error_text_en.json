@@ -1413,6 +1413,7 @@
 "יש לשלוח אובייקט של הגדרות.": "Send a settings object.",
 "יש לשלוח חוק או מזהה חוק.": "Send a rule or a rule ID.",
 "יש לתת שם.": "A name is required.",
+"יש מחיר אחר בין התאריך החדש לתאריך של המחיר הזה, והוא היה מחליף את המחיר המתוקן. תקנו את המחיר בלי להזיז אותו, או מחקו קודם את המחיר האחר.": "Another price begins between the new date and the date of this price, and it would take over from the corrected one. Correct the price without moving it, or delete the other price first.",
 "יש מצב חירום פעיל - יש לשחרר אותו לפני כיבוי הלחצנים.": "An emergency is active - release it before turning the buttons off.",
 "יש מצלמה שעדיין לא ברור אם השתנתה.": "There is a camera where it is still unclear whether it changed.",
 "יש נקודות חובה שלא סומנו.": "Some mandatory checkpoints have not been ticked.",

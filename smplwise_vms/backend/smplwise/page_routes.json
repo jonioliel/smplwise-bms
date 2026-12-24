@@ -349,6 +349,7 @@
   {"path": "/infra/water/alerts", "pages": ["#/infra/water/meters", "#/infra/water/usage", "#/infra/water/alerts", "#/infra/water/accounts", "#/infra/water/bills", "#/infra/water/customers", "#/infra/water/settings"]},
   {"path": "/infra/water/settings", "pages": ["#/infra/water/settings"]},
   {"path": "/infra/water/settings", "methods": ["GET"], "pages": ["#/infra/water/meters", "#/infra/water/usage", "#/infra/water/alerts", "#/infra/water/accounts", "#/infra/water/settings"]},
+  {"path": "/infra/water/places", "pages": ["#/infra/water/meters", "#/infra/water/alerts"]},
   {"path": "/infra/water/meters", "pages": ["#/infra/water/meters", "#/infra/water/usage", "#/infra/water/alerts", "#/infra/water/accounts", "#/infra/water/settings", "#/system/unmapped"]},
   {"path": "/infra/water/meters", "methods": ["GET"], "pages": ["#/home", "#/infra/water/meters", "#/infra/water/usage", "#/infra/water/alerts", "#/infra/water/accounts", "#/infra/water/settings", "#/system/unmapped"]},
   {"path": "/infra/water/consumption", "pages": ["#/home", "#/infra/water/meters", "#/infra/water/usage", "#/infra/water/alerts", "#/infra/water/accounts", "#/infra/water/settings"]},

@@ -26,7 +26,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import account_span, bill_gaps, customers
 from ..services import before_issue
 from ..services import bill_ledger as bl
-from ..services import bill_removed
+from ..services import bill_removed, bill_unbilled
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -996,8 +996,15 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
 
 @router.get("/energy/bills/{bid}/before-issue", **wire(W.EnergyBeforeIssue))
 def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters."""
-    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), get_provider(conn, settings_of(request))).api()
+    """What the issue dialog says: days of this draft that another issued bill already charges, unusual readings of its meters, and an issued bill with
+    another decision about the same jump. An issued bill says only the last one."""
+    provider = get_provider(conn, settings_of(request))
+
+    def correction(row: sqlite3.Row, off: list[bill_removed.Removal]) -> eb.Computed:
+        p = per.Period(eb._date(row["period_start"]), eb._date(row["period_end"]))
+        return eb.compute(conn, provider, bl.owned(eb.get_account_any(conn, row["account_id"]), row), p, replaces=row, removals=off)
+
+    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), provider, correction, rights.itself(conn, principal, BILLS)).api()
 
 
 def _jump(request: Request, conn: sqlite3.Connection, principal: Principal, bid: str, body: JumpIn, preview: bool = False) -> tuple[sqlite3.Row, bill_removed.Change]:
@@ -1045,13 +1052,13 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
     acc = bl.owned(eb.get_account_any(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
-    today = _today(acc["timezone"])
-    if today < p.end:
-        raise ApiError(422, "period_invalid", "התקופה עוד לא הסתיימה; אפשר להנפיק רק אחרי סופה.")
+    today, provider = _today(acc["timezone"]), get_provider(rconn, settings_of(request))
+    earliest = bl.first_issue_day(eb.KIND, rconn, provider, acc, json.loads(bill["snapshot_json"]), p, eb.now_utc())
     issue_date = body.issue_date or today
-    if issue_date > today or issue_date < p.end:
+    if issue_date > today or issue_date < earliest:
         raise ApiError(422, "validation", "תאריך ההנפקה חייב להיות אחרי סוף התקופה ולא בעתיד.", details={"fields": ["issue_date"]})
-    comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
+    comp = eb.compute(rconn, provider, acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
+    hours = bill_unbilled.read(eb.KIND, rconn, provider, bill, comp.snapshot)
     stale = comp.total != bill["total"] or comp.kwh != bill["kwh"]
     with _db(request).connection(label="energy.bill.issue") as w:
         cur = eb.get_bill(w, bid)
@@ -1068,7 +1075,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_kwh": bill["kwh"], "new_kwh": comp.kwh, "row_version": fresh["row_version"]})
         eb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
-                found=before_issue.look(eb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
+                found=before_issue.look(eb.KIND, w, cur, comp.snapshot, comp.readings, hours), seen=body.seen, reason=body.reason)
         return _bill(w, principal, eb.get_bill(w, bid))
 
 

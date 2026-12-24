@@ -19,6 +19,7 @@ from . import ha_sync
 from . import meter_alerts as ma
 from . import meter_history as mh
 from . import meter_measurements as mm
+from . import meter_ratio as mr
 from . import meter_totals as mt
 from . import meter_tree
 from .energy_provider import EnergyProvider
@@ -87,7 +88,7 @@ def _sum_line(line: Mapping[str, Mapping[int, float]], ids: Sequence[str], b: in
     return sum(known.values()) if known and all(i in known for i in must) else None
 
 
-def _summary(read: Reading, store: mh.MeasureStore | None, now: float) -> dict[str, Any]:
+def _summary(conn: sqlite3.Connection, read: Reading, store: mh.MeasureStore | None, now: float) -> dict[str, Any]:
     """The building now, from its sums (meter_totals). The load of the last hours is of the meters that make the load now."""
     totals, load = read.out(), read.load()
     out: dict[str, Any] = {"source": None, "meter_ids": [], "power_kw": None, "power_reason": None, "power_read_at": None, "missing": 0, "yesterday_kw": None, "peak_kw": None,
@@ -105,7 +106,7 @@ def _summary(read: Reading, store: mh.MeasureStore | None, now: float) -> dict[s
     if store is not None:
         must = [i for i in made if i in p.mains]
         start, end = _window(now, 48)
-        line, day = store.quarter_hours(start, end), 86400 // QUARTER_S
+        line, day = store.quarter_hours(start, end, mr.measured_by(conn, made)), 86400 // QUARTER_S
         last_day = [(b, w) for b in range(day, 2 * day) if (w := _sum_line(line, made, b, must)) is not None]
         before = _sum_line(line, made, day - 1, must)
         out["yesterday_kw"] = None if before is None else round(before / 1000, 3)
@@ -146,7 +147,7 @@ def page(conn: sqlite3.Connection, principal: Principal, p: EnergyProvider, stor
     return {"now": _iso(now), "connected": connected, "reason": reason,
             "tree": {"configured": tree.configured, "revision": tree.revision, "not_placed": sum(1 for i in scope.ids if i not in tree.parent)},
             "limits": limits.out(), "customers_visible": names,
-            "summary": {**_summary(read, store, now),
+            "summary": {**_summary(conn, read, store, now),
                         "meters": {"total": len(state), "reporting": state.count("reporting"), "not_reporting": state.count("not_reporting"), "paused": state.count("paused")},
                         "alerts": ma.counts(alerts)},
             "meters": meters, "alerts": alerts, **scope.extra}
@@ -171,7 +172,7 @@ def lines(conn: sqlite3.Connection, principal: Principal, store: mh.MeasureStore
     """The load of every meter by quarter hour; a meter nothing was ever read of in these hours has no line."""
     scope = Scope(conn, principal, building)
     start, end = _window(now, hours)
-    got = store.quarter_hours(start, end) if store is not None else {}
+    got = store.quarter_hours(start, end, mr.measured_by(conn)) if store is not None else {}
     many = (end - start) // QUARTER_S
     items = [{"meter_id": i, "values": [None if (w := got[i].get(b)) is None else round(w / 1000, 3) for b in range(many)]} for i in scope.ids if i in got]
     return {"start": start, "step_seconds": QUARTER_S, "unit": "kW", "reason": "no_meters" if not scope.rows else None if items else "no_history", "items": items, **scope.extra}
@@ -214,7 +215,8 @@ def history(conn: sqlite3.Connection, store: mh.MeasureStore | None, tz: Any, *,
     if store is None:
         return {"key": key, "unit": mh.UNITS[key], "start": start, "end": end, "step_seconds": mh.step_of(start, end, 0), "kept_from": None,
                 "items": [mh.nothing(i, s, (i, s) in measured) for i in ids for s in chosen]}
-    return mh.lines(store, ids, key, chosen, start, end, detail_from=int(now - vals["energy.measure_detail_days"] * 86400), tz=tz, measured=measured)
+    return mh.lines(store, ids, key, chosen, start, end, detail_from=int(now - vals["energy.measure_detail_days"] * 86400), tz=tz, measured=measured,
+                    factors=mr.measured_by(conn, ids))
 
 
 def alerts(conn: sqlite3.Connection, principal: Principal, building: str | None, *, state: str, kind: str | None, meter_id: str | None, limit: int, before: str | None) -> dict[str, Any]:

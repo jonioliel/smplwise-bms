@@ -113,7 +113,7 @@ class EnergyBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
-    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "previous_bill"] | None = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "previous_bill", "auto_failed"] | None = None
     """BILL-SAME-DAYS-WARN-2800: why a draft waits; only for energy.bills holders, null for any other bill."""
     waits_for_period: EnergyPeriod | None = None
     """BILL-JUMP-REMOVE-2800: previous_bill only, the days of the bill that has to be issued first."""
@@ -691,6 +691,18 @@ class EnergyOddReading(WireModel):
     """The formula of the bill takes the meter off, so more of the meter is less of the bill."""
 
 
+class EnergyOtherBill(WireModel):
+    """Another issued bill, by its number and its days."""
+    id: str
+    number: str
+    period: EnergyPeriod
+
+
+class EnergyDecidedBill(EnergyOtherBill):
+    correction_id: str | None
+    """The draft that corrects it, when there is one."""
+
+
 class EnergyRemovedJump(WireModel):
     """BILL-JUMP-REMOVE-2800: a false jump that was taken off this bill. `amount`: off this bill; `jump`: how large the whole jump was."""
     meter: EnergyMeterRef
@@ -700,12 +712,52 @@ class EnergyRemovedJump(WireModel):
     jump: str
     bill: str | None
     """The number of the earlier bill it was decided in; null when it was decided here, and then it can be put back."""
+    decided: EnergyDecidedBill | None
+    """BILL-JUMP-MIDNIGHT-2810: that earlier bill, where the jump is put back; null for whoever may not correct bills."""
 
 
 class EnergyJumpPreview(WireModel):
     """What the bill would be with a jump taken off or put back; nothing is written."""
     amount: str
     total: str
+
+
+class EnergyBillRef(WireModel):
+    id: str
+    number: str | None
+
+
+class EnergyUnbilledHours(WireModel):
+    """Hours of a meter around a turnover that are on nobody's bill."""
+    meter: EnergyMeterRef
+    from_: str = Field(alias="from")
+    to: str
+    amount: str | None
+    """In the unit of the bill; null while the meter is quiet and nobody knows."""
+    bill: EnergyBillRef | None
+    """The last bill of who left, that a correction would add them to; null when it is the bill that is asked about."""
+
+
+class EnergyJumpApart(WireModel):
+    """A jump that is in two bills: what this one takes off, and what the other one does, over the whole of it."""
+    meter: EnergyMeterRef
+    day: str
+    here: str
+    there: str | None
+
+
+class EnergyAlsoCorrect(WireModel):
+    """BILL-JUMP-MIDNIGHT-2810: another issued bill has a part of the same jump and was made with another decision about it. The later decision counts, so
+    `needs` says which of the two is to be corrected. For whoever may not correct bills only `needs` and the jump: there is another bill, and nothing of it."""
+    bill: EnergyOtherBill | None
+    needs: Literal["other", "this"]
+    correction_id: str | None
+    """The draft that corrects the bill that needs it, when there is one."""
+    change: str | None
+    """What the correction adds to that bill, or takes off it (kWh, m3); null when only the correction can say."""
+    total: str | None
+    new_total: str | None
+    jumps: list[EnergyJumpApart]
 
 
 class EnergyBeforeIssue(WireModel):
@@ -715,11 +767,14 @@ class EnergyBeforeIssue(WireModel):
     small: list[EnergyOddReading]
     """Jumps that are ordinary for the meter, or hardly change the bill: told, and asked about no more than `unchecked_until`."""
     removed: list[EnergyRemovedJump]
+    unbilled_hours: list[EnergyUnbilledHours]
     unchecked_until: str | None
     """The last day of the bill whose readings were deleted already, so nothing can be said about them; it asks for no confirmation."""
     revision: str | None
     reason_required: bool
     """The issue needs a `reason`: a reading of a meter is unusual (409 `issue_needs_confirmation`, 422 `issue_reason_required`)."""
+    also: list[EnergyAlsoCorrect]
+    """Told, and not asked about. An issued bill says only this."""
 
 
 class EnergyAutoRun(WireModel):

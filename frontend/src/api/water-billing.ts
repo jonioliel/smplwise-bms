@@ -134,7 +134,7 @@ export const waterBilling = {
   markSent: (b: Bill, how: 'email' | 'hand' | 'other', note = '') => post<Bill>(`${W}bills/${b.id}/sent`, { how, note, row_version: b.row_version }),
   markPaid: (b: Bill, reference = '') => post<Bill>(`${W}bills/${b.id}/paid`, { reference, row_version: b.row_version }),
   void: (b: Bill, reason: string) => post<Bill>(`${W}bills/${b.id}/void`, { reason, row_version: b.row_version }),
-  correct: (b: Bill) => post<Bill>(`${W}bills/${b.id}/correct`, { client_request_id: requestId() }),
+  correct: (b: Pick<Bill, 'id'>) => post<Bill>(`${W}bills/${b.id}/correct`, { client_request_id: requestId() }),
   // the alert snooze (section 16)
   snooze: (eventId: string, minutes?: number) => post<Wire.WaterEvent>(path`infra/water/events/${eventId}/snooze`, minutes === undefined ? {} : { minutes }),
   unsnooze: (eventId: string) => del(path`infra/water/events/${eventId}/snooze`),

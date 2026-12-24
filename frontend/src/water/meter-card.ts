@@ -12,7 +12,10 @@ import { checkedOf } from '../components/sw-checkbox-logic';
 import type * as Wire from '../api/generated/wire-consumption';
 import { nightRuleOff, water, type ManualReading, type MeterDetail, type NightWindow, type WaterEvent } from '../api/water';
 import type { SnoozeSettings } from '../api/water-billing';
+import { placeIds, placeKey } from '../electricity/connect-logic';
+import { placeGroups } from '../electricity/connect-words';
 import { fmtDate } from '../electricity/format';
+import '../electricity/place-gap';
 import { spotOf } from '../electricity/unit-name';
 import { snoozedToast } from './billing-format';
 import { waterZone } from './access';
@@ -42,11 +45,11 @@ const inWindow = (m: number, r: NightWindow) => {
  * The water meter card (section 5.1): the electricity card's drawer (electricity/meter-card.ts) with water content - the chip, the facts
  * (אזור, קריאה נוכחית, דיווח אחרון, יחידה, סוג, ספיקת לילה, כללי דליפה), the consumption chart 24 שעות / 30 ימים / 12 חודשים (the 24-hour
  * view shades the night window; a leak paints its bars red), the open alerts with אישור + the snooze split button (water.ack), the counter
- * lives, the manual readings (water.manage) and the actions row (שינוי שם, החלפת מונה, השהיה / חידוש, הסרה). Fires `close` and `changed`.
+ * lives, the manual readings (water.manage) and the actions row (שינוי שם, מיקום, החלפת מונה, השהיה / חידוש, הסרה). Fires `close` and `changed`.
  * CR-DUP-METERS-2440: the drawer, the guarded load, the range switch and the actions row are electricity/meter-card-base.ts (shared with electricity).
  */
 @customElement('water-meter-card')
-export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'reading' | 'limit'> {
+export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replace' | 'rename' | 'reading' | 'limit' | 'place'> {
   @property({ type: Boolean }) canAck = false;
   /** CUSTOMER-TURNOVER-UI-2780: opened only for a manual reading of this moment (ISO). The form opens with the card and the card closes with
    * the form; `reading-saved` says that a reading was saved. */
@@ -74,6 +77,9 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
   @state() private listsStale = false;
   @state() private unit: 'm3' | 'L' = 'm3';
   @state() private kind = '';
+  /** METERS-RATIO-REST-2810: the floors and the units, asked each time the dialog opens, and the chosen one (connect-logic.placeKey) */
+  @state() private places: Wire.ConnectPlaces | null = null;
+  @state() private newPlace = '';
 
   static styles = [waterCss, meterCardCss];
 
@@ -222,9 +228,26 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
     this.dlg = k;
   }
 
+  private openPlace() {
+    this.newPlace = placeKey(this.detail?.place);
+    this.actionError = '';
+    this.dlg = 'place';
+    void water.places().then((p) => (this.places = p), (err: unknown) => {
+      if (this.dlg === 'place') this.actionError = describeError(err);
+    });
+  }
+
   private save() {
     const d = this.detail;
     if (!d) return;
+    if (this.dlg === 'place') {
+      const places = this.places;
+      if (!places) return;
+      return void this.act(() => water.patchMeter(d, placeIds(this.newPlace, places)), () => {
+        this.dlg = '';
+        void this.refresh();
+      });
+    }
     if (this.dlg === 'rename') {
       const name = this.f1.trim();
       if (!name) return void (this.actionError = wt('nameRequired'));
@@ -329,12 +352,14 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         ? this.actionsRow({
             rename: wt('rename'),
             limit: wt('limit'),
+            place: wt('fPlace'),
             replace: wt('replace'),
             pause: d.status === 'paused' ? wt('resume') : wt('pause'),
             remove: wt('remove'),
             pauseDisabled: this.busy || d.status === 'retired',
             onRename: () => this.openDlg('rename'),
             onLimit: () => (this.dlg = 'limit'),
+            onPlace: () => this.openPlace(),
             onReplace: () => this.openDlg('replace'),
             onPause: () => void this.act(() => water.patchMeter(d, { status: d.status === 'paused' ? 'active' : 'paused' }), () => void this.load()),
             onRemove: () => this.openDlg('remove'),
@@ -409,6 +434,15 @@ export class WaterMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'repla
         <div class="form">${this.field('wrn', wt('meterName'), this.f1, (v) => (this.f1 = v), { type: 'text', wide: true })}
           <sw-field class="fld wide" label=${wt('meterKind')}><select id="wkd" @change=${(e: Event) => (this.kind = (e.target as HTMLSelectElement).value)}>${METER_KINDS.map((k) => html`<option value=${k} ?selected=${k === this.kind}>${kindLabel(k)}</option>`)}</select></sw-field>${err}</div>
         ${foot(wt('save'))}
+      </sw-dialog>
+      <sw-dialog ?open=${this.dlg === 'place'} heading=${wt('placeTitle')} data-meter-place-dialog @close=${() => (this.dlg = '')}>
+        <div class="form"><sw-field class="fld wide" label=${wt('placeField')}>
+          <select id="wpl" data-place-select ?disabled=${!this.places?.floors.length} @change=${(e: Event) => (this.newPlace = (e.target as HTMLSelectElement).value)}>
+            <option value="" ?selected=${!this.newPlace}>${this.places ? wt('placeNone') : wt('loading')}</option>
+            ${this.places ? placeGroups(this.places).map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} ?selected=${o.key === this.newPlace}>${o.label}</option>`)}</optgroup>`) : nothing}</select></sw-field>
+          <elec-place-gap class="wide" .places=${this.places} back=${wt('placeBack')}></elec-place-gap>
+          ${this.places?.units.length ? html`<div class="mut wide">${wt('placeShared')}</div>` : nothing}${err}</div>
+        <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places} @click=${() => this.save()}>${wt('save')}</sw-button><sw-button slot="footer" @click=${() => (this.dlg = '')}>${wt('cancel')}</sw-button>
       </sw-dialog>
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${wt('replace')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">${this.field('wfr', wt('replaceFinal'), this.f1, (v) => this.replaceInput(() => (this.f1 = v)), { suffix: wt('m3') })}${this.field('wsr', wt('replaceStart'), this.f2, (v) => this.replaceInput(() => (this.f2 = v)), { suffix: wt('m3') })}${this.startProposal()}

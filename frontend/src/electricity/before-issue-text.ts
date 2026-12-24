@@ -2,19 +2,23 @@
  * meter for the same days, and steps of a meter that were not an ordinary reading. Pure text (unit-bill-same-days-2800.spec.ts); the markup is
  * before-issue.ts. */
 import type { EnergyBeforeIssue } from '../api/generated/wire-consumption';
-import { MONTH_NAMES, fmtRange, wholeMonth } from './elec-format';
+import { MONTH_NAMES, f2, fmtDateTime, fmtRange, ilsOr, wholeMonth } from './elec-format';
 import { tr } from '../i18n/msg/electricity';
 
 export type BeforeIssue = EnergyBeforeIssue;
 type Item = BeforeIssue['billed'][number];
 type Step = BeforeIssue['readings'][number];
 type Removed = BeforeIssue['removed'][number];
+type Hours = BeforeIssue['unbilled_hours'][number];
+export type Also = BeforeIssue['also'][number];
 export type Medium = 'energy' | 'water';
 
 /** More lines than these would make the dialog scroll: the rest is a number. */
 const ROWS = 4;
 const STEPS = 3;
 const SMALL = 2;
+/** of issued bills that were made with another decision about a jump: the one before and the one after */
+const ALSO = 2;
 /** when other bills and readings are both there, with the reason below them */
 export const BOTH = 2;
 
@@ -125,13 +129,49 @@ export const removedText = (list: Removed[], medium: Medium): { rows: string[]; 
       : tr('הורדו {n} {unit}: קפיצה של {jump} במונה {meter} ב־{day}.', p);
   });
 
+/** TURNOVER-HOUR-REST-2810: hours of a quiet meter around a turnover. No bill has them: who left was billed until its last report, and who entered from his first hour. */
+export const unbilledText = (list: Hours[], medium: Medium): { rows: string[]; more: string } =>
+  cut(list, SMALL, (h) => {
+    const [from, to] = [fmtDateTime(h.from), fmtDateTime(h.to)];
+    const p = { meter: h.meter.name, from, to: from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to, n: h.amount ?? '', unit: unitOf(medium), no: h.bill?.number ?? '' };
+    return h.bill
+      ? tr('המונה {meter} מדד {n} {unit} מ־{from} עד {to}, והם לא בחשבון של אף אחד. אפשר להוסיף אותם בתיקון של חשבון {no}.', p)
+      : tr('המונה {meter} לא דיווח מ־{from} עד {to}. מה שנצרך בשעות האלה לא יהיה בחשבון של אף אחד. כדאי להנפיק אחרי שהמונה ידווח שוב.', p);
+  });
+
+/** BILL-JUMP-MIDNIGHT-2810: a jump is in two bills, and they were made with two decisions about it. What differs, which bill is to be corrected, and by how much it
+ * will change. `issued`: of an issued bill; a draft may still be changed. */
+function alsoLines(a: Also, medium: Medium, issued: boolean): string {
+  const [j] = a.jumps;
+  const amount = (x: string) => (medium === 'energy' ? f2(x) : x);
+  const p = { meter: j.meter.name, day: dayText(j.day), no: a.bill?.number ?? '', n: a.jumps.length, unit: unitOf(medium), a: amount(j.here), b: amount(j.there ?? '0') };
+  const what =
+    a.jumps.length > 1 ? (a.bill ? tr('{n} קפיצות של מונים נספרו אחרת כאן ובחשבון {no}.', p) : tr('{n} קפיצות של מונים נמצאות גם בחשבון אחר, ושם הוחלט אחרת.', p))
+    : j.there === null ? tr('הקפיצה של המונה {meter} ב־{day} נמצאת גם בחשבון אחר, ושם הוחלט אחרת.', p)
+    : !Number(j.there) ? tr('הקפיצה של המונה {meter} ב־{day} הורדה כאן, ובחשבון {no} היא נספרה.', p)
+    : !Number(j.here) ? tr('הקפיצה של המונה {meter} ב־{day} נספרה כאן, ובחשבון {no} היא הורדה.', p)
+    : tr('מהקפיצה של המונה {meter} ב־{day} הורדו כאן {a} {unit}, ובחשבון {no} {b}.', p);
+  const needs = a.needs === 'this' ? tr('ההחלטה שם מאוחרת יותר, ולכן צריך לתקן את החשבון הזה.') : issued ? tr('צריך לתקן גם אותו.') : tr('אם זה נשאר כך, צריך לתקן גם אותו.');
+  const sums = { n: amount((a.change ?? '').replace('-', '')), unit: p.unit, was: ilsOr(a.total ?? ''), now: ilsOr(a.new_total ?? '') };
+  const change =
+    !a.bill ? (medium === 'energy' ? tr('מי שמנהל את חשבונות החשמל יכול לתקן.') : tr('מי שמנהל את חשבונות המים יכול לתקן.'))
+    : a.change === null ? tr('כמה הוא ישתנה ייראה בתיקון.')
+    : a.change.startsWith('-') ? tr('ירדו ממנו {n} {unit}, והסכום יהיה {now} במקום {was}.', sums)
+    : tr('יתווספו לו {n} {unit}, והסכום יהיה {now} במקום {was}.', sums);
+  return [what, needs, change, a.bill && !issued ? tr('אחרי ההנפקה אפשר לפתוח מכאן את התיקון שלו.') : ''].filter(Boolean).join(' ');
+}
+export const alsoText = (list: Also[], medium: Medium, issued: boolean): { rows: string[]; more: string } => cut(list, ALSO, (a) => alsoLines(a, medium, issued));
+/** The key that opens the correction. */
+export const alsoKey = (a: Also): string => (a.correction_id ? tr('לטיוטת התיקון') : a.needs === 'this' ? tr('תיקון החשבון הזה') : tr('תיקון חשבון {no}', { no: a.bill?.number ?? '' }));
+
 /** The period of another bill: its month when it is one, otherwise its days. */
 const periodText = (p: { from: string; to: string }): string => (wholeMonth(p.from, p.to) ? month(p.to) : fmtRange(p.from, p.to));
 /** Why a draft waits, in the list of bills and on its page. */
-export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'previous_bill' | null; waits_for_period?: { from: string; to: string } | null }): string {
+export function waitsText(b: { waits_for?: 'billed_days' | 'meter_reading' | 'meter_limit' | 'previous_bill' | 'auto_failed' | null; waits_for_period?: { from: string; to: string } | null }): string {
   switch (b.waits_for) {
     case 'billed_days': return tr('מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר');
     case 'meter_limit': return tr('מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי');
+    case 'auto_failed': return tr('מחכה לאישור: בהפקה האוטומטית הייתה תקלה');
     case 'previous_bill': return b.waits_for_period ? tr('מחכה להנפקת החשבון של {period}', { period: periodText(b.waits_for_period) }) : tr('מחכה להנפקת החשבון הקודם');
     default: return tr('מחכה לאישור: בתקופה יש קריאה חריגה של מונה');
   }

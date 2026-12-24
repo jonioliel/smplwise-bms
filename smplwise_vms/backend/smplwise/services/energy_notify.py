@@ -60,7 +60,8 @@ def period_label(start: dt.date, end_exclusive: dt.date) -> str:
 WAITS_HE = {"billed_days": " היא מחכה לאישור: המונה כבר חויב בימים האלה בחשבון אחר.",
             "meter_reading": " היא מחכה לאישור: בתקופה יש קריאה חריגה של מונה.",
             "meter_limit": " היא מחכה לאישור: המגבלה של אחד המונים כנראה נמוכה מדי.",
-            "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו."}
+            "previous_bill": " היא מחכה להנפקת החשבון הקודם, שקפיצה של מונה הורדה ממנו.",
+            "auto_failed": " היא מחכה לאישור: בהפקה האוטומטית הייתה תקלה."}
 
 
 def _params(start: dt.date, end_exclusive: dt.date, waits: str | None) -> dict[str, str]:

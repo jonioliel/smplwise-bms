@@ -689,15 +689,15 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         comp = fx.compile_formula(json.loads(account["formula_json"]), known=names_all.keys())
     except fx.FormulaError as e:
         raise eb.formula_error(e) from None
-    prices = price_versions(conn, account["tariff_id"])
+    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
+    w_end = until or w_end
+    prices = bl.prices_kept(KIND, conn, account, period, w_end, price_versions(conn, account["tariff_id"]))
     sewage_of = {p.id: p.sewage for p in prices}
     try:
         pieces = px.pieces(period.start, period.end, [px.PriceVersion(p.id, p.effective_from, p.water, p.mode) for p in prices], vat_rates(conn))
     except px.MissingRate as e:
         msg = "אין מחיר מים בתוקף לתאריך " if e.code == "tariff_missing" else "אין שיעור מע״מ בתוקף לתאריך "
         raise _err(422, e.code, msg + _fmt_date(e.day) + ".", date=e.day.isoformat()) from None
-    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
-    w_end = until or w_end
     bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)

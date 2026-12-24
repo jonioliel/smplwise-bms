@@ -21,6 +21,7 @@ import os
 import sqlite3
 import threading
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Sequence
 from zoneinfo import ZoneInfo
@@ -67,7 +68,8 @@ class FinalPlan:
     """FIX-UTIL3-2571 (CU3-03): what a replaced meter's typed final reading does. effect 'allocation' (reason replacement_final: `wh` is
     added over [t0, at]), 'record' (no_counter_data | reported | counter_events | below_counter: kept for comparison, nothing added) or
     'refuse' (implausible: above the meter's power cap). `warnings` ((code, at)): outlier (far above the recent daily use) and
-    reset_seen (a counter reset in the last 7 days - possibly the swap itself); either needs an explicit confirmation."""
+    reset_seen (a counter reset in the last 7 days - possibly the swap itself); either needs an explicit confirmation.
+    `v0` and `wh` are on the scale of the counter, `typical_daily_wh` and `expected_wh` are energy (`Energy`)."""
 
     effect: str
     reason: str
@@ -77,6 +79,15 @@ class FinalPlan:
     typical_daily_wh: int | None = None
     expected_wh: int | None = None
     warnings: tuple[tuple[str, int | None], ...] = ()
+
+
+@dataclass(frozen=True)
+class Energy:
+    """METERS-RATIO-REST-2810: how a counter is read whose Wh are not energy as they are stored (energy_calibration.Segment). The days before its last reading
+    may have been counted by another meter, on a scale of its own, so a day and a reading are compared as energy."""
+
+    of: Callable[[int], Decimal]             # of the counter that is closed
+    of_day: Callable[[int, int, int], Decimal]  # (the beginning of a local day, its end, what is stored of it)
 
 
 @dataclass
@@ -376,18 +387,20 @@ class EnergyStore:
 
     # ------------------------------------------------------------------ FIX-UTIL3-2571 (review CU3-03 / CU3-16): the replaced meter's final reading
 
-    def _typical_daily(self, conn: sqlite3.Connection, mid: int, before: int, tz: ZoneInfo) -> int | None:
-        """The mean of the well-covered local days (>= 90 %) among the REPLACE_TYPICAL_DAYS days before the day of `before`; None
+    def _typical_daily(self, conn: sqlite3.Connection, mid: int, before: int, tz: ZoneInfo, energy: Energy | None = None) -> int | None:
+        """The mean energy of the well-covered local days (>= 90 %) among the REPLACE_TYPICAL_DAYS days before the day of `before`; None
         with fewer than REPLACE_MIN_DAYS such days (no basis to judge an outlier)."""
         end = local_date(before, tz)
         start = end - dt.timedelta(days=REPLACE_TYPICAL_DAYS)
-        rows = conn.execute("SELECT wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ?", (mid, start.isoformat(), end.isoformat())).fetchall()
-        full = [int(r["wh"]) for r in rows if r["day_s"] and int(r["covered_s"]) * 10 >= int(r["day_s"]) * 9]
+        rows = conn.execute("SELECT date, wh, covered_s, day_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ?", (mid, start.isoformat(), end.isoformat())).fetchall()
+        full = [int(r["wh"]) if energy is None else energy.of_day(*day_bounds(dt.date.fromisoformat(r["date"]), tz), int(r["wh"]))
+                for r in rows if r["day_s"] and int(r["covered_s"]) * 10 >= int(r["day_s"]) * 9]
         if len(full) < REPLACE_MIN_DAYS:
             return None
         return int(round(sum(full) / len(full)))
 
-    def _plan_final(self, conn: sqlite3.Connection, mid: int | None, at: int, final_wh: int, *, max_kw: float, epoch_lo: int, tz: ZoneInfo) -> FinalPlan:
+    def _plan_final(self, conn: sqlite3.Connection, mid: int | None, at: int, final_wh: int, *, max_kw: float, epoch_lo: int, tz: ZoneInfo,
+                    energy: Energy | None = None) -> FinalPlan:
         cur = self._cursor(conn, mid) if mid is not None else None
         if mid is None or cur is None or cur["last_ts"] is None or cur["last_value_wh"] is None:
             return FinalPlan("record", "no_counter_data")
@@ -410,10 +423,11 @@ class EnergyStore:
             return FinalPlan("record", "below_counter", t0, v0)
         if d > ec.cap_wh(max_kw, t0, at, self.profile):
             return FinalPlan("refuse", "implausible", t0, v0, d)
-        typical = self._typical_daily(conn, mid, t0, tz)
+        typical = self._typical_daily(conn, mid, t0, tz, energy)
         expected = None if typical is None else int(round(typical * (at - t0) / 86400))
         warnings: list[tuple[str, int | None]] = []
-        if typical is not None and expected is not None and d > max(REPLACE_OUTLIER_FACTOR * expected, typical) + self.profile.cap_slack:
+        used = d if energy is None else energy.of(d)
+        if typical is not None and expected is not None and used > max(REPLACE_OUTLIER_FACTOR * expected, typical) + self.profile.cap_slack:
             warnings.append(("outlier", None))
         reset = conn.execute("SELECT MAX(ts) FROM readings WHERE meter_id = ? AND ts >= ? AND ts >= ? AND ts <= ? AND (flags & ?) != 0",
                              (mid, epoch_lo, at - REPLACE_RESET_LOOKBACK_S, at, RESET_FLAGS)).fetchone()
@@ -421,11 +435,12 @@ class EnergyStore:
             warnings.append(("reset_seen", int(reset[0])))
         return FinalPlan("allocation", "replacement_final", t0, v0, d, typical, expected, tuple(warnings))
 
-    def plan_final(self, ext_id: str, *, at: int, final_wh: int, max_kw: float, epoch_lo: int, tz: ZoneInfo) -> FinalPlan:
+    def plan_final(self, ext_id: str, *, at: int, final_wh: int, max_kw: float, epoch_lo: int, tz: ZoneInfo, energy: Energy | None = None) -> FinalPlan:
         """What a typed final reading of the replaced meter (on the counter's own scale) would do - read only (the preview and the
-        route's checks). `allocation` adds `wh` over [t0, at]; `record` keeps the reading only; `refuse` = above the power cap."""
+        route's checks). `allocation` adds `wh` over [t0, at]; `record` keeps the reading only; `refuse` = above the power cap.
+        `energy`: None where a stored Wh is a Wh."""
         with self.db.connection(mode="read", label="energy.final_plan") as conn:
-            return self._plan_final(conn, self._mid(conn, ext_id, create=False), at, final_wh, max_kw=max_kw, epoch_lo=epoch_lo, tz=tz)
+            return self._plan_final(conn, self._mid(conn, ext_id, create=False), at, final_wh, max_kw=max_kw, epoch_lo=epoch_lo, tz=tz, energy=energy)
 
     def last_reading_ts(self, ext_id: str) -> int | None:
         """The instant of the counter's latest processed reading (the cursor), None when there is none."""
@@ -523,6 +538,24 @@ class EnergyStore:
             left, right = at - q, end - at
         part = round(whole * left / (left + right))
         return part, until + part, True
+
+    def cut_before(self, ext_id: str, at: int, tz: ZoneInfo, swap: tuple[int, int] | None = None) -> tuple[int, int] | None:
+        """METERS-RATIO-REST-2810: what the quarter hour and the local day held until `at`, an instant at which one counter goes on and is read in another
+        way. The quarter hour is split by the time, as the bill that ended there split it (energy_consumption.between). `swap`: (when, what the
+        quarter hour held then), of a meter that was put in earlier in that quarter hour. None: the quarter hours of that day are gone."""
+        lo, hi = day_bounds(local_date(at, tz), tz)
+        q = at - at % BUCKET_S
+        with self.db.connection(mode="read", label="energy.cut_before") as conn:
+            mid = self._mid(conn, ext_id, create=False)
+            if mid is None:
+                return None
+            day = conn.execute("SELECT wh FROM daily WHERE meter_id = ? AND date = ?", (mid, local_date(at, tz).isoformat())).fetchone()
+            kept = {int(r[0]): int(r[1]) for r in conn.execute("SELECT bucket, wh FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ?", (mid, lo, hi))}
+        if day is None or sum(kept.values()) != int(day[0]):
+            return None
+        since, held = swap if swap is not None and q <= swap[0] < at else (q, 0)
+        part = held + (2 * max(0, kept.get(q, 0) - held) * (at - since) + (q + BUCKET_S - since)) // (2 * (q + BUCKET_S - since))
+        return part, sum(wh for b, wh in kept.items() if b < q) + part
 
     @staticmethod
     def _read_in(conn: sqlite3.Connection, mid: int, q: int, end: int, start: int | None, stop: int | None) -> int:
