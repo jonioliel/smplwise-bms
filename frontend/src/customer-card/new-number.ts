@@ -70,7 +70,7 @@ export class NewNumberBills extends LitElement {
     this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { reading, read: this.n, shown: this.failed || !!(this.n && numberWords(this.n)), written } }));
   }
 
-  private async read() {
+  private async read(again = false): Promise<void> {
     const id = this.cardId;
     // the server answers whoever manages the residents of the building, has their page, and keeps the bills
     if (!id || !residentBillsOn() || !canAnywhere('tenants.manage') || !canOpen('#/tenants/residents') || !(canAnywhere('energy.bills') || canAnywhere('water.bills'))) return;
@@ -80,6 +80,8 @@ export class NewNumberBills extends LitElement {
     try {
       const n = await newNumberOf(id);
       if (this.turn !== turn) return;
+      // two readings at once share one answer, so this one can be from before the card moved
+      if (n.revision < this.revision && !again) return await this.read(true);
       this.reading = this.failed = false;
       this.n = n;
     } catch (e) {

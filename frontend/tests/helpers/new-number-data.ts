@@ -11,12 +11,12 @@ export const SAID: Partial<BillsNewNumber> = { state: 'confirmed', said_at: '202
 /** The same number on the resident's card, in the week the management watches it. `closed`: this person may not open what was closed. */
 export const watchOf = (n: BillsNewNumber, closed = false) => ({ changed_at: n.changed_at, until: '2026-12-30T08:00:00Z', changed_by_you: false, same_person_at: n.said_at, ...(closed ? { closed } : {}) });
 
-export interface NumberServer { calls: string[]; now: BillsNewNumber; refuse?: { status: number; code: string; user_message: string }; slow: Promise<unknown>[]; lost?: boolean; slowWrite?: Promise<unknown>; closed?: boolean }
-/** The three routes: reading, the word, and taking it back. `refuse`: the next write, or every reading when it is 403 / 404 / 500. `slow`: what the
- *  next readings wait for, each with the state of the moment it was asked in. `lost`: the next write is written, and its answer does not arrive.
+export interface NumberServer { calls: string[]; now: BillsNewNumber; refuse?: { status: number; code: string; user_message: string }; hold?: Promise<unknown>; lost?: boolean; slowWrite?: Promise<unknown>; closed?: boolean }
+/** The three routes: reading, the word, and taking it back. `refuse`: the next write, or every reading when it is 403 / 404 / 500. `hold`: what a
+ *  reading waits for, with the state of the moment it was asked in. `lost`: the next write is written, and its answer does not arrive.
  *  `slowWrite`: what the answer of the next write waits for, after it was written. The word of the watch week has `refuse` too. */
 export async function serveNumber(page: Page, over: Partial<BillsNewNumber> = {}): Promise<NumberServer> {
-  const s: NumberServer = { calls: [], now: newNumber(over), slow: [] };
+  const s: NumberServer = { calls: [], now: newNumber(over) };
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/api/v1/resident-bills/new-number/**', async (route) => {
     const req = route.request();
@@ -33,7 +33,7 @@ export async function serveNumber(page: Page, over: Partial<BillsNewNumber> = {}
       s.lost = false;
       return route.abort('connectionreset');
     }
-    await (what ? s.slowWrite : s.slow.shift());
+    await (what ? s.slowWrite : s.hold);
     return json(route, answer);
   });
   // the word of the watch week, which every manager of the residents has
