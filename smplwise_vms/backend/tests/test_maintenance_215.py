@@ -721,7 +721,7 @@ def test_maintenance_tables_travel_in_the_project_backup_restore_drill(mw, setti
     from smplwise.main import create_app
     from smplwise.services import backup as bsvc
 
-    assert bsvc.MAINTENANCE_TABLES == ["maint_tasks", "maint_records", "maint_tags"] and set(bsvc.MAINTENANCE_TABLES) <= set(bsvc.PROJECT_TABLES)
+    assert bsvc.MAINTENANCE_TABLES == ["maint_tasks", "maint_records", "maint_tags", "report_stickers"] and set(bsvc.MAINTENANCE_TABLES) <= set(bsvc.PROJECT_TABLES)
     assert set(bsvc.MAINTENANCE_TABLES) <= bsvc.KEEP_WHEN_ABSENT
     mw.on()
     rnd = _round(mw)

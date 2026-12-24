@@ -30,6 +30,7 @@ DEFAULT_WINDOW = {"from": "07:00", "to": "21:00"}
 
 HELD_BY_HOURS = frozenset({"reminder", "closed", "reassigned", "reopened", "update", "cost_rejected", "cost_approved", "cost_reopened"})
 NEVER_HELD = frozenset({"code", "test", "phone_verify", "intake_reply"})  # TKNOTIFOTP: a verification code is asked for by a person who waits for it
+STICKER_REPLY = "sticker-approved:"  # REPORT-STICKER-2820: the idempotency prefix of an `intake_reply` to a number typed on a public page - it waits
 _HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 

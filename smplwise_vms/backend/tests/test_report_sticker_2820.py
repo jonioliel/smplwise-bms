@@ -554,26 +554,202 @@ def test_two_reports_at_once_make_one_draft(s4):
     assert [d["report_count"] for d in drafts(s4)] == [4]
 
 
-def test_the_migration_keeps_the_waiting_drafts(tmp_path):
-    import sqlite3
+def test_the_migration_keeps_the_waiting_drafts(settings, tmp_path, monkeypatch):
+    import shutil
+    from dataclasses import replace
 
-    from smplwise.db import MIGRATIONS_DIR
+    from smplwise import db as dbmod
 
-    conn = sqlite3.connect(tmp_path / "old.db")
-    for f in sorted(MIGRATIONS_DIR.glob("*.sql")):
-        if f.name[:4] == "0278":
-            break
-        conn.executescript(f.read_text(encoding="utf-8"))
-    conn.execute("INSERT INTO ticket_intake_drafts(id, received_at, last_message_at, message_count, text, sender_key, flags, urgency_key) "
-                 "VALUES ('d1', '2026-12-01T00:00:00Z', '2026-12-01T00:01:00Z', 2, 'שלום', 'k', '[\"safety\"]', 'urgent')")
-    conn.commit()
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(ticket_intake_drafts)")]
-    before = conn.execute(f"SELECT {', '.join(cols)} FROM ticket_intake_drafts").fetchall()
-    for n in ("0278", "0279", "0280"):
-        (f,) = MIGRATIONS_DIR.glob(f"{n}_*.sql")
-        conn.executescript(f.read_text(encoding="utf-8"))
-    assert conn.execute(f"SELECT {', '.join(cols)} FROM ticket_intake_drafts").fetchall() == before
-    assert conn.execute("SELECT channel, report_count, sticker_id FROM ticket_intake_drafts").fetchall() == [("whatsapp", 1, None)]
-    names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'ticket_intake_drafts'")}
+    real, older = dbmod.MIGRATIONS_DIR, tmp_path / "older"
+    older.mkdir()
+    for f in real.glob("*.sql"):
+        if int(f.name.split("_", 1)[0]) < 278:
+            shutil.copy(f, older / f.name)
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", older)
+    database = dbmod.Database(replace(settings, data_dir=tmp_path / "old").db_path)
+    database.migrate()
+    with database.connection() as conn:
+        conn.execute("INSERT INTO ticket_intake_drafts(id, received_at, last_message_at, message_count, text, sender_key, flags, urgency_key) "
+                     "VALUES ('d1', '2026-12-01T00:00:00Z', '2026-12-01T00:01:00Z', 2, 'שלום', 'k', '[\"safety\"]', 'urgent')")
+        cols = ", ".join(r[1] for r in conn.execute("PRAGMA table_info(ticket_intake_drafts)"))
+        before = [tuple(r) for r in conn.execute(f"SELECT {cols} FROM ticket_intake_drafts")]
+    assert "sticker_id" not in cols
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
+    assert database.migrate()[:3] == [278, 279, 280]
+    with database.connection(mode="read") as conn:
+        assert [tuple(r) for r in conn.execute(f"SELECT {cols} FROM ticket_intake_drafts")] == before
+        assert [tuple(r) for r in conn.execute("SELECT channel, report_count, sticker_id FROM ticket_intake_drafts")] == [("whatsapp", 1, None)]
+        names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'ticket_intake_drafts'")}
     assert {"idx_intake_open", "idx_intake_sender", "idx_intake_sticker"} <= names
-    conn.close()
+
+
+# ---------------------------------------------------------------- the independent review (24.12): four findings
+
+def alerts(s4) -> list[dict]:
+    return rows(s4, "SELECT title, dedupe_key, state FROM notifications WHERE source = 'ticket.intake_new' ORDER BY rowid")
+
+
+def fill(s4, code: str, n: int, problem: str = "noise", details: str = "", mode: str = "join") -> None:
+    """`n` reports straight into the store: the windows of the public routes are not what these tests are about."""
+    now = dt.datetime.now(dt.timezone.utc)
+    for _ in range(n):
+        with s4.db.connection() as conn:
+            rs.submit(conn, links.token_hash(code), rs.Report(problem, mode, details, None, "he", str(uuid.uuid4())), None, now)
+
+
+DANGER = ["יש אדם לכוד", "מישהו נלכד בפנים", "ילד תקוע במעלית", "someone is trapped inside", "Person STUCK in the lift", "there is smoke",
+          "человек застрял", "в шахте дым", "شخص محاصر في المصعد", "يوجد حريق"]
+
+
+@pytest.mark.parametrize("words", DANGER)
+def test_words_of_danger_are_kept_and_alert_after_the_cap_in_every_language(s4, words):
+    _item, code, c = world(s4)
+    fill(s4, code, rs.REPORTS_WITH_TEXT)
+    before = len(alerts(s4))
+    fill(s4, code, 1, details="סתם מילים")
+    assert len(alerts(s4)) == before
+    assert report(c, code, "noise", details=words).status_code == 200
+    d = one(s4, drafts(s4)[0]["id"]).json()
+    texts = [r["details"] for r in d["reports"]]
+    assert words in texts and "סתם מילים" not in texts, "only danger passes the cap on kept words"
+    assert next(r for r in d["reports"] if r["details"] == words)["danger"] is True
+    assert d["urgency"] == "urgent" and "safety" in d["flags"]
+    new = alerts(s4)[before:]
+    assert len(new) == 1 and "דחופה" in new[0]["title"] and words not in json.dumps(new, ensure_ascii=False)
+
+
+def test_danger_alerts_again_on_a_draft_that_was_already_urgent_and_with_the_classifier_off(s4):
+    on(s4, classifier="off")
+    code = code_of(make(s4).json())
+    fill(s4, code, 1, details="יש עשן")
+    d = drafts(s4)[0]
+    assert d["urgency"] == "urgent"
+    n = len(alerts(s4))
+    fill(s4, code, 1, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n + 1
+    fill(s4, code, 5, details="יש אדם לכוד")
+    assert len(alerts(s4)) == n + 1, "folded into the open alert, not one per report"
+    d = one(s4, d["id"]).json()
+    assert s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/reject", json={"revision": d["revision"], "reason": "spam"}).status_code == 200
+    assert {a["state"] for a in alerts(s4)} == {"resolved"}
+
+
+@pytest.mark.parametrize("words", [*DANGER, "رائحة غاز قوية", "هناك رَائِحَة غاز", "НА ЭТАЖЕ ПОЖАР", "והאנשים כלואים", "can’t breathe", "המעלית נתקעה"])
+def test_the_list_of_danger_words(words):
+    assert rs.is_danger("elevator", words) is True
+
+
+@pytest.mark.parametrize("kind,words", [("gate", "השער תקוע"), ("light", "магазин закрыт, газон сухой"), ("water", "the gate is stuck"), ("elevator", "רעש חזק")])
+def test_ordinary_words_are_not_danger(s4, kind, words):
+    assert rs.is_danger(kind, words) is False
+
+
+def test_words_of_danger_come_first_in_the_note_of_the_request(s4):
+    _item, code, _c = world(s4)
+    fill(s4, code, rs.REPORTS_WITH_TEXT, details="מ" * rs.DETAILS_MAX)
+    fill(s4, code, 1, details="יש אדם לכוד")
+    d = drafts(s4)[0]
+    r = s4.c.post(f"{API}/tickets/intake/drafts/{d['id']}/approve", json={"revision": d["revision"]})
+    assert r.status_code == 200, r.text
+    notes = [x["body"] or "" for x in rows(s4, "SELECT body FROM ticket_events WHERE ticket_id = ? AND kind = 'note'", r.json()["ticket_id"])]
+    assert any(n.startswith("יש אדם לכוד") for n in notes)
+
+
+def test_open_drafts_of_anybody_never_block_a_new_danger(s4):
+    _item, code, c = world(s4)
+    fill(s4, code, rs.OPEN_PER_STICKER, "other", mode="separate")
+    assert report(c, code, "door", ua="a").status_code == 429
+    assert report(c, code, "between", ua="b").status_code == 200
+    assert report(c, code, "door", details="יש אדם לכוד", ua="c").status_code == 200
+    # the reserve is used up: a danger joins the draft of its problem instead of being refused, even as "separate"
+    n = len(drafts(s4))
+    assert report(c, code, "between", mode="separate", details="אדם לכוד", ua="d").status_code == 200
+    assert len(drafts(s4)) == n == rs.OPEN_PER_STICKER + rs.DANGER_OPEN
+    assert report(c, code, "no_come", ua="e").status_code == 429
+
+
+def test_the_joins_of_a_day_leave_room_for_danger(s4, monkeypatch):
+    monkeypatch.setattr(rs, "JOINS_PER_STICKER_DAY", 3)
+    _item, code, c = world(s4)
+    fill(s4, code, 4)
+    assert report(c, code, "noise", details="רועש", ua="a").status_code == 429
+    assert report(c, code, "noise", details="יש אדם לכוד", ua="b").status_code == 200
+
+
+def approve_all(s4) -> None:
+    for x in drafts(s4):
+        assert s4.c.post(f"{API}/tickets/intake/drafts/{x['id']}/approve", json={"revision": x["revision"]}).status_code == 200
+
+
+def with_phones(s4, code: str, problem: str, first: int, n: int) -> None:
+    for i in range(n):
+        with s4.db.connection() as conn:
+            rs.submit(conn, links.token_hash(code), rs.Report(problem, "join", "", f"97250000{first + i:04d}", "he", str(uuid.uuid4())), None,
+                      dt.datetime.now(dt.timezone.utc))
+
+
+def test_one_approval_writes_to_three_numbers_at_most(s4, monkeypatch):
+    out = Outbox()
+    monkeypatch.setattr(messaging.RUNTIME, "enqueue", out.enqueue)
+    _item, code, _c = world(s4)
+    with_phones(s4, code, "between", 100, 10)
+    approve_all(s4)
+    assert [x["test_target"] for x in out.sent] == [f"97250000{100 + i:04d}" for i in range(rs.REPLIES_PER_DRAFT)] and rs.REPLIES_PER_DRAFT == 3
+
+
+def test_a_day_of_approvals_writes_to_a_limited_number_of_people(s4, monkeypatch):
+    monkeypatch.setattr(rs, "REPLIES_PER_DAY", 4)
+    _item, code, _c = world(s4)
+    with_phones(s4, code, "between", 100, 3)
+    with_phones(s4, code, "door", 200, 3)
+    approve_all(s4)
+    got = rows(s4, "SELECT idempotency_key FROM ticket_outbox WHERE purpose = 'intake_reply'")
+    assert len(got) == 4 and all(x["idempotency_key"].startswith("sticker-approved:") for x in got)
+
+
+def test_the_message_to_a_reporter_waits_for_the_send_hours():
+    from tickets_msg_fakes import T0 as DAYTIME, make_env
+
+    env = make_env()
+    env.clock.t = DAYTIME + dt.timedelta(hours=12)  # 23:00 on the site
+    late = {"channel": "whatsapp", "test_target": "15555550102", "template_id": "starter:intake_approved:he", "params": {"number": "7"}}
+    mine = env.outbox.enqueue(purpose="intake_reply", now=env.clock.now(), idempotency_key="sticker-approved:d:k", **late)
+    other = env.outbox.enqueue(purpose="intake_reply", now=env.clock.now(), idempotency_key="intake-approved:x", **late)
+    env.drain(limit=5)
+    assert (env.row(mine.id).state, env.row(mine.id).held_reason) == ("held", "send_hours")
+    assert env.row(other.id).held_reason != "send_hours", "a person who wrote to us on WhatsApp is still answered at once"
+    env.clock.t = DAYTIME + dt.timedelta(hours=21)  # 08:00
+    env.drain()
+    assert env.row(mine.id).state == "sent"
+
+
+@pytest.mark.parametrize("how", ["replace", "off", "remove"])
+def test_an_old_backup_never_revives_a_code_that_was_taken_out(s4, how):
+    item, code, c = world(s4)
+    second = make(s4, "שער", "כניסה", "gate").json()
+    name = s4.c.post(f"{API}/backups", json={}).json()["name"]
+    if how == "remove":
+        assert s4.c.delete(f"{ST}/{item['id']}").status_code == 200
+    else:
+        r = s4.c.post(f"{ST}/{item['id']}/replace") if how == "replace" else s4.c.post(f"{ST}/{item['id']}/state", json={"on": False})
+        assert r.status_code == 200, r.text
+    now = rows(s4, "SELECT * FROM report_stickers WHERE id = ?", item["id"])
+    r = s4.c.post(f"{API}/backups/{name}/restore", json={"mode": "replace", "scope": "project", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    assert rows(s4, "SELECT * FROM report_stickers WHERE id = ?", item["id"]) == now
+    assert card(c, code).status_code == 404
+    if how == "replace":
+        fresh = next(x for x in s4.c.get(ST).json()["items"] if x["id"] == item["id"])
+        assert code_of(fresh) != code
+    assert rows(s4, "SELECT COUNT(*) AS n FROM report_stickers WHERE id = ?", second["id"])[0]["n"] == 1
+
+
+def test_a_sticker_made_after_the_backup_stays_and_a_lost_one_returns(s4):
+    item, _code, _c = world(s4)
+    name = s4.c.post(f"{API}/backups", json={}).json()["name"]
+    later = make(s4, "שער", "כניסה", "gate").json()
+    with s4.db.connection() as conn:
+        conn.execute("DELETE FROM report_stickers WHERE id = ?", (item["id"],))
+    r = s4.c.post(f"{API}/backups/{name}/restore", json={"mode": "replace", "scope": "project", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in rows(s4, "SELECT id FROM report_stickers")} == {item["id"], later["id"]}

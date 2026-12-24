@@ -586,9 +586,10 @@ class Outbox:
         if row.purpose in CLAIM_LINK_PURPOSES and (not row.link_id or self.p.links.url(row.link_id, claim=True) is None):
             self._cancel(row, "link_not_live", now)  # TK251: a cost message never goes out with a link that opens nothing
             return 0
-        if row.recipient_kind == "contact":
+        typed = (row.idempotency_key or "").startswith(hours.STICKER_REPLY)  # nobody waits for it, and the number may be a stranger's
+        if row.recipient_kind == "contact" or typed:
             tz = self.p.context.time_zone()
-            decision = hours.decide(row.purpose, now, self.p.context.send_window(row.department_id), tz, send_now=row.send_now)
+            decision = hours.decide("sticker_reply" if typed else row.purpose, now, self.p.context.send_window(row.department_id), tz, send_now=row.send_now)
             if not decision.send:
                 if not (row.state == "held" and row.held_reason == "send_hours" and row.not_before == decision.not_before):
                     self._hold(row, "send_hours", now, not_before=decision.not_before)
