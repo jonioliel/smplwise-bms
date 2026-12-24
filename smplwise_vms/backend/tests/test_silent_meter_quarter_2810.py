@@ -128,19 +128,61 @@ def test_prices_by_the_hour_too(energy_app):  # noqa: F811
     assert [b["kwh"] for b in (first, second)] == [world.text(239.5), world.text(240.5)]
 
 
-def test_the_last_bill_of_an_account_stays_as_it_was(feed, world, settings):  # noqa: F811
-    """Nothing goes on from it, so it does not leave a quarter of an hour behind."""
+def _computed(world: World, settings, period, final: bool):  # noqa: F811
     from smplwise.services import energy_billing as eb
-    from smplwise.services import energy_periods as per
     from smplwise.services import water_billing as wb
     from smplwise.services.energy_billing_provider import get_provider
 
     with world.db.connection(mode="read") as conn:
-        period = per.Period(dt.date(2026, 10, 1), dt.date(2026, 10, 11))
         if world.q == "kwh":
             acc = conn.execute("SELECT * FROM energy_accounts WHERE id = ?", (world.aid,)).fetchone()
-            snapshot = eb.compute(conn, get_provider(conn, settings), acc, period, final=True).snapshot
-        else:
-            acc = conn.execute("SELECT * FROM water_accounts WHERE id = ?", (world.aid,)).fetchone()
-            snapshot = wb.compute(conn, wb.provider_for(conn, settings), acc, period, final=True).snapshot
-    assert snapshot["meters"][0]["end"]["at"] == "2026-10-10T20:35:00Z"
+            return eb.compute(conn, get_provider(conn, settings), acc, period, final=final)
+        acc = conn.execute("SELECT * FROM water_accounts WHERE id = ?", (world.aid,)).fetchone()
+        return wb.compute(conn, wb.provider_for(conn, settings), acc, period, final=final)
+
+
+def test_the_last_bill_of_an_account_stays_as_it_was(feed, world, settings):  # noqa: F811
+    """Nothing goes on from it, so it does not leave a quarter of an hour behind."""
+    from smplwise.services import energy_periods as per
+
+    comp = _computed(world, settings, per.Period(dt.date(2026, 10, 1), dt.date(2026, 10, 11)), True)
+    assert comp.snapshot["meters"][0]["end"]["at"] == "2026-10-10T20:35:00Z"
+
+
+def _holds(world: World, h: float) -> None:  # noqa: F811
+    """A reading 20 hours of use too high at this hour: it waits for the next one, and is in no bill."""
+    world.store.apply([st.Sample(world.mid, world.start + round(h * 3600), world.raw(world.base + round((h + 20) * world.hour)), world.limit)], TZ)
+
+
+def test_a_reading_that_is_held_after_the_last_one_is_asked_about(feed, world):  # noqa: F811
+    _holds(world, 239.8)
+    bill = world.draft()
+    assert (bill[world.q], bill["waits_for"], [k for k, _n, _t in world.asked(bill)]) == (world.text(239.5), "meter_reading", ["held"])
+
+
+def test_the_final_bill_asks_about_it_too(feed, world, settings):  # noqa: F811
+    from smplwise.services import energy_periods as per
+
+    _holds(world, 239.8)
+    comp = _computed(world, settings, per.Period(dt.date(2026, 10, 1), dt.date(2026, 10, 11)), True)
+    assert (comp.snapshot["meters"][0]["end"]["at"], [r["kind"] for r in comp.readings.odd]) == ("2026-10-10T20:35:00Z", ["held"])
+
+
+def test_an_automatic_bill_is_not_issued_while_a_reading_is_held(world, settings, monkeypatch):  # noqa: F811
+    """October has 745 hours. The last reading is at 743:35 and the one at 743:48 is held; the bill of the month stays a draft."""
+    from smplwise.services import energy_billing, water_billing
+
+    now = dt.datetime(2026, 11, 2, 9, tzinfo=dt.timezone.utc)
+    for module in (energy_billing, water_billing):
+        monkeypatch.setattr(module, "now_utc", lambda: now)
+    water_billing.set_now(now.timestamp())
+    f = Feed(world)
+    f.hourly(world.at + 1, 743)
+    f.at(743 + 35 / 60)
+    _holds(world, 743.8)
+    with world.db.connection() as conn:
+        table = "energy_accounts" if world.q == "kwh" else "water_accounts"
+        conn.execute(f"UPDATE {table} SET created_at = '2026-08-20T00:00:00Z', first_period_start = '2026-10-01', auto_mode = 'issue' WHERE id = ?", (world.aid,))
+    out = energy_billing.auto_generate(world.db, now=now) if world.q == "kwh" else water_billing.auto_generate(world.db, settings, now=now)
+    [bill] = world.ok(world.c.get(f"{world.api}/bills", params={"account_id": world.aid}))["items"]
+    assert (out.created, out.issued, bill["state"], bill["waits_for"], bill[world.q]) == (1, 0, "draft", "meter_reading", world.text(743.5))

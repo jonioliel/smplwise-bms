@@ -4,10 +4,11 @@ what is taken off. On the real store; the numbers are counted by hand."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 from decimal import Decimal
 
 import pytest
-from bill_ratio_story_2790 import E, account, draft, ok, tariffs
+from bill_ratio_story_2790 import E, account, draft, issue, ok, tariffs
 from test_energy_store import add_meter, feed, local, ts
 from test_meters_ratio_2790 import app  # noqa: F401 - the fixture
 
@@ -34,16 +35,17 @@ def take_off(c, bill: dict, line: dict, amount: str) -> dict:
     return ok(c.post(f"{E}/bills/{bill['id']}/jumps", json={"row_version": bill["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": amount, "reason": "wrong reading"}))
 
 
-@pytest.mark.parametrize("minute,left,entered", [
-    (0, ("420.00", "420.00"), ("544.00", "444.00")),    # the whole of the jump is after him
-    (6, ("460.12", "420.12"), ("503.88", "443.88")),    # two fifths of the quarter are his: 40 of the 100
-    (14, ("513.61", "420.28"), ("450.39", "443.72")),
-    (15, ("520.30", "420.30"), ("443.70", "443.70")),
+@pytest.mark.parametrize("minute,jumped,left,entered", [
+    (0, 0, ("420.00", "420.00"), ("544.00", "444.00")),    # the whole of the jump is after him
+    (6, 0, ("460.12", "420.12"), ("503.88", "443.88")),    # two fifths of the quarter are his: 40 of the 100
+    (6, 9, ("460.12", "420.12"), ("503.88", "443.88")),    # and they are when it jumped after he left: the quarter is split by time, and he is asked about it too
+    (14, 0, ("513.61", "420.28"), ("450.39", "443.72")),
+    (15, 0, ("520.30", "420.30"), ("443.70", "443.70")),
 ])
-def test_a_jump_in_the_quarter_of_the_turnover_is_on_both_bills_and_leaves_both(app, minute, left, entered):  # noqa: F811
+def test_a_jump_in_the_quarter_of_the_turnover_is_on_both_bills_and_leaves_both(app, minute, jumped, left, entered):  # noqa: F811
     c, db, settings = app
     mid, at = add_meter(db, "shared"), local(2026, 9, 15, 14, minute)
-    feed(st.store_for(settings), mid, points(local(2026, 8, 31), local(2026, 10, 2), local(2026, 9, 15, 14)))
+    feed(st.store_for(settings), mid, points(local(2026, 8, 31), local(2026, 10, 2), local(2026, 9, 15, 14, jumped)))
     tariff = tariffs(c)[0]
     old, new = account(c, "leaves", "[shared]", tariff), account(c, "enters", "[shared]", tariff)
     with db.connection() as conn:
@@ -81,6 +83,32 @@ def test_a_jump_just_before_the_meter_stopped_is_all_in_the_next_bill(app):  # n
     assert (october["kwh"], line["take_off"], line["partly"]) == ("1006.00", "100.00", False), "745 hours of October, 10 of September, and the jump"
     october = take_off(c, october, line, "100.00")
     assert (october["kwh"], october["waits_for"]) == ("906.00", None), "with the 852 before it: 1465 hours of 1.2 kWh"
+
+
+def test_a_bill_of_an_earlier_version_that_is_corrected_asks_about_its_part(app):  # noqa: F811
+    """It was sealed with its end at 14:06, the next bill goes on from there, and the jump of 14:09 is in the quarter hour that both have. By hand: 852.00 until 14:00 and two
+    fifths of 100.30; then three fifths of it, 9.75 hours of September and 745 of October."""
+    c, db, settings = app
+    mid, store = add_meter(db, "stops"), st.store_for(settings)
+    every = points(local(2026, 8, 31), local(2026, 11, 1), local(2026, 9, 30, 14, 9))
+    feed(store, mid, [p for p in every if p[0] <= ts(local(2026, 9, 30, 14, 6))])
+    aid = account(c, "shop", "[stops]", tariffs(c)[0])
+    old = issue(c, draft(c, aid, "2026-09-01", "2026-09-30"))
+    with db.connection() as conn:
+        sealed = json.loads(conn.execute("SELECT snapshot_json FROM energy_bills WHERE id = ?", (old["id"],)).fetchone()[0])
+        sealed["meters"][0]["end"]["at"] = "2026-09-30T11:06:00Z"
+        conn.execute("UPDATE energy_bills SET snapshot_json = ? WHERE id = ?", (json.dumps(sealed, ensure_ascii=False), old["id"]))
+    feed(store, mid, [p for p in every if p[0] > ts(local(2026, 9, 30, 14, 6))])
+    october = draft(c, aid, "2026-10-01", "2026-10-31")
+    [line] = before_issue(c, october)["readings"]
+    assert (october["kwh"], line["take_off"], line["partly"]) == ("965.88", "100.00", True)
+    october = take_off(c, october, line, "100.00")
+    issue(c, october, before_issue(c, october))
+    fixed = ok(c.post(f"{E}/bills/{old['id']}/correct", json={"client_request_id": "1" * 32}), 201)
+    [line] = before_issue(c, fixed)["readings"]
+    assert (fixed["kwh"], fixed["waits_for"], line["partly"]) == ("892.12", "meter_reading", True)
+    fixed = take_off(c, fixed, line, "100.00")
+    assert (fixed["kwh"], october["kwh"]) == ("852.12", "905.88"), "1758.00 together: 1465 hours of 1.2 kWh"
 
 
 def test_what_is_inside_a_bill_is_split_as_the_energy_is():
