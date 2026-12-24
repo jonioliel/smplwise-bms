@@ -69,4 +69,16 @@ The pictures and the list of words are kept outside the repository until the own
 
 ## What ran
 
-NOT_RUN: nothing yet.
+State: **partial**, 24.12.2026, on the PC. `749ab9c4d` for the branch, `aef8844e6` (the base of the pictures) for today.
+
+| what | result |
+|---|---|
+| pictures, 19 places, Hebrew and English, three sizes, today and after | taken, none missing, looked at. A first run lost four to a cold start (retaken), and the customers' list was taken before its rows came (the spec now waits for them; retaken) |
+| backend `test_bill_one_word_2810.py` | 3 passed, on `749ab9c4d` |
+| the other six server files that quote the words, types, eslint, unit, the changed screen specs, count forms | NOT_RUN, they run on the test server after the gate of 2.80 |
+| the full gate | NOT_RUN |
+
+Seen in the pictures, to decide with the words:
+
+* the customers' list on a desktop shows 9 cards on a page and not 12: "קבוצות מונים" is wider than "חשבונות", so phone and mail wrap;
+* the table of the water groups is already cut at its side on a tablet today, and the longer headings cut a little more of the last column.
