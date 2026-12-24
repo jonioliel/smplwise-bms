@@ -71,3 +71,17 @@ test('two lists side by side: the keys of each say which list they turn, 1366x76
   expect(new Set(names).size, names.join(', ')).toBe(names.length);
   expect(names.join(' ')).toContain('חשבון סופי');
 });
+
+test('the list of the empty days closes when the keyboard goes on to the next control', async ({ page }) => {
+  await preview(page, 'preview', (v) => {
+    const [power] = v.accounts as [TurnoverAccount];
+    return { ...v, accounts: Array.from({ length: 3 }, (_, i) => ({ ...power, id: `${power.id}-${i}`, name: `${power.name} ${i + 1}` })) };
+  });
+  const key = page.locator('.over [data-use]');
+  await key.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-uses]')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(key).not.toBeFocused();
+  await expect(page.locator('[data-uses]'), 'else Escape would close the whole window behind an open list').toBeHidden();
+});
