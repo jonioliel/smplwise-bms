@@ -64,6 +64,13 @@ before its change, by a red test, a picture or the automatic accessibility check
 | 24 | In the wizard, a meter that needs a correction and stands on another page of the list was not said out loud any more, and "next" was locked without a word | The line under the list is read out when none of the meters it speaks of is on the page, and it says on which page the first of them is. `connect-wizard.ts` |
 | 25 | The list of the empty days stayed open when the keyboard went on to the keys of the window, and Escape there closed the whole window | It closes when the focus leaves it. `turnover-dialog.ts` |
 
+### After the review of `5519b494c`
+
+| # | What was found | The change |
+|---|---|---|
+| 26 | The page of change 24 was written in the line under the list of the wizard. On a phone, with names of some lengths, that line was one row higher while the meter was on another page. The meters of a page are counted from the room this line leaves, so the list could change its page again and again. The difference of the height was measured; such a loop was found by reading and was not seen for certain | The page is said to a reader only, in a text that takes no room: the height is the same with the meter in the page and out of it. `connect-wizard.ts` |
+| 27 | A press on a name in the open list of the empty days closed the list, since the focus went to the window behind it | The list takes the focus itself. `turnover-dialog.ts` |
+
 ## The sum of the empty days
 
 It was a commit apart until the owner saw it. It was approved on 2026-12-23 and is the row `EMPTY-DAYS-SUM-2800`, with a document of its own.
@@ -100,8 +107,17 @@ All of 2026-12-23, on the test server, in the hour of the workstation.
 | 07:08 | The sum of the empty days, the room of the card and of the turnover with the test of change 25, the figures, the approval and the amounts on a desktop, the same head | 65 passed |
 | 07:27 | `turnover-hour-2800`, `customer-turnover-2780`, `customer-card-care-2780`, `customer-card-on-2780`, `customers-2790`, `customer-review-2790`, `customer-fixups-2790`, `meters-easy-connect-2780` in three projects, the same head | 394 passed, 191 skipped |
 | 08:10 | The test of change 24 on the wizard as it is in the train, without the change | 1 failed, as expected |
+| by 08:53 | `customer-turnover-room-2800` with the test of change 27, on `37372c412` and then with the changes 26 and 27 | the new test failed, and so did one test at 360 x 740 that found nothing on the first load of the server; then 13 passed |
+| by 08:53 | With the changes 26 and 27: `meters-easy-connect-2780`, `customer-empty-use-2800` and `customer-turnover-2780` on a desktop; `unit-meters-a11y-extreme-2800`; `unit-menu-lint` and `unit-i18n-en-ratchet-2490` | 131 passed, 1 skipped; 26 passed; 18 passed |
+| 09:05, 09:11 | `connect-wizard-steady-2800` in a longer form of eight cases, without the changes and with them | 3 failed, 5 passed; 8 passed. The three did not fail again in the next run, so they may have been the load of the server |
+| by 09:18 | Types of the application, with the changes 26 and 27 | clean |
+| 09:22, 09:24 | `connect-wizard-steady-2800` as it is here, without the changes and with them | 3 passed; 3 passed. It keeps watch and does not prove change 26 |
+| by 09:32 | Types of the tests, lint | clean |
+| 09:57, 10:07 | A measure of the line under the list at 360, names of 12 to 90 letters, with the meter in the page and out of it, without the changes and with them | one row higher out of the page for 14 of 27 lengths (24 to 36, 51 to 66, 84 to 90); the same height for all 27 |
 
 ## What is left
+
+NOT_RUN: the same measure at 390, and a count of how often the wizard draws itself (the run was cut by its time limit).
 
 NOT_RUN: the full gate and the pixel comparison (they run on the train), a real phone and tablet, a real screen reader, Arabic and Russian. The test of change 4 was not
 run before the change, so it was never seen red.
