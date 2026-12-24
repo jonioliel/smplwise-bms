@@ -267,12 +267,12 @@ export function mailFormError(b: MailBody): 'email_invalid' | null {
 }
 
 /** The outgoing-mail form as typed (strings as in the inputs; `pwEdit` = the password field is open for a new password). */
-export interface MailDraft { linkBase: string; host: string; port: string; security: EmailSecurity; user: string; password: string; pwEdit: boolean; from: string; recipients: string; byPerson: boolean }
+export interface MailDraft { linkBase: string; host: string; port: string; security: EmailSecurity; user: string; password: string; pwEdit: boolean; from: string; recipients: string; waiting: string; byPerson: boolean }
 /** The form as the saved settings fill it (the password is never sent back: an empty field, open only when none is set). */
 export const mailDraftOf = (s: NotifySettings): MailDraft => ({
-  linkBase: (s.email as { link_base?: string }).link_base ?? '', host: s.email.host, port: String(s.email.port), security: s.email.security, user: s.email.user, password: '', pwEdit: !s.email.password_set, from: s.email.from, recipients: s.email.recipients.join(', '), byPerson: s.email.by_person,
+  linkBase: (s.email as { link_base?: string }).link_base ?? '', host: s.email.host, port: String(s.email.port), security: s.email.security, user: s.email.user, password: '', pwEdit: !s.email.password_set, from: s.email.from, recipients: s.email.recipients.join(', '), waiting: s.email.waiting.join(', '), byPerson: s.email.by_person,
 });
-const MAIL_DRAFT_KEYS: (keyof MailDraft)[] = ['linkBase', 'host', 'port', 'security', 'user', 'password', 'pwEdit', 'from', 'recipients', 'byPerson'];
+const MAIL_DRAFT_KEYS: (keyof MailDraft)[] = ['linkBase', 'host', 'port', 'security', 'user', 'password', 'pwEdit', 'from', 'recipients', 'waiting', 'byPerson'];
 /** True when the form differs from what `saved` would fill it with: the user typed something not saved yet. */
 export const mailDraftDirty = (draft: MailDraft, saved: NotifySettings | null): boolean => {
   if (!saved) return false;
@@ -285,6 +285,13 @@ export const mailDraftDirty = (draft: MailDraft, saved: NotifySettings | null): 
  * form follows the new settings.
  */
 export const mailDraftAfterReload = (draft: MailDraft, before: NotifySettings | null, after: NotifySettings): MailDraft => (mailDraftDirty(draft, before) ? draft : mailDraftOf(after));
+
+/** RESTORE-KEEPS-REMOVED-2810: an address that waits is approved - it goes among the recipients - or taken off. Like the rest of the form, until it is saved. */
+export const mailWaitingDone = (m: MailDraft, address: string, approved: boolean): MailDraft => ({
+  ...m,
+  recipients: approved ? [...parseRecipients(m.recipients), address].join(', ') : m.recipients,
+  waiting: parseRecipients(m.waiting).filter((a) => a !== address).join(', '),
+});
 
 /** What the addresses of the form get (MAIL-BY-PERSON-2800): a line for each that the saved settings know, a person's own or nobody's, and one for the rest. */
 export function mailGetsLines(m: Pick<MailDraft, 'recipients' | 'byPerson'>, { people, recipients }: Pick<EmailSettings, 'people' | 'recipients'>): string[] {

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 // Screenshots: docs/design/evidence/CR-018/s3/ (1440, 820, 390; light and dark). Mockup: docs/design/mockups/notifications/index.html.
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/CR-018/s3');
-type Scenario = { viewer?: 'admin' | 'operator' | 'door' | 'planner'; quietNow?: boolean; push?: string; registered?: number; emailConfigured?: boolean; emailHost?: string; mailPeople?: { address: string; names: string[]; active: boolean }[]; stepUp?: boolean; state?: 'loading' | 'empty' | 'error'; layout?: 'sheet' | 'page'; scheme?: 'light' | 'dark' };
+type Scenario = { viewer?: 'admin' | 'operator' | 'door' | 'planner'; quietNow?: boolean; push?: string; registered?: number; emailConfigured?: boolean; emailHost?: string; mailWaiting?: string[]; mailPeople?: { address: string; names: string[]; active: boolean }[]; stepUp?: boolean; state?: 'loading' | 'empty' | 'error'; layout?: 'sheet' | 'page'; scheme?: 'light' | 'dark' };
 type Info = { project: { name: string } };
 const phone = (info: Info) => info.project.name === 'mobile';
 /** The settings screen switches to its compact form (cards, one section at a time) below 1100 px: the phone and a 1024 px tablet. */
@@ -826,6 +826,30 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await expect(sys(page).locator('arx-notifications-settings [data-push-cat]')).toHaveCount(0); // no personal categories (owner 4ב)
     await expect(sys(page).locator('arx-notifications-settings [data-push-save]')).toHaveCount(0);
     await shot(page, `settings-user-${vp(info)}-light`);
+  });
+
+  test('RESTORE-KEEPS-REMOVED-2810: an address of a backup waits until it is approved or taken off, and the form is saved', async ({ page }, info) => {
+    await openSettings(page, { mailWaiting: ['desk@example.net', 'a.very.long.name.of.a.mailbox.at.the.office@mail.building-management.example.net'] });
+    await tab(page, 'mail');
+    const m = sec(page, 'mail');
+    const rows = m.locator('[data-mail-waiting]');
+    const saved = () => mockState(page, (s) => [s.settingsRow.email.recipients.length, s.settingsRow.email.waiting.length]);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('desk@example.net');
+    await expect(rows.first()).toContainText('עד אז לא נשלחות אליה התראות');
+    await rows.first().scrollIntoViewIfNeeded();
+    expect(await m.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await shot(page, `settings-mail-waiting-${vp(info)}-light`);
+
+    await rows.first().getByRole('button', { name: /^אישור הכתובת .*desk@example\.net/ }).click();
+    await expect(m.locator('[data-mail-recipients]')).toHaveValue('owner@example.net, it@example.net, desk@example.net');
+    await expect(m.locator('[data-mail-recipients]')).toBeFocused();
+    await rows.first().getByRole('button', { name: /^הסרת הכתובת/ }).click();
+    await expect(rows).toHaveCount(0);
+    expect(await saved()).toEqual([2, 2]); // nothing before the save
+    await m.locator('[data-mail-save]').click();
+    await expect(page.locator('sw-app system-notifications [data-set-toast]')).toContainText('הגדרות הדואר נשמרו');
+    expect(await saved()).toEqual([3, 0]);
   });
 
   test('MAIL-BY-PERSON-2800: what each address gets, and the switch that turns it off', async ({ page }, info) => {

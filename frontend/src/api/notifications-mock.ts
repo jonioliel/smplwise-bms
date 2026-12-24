@@ -202,6 +202,8 @@ interface NotifyMockOptions {
   emailHost?: string;
   /** The mail addresses that are people's own. */
   mailPeople?: EmailSettings['people'];
+  /** The mail addresses that wait for an approval after a restore. */
+  mailWaiting?: string[];
   /** The door release asks for a step-up first (`step_up_required`) until `completeStepUp()`. */
   stepUp?: boolean;
 }
@@ -245,7 +247,7 @@ class NotifyMockStore implements NotifyAdapter {
     if (o.quietNow) s.quiet = { ...s.quiet, from: '13:00', to: '16:00' };
     const email: EmailSettings = o.emailConfigured === false
       ? DEFAULT_EMAIL()
-      : { configured: true, host: o.emailHost ?? 'mail.example.net', port: 587, security: 'starttls', user: 'arx@example.net', password_set: true, from: 'Arx <arx@example.net>', recipients: ['owner@example.net', 'it@example.net'], by_person: true, people: o.mailPeople ?? [], last_test: { at: new Date(mockAt(0, 9, 12)).toISOString(), ok: true, detail: 'ok' } };
+      : { configured: true, host: o.emailHost ?? 'mail.example.net', port: 587, security: 'starttls', user: 'arx@example.net', password_set: true, from: 'Arx <arx@example.net>', recipients: ['owner@example.net', 'it@example.net'], waiting: o.mailWaiting ?? [], by_person: true, people: o.mailPeople ?? [], last_test: { at: new Date(mockAt(0, 9, 12)).toISOString(), ok: true, detail: 'ok' } };
     this.settingsRow = { ...s, email };
   }
 
@@ -402,7 +404,8 @@ class NotifyMockStore implements NotifyAdapter {
     if (validateEmailBody(body)) throw notifyError('email_invalid');
     const { password, ...rest } = body;
     const old = this.settingsRow.email;
-    this.settingsRow.email = { ...old, ...rest, by_person: rest.by_person ?? old.by_person, configured: true, password_set: password ? true : old.password_set, last_test: old.last_test };
+    const waiting = old.waiting.filter((a) => (rest.waiting ?? old.waiting).includes(a) && !rest.recipients.includes(a));
+    this.settingsRow.email = { ...old, ...rest, waiting, by_person: rest.by_person ?? old.by_person, configured: true, password_set: password ? true : old.password_set, last_test: old.last_test };
     return JSON.parse(JSON.stringify(this.settingsRow.email)) as EmailSettings;
   }
   async testEmail(): Promise<EmailTestResult> {

@@ -21,7 +21,7 @@ from typing import Any
 from ..audit import audit
 from ..db import now_iso, set_setting
 from ..i18n import register, t
-from . import account_span, customer_places
+from . import account_span, bill_gaps, customer_places
 from . import energy_periods as per
 from .customer_turnover import KEY as TURNOVERS
 from .customers import DETAILS, NOT_OVER, PLACE_GONE, _today, forget_card, meet, today_now
@@ -263,6 +263,14 @@ class _Merge:
                     out.add(b["id"])
             self._bills(medium, out)
 
+    def given_up(self) -> None:
+        """Which days of an account that is here need no bill is what was decided by today: a decision that is not here was taken back. An
+        account that is not here comes in with its decisions."""
+        now = {r[0] for r in self.conn.execute("SELECT key FROM settings").fetchall()}
+        here = {f"{bill_gaps.KEY}{medium}.{aid}" for medium in MEDIA for aid in self._ids(f"{medium}_accounts")} - now
+        self.left["given_up"] += sum(str(r.get("key")) in here for r in _rows(self.data, "settings"))
+        self.drop("settings", lambda r: str(r.get("key")) in here)
+
     def moved(self) -> None:
         """A resident who went on to the next customer is not put back on the card of who left."""
         gone = {(x["from"], m["card"]) for x in self.turnovers.values() for m in x["moved"]}
@@ -295,7 +303,7 @@ def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     """A merge only adds rows, so a row that says something else than today about a place, about the days of an account or about whose a bill
     is stays out: today wins, and no two customers are in one place or pay for one day after it. In place; returns how many there were of
     each (`accounts`: they came in, and rest; `numbers`: customers who came in without their number; `marks`: contacts who came in without
-    the mark "receives bills")."""
+    the mark "receives bills"; `given_up`: accounts whose days need a bill again)."""
     m = _Merge(conn, data)
     m.other_billing()
     m.undone()
@@ -303,6 +311,7 @@ def leave_out(conn: sqlite3.Connection, data: Archive) -> dict[str, int]:
     m.place_gone()
     m.held()
     m.own_days()
+    m.given_up()
     m.moved()
     m.removed()
     m.unmarked()
