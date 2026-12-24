@@ -44,10 +44,28 @@ FILE_COLUMNS = {"energy_bills": ["pdf_path"], "energy_assets": ["storage_path"]}
 RESTORABLE_ROOTS = ("energy/bills/", "energy/assets/")
 # METER-RESTORE-KEEP-2790: what an archive written before the column does not say of a meter (migration 0261; its own time: METER-SETTINGS-2790).
 METER_COLUMNS = {"energy_meters": ("ratio", "is_main", "floor_id", "unit_id", "stale_after_minutes"), "water_meters": ("floor_id", "unit_id")}
+# METERS-RATIO-REST-2810: (the meters, their counter lives, what belongs to a counter life)
+LIVES = (("energy_meters", "energy_meter_epochs", ("energy_meter_manual_readings", "energy_meter_calibrations")),
+         ("water_meters", "water_meter_epochs", ("water_meter_manual_readings",)))
 DAILY_MEMBER = "energy/daily.json"
 SPLIT_MEMBER = "energy/split-days.json"
 DB_MEMBER = "energy/energy.db"
 MAX_DB_BYTES = 4 * 1024 * 1024 * 1024
+
+
+def _keep_the_lives(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]]) -> None:
+    """METERS-RATIO-REST-2810, a restore that merges: a meter that is here goes on with the counter lives it has. A life only the archive knows is of a
+    replacement that did not happen here: it would be open beside the open one. So it is not taken, nor what was read or calibrated in it, nor the
+    last reading of the meter it took the place of."""
+    for meters, lives, parts in LIVES:
+        here = {r[0] for r in conn.execute(f"SELECT id FROM {meters}").fetchall()}
+        known = {r[0] for r in conn.execute(f"SELECT id FROM {lives}").fetchall()}
+        if lives in data:
+            data[lives] = [r for r in data[lives] if r.get("meter_id") not in here]
+        for table in parts:
+            if table in data:
+                data[table] = [r for r in data[table] if r.get("meter_id") not in here
+                               or (r.get("epoch_id") in known and not str(r.get("effect_reason") or "").startswith("replacement_"))]
 
 
 def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[str, Any]]], aside: dict[str, list[dict[str, Any]]], *, merge: bool = False) -> None:
@@ -58,6 +76,8 @@ def keep_what_is_not_said(conn: sqlite3.Connection, data: dict[str, list[dict[st
     METERS-RATIO-2790: an archive that says the ratio says the one of its day - the corrections that came later go with it. One that knows no
     ratio leaves the meter its own, with the corrections and with what its open counter is counted with. `merge`: a meter that is here stays as it is,
     so the corrections the archive has for it are not taken either - one of them alone would change what it used and not the ratio on its card."""
+    if merge:
+        _keep_the_lives(conn, data)
     if merge and "energy_meter_ratio_changes" in data:
         here = {r[0] for r in conn.execute("SELECT id FROM energy_meters").fetchall()}
         data["energy_meter_ratio_changes"] = [r for r in data["energy_meter_ratio_changes"] if r.get("meter_id") not in here]

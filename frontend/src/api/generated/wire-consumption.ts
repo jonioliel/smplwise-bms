@@ -1112,10 +1112,14 @@ export interface EnergyRatioBill {
   to: string;
 }
 
-/** From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place. */
+/**
+ * From local midnight of `effective_date` on the ratio is `ratio` instead of `ratio_before`; `voided_at`: a later correction took its place.
+ * `starts_at`: it begins at this instant of that day, where the bill of the customer who left ends.
+ */
 export interface EnergyRatioChange {
   id: string;
   effective_date: string;
+  starts_at: string | null;
   ratio: number;
   ratio_before: number;
   note: string | null;
@@ -1138,11 +1142,13 @@ export interface EnergyRatioDrafts {
  * GET meters/{id}/ratio. `first_date`: the first day a correction may start on; `bills`: the issued bills that hold the days before it;
  * `changes`: the newest first; `included`: the readings of its device carry the ratio already, so it can only be 1. `stays`: the day the meter was put
  * in, when it cannot be divided between it and the one before it any more - a correction starts the day after, and this day keeps the ratio of before.
+ * `first_from`: on the first day a correction begins at this instant, where the bill of the customer who left ends.
  */
 export interface EnergyRatioLog {
   ratio: number;
   included: boolean;
   first_date: string;
+  first_from: string | null;
   bills: EnergyRatioBill[];
   changes: EnergyRatioChange[];
   stays: string | null;
@@ -1157,12 +1163,13 @@ export interface EnergyRatioMonth {
 /**
  * What the correction changes in the consumption from `effective_date` to the last reading (`until`); `drafts`: open drafts that are worked out again.
  * `estimated`: it begins with the meter, and how the quarter hour of the replacement is divided is an estimate. `calibration`: one with a factor that is
- * in force after that date - if it was set because of the wrong ratio, the difference counts twice.
+ * in force after that date - if it was set because of the wrong ratio, the difference counts twice. `starts_at`: as in a correction that is saved.
  */
 export interface EnergyRatioPreview {
   ratio: number;
   ratio_before: number;
   effective_date: string;
+  starts_at: string | null;
   until: string | null;
   before_kwh: number;
   after_kwh: number;
@@ -2650,6 +2657,7 @@ export interface ConsumptionRoutes {
   "GET /api/v1/energy/auto-runs": EnergyAutoRuns;
   "GET /api/v1/infra/water/status": WaterStatus;
   "GET /api/v1/infra/water/candidates": WaterCandidateList;
+  "GET /api/v1/infra/water/places": ConnectPlaces;
   "GET /api/v1/infra/water/meters": WaterMeterList;
   "GET /api/v1/infra/water/meters/{meter_id}": WaterMeter;
   "POST /api/v1/infra/water/meters": WaterMeter;

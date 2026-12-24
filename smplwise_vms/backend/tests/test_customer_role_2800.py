@@ -87,7 +87,7 @@ OPENS: dict[str, set[str]] = {
         "POST /infra/water/accounts/{aid}/days-without-bill", "DELETE /infra/water/accounts/{aid}/days-without-bill",
         "GET /infra/water/billing/shared", "GET /infra/water/tariffs", "POST /infra/water/tariffs", "PATCH /infra/water/tariffs/{tid}",
         "DELETE /infra/water/tariffs/{tid}", "POST /infra/water/tariffs/{tid}/versions", "PATCH /infra/water/tariffs/{tid}/versions/{vid}",
-        "DELETE /infra/water/tariffs/{tid}/versions/{vid}", "GET /infra/water/candidates", "GET /infra/water/meters", "GET /infra/water/meters/{meter_id}",
+        "DELETE /infra/water/tariffs/{tid}/versions/{vid}", "GET /infra/water/candidates", "GET /infra/water/places", "GET /infra/water/meters", "GET /infra/water/meters/{meter_id}",
         "POST /infra/water/meters", "PATCH /infra/water/meters/{meter_id}", "DELETE /infra/water/meters/{meter_id}",
         "POST /infra/water/meters/{meter_id}/replace/preview", "POST /infra/water/meters/{meter_id}/replace", "GET /infra/water/meters/{meter_id}/series",
         "GET /infra/water/meters/{meter_id}/readings", "GET /infra/water/consumption", "GET /infra/water/consumption.csv",

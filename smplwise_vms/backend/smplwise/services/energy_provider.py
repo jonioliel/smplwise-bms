@@ -273,7 +273,7 @@ class EnergyProvider:
     def segments(self, meter_id: str) -> list[cal.Segment]:
         segs = self._segs.get(meter_id)
         if segs is None:
-            segs = self._segs[meter_id] = cal.segments(self.conn, meter_id)
+            segs = self._segs[meter_id] = cal.read_segments(self.conn, self.store, self.tz, meter_id)
         return segs
 
     def ratios(self, meter_id: str) -> mr.Line:
@@ -287,7 +287,7 @@ class EnergyProvider:
         """The same readings, one meter read with other ratios than the saved ones (a correction that is only shown)."""
         out = EnergyProvider(self.conn, self.store, tz_name=self.tz_name, now=self.now())
         out._ratios[meter_id] = line
-        out._segs[meter_id] = cal.segments(self.conn, meter_id, line)
+        out._segs[meter_id] = cal.read_segments(self.conn, self.store, self.tz, meter_id, line)
         return out
 
     def _calibrated(self, meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:
@@ -581,8 +581,8 @@ class EnergyProvider:
         return self._reading_at(meter_id, at)
 
     def closing_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
-        """METERS-RATIO-2790: `reading_at` for the end of a period. Where a corrected ratio begins at that instant, the period ends with the
-        reading at the ratio that was in force until then; everywhere else the two are the same."""
+        """METERS-RATIO-2790: `reading_at` for the end of a period. Where a corrected ratio or a calibration begins at that instant, the period ends
+        with the reading as it was read until then; everywhere else the two are the same."""
         return self._reading_at(meter_id, at, closing=True)
 
     def face_of(self, meter_id: str, at: dt.datetime, value_wh: int | Decimal | None, *, closing: bool = False) -> tuple[Decimal, float] | None:
@@ -609,6 +609,8 @@ class EnergyProvider:
         if self.ratios(meter_id).corrected:
             until = self._ratio_of(meter_id, t, before, closing).end
             scale_at = t if until is None else min(t, until - 1)
+        if closing and scale_at == t and any(x.start == t for x in self.segments(meter_id)) and self.ratios(meter_id).at(t - 1).epoch_id == self.ratios(meter_id).at(t).epoch_id:
+            scale_at = t - 1  # METERS-RATIO-REST-2810: a calibration that begins at the end of a period belongs to the next one
         epoch_id = life_from = None
         for e in lives:
             if parse_utc(e["started_at"]).timestamp() <= t and (e["ended_at"] is None or t < parse_utc(e["ended_at"]).timestamp()):

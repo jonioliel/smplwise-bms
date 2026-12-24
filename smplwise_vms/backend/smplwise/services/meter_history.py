@@ -10,7 +10,10 @@ and greatest are kept as one row, and the readings are deleted after their own t
 `energy.measure_summary_months`).
 
 Reading: a line is a list of steps with their mean, least and greatest; a step nobody read is None. Everything up to two days comes from the
-readings, longer from the hours, and the hours that were not summed up yet are computed from the readings."""
+readings, longer from the hours, and the hours that were not summed up yet are computed from the readings.
+
+A power and a current are stored times the transformer ratio the meter had at that moment. When a ratio is corrected from a day that is over, they are
+brought to the right one as they are read (`Factors`), and nothing that is stored changes."""
 from __future__ import annotations
 
 import contextlib
@@ -51,6 +54,7 @@ COLUMNS: dict[tuple[str, str | None], str] = {
     **{("current", s): c for s, c in ((None, "i"), ("1", "i1"), ("2", "i2"), ("3", "i3"), ("n", "i_n"))},
     **{("power_factor", s): c for s, c in ((None, "f"), ("1", "f1"), ("2", "f2"), ("3", "f3"))},
 }
+RATIO_COLS = frozenset(c for (key, _slot), c in COLUMNS.items() if key in ("power", "current"))  # what a transformer ratio multiplies (meter_discovery.SCALED)
 SCALE = {"power": 1000, "voltage": 10, "current": 100, "power_factor": 1000}
 UNITS: dict[str, str | None] = {"power": "kW", "voltage": "V", "current": "A", "power_factor": None}
 COLS = tuple(COLUMNS.values())
@@ -154,6 +158,25 @@ def _need(conn: sqlite3.Connection, ids: dict[str, int], ext: str) -> int:
 def _damaged(exc: BaseException) -> bool:
     """The file itself is broken - not busy, not read-only, no full disk."""
     return isinstance(exc, sqlite3.DatabaseError) and (getattr(exc, "sqlite_errorcode", None) or 0) & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+# {meter: [(start, end, what a stored power or current is multiplied by)]}, the times where that is not 1 (meter_ratio.measured_by)
+Factors = Mapping[str, Sequence[tuple[int, int | None, float]]]
+
+
+def _factor(pieces: Sequence[tuple[int, int | None, float]], a: int, b: int) -> float | None:
+    """Of [a, b); None = it changes inside."""
+    for start, end, by in pieces:
+        if start < b and (end is None or end > a):
+            return by if start <= a and (end is None or end >= b) else None
+    return 1.0
+
+
+def _as_read(cols: Sequence[str], factors: Factors | None, ids: Mapping[int, str], a: int, b: int) -> list[str]:
+    """The columns of `detail` as SQL, each value times its factor; the bare columns where no meter needs one in [a, b)."""
+    when = " ".join(f"WHEN m = {m} AND ts >= {start}{'' if end is None else f' AND ts < {end}'} THEN {by!r}" for m, e in ids.items()
+                    for start, end, by in (factors or {}).get(e, ()) if start < b and (end is None or end > a))
+    return [f"({c} * CASE {when} ELSE 1 END)" if when and c in RATIO_COLS else c for c in cols]
 
 
 _SUM_UP = ", ".join(f"MIN({c}), CAST(ROUND(AVG({c})) AS INTEGER), MAX({c})" for c in COLS)
@@ -265,21 +288,23 @@ class MeasureStore:
                 f"SELECT h, {col}_lo, {col}_av, {col}_hi FROM hours WHERE m = (SELECT meter_id FROM meter_map WHERE ext_id = ?) AND h >= ? AND h < ? AND {col}_av IS NOT NULL ORDER BY h",
                 (ext, start // HOUR_S, -(-end // HOUR_S))).fetchall()]
 
-    def readings(self, exts: Sequence[str], cols: Sequence[str], start: int, end: int) -> dict[tuple[str, str], list[tuple[int, int]]]:
+    def readings(self, exts: Sequence[str], cols: Sequence[str], start: int, end: int, factors: Factors | None = None) -> dict[tuple[str, str], list[tuple[int, int]]]:
         """{(meter, column): [(when it was read, value)]}."""
         out: dict[tuple[str, str], list[tuple[int, int]]] = {(e, c): [] for e in exts for c in cols}
         with self._read("readings") as conn:
             ids = {m: e for e, m in _ids(conn).items() if e in set(exts)}
-            for r in conn.execute(f"SELECT ts, m, {', '.join(cols)} FROM detail WHERE ts >= ? AND ts < ? ORDER BY ts", (start, end)):
+            for r in conn.execute(f"SELECT ts, m, {', '.join(_as_read(cols, factors, ids, start, end))} FROM detail WHERE ts >= ? AND ts < ? ORDER BY ts", (start, end)):
                 if (e := ids.get(r[1])) is not None:
                     for c, v in zip(cols, r[2:]):
                         if v is not None:
-                            out[e, c].append((r[0], v))
+                            out[e, c].append((r[0], round(v)))
         return out
 
-    def steps(self, exts: Sequence[str], cols: Sequence[str], start: int, end: int, *, hourly: bool) -> dict[tuple[str, str], list[tuple[int, int, float, int, int]]]:
-        """{(meter, column): [(start of the quarter hour or of the hour, least, mean, greatest, readings)]}, only where something was read."""
-        out: dict[tuple[str, str], list[tuple[int, int, float, int, int]]] = {(e, c): [] for e in exts for c in cols}
+    def steps(self, exts: Sequence[str], cols: Sequence[str], start: int, end: int, *, hourly: bool,
+              factors: Factors | None = None) -> dict[tuple[str, str], list[tuple[int, float, float, float, int]]]:
+        """{(meter, column): [(start of the quarter hour or of the hour, least, mean, greatest, readings)]}, only where something was read. The hour in
+        which a correction of the ratio was saved holds readings of both: it is worked out from them, and is not there once they were deleted."""
+        out: dict[tuple[str, str], list[tuple[int, float, float, float, int]]] = {(e, c): [] for e in exts for c in cols}
         with self._read("steps") as conn:
             ids = {m: e for e, m in _ids(conn).items() if e in set(exts)}
             if not ids:
@@ -289,12 +314,22 @@ class MeasureStore:
                 done = self._hours_done(conn) or 0
                 pick = ", ".join(f"{c}_lo, {c}_av, {c}_hi" for c in cols)
                 for r in conn.execute(f"SELECT m, h, n, {pick} FROM hours WHERE m IN ({marks}) AND h >= ? AND h < ? ORDER BY m, h", (*ids, start // HOUR_S, min(-(-end // HOUR_S), done))):
+                    at, e = r[1] * HOUR_S, ids[r[0]]
+                    by = _factor((factors or {}).get(e, ()), at, at + HOUR_S)
                     for i, c in enumerate(cols):
                         lo, av, hi = r[3 + 3 * i:6 + 3 * i]
+                        n = r[2]
+                        if av is not None and by != 1 and c in RATIO_COLS:
+                            if by is None:
+                                [one] = _as_read([c], factors, {r[0]: e}, at, at + HOUR_S)
+                                lo, av, hi, n = conn.execute(f"SELECT MIN({one}), AVG({one}), MAX({one}), COUNT({one}) FROM detail WHERE ts >= ? AND ts < ? AND m = ?",
+                                                             (at, at + HOUR_S, r[0])).fetchone()
+                            else:
+                                lo, av, hi = lo * by, av * by, hi * by
                         if av is not None:
-                            out[ids[r[0]], c].append((r[1] * HOUR_S, lo, av, hi, r[2]))
+                            out[e, c].append((at, lo, av, hi, n))
                 start = max(start, done * HOUR_S)
-            pick = ", ".join(f"MIN({c}), AVG({c}), MAX({c}), COUNT({c})" for c in cols)
+            pick = ", ".join(f"MIN({c}), AVG({c}), MAX({c}), COUNT({c})" for c in _as_read(cols, factors, ids, start, end))
             for r in conn.execute(f"SELECT m, ts / {step} AS b, {pick} FROM detail WHERE ts >= ? AND ts < ? AND m IN ({marks}) GROUP BY m, b ORDER BY m, b", (start, end, *ids)):
                 for i, c in enumerate(cols):
                     lo, av, hi, n = r[2 + 4 * i:6 + 4 * i]
@@ -302,12 +337,13 @@ class MeasureStore:
                         out[ids[r[0]], c].append((r[1] * step, lo, av, hi, n))
         return out
 
-    def quarter_hours(self, start: int, end: int) -> dict[str, dict[int, float]]:
+    def quarter_hours(self, start: int, end: int, factors: Factors | None = None) -> dict[str, dict[int, float]]:
         """{meter: {number of the quarter hour since `start`: mean power in W}} of every meter."""
         out: dict[str, dict[int, float]] = {}
         with self._read("lines") as conn:
             names = {m: e for e, m in _ids(conn).items()}
-            for m, b, v in conn.execute("SELECT m, (ts - ?) / ? AS b, AVG(p) FROM detail WHERE ts >= ? AND ts < ? AND p IS NOT NULL GROUP BY m, b", (start, QUARTER_S, start, end)):
+            [p] = _as_read(["p"], factors, names, start, end)
+            for m, b, v in conn.execute(f"SELECT m, (ts - ?) / ? AS b, AVG({p}) FROM detail WHERE ts >= ? AND ts < ? AND p IS NOT NULL GROUP BY m, b", (start, QUARTER_S, start, end)):
                 out.setdefault(names[m], {})[b] = v
         return out
 
@@ -463,7 +499,7 @@ def _of_readings(key: str, points: list[tuple[int, int]]) -> dict[str, Any]:
             "mean": _scaled(key, sum(p[1] for p in points) / len(points))}
 
 
-def _of_steps(key: str, points: list[tuple[int, int, float, int, int]], start: int, end: int, step: int, tz: ZoneInfo) -> dict[str, Any]:
+def _of_steps(key: str, points: list[tuple[int, float, float, float, int]], start: int, end: int, step: int, tz: ZoneInfo) -> dict[str, Any]:
     bins: dict[int, list[float]] = {}  # start -> least, sum, greatest, readings
     for at, lo, av, hi, n in points:
         b = bins.setdefault(_step_start(at, step, tz), [lo, 0.0, hi, 0])
@@ -481,16 +517,16 @@ def _of_steps(key: str, points: list[tuple[int, int, float, int, int]], start: i
 
 
 def lines(store: MeasureStore, exts: Sequence[str], key: str, slots: Sequence[str | None], start: int, end: int, *, detail_from: int, tz: ZoneInfo,
-          measured: set[tuple[str, str | None]]) -> dict[str, Any]:
+          measured: set[tuple[str, str | None]], factors: Factors | None = None) -> dict[str, Any]:
     """One measurement of some meters between two instants, as `MeterHistory` answers it. `measured`: the (meter, slot) pairs that have a
     sensor now, to tell "nothing was read yet" from "this meter does not measure it"."""
     step = step_of(start, end, detail_from)
     cols = [COLUMNS[key, s] for s in slots]
     found: Mapping[tuple[str, str], Sequence[Any]]
     if step is None:
-        found = store.readings(exts, cols, start, end)
+        found = store.readings(exts, cols, start, end, factors)
     else:
-        found = store.steps(exts, cols, _step_start(start, step, tz), end, hourly=step >= HOUR_S)
+        found = store.steps(exts, cols, _step_start(start, step, tz), end, hourly=step >= HOUR_S, factors=factors)
     items = []
     for e in exts:
         for s, c in zip(slots, cols):
