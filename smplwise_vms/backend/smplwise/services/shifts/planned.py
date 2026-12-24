@@ -42,9 +42,9 @@ class Reader:
         self.duty = Duty(conn, board, principal, rights)
         self.shift: dict[str, Window] = {}
         for tid in board.teams:
-            slot, _next = board.around(tid)
-            if slot is not None and rights.alive and rights.me in slot.people:
-                self.shift[tid] = (slot.a, slot.b)
+            own = [s for s in board.running(tid) if rights.me in s.people] if rights.alive else []  # with overlapping hours, every part the person is in
+            if own:
+                self.shift[tid] = (min(s.a for s in own), max(s.b for s in own))
         self.runs = {t["id"] for t in board.teams.values() if rights.manages(t)}
 
     def sees(self, task: sqlite3.Row) -> tuple[bool, Window] | None:

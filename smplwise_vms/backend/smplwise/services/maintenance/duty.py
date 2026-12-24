@@ -94,7 +94,8 @@ class Duty:
         return self.rights.holds(access.MANAGE, self.rights.place(team)) or self.reads(team)
 
     def on(self, row: Any) -> list[str] | None:
-        """The people of the shift that has to do the task: the one that runs, or the one that will run at its hour. None = too early to say."""
+        """The people of the shift that has to do the task: the one that runs, or the one that will run at its hour; with overlapping hours, of every
+        part. None = too early to say."""
         team = self.teams.get(row["owner_team_id"])
         if team is None or not covers(team, row):  # the team, or the task, moved to another building: nobody will do it
             return []
@@ -107,8 +108,7 @@ class Duty:
         at = max(b.now, when or b.now)
         if at > b.now + AHEAD:
             return None
-        slot, _next = b.around(team["id"], at)
-        return [u for u in slot.people if u in b.active] if slot else []
+        return list(dict.fromkeys(u for s in b.running(team["id"], at) for u in s.people if u in b.active))
 
     def out(self, row: Any) -> dict[str, Any]:
         if not row["owner_team_id"]:

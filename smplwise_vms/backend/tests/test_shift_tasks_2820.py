@@ -302,3 +302,29 @@ def test_a_person_the_maintenance_was_denied_to_does_not_get_it_from_the_shift(w
     i = item(w, on, t["id"])
     assert i is None
     refused(w, on, t["id"], run)
+
+
+# ---------------------------------------------------------------- overlapping hours: everybody of the parts that run is on the shift
+
+def test_overlapping_parts_both_do_it_and_each_until_the_own_end(w):
+    parts = [{"key": "morning", "name": "", "start": "07:00", "end": "15:00", "need": 1}, {"key": "evening", "name": "", "start": "13:00", "end": "21:00", "need": 1}]
+    team = w.team(order=("shay", "noa"), parts=parts, backup="tamar")
+    slots = w.ok("GET", "/shift/now")["teams"][0]
+    [early], [late] = (w.who(s) for s in sorted((slots["slot"], *slots["also"]), key=lambda s: s["start"]))
+    t, evening = new(w, owner_team_id=team["id"]), new(w, title="סיור ערב", owner_team_id=team["id"], due_time="17:00")
+    assert sorted(w.ok("GET", f"/maintenance/tasks/{t['id']}")["on_shift"]) == sorted([early, late])
+    assert item(w, early, t["id"])["by_shift"] and item(w, late, t["id"])["by_shift"]
+    assert item(w, early, evening["id"]) is None and item(w, late, evening["id"])["by_shift"]  # 17:00 is after the first one's shift
+    refused(w, early, evening["id"])
+    run = begin(w, t["id"], early)
+    w.at = AFTER
+    refused(w, early, t["id"], run)
+    assert finish(w, answer(w, run, late), late)["status"] == "done"
+
+
+def test_an_empty_part_beside_a_full_one_is_not_nobody(w):
+    parts = [{"key": "morning", "name": "", "start": "07:00", "end": "15:00", "need": 1}, {"key": "evening", "name": "", "start": "13:00", "end": "21:00", "need": 1}]
+    team = w.team(order=("shay",), parts=parts, backup="tamar")
+    t = new(w, owner_team_id=team["id"])
+    got = w.ok("GET", f"/maintenance/tasks/{t['id']}")
+    assert got["on_shift"] == ["shay"] and not got["unassigned"] and item(w, "shay", t["id"])["by_shift"]
