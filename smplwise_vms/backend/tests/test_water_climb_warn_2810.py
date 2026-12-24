@@ -76,7 +76,7 @@ def test_the_bill_of_the_walk(water_app):  # noqa: F811
     falls by 117.680, comes back 62.440 too high, and falls by that in the third. The second bill has 96.372 m3 and 12.000 were used: 21.932 + 62.440 = 84.372."""
     from test_bill_removed_and_back_2800 import Water
 
-    world = Water(water_app)
+    world = Water(water_app)  # noqa: F811
     world.limit, world.base = 20_000.0, 220_000_000
     with world.db.connection() as conn:
         conn.execute("UPDATE water_meters SET max_flow_lph = ? WHERE id = ?", (world.limit, world.mid))
