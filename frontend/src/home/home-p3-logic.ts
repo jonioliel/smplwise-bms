@@ -81,7 +81,7 @@ export function vsLast(forecast: number | null, last: number | null): string {
   if (forecast == null || last == null) return '';
   const d = forecast - last;
   if (Math.abs(d) < Math.max(10, last * 0.03)) return tr('כמו בחשבון הקודם');
-  return tr('{v1} ₪ {v2} מהחשבון הקודם', { v1: ils(Math.abs(d)), v2: d > 0 ? tr('יותר') : tr('פחות') });
+  return tr('{v1} ₪ {v2} מהחשבון הקודם', { v1: ils(Math.abs(d)), v2: d > 0 ? tr('יותר') : tr('פחות') }).replace(' ₪', '\u00a0₪');
 }
 
 export const BILL_STATE: Record<string, [string, string]> = {
