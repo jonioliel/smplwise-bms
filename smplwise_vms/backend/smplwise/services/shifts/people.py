@@ -41,7 +41,8 @@ def can_call(board: Board, rights: Rights, user_id: str, teams: list[dict[str, A
         return False
     for x in teams:
         if user_id in board.crew(x["id"]):
-            if rights.manages(x):
+            # a manager calls whom the plan really holds; adding a stranger to the team alone opens no number (whoever administers teams there may)
+            if rights.administers(x) or (rights.manages(x) and (user_id in (x["backup_user_id"], x["manager_user_id"]) or any(s.team_id == x["id"] for s in board.work(user_id)))):
                 return True
             on = board.on_now(x["id"])
             if rights.me in on and user_id in [*on, x["backup_user_id"]]:

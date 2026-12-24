@@ -63,6 +63,7 @@ class Board:
         self.lo, self.hi = (lo or self.today) - MARGIN, (hi or self.today) + MARGIN
         self.settings = shift_settings.load(conn)
         self.active = set(active_account_ids(conn))
+        self.known = {r[0] for r in conn.execute("SELECT id FROM users").fetchall()}
         self.teams: dict[str, dict[str, Any]] = {}
         for r in conn.execute("SELECT * FROM shift_teams WHERE closed_at IS NULL ORDER BY created_at, rowid").fetchall():
             self.teams[r["id"]] = {**dict(r), "kinds": json.loads(r["kinds_json"])}
@@ -147,16 +148,24 @@ class Board:
         now = max((s for s in near if s.a <= at < s.b), key=lambda s: s.a, default=None)
         return now, min((s for s in near if s.a > at), key=lambda s: s.a, default=None)
 
+    def running(self, team_id: str) -> list[Slot]:
+        day = clock.local_day(self.now, self.tz)
+        return [s for s in self.slots(team_id, day - dt.timedelta(days=1), day) if s.a <= self.now < s.b]
+
     # ---- people
 
     def on_now(self, team_id: str) -> list[str]:
-        now, _next = self.around(team_id)
-        return [u for u in now.people if u in self.active] if now else []
+        """Everybody who works at this moment: with overlapping hours, the people of every part that runs."""
+        return list(dict.fromkeys(u for s in self.running(team_id) for u in s.people if u in self.active))
 
     def crew(self, team_id: str) -> list[str]:
         """The members, the backup and the manager."""
         x = self.teams[team_id]
         return [u for u in dict.fromkeys([*self.members[team_id], x["backup_user_id"], x["manager_user_id"]]) if u]
+
+    def covers(self, team_id: str) -> bool:
+        """Can the team take an alert at all: is one of its members an active user here."""
+        return any(u in self.active for u in self.members[team_id])
 
     def work(self, user_id: str) -> list[Slot]:
         """Every loaded slot of a person, in all teams, by start."""
@@ -208,7 +217,8 @@ class Board:
             return None
         if user_id not in self._names or self._names[user_id] == user_id:
             self.names([user_id])
-        return {"user_id": user_id, "name": self._names[user_id], "me": user_id == me, "active": user_id in self.active}
+        return {"user_id": user_id, "name": self._names[user_id], "me": user_id == me, "active": user_id in self.active,
+                "unlinked": user_id not in self.known}
 
     def slot_head(self, s: Slot) -> dict[str, Any]:
         return {"team_id": s.team_id, "day": s.day.isoformat(), "part": s.part["key"], "part_name": part_name(s.part), "start": s.part["start"], "end": s.part["end"],

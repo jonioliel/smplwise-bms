@@ -42,6 +42,7 @@ CONFLICTS = {
     "shift_slot_changed": "המשמרת השתנתה בינתיים. יש לרענן ולנסות שוב.",
     "shift_team_changed": "הצוות השתנה בינתיים. יש לרענן ולנסות שוב.",
     "shift_event_changed": "האירוע השתנה בינתיים. יש לרענן ולנסות שוב.",
+    "shift_event_closed": "האירוע כבר נסגר. כדי לשנות אותו צריך לפתוח אותו מחדש.",
     "shift_slot_past": "המשמרת הזו כבר עברה.",
     "shift_swap_closed": "הבקשה להחלפה כבר לא פתוחה.",
     "shift_name_taken": "כבר יש צוות בשם הזה.",
@@ -129,7 +130,8 @@ def _team(ctx: Ctx, team: dict[str, Any]) -> dict[str, Any]:
     return {"id": tid, "name": team["name"], "place": {"type": team["scope_type"], "id": team["scope_id"], "name": _place_name(ctx.conn, team)}, "kinds": team["kinds"],
             "manager": b.person(team["manager_user_id"], ctx.me), "backup": b.person(team["backup_user_id"], ctx.me), "take_minutes": team["take_minutes"],
             "take_minutes_effective": team["take_minutes"] or b.settings["alerts"]["take_minutes"], "revision": team["revision"], "manage": ctx.rights.manages(team),
-            "administer": ctx.rights.administers(team), "pattern": _pattern(ctx, current), "next_pattern": _pattern(ctx, later), "members": [b.person(u, ctx.me) for u in b.members[tid]]}
+            "administer": ctx.rights.administers(team), "pattern": _pattern(ctx, current), "next_pattern": _pattern(ctx, later), "members": [b.person(u, ctx.me) for u in b.members[tid]],
+            "covers": b.covers(tid)}
 
 
 def _swap(ctx: Ctx, r: dict[str, Any]) -> dict[str, Any] | None:
@@ -140,7 +142,7 @@ def _swap(ctx: Ctx, r: dict[str, Any]) -> dict[str, Any] | None:
     state, manage = ch.swap_state(r, ctx.board), ctx.rights.manages(team)
     head = ctx.board.slot_head(slot)
     return {"id": r["id"], "team_id": r["team_id"], "team_name": team["name"], "day": r["day"], "part": r["part"], "part_name": head["part_name"], "start": head["start"],
-            "from_user": ctx.board.person(r["from_user_id"], ctx.me), "to_user": ctx.board.person(r["to_user_id"], ctx.me), "state": state,
+            "from_user": ctx.board.person(r["from_user_id"], ctx.me), "to_user": ctx.board.person(r["to_user_id"], ctx.me), "asked_by": ctx.board.person(r["created_by"], ctx.me), "state": state,
             "note": r["note"] if manage or ctx.me in (r["from_user_id"], r["to_user_id"]) else None, "can_answer": state == "waiting" and r["to_user_id"] == ctx.me,
             "can_cancel": state == "waiting" and (manage or r["from_user_id"] == ctx.me), "created_at": r["created_at"], "answered_at": r["answered_at"]}
 
@@ -167,15 +169,18 @@ def _freed(ctx: Ctx, slots: list[Slot], person: str, prefer: str | None = None) 
 
 def _tell(before: Ctx, after: Ctx, team_ids: Iterable[str], wanted: bool) -> int:
     """The people whose slots of the next month changed hear about it once."""
-    if not (wanted and after.board.settings["tell_changes"]):
-        return 0
-    lo, hi, n = before.board.today - dt.timedelta(days=1), before.board.today + dt.timedelta(days=31), 0
+    ids, told = list(team_ids), {}  # type: ignore[var-annotated]
+    lo, hi = before.board.today - dt.timedelta(days=1), before.board.today + dt.timedelta(days=31)
     a = Board(before.conn, lo, hi)
-    for tid in team_ids:
+    for tid in ids if wanted and after.board.settings["tell_changes"] else ():
         old = {s.key: s for s in before.board.slots(tid, lo, min(hi, before.board.hi))} if tid in before.board.teams else {}
         new = {s.key: s for s in a.slots(tid, lo, min(hi, before.board.hi))} if tid in a.teams else {}
-        n += tl.changes(before.conn, a.teams.get(tid) or before.board.teams[tid], old, new, before.me, a.active, a.now)
-    return n
+        told[tid] = tl.changes(before.conn, a.teams.get(tid) or before.board.teams[tid], old, new, before.me, a.active, a.now)
+    for tid in ids:
+        for u in a.members.get(tid, {}):  # whoever was made a member hears of it in any case, once
+            if u not in before.board.members.get(tid, {}) and u not in told.get(tid, ()) and u in a.active and u != before.me:
+                tl.joined(before.conn, a.teams[tid], u)
+    return sum(len(v) for v in told.values())
 
 
 # ---------------------------------------------------------------- reading
@@ -207,8 +212,10 @@ def now(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Conn
     own, running = None, []
     for t in teams:
         slot, nxt = b.around(t["id"])
-        running += [slot] if slot else []
-        out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me)})
+        on = b.running(t["id"])
+        running += on
+        out.append({"team": _head(ctx, t), "slot": b.slot_view(slot, ctx.me) if slot else None, "also": [b.slot_view(s, ctx.me) for s in on if slot and s.key != slot.key], "next": b.slot_view(nxt, ctx.me) if nxt else None, "backup": b.person(t["backup_user_id"], ctx.me)})
+        slot = next((s for s in on if ctx.me in s.people), slot)
         role = "shift" if slot and ctx.me in slot.people else "backup" if slot and t["backup_user_id"] == ctx.me else None
         if slot and role and ctx.rights.alive and (mine is None or (mine["role"] == "backup" and role == "shift")):
             h, own = b.slot_head(slot), slot
@@ -456,7 +463,8 @@ ADMIN_FIELDS = ("place", "kinds", "manager_user_id")
 
 @router.put("/shift/teams/{team_id}", **wire(W.ShiftTeam))
 def update_team(team_id: str, request: Request, body: TeamChange, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """SHIFT-ROSTER-2820: the name, the backup and the time to take an alert (team manager); the place, the kinds and the manager (shift.manage there)."""
+    """SHIFT-ROSTER-2820: the name, the backup and the time to take an alert (team manager); the place, the kinds, the manager, and a time that is
+    longer than the installation's (shift.manage there)."""
     ctx = Ctx(conn, principal)
     b, given = ctx.board, body.model_fields_set - {"revision"}
     found = ctx.rights.administered(team_id) if given & set(ADMIN_FIELDS) else ctx.rights.managed(team_id)
@@ -479,12 +487,16 @@ def update_team(team_id: str, request: Request, body: TeamChange, principal: Pri
                 raise bad(f)
             sets[f] = u
     if "take_minutes" in given:
+        now_, usual = found["take_minutes"], b.settings["alerts"]["take_minutes"]
+        if body.take_minutes is not None and body.take_minutes > max(usual, now_ or usual):  # to make a critical alert wait longer than the installation does
+            ctx.rights.administered(team_id)
         sets["take_minutes"] = body.take_minutes
     with _guard():
         ch.touch(conn, found, body.revision, b)
     if sets:
         conn.execute(f"UPDATE shift_teams SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", (*sets.values(), team_id))
-    ctx.done(request, "shift.team.update", "shift_team", team_id, changed=sorted(given))
+    was = {k: found[k] for k in ("manager_user_id", "backup_user_id", "take_minutes") if k in sets and sets[k] != found[k]}
+    ctx.done(request, "shift.team.update", "shift_team", team_id, changed=sorted(given), before=was, after={k: sets[k] for k in was})
     after = ctx.again()
     return _team(after, after.rights.team(team_id))
 
@@ -700,7 +712,7 @@ def _all_managed(ctx: Ctx, user_id: str) -> list[str]:
         ctx.rights.managed(t["id"])
     for t in ctx.board.teams.values():
         if user_id in ctx.board.crew(t["id"]) and not ctx.rights.manages(t):
-            ctx.rights.refuse(t)
+            ctx.rights.refuse(t if ctx.rights.reads(t) else None)  # the answer names no team the person cannot see
     return [t["id"] for t in ctx.board.teams.values() if user_id in ctx.board.crew(t["id"])]
 
 
@@ -785,7 +797,9 @@ def ask_swap(request: Request, body: SwapIn, principal: Principal = Depends(curr
     slot_ = _slot(ctx, body.team_id, d, body.part)
     if body.to_user_id != ctx.me:
         tl.tell(conn, "shift.swap_asked", body.to_user_id, found, [slot_])
-    ctx.done(request, "shift.swap.request", "shift_swap", sid, team_id=body.team_id, day=body.day, part=body.part, own=giver == ctx.me)
+    if giver != ctx.me and giver in ctx.board.active:
+        tl.tell(conn, "shift.swap_for_you", giver, found, [slot_])
+    ctx.done(request, "shift.swap.request", "shift_swap", sid, team_id=body.team_id, day=body.day, part=body.part, own=giver == ctx.me, from_user_id=giver, to_user_id=body.to_user_id)
     return _swap_answer(ctx, sid)
 
 
@@ -804,7 +818,7 @@ def answer_swap(swap_id: str, request: Request, body: SwapAnswer, principal: Pri
         ch.answer_swap(conn, ctx.board, row, body.agree)
     if slot_ is not None and row["from_user_id"] in ctx.board.active:
         tl.tell(conn, "shift.swap_agreed" if body.agree else "shift.swap_declined", row["from_user_id"], found, [slot_])
-    ctx.done(request, "shift.swap.answer", "shift_swap", swap_id, team_id=row["team_id"], agree=body.agree)
+    ctx.done(request, "shift.swap.answer", "shift_swap", swap_id, team_id=row["team_id"], agree=body.agree, from_user_id=row["from_user_id"], to_user_id=row["to_user_id"], asked_by=row["created_by"])
     return _swap_answer(ctx, swap_id)
 
 
@@ -935,9 +949,10 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
         known = {c["key"] for c in al.choices(conn)} | set(ss.load(conn)["alerts"]["ring_everyone"])  # one that was marked and is off or gone may stay
         if set(body.alerts.ring_everyone) - known:
             raise bad("alerts.ring_everyone")
+    was = ss.load(conn)
     try:
         changed = ss.save(conn, body.model_dump(exclude_none=True, exclude={"revision"}), body.revision)
     except ss.Conflict:
         raise ApiError(412, "settings_conflict", "ההגדרות השתנו בינתיים. יש לרענן ולנסות שוב.") from None
-    audit(conn, actor=principal, action="shift.settings.update", decision="allowed", resource_type="settings", resource_id=ss.KEY, request_id=_rid(request), details={"changed": changed})
+    audit(conn, actor=principal, action="shift.settings.update", decision="allowed", resource_type="settings", resource_id=ss.KEY, request_id=_rid(request), details={"changed": changed, **ss.difference(was, ss.load(conn))})
     return _settings(conn)

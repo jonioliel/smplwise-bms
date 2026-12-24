@@ -3,7 +3,10 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** `ended`: the condition ended by itself. */
+/**
+ * `ended`: the condition ended by itself. `open_by`: it was passed to `taken_by`, who has not opened it; after this time the steps begin again. `can_take` is also
+ * true for that person (taking it says "I have it"), and for the running shift when the shift of the holder has ended.
+ */
 export interface ShiftAlert {
   notification_id: string;
   title: string;
@@ -22,6 +25,7 @@ export interface ShiftAlert {
   done_by: ShiftPerson | null;
   done_at: string | null;
   can_take: boolean;
+  open_by: string | null;
   can_pass: boolean;
   can_done: boolean;
   pass_to: ShiftPerson[];
@@ -43,6 +47,7 @@ export interface ShiftAlertPerson {
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
   step: "backup" | "managers" | "shift";
   status: "not_reached" | "read" | "sent" | "taken";
   at: string;
@@ -82,14 +87,17 @@ export interface ShiftImpactPerson {
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
   kinds: string[];
 }
 
+/** `unlinked`: came with a restored backup and has no account here; `name` is the one they had. Nobody else is ever put in their place by itself. */
 export interface ShiftPerson {
   user_id: string;
   name: string;
   me: boolean;
   active: boolean;
+  unlinked: boolean;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

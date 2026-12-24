@@ -24,7 +24,7 @@ from ..wire import shift_roster as W
 from ..wire import wire
 from . import shift_handover as sh
 from ._common import rid as _rid
-from .shift_roster import Ctx, UserId, _guard, _In, bad
+from .shift_roster import Ctx, UserId, _guard, _In, bad, conflict
 
 router = APIRouter()
 
@@ -70,6 +70,12 @@ def _allow(ctx: Ctx, team: dict[str, Any], what: str) -> None:
         ctx.rights.refuse(team)
 
 
+def _still_open(ctx: Ctx, row: dict[str, Any], team: dict[str, Any]) -> None:
+    """What was closed stays as it was closed, unless it is opened again or a team manager corrects it."""
+    if row["state"] == "done" and not ctx.rights.manages(team):
+        raise conflict("shift_event_closed")
+
+
 @router.get("/shift/events", **wire(W.ShiftEvents))
 def events(state: Literal["open", "done", "all"] = "all", before: str | None = Query(None, max_length=64), limit: int = Query(ev.PAGE, ge=1, le=100),
            principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
@@ -98,7 +104,7 @@ def record(request: Request, body: EventIn, principal: Principal = Depends(curre
         _allow(ctx, team, "close")
     with _guard():
         row = ev.create(conn, ctx.board, team, body.model_dump(), ctx.me)
-    ctx.done(request, "shift.event.create", "shift_event", row["id"], team_id=team["id"], state=row["state"], chars=len(row["title"]))
+    ctx.done(request, "shift.event.create", "shift_event", row["id"], team_id=team["id"], state=row["state"], chars=len(row["title"]), handler_user_id=row["handler_user_id"])
     return ev.Viewer(conn, ctx.board, ctx.rights).view(row)
 
 
@@ -123,6 +129,8 @@ def change(event_id: str, request: Request, body: EventChange, principal: Princi
         _allow(ctx, team, "record")
     if turned:
         _allow(ctx, team, "close")
+    if row["state"] == "done" and not turned and set(given) & {"title", "place", "at", "handler_user_id"}:
+        _still_open(ctx, row, team)
     if given.get("ticket_id") is not None and given["ticket_id"] != row["ticket_id"]:
         from ..services.tickets import access as tickets
 
@@ -131,7 +139,8 @@ def change(event_id: str, request: Request, body: EventChange, principal: Princi
     with _guard():
         new = ev.update(conn, ctx.board, team, row, given, ctx.me)
     action = ("shift.event.close" if new["state"] == "done" else "shift.event.reopen") if turned else "shift.event.update"
-    ctx.done(request, action, "shift_event", event_id, team_id=team["id"], changed=sorted(set(given) - {"revision"}))
+    handler = {"handler_before": row["handler_user_id"], "handler_after": new["handler_user_id"]} if row["handler_user_id"] != new["handler_user_id"] else {}
+    ctx.done(request, action, "shift_event", event_id, team_id=team["id"], changed=sorted(set(given) - {"revision"}), **handler)
     return ev.Viewer(conn, ctx.board, ctx.rights).view(new)
 
 
@@ -139,8 +148,9 @@ def change(event_id: str, request: Request, body: EventChange, principal: Princi
 def photo(event_id: str, request: Request, file: UploadFile = File(...), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """SHIFT-ROSTER-2820: one photo of an event, checked and encoded again; another one replaces it (`events.record`)."""
     ctx = Ctx(conn, principal)
-    _row, team = _event(ctx, event_id)
+    row, team = _event(ctx, event_id)
     _allow(ctx, team, "record")
+    _still_open(ctx, row, team)
     data = file.file.read(attachments.MAX_BYTES + 1)
     data_dir = request.app.state.settings.data_dir
     try:
@@ -155,6 +165,7 @@ def photo(event_id: str, request: Request, file: UploadFile = File(...), princip
     ctx = Ctx(conn, principal)  # the lock was released: ask again
     row, team = _event(ctx, event_id)
     _allow(ctx, team, "record")
+    _still_open(ctx, row, team)
     ev.write_photo(data_dir, row["id"], jpeg)
     conn.execute("UPDATE shift_events SET photo = 1 WHERE id = ?", (row["id"],))
     ctx.done(request, "shift.event.photo", "shift_event", event_id, team_id=team["id"], bytes=len(jpeg))

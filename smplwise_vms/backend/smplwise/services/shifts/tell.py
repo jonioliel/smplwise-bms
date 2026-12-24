@@ -18,11 +18,11 @@ def when(slot: Slot, more: int = 0) -> str:
     return f"{slot.day.day}.{slot.day.month} {slot.part['start']}-{slot.part['end']}" + (f" (+{more})" if more else "")
 
 
-def tell(conn: sqlite3.Connection, source: str, user_id: str, team: dict[str, Any], slots: list[Slot], *, link: str = LINK) -> None:
+def tell(conn: sqlite3.Connection, source: str, user_id: str, team: dict[str, Any], slots: list[Slot], *, link: str = LINK, **more: Any) -> None:
     from .. import notify
 
     slots = sorted(slots, key=lambda s: s.a)
-    params = {"team": team["name"], "when": when(slots[0], len(slots) - 1) if slots else ""}
+    params = {"team": team["name"], "when": when(slots[0], len(slots) - 1) if slots else "", **more}
     try:
         notify.emit(conn, notify.Signal(source=source, subject_kind="session", subject_id=user_id, initiator_user_id=user_id, dedupe_key=f"{source}:{user_id}:{new_id()}",
                                         params=params, link=link))
@@ -30,7 +30,17 @@ def tell(conn: sqlite3.Connection, source: str, user_id: str, team: dict[str, An
         log.warning("shift notice %s failed", source, exc_info=True)
 
 
-def changes(conn: sqlite3.Connection, team: dict[str, Any], before: dict[tuple, Slot], after: dict[tuple, Slot], actor: str, active: set[str], now) -> int:
+def joined(conn: sqlite3.Connection, team: dict[str, Any], user_id: str) -> None:
+    """Somebody made this person a member. Always told: from now on the team's manager sees when they work and how to reach them."""
+    tell(conn, "shift.team_joined", user_id, team, [])
+
+
+def missing(conn: sqlite3.Connection, team: dict[str, Any], count: int) -> None:
+    """The manager of a restored team: so many of its people have no account here. Their names are on the screen."""
+    tell(conn, "shift.people_missing", team["manager_user_id"], team, [], link="#/shift/team", count=count)
+
+
+def changes(conn: sqlite3.Connection, team: dict[str, Any], before: dict[tuple, Slot], after: dict[tuple, Slot], actor: str, active: set[str], now) -> list[str]:
     """Tell everybody whose future slots changed, once: `shift.assigned` when they only gained, otherwise `shift.changed`. The actor knows already."""
     gained: dict[str, list[Slot]] = {}
     lost: dict[str, list[Slot]] = {}
@@ -46,4 +56,4 @@ def changes(conn: sqlite3.Connection, team: dict[str, Any], before: dict[tuple, 
     people = [u for u in {**gained, **lost} if u in active and u != actor]
     for u in people:
         tell(conn, "shift.changed" if u in lost else "shift.assigned", u, team, gained.get(u) or lost[u])
-    return len(people)
+    return people

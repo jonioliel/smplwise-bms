@@ -42,6 +42,11 @@ class Alerts(World):
         kw.setdefault("backup", "tamar")
         return self.team(order=people or (None,), parts=[part], **kw)["id"]
 
+    def join(self, team: str, *people: str) -> None:
+        """Members who have no place in the order."""
+        rev = self.ok("GET", f"/shift/teams/{team}")["revision"]
+        self.ok("POST", f"/shift/teams/{team}/members", json={"revision": rev, "user_ids": [self.ids[u] for u in people], "in_order": False})
+
     def emit(self, source: str = DOOR, kind: str = "door", subject: str = "gate", **kw) -> str:
         with self.db.connection() as conn:
             r = notify.emit_full(conn, notify.Signal(source, kind, subject, params={"name": "שער"}, **kw))
@@ -237,7 +242,7 @@ def test_a_team_has_its_own_time(w):
 
 def test_an_empty_shift_goes_to_the_backup_at_once(w):
     w.subscribe("tamar", "dana")
-    w.crew()
+    w.join(w.crew(), "omer")
     nid = w.emit()
     w.flush()
     assert w.told(nid) == {"tamar"}
@@ -246,7 +251,7 @@ def test_an_empty_shift_goes_to_the_backup_at_once(w):
 @pytest.mark.parametrize("why", ["disabled", "no_channel", "no_right"])
 def test_a_shift_that_cannot_be_reached_goes_to_the_backup_at_once(w, why):
     w.subscribe("shay", "tamar", "dana") if why != "no_channel" else w.subscribe("tamar", "dana")
-    w.crew("shay")
+    w.join(w.crew("shay"), "omer")  # another member who is not on now: a team without one active member takes no alert at all
     if why == "disabled":
         w.run("UPDATE users SET active = 0 WHERE id = ?", w.ids["shay"])
     if why == "no_right":
