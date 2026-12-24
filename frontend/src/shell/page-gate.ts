@@ -68,6 +68,8 @@ const UNDER: Readonly<Record<string, Owners>> = {
   '#/live/shift': ['#/shift/now'], // SHIFT-NAV-2820: its address before 2.82
   '#/shift': [],
   '#/shift/now': ['#/shift/now'],
+  '#/shift/board': ['#/shift/board'],
+  '#/shift/team': ['#/shift/team'],
   '#/kiosk': [WALL],
   '#/kiosk/synoptic': ['#/devices/synoptic'],
   '#/investigate/playback/sync': ['#/investigate/playback/sync'],

@@ -62,6 +62,7 @@ import { setXsOptions, xsOptions } from '../xsection/xs-options'; // CR-SHELL-LA
 import { classifyDevice, classifyOptionsFor, readDeviceEnv, wallModeFor, watchDeviceClass } from '../wall/device-class';
 import { incidentState, jumpNow, onIncidentState, pendingJump, startIncidents } from '../incidents/store';
 import { startShift } from '../shift/store';
+import { shiftAccess, startShiftArea } from '../shift/area-store';
 import { tr } from '../i18n/msg/shell';
 import { setReadinessChip } from '../api/readiness';
 import '../components/sw-demo-banner';
@@ -81,7 +82,7 @@ import { setupState } from '../api/setup';
 import { dismissHint, loadDismissal, onDismissal, resetDismissalFor } from '../api/setup-hint';
 import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboardingActive, onboardingLoaded, onOnboardingDismissed, onOnboardingEnabled, parseEnabled, resetOnboardingFor, setOnboardingEnabled } from '../api/onboarding';
 import { hintVisible, SETUP_HINT_TEXT, summarizeSetup, type SetupDismissal, type SetupSummary } from './setup-hint';
-import { AREA_TABS, NAV_A, type AreaEntry, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown, homeTarget, onePageOnly } from './nav';
+import { AREA_TABS, NAV_A, type AreaEntry, shiftWaiting, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown, homeTarget, onePageOnly } from './nav';
 import { addressOpen, pageLimits, pagesLimited } from './page-gate'; // PAGE-ACCESS-2770: the pages an administrator left open to this person
 import { applyCustomers } from '../customer-card/switch'; // CUSTOMER-CARD-2780
 import { applyTenants, onTenants } from '../tenants/shell'; // TENANTS-CORE-2690: the Tenant Relations switch and site kind
@@ -2163,6 +2164,7 @@ export class SwApp extends LitElement {
       setTicketNames(s.me?.modules?.tickets_name);
       startIncidents(s.mode === 'api' && !!s.me?.modules?.incidents && addressOpen('#/investigate/incidents')); // CR-LIVEEVENT100: the open-incident pill / dots (OFF by default, the static demo too)
       startShift(s.mode === 'api' && !!s.me?.modules?.shift, canNav('reports.shift')); // SHIFT-HANDOVER-2640: the tab and its dot (OFF by default, never in the demo)
+      startShiftArea(s.mode === 'api' && !!s.me); // SHIFT-SCREENS-2820
       setReadinessChip(s.mode === 'api' ? s.me?.readiness : null); // CR-READY96: the score chip on the settings entry (configure holders only)
       // TKFIX260 (review A F13): the setup-hint dismissal is one user's - a sign-out or another user on this tab starts clean
       if (resetOnboardingFor(s.mode === 'api' ? s.me?.user.id ?? null : null) && this.sysStarted) void loadOnboardingDismissal(); // DOCS-ONBOARDING-2530: the same per-user rule
@@ -3201,7 +3203,9 @@ export class SwApp extends LitElement {
         }
         return html`<infra-electricity .route=${r}></infra-electricity>`;
       case 'shift':
-        return html`<live-shift></live-shift>`; // SHIFT-HANDOVER-2640 (its area: SHIFT-NAV-2820)
+        // SHIFT-SCREENS-2820: what happens now, the plan, the people. Without a team the first page is the summary of SHIFT-HANDOVER-2640
+        return s[1] === 'board' ? html`<shift-board></shift-board>` : s[1] === 'team' ? html`<shift-team></shift-team>`
+          : shiftAccess()?.teams && this.route.params.get('view') !== 'full' ? html`<shift-now></shift-now>` : html`<live-shift></live-shift>`;
       case 'calendars':
         // CALENDARS-UI-2310: the rail entry's address; the screen checks the module and the rights itself
         return html`<calendars-page .route=${r}></calendars-page>`;
@@ -3582,7 +3586,7 @@ export class SwApp extends LitElement {
   /** RFQQUESTIONS: the small count on an area icon (vendor questions waiting in the tickets area for a manager). */
   private areaCount(id: string) {
     const n = areaBadge(id);
-    if (!n && areaDot(id)) return html`<span class=${classMap({ ndot: true, wait: id === 'shift' })} role="status" aria-label=${id === 'shift' ? tr('מסירה ממתינה לקריאה') : tr('אירוע פעיל')} data-nav-dot=${id}></span>`; // CR-LIVEEVENT100, SHIFT-NAV-2820
+    if (!n && areaDot(id)) return html`<span class=${classMap({ ndot: true, wait: id === 'shift' && shiftWaiting() !== 'alert' })} role="status" aria-label=${id !== 'shift' ? tr('אירוע פעיל') : shiftWaiting() === 'alert' ? tr('התראה פתוחה במשמרת') : shiftWaiting() ? tr('בקשה מחכה לתשובה') : tr('מסירה ממתינה לקריאה')} data-nav-dot=${id}></span>`; // CR-LIVEEVENT100, SHIFT-NAV-2820
     return n ? html`<span class="nb" role="status" aria-label=${nt('navQuestionsAria', { n })} data-nav-badge=${id}>${n > 99 ? '99+' : n}</span>` : nothing;
   }
 
