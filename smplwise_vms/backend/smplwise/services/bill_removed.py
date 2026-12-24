@@ -19,22 +19,23 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
+from functools import cache
 from typing import TYPE_CHECKING, Any
 
 from ..errors import ApiError, conflict
 from ..i18n import register, t
-from . import bill_readings
+from . import account_span, bill_readings
 from . import energy_calibration as cal
 from .bill_readings import UNITS, Elsewhere, Jump, at_of, scales
 from .energy_consumption import iso
+from .energy_periods import Period
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
     from .energy_consumption import MeterWindow
-    from .energy_periods import Period
 
 REMOVED, RESTORED = "jump_removed", "jump_restored"
 
@@ -120,18 +121,31 @@ def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.
     return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in _sealed(prev) if r.jump.goes_on(end)] if prev is not None else []
 
 
-def settled(removals: list[Removal], provider: Any) -> list[Removal]:
-    """What of them still stands now that the counter was back at its level: no more than the false numbers added beyond what it measured."""
-    free: dict[tuple[str, dt.datetime], int] = {}
-    out = []
+def settled(kind: BillKind, removals: list[Removal], provider: Any, issued: Callable[..., Sequence[Decimal]]) -> list[Removal]:
+    """What of them still stands now that the counter was back at its level: no more than the false numbers added beyond what it measured, less what the
+    issued bills took off other jumps of the same numbers (BILL-REMOVED-TWICE-2820). `issued`: `beside`, asked only when a counter was back."""
+    whole, places = UNITS[kind.quantity]
+    all_of: dict[str, tuple[str, ...]] = {}
     for r in removals:
-        less = []
-        for back in bill_readings.returns(provider, r.meter_id, r.jump.parts[0][0]) if r.jump.counted else ():
-            took, wh = bill_readings.among(back, r.amount, r.jump.parts, r.back)
-            keep = min(took, max(0, free.setdefault((r.meter_id, back.at), back.over)))
-            free[(r.meter_id, back.at)] -= keep
-            if keep < took:
-                less.append((iso(back.at), keep, wh, took - keep))
+        all_of[r.meter_id] = (*all_of.get(r.meter_id, ()), *r.steps)
+    hits = [(n, back, *part) for n, r in enumerate(removals) if r.jump.counted for back in bill_readings.returns(provider, r.meter_id, r.jump.parts[0][0])
+            if (part := bill_readings.among(back, r.amount, r.jump.parts, r.back))[0]]
+    if len(hits) > 1:  # a jump that an issued bill has a part of comes first: that part is off already, and the others get what is left
+        hits.sort(key=lambda h: len(issued(removals[h[0]].meter_id, h[1])) == len(issued(removals[h[0]].meter_id, h[1], removals[h[0]].steps)))
+    free: dict[tuple[str, dt.datetime], Decimal] = {}
+    lost: dict[int, list[tuple[str, int, int, int]]] = {}
+    for n, back, took, wh in hits:
+        key = (removals[n].meter_id, back.at)
+        gone = issued(removals[n].meter_id, back, all_of[removals[n].meter_id])
+        left = free.setdefault(key, back.over - sum(gone, Decimal(0)))
+        # a bill rounds what it took off, and that is not a difference
+        keep = took if took - left <= len(gone) * places * whole / 2 else max(0, cal.round_int(left))
+        free[key] = left - keep
+        if keep < took:
+            lost.setdefault(n, []).append((iso(back.at), keep, wh, took - keep))
+    out = []
+    for n, r in enumerate(removals):
+        less = lost.get(n, [])
         amount = r.amount - sum(x[3] for x in less)
         if amount > 0:
             at = {x[0] for x in less}
@@ -163,6 +177,26 @@ def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: s
     return taken
 
 
+def of_the_issued(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces_id: str | None) -> Callable[..., Sequence[Decimal]]:
+    """`elsewhere` for `settled`: of the issued bills only, for the bill that begins on `start`. Not its own, and not the one it corrects."""
+    @cache
+    def ask() -> tuple[Callable[..., Elsewhere], dt.datetime]:
+        row = conn.execute(f"SELECT replaces_bill_id FROM {kind.table} WHERE id = ?", (bill_id,)).fetchone() if bill_id and not replaces_id else None
+        account = conn.execute(f"SELECT * FROM {kind.accounts_table} WHERE id = ?", (account_id,)).fetchone()
+        return (elsewhere(kind, conn, account_id, bill_id, replaces_id or (row["replaces_bill_id"] if row is not None else None)),
+                account_span.edges(conn, kind.name, account, Period(start, start + dt.timedelta(days=1)))[0])
+
+    @cache
+    def issued(meter_id: str, back: Any, steps: tuple[str, ...] = ()) -> Sequence[Decimal]:
+        taken, since = ask()
+        return taken(meter_id, back, since, steps).issued
+    return issued
+
+
+def beside(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any]) -> Callable[..., Sequence[Decimal]]:
+    return of_the_issued(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), bill["id"], bill["replaces_bill_id"])
+
+
 def tell_over(kind: BillKind, provider: Any, w: MeterWindow, start: dt.datetime, taken: Callable[[str, Any, dt.datetime], Elsewhere]) -> None:
     """The paper says of false numbers only what they added too much and nobody took off. `start`: of the bill; `taken`: `elsewhere`."""
     if w.over:
@@ -176,7 +210,8 @@ def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date
     """Everything that a computation of this bill takes off, a jump once: what was decided in the bill itself comes first."""
     own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None])]
     have = {(r.meter_id, step) for r in own for step in r.steps}
-    return settled(own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)], provider)
+    return settled(kind, own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)], provider,
+                   of_the_issued(kind, conn, account_id, start, bill_id, replaces["id"] if replaces is not None else None))
 
 
 def of_issued(conn: sqlite3.Connection, bills: Iterable[sqlite3.Row], provider: Any = None) -> list[Removal]:
@@ -207,13 +242,13 @@ def _put_back(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any],
     left = [r for r in have if r is not one]
     gone = {(r.meter_id, step) for r in left for step in r.steps}
     theirs = before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"]), provider)
-    return settled(left + [r for r in theirs if not any((r.meter_id, step) in gone for step in r.steps)], provider)
+    return settled(kind, left + [r for r in theirs if not any((r.meter_id, step) in gone for step in r.steps)], provider, beside(kind, conn, bill))
 
 
 def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], provider: Any = None) -> dict[str, list[dict[str, Any]]]:
     """By meter: what the bill before took off since this draft was computed, as `sealed` says it. The next computation takes it off here."""
     out: dict[str, list[dict[str, Any]]] = {}
-    for r in settled(before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])), provider):
+    for r in settled(kind, before(kind, conn, bill["account_id"], dt.date.fromisoformat(bill["period_start"])), provider, beside(kind, conn, bill)):
         for m in snapshot.get("meters") or ():
             wh = r.inside(at_of(m["start"]["at"]), at_of(m["end"]["at"])) if m["meter_id"] == r.meter_id else Decimal(0)
             if wh and not any(set(d["steps"]) & set(r.steps) for d in m.get("removed") or ()):

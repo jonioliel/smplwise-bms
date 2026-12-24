@@ -101,7 +101,7 @@ def _will_be(kind: BillKind, conn: sqlite3.Connection, side: _Side, instead: Ite
         known = {(r.meter_id, step) for r in [*go, *come] for step in r.steps}
         off = [r for r in off if not any((r.meter_id, step) in known for step in r.steps)] + come
     try:
-        return compute(bill, bill_removed.settled(off, provider))  # as `of` gives it to the correction
+        return compute(bill, bill_removed.settled(kind, off, provider, bill_removed.beside(kind, conn, bill)))  # as `of` gives it to the correction
     except ApiError:
         return None
 
