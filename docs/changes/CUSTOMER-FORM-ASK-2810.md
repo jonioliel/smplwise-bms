@@ -5,9 +5,9 @@ looked into.
 
 ## 1. What was found
 
-By reading the code, not yet by a run. The form asks the server in two steps: what is in the chosen place, and then what one press would make there. When the
+By reading the code, and then by a run. The form asks the server in two steps: what is in the chosen place, and then what one press would make there. When the
 answer about one unit comes right after another unit was chosen, the first step of the new question was skipped, and the line "what will be made"
-stayed without the account of the meter until something was changed. By the code, what is saved is right.
+stayed without the account of the meter until something was changed. What is saved is right: the same run saves the account of the chosen unit.
 
 ## 2. The change
 
@@ -18,12 +18,12 @@ its own turn, in both steps.
 
 | What | Result |
 |---|---|
-| "the form says what will be made for the unit that is chosen now ..." (`customer-review-2790`) without the change, expected red | NOT_RUN: the lead moved the row to 2.81 and freed the queue |
-| The same test with the change | NOT_RUN: the same |
-| The neighbours of the form in three sizes | NOT_RUN: the same |
-| `tsc`, `eslint` | NOT_RUN: the same |
+| "the form says what will be made for the unit that is chosen now ..." (`customer-review-2790`) over the app without the change (5533425ad0), two languages, three sizes | 6 failed, all at the line "what will be made" ("customer contact", without the account); what was saved was right in all 6 |
+| The same test with the change | NOT_RUN yet: in the queue of the server |
+| The neighbours of the form in three sizes | NOT_RUN yet: the same |
+| `tsc`, `eslint` | NOT_RUN yet: the same |
 
-Before the row joins a train: the test is red without the change and green with it. If it is not red, this is not the cause, and the row is closed. Then the
+Before the row joins a train: the test is green with the change, and so are the
 neighbours: `customer-card-on-2780`, `customer-card-care-2780`, `customers-2790`, `customer-fixups-2790`, `customer-turnover-2780`, `turnover-hour-2800`.
 
 ## 4. Registry lines
