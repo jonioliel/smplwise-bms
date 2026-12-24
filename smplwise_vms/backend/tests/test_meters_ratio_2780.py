@@ -130,13 +130,14 @@ def test_without_a_ratio_every_answer_is_the_one_of_2_77_but_one(w):  # noqa: F8
     for step in told:
         if step[1] == "preview" and step[2] == 200:
             starts.append(step[3].pop("start"))
-            left_out.append((step[3]["final"].pop("not_counted_kwh"), step[3]["final"].pop("possible_kwh")))
+            if step[3]["final"]:  # the first preview has no final reading, and the record keeps that
+                left_out.append((step[3]["final"].pop("not_counted_kwh"), step[3]["final"].pop("possible_kwh")))
         for m in [step[3], *step[3].get("items", [])] if len(step) == 4 else []:
             if "new_meter_kwh" in m:
                 offered.append(m.pop("new_meter_kwh"))
     assert starts == [{"reading_kwh": 125.25, "shown_kwh": None, "added_kwh": None, "old_meter_shown": True}] * 2
     assert offered and set(offered) == {None}
-    assert left_out == [(None, None)] * 2
+    assert left_out == [(None, None)]
     assert told == record
 
 

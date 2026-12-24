@@ -77,10 +77,12 @@ What ran (24.12, on the PC, one process):
   numbers, what is said, the confirmation and the key are all in the window, no word is over its side, and the answer is sent only after the confirmation. 12 of 12 pass. Its pictures come from the
   same run (`SW_SHOTS_DIR`).
 - The neighbours, bills and jumps: 535 pass, 2 skipped. The others: 363 pass and 26 fell or did not begin, one of them because of this row:
-  - `test_meters_ratio_2780.py`: the record of the answers of 2.77 did not know the two new fields of a preview. They are empty there, and the test says so now. Its run: NOT_RUN, in the queue.
+  - `test_meters_ratio_2780.py`: the record of the answers of 2.77 did not know the two new fields of a preview. They are empty there, and the test says so now. The first change of the
+    test was wrong: it looked for them in a preview without a final reading, and fell on the server. It now looks only where there is a final reading; the record is compared whole as before.
+    That test alone passes on the PC; the rest of its run on the server (this file, `test_meter_replace_start_2800.py` and more) passed: 48 of 49, the one was this test.
   - 20 in the two files `test_meters_ratio_2790.py` and `test_meters_ratio_swap_2790.py`: a helper of the branch this row is based on asks for one argument more than they give. The train has
-    it right since `fdd6bc4e4b`. Again with that helper: NOT_RUN, in the queue.
-  - 5 because the copy on the test server had no `contracts/` and no `docs/i18n/`, or not all the generated client types. Again with them: NOT_RUN, in the queue.
+    it right since `fdd6bc4e4b`. Again with that helper: all 55 pass. On this branch alone they still fall, until it meets 2.80.
+  - 5 because the copy on the test server had no `contracts/` and no `docs/i18n/`, or not all the generated client types. Again with them: all pass.
 
 Changed with intent, because they said that such a reading is refused for good: `tests/test_util3_replace_2571.py`, the electricity and the water test of a reading above the limit.
 Screens: three tests in `unit-fix-util3-2571-ui.spec.ts` and one in `unit-bill-same-days-2800.spec.ts`.
