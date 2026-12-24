@@ -6,11 +6,14 @@ exports, the searches, the log - is asked by a holder of one building with the i
 compared with a table written by hand. Every name, number and reading is invented."""
 from __future__ import annotations
 
+import datetime as dt
+import json
 import re
 
 import pytest
 from conftest import as_user
 from customer_role_world import API, FAMILIES, NOTHING, routes
+from energy_billing_world import utc
 from fastapi.testclient import TestClient
 from test_customer_role_2800 import OPENS
 from test_customer_role_building_2800 import BINA, BOTH, OF_B, OREN, hidden, person, two  # noqa: F401 (the world: building A, building B, a customer of both)
@@ -197,6 +200,132 @@ def test_the_same_is_told_of_the_water(two, water, settings):  # noqa: F811
     assert done.status_code == 200, done.text
     kept, read = (ask(u, "GET", f"{url}/events") for u in ("", "rona"))
     assert joined["number"] in kept.text and read.status_code == 200 and [m for m in marks if m in read.text] == []
+
+
+class Passed:
+    """Dana's place passed on to Noam on 12 September at 14:00, with one meter of A in the account. `shown` is what the meter shows at each hour. Then
+    her account, whose last bill was issued, came to count a meter of B too: Rona keeps the bills of Noam, and not that one."""
+
+    def __init__(self, w, settings, medium: str) -> None:  # noqa: F811
+        self.w, self.settings, self.medium, self.fed = w, settings, medium, None
+        self.base = f"{API}/energy" if medium == "energy" else WATER
+        self.meter, self.of_b, self.name, self.hour, self.more = "m5", "mb1", "חשמל 5", 1000, 400_000
+        if medium == "water":
+            from test_water_billing_s3 import meter
+
+            self.name, self.hour, self.more = "מים של הקומה", 50_000, 10_000_000
+            self.meter, self.of_b = meter(w.c, "sensor.water_main"), meter(w.c, "sensor.water_garden")
+            with w.db.connection() as conn:
+                conn.execute("UPDATE water_meters SET floor_id = ?, unit_id = ?, max_flow_lph = 200 WHERE id = ?", (w.ids["floor2"], w.ids["a5"], self.meter))
+                conn.execute("UPDATE water_meters SET floor_id = ?, unit_id = NULL WHERE id = ?", (w.ids["floor_b1"], self.of_b))
+
+    def read(self, until, but: tuple, more: int = 0) -> None:  # noqa: ANN001
+        """A reading an hour until then, and none between the two of `but`; from its end on the meter shows `more`."""
+        from test_water_billing_s3 import TZ
+
+        from smplwise.services import energy_store as st
+        from smplwise.services import water_meters as wm
+
+        hours = [AUG1 + dt.timedelta(hours=n) for n in range(int((until - AUG1).total_seconds()) // 3600 + 1)]
+        points = [(at, 1_000_000 + n * self.hour + (more if at >= but[1] else 0)) for n, at in enumerate(hours) if not but[0] < at < but[1]]
+        if self.medium == "energy":
+            self.w.r.m["m5"].readings = [(at, shown, False) for at, shown in points]
+            return
+        for at, shown in points:
+            if self.fed is None or at > self.fed:
+                wm.store_for(self.settings).apply([st.Sample(self.meter, int(at.timestamp()), shown, 200.0)], TZ)
+                self.fed = at
+
+    def account(self, customer: dict, name: str, first: str, half: bool = False) -> dict:
+        from smplwise.services import energy_formula as fx
+
+        text = "[x] * 0.5" if half else "[x]"
+        if self.medium == "energy":
+            return self.w.account(customer, text.replace("x", "מונה 5"), name, first)
+        tariff = self.w.water["tariff"]["id"]
+        return self.w.ask("POST", f"{WATER}/accounts", {"name": name, "customer_id": customer["billing"]["id"], "tariff_id": tariff, "auto_mode": "off",
+                                                        "formula": {"ast": fx.parse_text(text, {self.meter: "x"})}, "first_period_start": first}, expect=201)
+
+    def ask(self, method: str, bill: dict, tail: str, body: dict | None = None, user: str | None = None):
+        return self.w.c.request(method, f"{self.base}/bills/{bill['id']}{tail}", json=body, headers=as_user(user) if user else {})
+
+    def issue(self, bill: dict) -> dict:
+        seen = self.ask("GET", bill, "/before-issue").json()["revision"]
+        r = self.ask("POST", bill, "/issue", {"row_version": bill["row_version"], "client_request_id": bill["id"], "seen": seen, "reason": "נבדק"})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def pass_on(self) -> dict:
+        """The last bill of Dana's account, a draft."""
+        self.w.save(starts_on="2026-09-12", starts_time="14:00", accept=True)
+        [last] = [b for b in self.w.bills(self.w.old, self.base) if b["state"] == "draft" and b["account_name"] == self.name]
+        return self.ask("GET", last, "").json()
+
+    def first(self) -> dict:
+        """The first bill of Noam's account, a draft. Another bill of A has a half of its days, so the issue is refused until it is confirmed."""
+        half = self.account(self.w.both, "חצי קומה", "2026-09-13", half=True)
+        self.issue(self.w.draft(half["id"], {"from": "2026-09-13", "to": "2026-09-16"}, self.base))
+        [mine] = [a for a in self.w.accounts(self.w.next_card(), self.base) if a["name"] == self.name]
+        return self.w.draft(mine["id"], {"from": "2026-09-12", "to": "2026-09-16"}, self.base)
+
+    def reach_b(self, last: dict) -> list[str]:
+        """What names the bill of the other building."""
+        from smplwise.services import energy_formula as fx
+
+        formula = fx.parse_text("[x] + [y]", {self.meter: "x", self.of_b: "y"})
+        with self.w.db.connection() as conn:
+            conn.execute(f"UPDATE {self.medium}_accounts SET formula_json = ?, name = 'חשבון של בניין ב' WHERE id = ?", (json.dumps(formula), last["account_id"]))
+        return [last["id"], last["number"], last["account_id"], "חשבון של בניין ב", OLD, self.of_b]
+
+    def both_answers(self, bill: dict, marks: list[str]) -> tuple[dict, dict, dict]:
+        """Before the issue of Noam's bill: what the administrator is told, what Rona is, and what her refusal says. Nothing of the other building in hers."""
+        everything, hers = (self.ask("GET", bill, "/before-issue", user=u) for u in (None, "rona"))
+        assert everything.status_code == hers.status_code == 200, hers.text
+        assert all(m in everything.text for m in marks[:2]), "the administrator is told which bill it is"
+        assert [m for m in marks if m in hers.text] == [], "told before the issue"
+        refused = self.ask("POST", bill, "/issue", {"row_version": bill["row_version"], "client_request_id": "k" * 32}, "rona")
+        assert refused.status_code == 409 and refused.json()["code"] == "issue_needs_confirmation", refused.text
+        assert [m for m in marks if m in refused.text] == [], "told in the refusal"
+        assert everything.json()["revision"] == hers.json()["revision"] == refused.json()["details"]["revision"]
+        return everything.json(), hers.json(), refused.json()["details"]
+
+
+@pytest.mark.parametrize("medium", ["energy", "water"])
+def test_hours_on_nobodys_bill_are_told_without_the_bill_of_another_building(two, water, settings, medium):  # noqa: F811
+    """The meter is quiet from the 12th at 08:00 until the 13th at 09:00: six of the hours are of who left. Rona is told how much, and not on whose bill."""
+    p, quiet = Passed(two, settings, medium), (utc(2026, 9, 12, 5), utc(2026, 9, 13, 6))
+    p.read(quiet[0], quiet)
+    if medium == "water":
+        p.account(two.old, p.name, "2026-09-01")
+    last = p.issue(p.pass_on())
+    p.read(NOW, quiet)
+    bill, marks = p.first(), p.reach_b(last)
+    everything, hers, refused = p.both_answers(bill, marks)
+    [all_of_it], [told] = everything["unbilled_hours"], hers["unbilled_hours"]
+    assert all_of_it["bill"] == {"id": last["id"], "number": last["number"]} and float(all_of_it["amount"]) == (6 if medium == "energy" else 0.3)
+    assert told == {**all_of_it, "bill": {"id": "other", "number": ""}} and refused["unbilled_hours"] == [told]
+
+
+@pytest.mark.parametrize("medium", ["energy", "water"])
+def test_another_decision_about_a_jump_is_told_without_the_bill_of_another_building(two, water, settings, medium):  # noqa: F811
+    """The meter jumped between 13:00 and 15:00 of the 12th. It stayed in the last bill of who left, and is taken off the first one of who entered."""
+    p, jumped = Passed(two, settings, medium), (utc(2026, 9, 12, 10), utc(2026, 9, 12, 12))
+    p.read(NOW, jumped, p.more)
+    if medium == "energy":
+        two.r.odd = [("m5", *jumped, "jump", 402_000, 402_000, None, ((*jumped, 402_000),))]
+    else:
+        p.account(two.old, p.name, "2026-09-01")
+    last = p.issue(p.pass_on())
+    bill = p.first()
+    [line] = [r for r in p.ask("GET", bill, "/before-issue").json()["readings"] if r["kind"] == "jump"]
+    off = p.ask("POST", bill, "/jumps", {"row_version": bill["row_version"], "meter_id": p.meter, "at": line["at"], "amount": "400.00" if medium == "energy" else "10.000", "reason": "נבדק"})
+    assert off.status_code == 200, off.text
+    everything, hers, refused = p.both_answers(off.json(), p.reach_b(last))
+    [all_of_it], [told] = everything["also"], hers["also"]
+    assert (all_of_it["bill"]["id"], all_of_it["bill"]["number"], all_of_it["needs"]) == (last["id"], last["number"], "other")
+    assert [told[k] for k in ("bill", "correction_id", "change", "total", "new_total")] == [None] * 5 and told["needs"] == "other"
+    assert [(j["meter"]["id"], j["there"]) for j in told["jumps"]] == [(p.meter, None)]
+    assert refused["also"] == [], "the refusal has only what is asked about"
 
 
 # ================================================================ a mix of permissions
