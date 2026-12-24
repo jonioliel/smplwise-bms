@@ -8,7 +8,7 @@ import { getSettings, patchSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
 import { isApi } from '../api/session';
 import {
-  DEFAULT_MOBILE_OPTIONS, MOBILE_OPTION_LABEL, mobileOptions, normalizeMobileOptions, onMobileOptions, setInstallationMobileOptions,
+  DEFAULT_MOBILE_OPTIONS, MENU_ONE_ROW_LABEL, MOBILE_OPTION_LABEL, mobileOptions, normalizeMobileOptions, onMobileOptions, setInstallationMobileOptions,
   type MobileKind, type MobileOptions,
 } from '../shell/phone';
 import { SkinController } from '../design/skin';
@@ -20,7 +20,7 @@ const KINDS: readonly MobileKind[] = ['structure', 'control_images', 'layout_edi
 
 /**
  * הגדרות › כללי › אפשרויות נייד (owner 2026-09-30): which kinds of management the phone UI (a screen narrower than
- * 768 px) hides. One toggle per kind, installation-wide; only who may change settings sees the toggles enabled. A UX guard:
+ * 768 px) hides, and whether its bottom menu shows every area in one row (SHIFT-NAV-2820). One toggle each, installation-wide; only who may change settings sees the toggles enabled. A UX guard:
  * the server's permissions do not change, and a wide window reaches every screen. The value is the `ui.mobile` setting
  * (backend services/mobile_options.py, frontend shell/phone.ts).
  */
@@ -96,8 +96,8 @@ export class SystemMobileOptions extends LitElement {
     return (Object.keys(DEFAULT_MOBILE_OPTIONS) as (keyof MobileOptions)[]).some((k) => this.draft[k] !== now[k]);
   }
 
-  private set(kind: MobileKind, on: boolean) {
-    this.draft = { ...this.draft, [`hide_${kind}`]: on };
+  private set(key: keyof MobileOptions, on: boolean) {
+    this.draft = { ...this.draft, [key]: on };
     this.message = '';
   }
 
@@ -118,13 +118,16 @@ export class SystemMobileOptions extends LitElement {
     }
   }
 
+  private row(id: string, key: keyof MobileOptions, label: string, editable: boolean) {
+    return html`<div class="row" data-mobile-option=${id}><span class="lbl">${label}</span>
+      <sw-toggle ?checked=${this.draft[key]} ?disabled=${!editable || this.busy} label=${label} labelHidden data-mobile-toggle=${id} @change=${(e: CustomEvent<{ checked: boolean }>) => this.set(key, e.detail.checked)}></sw-toggle></div>`;
+  }
+
   render() {
     const editable = this.canEdit && isApi();
     return html`<sw-card heading=${tr('אפשרויות נייד')} subheading=${tr('חלות רק במסך צר (עד 768 פיקסלים); ההרשאות אינן משתנות')} data-mobile-options>
-      ${KINDS.map(
-        (k) => html`<div class="row" data-mobile-option=${k}><span class="lbl">${MOBILE_OPTION_LABEL[k]}</span>
-          <sw-toggle ?checked=${this.draft[`hide_${k}`]} ?disabled=${!editable || this.busy} label=${MOBILE_OPTION_LABEL[k]} labelHidden data-mobile-toggle=${k} @change=${(e: CustomEvent<{ checked: boolean }>) => this.set(k, e.detail.checked)}></sw-toggle></div>`,
-      )}
+      ${this.row('menu_one_row', 'menu_one_row', MENU_ONE_ROW_LABEL, editable)}
+      ${KINDS.map((k) => this.row(k, `hide_${k}`, MOBILE_OPTION_LABEL[k], editable))}
       ${editable
         ? html`<div class="foot">
             <sw-button variant="primary" size="sm" icon="check" data-mobile-save ?disabled=${!this.dirty || this.busy} @click=${() => void this.save()}>${tr('שמור')}</sw-button>

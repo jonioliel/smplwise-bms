@@ -277,7 +277,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
     expect(await ed.locator('[data-tabs-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tabs-section')))).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.electricity.control', 'infra.electricity.meter', 'infra.electricity.account', 'infra.generator', 'infra.water', 'infra.water.account', 'infra.water.settings', 'system', 'system.security', 'system.infra']);
     const rows = (sec: string) => ed.locator(`li[data-sec="${sec}"] .name`).allTextContents();
     expect(await rows('explore')).toEqual(['אתרים ומבנים', 'מפת קומה', 'מי במבנה']); // WHOIN034-295: the registry lists every tab of the section
-    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תמונת מצב', 'כל המצלמות', 'תצוגות שמורות', 'משמרת']); // SHIFT-HANDOVER-2640: + the shift tab (the registry lists every tab of the section)
+    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תמונת מצב', 'כל המצלמות', 'תצוגות שמורות']); // SHIFT-NAV-2820: the shift left for an area of its own
     expect((await rows('security')).map((s) => s.trim())).toEqual(['לייב', 'חקירה', 'אזעקה']); // the alarm section: listed, last by default
     const save = ed.locator('[data-tabs-save]');
     await expect(save.locator('button')).toBeDisabled();

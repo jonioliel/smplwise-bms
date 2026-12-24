@@ -69,9 +69,9 @@ export function sampleDocs(lang: Lang = 'he'): Record<string, PageAccessDocument
     pageDoc('user', 'dana', 'viewer', VIEWER, 'a', {
       access: { mode: 'only', open: ['#/live', '#/live/wall', '#/live/views', '#/investigate/events', '#/investigate/playback', '#/explore/floors/f0', '#/devices/notices'], home: '#/live/wall' },
       recorders: { mode: 'list', all: LIVE, each: { main: FULL, parking: LIVE, shops: LIVE, perimeter: { live: true, rec: true, exp: false }, other: LIVE } },
-      new_pages: ['#/live/shift'],
+      new_pages: ['#/shift/now'],
     }, lang),
-    pageDoc('user', 'yossi', 'operator', OPERATOR, 'all', { access: { mode: 'except', closed: RECORDINGS }, new_pages: ['#/live/shift'] }, lang),
+    pageDoc('user', 'yossi', 'operator', OPERATOR, 'all', { access: { mode: 'except', closed: RECORDINGS }, new_pages: ['#/shift/now'] }, lang),
     pageDoc('user', 'michal', 'viewer', VIEWER, 'all', { access: { mode: 'only', open: ['#/live/views'], home: '#/live/views', views: ['v_lobby'] }, recorders: { all: LIVE } }, lang),
     pageDoc('user', 'uri', 'system_admin', ADMIN, 'all', {}, lang),
     pageDoc('user', 'noa', 'viewer', VIEWER, 'all', {}, lang),

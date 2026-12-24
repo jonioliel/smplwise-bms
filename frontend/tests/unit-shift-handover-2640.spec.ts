@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { SECTION_TABS, SECURITY_SETTINGS_TABS, SHIFT_HREF, SHIFT_SETTINGS_HREF, SHIFT_TAB, TAB_PERMISSIONS, INSTALLATION_ONLY_HREFS, applyShift, shiftModuleOn, visibleTabs } from '../src/shell/nav';
+import { AREA_TABS, SECURITY_SETTINGS_TABS, SHIFT_HREF, SHIFT_SETTINGS_HREF, SHIFT_TAB, TAB_PERMISSIONS, INSTALLATION_ONLY_HREFS, applyShift, shiftModuleOn, visibleTabs } from '../src/shell/nav';
 import { SH_KEYS, SH_TABLES, figureLabel, shortDuration } from '../src/i18n/shift-handover';
 import {
   FORM_ROWS, ITEMS_MAX, ITEM_MAX, LEDGER, NOTES_MAX, cleanItem, defaultPeriod, defaultStart, detailPages, draftProblem, figuresOf, itemPages, justBegan,
@@ -27,18 +27,18 @@ const cur = (o: Partial<ShiftHandoverCurrent> = {}): ShiftHandoverCurrent => ({
 
 test.afterEach(() => applyShift(false));
 
-test('the tab is the live section\'s last, needs reports.shift and is offered only while the part is on', () => {
-  expect(ids(SECTION_TABS.live).at(-1)).toBe('shift');
+test('the page is the first of the shift area, needs reports.shift and is offered only while the part is on', () => {
+  expect(ids(AREA_TABS.shift)[0]).toBe('now'); // SHIFT-NAV-2820: an area of its own
   expect(SHIFT_TAB.href).toBe(SHIFT_HREF);
   expect(TAB_PERMISSIONS[SHIFT_HREF]).toEqual(['reports.shift']);
   applyShift(false);
   expect(shiftModuleOn()).toBe(false);
-  expect(ids(visibleTabs(SECTION_TABS.live, true, ALL))).not.toContain('shift');
+  expect(ids(visibleTabs(AREA_TABS.shift, true, ALL))).not.toContain('now');
   applyShift(true);
-  expect(ids(visibleTabs(SECTION_TABS.live, true, only('reports.shift')))).toContain('shift');
-  expect(ids(visibleTabs(SECTION_TABS.live, true, only('video.live')))).not.toContain('shift');
+  expect(ids(visibleTabs(AREA_TABS.shift, true, only('reports.shift')))).toContain('now');
+  expect(ids(visibleTabs(AREA_TABS.shift, true, only('video.live')))).not.toContain('now');
   // never in the static demo (no backend to read)
-  expect(ids(visibleTabs(SECTION_TABS.live, false, ALL))).not.toContain('shift');
+  expect(ids(visibleTabs(AREA_TABS.shift, false, ALL))).not.toContain('now');
 });
 
 test('the dot follows a handover that waits for the reader', () => {
