@@ -27,6 +27,7 @@ from ..db import get_setting, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import Msg, register, t
 from ..rbac import INSTALLATION, Evaluator, Principal, require
+from . import customer_left_over as left_over
 from . import customer_rights as rights
 from . import energy_billing as eb
 from . import energy_periods as per
@@ -397,11 +398,25 @@ def view(reach: Reach, customer_id: str) -> dict[str, Any]:
            "entry_day": bool(mine) and (reach.bills_edit or not bills_in_use(reach.conn) and any(reach.keeps(h["building_id"]) for h in mine)),
            "separate": reach.bills_edit and reach.tenants and bool(c["energy_customer_id"] and not c["billing_closed"] and (held or people))
            and all(reach.keeps(x["building_id"]) for x in (*held, *people))}
-    return {**_head(reach, c), "holdings": [_holding_view(reach.conn, h, today) for h in mine],
+    head = _head(reach, c)
+    return {**head, "left_over": [k for k in left_over.fields(reach.conn, customer_id) if head.get(k)],
+            "holdings": [_holding_view(reach.conn, h, today) for h in mine],
             "contacts": [{"card_id": p["card_id"], "name": p["name"], "role": p["role"], "unit_id": p["unit_id"], "left": p["removed_at"] is not None,
                           "sees_bills": bool(p["sees_bills"]) if reach.bills_view else None,
                           "bills_until": p["bills_until"] if p["sees_bills"] and reach.bills_view else None} for p in seen],
             "elsewhere": elsewhere, "may": may, **({"partial": True} if elsewhere or not reach.bills_edit else {})}
+
+
+def asked_after(reach: Reach, card_id: str) -> list[str]:
+    """After a resident was erased: the customers of this caller where a detail stayed that may be his (`left_over` of the card)."""
+    out = []
+    for customer_id in left_over.after_erasure(reach.conn, card_id) if enabled(reach.conn) else ():
+        try:
+            if view(reach, customer_id)["left_over"]:
+                out.append(customer_id)
+        except ApiError:  # not a customer of his
+            continue
+    return out
 
 
 def listing(reach: Reach, q: str | None = None) -> list[dict[str, Any]]:
@@ -677,7 +692,9 @@ def update(reach: Reach, c: Mapping[str, Any], revision: int, patch: Mapping[str
     if own:
         reach.conn.execute(f"UPDATE customers SET {', '.join(f'{k} = ?' for k in own)} WHERE id = ?", (*own.values(), c["id"]))
     _touch(reach.conn, c["id"])
-    return sorted(k for k, v in patch.items() if v is not None)
+    saved = sorted(k for k, v in patch.items() if v is not None)
+    left_over.decided(reach.conn, c, patch)
+    return saved
 
 
 def reopen_billing(reach: Reach, c: Mapping[str, Any]) -> None:
@@ -797,20 +814,92 @@ def _answer(reach: Reach, energy_customer_id: str, unit_id: str, card_ids: list[
 def forget_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> None:
     """A resident card is purged (an erasure, or the retention after he left; services/tenants/privacy.purge_card, before the card's own
     columns are cleared). He leaves his customers. A private customer without bills goes with his last resident; one that was named after
-    him takes the name of who stays. The details of a billing customer stay: the bills must be kept by law."""
+    him takes the name of who stays. The details of a billing customer stay: the bills must be kept by law. The same holds for a
+    private customer without bills that was made from his card, or that he was in before (`_former`). One that says another name by now is
+    not his any more, and what it still says of him goes (services/customer_left_over.py). Somebody who has another card here, with this name and
+    this number, only leaves the customers of this card: what they say is of who is here."""
+    lives_here, left = _has_another_card(conn, card), []
     for (cid,) in conn.execute("SELECT customer_id FROM customer_contacts WHERE card_id = ?", (card["id"],)).fetchall():
         conn.execute("DELETE FROM customer_contacts WHERE customer_id = ? AND card_id = ?", (cid, card["id"]))
         c = conn.execute("SELECT * FROM customers WHERE id = ?", (cid,)).fetchone()
         stays = contacts(conn, cid)
         if c["energy_customer_id"] is None and c["kind"] == "person":
-            if not stays:
+            if not stays and not (lives_here and left_over.somebody_has(conn, cid, card["id"], card["phone"])):
                 conn.execute("DELETE FROM customers WHERE id = ?", (cid,))
                 continue
-            if shared(facts(dict(c)), {"name": card["name"], "phone": card["phone"]}):
-                conn.execute(f"UPDATE customers SET {', '.join(f'{k} = ?' for k in DETAILS)} WHERE id = ?", (stays[0]["name"], "", "", "", "", cid))
-        if c["before_bills"] and ((c["kind"] == "person" and not stays) or shared(facts(json.loads(c["before_bills"])["was"]), {"name": card["name"], "phone": card["phone"]})):
+            left.append(cid)
+            if not lives_here and "name" in shared(facts(dict(c)), {"name": card["name"]}):
+                _named_after(conn, card, c, _who_stays(stays))
+        if c["before_bills"] and not lives_here and ((c["kind"] == "person" and not stays) or shared(facts(json.loads(c["before_bills"])["was"]), {"name": card["name"], "phone": card["phone"]})):
             conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
-        _touch(conn, cid)
+        _told(conn, cid)
+    if lives_here:
+        return
     for cid, was in conn.execute("SELECT id, before_bills FROM customers WHERE before_bills IS NOT NULL").fetchall():  # he was taken off the customer before
         if "phone" in shared(facts(json.loads(was)["was"]), {"phone": card["phone"]}):
             conn.execute("UPDATE customers SET before_bills = NULL WHERE id = ?", (cid,))
+    for c, stays in _former(conn, card):
+        if stays:
+            _named_after(conn, card, c, _who_stays(stays))
+            _told(conn, c["id"])
+        else:
+            conn.execute("DELETE FROM customers WHERE id = ?", (c["id"],))
+    left_over.forget(conn, card, left)
+
+
+def _told(conn: sqlite3.Connection, customer_id: str) -> None:
+    """A form that was opened before is told. Not `_touch`: `updated_at` stays the last word of the office, and the log is read up to it."""
+    conn.execute("UPDATE customers SET revision = revision + 1 WHERE id = ?", (customer_id,))
+
+
+def taken_off(conn: sqlite3.Connection, card_id: str) -> set[str]:
+    """The customers this resident was taken off, as far as the log goes back, and the ones he left for the next customer of the unit."""
+    from .customer_turnover import moved_from
+
+    return moved_from(conn, card_id) | {r[0] for r in conn.execute(
+        "SELECT resource_id FROM audit_log WHERE action = 'customers.contact.remove' AND json_extract(details_json, '$.card') = ?", (card_id,)).fetchall()}
+
+
+def erased_at(conn: sqlite3.Connection, card_id: str) -> tuple[str | None, int | None]:
+    """When this resident was erased before, if he was (the restore of an older backup erases him again), and the first row of the log after it."""
+    at = conn.execute("SELECT MIN(at) FROM tenant_activity WHERE card_id = ? AND action = 'card.purged'", (card_id,)).fetchone()[0]
+    return at, at and conn.execute("SELECT MIN(id) FROM audit_log WHERE at > ? OR id > (SELECT MIN(id) FROM audit_log WHERE resource_type = 'tenant_card' "
+                                   "AND resource_id = ? AND action = 'tenants.privacy.erase')", (at, card_id)).fetchone()[0]
+
+
+def _has_another_card(conn: sqlite3.Connection, card: Mapping[str, Any]) -> bool:
+    """He lives here in another card: he moved, or he came back."""
+    return bool(card["phone"]) and any(_alike("name", r[0], card["name"]) for r in conn.execute(
+        "SELECT name FROM tenant_cards WHERE phone = ? AND id != ? AND removed_at IS NULL AND purged_at IS NULL", (card["phone"], card["id"])).fetchall())
+
+
+def _who_stays(people: list[dict[str, Any]]) -> dict[str, Any]:
+    """Of the people who are left in a customer: the first who lives here, and only without one, somebody who left."""
+    return next((p for p in people if p["removed_at"] is None), people[0])
+
+
+def _named_after(conn: sqlite3.Connection, card: Mapping[str, Any], c: Mapping[str, Any], who: Mapping[str, Any]) -> None:
+    """A customer that said who was erased says who stays in it, and nothing else of him. The office is asked about what was typed for somebody
+    else, before the name became his."""
+    asked = left_over.of_others(conn, c)
+    stays = {"name", *asked, *(["phone"] if left_over.somebody_has(conn, c["id"], card["id"], c["phone"]) else [])}
+    goes = [k for k in DETAILS if k not in stays]
+    conn.execute(f"UPDATE customers SET name = ?, {', '.join(f'{k} = ?' for k in goes)} WHERE id = ?", (who["name"], *[""] * len(goes), c["id"]))
+    left_over.ask(conn, c["id"], card["id"], asked)
+
+
+def _former(conn: sqlite3.Connection, card: Mapping[str, Any]) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+    """The private customers without bills that still say this resident, each with the people in it: his name, with his number or with the log
+    saying that he was taken off. The name alone is not enough: one of the same name who stays is meant himself. A customer made after the resident was
+    erased, and what was written since, are of somebody who is here now."""
+    was_in, (gone_at, after) = taken_off(conn, card["id"]), erased_at(conn, card["id"])
+    out = []
+    for c in conn.execute("SELECT * FROM customers WHERE kind = 'person' AND energy_customer_id IS NULL AND created_at <= COALESCE(?, created_at)", (gone_at,)).fetchall():
+        same = shared(facts(dict(c)), {"name": card["name"], "phone": card["phone"]})
+        if after and same:
+            same = [k for k in same if k not in left_over.Said(conn, c).written_from(after)]
+        if "name" in same and ("phone" in same or c["id"] in was_in):
+            stays = contacts(conn, c["id"])
+            if "phone" in same or not any(_alike("name", p["name"], card["name"]) for p in stays):
+                out.append((dict(c), stays))
+    return out

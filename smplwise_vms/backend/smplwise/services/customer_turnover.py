@@ -922,6 +922,11 @@ def _records(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return sorted((json.loads(r[0]) for r in rows), key=lambda r: -r["n"])
 
 
+def moved_from(conn: sqlite3.Connection, card_id: str) -> set[str]:
+    """The customers this resident left when he went on with the next one (`_move_contact`)."""
+    return {r["from"] for r in _records(conn) if any(m["card"] == card_id for m in r.get("moved") or ())}
+
+
 def turned_over(conn: sqlite3.Connection) -> set[str]:
     """The stays that somebody else entered after: none of them is turned over again."""
     return {r["holding"] for r in _records(conn) if r["to"]}

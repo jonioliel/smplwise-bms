@@ -7,7 +7,7 @@ import './card-corrections';
 import './card-view';
 import { ApiError, describeError } from '../api/client';
 import { turnovers } from '../api/customer-turnover';
-import { customerCard, customerParts, openBilling } from '../api/customers';
+import { customerCard, customerParts, openBilling, patchCustomer } from '../api/customers';
 import type { Turnover } from '../api/generated/wire-customer-turnover';
 import type { CustomerCard } from '../api/generated/wire-customers';
 import type { CustomerParts } from '../api/generated/wire-customer-parts';
@@ -22,6 +22,7 @@ import { tr } from '../i18n/msg/customer-card';
 import type { Layout } from './base';
 import type { CardChange } from './card-changes';
 import type { CardCorrection } from './card-corrections';
+import { leftOver, leftOverCss, type LeftOverAnswer } from './left-over';
 import type { Customer } from './model';
 import { billHref } from './routes';
 import { customerFrom } from './source';
@@ -59,6 +60,7 @@ export class CustomerCardPage extends LitElement {
   @state() private error = '';
   @state() private gone = false;
   @state() private problem = '';
+  @state() private deciding = false;
   private billing = false;
   /** The part that is open on a phone, or the pair on a tablet. In the address (`?part=`): Back closes it, and whoever comes back from a
    * bill is where he was. */
@@ -69,7 +71,7 @@ export class CustomerCardPage extends LitElement {
   private ro?: ResizeObserver;
   private stopRoute?: () => void;
 
-  static styles = [residentsCss, css`
+  static styles = [residentsCss, leftOverCss, css`
     :host { flex: 1 1 0; contain: size; gap: var(--sw-s-2); }
     .back { align-self: flex-start; flex: none; }
     .err { margin: 0; color: var(--sw-danger-text); flex: none; }
@@ -174,6 +176,22 @@ export class CustomerCardPage extends LitElement {
     }
   }
 
+  /** CUSTOMER-ERASE-NUMBER-2800: a detail that may be of a resident who was erased is kept as it is, or emptied. */
+  private async decide({ field, keep }: LeftOverAnswer) {
+    const c = this.card;
+    if (!c || this.deciding) return;
+    this.deciding = true;
+    this.problem = '';
+    try {
+      this.wrote(await patchCustomer(c.id, { revision: c.revision, [field]: keep ? (c[field] ?? '') : '' }));
+    } catch (e) {
+      this.problem = describeError(e);
+      void this.load();
+    } finally {
+      this.deciding = false;
+    }
+  }
+
   /** What goes on from a place that passed on: the same window on that stay, or the draft for days that no run will bill. */
   private async turned(s: TurnStep) {
     if (s.do !== 'bill') {
@@ -213,6 +231,7 @@ export class CustomerCardPage extends LitElement {
       turnover: !canTurnover(this.parts.can.places) || !now.length ? ('' as const) : unit ? ('here' as const) : ('unit' as const),
     };
     return html`${back}${this.problem ? html`<p class="err" role="alert">${this.problem}</p>` : nothing}
+      ${leftOver(this.card, this.deciding, (a) => void this.decide(a))}
       <customer-card-view .layout=${this.layout} .customer=${c} .can=${can} .turns=${this.turns} .open=${this.shown} @card-part=${(e: CustomEvent<{ part: string }>) => this.onPart(e.detail.part)} today=${zonedDayKey(new Date(), waterZone())} @card-edit=${() => this.edit()} @card-account=${() => void this.account()}
         @card-turnover=${() => { this.undoing = false; this.turning = unit; }} @card-turned=${(e: CustomEvent<TurnStep>) => void this.turned(e.detail)} @card-entry=${() => (this.correct = 'entry')} @card-apart=${() => (this.correct = 'apart')} @card-add-unit=${() => (this.change = 'unit')} @card-add-person=${() => (this.change = 'people')}></customer-card-view>
       <customer-card-changes .card=${this.card} .open=${this.change} ?tall=${this.layout === 'phone'} @close=${() => (this.change = '')} @changed=${(e: CustomEvent<{ card: CustomerCard }>) => this.wrote(e.detail.card)}></customer-card-changes>
