@@ -51,13 +51,16 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 35 | METER-SETTINGS-OLDEST-2800 | `15d19b59e` | `753883943` |
 | 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
 | 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
-| 38 | WATER-BILL-WORDS-2800 | `c0e59d808` | `35632c151` |
-| 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc` | `e89f0a136`, `baca1322e` |
+| 38 | WATER-BILL-WORDS-2800 | `c0e59d808`, `23880a8dc` | `35632c151`, `c00afed5c` |
+| 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc`, `8db287876` | `e89f0a136`, `baca1322e`, `d979c425d` |
 | 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55` | `410e93cf9` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with
 `f311fef91` (`ba046cf9b`): a unit spec leaves the globals of its worker as it found them, and fails when it does not. `test_bill_hours_2800` writes a replacement without a start reading as 2.79 did, because the server asks for that reading now (`340cb8ecb`).
+
+Rows 33 and 39 met in three tests of the water bills (`19f1808cc`): row 39 took 3 m3 of false water off a bill, and since row 33 a step above fifty times the limit (here 2.5 m3) is not counted at all, so
+there was nothing to take off. The tests use 1 m3 now, with the sums by hand. Only tests and the demo changed.
 
 Rows 33 to 35 are three merges of their own, so each of them can be taken out alone. Row 33 brings migration 0268. In `settings-alerts.ts` both sides are kept: the kinds that have a time (`TIMED_KINDS`) of row 33 and the
 common row with its name for a screen reader of row 19. Two shapes of a test follow from the two together (`7b7305728`).
