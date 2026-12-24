@@ -580,6 +580,14 @@ test.describe('an account', () => {
     await page.waitForTimeout(2000);
     await expect(e.locator('[data-tok="meter"]')).toHaveCount(3);
     await expect(page.locator('[data-virtual-copied]')).toContainText('הועתקה לחשבון');
+    // and what a person writes while a copy is on its way stays
+    await e.locator('[data-add-virtual]').click();
+    await e.locator('[data-virtual-option="vm-offices"]').click();
+    await e.evaluate((el) => el.dispatchEvent(new CustomEvent('change', { detail: { tokens: [{ t: 'm', id: 'sh1' }], valid: true } })));
+    await expect(e.locator('[data-tok="meter"]')).toHaveCount(1);
+    await page.waitForTimeout(2000);
+    await expect(e.locator('[data-tok="meter"]')).toHaveCount(1);
+    await expect(page.locator('[data-virtual-copied]')).toHaveCount(0);
   });
 });
 

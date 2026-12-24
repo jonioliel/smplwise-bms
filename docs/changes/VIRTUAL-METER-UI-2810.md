@@ -52,7 +52,8 @@ The frontend adds no meters up: every sum is the server's. The two exceptions ar
 7. **A sum with a meter counted twice can be saved.** The dialog warns and offers to take the meter out, and the page goes on saying it. What goes is the
    meters inside; where only their board would be left, which is no sum, the offer is to take the board out.
 8. **Copying into an account keeps the meters of step 1** beside those that came with the formula. When the copied formula counts a meter twice, the step says what would be charged twice, for as long as
-   both stand in the formula on the same side. It does not block. The last choice wins, and a copy that comes after the step was left changes nothing.
+   both stand in the formula on the same side. It does not block. The last choice wins, and a copy that comes after the step was left, or after the formula was
+   changed by hand, changes nothing. Where the meter between two others is taken out, the lowest is held against the next one above it.
 9. **The dialog that removes a meter says in which virtual meters it is counted.**
 10. **The invented building has no virtual meters unless the address asks** (`?mockup=meters&virtual=some|new|twice|off`), so the pictures and the tests of the other rows did not change.
 
@@ -91,6 +92,9 @@ The layout tests compare with the same page of a building without virtual meters
 **The answer to the independent review** (at `f6c711a79b`: the warning in the wizard, the late answer, the probable double count on the page) has four new tests. `unit-virtual-meters-2810` ran on the PC: the
 probable double count was red with the old `words.ts`, and the whole file passes with the fix (19 passed). The two in `unit-virtual-meters-pages-2810` (the warning in the wizard, the late answer) are
 NOT_RUN, neither red nor green: those two faults were confirmed by reading the code only. They run with the rest on the test server.
+
+**The second look of the reviewer** (at `dc6d90637c`): with a board, a shop and a cooler behind the shop in one formula, taking out the shop alone hid the warning. The test of three levels was red on the old
+`model.ts`, and the whole of `unit-virtual-meters-2810` passes with the fix (20 passed, PC). A formula that is changed by hand while a copy is on its way now stays; its check in the page test is NOT_RUN.
 
 `pilot/TRAIN-2800` was merged in twice (`6f46ee40d5`, `33ae6a8914`), the last time at its `157eec0f02`.
 

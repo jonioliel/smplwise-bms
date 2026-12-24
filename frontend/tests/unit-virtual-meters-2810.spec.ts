@@ -176,6 +176,19 @@ test.describe('the words', () => {
     expect(stillTwice([over], [m('board')])).toEqual([]);
   });
 
+  test('three levels: without the one in the middle the lowest is still measured inside the highest', () => {
+    const pair = (id: string, above: string, sure = true): VirtualOverlap => ({ meter_id: id, name: id, side: 'add', above_id: above, above_name: above, sure });
+    const both = [pair('shop', 'board'), pair('cooler', 'shop')];
+    const sumOf = (...ids: string[]): Tok[] => ids.flatMap((id, i): Tok[] => [...(i ? [{ t: 'op', v: '+' } as const] : []), { t: 'm', id }]);
+    expect(stillTwice(both, sumOf('board', 'shop', 'cooler'))).toEqual(both);
+    expect(stillTwice(both, sumOf('board', 'cooler'))).toEqual([pair('cooler', 'board')]);
+    expect(stillTwice(both, [...sumOf('board', 'cooler'), { t: 'op', v: '+' }])).toEqual([pair('cooler', 'board')]);
+    expect(stillTwice([pair('shop', 'board', false), pair('cooler', 'shop')], sumOf('board', 'cooler'))).toEqual([pair('cooler', 'board', false)]);
+    expect(stillTwice(both, sumOf('shop', 'cooler'))).toEqual([pair('cooler', 'shop')]);
+    expect(stillTwice(both, sumOf('cooler'))).toEqual([]);
+    expect(stillTwice(both, [{ t: 'm', id: 'board' }, { t: 'op', v: '-' }, { t: 'm', id: 'cooler' }])).toEqual([]);
+  });
+
   test('what a press takes out: the ones inside, or the one above them where nothing would be left to sum', () => {
     const over = (id: string): VirtualOverlap => ({ meter_id: id, name: id, side: 'add', above_id: 'board', above_name: 'Board', sure: true });
     const two = [over('a'), over('b')];

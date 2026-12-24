@@ -299,6 +299,7 @@ export class ElecAccountWizard extends ElecBase {
   }
 
   private onFormula = (e: CustomEvent<FormulaChange>) => {
+    if (this.copied?.wait) this.leaveCopy(); // what a person writes meanwhile stays
     this.tokens = e.detail.tokens;
     this.formulaValid = e.detail.valid;
     this.formulaChecked = false;
@@ -309,7 +310,7 @@ export class ElecAccountWizard extends ElecBase {
   };
   // ---- VIRTUAL-METER-UI-2810: a virtual meter gives the account its formula as it is now, and nothing ties the two after that
   protected readonly virtualData = new VirtualData(this);
-  @state() private copied: { text: string; bad: boolean } | null = null;
+  @state() private copied: { text: string; bad: boolean; wait?: boolean } | null = null;
   /** The meters that the copied formula counts twice, as the server said. */
   @state() private doubled: readonly VirtualOverlap[] = [];
   private picks = 0;
@@ -317,10 +318,10 @@ export class ElecAccountWizard extends ElecBase {
     const { id } = e.detail;
     const name = virtualStore.get(id)?.name ?? '';
     const pick = (this.picks += 1);
-    this.copied = { text: vt('copying', { name }), bad: false };
+    this.copied = { text: vt('copying', { name }), bad: false, wait: true };
     try {
       const one = await virtualApi().one(id);
-      if (pick !== this.picks) return; // another one was chosen since, or the step was left
+      if (pick !== this.picks) return; // another one was chosen since, the formula was changed by hand, or the step was left
       const { refused, ast, meter_ids } = one.formula;
       if (refused) {
         this.copied = { text: vt(`refused_${refused}` as VirtualKey, { name: one.name }), bad: true };

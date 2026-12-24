@@ -129,12 +129,25 @@ export const groupsOf = (offers: readonly VirtualOffer[]): VirtualOffer[] => off
 export function twiceOf(overlaps: readonly VirtualOverlap[]): { sure: VirtualOverlap[]; maybe: VirtualOverlap[] } {
   return { sure: overlaps.filter((o) => o.sure), maybe: overlaps.filter((o) => !o.sure) };
 }
-/** Those of them that a formula still counts twice: both meters are in it, on the same side. One that is half written holds them until it can be read. */
+/** Those of them that a formula still counts twice: both meters are in it, on the same side. Where the meter above was taken out, the next one above it that
+ * is still there measures the meter too. A formula that is half written holds them until it can be read. */
 export function stillTwice(overlaps: readonly VirtualOverlap[], tokens: Tok[]): VirtualOverlap[] {
   const { ast } = parseTokens(tokens);
   const k = ast ? coefficients(ast) : null;
   const has = new Set(tokens.flatMap((t) => (t.t === 'm' ? [t.id] : [])));
-  return overlaps.filter((o) => (k ? (k[o.meter_id] ?? 0) * (k[o.above_id] ?? 0) > 0 : has.has(o.meter_id) && has.has(o.above_id)));
+  const inIt = (id: string): boolean => (k ? !!k[id] : has.has(id));
+  const over = new Map(overlaps.map((o) => [o.meter_id, o]));
+  return overlaps.flatMap((o) => {
+    let [up, sure] = [o, o.sure];
+    for (const seen = new Set([o.meter_id]); !inIt(up.above_id) && !seen.has(up.above_id); ) {
+      seen.add(up.above_id);
+      const next = over.get(up.above_id);
+      if (!next) return [];
+      [up, sure] = [next, sure && next.sure];
+    }
+    const twice = inIt(o.meter_id) && inIt(up.above_id) && (!k || (k[o.meter_id] ?? 0) * (k[up.above_id] ?? 0) > 0);
+    return !twice ? [] : up === o ? [o] : [{ ...o, above_id: up.above_id, above_name: up.above_name, sure }];
+  });
 }
 /** Everybody who is missing from the load now or from the use of today, once: the load names the ones that are late too. */
 export const missingNow = (v: Pick<VirtualItem, 'now' | 'today'>): readonly VirtualMissing[] => (v.now.of && v.now.missing.length ? v.now.missing : v.today.missing);
