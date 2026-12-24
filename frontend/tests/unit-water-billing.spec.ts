@@ -13,7 +13,7 @@ test('m3 has three decimals, litres under one m3, money in shekels', () => {
   expect(fmtM3(null)).toBe('-');
   expect(fmtVolume('0.250')).toEqual({ value: '250', unit: 'ליטר' });
   expect(fmtVolume('1.5')).toEqual({ value: '1.500', unit: 'מ״ק' });
-  expect(fmtIls('649.95')).toBe('649.95 ₪');
+  expect(fmtIls('649.95')).toBe('649.95\u00a0₪');
   expect(fmtIls(undefined)).toBe('');
 });
 
