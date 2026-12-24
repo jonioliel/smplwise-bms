@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from .bill_pdf_logo import LogoError, sanitize_logo
+from .bill_pdf_words import HE
 from .child_env import minimal_env
 from .bill_pdf_model import NUMBER_RE, BillSnapshot, BillSnapshotError
 from ..test_reset import register_reset
@@ -119,14 +120,15 @@ def _child_env() -> dict[str, str]:
 
 
 def render_bill_pdf(snapshot: Mapping[str, Any], *, logo: bytes | None = None, watermark: str | None = None,
-                    timeout_s: float | None = None, engine: str | None = None) -> bytes:
+                    timeout_s: float | None = None, engine: str | None = None, lang: str = HE) -> bytes:
     """Render one bill to PDF bytes (the contract of ELECTRICITY_BILL_SNAPSHOT.md section 5).
 
     snapshot: the frozen bill snapshot v1 as parsed JSON. logo: the logo bytes (PNG or JPEG); they are decoded and
     re-encoded here, and a logo that fails the checks is dropped (the bill still renders: the logo is decoration).
     watermark: None | "draft" | "void" | "copy" (a draft snapshot is always marked "draft").
+    lang: "he" is the bill; "en" its translation (BILL-PDF-ENGLISH-2810: the same sealed numbers, and a line that the Hebrew bill counts).
     Raises BillSnapshotError for a malformed snapshot (a caller bug) and BillPdfError for render failures."""
-    BillSnapshot.from_billing_snapshot(snapshot, watermark=watermark)  # validate in the caller's process first
+    BillSnapshot.from_billing_snapshot(snapshot, watermark=watermark, lang=lang)  # validate in the caller's process first
     limits = _limits(timeout_s, engine)
     logo_png: bytes | None = None
     if logo:
@@ -135,7 +137,7 @@ def render_bill_pdf(snapshot: Mapping[str, Any], *, logo: bytes | None = None, w
         except LogoError as exc:
             log.warning("bill logo dropped: %s", exc)
     job = {"snapshot": snapshot, "logo": base64.b64encode(logo_png).decode("ascii") if logo_png else None,
-           "watermark": watermark, "max_pages": limits.max_pages, "engine": limits.engine,
+           "watermark": watermark, "lang": lang, "max_pages": limits.max_pages, "engine": limits.engine,
            "memory_bytes": limits.memory_bytes, "cpu_seconds": int(limits.timeout_s) + 5,
            "fsize_bytes": limits.max_pdf_bytes + 1_000_000}
     fallback_s = _env_number("SW_BILL_PDF_FALLBACK_S", 5, 1, 60)

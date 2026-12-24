@@ -1,0 +1,365 @@
+"""BILL-PDF-ENGLISH-2810 (docs/changes/BILL-PDF-ENGLISH-2810.md): the file of a bill in English, beside the Hebrew one, for electricity and water.
+
+* the Hebrew file does not change by a letter: both layouts of thirteen bills are what the code of before this row drew;
+* the English one has the same numbers, says that it is a translation and that the Hebrew bill counts, and leaves what a person typed as it was;
+* whoever may not have the bill's file may not have its translation, with the same answer: in the office, at home and on the residents' gate.
+Everything here is invented."""
+from __future__ import annotations
+
+import ast
+import hashlib
+import html
+import inspect
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import bill_papers_2810 as P  # noqa: E402
+from conftest import as_user, bind  # noqa: E402
+from resident_bills_world import DANA, ELI, NOV, OCT, PARTNER, PHONE_A, PHONE_B, PHONE_PARTNER, WATER, build, close  # noqa: E402
+from test_bill_pdf import needs_render, pdf_info, pdf_text  # noqa: E402
+from test_home_v3_followup_a import bill_world, client  # noqa: E402, F401 - fixtures
+
+from smplwise.i18n import CATALOGUE  # noqa: E402
+from smplwise.services import bill_pdf_engine, bill_pdf_html, bill_pdf_model, energy_calendar, energy_limits  # noqa: E402
+from smplwise.services import bill_pdf_words as bw  # noqa: E402
+from smplwise.services import energy_billing as eb  # noqa: E402
+from smplwise.services import energy_billing_pdf as pdfseam  # noqa: E402
+from smplwise.services.bill_pdf import render_bill_pdf  # noqa: E402
+from smplwise.services.bill_pdf_model import BillSnapshot, BillSnapshotError  # noqa: E402
+
+HEBREW = re.compile(r"[\u0590-\u05ff]")
+NAMES = sorted(P.papers())
+# the first 16 digits of the sha256 of the page, and of every call of the plain layout, drawn by the code of 36b7b0ebcb, before this row
+BEFORE = {
+    "base": ("ef60941f84381583", "80702528c4a27831"),
+    "copy": ("f171cfc39ad0c14a", "547d07a08312001b"),
+    "void": ("988dae82cdd23b17", "3a8ab2b03e646ef8"),
+    "draft": ("01e73e9d56c50ed0", "5350cc64fc504bba"),
+    "revision": ("2ec52225bc611ec4", "6eaedc8f8a2bc901"),
+    "opening": ("e8bbb8e87a0a8e0b", "5dc9ba1d89024fea"),
+    "silent": ("ada31483a92d7a5a", "d5540df1b4d74280"),
+    "alone": ("b3476b0449c2ed6c", "b72a56cbbaec1152"),
+    "big": ("1ed086bb53b81cdb", "da502f2a5f7fe37e"),
+    "water": ("2355028cb7907898", "bf20734f33a5fb2c"),
+    "tou": ("d4f873a14b44a47b", "bbbc722cf720eaac"),
+    "rich": ("1eab5be43ef8dba8", "d6ccb4005aeb7809"),
+    "nothing": ("24fba8daaff1500b", "133337a5fd2257bc"),
+}
+
+
+def model(name: str, lang: str = "he") -> BillSnapshot:
+    doc, mark = P.papers()[name]
+    return BillSnapshot.from_billing_snapshot(doc, watermark=mark, lang=lang)
+
+
+def page(name: str, lang: str = "he") -> str:
+    return bill_pdf_html.build_html(model(name, lang), True, (400, 120))
+
+
+def words_of(page_html: str) -> str:
+    """What is read on the page, without its style sheet."""
+    return html.unescape(re.sub(r"<[^>]+>", " ", page_html[page_html.index("<body>"):]))
+
+
+def plain(name: str, lang: str, monkeypatch) -> list:
+    return P.drawn_plain(bill_pdf_engine.render_fpdf2, model(name, lang), monkeypatch)
+
+
+def said(calls: list) -> list[str]:
+    return [c[3] for c in calls if c[0] == "multi_cell" and not c[4]]
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def numbers(text: str) -> Counter:
+    return Counter(re.findall(r"\d[\d,.:/-]*\d|\d", text))
+
+
+# ---------------------------------------------------------------- the Hebrew file
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_hebrew_file_does_not_change_by_a_letter(name, monkeypatch):
+    assert (sha(page(name)), sha(repr(plain(name, "he", monkeypatch)))) == BEFORE[name]
+
+
+def test_hebrew_is_what_is_drawn_when_nobody_says_a_language(monkeypatch):
+    seen = {}
+    monkeypatch.setattr("smplwise.services.bill_pdf._run_child", lambda job, _t: (seen.update(job), (b"%PDF-", "fpdf2"))[1])
+    render_bill_pdf(P.water())
+    assert seen["lang"] == "he"
+    render_bill_pdf(P.water(), lang="en")
+    assert seen["lang"] == "en"
+    with pytest.raises(BillSnapshotError):
+        render_bill_pdf(P.water(), lang="fr")
+
+
+# ---------------------------------------------------------------- the English file
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_same_numbers_in_both_files(name, monkeypatch):
+    he, en = words_of(page(name)), words_of(page(name, "en"))
+    number = numbers(model(name).number or "")
+    assert numbers(en) - number == numbers(he) - number and numbers(en) - numbers(he) <= number, "only the number of the bill is said once more"
+    he, en = ("\n".join(said(plain(name, lang, monkeypatch))) for lang in ("he", "en"))
+    assert numbers(en) - number == numbers(he) - number
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_it_says_that_it_is_a_translation_and_which_bill_counts(name, monkeypatch):
+    s, said_twice = model(name, "en"), []
+    which = f"number {s.number}." if s.number else "The bill itself is the Hebrew one."
+    drawn = page(name, "en")
+    assert drawn.index('class="tr"') < drawn.index('class="two"'), "before anything the bill says"
+    for text in (re.sub(r" +", " ", words_of(drawn)), " ".join(said(plain(name, "en", monkeypatch)))):
+        for part in ("English translation, for convenience only.", which, "If the two differ, the Hebrew bill counts."):
+            assert part in re.sub(r" (?=[.,])", "", text), part
+        said_twice.append(text)
+    assert 'content: "English translation · Page " counter(page) " of " counter(pages);' in drawn, "and at the foot of every page"
+    assert any("English translation" in str(c[1]) for c in P.Pen.last if c[0] == "cell")
+    assert "translation" not in page(name) and '<html lang="en" dir="ltr">' in drawn
+
+
+TYPED = ("נכסי הדוגמה בע״מ", "רחוב הדוגמה 12, עיר לדוגמה", "התשלום בהעברה בנקאית לפי פרטי ההסכם.", "סטודיו אורן לעיצוב", "רחוב הדוגמה 12, קומה 1, עיר לדוגמה",
+         "סטודיו אורן - קומה 1", "תעריף קבוע לקוט״ש", "לוח סטודיו", "תאורת לובי", "מים - קומה 1", "מים וביוב", "מד מים 1", "עונת המשרד", "יום הבניין",
+         "נא לציין את מספר החשבון.", *P.PAY.values())
+# of the sample bills, not of the system: a formula without its sealed form, and a note that no catalogue has
+UNKNOWN = ("+ 30% מ", "קריאת סוף התקופה של", "ב-30.09.2026 23:55.")
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_no_hebrew_is_left_but_what_a_person_typed(name, monkeypatch):
+    for text in (words_of(page(name, "en")), "\n".join([*said(plain(name, "en", monkeypatch)), *(str(c) for c in P.Pen.last if c[0] in ("cell", "text", "set_title"))])):
+        for own in sorted([*TYPED, *UNKNOWN, *(line for t in P.PAY.values() for line in t.split("\n")), *(f"מונה דירה {i:03d} - קומה" for i in range(1, 91))], key=len, reverse=True):
+            text = text.replace(own, "")
+        text = re.sub(r"ב- *30.09.2026 23:55", "", text)
+        assert not HEBREW.search(text), [text[max(0, m.start() - 40): m.end() + 40] for m in HEBREW.finditer(text)][:3]
+
+
+def test_what_a_person_typed_is_printed_as_it_was_written_in_its_own_direction():
+    drawn = page("rich", "en")
+    for typed in ("סטודיו אורן - קומה 1", "ניהול מבנים לדוגמה", "נא לציין את מספר החשבון.", "אפשר גם במזומן במשרד.", "קומה 1, בימי חול."):
+        assert f'<span class="h">{typed}</span>' in drawn, typed
+    for typed in ("Oren Studio 12", "12 Example Street, Floor 1", "Please write the number 0001 of the bill."):
+        assert typed in drawn and f'<span class="h">{typed}' not in drawn, typed
+    assert '* Meter <span class="h">תאורת לובי</span> has not reported since <span class="n">29.09.2026 07:10</span>.' in drawn
+    assert 'Account formula: <span class="h">לוח סטודיו</span> minus 0.30 times <span class="h">תאורת לובי</span>' in drawn
+    assert '<span class="h">קריאת סוף התקופה של לוח סטודיו ב-<span class="n">30.09.2026 23:55</span>.</span>' in drawn, "a note that nothing explains stays whole"
+
+
+def test_the_english_names_of_a_tariff_and_the_days_of_the_calendar():
+    drawn = re.sub(r"\s+", " ", words_of(page("tou", "en")))
+    for text in ("Electricity used - Off-peak (Summer)", "Electricity used - Off-peak ( עונת המשרד )", "11.09.2026 Rosh Hashanah eve", "14.09.2026 יום הבניין",
+                 "01.09.2026 at 10:30 - 30.09.2026 at 18:00 (30 days)"):
+        assert text in drawn, text
+
+
+def test_a_text_of_a_person_is_never_markup():
+    doc = P.rich()
+    nasty = '<img src=x onerror="a()">&'
+    doc["customer"].update(name=nasty, address=nasty)
+    doc["meters"][0]["name"] = f"לוח {nasty}"
+    doc["business"].update(name=nasty, footer_note=nasty, address=nasty)
+    doc["how_to_pay"] = {k: nasty for k in P.PAY}
+    drawn = bill_pdf_html.build_html(BillSnapshot.from_billing_snapshot(doc, lang="en"), False)
+    assert "<img" not in drawn and "&lt;img src=x onerror=" in drawn
+
+
+# ---------------------------------------------------------------- the notes
+
+def test_a_note_is_in_english_by_what_was_sealed_beside_it_or_by_the_catalogue():
+    n = eb.bill_note("meter_not_reporting", eb.note("bill.not_reporting", name="לוח א", since=eb.note("bill.since", at="29.09.2026 07:10")), meter_id="m1")
+    english = "Meter לוח א has not reported since 29.09.2026 07:10. The usage after that will be billed in the next bill."
+    assert bw.note(n) == english
+    assert bw.note({"code": n["code"], "text_he": n["text_he"]}) == english, "a bill from before the form was sealed"
+    assert bw.note({"text_he": "המשרד כתב משהו"}) == "המשרד כתב משהו" and bw.note({}) == ""
+    assert bw.note({**n, "text_he": "טקסט אחר"}) == "טקסט אחר", "the form does not say what the bill says: the bill's own words"
+
+
+def test_the_special_days_of_a_period():
+    days = "14.05.2026 פסח, 15.05.2026 חג הדיירים, הגדול, 16.05.2026 ערב ראש השנה"
+    n = eb.bill_note("tou_special_days", eb.note("bill.tou_special_days", items=days))
+    assert bw.note(n).endswith(": 14.05.2026 Passover, 15.05.2026 חג הדיירים, הגדול, 16.05.2026 Rosh Hashanah eve.")
+
+
+def test_every_day_of_the_built_in_calendar_has_an_english_name():
+    generated = {d.name_he for year in range(2024, 2044) for d in energy_calendar.israel_special_days(year)}
+    assert generated and generated <= set(bw.HOLIDAYS) and not HEBREW.search("".join(bw.HOLIDAYS.values()))
+
+
+def test_an_english_sentence_never_begins_with_a_name():
+    """The page tells by the first letter whether a note is an English sentence or one that was left in Hebrew."""
+    notes = {k: v["en"] for k, v in CATALOGUE.items() if k.startswith("note.bill.")}
+    assert len(notes) > 40 and [k for k, text in notes.items() if text.startswith("{name}")] == []
+
+
+# ---------------------------------------------------------------- the words
+
+def test_every_text_of_the_layouts_has_an_english_one_with_the_same_places():
+    asked = set()
+    for module in (bill_pdf_html, bill_pdf_engine, bill_pdf_model):
+        for node in ast.walk(ast.parse(inspect.getsource(module))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and HEBREW.search(node.value) and "\n" not in node.value and len(node.value) < 200:
+                asked.add(node.value)
+    english = bw._EN
+    missing = {t for t in asked if t not in english}
+    assert missing == {"בדיקה"}, "the last one is the engine's own check at the start, which nobody is given"
+    for he, en in english.items():
+        assert he.count("{}") == en.count("{}") and not HEBREW.search(en) and en.strip(), he
+
+
+# ---------------------------------------------------------------- who may have it: the office and the home
+
+URL = "/api/v1/energy/bills/b1/pdf"
+
+
+def test_in_the_office_and_at_home_the_translation_is_for_whoever_may_have_the_bill(bill_world, monkeypatch):  # noqa: F811
+    """Every kind of person, every state of a bill: the same answer to both files."""
+    c, s, state = bill_world
+    monkeypatch.setattr(energy_limits, "PDF_PER_USER", 10_000)
+    monkeypatch.setattr(energy_limits, "PDF_TOTAL", 10_000, raising=False)
+    people = {"dana": ("operator", {}), "omer": ("operator", {"home_only": True}), "rina": ("site_admin", {}), "noa": ("site_admin", {"home_only": True}),
+              "gil": ("site_admin", {"home_only": True, "modules": ["lights", "energy"]}), "tal": ("viewer", {})}
+    for user, (role, policy) in people.items():
+        bind(c, s, user, role, "installation", "*")
+        c.get("/api/v1/me", headers=as_user(user))
+        if policy:
+            assert c.put(f"/api/v1/home/policies/dev-{user}", json=policy).status_code == 200
+    seen = {}
+    for state["v"] in ("draft", "issued", "sent", "paid", "void"):
+        for user in [*people, None]:
+            headers = as_user(user) if user else {}
+            he, en = (c.get(URL, params=q, headers=headers) for q in ({}, {"lang": "en"}))
+            code = [r.json().get("code") if r.status_code != 200 else "" for r in (he, en)]
+            assert (he.status_code, code[0]) == (en.status_code, code[1]), (user, state["v"])
+            seen[user, state["v"]] = he.status_code
+    assert {u for (u, st), code in seen.items() if st == "issued" and code == 200} == {"rina", "noa", None}, "the last is the system administrator"
+    assert seen["noa", "draft"] == 403 and seen["rina", "draft"] == 200
+
+
+def test_another_language_is_refused(bill_world):  # noqa: F811
+    assert bill_world[0].get(URL, params={"lang": "fr"}).status_code == 422
+
+
+# ---------------------------------------------------------------- the office: electricity and water
+
+@pytest.fixture()
+def w(settings, monkeypatch):
+    world = build(settings, monkeypatch)
+    yield world
+    close()
+
+
+def fetch(w, path: str, expect: int = 200, **query):
+    r = w.g.c.get(f"/api/v1{path}/pdf", params=query)
+    assert r.status_code == expect, r.text
+    return r
+
+
+def test_the_office_gets_the_bill_and_its_translation(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    for base, bill in (("/energy", w.bill(DANA, OCT)), (WATER, w.water_bill(DANA, OCT))):
+        path = f"{base}/bills/{bill['id']}"
+        he, en = fetch(w, path), fetch(w, path, lang="en")
+        assert not he.content.endswith(b" en\n%%EOF") and en.content.endswith(b" en\n%%EOF")
+        assert f'filename="{bill["number"].replace("/", "_")}.pdf"' in he.headers["content-disposition"]
+        assert f'filename="{bill["number"].replace("/", "_")}-en.pdf"' in en.headers["content-disposition"] and en.headers["cache-control"] == "private, no-store"
+        assert w.drawn[-1] == w.drawn[-2] == bill["snapshot"], "both from the sealed bill, as it is"
+        action = "energy.bill.pdf" if base == "/energy" else "water.bill.pdf"
+        logged = [json.loads(r["details_json"]) for r in w.g.rows("SELECT details_json FROM audit_log WHERE action = ? ORDER BY rowid", action)]
+        assert logged == [{"watermark": None}, {"watermark": None, "lang": "en"}]
+
+
+def test_the_translation_is_never_the_stored_file_and_never_becomes_it(w):
+    bill = w.bill(DANA, OCT)
+    path, row = f"/energy/bills/{bill['id']}", "SELECT * FROM energy_bills WHERE id = ?"
+    fresh, events = w.g.rows(row, bill["id"]), "SELECT event FROM energy_bill_events WHERE bill_id = ? ORDER BY rowid"
+    before = w.g.rows(events, bill["id"])
+    fetch(w, path, lang="en")
+    assert w.g.rows(row, bill["id"]) == fresh and w.g.rows(events, bill["id"]) == before and not list(w.g.settings.data_dir.rglob("*.pdf"))
+    kept = fetch(w, path).content
+    stored = w.g.rows(row, bill["id"])
+    assert stored != fresh and [f.read_bytes() for f in w.g.settings.data_dir.rglob("*.pdf")] == [kept]
+    assert fetch(w, path, lang="en").content != kept
+    assert w.g.rows(row, bill["id"]) == stored and [f.read_bytes() for f in w.g.settings.data_dir.rglob("*.pdf")] == [kept] and fetch(w, path).content == kept
+
+
+def test_a_translation_that_fails_says_nothing_about_the_bill(w):
+    bill = w.bill(DANA, OCT)
+    path = f"/energy/bills/{bill['id']}"
+    was = w.api("GET", path)["pdf"]
+
+    def refuse(snapshot, *, lang="he", **_kw):
+        raise pdfseam.PdfFailed("pdf_timeout")
+
+    pdfseam.set_renderer(refuse)
+    assert fetch(w, path, 503, lang="en").json()["code"] == "pdf_timeout" and w.api("GET", path)["pdf"] == was
+    fetch(w, path, 503)
+    assert w.api("GET", path)["pdf"]["state"] == "failed", "of the bill's own file it is said, as before"
+
+
+def test_a_renderer_that_knows_no_english_never_hands_out_the_hebrew_file_as_the_english_one(w):
+    bill = w.bill(DANA, OCT)
+    pdfseam.set_renderer(lambda snapshot, logo=None, watermark=None: b"%PDF the Hebrew one")
+    fetch(w, f"/energy/bills/{bill['id']}", 503, lang="en")
+    assert fetch(w, f"/energy/bills/{bill['id']}").content == b"%PDF the Hebrew one"
+
+
+# ---------------------------------------------------------------- the residents' gate (test_resident_bills_2790.ask_all asks for both files everywhere)
+
+def test_a_resident_gets_his_bill_in_both_languages_and_nobody_elses(w, monkeypatch):
+    w.turn_water_on(monkeypatch)
+    for card, phone in ((DANA, PHONE_A), (ELI, PHONE_B), (PARTNER, PHONE_PARTNER)):
+        w.sign_in(card, phone)
+    for kind, bill in (("electricity", w.bill(DANA, OCT)), ("water", w.water_bill(DANA, OCT))):
+        path = f"/{kind}/{bill['id']}/file"
+        he, en = w.get(DANA, path), w.get(DANA, f"{path}/en")
+        assert not he.content.endswith(b" en\n%%EOF") and en.content.endswith(b" en\n%%EOF") and he.headers["cache-control"] == en.headers["cache-control"]
+        assert en.headers["content-type"] == "application/pdf" and w.drawn[-1] == w.drawn[-2], "with the same things left out"
+        for card in (ELI, PARTNER):
+            theirs = [w.g.get(w.phones[card], f"/api/bills{p}") for p in (path, f"{path}/en", f"/{kind}/nobody/file/en")]
+            assert {(r.status_code, r.content) for r in theirs} == {(404, theirs[0].content)}
+    logged = [r["action"] for r in w.g.rows("SELECT action FROM tenant_activity WHERE action = 'bill.file'")]
+    assert len(logged) == 2, "once a day for a person and a bill, whatever the language"
+
+
+def test_a_stored_hebrew_file_is_never_sent_as_the_english_one(w):
+    bill = w.bill(DANA, OCT)
+    fetch(w, f"/energy/bills/{bill['id']}")
+    w.sign_in(DANA, PHONE_A)
+    assert w.get(DANA, f"/electricity/{bill['id']}/file/en").content.endswith(b" en\n%%EOF")
+
+
+def test_both_files_count_together_in_the_limit_of_a_person(w):
+    bill = w.bill(DANA, NOV)
+    w.sign_in(DANA, PHONE_A)
+    path = f"/electricity/{bill['id']}/file"
+    for i in range(10):
+        w.get(DANA, path + ("/en" if i % 2 else ""))
+    w.get(DANA, f"{path}/en", 429)
+    w.get(DANA, path, 429)
+
+
+# ---------------------------------------------------------------- the real file
+
+@needs_render
+@pytest.mark.parametrize("engine", ["weasyprint", "fpdf2"])
+@pytest.mark.parametrize("name", ["base", "water", "rich", "tou"])
+def test_the_real_file_has_the_same_numbers_and_pages(name, engine, monkeypatch):
+    monkeypatch.setenv("SW_BILL_PDF_TIMEOUT_S", "90")
+    doc, mark = P.papers()[name]
+    he, en = (render_bill_pdf(doc, watermark=mark, engine=engine, lang=lang) for lang in ("he", "en"))
+    text = re.sub(r"\s+", " ", pdf_text(en))
+    for part in ("English translation, for convenience only.", "the Hebrew bill counts.", "Total to pay", "How to pay" if name == "rich" else "Not a tax invoice"):
+        assert part in text, part
+    money = f"₪{float(doc['totals']['total']):,.2f}"
+    assert money in text.replace("₪ ", "₪"), money
+    assert pdf_info(en)["Pages"] == pdf_info(he)["Pages"]

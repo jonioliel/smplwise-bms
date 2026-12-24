@@ -18,6 +18,8 @@ from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Mapping
 
+from . import bill_pdf_words as bw
+
 SCHEMA_PREFIX = "arx.energy.bill_snapshot/1"
 WATER_SCHEMA_PREFIX = "arx.water.bill_snapshot/1"  # RESIDENT-BILLS-2790: the same sealed bill with cubic metres (services/water_billing.py)
 MARKS = (None, "draft", "void", "copy")
@@ -232,9 +234,13 @@ class ChargeLine:
     @property
     def label(self) -> str:
         """The printed description of the line (the date range is added by the renderer when the period was split)."""
+        return self.said(bw.HE)
+
+    def said(self, lang: str) -> str:
+        used = bw.words(lang)("צריכת חשמל")
         if self.band:
-            return f"צריכת חשמל - {self.band}" + (f" ({self.season})" if self.season else "")
-        return self.name or "צריכת חשמל"
+            return f"{used} - {self.band}" + (f" ({self.season})" if self.season else "")
+        return self.name or used
 
 
 @dataclass(frozen=True)
@@ -290,6 +296,7 @@ class BillSnapshot:
     pay: HowToPay | None = None  # None: the bill was issued without it
     water: bool = False  # the quantities (the `..kwh` fields) are cubic metres, 3 places
     removed: bool = False  # a false jump was taken off a meter: its consumption is less than its readings say (BILL-REVIEW-FIXES-2800)
+    lang: str = bw.HE  # BILL-PDF-ENGLISH-2810: "en" = the translation of the bill, the same numbers with the words of bill_pdf_words
 
     @property
     def days(self) -> int:
@@ -297,7 +304,7 @@ class BillSnapshot:
 
     @property
     def unit(self) -> str:
-        return "מ״ק" if self.water else "קוט״ש"
+        return bw.words(self.lang)("מ״ק" if self.water else "קוט״ש")
 
     def qty(self, x: Decimal) -> str:
         """A quantity as it is printed: with the places it was sealed with."""
@@ -306,9 +313,14 @@ class BillSnapshot:
     # ------------------------------------------------------------------ construction from the billing snapshot v1
     @classmethod
     def from_billing_snapshot(cls, raw: Mapping[str, Any], *, logo: bytes | None = None,
-                              watermark: str | None = None) -> "BillSnapshot":
+                              watermark: str | None = None, lang: str = bw.HE) -> "BillSnapshot":
+        """`lang`: the language of what the system itself wrote into the bill. What a person typed is the same in both, and so is every number."""
         if not isinstance(raw, Mapping):
             raise BillSnapshotError("snapshot must be an object")
+        if lang not in bw.LANGS:
+            raise BillSnapshotError("lang: unknown value")
+        english = lang == bw.EN
+        told = bw.told if english else str
         water = str(raw.get("schema") or "").startswith(WATER_SCHEMA_PREFIX)
         if not water and not str(raw.get("schema") or "").startswith(SCHEMA_PREFIX):
             raise BillSnapshotError("schema: unsupported snapshot version")
@@ -354,7 +366,7 @@ class BillSnapshot:
         for n in _list(raw, "notes", MAX_NOTES):
             if not isinstance(n, Mapping):
                 raise BillSnapshotError("notes: objects expected")
-            text = clean_text(n.get("text_he"), MAX_LINE_CHARS)
+            text = clean_text(bw.note(n), 2 * MAX_LINE_CHARS) if english else clean_text(n.get("text_he"), MAX_LINE_CHARS)
             if n.get("code") == "meter_not_reporting" and n.get("meter_id"):
                 report_notes[str(n["meter_id"])] = text
             elif text:
@@ -386,19 +398,23 @@ class BillSnapshot:
                 raise BillSnapshotError("lines: objects expected")
             band, season = _obj(x, "band"), _obj(x, "season")
             charges.append(ChargeLine(
-                kwh=to_decimal(x.get(q), f"lines.{q}"), name=clean_text(x.get("label_he"), 40) if water else "",
+                kwh=to_decimal(x.get(q), f"lines.{q}"), name=told(clean_text(x.get("label_he"), 40)) if water else "",
                 price_per_kwh=to_decimal(x.get("unit_price_ex_vat"), "lines.unit_price_ex_vat"),
                 vat_rate_pct=to_decimal(x.get("vat_rate_percent"), "lines.vat_rate_percent"),
                 amount=to_decimal(x.get("amount_ex_vat"), "lines.amount_ex_vat"),
                 vat_amount=to_decimal(x.get("vat_amount"), "lines.vat_amount"),
                 period_start=_opt_date(x.get("from"), "lines.from"), period_end=_opt_date(x.get("to"), "lines.to"),
-                band=clean_text(band.get("name_he"), 40), season=clean_text(season.get("name_he"), 40),
+                band=clean_text((english and band.get("name_en")) or band.get("name_he"), 40),
+                season=clean_text((english and season.get("name_en")) or season.get("name_he"), 40),
                 hours=to_decimal(x["hours"], "lines.hours") if x.get("hours") is not None else None))
         if not charges and state != "draft":
             raise BillSnapshotError("lines: at least one line is required")
         if not charges:  # a draft with no consumption still prints (watermarked) so the owner can see what the bill holds
-            general.append("טיוטה ללא צריכה: המונים לא דיווחו בתקופה, ולכן אין שורות חיוב. החישוב יתעדכן כשיגיעו קריאות.")
-        tou_bands, tou_daily = _tou_table(_obj(raw, "tou"))
+            general.append(told("טיוטה ללא צריכה: המונים לא דיווחו בתקופה, ולכן אין שורות חיוב. החישוב יתעדכן כשיגיעו קריאות."))
+        tou_bands, tou_daily = _tou_table(_obj(raw, "tou"), english)
+        said = _obj(acc, "formula").get("sentence_he") or _obj(acc, "formula").get("text")
+        if english:
+            said = bw.formula(_obj(acc, "formula"), {str(m.get("meter_id")): str(m.get("name") or "") for m in _list(raw, "meters", MAX_METER_LINES)}) or said
 
         p_start, p_end = to_date(period.get("from"), "period.from"), to_date(period.get("to"), "period.to")
         if p_end < p_start:
@@ -425,13 +441,12 @@ class BillSnapshot:
             subtotal=to_decimal(totals.get("amount_ex_vat"), "totals.amount_ex_vat"),
             vat_total=to_decimal(totals.get("vat_amount"), "totals.vat_amount"),
             total=to_decimal(totals.get("total"), "totals.total"),
-            title=clean_text(doc.get("title_he"), MAX_NAME_CHARS) or cls.title,
-            subtitle=clean_text(doc.get("subtitle_he"), MAX_NAME_CHARS) or cls.subtitle,
+            title=bw.title(clean_text(doc.get("title_he"), MAX_NAME_CHARS), water) if english else clean_text(doc.get("title_he"), MAX_NAME_CHARS) or cls.title,
+            subtitle=told(clean_text(doc.get("subtitle_he"), MAX_NAME_CHARS) or cls.subtitle), lang=lang,
             issue_date=_opt_date(bill.get("issue_date"), "bill.issue_date"), due_date=due,
             tariff_name=clean_text(_obj(acc, "tariff").get("name"), MAX_NAME_CHARS),
-            formula_text=clean_text(_obj(acc, "formula").get("sentence_he") or _obj(acc, "formula").get("text"),
-                                    MAX_LINE_CHARS),
-            price_note=clean_text(totals.get("price_mode_note_he"), MAX_LINE_CHARS),
+            formula_text=clean_text(said, MAX_LINE_CHARS),
+            price_note=told(clean_text(totals.get("price_mode_note_he"), MAX_LINE_CHARS)),
             replaces_number=replaces, notes=tuple(general),
             footer_note=clean_text(biz.get("footer_note"), MAX_NOTES_CHARS, multiline=True),
             previous_kwh=prev_kwh, history=points, same_period_last_year=ly,
@@ -446,13 +461,13 @@ def _how_to_pay(value: Any) -> HowToPay | None:
     return HowToPay(**said) if any(said.values()) else None
 
 
-def _tou_table(t: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[TouDay, ...]]:
+def _tou_table(t: Mapping[str, Any], english: bool = False) -> tuple[tuple[str, ...], tuple[TouDay, ...]]:
     """EL5: the daily band table from snapshot.tou (absent for a fixed price). Bands in the order of the first definition,
     names from snapshot.tou.names; an unknown band id prints as the id."""
     daily = _list(t, "daily", MAX_TOU_DAYS)
     if not daily:
         return (), ()
-    names = _obj(_obj(t, "names"), "bands")
+    names = {**_obj(_obj(t, "names"), "bands"), **(_obj(_obj(t, "names_en"), "bands") if english else {})}
     order: list[str] = []
     for v in _list(t, "versions", 16):
         if isinstance(v, Mapping):
@@ -472,7 +487,7 @@ def _tou_table(t: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[TouDay, ...
         per_band = {b.get("band"): to_decimal(b.get("kwh"), "tou.daily.bands.kwh") for b in _list(d, "bands", 16) if isinstance(b, Mapping)}
         special = _obj(d, "special")
         rows.append(TouDay(to_date(d.get("date"), "tou.daily.date"), tuple(per_band.get(b) for b in order),
-                           to_decimal(d.get("kwh"), "tou.daily.kwh"), clean_text(special.get("name_he"), 40)))
+                           to_decimal(d.get("kwh"), "tou.daily.kwh"), (bw.holiday if english else str)(clean_text(special.get("name_he"), 40))))
     return tuple(clean_text(names.get(b) or b, 40) for b in order), tuple(rows)
 
 

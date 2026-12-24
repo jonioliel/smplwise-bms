@@ -1136,8 +1136,11 @@ def pdf_refusal(exc: pdfseam.PdfFailed) -> ApiError:
     return ApiError(exc.status, exc.code, msg, retryable=exc.retryable, details={"field": exc.field} if exc.field else None)
 
 
-def pdf_answer(content: bytes, bill: sqlite3.Row) -> Response:
-    name = (bill["number"] or f"draft-{bill['id']}").replace("/", "_")
+BillLang = Literal["he", "en"]  # BILL-PDF-ENGLISH-2810: the file of a bill is the bill ("he"), or its translation ("en")
+
+
+def pdf_answer(content: bytes, bill: sqlite3.Row, lang: BillLang) -> Response:
+    name = (bill["number"] or f"draft-{bill['id']}").replace("/", "_") + ("-en" if lang == "en" else "")
     return Response(content=content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"', "Cache-Control": "private, no-store"})
 
 
@@ -1151,7 +1154,9 @@ def _pdf_failed(request: Request, bid: str, code: str) -> None:
 
 
 @router.get("/energy/bills/{bid}/pdf")
-def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
+def bill_pdf(bid: str, request: Request, copy: bool = False, lang: BillLang = "he", principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
+    """The file of the bill. `lang=en`: its English translation, for whoever may have the bill itself. The translation is drawn at every request, it is
+    never kept, and one that fails says nothing about the bill's own file."""
     bill = eb.get_bill(conn, bid)
     from ..services import home_interface as hi
 
@@ -1159,19 +1164,22 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
     data_dir = settings_of(request).data_dir
     snap = json.loads(bill["snapshot_json"])
     watermark = "draft" if bill["state"] == "draft" else ("void" if bill["state"] == "void" else ("copy" if copy else None))
-    content = eb.stored_pdf(data_dir, bill) if watermark is None else None
+    the_bill = lang == "he"
+    content = eb.stored_pdf(data_dir, bill) if watermark is None and the_bill else None
     if content is None:
         limits.take_pdf(request.app, _user_key(principal))  # ELECBILL77: only a render is counted, never a stored file
         logo = eb.logo_bytes(conn, data_dir, ((snap.get("business") or {}).get("logo") or {}).get("sha256"))
         try:
-            content = pdfseam.render(snap, logo=logo, watermark=watermark)
+            content = pdfseam.render(snap, logo=logo, watermark=watermark, lang=lang)
         except pdfseam.PdfUnavailable:
-            _pdf_failed(request, bid, "pdf_unavailable")
+            if the_bill:
+                _pdf_failed(request, bid, "pdf_unavailable")
             raise ApiError(503, "pdf_unavailable", "הפקת PDF אינה זמינה בגרסה זו.") from None
         except pdfseam.PdfFailed as exc:
-            _pdf_failed(request, bid, exc.code)
+            if the_bill:
+                _pdf_failed(request, bid, exc.code)
             raise pdf_refusal(exc) from None
-        rel = eb.pdf_rel_path(bill) if watermark is None and bill["state"] in eb.ISSUED_STATES and not bill["pdf_path"] else None
+        rel = eb.pdf_rel_path(bill) if the_bill and watermark is None and bill["state"] in eb.ISSUED_STATES and not bill["pdf_path"] else None
         # CR-PATH-CONFINE-2438 (05:P3-06): the bill id names the file - an id that would leave energy/bills/ stores nothing
         path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", {"pdf_path": rel}) if rel else None
         if rel and path is not None:
@@ -1186,8 +1194,8 @@ def bill_pdf(bid: str, request: Request, copy: bool = False, principal: Principa
             with _db(request).write_aside(label="energy.bill.pdf.store") as w:
                 if store.mark_pdf_stored(w, bid, rel, hashlib.sha256(content).hexdigest()):
                     eb.pdf_event(w, bid, "pdf", None, {"engine": eb.pdf_engine_name()})
-    audit(conn, actor=principal, action="energy.bill.pdf", decision="allowed", resource_type="energy_bill", resource_id=bid, request_id=_rid(request), details={"watermark": watermark})
-    return pdf_answer(content, bill)
+    audit(conn, actor=principal, action="energy.bill.pdf", decision="allowed", resource_type="energy_bill", resource_id=bid, request_id=_rid(request), details={"watermark": watermark, **({} if the_bill else {"lang": lang})})
+    return pdf_answer(content, bill, lang)
 
 
 @router.get("/energy/auto-runs", **wire(W.EnergyAutoRuns))

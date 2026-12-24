@@ -481,25 +481,25 @@ def drawing(app: Any) -> Drawing:
         return found
 
 
-def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any]) -> tuple[bytes | None, dict[str, Any], bytes | None]:
+def file_source(conn: sqlite3.Connection, data_dir: Path, kind: Kind, row: Mapping[str, Any], lang: str = "he") -> tuple[bytes | None, dict[str, Any], bytes | None]:
     """What the file is made of, read on `conn` so that it is drawn without a connection: (the stored file when it may be sent as it is,
-    the snapshot to draw, the logo)."""
+    the snapshot to draw, the logo). Only the bill itself is stored: its English translation (`lang` "en") is always drawn."""
     if not pdfseam.available():
         raise FileRefused("file_unavailable")
     bill = bl.get_bill(kind.ledger, conn, row["id"])
     account = dict(conn.execute(f"SELECT * FROM {kind.ledger.accounts_table} WHERE id = ?", (row["account_id"],)).fetchone())
     told = account_span.told(conn, kind.ledger.name, account, row["customer_id"])
     mine, cut = _for_resident(json.loads(bill["snapshot_json"]), row["share"], told)
-    stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut else None  # a water bill has no stored file
+    stored = eb.stored_pdf(data_dir, bill) if kind.ledger.pdf_column and not cut and lang == "he" else None  # a water bill has no stored file
     logo = eb.logo_bytes(conn, data_dir, ((mine.get("business") or {}).get("logo") or {}).get("sha256")) if stored is None else None
     return stored, mine, logo
 
 
-def draw(drawing: Drawing, person: str, snapshot: dict[str, Any], logo: bytes | None) -> bytes:
+def draw(drawing: Drawing, person: str, snapshot: dict[str, Any], logo: bytes | None, lang: str = "he") -> bytes:
     if not drawing.begin(person):
         raise FileRefused("busy")
     try:
-        return pdfseam.render(snapshot, logo=logo, watermark=None)
+        return pdfseam.render(snapshot, logo=logo, watermark=None, lang=lang)
     except pdfseam.PdfUnavailable:
         raise FileRefused("file_unavailable") from None
     except pdfseam.PdfFailed:

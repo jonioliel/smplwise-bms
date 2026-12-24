@@ -410,16 +410,21 @@ _WORDS = {"+": "ועוד", "-": "פחות", "*": "כפול", "/": "חלקי"}
 
 
 def sentence_he(ast: dict[str, Any], names: Mapping[str, str]) -> str:
+    return sentence(ast, names, _WORDS, "מינוס ")
+
+
+def sentence(ast: dict[str, Any], names: Mapping[str, str], words: Mapping[str, str], minus: str) -> str:
+    """The formula in the words of a language: one for each operation, and `minus` before what is negative."""
     def r(a: dict[str, Any], parent: int = 0, right: bool = False) -> str:
         if "m" in a:
             return names.get(a["m"], a["m"])
         if "n" in a:
             return a["n"]
         if "neg" in a:
-            return "מינוס " + r(a["neg"], 3)
+            return minus + r(a["neg"], 3)
         op = a["op"]
         p = _PREC[op]
-        s = f"{r(a['args'][0], p)} {_WORDS[op]} {r(a['args'][1], p, True)}"
+        s = f"{r(a['args'][0], p)} {words[op]} {r(a['args'][1], p, True)}"
         if p < parent or (right and p == parent):
             return f"({s})"
         return s
