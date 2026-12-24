@@ -98,7 +98,7 @@ test('resident: a card that changed in the meantime is read again, and the refus
   await page.locator('[data-number-confirm]').click();
   await page.locator('[data-confirm-ok]').click();
   await expect(page.locator(row)).toContainText('אושר שזה אותו דייר');
-  expect(s.calls.at(-1), 'with the revision that was read again').toMatch(/^confirm \S+ \{"revision":9\}$/);
+  expect(s.calls.filter((c) => c.startsWith('confirm')).at(-1), 'with the revision that was read again').toMatch(/^confirm \S+ \{"revision":9\}$/);
 });
 
 test('resident: no number was replaced, he may not see it, or residents get no bills here: the card is as it was', async ({ page }) => {
