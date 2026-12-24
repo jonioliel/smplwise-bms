@@ -37,6 +37,7 @@ test('the question names the numbers, the days and the danger, and in the watch 
   const ask = (over: Parameters<typeof n>[0]) => plain(askedToConfirm(n(over), NOW).body);
   expect(ask({})).toBe('המספר שנגמר ב־01 הוחלף ב־01.12.2026 במספר שנגמר ב־02. כתב אותו: מנהלת לדוגמה. אחרי האישור יוצגו לו 2 חשבונות, מ־01.10.2026 עד 30.11.2026. אם המספר עבר לאדם אחר, אין לאשר: הוא יראה חשבונות שאינם שלו.');
   expect(ask({ number_before: null, changed_by: null })).toContain('מספר חדש, שנגמר ב־02, נרשם ב־01.12.2026. אחרי האישור');
+  expect(ask({ number: null, number_before: null }), 'who may not see the numbers of the residents').toMatch(/^מספר חדש נרשם ב־01\.12\.2026\. כתב אותו: /);
   expect(ask({ changed_at: '2026-12-20T08:00:00Z' })).toContain('גם הפניות הקודמות של הכרטיס ייפתחו לו.');
   expect(ask({ state: 'open' })).toContain('החשבונות כבר מוצגים לו.');
   const later = ask({ receives_bills: false });

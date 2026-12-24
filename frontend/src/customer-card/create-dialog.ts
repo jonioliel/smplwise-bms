@@ -13,7 +13,6 @@ import { checkedOf } from '../components/sw-checkbox-logic';
 import { CUSTOMER_EMAIL } from '../components/customer-form';
 import { dateInputLang } from '../api/day-format';
 import { describeError } from '../api/client';
-import { CUSTOMERS_MANAGE, holdsCustomers } from '../electricity/access';
 import type { CustomerPreview } from '../api/generated/wire-customer-doors';
 import { TabsModeController } from '../shell/tabs-mode';
 import { residentsCss } from '../tenants/residents-styles';
@@ -23,7 +22,7 @@ import { accountsOf, savingCustomer, type Ask, type BillsSaid, type Medium } fro
 import type { DoorFloor, DoorSource, Made } from './door-source';
 import { customerCss, formCss } from './styles';
 import { accountsList, madeTags } from './door-parts';
-import { canTurnover, turnoverDialog, turnoverNext, type TurnoverEnd } from './turnover';
+import { turnoverDialog, turnoverNext, type TurnoverEnd } from './turnover';
 import { own } from './words';
 
 export type Where = 'one' | 'some' | 'floor' | 'none';
@@ -185,7 +184,7 @@ export class CustomerCreateDialog extends LitElement {
   /** The one customer of the chosen place, when the new one can only come in his place. */
   private get swaps(): Holder | null {
     const [h, ...more] = this.preview?.customers ?? [];
-    if (!this.placed || this.together || !h || more.length || !canTurnover(!!this.preview?.can_contact || holdsCustomers(CUSTOMERS_MANAGE))) return null;
+    if (!this.placed || this.together || !h || more.length || !h.turns) return null;
     return (h.unit_id ?? h.floor_id) === (this.where === 'floor' ? this.floor : this.picked.length === 1 ? this.picked[0] : '') ? h : null;
   }
   private fromTurnover(end: TurnoverEnd, next: string) {

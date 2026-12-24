@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { gotoApp } from './helpers/app-ready';
 import { codesOf } from './customer-turnover-contract';
 import { TURNOVER, TODAY, installTurnoverMock, turnoverFrom, type TurnoverMock } from './customer-turnover-mock';
-import { ADMIN } from './page-access-fixtures';
 import { at } from './page-access-mock';
 import type { TurnoverSaveAsk } from '../src/api/customer-turnover';
 import type { DemoState } from '../src/customer-card/turnover-demo';
@@ -760,10 +759,14 @@ test.describe('the states', () => {
     expect(calls(m, 'card')).toHaveLength(2);
   });
 
-  test('one side of the permissions is not enough, and nothing is asked', async ({ page }) => {
-    const m = await open(page, 'preview', { phase: 'forbidden', person: { person: { permissions: ['tenants.view', 'tenants.manage', 'energy.view', ...ADMIN.filter((p) => !p.startsWith('energy') && !p.startsWith('tenants'))] } } });
+  test('a stay the server does not let this person turn over: it is said, and no preview is asked', async ({ page }) => {
+    const m = await open(page, 'preview', { phase: 'forbidden', set: (x) => {
+      const card = x.source.card.bind(x.source);
+      x.source.card = async (id) => { const c = await card(id); return { ...c, ...(c.may ? { may: { ...c.may, turns: [] } } : {}) }; };
+    } });
     await expect(page.locator('[data-forbidden]')).toBeVisible();
-    expect(m.sent.filter((s) => s.call !== 'customers')).toEqual([]);
+    expect(calls(m, 'preview')).toHaveLength(0);
+    expect(calls(m, 'save')).toHaveLength(0);
   });
 
   test('the server says no (another building)', async ({ page }) => {

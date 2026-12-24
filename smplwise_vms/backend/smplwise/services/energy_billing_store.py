@@ -1,22 +1,25 @@
 """SQL of the electricity billing API (routers/energy_billing.py held it inline: list and filter queries of customers, accounts, bills,
 tariffs, VAT, bill events and automatic runs, the tariff row writes and the stored-PDF mark; moved here by
 CR-RESPONSE-MODELS-CONSUMPTION-2450, review 05 SQL boundary / MASTER_PLAN 3.6). The statements are unchanged. The customer queries
-also serve the water billing API (one customer card for both)."""
+also serve the water billing API (one customer card for both).
+`only`: the customers or the accounts of one person's buildings (services/customer_span.py); None: all."""
 from __future__ import annotations
 
 import datetime as dt
 import sqlite3
 from typing import Any
 
+from .customer_span import among
+
 BILL_STATES = ("draft", "issued", "sent", "paid", "void")
 
 
 # ---------------------------------------------------------------- customers (shared with water)
 
-def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: int) -> tuple[int, list[sqlite3.Row]]:
+def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: int, only: frozenset[str] | None = None) -> tuple[int, list[sqlite3.Row]]:
     """(the number of live customers matching `q` by name or number, one page of them by customer number)."""
-    sql = "SELECT * FROM energy_customers WHERE deleted_at IS NULL"
-    args: list[Any] = []
+    mine, args = among("id", only)
+    sql = "SELECT * FROM energy_customers WHERE deleted_at IS NULL" + mine
     if q:
         sql += " AND (name LIKE ? OR customer_number LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
@@ -25,22 +28,24 @@ def customers_page(conn: sqlite3.Connection, q: str | None, limit: int, offset: 
     return total, rows
 
 
-def customer_accounts(conn: sqlite3.Connection, cid: str) -> list[sqlite3.Row]:
+def customer_accounts(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
     """The customer's live electricity accounts (id, name, status) by name."""
-    return conn.execute("SELECT id, name, status FROM energy_accounts WHERE customer_id = ? AND deleted_at IS NULL ORDER BY name", (cid,)).fetchall()
+    mine, args = among("id", only)
+    return conn.execute(f"SELECT id, name, status FROM energy_accounts WHERE customer_id = ? AND deleted_at IS NULL{mine} ORDER BY name", (cid, *args)).fetchall()
 
 
-def customer_bills(conn: sqlite3.Connection, cid: str, limit: int = 24) -> list[sqlite3.Row]:
+def customer_bills(conn: sqlite3.Connection, cid: str, only: frozenset[str] | None = None, limit: int = 24) -> list[sqlite3.Row]:
     """The customer's latest electricity bills (newest period first)."""
-    return conn.execute("SELECT * FROM energy_bills WHERE customer_id = ? ORDER BY period_end DESC, revision DESC LIMIT ?", (cid, limit)).fetchall()
+    mine, args = among("account_id", only)
+    return conn.execute(f"SELECT * FROM energy_bills WHERE customer_id = ?{mine} ORDER BY period_end DESC, revision DESC LIMIT ?", (cid, *args, limit)).fetchall()
 
 
 # ---------------------------------------------------------------- accounts
 
-def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None) -> list[sqlite3.Row]:
+def accounts(conn: sqlite3.Connection, customer_id: str | None, q: str | None, status: str | None, only: frozenset[str] | None = None) -> list[sqlite3.Row]:
     """Live accounts, filtered by customer, a name fragment and the status, by name."""
-    sql = "SELECT * FROM energy_accounts WHERE deleted_at IS NULL"
-    args: list[Any] = []
+    mine, args = among("id", only)
+    sql = "SELECT * FROM energy_accounts WHERE deleted_at IS NULL" + mine
     if customer_id:
         sql += " AND customer_id = ?"
         args.append(customer_id)
@@ -104,10 +109,10 @@ def vat_rate_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 # ---------------------------------------------------------------- bills
 
 def bills_page(conn: sqlite3.Connection, *, account_id: str | None, customer_id: str | None, state: str | None, from_: dt.date | None, to: dt.date | None,
-               q: str | None, limit: int, offset: int) -> tuple[list[sqlite3.Row], int, dict[str, int]]:
+               q: str | None, limit: int, offset: int, only: frozenset[str] | None = None) -> tuple[list[sqlite3.Row], int, dict[str, int]]:
     """(one page of bills newest period first, the number matching every filter, the counts by state before the state filter)."""
-    where = ["1=1"]
-    args: list[Any] = []
+    mine, args = among("b.account_id", only)
+    where = ["1=1" + mine]
     if account_id:
         where.append("b.account_id = ?")
         args.append(account_id)

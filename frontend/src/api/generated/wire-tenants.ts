@@ -43,6 +43,7 @@ export interface CustomerDone {
   elsewhere: boolean;
   may?: CustomerMay | null;
   partial?: boolean;
+  left_over?: string[];
   did: "created" | "joined" | "known";
   made: ("contact" | "customer" | "electricity_account" | "place" | "resident" | "water_account")[];
 }
@@ -70,14 +71,16 @@ export interface CustomerHolding {
 }
 
 /**
- * What this caller may put right on the card. `details`: the fields of his details; `gives_bills`: say who receives the bills;
- * `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong.
+ * What this caller may put right on the card. `details`: the fields of his details; `water_details`: whether the form of
+ * the water changes them; `gives_bills`: say who receives the bills; `entry_day`: the first day of a stay; `separate`: the match with the bills was wrong; `turns`: the stays he may turn over to somebody else.
  */
 export interface CustomerMay {
   details: string[];
+  water_details: boolean;
   gives_bills: boolean;
   entry_day: boolean;
   separate: boolean;
+  turns: string[];
 }
 
 /**

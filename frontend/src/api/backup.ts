@@ -42,23 +42,31 @@ interface RestoreResult {
   safety_archive?: { name: string; bytes: number; created_at: string } | null;
   /** CUSTOMERS-2790: what a merge did not add, because today says something else of a place, of an account's days, of a bill or of who is on a
    * customer's card; `residents` - the
-   * cards of residents who were erased since (RESTORE-ERASED-2790). */
+   * cards of residents who were erased since (RESTORE-ERASED-2790); `marks` - who does not receive bills any more, after a full restore too. */
   customers_left_out?: LeftOut;
+  /** RESTORE-KEEPS-REMOVED-2810: addresses of the outgoing mail that left since the backup, and those that wait for an approval. */
+  mail_recipients?: { left: number; waiting: number };
 }
 
-type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'contacts' | 'drafts' | 'accounts' | 'numbers' | 'residents' | 'marks', number>>;
+type LeftOut = Partial<Record<'turnovers' | 'customers' | 'holdings' | 'contacts' | 'drafts' | 'accounts' | 'numbers' | 'residents' | 'marks' | 'given_up', number>>;
 
 /** The end of the restore's message: nothing when the merge added everything. */
 export function leftOutText(l: LeftOut = {}): string {
   const say = (n: number | undefined, one: string, many: string) => (n ? [oneOr(n, one, many)] : []);
   const list = [...say(l.turnovers, tr('החלפת לקוח אחת'), tr('החלפות לקוח')), ...say(l.customers, tr('לקוח אחד'), tr('לקוחות')),
     ...say(l.holdings, tr('שיוך אחד ליחידה'), tr('שיוכים ליחידה')), ...say(l.contacts, tr('איש קשר אחד של לקוח'), tr('אנשי קשר של לקוח')),
-    ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות'))].join(', ');
+    ...say(l.drafts, tr('טיוטה אחת'), tr('טיוטות')), ...say(l.given_up, tr('החלטה אחת שאין צורך בחיוב'), tr('החלטות שאין צורך בחיוב'))].join(', ');
   const rest = [...say(l.accounts, tr('חשבון אחד הוחזר מושהה'), tr('חשבונות הוחזרו מושהים')),
     ...say(l.numbers, tr('לקוח אחד הוחזר בלי מספר לקוח, כי המספר ניתן ללקוח אחר'), tr('לקוחות הוחזרו בלי מספר לקוח, כי המספר ניתן ללקוח אחר')),
     ...say(l.residents, tr('כרטיס אחד של דייר שנמחק נשאר בחוץ'), tr('כרטיסים של דיירים שנמחקו נשארו בחוץ')),
     ...say(l.marks, tr('איש קשר אחד הוחזר בלי הסימון ״מקבל חשבונות״'), tr('אנשי קשר הוחזרו בלי הסימון ״מקבל חשבונות״'))];
   return [...(list ? [tr('לא הוחזרו, כי היום רשום אחרת: {list}', { list })] : []), ...rest].map((s) => ` · ${s}`).join('');
+}
+
+/** The outgoing mail after a restore: nothing when every address of the backup is among the recipients. */
+export function mailLeftText(m: { left: number; waiting: number } = { left: 0, waiting: 0 }): string {
+  return [...(m.left ? [oneOr(m.left, tr('כתובת אחת לא חזרה לדואר היוצא, כי הוסרה מאז הגיבוי'), tr('כתובות לא חזרו לדואר היוצא, כי הוסרו מאז הגיבוי'))] : []),
+    ...(m.waiting ? [oneOr(m.waiting, tr('כתובת אחת בדואר היוצא מחכה לאישור'), tr('כתובות בדואר היוצא מחכות לאישור'))] : [])].map((s) => ` · ${s}`).join('');
 }
 
 export const KIND_LABEL: Record<string, string> = {

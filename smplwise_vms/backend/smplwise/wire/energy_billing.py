@@ -134,6 +134,8 @@ class EnergyCustomer(WireModel):
     email: str = None
     tax_id: str = None
     notes: str = None
+    notes_hidden: bool = None  # CUSTOMER-ROLE-BUILDING-2810: there are notes, and only whoever keeps all of his buildings gets them
+    can_edit: bool  # his details may be changed by this caller
     accounts: list[EnergyAccountRef] = None
     bills: list[EnergyBillSummary] = None
     customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on

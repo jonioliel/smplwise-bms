@@ -52,9 +52,9 @@ ROLES: dict[str, tuple[str, str]] = {
 
 # What the roles screen says under the name of a built-in role; a role that is not here says nothing (`role_about.<role id>`).
 ABOUT: dict[str, tuple[str, str]] = {
-    "customers_manager": ("לקוחות בכל ההתקנה: הוספה ועריכה, התאמה לדיירים, החלפת לקוח ביחידה, חשבונות חשמל ומים והפקת חיובים. "
+    "customers_manager": ("לקוחות של המקום שהתפקיד ניתן עליו, כל ההתקנה, אתר או בניין: הוספה ועריכה, התאמה לדיירים, החלפת לקוח ביחידה, חשבונות חשמל ומים והפקת חיובים. "
                           "מי שכל דפי החשבונות והחיובים סגורים לו רואה דיירים בלבד ולא משנה דבר.",
-                          "Customers of the whole installation: adding and editing them, matching them with residents, changing the customer of a unit, their electricity and "
+                          "Customers of the place the role is given for, the whole installation, a site or a building: adding and editing them, matching them with residents, changing the customer of a unit, their electricity and "
                           "water accounts, and issuing bills. Somebody to whom all the pages of accounts and bills are closed only sees the residents, and changes nothing."),
 }
 

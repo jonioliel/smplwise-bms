@@ -154,6 +154,7 @@ export const en = {
   'כל מצלמה אחרת': 'Any other camera',
   'לא כלול / מחוץ להיקף': 'Not included / out of scope',
   'כל היקף אחר': 'Any other scope',
+  'יש לבחור היקף': 'Choose a scope',
   'תפקיד עם הרשאות מערכת מוקצה רק ברמת ההתקנה כולה.': 'A role with system permissions is assigned only for the whole installation.',
   'הרשאות בתוך Arx בלבד. שום דבר לא נכתב למערכת הבית. השינוי נרשם באודיט עם diff לפני/אחרי.': 'Permissions inside Arx only. Nothing is written to the home system. The change is recorded in the audit log with a before/after diff.',
   'הגישה מרחוק הופעלה': 'Remote access turned on',

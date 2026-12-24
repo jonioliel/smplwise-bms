@@ -40,7 +40,7 @@ export function askedToConfirm(n: BillsNewNumber, now: number): { heading: strin
   const at = n.changed_at ? day(n.changed_at) : '';
   const span = { from: day(n.bills.first ?? ''), to: day(n.bills.last ?? '') };
   const said = [
-    n.number_before ? tr('המספר שנגמר ב־{a} הוחלף ב־{d} במספר שנגמר ב־{b}.', { a: own(n.number_before), b: own(n.number), d: at }) : tr('מספר חדש, שנגמר ב־{b}, נרשם ב־{d}.', { b: own(n.number), d: at }),
+    n.number === null ? tr('מספר חדש נרשם ב־{d}.', { d: at }) : n.number_before ? tr('המספר שנגמר ב־{a} הוחלף ב־{d} במספר שנגמר ב־{b}.', { a: own(n.number_before), b: own(n.number), d: at }) : tr('מספר חדש, שנגמר ב־{b}, נרשם ב־{d}.', { b: own(n.number), d: at }),
     n.changed_by ? tr('כתב אותו: {who}.', { who: own(n.changed_by) }) : '',
     !n.receives_bills ? (n.bills.count === 1 ? tr('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצג לו חשבון אחד, מ־{from} עד {to}.', span)
       : tr('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצגו לו {n} חשבונות, מ־{from} עד {to}.', { ...span, n: n.bills.count }))

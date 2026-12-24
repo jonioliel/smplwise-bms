@@ -27,28 +27,17 @@ def is_marked(conn: Any, card_id: str) -> bool:
     return conn.execute("SELECT 1 FROM customer_contacts WHERE card_id = ? AND sees_bills = 1", (card_id,)).fetchone() is not None
 
 
-def end_marks(conn: Any, card_id: str) -> None:
+def end_marks(conn: Any, card_id: str) -> list[str]:
+    """Returns the customers whose bills the card received."""
+    ended = [r[0] for r in conn.execute("SELECT customer_id FROM customer_contacts WHERE card_id = ? AND sees_bills = 1", (card_id,)).fetchall()]
     conn.execute("UPDATE customer_contacts SET sees_bills = 0 WHERE card_id = ? AND sees_bills = 1", (card_id,))
+    return ended
 
 
 def marked_phones(conn: Any) -> list[str]:
     """The numbers (their keyed hashes) of the live cards that are marked "receives bills"."""
     return [r[0] for r in conn.execute("SELECT DISTINCT c.phone_key FROM customer_contacts k JOIN tenant_cards c ON c.id = k.card_id "
                                        "WHERE k.sees_bills = 1 AND c.removed_at IS NULL AND c.phone_key != '' ORDER BY c.phone_key").fetchall()]
-
-
-def marked_numbers(conn: Any) -> dict[str, str]:
-    """{marked card: the number on it}, read before a restore that keeps the customers and replaces the cards (services/backup.restore)."""
-    return {r[0]: r[1] for r in conn.execute("SELECT DISTINCT c.id, c.phone FROM customer_contacts k JOIN tenant_cards c ON c.id = k.card_id WHERE k.sees_bills = 1").fetchall()}
-
-
-def end_marks_of_other_numbers(conn: Any, before: dict[str, str]) -> int:
-    """After it: a mark was given to the person of the number that stood on the card. Returns how many cards lost theirs."""
-    now = marked_numbers(conn)
-    changed = [card for card, phone in before.items() if card in now and now[card] != phone]
-    for card in changed:
-        end_marks(conn, card)
-    return len(changed)
 
 
 def new_numbers(conn: Any) -> dict[str, tuple[Any, ...]]:

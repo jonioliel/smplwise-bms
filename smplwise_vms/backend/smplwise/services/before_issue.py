@@ -7,7 +7,10 @@ look and the click is seen too. `check` stands inside the issue itself (bill_led
 
 The automatic generation never decides alone: its bill stays a draft, and `waits_for` says why, as on every draft with an unusual reading. So
 does one in which something unexpected went wrong (`failed`). A reading that the meter itself settled is no reason any more (`settle`).
-Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing."""
+Days that could not be checked, and jumps that are ordinary for the meter, are told and stop nothing.
+
+WATER-CLIMB-WARN-2810: a doubtful climb stops no person either. An automatic bill stays a draft when it is more than a tenth of the bill, unless the settings say
+otherwise (water_settings.HOLD_CLIMB; `auto.hold_climb` of the billing settings for electricity, ELEC-CLIMB-WARN-2810); one that is issued with a climb keeps it in its events, because nobody saw the warning."""
 from __future__ import annotations
 
 import datetime as dt
@@ -32,6 +35,8 @@ HELD = "auto_held"  # the event of an automatic bill that stayed a draft
 WAITS = "reading_waits"  # the event of a draft with an unusual reading, however it was made; with an empty list: not any more
 UNCHECKED = "readings_unchecked"  # the event of an issued bill with days whose readings were deleted already
 BILLED_DAYS, METER_READING, METER_LIMIT = "billed_days", "meter_reading", "meter_limit"
+CLIMB = "meter_climb"  # WATER-CLIMB-WARN-2810: only of an automatic bill that was held for it
+CLIMB_TOLD = "climb_told"  # the event of a bill that was issued automatically with a doubtful climb, one for each meter
 PREVIOUS_BILL = "previous_bill"  # BILL-JUMP-REMOVE-2800: its jump was taken off the draft before it, and leaves this one too once that one is issued
 AUTO_FAILED = "auto_failed"  # something unexpected went wrong while the bill was issued automatically: a person issues it
 KEPT_LINES = 20  # of the readings, in the history of a bill and in the audit log
@@ -50,6 +55,7 @@ class Found:
     parts: list[dict[str, Any]] = field(default_factory=list)  # the shares behind `billed`, for the record
     hours: list[dict[str, Any]] = field(default_factory=list)  # around a turnover, on nobody's bill (bill_unbilled): told, and stop nothing
     also: list[dict[str, Any]] = field(default_factory=list)  # BILL-JUMP-MIDNIGHT-2810: issued bills with another decision about the same jump; told, and not asked about
+    named: frozenset[str] | None = None  # CUSTOMER-ROLE-BUILDING-2810: the accounts whose bills the caller reads; None: every one
 
     @property
     def why(self) -> list[str]:
@@ -64,7 +70,7 @@ class Found:
         return hashlib.sha256(json.dumps(exact).encode()).hexdigest()[:16]
 
     def api(self) -> dict[str, Any]:
-        return {"billed": self.billed, "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
+        return {"billed": _nameless(self.billed, self.named), "readings": self.readings.odd, "small": self.readings.small, "unchecked_until": self.readings.unchecked_until,
                 "removed": self.readings.removed, "unbilled_hours": self.hours, "revision": self.revision, "reason_required": bool(self.readings.odd), "also": self.also}
 
     def refusal(self) -> ApiError:
@@ -76,6 +82,25 @@ class Found:
             raise self.refusal()
         if self.readings.odd and not (reason or "").strip():
             raise ApiError(422, "issue_reason_required", t("before_issue.reason"), details={"fields": ["reason"]})
+
+
+def _nameless(billed: list[dict[str, Any]], named: frozenset[str] | None) -> list[dict[str, Any]]:
+    """The same days and meters. A bill the caller does not read is told without whose it is, and `bill_id` only tells such bills apart."""
+    if named is None:
+        return billed
+    other = {b: f"other-{n}" for n, b in enumerate(dict.fromkeys(i["bill_id"] for i in billed if i["account_id"] not in named), 1)}
+    return [i if i["bill_id"] not in other else
+            {**i, "bill_id": other[i["bill_id"]], "account_id": "", "account_name": "", "customer": {"id": "", "customer_number": "", "name": ""}, "number": ""} for i in billed]
+
+
+def as_read(kind: BillKind, conn: sqlite3.Connection, action: str, details: dict[str, Any] | None, named: frozenset[str] | None) -> dict[str, Any] | None:
+    """The details of an event of a bill, for a caller who reads the bills of `named` alone (None: every one)."""
+    if named is None or action != same_days.CONFIRMED or not details:
+        return details
+    bills = details.get("bills") or []
+    account = dict(conn.execute(f"SELECT id, account_id FROM {kind.table} WHERE id IN ({','.join('?' * len(bills))})", [b["id"] for b in bills]).fetchall())
+    return {**{k: v for k, v in details.items() if k != "parts"},
+            "bills": [b if account.get(b["id"]) in named else {"id": f"other-{n}", "number": ""} for n, b in enumerate(bills, 1)]}
 
 
 def _why(readings: Readings) -> list[str]:
@@ -99,14 +124,17 @@ def _asked_before(kind: BillKind, conn: sqlite3.Connection, readings: Readings) 
     return replace(readings, odd=[r for r in readings.odd if r not in settled], small=readings.small + settled)
 
 
-def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings, hours: list[dict[str, Any]] | None = None) -> Found:
-    """`readings` are those of the computation (Computed.readings), read before the write lock, and so are `hours`."""
+def look(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any], readings: Readings, hours: list[dict[str, Any]] | None = None,
+         named: frozenset[str] | None = None) -> Found:
+    """`readings` are those of the computation (Computed.readings), read before the write lock, and so are `hours`. `named`: as in `Found`."""
     billed, parts = same_days.billed(kind, conn, bill, snapshot)
-    return Found(billed, _asked_before(kind, conn, readings), parts, hours or [])
+    return Found(billed, _asked_before(kind, conn, readings), parts, hours or [], named=named)
 
 
-def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, compute: bill_neighbours.Compute, corrects: bool) -> Found:
-    """What the issue dialog says. Nothing about a draft that cannot be issued at all: there the click says why. Of an issued bill only `also`."""
+def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provider: Any, compute: bill_neighbours.Compute, corrects: bool, *,
+            named: frozenset[str] | None = None) -> Found:
+    """What the issue dialog says. Nothing about a draft that cannot be issued at all: there the click says why. Of an issued bill only `also`, which
+    names another bill only to whoever corrects bills everywhere (`corrects`)."""
     from . import bill_ledger as bl
 
     if bill["state"] != "draft":
@@ -121,7 +149,8 @@ def preview(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row, provide
         jump = readings.jumps.get((r["meter"]["id"], r["at"]))
         r["take_off"] = (bill_removed.suggested(kind, conn, r["meter"]["id"], jump) or r["take_off"]) if jump else None
     bill_neighbours.decided(kind, conn, readings.removed, corrects)
-    return replace(look(kind, conn, bill, snapshot, readings, bill_unbilled.read(kind, conn, provider, bill, snapshot)), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
+    hours = bill_unbilled.read(kind, conn, provider, bill, snapshot, named=named)
+    return replace(look(kind, conn, bill, snapshot, readings, hours, named), also=bill_neighbours.also(kind, conn, bill, provider, compute, corrects))
 
 
 def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, actor: Any, request_id: str | None, reason: str | None = None) -> None:
@@ -145,12 +174,21 @@ def record(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found,
     bl.audit(kind, conn, actor, f"bill.{same_days.CONFIRMED}", bill_id, request_id, {**said, **({"reason_written": True} if why else {})})
 
 
-def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found) -> str:
-    """An automatic bill stays a draft: the first reason, which the notice says."""
+def hold(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found, climb: bool = False) -> str:
+    """An automatic bill stays a draft: the first reason, which the notice says. `climb`: a doubtful climb is one of them."""
     from . import bill_ledger as bl
 
-    bl.event(kind, conn, bill_id, HELD, None, {"why": found.why})
-    return waits_for(kind, conn, bl.get_bill(kind, conn, bill_id)) or found.why[0]
+    why = [*found.why, *[CLIMB] * climb]
+    bl.event(kind, conn, bill_id, HELD, None, {"why": why})
+    return waits_for(kind, conn, bl.get_bill(kind, conn, bill_id)) or why[0]
+
+
+def tell_climbs(kind: BillKind, conn: sqlite3.Connection, bill_id: str, found: Found) -> None:
+    """An automatic bill was issued although a meter climbed and fell: its events say so."""
+    from . import bill_ledger as bl
+
+    for r in [r for r in found.readings.small if r["kind"] == "climbed"][:KEPT_LINES]:
+        bl.event(kind, conn, bill_id, CLIMB_TOLD, None, {"meter": r["meter"]["name"], kind.quantity: r["amount"], "day": r["day"], "last_day": r["last_day"]})
 
 
 def failed(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> str:
@@ -166,6 +204,18 @@ def _last(kind: BillKind, conn: sqlite3.Connection, bill_id: str, action: str) -
     return json.loads(row["details_json"]) if row else {"why": []}
 
 
+def _waits(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> dict[str, Any]:
+    """What the last computation left to wait for, and the climb that the automatic run held the bill for since."""
+    said: dict[str, Any] = {"why": []}
+    for action, details in conn.execute(f"SELECT action, details_json FROM {kind.events_table} WHERE bill_id = ? AND action IN (?, ?) ORDER BY rowid", (bill_id, WAITS, HELD)).fetchall():
+        d = json.loads(details)
+        if action == WAITS:
+            said = d
+        elif CLIMB in d["why"]:
+            said = {**said, "why": [*said["why"], CLIMB]}
+    return said
+
+
 def drafted(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> list[str]:
     """What a draft with these readings waits for."""
     return _why(_asked_before(kind, conn, readings))
@@ -174,10 +224,11 @@ def drafted(kind: BillKind, conn: sqlite3.Connection, readings: Readings) -> lis
 def _changed(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readings) -> dict[str, Any] | None:
     """What a draft with these readings waits for, when that is not what its history says."""
     readings = _asked_before(kind, conn, readings)
-    said: dict[str, Any] = {"why": _why(readings)}
+    climb = readings.doubtful and CLIMB in _last(kind, conn, bill_id, HELD)["why"]
+    said: dict[str, Any] = {"why": [*_why(readings), *[CLIMB] * climb]}
     if readings.odd and len(readings.jumps) == len(readings.odd):  # nothing but jumps, which the bill before may have taken off
         said["jumps"] = [[meter_id, *jump.steps] for (meter_id, _at), jump in sorted(readings.jumps.items())]
-    return said if said != _last(kind, conn, bill_id, WAITS) else None
+    return said if said != _waits(kind, conn, bill_id) else None
 
 
 def note(kind: BillKind, conn: sqlite3.Connection, bill_id: str, readings: Readings) -> None:
@@ -230,10 +281,10 @@ def waiting(kind: BillKind, conn: sqlite3.Connection, bill: sqlite3.Row) -> dict
     otherwise = AUTO_FAILED if AUTO_FAILED in held else None  # what a person has to approve is said first
     if BILLED_DAYS in held and same_days.billed(kind, conn, bill, json.loads(bill["snapshot_json"]))[0]:
         return said(BILLED_DAYS)
-    last = _last(kind, conn, bill["id"], WAITS)
+    last = _waits(kind, conn, bill["id"])
     if "jumps" in last:
         if bill_removed.done(kind, conn, bill, last["jumps"]):
-            return said(otherwise)
+            return said(CLIMB if CLIMB in last["why"] else otherwise)
         other = bill_removed.by(kind, conn, bill, last["jumps"])
         if other is not None:
             return said(PREVIOUS_BILL, other)

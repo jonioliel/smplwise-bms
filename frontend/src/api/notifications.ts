@@ -212,6 +212,7 @@ export interface EmailBody {
   from: string;
   recipients: string[];
   by_person?: boolean; // omitted = unchanged
+  waiting?: string[]; // RESTORE-KEEPS-REMOVED-2810: the ones that still wait; omitted = unchanged
 }
 /** `detail` is the SMTP class: dns, connect, tls, auth, refused, timeout. */
 export type EmailTestResult = Pick<Wire.EmailTestAnswer, 'ok' | 'detail'> & Partial<Wire.EmailTestAnswer>;
@@ -498,7 +499,7 @@ const DEFAULT_PASS_THROUGH = (): PassThrough => ({
   alert: { webpush: false, email: false, ha_mobile: false, whatsapp: false },
   critical: { webpush: true, email: true, ha_mobile: true, whatsapp: true },
 });
-export const DEFAULT_EMAIL = (): EmailSettings => ({ configured: false, host: '', port: 587, security: 'starttls', user: '', password_set: false, from: '', recipients: [], by_person: true, people: [], last_test: null });
+export const DEFAULT_EMAIL = (): EmailSettings => ({ configured: false, host: '', port: 587, security: 'starttls', user: '', password_set: false, from: '', recipients: [], waiting: [], by_person: true, people: [], last_test: null });
 /** The installation defaults (the mockup's quiet hours: 22:00-07:00, every day; CR §8.1 leaves "enabled" open). */
 export const DEFAULT_SETTINGS = (): NotifySettings => ({
   quiet: { enabled: true, from: '22:00', to: '07:00', days: [...WEEKDAYS] },

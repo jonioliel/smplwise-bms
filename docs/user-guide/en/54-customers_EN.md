@@ -258,8 +258,19 @@ action in the table except the switch and creating a resident card. The holder a
 the customer of a unit, opens electricity and water accounts with a tariff chosen by its name, prepares and issues bills, and marks them
 as sent. It stays closed for deleting a customer or an account, for registering a new resident, for marking a bill as paid, voiding or correcting it,
 for automatic issue, and for tariff prices, meters, settings, roles, cameras and doors. While the customers are switched off it opens nothing here. Somebody to whom all the pages of accounts, bills and customers are closed, of
-the electricity and of the water, only sees the residents and changes nothing. For now it is given for the whole installation only. "Tenant Relations:
+the electricity and of the water, only sees the residents and changes nothing. "Tenant Relations:
 management company" has no electricity or water permissions, and the site administrator has no residents permissions.
+
+**For one building (2.81):** "Customer management" is given for the whole installation, a site or a building, and for nothing smaller (2.80: the whole
+installation only). Somebody who holds it for a building sees only the customers, units, accounts and bills of that building:
+
+- An account belongs to a building when all its meters are placed there. An account that joins meters of two buildings is shown only to somebody responsible for both.
+- A customer who is in two buildings is shown with the part of this building alone, and with a note that there are more places. Their details, first days, match and
+  customer number are changed only by somebody responsible for all their buildings, also when one of the stays is over.
+- A customer who has no place yet is shown to whoever is responsible for the whole installation, and to whoever created them.
+- A meter without a place is offered only to whoever is responsible for the whole installation. An account over such a meter belongs to the building of its customer, when the
+  customer is in one building alone. Place every meter in a unit or on a floor before giving the role for a building.
+- A block in a building wins over a permission for the whole installation.
 
 When the screen says "Somebody you may not see could already be registered here.", ask someone who may see it before creating another
 customer.

@@ -55,6 +55,14 @@ test('a customer without a name falls back to the account', () => {
   expect(billedText(found(item({ customer: { id: 'c1', customer_number: '0007', name: null as unknown as string } })), 'energy').lead).toContain('אצל דירה 12');
 });
 
+test('a bill outside the permission: the meter and the days, and not whose it is', () => {
+  const hidden = item({ bill_id: 'other-1', account_id: '', account_name: '', customer: { id: '', customer_number: '', name: '' }, number: '' });
+  expect(billedText(found(hidden), 'energy').lead).toBe('המונה לוח ראשי כבר חויב ב־16 עד 30 בספטמבר בחשבון שאינו בהרשאה שלך.');
+  expect(billedText(found(item(), hidden), 'energy').rows[1]).toEqual({ id: 'other-1:2026-09-16', who: 'חשבון שאינו בהרשאה שלך', number: '', days: '16 עד 30 בספטמבר', meters: '' });
+  expect(eventText({ at: '2026-10-01T09:00:00Z', actor: { kind: 'user', display_name: 'דנה' }, action: 'issue_confirmed', details: { bills: [{ id: 'other-1', number: '' }], readings: [] } }))
+    .toBe('הונפק אחרי אישור על ימים שכבר חויבו (חשבון שאינו בהרשאה שלך), דנה');
+});
+
 const step = (o: Partial<BeforeIssue['readings'][number]> = {}): BeforeIssue['readings'][number] => ({ meter: { id: 'm1', name: 'לוח ראשי' }, kind: 'jump', at: '2026-09-10T09:00:00Z', day: '2026-09-10', last_day: '2026-09-10', amount: '412.50', count: 1, pace: null, take_off: null, partly: false, subtracted: false, ...o });
 
 test('a step of the counter: what happened, the day, the amount, and whether it is in the bill', () => {

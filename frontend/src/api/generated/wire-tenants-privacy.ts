@@ -48,6 +48,12 @@ export interface TenantPrivacyCard {
   purged: boolean;
 }
 
+/** `left_over`, after an erasure: the customers that still have a detail the system does not know whose it is (the card asks). */
+export interface TenantPrivacyFulfilled {
+  request: TenantPrivacyRequest;
+  left_over?: string[];
+}
+
 /**
  * A request recorded on a resident's behalf (TENANTS-PRIVACY-ON-BEHALF). `existing`: an open request of that kind was there already
  * (asked in the app, or recorded earlier) - it is the answer, and nothing new was recorded or logged.
@@ -146,7 +152,7 @@ export interface UnitName {
 export interface TenantsPrivacyRoutes {
   "GET /api/v1/tenants/privacy/requests": TenantPrivacyRequests;
   "POST /api/v1/tenants/privacy/requests": TenantPrivacyRecorded;
-  "POST /api/v1/tenants/privacy/requests/{request_id}/fulfil": TenantPrivacyRequestOne;
+  "POST /api/v1/tenants/privacy/requests/{request_id}/fulfil": TenantPrivacyFulfilled;
   "POST /api/v1/tenants/privacy/requests/{request_id}/decline": TenantPrivacyRequestOne;
   "POST /api/v1/tenants/cards/{card_id}/same-person": TenantNumberWatchAnswer;
   "GET /api/v1/tenants/privacy/retention": TenantRetention;
