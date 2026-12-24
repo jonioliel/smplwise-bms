@@ -131,4 +131,5 @@ def test_who_may_choose_and_what_is_kept(water_app):  # noqa: F811
 
 
 def test_the_notice_has_its_english():
-    assert set(energy_notify.WAITS_HE.values()) == set(notify_policy_en.PARAM_VALUES_EN["water.bill_draft"]["why"])
+    said = {*energy_notify.WAITS_HE.values(), *energy_notify.WATER_WAITS_HE.values()}
+    assert said == set(notify_policy_en.PARAM_VALUES_EN["water.bill_draft"]["why"]) == set(notify_policy_en.PARAM_VALUES_EN["energy.bill_draft"]["why"])
