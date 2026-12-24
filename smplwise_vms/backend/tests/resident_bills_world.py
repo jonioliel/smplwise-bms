@@ -45,6 +45,14 @@ class World:
         assert r.status_code == expect, f"{method} {path}: {r.status_code} {r.text}"
         return r.json() if r.content else None
 
+    def put_pay(self, fields: dict[str, Any], expect: int = 200, headers: dict | None = None) -> Any:
+        """How to pay, saved as the screen does it: what the server asks to confirm is confirmed (PAY-DETAILS-CONFIRM-2800)."""
+        path, body = "/energy/billing-settings", {"how_to_pay": fields}
+        r = self.g.c.put(API + path, json=body, headers=headers or {})
+        if r.status_code == 409 and r.json()["code"] == "pay_details_need_confirm":
+            body["pay_confirmed"] = r.json()["details"]["confirm"]
+        return self.api("PUT", path, body, expect, headers)
+
     def account(self, name: str, meter: str, first: str, energy_id: str) -> dict[str, Any]:
         self.accounts[name] = self.api("POST", "/energy/accounts", {
             "name": f"חשמל {name}", "customer_id": energy_id, "formula": {"text": f"[{meter}]"}, "tariff_id": self.tariff, "period_months": 1,
