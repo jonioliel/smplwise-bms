@@ -1,6 +1,6 @@
 -- TENANT-DOCUMENTS-2820 (docs/changes/TENANT-DOCUMENTS-2820.md): documents of a building for its residents - house rules, minutes, guides.
 --
--- NUMBER: 0275 (the block 0275-0277 of the plan of 2.82). Every statement is IF NOT EXISTS.
+-- NUMBER: 0272 in the trial tree of 2.82 (0275 on its branch), guarded in db.py. Every statement is IF NOT EXISTS.
 --
 -- tenant_documents: one document of one building.
 --   audience_json   the rule of who sees it ({"rule", "floors", "units", "roles"}); judged again on every request, unlike a message

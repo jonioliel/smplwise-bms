@@ -43,7 +43,7 @@ PROJECT: tuple[str, ...] = (
     "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
-    "tenant_document_files", "tenant_documents", "tenant_document_versions", "tenant_document_reads",  # TENANT-DOCUMENTS-2820 (0275)
+    "tenant_document_files", "tenant_documents", "tenant_document_versions", "tenant_document_reads",  # TENANT-DOCUMENTS-2820 (0272)
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
     "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
     "tenant_committee_members",  # TENANTS-COMMITTEE-SCREEN-2740 (0256): committee memberships, restored with the cards
