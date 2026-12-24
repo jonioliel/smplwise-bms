@@ -145,7 +145,7 @@ test.describe('bill page: every state', () => {
     await shot(page, info, 'bill-paid-state');
   });
 
-  test('cancelled bill: watermark and the reason, only the PDF (the bill's, and its English translation); a corrected revision links to the original', async ({ page }, info) => {
+  test('cancelled bill: watermark and the reason, only the PDF (of the bill, and its English translation); a corrected revision links to the original', async ({ page }, info) => {
     await open(page, bill('b105'));
     await screen(page, 'bill');
     await expect(page.locator('[data-watermark]')).toHaveText('בוטל');
