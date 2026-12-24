@@ -1,7 +1,7 @@
 # METER-SUM-SETTINGS-2800 - how a sum of meters is shown is a choice, and a virtual meter has its name everywhere
 
 Row `METER-SUM-SETTINGS-2800`, version 2.80. Branch `pilot/METER-SUM-SETTINGS-2800`, cut from `pilot/ELEC-VIRTUAL-METER-2790` at `d64be9d52`. It follows `ELEC-VIRTUAL-METER-2790`
-and `METER-TOTALS-2790`. On 2026-12-24 the train of 2.80 (`pilot/TRAIN-2800` at `1e7831abe`) was merged in. No migration, no permission changed. All data in the tests is invented; no site and no device was touched.
+and `METER-TOTALS-2790`. On 2026-12-24 the train of 2.80 was merged in (`pilot/TRAIN-2800` at `1e7831abe`, `d30c961aa` and `5abd46cbc`). No migration, no permission changed. All data in the tests is invented; no site and no device was touched.
 
 ## Why
 
@@ -21,6 +21,10 @@ So that both are on the first screen of a desktop, under the list, a page of the
 
 **Until somebody chooses**, every page and every report is the one of 2.79, except: the nine meters on a page, and a main meter that has no number (below). A report whose number stands
 is said to the letter as in 2.79, in Hebrew and in English; a dash that was chosen has sentences of its own (`energy_several_mains_dash`).
+
+The server names no main meter (`main_ids` is empty) while nobody said what each of several feeds, so the screens show the dash by the `reason` alone. The review of 2026-12-24 found that they asked for a
+main meter first: the monthly report showed the dash and the pages did not, and the demo hid it because it named them. The demo now answers as the server does, and one test on each side holds that answer.
+"There is no measured number" is written only where a dash is shown: when the main meter of another building of the site measures, the number stays.
 
 They change what is written and never what is counted: the sums, the history and the bills are the same with every choice.
 
@@ -49,54 +53,59 @@ The demo without a server now adds up the load of several unplaced main meters, 
 - `frontend/tests/meter-sum-settings-2800.spec.ts` - the choices are made in the settings and seen on the pages; the load; the numbers of the whole building; the pages before a choice;
   the words beside the number of the control page, in every frame. Three sizes.
 - `frontend/tests/elec-one-number-2790.spec.ts` waits for the words beside the number of the control page, where it read them once.
-- `frontend/tests/unit-energy-totals-2790.spec.ts` - the rule of the two states, and of the load.
+- `frontend/tests/unit-energy-totals-2790.spec.ts` - the rule of the two states, and of the load; the answer of the server for main meters nobody placed, as it is.
 - Changed with the rule: `test_a_month_before_the_main_meter_was_there...` now has a main meter that was connected after that month, as its name says;
   `unit-meter-control-pages-2780.spec.ts` expects the load the server gives for several main meters.
 
-## Beside the rows of 2.80 that are not in the train yet
+## Beside the other rows of 2.80 on the same screens
 
-A trial merge of 2026-12-24 (local, not pushed), on this branch:
+`METER-NAME-ORDER-2800`, `METER-TREE-ONLY-MAIN-2800` and `A11Y-EXTREME-2800` came in with the train. One conflict, in `frontend/src/screens/electricity/settings-tree.ts`, two constants on the same lines, and both stay:
+`PER = 9` from here, `NAMED = 12` from the train. `GUIDE_ALL_HE.html` is built again after every merge.
 
-| Row | Head read | Result |
-|---|---|---|
-| `METER-NAME-ORDER-2800` | `359eb317c` | no conflict |
-| `METER-TREE-ONLY-MAIN-2800` | `968d72510` | one, in `frontend/src/screens/electricity/settings-tree.ts`, two constants on the same lines. Both stay: `PER = 9` with its comment from here, `NAMED = 12` with its comment from there; `PER = 13` goes |
-| `A11Y-EXTREME-2800` | `9c9ef65f1` | none with this branch. Three with the train itself, in `customer-card/turnover-{dialog,logic,styles}.ts`, which this branch does not touch |
+## Beside the report of 2.79
+
+The monthly report was made by the code of the tag `v2.79.0` and by the code of this branch, over the same fifteen invented buildings, in Hebrew and in English (the sentences, the section, the
+layout, the summary, the figure). In ten they are the same to the last letter, the four with several main meters that nobody placed among them. The five that differ are the ones with a main meter that has no
+number for the month or for the month before, as said above. `test_until_somebody_chooses_the_report_is_the_one_of_2_79` holds five of the ten to the sentences that 2.79 printed.
 
 ## Runs
 
-State on 23.12.2026, 13:05: **not finished**. No check ran on the head of the branch (`65ff8b118`, the train of 2.79 at `9cd107a82` merged in, and the commit of this table). The rows below are of earlier commits of the branch.
+2026-12-24. `7fa4b4394` stands on the train at `1e7831abe`; `db7abcf04` adds only tests to it; `69a8071cd` is that with the train at `d30c961aa`. `66582f78a` is the correction after the review, and `a1ccdd9a2` is
+that with the train at `5abd46cbc`.
 
 | Check | Commit | Result |
 |---|---|---|
-| types, lint, build | `37b4bbe53` | 0 errors, 0 errors, built |
-| units (`unit-energy-totals-2790`, `unit-home-energy-2790`, `unit-meter-control-2780`, `unit-meters-connect-2780`) | `37b4bbe53`, `675dcb0d7` | 60 passed, 60 passed |
-| `unit-meter-control-pages-2780` | `37b4bbe53` | 12 passed |
-| `meter-sum-settings-2800` desktop, tablet, phone | `37b4bbe53` | 4, 4, 4 passed |
-| `elec-one-number-2790` desktop, tablet | `37b4bbe53` | 13 passed 4 skipped, 12 passed 5 skipped |
-| `elec-one-number-2790` phone | `37b4bbe53` | 15 passed, 1 skipped, **1 failed**: the band of the control page was 123 px high against 62, 46 more are allowed. Changed in `675dcb0d7` (the load ends the line of the virtual meter); that test did not fail there |
-| reports (`insights`) | `37b4bbe53` | 95 passed, 7 skipped |
-| server tests | `37b4bbe53` | about 930 passed, **1 failed**: `test_energy_api.py::test_settings_values_ranges_and_estimate`, which the train had fixed in `637ab95f1`; that commit came in with the merge |
-| words catalogue, design rules | `37b4bbe53` | 52 passed **1 failed**, exit 1. Fixed in `52ffc2140` |
-| words catalogue, design rules | `675dcb0d7` | 53 passed, exit 0 |
-| types, lint | `675dcb0d7` | source 0 errors; the types of the tests hit the time limit, no result; lint 0 errors |
-| `meter-sum-settings-2800` desktop, tablet, phone | `675dcb0d7` | 3 passed **1 failed**, 4 passed, 4 passed. The failure: the card of the two choices ended at 925 px of 900. Changed in `65ff8b118` (9 meters on a page of the tree), not run since |
-| `unit-meter-control-pages-2780` | `675dcb0d7` | 9 passed, **3 failed**, all at the time limit of 90 s |
-| `elec-one-number-2790` desktop, tablet | `675dcb0d7` | 8 passed 4 skipped **5 failed**, 5 passed 5 skipped **7 failed**, all at the time limit of 60 s |
-| `elec-one-number-2790` phone | `675dcb0d7` | 12 passed, 1 skipped, **4 failed**. Three: a time limit or a closed page. One is not a time limit: "one number: the whole building", where the line "ביחידות 2,384, הפרש 233" of the control page was read empty |
+| `unit-energy-totals-2790` over the source before the correction | the source of `69a8071cd`, the test of `66582f78a` | **1 failed**, 8 passed: 70 and "the sum of the units" where the dash was chosen. The failure the test was written for |
+| units: `unit-energy-totals-2790`, `unit-home-energy-2790`, `unit-meter-control-2780`, `unit-meters-connect-2780`, `unit-insights` | `a1ccdd9a2` | 80 passed |
+| types of the source, types of the tests, lint of the changed files | `a1ccdd9a2` | 0, 0, 0 errors |
+| words catalogues (`unit-i18n-arru-completeness-2550`, `unit-i18n-core`, `unit-i18n-api-2442`), design rules | `a1ccdd9a2` | 42 passed; no count above the baseline |
+| `meter-sum-settings-2800` desktop, tablet, phone | `a1ccdd9a2` | 18 passed |
+| `elec-one-number-2790` desktop, tablet, phone | `a1ccdd9a2` | 41 passed, 10 skipped |
+| `meter-tree-weak-offers-2800` desktop | `a1ccdd9a2` | 4 passed |
+| pictures of five pages in three sizes, looked at: the tree, both choices, the main meter that is silent | `a1ccdd9a2` | on a desktop of 1440 x 900 the card of the two choices ends at 890 px, under nine meters, without scrolling |
+| server: `test_meter_sum_settings_2800` | `a1ccdd9a2` | 15 passed |
+| server: `test_meter_totals_2790` | `7fa4b4394` | 33 passed |
+| server: `test_energy_api`, `test_wire_consumption_2450` | `7fa4b4394` | 28 passed |
+| server: `test_insight215_report`, `test_count_forms_2660`, `test_wire_drift_2550`, `test_docs_settings_2550`, `test_rbac_matrix`, `test_monthly_report_email_2650` | `7fa4b4394` | 157 passed, 1 skipped, **2 failed**: `test_a_real_pdf_renders_through_the_child_with_hebrew`, `pdf_unavailable`. The code of `v2.79.0` fails the same two on this workstation: it cannot draw a PDF |
+| server: `test_page_routes_2770`, `test_i18n_backend_2490c` | `db7abcf04` | 27, 19 passed |
+| server: `test_monthly_report_review_2650` | `db7abcf04` | not finished: 27 passed, and the time limit stopped it |
+| `unit-meter-control-pages-2780` | `7fa4b4394` | 12 passed |
+| `elec-existing-abilities-2780` in three sizes | `7fa4b4394` | 72 passed, 2 skipped, and the one that reads a document failed for want of it in the copy; it passed on `69a8071cd` |
+| `home-simple-2420` in three sizes | `7fa4b4394` | 22 passed, 44 skipped |
 
-The failures on `675dcb0d7` came while the test server was heavily loaded, and the same tests had passed on `37b4bbe53`. That the load is the cause is an assumption: it was not proven by a second run, and the empty line of the phone is to be looked at first if it comes back.
+The pages of the meters before a choice, beside the ones of the train at `5abd46cbc`, word by word and pixel by pixel (five invented buildings, four pages, three sizes): 33 of 60 the same. In the other 27: the load of a
+main meter that is silent and the load of several main meters in the demo, both as said above; up to 154 faint pixels of drawing, mostly of the logo; and the alerts of the list, which the train had not loaded yet when its
+picture was taken. The last is a reading and not a proof; the comparison is in the queue again, with a wait for the alerts.
 
-NOT_RUN on the head of the branch, each with its command (in `frontend/`, on a dev server, unless said otherwise):
+The line "ביחידות 2,384" that was read empty on the phone on 2026-12-23: it is not a fault of the screen. The number and the words beside it are drawn in one step, and the new test that looks at every frame finds no
+frame with the one and without the other, in three sizes. The old test read the words once, on a development server that was reloading its pages; it now waits for them.
 
-- `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`, and the same with `tsconfig.tests.json`; `eslint` on the changed files; `vite build`
-- `npx playwright test tests/meter-sum-settings-2800.spec.ts` and `npx playwright test tests/elec-one-number-2790.spec.ts`, in three sizes
-- `npx playwright test tests/elec-existing-abilities-2780.spec.ts` in three sizes: never run on this branch
-- the home page specs in three sizes: never run on this branch
-- `SW_UNIT_PAGES=1 npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-pages-2780.spec.ts`, the units, the words catalogue and the design rules, the reports
-- in `smplwise_vms/backend`: `python -m pytest tests/test_meter_sum_settings_2800.py tests/test_meter_totals_2790.py tests/test_meter_control_review_2780.py tests/test_energy_api.py` and the rest of the energy and report tests
-- `meter-sum-settings-2800` has one more assertion since `cda7be80e` (the words of the tiles keep off the arrow): it has never run
-- pictures: the ones that were looked at are of `37b4bbe53`; the phone band, the heads of the tiles and the settings page changed after them
+NOT_RUN:
+
+- `unit-meter-control-pages-2780`, `elec-existing-abilities-2780` and `home-simple-2420` on `a1ccdd9a2`: in the queue of the workstation.
+- the rest of the energy, report, permission, contract and text tests of the server on `a1ccdd9a2`, and the two PDF tests: in the queue of the runner.
+- the pixel baselines on the runner. One of them shows a page of this row (`layout-audit30-e-infra`, the electricity meters at 1440), and before a choice this row does not change it.
+- a real site or a real device: not touched, by the rules of the row.
 
 ## Register rows (for the lead; `management/*.json` is not edited on this branch)
 
