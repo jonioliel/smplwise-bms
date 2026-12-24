@@ -154,6 +154,7 @@ export const en = {
   'אושר שזה אותו דייר': 'Confirmed as the same resident',
   'השגחה על בקשות פרטיות עד {d}': 'Privacy requests watched until {d}',
   'מנהל אחר מאשר': 'Another manager confirms',
+  'הנהלת החשבונות מאשרת': 'The billing office confirms',
   'זה אותו דייר': 'Same resident',
   'גר מתאריך': 'Lives here from',
   'הדייר רואה תשלומים מהחודש הזה.': 'The resident sees payments from this month.',

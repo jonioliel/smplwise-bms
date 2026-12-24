@@ -44,5 +44,8 @@ test('the question names the numbers, the days and the danger, and in the watch 
   expect(later, 'nothing is shown to who is not marked, and the question does not say it is').toContain('הדייר לא מסומן כמקבל חשבונות. אם יסומן, יוצגו לו 2 חשבונות, מ־01.10.2026 עד 30.11.2026.');
   expect(later).not.toContain('אחרי האישור');
   expect(ask({ receives_bills: false, bills: { count: 1, first: '2026-10-01', last: '2026-10-31' } })).toContain('אם יסומן, יוצג לו חשבון אחד, מ־01.10.2026 עד 31.10.2026.');
-  expect(askedToWithdraw(n(SAID)).body).toBe('2 חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב.');
+  expect(askedToWithdraw(n(SAID), NOW).body).toBe('2 חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב.');
+  // RESIDENT-BILLS-PHONE-OK-REST-2810: in the week the server closes the earlier inquiries again too, until the week is over
+  expect(askedToWithdraw(n({ ...SAID, changed_at: '2026-12-20T08:00:00Z' }), NOW).body)
+    .toBe('2 חשבונות מלפני ההחלפה ייסגרו למספר החדש, עד שיאושר שוב. גם הפניות הקודמות של הכרטיס ייסגרו לו, עד 27.12.2026.');
 });

@@ -1,7 +1,9 @@
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { CUSTOMERS } from '../src/customer-card/fixtures';
 import { bills } from './customer-card-bills-mock';
 import { residents } from './customer-card-residents-mock';
+import { cardWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
 import { newNumber, SAID, serveNumber, watchOf, type NumberServer } from './helpers/new-number-data';
 import { at } from './page-access-mock';
@@ -35,7 +37,7 @@ const whole = async (page: Page, r: Locator) => {
  *  watch week of its new number. */
 async function openResident(page: Page, number: Parameters<typeof serveNumber>[1] = {}, more = BILLS, lang: 'he' | 'en' = 'he', scheme: 'light' | 'dark' = 'light', set?: (s: NumberServer) => void) {
   let s: NumberServer | undefined;
-  await residents(page, true, lang, more, undefined, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now) } : {}) } : {}));
+  await residents(page, true, lang, more, undefined, () => (s ? { revision: s.now.revision, ...(set ? { number_watch: watchOf(s.now, s.closed) } : {}) } : {}));
   s = await serveNumber(page, number);
   set?.(s);
   await gotoApp(page, at(RESIDENT, scheme));
@@ -96,7 +98,7 @@ test('resident: a card that changed in the meantime is read again, and the refus
   await page.locator('[data-number-confirm]').click();
   await page.locator('[data-confirm-ok]').click();
   await expect(page.locator(row)).toContainText('אושר שזה אותו דייר');
-  expect(s.calls.at(-1), 'with the revision that was read again').toMatch(/^confirm \S+ \{"revision":9\}$/);
+  expect(s.calls.filter((c) => c.startsWith('confirm')).at(-1), 'with the revision that was read again').toMatch(/^confirm \S+ \{"revision":9\}$/);
 });
 
 test('resident: no number was replaced, he may not see it, or residents get no bills here: the card is as it was', async ({ page }) => {
@@ -233,6 +235,141 @@ test('resident, in the watch week: who keeps no bills has the word of the week a
   expect(s.calls).toEqual(['same-person']);
 });
 
+// ---------------------------------------------------------------- RESIDENT-BILLS-PHONE-OK-REST-2810
+
+const pressed = (page: Page, sel: string) => page.locator(sel).evaluate((el) => { (el as HTMLElement).click(); (el as HTMLElement).click(); });
+
+test('rest: two presses at once ask one question', async ({ page }) => {
+  await openResident(page);
+  await expect(page.locator('[data-number-confirm]')).toBeVisible();
+  await pressed(page, '[data-number-confirm]');
+  await expect(page.locator(dlg)).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(page.locator(dlg)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(dlg), 'and nothing waits behind it').toHaveCount(0);
+  await page.locator('[data-number-confirm]').click();
+  await expect(page.locator(dlg), 'after it was closed the button asks again').toHaveCount(1);
+});
+
+test('rest: the word was written and its answer was lost: the row says so, and no error stays under it', async ({ page }) => {
+  const s = await openResident(page);
+  s.lost = true;
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  await expect(page.locator('new-number-bills [role="alert"]')).toHaveCount(0);
+  await expect(page.locator('[data-number-withdraw]')).toBeFocused();
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
+  await page.locator('[data-number-withdraw]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(page.locator('new-number-bills [role="alert"]'), 'what was asked for is not there: it is said').toHaveText('הכרטיס השתנה בינתיים.');
+});
+
+test('rest: the row says that it was confirmed only when the card was read after it', async ({ page }) => {
+  const s = await openResident(page);
+  let go = () => {};
+  s.hold = new Promise<void>((ok) => { go = ok; });
+  const reads = s.calls.filter((c) => c.startsWith('read')).length;
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect.poll(() => s.calls.filter((c) => c.startsWith('read')).length).toBeGreaterThan(reads);
+  await expect(page.locator(row), 'written, and not read yet').toContainText('2 חשבונות מחכים לאישור שזה אותו דייר');
+  await expect(page.locator('[data-number-confirm]'), 'and it cannot be sent again').toBeDisabled();
+  go();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  await expect(page.locator('[data-number-withdraw]')).toBeFocused();
+});
+
+test('rest: it was written and the reading after it failed: the row does not say that it was confirmed', async ({ page }) => {
+  const s = await openResident(page);
+  let go = () => {};
+  s.slowWrite = new Promise<void>((ok) => { go = ok; });
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect.poll(() => s.calls.some((c) => c.startsWith('confirm'))).toBe(true);
+  s.refuse = { status: 500, code: 'internal', user_message: 'תקלה' };
+  go();
+  await expect(page.locator(row)).toContainText('המצב לא נטען');
+  delete s.refuse;
+  await page.locator(`${row} button`).click();
+  await expect(page.locator(row)).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
+  expect(s.calls.filter((c) => c.startsWith('confirm')), 'reading again sends nothing again').toHaveLength(1);
+});
+
+test('rest: after a reading that failed, "try again" keeps the row and the place of the keyboard', async ({ page }) => {
+  const s = await openResident(page, {}, BILLS, 'he', 'light', (it) => { it.refuse = { status: 500, code: 'internal', user_message: 'תקלה' }; });
+  const again = page.locator(`${row} button`);
+  await expect(page.locator(row)).toContainText('המצב לא נטען');
+  let go = () => {};
+  s.hold = new Promise<void>((ok) => { go = ok; });
+  delete s.refuse;
+  await again.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  await expect(again, 'while it reads').toBeFocused();
+  go();
+  await expect(page.locator('[data-number-confirm]')).toBeFocused();
+});
+
+test('rest: an answer of a write that comes after a newer reading does not cover it', async ({ page }) => {
+  const s = await watched(page);
+  let go = () => {};
+  s.slowWrite = new Promise<void>((ok) => { go = ok; });
+  await page.locator('[data-number-confirm]').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect.poll(() => s.calls.some((c) => c.startsWith('confirm'))).toBe(true);
+  // another screen took it back before the answer came
+  s.now = { ...s.now, state: 'withdrawn', said_at: null, said_by: 'מנהלת אחרת', may_confirm: true, may_withdraw: false, revision: 9 };
+  await readAgain(page);
+  await expect(page.locator(row)).toContainText('2 חשבונות סגורים, האישור הוסר');
+  go();
+  await page.waitForTimeout(600);
+  await expect(page.locator(row), 'the write was of revision 8, the reading of 9').toContainText('2 חשבונות סגורים, האישור הוסר');
+});
+
+test('rest, in the watch week: a refusal on the row of the week reads the card again', async ({ page }) => {
+  const s = await watched(page, undefined, {}, []);
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
+  s.now = { ...s.now, revision: 9 };
+  await page.locator(OLD_WORD).click();
+  await expect(page.locator('tenants-resident-card [role="alert"]')).toHaveText('הכרטיס השתנה בינתיים.');
+  const sent = page.waitForRequest('**/same-person');
+  await page.locator(OLD_WORD).click();
+  expect((await sent).postDataJSON(), 'with the revision that was read again').toMatchObject({ revision: 9 });
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  await expect(page.locator('tenants-resident-card [role="alert"]')).toHaveCount(0);
+});
+
+test('rest, in the watch week: somebody else said it first, and the row of the week says it without an error', async ({ page }) => {
+  const s = await watched(page, undefined, {}, []);
+  s.refuse = { status: 409, code: 'tenants_card_moved', user_message: 'הכרטיס השתנה בינתיים.' };
+  s.now = { ...s.now, ...SAID, revision: 9 };
+  await page.locator(OLD_WORD).click();
+  await expect(page.locator(WATCH)).toContainText('אושר שזה אותו דייר');
+  await expect(page.locator('tenants-resident-card [role="alert"]')).toHaveCount(0);
+});
+
+test('rest, in the watch week: who may not open what was closed reads who confirms, and has no button', async ({ page }) => {
+  await openResident(page, { state: 'withdrawn', said_by: 'מנהלת אחרת' }, [], 'he', 'light', (s) => { s.closed = true; });
+  await expect(page.locator(WATCH)).toContainText('הנהלת החשבונות מאשרת');
+  await expect(page.locator(OLD_WORD)).toHaveCount(0);
+  await whole(page, page.locator(WATCH));
+  await picture(page, 'resident-watch-closed');
+});
+
+test('rest, on the customer\'s card: a person whose residents he only reads is not asked about', async ({ page }) => {
+  await bills(page);
+  const card = cardWire(CUSTOMERS.find((c) => c.id === 'c1')!);
+  await page.route(/\/api\/v1\/customers\/c1$/, (route) => route.fulfill({ json: { ...card, contacts: card.contacts.map((p) => ({ ...p, read_only: true })) } }));
+  const s = await serveNumber(page);
+  await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+  await expect(page.locator('customer-card-view [data-customer], customer-card-view [data-part]').first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(600);
+  await expect(page.locator(row)).toHaveCount(0);
+  expect(s.calls).toEqual([]);
+});
+
 test('customer: who has the card without the residents\' page does not ask', async ({ page }) => {
   await bills(page, 'he', true, { ...KEEPER, page_access: { open: ['#/infra/electricity/customers', '#/infra/electricity/bills'], home: '', recordings: false, views: null, sources_limited: false } });
   const s = await serveNumber(page);
@@ -258,6 +395,86 @@ test('customer: the same row stands over his people, with the name of whose numb
   await expect(r).toContainText('אושר שזה אותו דייר, 2 חשבונות פתוחים');
   await picture(page, 'customer-confirmed');
   expect(s.calls.filter((c) => c.startsWith('confirm'))).toHaveLength(1);
+});
+
+// CUSTOMER-NUMBER-CHANGED-2810 (the owner, 24.12): no bill is of the days before the number, and the card still says that it was changed and when
+const NO_BILLS = { bills: { count: 0, first: null, last: null }, number: '77', number_before: '66', changed_at: '2026-11-12T08:00:00Z' };
+const cardWhole = (page: Page) => page.locator('tenants-resident-card').evaluate((el) => { const c = el.shadowRoot!.querySelector('.rcard')!; return c.scrollHeight - c.clientHeight; });
+for (const lang of ['he', 'en'] as const) {
+  const says = { he: ['המספר שונה', 'המספר שונה ב־12.11.2026'], en: ['Number changed', 'Number changed on 12.11.2026'] }[lang];
+  test(`changed: the resident's card says that the number was changed and when, without the number, ${lang}`, async ({ page }) => {
+    await openResident(page, NO_BILLS, BILLS, lang);
+    const r = page.locator(row);
+    await expect(r).toHaveAttribute('data-new-number', 'changed');
+    await expect(r).toContainText(says[0]);
+    await expect(r).toContainText('12.11.2026');
+    await expect(r).not.toContainText(/66|77/);
+    await expect(r.locator('button')).toHaveCount(0);
+    await expect(r.locator('.k'), 'its name is read on a small screen too').toBeVisible();
+    await whole(page, r);
+    expect(await cardWhole(page)).toBe(0);
+    await picture(page, `changed-resident-${lang}`);
+  });
+
+  test(`changed: in the watch week the row of the week says the date, and keeps its word, ${lang}`, async ({ page }) => {
+    await openResident(page, NO_BILLS, BILLS, lang, 'light', () => {});
+    await expect(page.locator(WATCH)).toContainText(lang === 'he' ? 'המספר שונה ב־12.11.2026' : 'Number changed on 12.11.2026');
+    await expect(page.locator(OLD_WORD)).toBeVisible();
+    await expect(page.locator(row), 'it is said once').toHaveCount(0);
+    await expect(page.locator(WATCH)).toContainText('30.12.2026');
+    expect(await page.locator(`${WATCH} .v`).evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), 'until when, to its end').toBe(true);
+    expect(await cardWhole(page)).toBe(0);
+    await picture(page, `changed-week-${lang}`);
+  });
+
+  test(`changed: the customer's card says it in the person's own line, ${lang}`, async ({ page }) => {
+    await bills(page, lang);
+    await serveNumber(page, NO_BILLS);
+    await gotoApp(page, at('/infra/electricity/customers/e-c1'));
+    const card = page.locator('customer-card-view');
+    await expect(card.locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
+    if (test.info().project.name === 'mobile') await card.locator('[data-open="people"]').click();
+    const r = card.locator('.well', { has: page.locator('[data-number-changed]') }).first();
+    await expect(r).toContainText('ענבר גל');
+    await expect(r.locator('small')).toContainText(says[1]);
+    await expect(r.locator('[data-number-changed]')).not.toContainText(/66|77/);
+    await expect(card.locator('[data-new-number]'), 'it takes no row of its own from the list').toHaveCount(0);
+    expect(await r.evaluate((el) => [el, ...el.querySelectorAll('small')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1)), 'read to its end').toBe(true);
+    await picture(page, `changed-customer-${lang}`);
+  });
+}
+
+for (const lang of ['he', 'en'] as const) {
+  test(`changed: pictures of a build without it, for the comparison only, ${lang}`, async ({ page, context }) => {
+    test.skip(!process.env.SW_NUMBER_TODAY, 'SW_NUMBER_TODAY=1, on the build of before');
+    await openResident(page, NO_BILLS, BILLS, lang);
+    await picture(page, `changed-resident-${lang}`);
+    const week = await context.newPage();
+    await openResident(week, NO_BILLS, BILLS, lang, 'light', () => {});
+    await picture(week, `changed-week-${lang}`);
+    console.log(`week ${lang} ${test.info().project.name}: cut by ${await cardWhole(week)} px`);
+    const customer = await context.newPage();
+    await bills(customer, lang);
+    await serveNumber(customer, NO_BILLS);
+    await gotoApp(customer, at('/infra/electricity/customers/e-c1'));
+    await expect(customer.locator('customer-card-view').locator('[data-customer], [data-part]').first()).toBeVisible({ timeout: 20_000 });
+    if (test.info().project.name === 'mobile') await customer.locator('customer-card-view [data-open="people"]').click();
+    await picture(customer, `changed-customer-${lang}`);
+  });
+}
+
+test('changed: the first number of a card changed nothing, and of a number whose past is not known it is said that it is new', async ({ page }) => {
+  const s = await openResident(page, { ...NO_BILLS, number_before: '' });
+  await expect.poll(() => s.calls.length).toBeGreaterThan(0);
+  await page.waitForTimeout(400);
+  await expect(page.locator(row)).toHaveCount(0);
+  s.now = { ...s.now, number_before: null, revision: 9 };
+  await readAgain(page);
+  await expect(page.locator(row)).toContainText('מספר חדש');
+  await expect(page.locator(row)).toContainText('12.11.2026');
+  s.now = { ...s.now, bills: { count: 1, first: '2026-10-01', last: '2026-10-31' }, revision: 10 };
+  await readAgain(page);
+  await expect(page.locator(row), 'a bill of those days came: the row of the bills').toContainText('חשבון אחד מחכה לאישור');
 });
 
 test('in English, on a dark screen: the row and the question', async ({ page }) => {
