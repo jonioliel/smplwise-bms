@@ -73,7 +73,8 @@ Partial, 2026-12-24 11:30. The row is not ready for a train before the NOT_RUN l
 | points 7, 8, 9: `unit-small-findings-2810.spec.ts`, `evidence-tenants-residents-2690.spec.ts` | | NOT_RUN, on the code before and on the new |
 | types (app and tests) | `9fcb9b1577` | failed: one missing import in `customer-card/meter-use.ts`; corrected in `054b74b16e`, NOT_RUN after it |
 | types and eslint of points 1 to 6 | `aeff611573` | clean |
-| the server tests that scan the source | `11fb4d789a` | running on the test server when this was written |
+| the server tests that scan the source | `11fb4d789a` | all passed (exit 0) |
+| the API inventory, the design and language ratchets, the count forms, the wire types | `11fb4d789a` | no change and no rise |
 | the server tests of the tenants, the customers and the doors | | NOT_RUN: queued on the test server, after 2.80 |
 
 Pictures: `docs/design/evidence/SMALL-FINDINGS-2810/` (invented stations and names).
