@@ -52212,5 +52212,48 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "WATER-BILL-WORDS-2800",
+    "title": "The page of a water bill says what the bill is now, in both languages",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "BILL-PAPER-WATER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A bill that was issued, sent or paid is never called a draft; a draft and a cancelled bill say so beside the number; On an English screen the title of the bill and its note are in English"
+    ],
+    "requirement_ids": [
+      "R-WATER-BILL-WORDS-2800-1"
+    ],
+    "test_ids": [
+      "AT-WATER-BILL-WORDS-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/water/billing-format.ts",
+      "frontend/src/screens/water/page-bills.ts",
+      "docs/changes/WATER-BILL-WORDS-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/WATER-BILL-WORDS-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 35632c151 (branch head c0e59d808)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

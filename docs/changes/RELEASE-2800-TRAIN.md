@@ -31,7 +31,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
-| 18 | TENANT-COUNT-2800 | `62c4cb5a2` | `6f5304588` |
+| 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c` | `6f5304588`, `cda5dc9a4` |
 | 19 | A11Y-EXTREME-2800 | `9c9ef65f1` | `070f868d6` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
@@ -51,6 +51,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 35 | METER-SETTINGS-OLDEST-2800 | `15d19b59e` | `753883943` |
 | 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
 | 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
+| 38 | WATER-BILL-WORDS-2800 | `c0e59d808` | `35632c151` |
 <!-- end of the rows in the train -->
 
 Rows 26 to 29 are one branch, `pilot/BILL-JUMP-ALL-2800`; it held the code of row 25 too, and `5febe2223` after it is a document only. Rows 30 and 31 are tests only. The code of row 30 came in with

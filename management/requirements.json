@@ -22727,5 +22727,21 @@
     "test_ids": [
       "AT-METER-SUM-SETTINGS-2800-1"
     ]
+  },
+  {
+    "id": "R-WATER-BILL-WORDS-2800-1",
+    "title": "The page of a water bill says what the bill is now, in both languages",
+    "statement": "A bill that was issued, sent or paid is never called a draft; a draft and a cancelled bill say so beside the number; On an English screen the title of the bill and its note are in English",
+    "task_ids": [
+      "WATER-BILL-WORDS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-BILL-WORDS-2800-1"
+    ]
   }
 ]
