@@ -57,6 +57,8 @@ Checks on the merged tree, on the test server:
 | 3: rows 11 and 12, and the two late corrections of row 4 | `cc123adf0`, `8b80c315e`, `f4cff9fe8`, and `ba940bf85` for the last correction of row 4 | build, types, lint, wire types, ratchets, inventory (2,224 routes): clean. Unit specs: 7,573 passed, 1 fell once. The specs of the tabs, the 62 server files that scan the code, 103 files of the roles and the permissions, the restore, the residents and their bills, the turnover, the ratio of a meter: pass. The screens the two rows touch, desktop and phone: 516 passed. Not run again on `ba940bf85`: the screens, which it does not change |
 | 4: row 13, and the two commits that were taken out (`29696372c`) | `13b27beb2`, `b1167ab71`, `cfa39b5f0`, and `85ae0d150` for the text that was corrected | build, types, lint, wire types, ratchets, inventory (2,224 routes): clean. Unit specs: 7,580 passed, 6 fell once. The specs of the tabs (37), the files that every gate runs, the role, all the files of the customers, the residents' privacy, the restore and the residents' bills on the server: pass. The screens of the bills, the customers and the turnover, desktop and phone: 581 passed, 3 fell once; the hour of the turnover on the three sizes: 21 passed |
 | 5: rows 14 to 17 | `c0447610f`, `3a300aed3`, `43cc297cb`; the train at `d30c961aa` | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. Before the last correction, on a trial merge with three more rows: unit specs 7,601 passed and 2 fell (a key that was twice in the English table, and the count of the Hebrew that is kept on purpose); after it both files ran again, 21 passed. The specs of the tabs (37), the role, the files that every gate runs, the customers, the backup and the bills on the server: pass. The one bill that was not the same to the letter was corrected (the style of "how to pay" is on the page only when the bill has it) and its files ran again: pass. The screens on a desktop and a phone: 502 passed, none fell |
+| 6: rows 18 to 22, and the late corrections of rows 13 and 17 | a trial merge with two more rows (`7ff80201f`), the train at `26cd99dc7`, and row 22 with the last correction of row 21 on a copy of the server part (`387ee30b3`) | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. Unit specs, on the trial merge: all four parts pass (7,613). The specs of the tabs (37), the files that every gate runs, the customers, the residents, the bills, the meters and the 63 server files that scan the code: pass. The screens of the turnover and the empty days: 170 passed. The tree of the meters and the connection of meters on the server: pass |
+| 7: row 23 | the train at `5abd46cbc` | build, types, lint, wire types, ratchets, inventory (2,224 routes), count forms: clean. The new number of a resident, the card of the customer, its figures and its amounts on three sizes: 198 passed, none fell. The specs of the tabs (37): pass. The unit specs ran on a trial merge with the head of row 23 from before its last correction (`898383a79`): 7,617 passed, and one fell on a text of a row that was not in the train |
 
 `evidence-shift-handover-2640` ("history") and `evidence-announceb-295` ("the screens card") were run turn by turn on the interface of 2.79.0 and on the one of the train, on a busy server: 10 and 16 of 110 runs
 fell on 2.79.0, 6 and 20 of 110 on the train. The first counts requests before the second one was sent; it waits for it now (`9f866156b`: 45 of 45 on the three sizes, and the whole file). The second chooses a room and at once a media screen, and the answer of the first
@@ -77,6 +79,17 @@ What fell in group 3: the list of the roles on the card of the door grants, and 
 What fell in group 4: `test_count_forms_2660` named three texts of row 13; one said "1 telephones" where a building allows one phone in a unit, and is corrected, and two are verbs after a name, listed as such (`85ae0d150`).
 The rest are waits, at a load of 20 to 40, and passed when their files ran again on `cfa39b5f0`: six unit specs in four files the group does not touch (79 of 79), and four browser tests in `customer-turnover-2780`, `customer-card-on-2780`
 and `evidence-tenants-privacy-2690` (203 passed on desktop and phone).
+
+What fell in group 6, and why:
+
+* `test_meters_ratio_2790` ("every bill the same to the letter"): the meters of a bill are in counting order since row 20. The test asks for that order and the recorded page has the two meters in it; the numbers of the recorded
+  bills were not touched (`26cd99dc7`).
+* `test_intercom` (an opening that is refused is written in the log): row 24, corrected on its branch (`84270c4ce`) before it boarded.
+* `customer-figures-2800`: eight tests on the development server, in the minutes in which the nightly run installed the shared `node_modules` again. It passed on `5abd46cbc` with group 7. No browser runs from the sources in the
+  first five minutes of the nightly run.
+* `evidence-tenants-inbox-2690`, `evidence-door-automation` and `home-v3-p1` fell at a load of 40 and passed when they ran again.
+
+`test_page_access_sweep_2770` (an open event socket closes within ten seconds) took 10.2 seconds once, on the trial merge `898383a79` beside eleven other jobs; the whole file passed on `5abd46cbc`.
 
 ## 1. The order
 
