@@ -330,30 +330,43 @@ def _started(world) -> list[dict]:
         return [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE source = 'notify.mail_people'").fetchall()]
 
 
-def _told(row: dict) -> int:
-    """How many addresses it says. It stays in the notification centre long after the details of a person were deleted, so it never says which."""
+def _told(row: dict) -> tuple[int, int]:
+    """How many addresses it says: that get less, and that are nobody's; each is said only when there are any. It stays in the notification centre long
+    after the details of a person were deleted, so it never says which."""
     assert "@" not in json.dumps(row, ensure_ascii=False), "neither in the text nor in its data"
-    [n] = re.findall(r"\d+", row["body"])
-    return int(n)
+    text = row["body"]
+    assert len(text) <= 180 and text.endswith(("הגדרות › התראות › דואר יוצא.", "Settings › Notifications › Outgoing mail.")), "it is not cut"
+    said = re.findall(r"(יקבלו פחות|לאף משתמש|less|no user)[^\d]*(\d+)", text)
+    assert len(said) == len(re.findall(r"\d+", text)) == len(set(said)) and all(int(n) for _what, n in said), text
+    return (sum(int(n) for what, n in said if what in ("יקבלו פחות", "less")), sum(int(n) for what, n in said if what in ("לאף משתמש", "no user")))
 
 
 def test_after_the_upgrade_the_administrators_are_told_once_how_many_addresses_get_less(mail):
     (row,) = _upgraded(mail, ADMIN, OPS2, OPS3, NOBODY)
     assert mail.recipients(row["id"]) == {"joni"} and row["severity"] == "info" and row["link"] == "#/system/notifications?section=mail"
-    assert _told(row) == 2, "not the one of the administrator, and not the one that is nobody's"
-    assert "הגדרות › התראות › דואר יוצא" in row["body"] and len(row["body"]) <= 180
+    assert _told(row) == (2, 1), "not the one of the administrator; the one that is nobody's is counted by itself"
     _send(mail)
     assert _got(mail) == [], "in the notification centre only"
     assert _started(mail) == [], "once"
     seen = mail.c.get(f"{API}/notifications/settings").json()["email"]["people"]
     assert {p["address"] for p in seen} == {ADMIN, OPS2, OPS3}, "which they are is in the settings"
     assert mail.c.put(f"{API}/me/prefs", json={"ui.lang": "en"}).status_code == 200
-    (row,) = _upgraded(mail, OPS2)
-    (shown,) = [n for n in mail.inbox() if n["source"] == "notify.mail_people"]
-    assert _told(row) == _told(shown) == 1 and "Settings › Notifications › Outgoing mail" in shown["body"]
+    for recipients, said in (((OPS2,), (1, 0)), ((NOBODY,), (0, 1)), ((OPS2, NOBODY), (1, 1))):
+        (row,) = _upgraded(mail, *recipients)
+        (shown,) = [n for n in mail.inbox() if n["source"] == "notify.mail_people"]
+        assert _told(row) == _told(shown) == said, recipients
+        assert "דואר יוצא" in row["body"] and "Outgoing mail" in shown["body"] and not re.search("[א-ת]", shown["title"] + shown["body"]), recipients
 
 
-@pytest.mark.parametrize("recipients", [(), (NOBODY,), (ADMIN,), (ADMIN, NOBODY)])
+@pytest.mark.parametrize("recipients", [(NOBODY,), (ADMIN, NOBODY)])
+def test_an_address_that_is_nobodys_is_told_also_where_none_gets_less(mail, recipients):
+    """It gets every notification, so an administrator looks once whether it is still right."""
+    (row,) = _upgraded(mail, *recipients)
+    assert _told(row) == (0, 1) and "פחות" not in row["title"] + row["body"]
+    assert _started(mail) == [], "once"
+
+
+@pytest.mark.parametrize("recipients", [(), (ADMIN,)])
 def test_a_site_where_nothing_changes_is_not_told(mail, recipients):
     assert _upgraded(mail, *recipients) == []
     _save(mail, OPS3)  # an address that is written later: the settings say it beside the address
@@ -364,19 +377,21 @@ def test_a_blocked_person_and_an_administrator_who_is_left_out_of_a_source_get_l
     with mail.db.connection() as conn:
         conn.execute("UPDATE users SET active = 0 WHERE id = 'dev-ops2'")
     (row,) = _upgraded(mail, ADMIN, OPS2)
-    assert _told(row) == 1
+    assert _told(row) == (1, 0)
     _policy(mail, "camera.offline", rule="users", user_ids=["dev-vera"])
     (row,) = _upgraded(mail, ADMIN)
-    assert _told(row) == 1, "now the administrator, who is not among the people of a mailed source"
+    assert _told(row) == (1, 0), "now the administrator, who is not among the people of a mailed source"
 
 
 def test_many_addresses_are_only_counted(mail):
-    addresses = [f"{'x' * 40}{i}@example.test" for i in range(12)]
+    addresses = [f"{'x' * 40}{i}@example.test" for i in range(40)]
     with mail.db.connection() as conn:
-        for i, a in enumerate(addresses):
+        for i, a in enumerate(addresses[:20]):
             conn.execute("INSERT INTO users(id, username, source, email, active, first_seen_at, last_seen_at) VALUES (?, ?, 'dev', ?, 1, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')", (f"dev-x{i}", f"x{i}", a))
-    (row,) = _upgraded(mail, *addresses)
-    assert _told(row) == 12 and "דואר יוצא" in row["body"] and len(row["body"]) <= 180
+        conn.execute("DELETE FROM settings WHERE key = ?", (notify_mail_people.TOLD,))
+        assert notify_mail_people.tell_after_upgrade(conn, addresses) == 40
+        (row,) = [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE source = 'notify.mail_people'").fetchall()]
+    assert _told(row) == (20, 20)
 
 
 # ---------------------------------------------------------------- an address that is a person's no more
