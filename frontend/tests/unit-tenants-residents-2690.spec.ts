@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   addsNumber, appState, createBody, dayText, instantDay, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, formOf, kpisOf, deviceKeys, instantTime, liveDevices, NO_FILTERS, NO_PAIRING, pageCountOf,
-  patchBody, phoneCell, phoneChangeWarning, phoneLooksValid, phoneUsage, reachMap, refusalOf, statusOf, treePageOf, treePerPage, treeRows, validateForm,
+  patchBody, peopleOf, phoneCell, phoneChangeWarning, phoneLooksValid, phoneUsage, reachMap, refusalOf, statusOf, treePageOf, treePerPage, treeRows, validateForm,
   type CardForm, type TenantDevice, type TreeInput,
 } from '../src/tenants/residents-logic';
 import { deviceSource, setDeviceSource, type DeviceSource } from '../src/tenants/residents-api';
@@ -29,7 +29,7 @@ const REACH: TenantsResidentsUnit[] = [
   { id: 'u5', reach: 'empty', cards: 0, phones: 0, former: 0 }, { id: 'u6', reach: 'empty', cards: 0, phones: 0, former: 0 },
 ];
 const tree = (over: Partial<TreeInput> = {}): TreeInput => ({
-  buildingId: 'b1', buildingName: 'מגדל הים', structure: STRUCT, reach: reachMap(REACH), openFloor: 'f1', selectedUnit: 'u1', perPage: 0, page: 1,
+  buildingId: 'b1', buildingName: 'מגדל הים', structure: STRUCT, reach: reachMap(REACH), people: { floors: new Map([['f1', 3], ['f2', 1], ['f3', 0]]), building: 4 }, openFloor: 'f1', selectedUnit: 'u1', perPage: 0, page: 1,
   unitName: (x, n) => `דירה ${x.label} · ${n}`, floorName: (f) => f.name, ...over,
 });
 
@@ -44,6 +44,14 @@ test('the tree: the building, the floors from the roof down, the open floor with
   expect(treeRows(tree({ openFloor: 'f2', selectedUnit: 'u3' })).rows.find((r) => r.id === 'u:u3')?.dot).toBe('ok');
   expect(treeRows(tree({ openFloor: 'f3' })).rows.find((r) => r.id === 'u:u6')?.dot).toBeNull();
   expect(t.pages).toBe(1);
+});
+
+test('a person who holds several units is one person on a floor and in the building, and is in each of his units', () => {
+  const counts = { units: 6, cards: 3, app: 1, wa: 1, none: 1, link_sent: 0, former: 0 };
+  // one of the two in u1 holds u2 and u3 too: the units of floor 1 add up to 3 and those of the building to 4
+  const t = treeRows(tree({ people: peopleOf({ counts, floors: [{ id: 'f1', cards: 2 }, { id: 'f2', cards: 1 }, { id: 'f3', cards: 0 }] }) }));
+  expect(t.rows.map((r) => [r.id, r.count])).toEqual([['b:b1', 3], ['f:f3', 0], ['f:f2', 1], ['f:f1', 2], ['u:u1', 2], ['u:u2', 1]]);
+  expect(peopleOf(null)).toEqual({ floors: new Map(), building: 0 }); // nothing read yet
 });
 
 test('the tree pages: the building row on every page, the page that holds the selection, clamped page numbers', () => {

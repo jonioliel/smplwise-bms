@@ -68,6 +68,7 @@ function building(o: Opts) {
     overview: {
       building_id: 'b-sea', limits: { phones_per_unit: o.limit ?? 12, devices_per_phone: 2 }, sees_phones: o.seesPhones ?? true, can_manage: o.canManage ?? true,
       committee: o.canManage === false, counts: mgmt ? { units: 19, cards: 31, app: 12, wa: 9, none: 10, link_sent: 4, former: 3 } : { units: 19, cards: 31, app: 12, wa: 0, none: 19, link_sent: 4, former: 0 }, units,
+      floors: floors.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })),
     },
   };
 }
@@ -137,7 +138,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/buildings/b-empty/structure') return json(route, { building_id: 'b-empty', revision: 'r0', floors: o.emptyBuilding === false ? [] : [] });
     if (p === 'tenants/buildings/b-empty/residents') {
       return json(route, { building_id: 'b-empty', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: true, committee: false,
-        counts: { units: 0, cards: 0, app: 0, wa: 0, none: 0, link_sent: 0, former: 0 }, units: [] });
+        counts: { units: 0, cards: 0, app: 0, wa: 0, none: 0, link_sent: 0, former: 0 }, floors: [], units: [] });
     }
     if (p === 'tenants/buildings/b-sea/cards/search' && req.method() === 'POST') {
       const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
@@ -154,7 +155,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
         return { ...c, ...(removed ? { name: '', phone_masked: null, app: { state: 'none', link_sent_at: null, devices: 0 } } : {}), unit_label: '3', floor_id: 'f2', floor_name: 'קומה 2', floor_level: 2,
           status: removed ? 'former' : c.lives_until ? 'leaving' : 'current', channel: removed ? 'none' : k % 3 === 0 ? 'app' : k % 3 === 1 ? 'wa' : 'none', removed, removed_at: removed ? '2026-11-01T08:00:00Z' : null };
       });
-      return json(route, { total, offset, limit, rows });
+      return json(route, { total, people: total, offset, limit, rows });
     }
     const unitCards = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
     if (unitCards) {

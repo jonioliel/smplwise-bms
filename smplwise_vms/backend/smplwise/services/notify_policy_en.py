@@ -121,6 +121,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'access.visitor.arrived': ('Your visitor came in', 'Your visitor came in: {place}, at {time}.', 'Ended'),
     'privacy.needs_review': ('Report needs review', '{count} people are waiting for review in the needs-review report. Review and deletion are manual.', 'Ended'),
     'energy.bill_draft': ('Electricity bill draft ready', 'The draft for the period {period} is ready for review.', 'Ended'),
+    'billing.pay_details_changed': ('Payment details of the bills', '{detail}. By {name}.', 'Ended'),
     'rule.alert': ('{name}', '{message}', 'Handled'),
     'camera.motion': ('Motion', '{name}.', 'Ended'),
     'camera.person': ('Person detected', '{name}.', 'Ended'),

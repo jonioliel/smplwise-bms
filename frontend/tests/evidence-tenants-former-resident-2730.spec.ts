@@ -74,7 +74,7 @@ async function install(page: Page, o: { former?: TenantResidentRow[] } = {}): Pr
       const b = body as { q?: string; status?: string; offset: number; limit: number };
       const pool = b.status === 'former' ? former : CURRENT;
       const hits = pool.filter((r) => !b.q || r.name.includes(b.q) || r.unit_label === b.q);
-      return json(route, { total: hits.length, offset: 0, limit: b.limit, rows: hits.slice(0, b.limit) });
+      return json(route, { total: hits.length, people: hits.length, offset: 0, limit: b.limit, rows: hits.slice(0, b.limit) });
     }
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });

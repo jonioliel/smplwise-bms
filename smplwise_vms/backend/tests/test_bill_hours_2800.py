@@ -206,6 +206,41 @@ def test_the_final_reading_that_nobody_typed_is_the_last_one_of_the_old_meter(en
     assert "allocated_by_time" not in {n["code"] for n in old["notes"]}, "nothing was measured from the last number of the old meter to the replacement"
 
 
+@pytest.mark.parametrize("last, kind", [(local(2026, 9, 15, 13, 45), "reading"), (local(2026, 9, 15, 11), "interpolated")])
+@pytest.mark.parametrize("began", [90_000_000, 0])
+@pytest.mark.parametrize("typed", [True, False])
+def test_a_meter_that_is_replaced_soon_after_the_customer_leaves(env, began, typed, last, kind):  # noqa: F811
+    """He left at 14:00, and the meter was replaced at 14:05 without its final reading. Both bills say the last number that was read on the old meter:
+    no line is drawn to the first number of the new one, whether or not that was typed."""
+    w = World(env, until=last)
+    r = w.c.post(f"/api/v1/energy/meters/{w.mid}/replace", json={
+        "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True,
+        **({"new_start_reading_kwh": began / 1000} if typed else {})})
+    assert r.status_code == 200, r.text
+    feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15) + dt.timedelta(hours=h), began + 400 + 1_000 * h) for h in range(400)])
+    whole = w.month(w.old, SEP1, SEP30)["kwh"]
+    w.hand_over(local(2026, 9, 15, 14))
+    old, new = w.bill(w.old, SEP1, DAY), w.bill(w.new, DAY, SEP30)
+    end, start = old["meters"][0]["end"], new["meters"][0]["start"]
+    shown = "373.750" if last.hour == 13 else "371.000"
+    assert [(x["reading_kwh"], x["kind"]) for x in (end, start)] == [(shown, kind)] * 2
+    assert Decimal(old["totals"]["kwh"]) + Decimal(new["totals"]["kwh"]) == Decimal(whole)
+    assert old["totals"]["kwh"] == str(Decimal(shown).quantize(Decimal("0.01")) - 24), "the reading and the consumption are of one meter; it began on 31 August"
+    assert not {"allocated_by_time", "reading_difference"} & {n["code"] for n in old["notes"]}
+
+
+def test_a_meter_without_a_first_reading_that_is_replaced_at_the_same_minute(env):  # noqa: F811
+    """Neither the final reading of the old meter nor the first one of the new meter was typed: each bill has the number that was read on its own meter."""
+    w = World(env, until=local(2026, 9, 15, 14))
+    r = w.c.post(f"/api/v1/energy/meters/{w.mid}/replace", json={
+        "revision": w.c.get(f"/api/v1/energy/meters/{w.mid}").json()["revision"], "at": local(2026, 9, 15, 14, 5).isoformat(), "confirm": True})
+    assert r.status_code == 200, r.text
+    feed(w.store, w.mid, [(local(2026, 9, 15, 14, 15) + dt.timedelta(hours=h), 90_000_400 + 1_000 * h) for h in range(400)])
+    w.hand_over(local(2026, 9, 15, 14, 5))
+    old, new = w.bill(w.old, SEP1, DAY), w.bill(w.new, DAY, SEP30)
+    assert (old["meters"][0]["end"]["reading_kwh"], new["meters"][0]["start"]["reading_kwh"]) == ("374.000", "90000.400")
+
+
 def test_the_last_bill_can_be_asked_for_before_the_turnover_is_saved(env):  # noqa: F811
     w = World(env)
     at = local(2026, 9, 15, 14).astimezone(UTC)

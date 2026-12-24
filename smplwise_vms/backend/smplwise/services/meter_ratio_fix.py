@@ -103,7 +103,7 @@ def log(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row) -> dict
     before = cal.local_midnight(first - dt.timedelta(days=1), p.tz)
     found = md.find_for(conn, [meter["source_ref"]]).get(meter["source_ref"])
     return {
-        "ratio": meter["ratio"], "included": found is not None and found.included, "first_date": first.isoformat(), "first_from": None if days.at is None else _iso(days.at),
+        "ratio": meter["ratio"], "included": md.included(conn, meter["source_ref"], found), "first_date": first.isoformat(), "first_from": None if days.at is None else _iso(days.at),
         "bills": issued_bills(conn, meter["id"], before)[:MAX_BILLS] if first > start or days.at is not None else [],
         "stays": None if days.stays is None else days.stays.isoformat(),
         "changes": [{"starts_at": None if cal._ts(r["effective_from"]) == cal.local_midnight(dt.date.fromisoformat(r["effective_date"]), p.tz) else r["effective_from"], **{k: r[k] for k in ("id", "effective_date", "ratio", "ratio_before", "note", "created_at", "voided_at")},

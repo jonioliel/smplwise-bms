@@ -3,6 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-state-panel';
 import '../components/sw-building-filter';
 import '../components/sw-icon';
+import { focusIfLost } from '../components/focus-return';
+import { focusLost } from '../components/modal-stack';
 import { energyAccess, onEnergyAccess, type EnergyAccess } from '../electricity/access';
 import { href } from '../electricity/elec-routes';
 import { navigate, replaceRoute } from '../router';
@@ -135,8 +137,28 @@ export class ElecControlPage extends LitElement {
     return id && kind === 'account' ? href.account(id) : id && kind === 'customer' ? href.customer(id) : null;
   }
 
-  updated() {
+  updated(changed: Map<string, unknown>) {
     this.toggleAttribute('data-mc-ready', !!controlStore.data);
+    const before = changed.get('params') as URLSearchParams | undefined;
+    if (before && before.get('meter') !== this.params.get('meter')) void this.follow(before.get('meter'));
+  }
+
+  /** The link that opened a meter is gone with its list, and so is "back": the focus goes to the name of the meter, and on the way back to its link. */
+  private async follow(from: string | null): Promise<void> {
+    const to = this.params.get('meter');
+    const find = (root: ParentNode): HTMLElement | null => {
+      for (const e of root.querySelectorAll<HTMLElement>('*')) {
+        if (to ? e.hasAttribute('data-meter-name') : e.localName === 'a' && e.tabIndex >= 0 && new URLSearchParams((e.getAttribute('href') ?? '').split('?')[1]).get('meter') === from) return e;
+        const inner = e.shadowRoot && find(e.shadowRoot);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    // the lists are drawn after they are measured
+    for (let i = 0; i < 40 && this.isConnected && this.params.get('meter') === to && focusLost(); i += 1) {
+      await new Promise(requestAnimationFrame);
+      focusIfLost(find(this.renderRoot));
+    }
   }
 
   render() {

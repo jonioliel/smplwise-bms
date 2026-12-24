@@ -12,8 +12,8 @@ const cardsOf = (unit: string) => peopleOf(unit, 'demo').map((c, i) => ({
   app: { state: c.app ? 'paired' : 'none', link_sent_at: null, devices: c.app ? 1 : 0 },
 }));
 
-/** `more`: what the person may do beside the residents. `only`: exactly what he may do, without changing the residents (CUSTOMER-ROLE-2800). */
-export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = [], only?: readonly string[]) {
+/** `more`: what the person may do beside the residents. `only`: exactly what he may do, without changing the residents (CUSTOMER-ROLE-2800). `now`: what else is on a card at the moment it is read. */
+export async function residents(page: Page, customers: boolean, lang: 'he' | 'en' = 'he', more: readonly string[] = [], only?: readonly string[], now: () => Record<string, unknown> = () => ({})) {
   const keeps = !only || only.includes('tenants.manage');
   await installGeneratorMock(page, { perms: only ? [...only] : ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view', ...more], count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'mixed', customers } as unknown as { tickets: boolean } });
   if (lang === 'en') await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'] }));
@@ -34,7 +34,8 @@ export async function residents(page: Page, customers: boolean, lang: 'he' | 'en
     }
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: FLOORS });
     if (p === 'tenants/buildings/b1/residents') {
-      return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: keeps, can_manage: keeps, committee: false, counts: { units: units.length, cards, app: by('app'), wa: by('wa'), none: by('none'), link_sent: 2, former: 1 }, units: [...reachOf('demo').values()] });
+      return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: keeps, can_manage: keeps, committee: false, counts: { units: units.length, cards, app: by('app'), wa: by('wa'), none: by('none'), link_sent: 2, former: 1 },
+        floors: FLOORS.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })), units: [...reachOf('demo').values()] });
     }
     const of = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
     if (of) {
@@ -50,7 +51,7 @@ export async function residents(page: Page, customers: boolean, lang: 'he' | 'en
     const card = one ? cardsOf(one[1] ?? '')[Number(one[2])] : undefined;
     if (card) {
       return json(route, { card: { ...card, building_id: 'b1', floor_id: units.find((u) => u.id === card.unit_id)?.floor_id ?? '', phone_confirmed: true, wa_consent_via: 'management', marketing_consent: 'unknown',
-        link_sent_count: 0, note: '', created_at: '2026-03-01T08:00:00Z', updated_at: '2026-03-01T08:00:00Z' } });
+        link_sent_count: 0, note: '', created_at: '2026-03-01T08:00:00Z', updated_at: '2026-03-01T08:00:00Z', ...now() } });
     }
     return json(route, { code: 'not_found', user_message: 'לא נמצא', details: {} }, 404);
   });

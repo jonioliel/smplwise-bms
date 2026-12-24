@@ -60,7 +60,7 @@ class Mock {
     return named({
       building_id: 'b1', building_name: 'מגדל הדקל', site_kind: 'residential', revision: `r${this.rev}`, can_edit: true, can_manage: true, units: all.length,
       cards: all.reduce((n, u) => n + u.cards, 0), default_type: this.def, fallback_type: 'apartment',
-      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: false, default_type: f.def,
+      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, cards: f.units.reduce((m, u) => m + u.cards, 0), removable: false, default_type: f.def,
         units: f.units.map((u, i) => ({ id: u.id, floor_id: f.id, label: u.label, kind: u.vacant ? 'vacant' : this.base(u.type), type: u.type, entrance: '', sort_order: i, cards: u.cards,
           state: u.cards ? 'occupied' : u.vacant ? 'vacant' : 'empty', revision: u.revision, area_centi: null })) })),
       limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },

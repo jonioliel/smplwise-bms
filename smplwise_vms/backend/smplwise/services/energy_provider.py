@@ -32,7 +32,6 @@ from .timeutil import parse_utc, site_zone_name, zone
 Coverage = Literal["full", "partial", "none"]
 MeterState = Literal["reporting", "not_reporting", "paused", "retired"]
 UTC = dt.timezone.utc
-EXACT_S = 900
 
 
 @dataclass(frozen=True)
@@ -93,6 +92,7 @@ class BoundaryReading:
     value_wh: int | None
     exact: bool
     epoch_id: str | None
+    life_from: dt.datetime | None = None  # when the counter life of `at` began
 
 
 @dataclass(frozen=True)
@@ -531,7 +531,7 @@ class EnergyProvider:
         """(the number written on the meter in Wh, its ratio) for a reading of a meter with a transformer ratio; None without one."""
         if value_wh is None or all(s.ratio == 1 for s in self.ratios(meter_id).spans):
             return None
-        ratio = self._ratio_of(meter_id, _ts(at), self.store.reading_around(meter_id, _ts(at))[0], closing).ratio
+        ratio = self._ratio_of(meter_id, _ts(at), self._between(meter_id, _ts(at), meters.epochs(self.conn, meter_id))[2], closing).ratio
         return None if ratio == 1 else (mr.face_wh(value_wh, ratio), ratio)
 
     def _ratio_of(self, meter_id: str, t: int, before: tuple[int, int] | None, closing: bool) -> mr.Span:
@@ -541,34 +541,26 @@ class EnergyProvider:
         read = now if before is None else line.at(before[0])
         return now if read.epoch_id == now.epoch_id else read
 
+    def _between(self, meter_id: str, t: int, lives: list[sqlite3.Row]) -> tuple[int | None, bool, ec.Point | None, ec.Point | None]:
+        return ec.reading_between(*self.store.reading_around(meter_id, t), t, [_ts(parse_utc(e["started_at"])) for e in lives[1:]])
+
     def _reading_at(self, meter_id: str, at: dt.datetime, *, closing: bool = False) -> BoundaryReading:
         t = scale_at = _ts(at)
-        before, after = self.store.reading_around(meter_id, t)
+        lives = meters.epochs(self.conn, meter_id)
+        value, exact, before, after = self._between(meter_id, t, lives)
         if self.ratios(meter_id).corrected:
             until = self._ratio_of(meter_id, t, before, closing).end
             scale_at = t if until is None else min(t, until - 1)
         if closing and scale_at == t and any(x.start == t for x in self.segments(meter_id)) and self.ratios(meter_id).at(t - 1).epoch_id == self.ratios(meter_id).at(t).epoch_id:
             scale_at = t - 1  # METERS-RATIO-REST-2810: a calibration that begins at the end of a period belongs to the next one
-        value: int | None = None
-        exact = False
-        if before is not None and t - before[0] <= EXACT_S:
-            exact = True
-        if after is not None and after[0] - t <= EXACT_S:
-            exact = True
-        if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
-            value = before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
-        elif before is not None and t - before[0] <= EXACT_S:
-            value = before[1]
-        elif after is not None and before is None and after[0] - t <= EXACT_S:
-            value = after[1]
-        epoch_id = None
-        for e in meters.epochs(self.conn, meter_id):
+        epoch_id = life_from = None
+        for e in lives:
             if parse_utc(e["started_at"]).timestamp() <= t and (e["ended_at"] is None or t < parse_utc(e["ended_at"]).timestamp()):
-                epoch_id = e["id"]
+                epoch_id, life_from = e["id"], parse_utc(e["started_at"])
         # EL6: every counter value leaves on the physical meter's scale (the calibration in force at its own instant)
         return BoundaryReading(meter_id, at.astimezone(UTC), _dt(before[0]) if before else None, self.physical_at(meter_id, before[0], before[1]) if before else None,
                                _dt(after[0]) if after else None, self.physical_at(meter_id, after[0], after[1]) if after else None,
-                               self.physical_at(meter_id, scale_at, value), exact, epoch_id)
+                               self.physical_at(meter_id, scale_at, value), exact, epoch_id, life_from)
 
     def epochs(self, meter_id: str, start: dt.datetime | None = None, end: dt.datetime | None = None) -> list[EpochInfo]:
         out: list[EpochInfo] = []

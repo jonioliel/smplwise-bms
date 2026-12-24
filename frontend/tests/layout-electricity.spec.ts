@@ -16,6 +16,8 @@ const height = (w: number) => (w <= 480 ? 844 : w <= 820 ? 1100 : 900);
 // the bubbles of these screens beyond the shared set; the bill paper is a print preview (its own fixed A4 look) and is not measured
 const BUBBLE = '.card, .tile, .li, .preset, .tok, .alert, .dlg, .drawer, .expr, .menu .pop';
 const SKIP = 'elec-bill-paper, .sr, .skl, input[type="file"]';
+// the shared switch is drawn smaller than its hit area (its host's box flips it too), as in the other layout guards
+const TARGET_SKIP = 'sw-toggle';
 
 interface Screen {
   name: string;
@@ -94,7 +96,7 @@ test.describe('electricity layout guard', () => {
             await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
             await page.waitForTimeout(80);
             runs++;
-            results.push(...(await page.evaluate(inPageCheck, { ctx: `${s.name} ${skin} ${theme} ${w}`, bubble: BUBBLE, skip: SKIP, roots: [] })));
+            results.push(...(await page.evaluate(inPageCheck, { ctx: `${s.name} ${skin} ${theme} ${w}`, bubble: BUBBLE, skip: SKIP, targetSkip: TARGET_SKIP, roots: [] })));
           }
         }
       }
