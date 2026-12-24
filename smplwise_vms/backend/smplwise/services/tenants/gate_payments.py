@@ -55,7 +55,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from ...audit import audit
-from ...db import new_id, now_iso
+from ...db import new_id
 from . import activity, gate_card_units
 from . import gate_payments_store as pstore
 from . import settings_doc as sd
