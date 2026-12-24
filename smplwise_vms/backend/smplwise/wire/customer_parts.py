@@ -36,6 +36,7 @@ class CustomerBill(ExactModel):
     state: str
     to_pay: str = None
     difference: str = None
+    refund_marked: str = None  # it was marked as paid with this to refund (BILL-CORRECTED-LIST-2820)
 
 
 class CustomerBills(CustomerOwed):

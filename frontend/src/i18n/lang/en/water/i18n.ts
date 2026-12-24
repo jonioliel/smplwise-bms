@@ -293,6 +293,7 @@ export const en = {
   tPaid: 'Paid',
   tAfterFix: 'After correction {sum}',
   toRefund: 'Refund due {sum}',
+  refundMarked: 'Marked as paid with {sum} to refund',
   toAdd: 'Balance due {sum}',
   toAddOf: 'Of it, balance due {sum}',
   tLate: 'Overdue',

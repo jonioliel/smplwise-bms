@@ -255,10 +255,12 @@ class WaterBillsCorrected(WireModel):
 
 
 class WaterBillSums(WireModel):
-    """`paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits."""
+    """`paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits.
+    `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here."""
     open: str
     paid: str
     corrected: WaterBillsCorrected = None
+    refund_marked: str = None
 
 
 class WaterBillsPage(WireModel):

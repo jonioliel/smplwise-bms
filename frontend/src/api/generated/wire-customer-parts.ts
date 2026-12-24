@@ -39,6 +39,7 @@ export interface CustomerBill {
   state: string;
   to_pay?: string;
   difference?: string;
+  refund_marked?: string;
 }
 
 /** The billing customer (electricity and water). None on a customer without an account yet, and for a caller without `energy.view`. */

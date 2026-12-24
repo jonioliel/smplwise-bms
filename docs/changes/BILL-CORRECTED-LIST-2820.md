@@ -30,7 +30,8 @@ Not approved, so not built: a field "how much was paid", and taking back a "paid
 (`both_sides`) and the tile read it, so no two screens differ.
 
 * The tile: `sums.paid` is the money that was marked as paid, also when its bill was replaced since. `sums.corrected` is there only while a correction with a difference waits: `paid`, and `to_refund` or
-  `to_add`. Once the correction is marked as paid too, the tile counts it as any paid bill: 460.20, and nothing beside it.
+  `to_add`. Once the correction is marked as paid too, the tile counts it as any paid bill: 460.20. The mark does
+  not say whether the money went back, so `sums.refund_marked` goes on saying what was to refund, 283.20, and so does that bill on the card. An addition that was marked leaves nothing to tell.
 * The customers: `to_refund` and `to_add` beside `to_pay` (the card, the overview, the unit) and beside `open_balance` (the water customers); absent when there is nothing to say. `to_add` is a **part** of
   what is to pay, so the lists say "of it, balance due 50.00" and not a second debt.
 * A bill of the card has `difference`, below 0 to refund.
@@ -43,9 +44,10 @@ the name, and in the strip of a unit two more figures. A phone shows a refund in
 
 ## 5. Limits
 
-1. A bill sealed with the setting "total to pay, with a due date" is an ordinary bill to pay: whole sum, no difference said. The money of the bill before it stays in "paid".
-2. The mark holds no sum: "paid" is the sum of the bill that was marked.
-3. The sums of the tile follow the search of the page, as before.
+1. A refund that was marked is told for good, also after the money went back: nothing in the system says that it did. A field for it would be "how much was paid", which was not approved.
+2. A bill sealed with the setting "total to pay, with a due date" is an ordinary bill to pay: whole sum, no difference said. The money of the bill before it stays in "paid". Once it is marked as paid itself, the refund its text named is told as of any other.
+3. The mark holds no sum: "paid" is the sum of the bill that was marked.
+4. The sums of the tile follow the search of the page, as before.
 
 ## 6. What ran
 

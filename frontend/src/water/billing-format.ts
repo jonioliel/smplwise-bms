@@ -183,10 +183,12 @@ export function astOf(terms: Term[]): Record<string, unknown> | null {
   return ast;
 }
 
-/** What the paid sum became once bills that were paid were corrected, and the way there, each side by itself (BILL-CORRECTED-LIST-2820); nothing while no such bill waits. */
-export function correctedParts(c: { paid: string; to_refund?: string; to_add?: string } | undefined): string[] {
-  if (!c) return [];
-  return [wt('tAfterFix', { sum: fmtIls(c.paid) }), ...(c.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []), ...(c.to_add ? [wt('toAdd', { sum: fmtIls(c.to_add) })] : [])];
+/** Under the paid sum: what it became once bills that were paid were corrected, and the way there, each side by itself (BILL-CORRECTED-LIST-2820); nothing while no such
+ * bill waits. A correction that was marked as paid itself no longer waits, and what it left to refund is still said. */
+export function correctedParts(s: { corrected?: { paid: string; to_refund?: string; to_add?: string }; refund_marked?: string }): string[] {
+  const c = s.corrected;
+  return [...(c ? [wt('tAfterFix', { sum: fmtIls(c.paid) })] : []), ...(c?.to_refund ? [wt('toRefund', { sum: fmtIls(c.to_refund) })] : []), ...(c?.to_add ? [wt('toAdd', { sum: fmtIls(c.to_add) })] : []),
+    ...(s.refund_marked ? [wt('refundMarked', { sum: fmtIls(s.refund_marked) })] : [])];
 }
 
 /** Beside the balance of a customer; what is to add is a part of the balance. */

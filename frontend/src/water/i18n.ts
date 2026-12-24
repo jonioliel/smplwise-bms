@@ -308,6 +308,7 @@ const he = {
   tPaid: 'שולמו',
   tAfterFix: 'לאחר תיקון {sum}',
   toRefund: 'להחזר {sum}',
+  refundMarked: 'סומנו כשולמו עם {sum} להחזר',
   toAdd: 'להשלמה {sum}',
   toAddOf: 'מתוכם להשלמה {sum}',
   tLate: 'באיחור',

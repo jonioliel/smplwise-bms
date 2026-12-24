@@ -2315,11 +2315,15 @@ export interface WaterBillSummary {
   after_payment?: boolean;
 }
 
-/** `paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits. */
+/**
+ * `paid`: the money that was marked as paid, also when its bill was corrected since. `corrected`: only while such a correction waits.
+ * `refund_marked`: what was to refund by corrections that were marked as paid themselves; whether it was refunded is not known here.
+ */
 export interface WaterBillSums {
   open: string;
   paid: string;
   corrected?: WaterBillsCorrected;
+  refund_marked?: string;
 }
 
 export interface WaterBillVoid {

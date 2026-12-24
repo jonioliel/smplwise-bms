@@ -361,6 +361,7 @@ export const en = {
   'תוקן אחרי תשלום': 'Corrected after payment',
   'להשלמה {sum}': 'Balance due {sum}',
   'להחזר {sum}': 'Refund due {sum}',
+  'סומן כשולם עם {sum} להחזר': 'Marked as paid with {sum} to refund',
   'להחזר': 'Refund due',
   'מתוכם להשלמה {sum}': 'Of it, balance due {sum}',
   'מתוכם להשלמה': 'Of it, balance due',

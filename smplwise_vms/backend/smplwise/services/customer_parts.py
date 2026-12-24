@@ -96,11 +96,12 @@ def _bills(reach: Reach, c: Mapping[str, Any], today: str) -> dict[str, Any] | N
     for u, (only, ids) in mine.items() if eid else ():
         found = reach.conn.execute(f"SELECT * FROM {UTILITIES[u][0]}_bills WHERE customer_id = ? AND state IN ('issued', 'sent', 'paid'){only} "
                                    "ORDER BY state = 'paid', period_end DESC, revision DESC LIMIT ?", (eid, *ids, BILLS_SHOWN)).fetchall()
-        differences = bl.after_payment(KINDS[u], reach.conn, found)
+        differences, refunds = bl.after_payment(KINDS[u], reach.conn, found), bl.refunds_marked(KINDS[u], reach.conn, found)
         items += [{"id": b["id"], "utility": u, "account_id": b["account_id"], "number": b["number"] or "", "starts_on": b["period_start"],
                    "ends_on": _last_day(b["period_end"]), "due_date": b["due_date"], "total": b["total"] or "0", "state": _state(b, today),
                    **({"due_date": None, "state": "corrected", "to_pay": str(max(differences[b["id"]], Decimal("0.00"))), "difference": str(differences[b["id"]])}
-                      if b["id"] in differences else {})} for b in found]
+                      if b["id"] in differences else {}),
+                   **({"refund_marked": str(refunds[b["id"]])} if b["id"] in refunds else {})} for b in found]
     items.sort(key=lambda b: b["ends_on"], reverse=True)
     items.sort(key=lambda b: b["state"] == "paid")
     return {**((owed(reach, today, eid) or {}).get(eid or "") or _owed([])), "items": items}

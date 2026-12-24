@@ -71,6 +71,8 @@ export interface Bill {
   left?: number;
   /** Of a corrected bill: to what was paid before it, below 0 to refund. */
   difference?: number;
+  /** It was marked as paid with this to refund. */
+  refundMarked?: number;
   state: BillState;
   /** What it is for, when the period does not say it (a charge of the building). */
   title?: string;
