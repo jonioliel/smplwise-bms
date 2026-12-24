@@ -308,7 +308,7 @@ function renderBackup(h: SystemDiagnostics) {
     <sw-card heading=${tr('אוטומטי ו־Rollback')}>
       <div class="row"><span class="lbl">${tr('לפני כל עדכון גרסה')}<span class="muted">${tr('עותק של הנתונים נכתב לפני שהגרסה החדשה נוגעת במסד; נשמרים {v} האחרונים', { v: h.backupPolicy['auto-pre-upgrade'] ?? 5 })}</span></span><sw-badge kind="live" label=${tr('פעיל')}></sw-badge></div>
       <div class="row"><span class="lbl">${tr('יומי')}<span class="muted">${tr('עותק אחד ביום, נשמרים {v} האחרונים', { v: h.backupPolicy['auto-daily'] ?? 7 })}</span></span><sw-badge kind="live" label=${tr('פעיל')}></sw-badge></div>
-      <div class="row"><span class="lbl">Rollback<span class="muted">${tr('חוזרים לגרסה קודמת דרך Home Assistant ואז משחזרים את הגיבוי "לפני עדכון" (החלפה)')}</span></span><span class="ltr">${h.version || '…'}</span></div>
+      <div class="row"><span class="lbl">Rollback<span class="muted">${tr('קודם משחזרים כאן את הגיבוי "לפני עדכון" (החלפה), ורק אחר כך מתקינים את הגרסה הקודמת')}</span></span><span class="ltr">${h.version || '…'}</span></div>
       <div class="row"><span class="lbl">${tr('גיבוי Home Assistant')}<span class="muted">${tr('ה־Add-on מוגדר backup: hot, ולכן /data (כולל הגיבויים האלה) נכלל גם בגיבוי המלא של HA')}</span></span></div>
     </sw-card>
   </div>

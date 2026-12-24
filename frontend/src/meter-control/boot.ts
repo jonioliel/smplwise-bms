@@ -6,6 +6,7 @@
  *   &data=worst | one      the names and the loads that break a screen; a building of one meter
  *   &data=mainsilent | nomain  a main meter without a number for today; a building without one
  *   &data=notree           the same building before anybody said which meter feeds which
+ *   &sums=dash | building    METER-SUM-SETTINGS-2800: a dash for main meters nobody placed; the numbers of the meters page stay of the whole building
  *   &data=extreme          METERS-A11Y-EXTREME-2790: what real installations have and an invented one forgets (fixtures.ts `extreme`)
  */
 import { html, type TemplateResult } from 'lit';
@@ -14,6 +15,7 @@ import { mt } from '../i18n/meter-control';
 import { useBuilding } from './building';
 import { FLOORS, extreme, keepOnly, silenceMain, unitsOnly, worstNames } from './fixtures';
 import { controlStore } from './store';
+import { demoSums } from '../electricity/control-mock';
 
 const FOLDED = 'sw.elec.meters.collapsed';
 
@@ -30,6 +32,8 @@ async function start(search: string): Promise<TemplateResult> {
   if (data === 'nomain') unitsOnly();
   if (data === 'extreme') extreme();
   useBuilding({ placed: data !== 'notree' });
+  if (q.get('sums') === 'dash') demoSums({ unplaced_mains: 'dash' });
+  if (q.get('sums') === 'building') demoSums({ place_sums: 'building' });
   // twelve floors with a unit for each meter: the tree of the meters page opens folded, as a person who works with it would leave it
   if (localStorage.getItem(FOLDED) === null) localStorage.setItem(FOLDED, JSON.stringify(FLOORS));
   if (q.get('mockup') === 'meters-today') INFRA_ELECTRICITY_PAGES.splice(INFRA_ELECTRICITY_PAGES.findIndex((p) => p.id === 'control'), 1);

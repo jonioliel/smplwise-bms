@@ -25,6 +25,7 @@ async function preview(page: Page, grow: (v: TurnoverPreview) => TurnoverPreview
   await expect(page.locator('[data-stage=choose]')).toBeVisible();
   await page.locator('[data-field=ends]').fill('2026-12-15');
   await page.locator('[data-field=starts]').fill('2026-12-18');
+  await expect(page.locator('[data-resident]').first(), 'the residents of the place come after the dates').toBeVisible();
   for (const one of await page.locator('[data-resident]').all()) await one.click();
   await page.locator('[data-look]').click();
   await expect(page.locator('[data-stage=preview]')).toBeVisible();

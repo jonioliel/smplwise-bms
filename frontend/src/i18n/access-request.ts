@@ -54,7 +54,7 @@ const he = {
   endsWithTicket: 'הגישה מסתיימת כשהקריאה נסגרת',
   doors: 'דלתות',
   searchDoor: 'חיפוש עמדה או דלת',
-  doorN: 'דלת {n}',
+  doorN: 'מנעול {n}',
   lockedStations: 'עמדות ללא הרשאה ({n})',
   noStations: 'אין עמדות שאפשר לבקש עבורן גישה.',
   offline: 'WisKey לא זמין · רשימת הדלתות נכונה ל־{t}',

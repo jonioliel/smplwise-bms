@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ApiError, apiBlob, apiResponse, setUnauthorizedHandler } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-API-BLOB-2436 (docs/changes/CR-API-BLOB-2436.md, review 07:F5): binary reads go through the client's own `send` path, so they
 // get the remote channel's 401 refresh-and-retry and the one error model. No browser page.
@@ -110,3 +111,5 @@ test.describe('apiBlob', () => {
     });
   });
 });
+
+leavesNoGlobals();

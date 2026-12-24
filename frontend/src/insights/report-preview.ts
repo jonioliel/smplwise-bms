@@ -80,14 +80,17 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       if (!e) return { head, body: nothing };
       if (!e.available) return { head, body: html`<div class="muted">${T('noData')}</div>` };
       const ch = e.change_pct;
+      const virtual = e.virtual_kwh ?? null;
+      const total = virtual === null ? `${fmtNum(e.total_kwh)} ${T('kwh')}` : '–';
       return {
         head,
-        right: html`<span class="num">${fmtNum(e.total_kwh)} ${T('kwh')}</span>`,
+        right: html`<span class="num">${total}</span>`,
         body: html`<div class="split"><div class="tw"><table><thead><tr>${th(lang, 'meter')}${th(lang, 'kwh', 'n')}${th(lang, 'prevMonthCol', 'n')}${th(lang, 'lastYear', 'n hide-m')}</tr></thead>
             <tbody>${e.meters.map((m) => html`<tr><td>${m.name}</td><td class="n">${fmtNum(m.kwh)}</td><td class="n">${fmtNum(m.prev_kwh)}</td><td class="n hide-m">${fmtNum(m.last_year_kwh)}</td></tr>`)}</tbody></table></div>
           <table class="sumtab"><tbody>
-            <tr><td>${T('total')}</td><td class="n">${fmtNum(e.total_kwh)} ${T('kwh')}</td></tr>
-            <tr><td>${T('prevMonthCol')}</td><td class="n">${fmtNum(e.prev_total_kwh)} ${T('kwh')}</td></tr>
+            <tr><td>${T('total')}</td><td class="n">${total}</td></tr>${virtual === null ? nothing : html`
+            <tr data-virtual><td>${T('virtualMeter')}</td><td class="n">${fmtNum(virtual)} ${T('kwh')}</td></tr>`}
+            <tr><td>${T('prevMonthCol')}</td><td class="n">${(e.prev_virtual_kwh ?? null) === null ? `${fmtNum(e.prev_total_kwh)} ${T('kwh')}` : `– (${T('virtualSum', { n: fmtNum(e.prev_virtual_kwh) })})`}</td></tr>
             <tr><td>${T('change')}</td><td class="n ${ch !== null && ch !== undefined ? (ch > 0 ? 'up' : ch < 0 ? 'down' : '') : ''}">${fmtChange(ch, lang)}</td></tr>
           </tbody></table></div>`,
       };

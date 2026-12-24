@@ -28,10 +28,11 @@ MAX_CHARGE_LINES = 96  # EL5: a time-of-use bill has one line per price piece x 
 MAX_TOU_DAYS = 400
 MAX_TOU_BANDS = 8
 MAX_HISTORY = 24
-MAX_NOTES = 40
+MAX_NOTES = 400  # a bill has 40 at most, and beside them one for every false jump that was taken off (energy_billing.kept_notes)
 MAX_NOTES_CHARS = 2000
 MAX_NAME_CHARS = 200
 MAX_LINE_CHARS = 300
+MAX_PAY_CHARS = 500
 
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f  ]")
 # Bidi embeddings, overrides and isolates (U+202A-202E, U+2066-2069) can visually reorder the surrounding text.
@@ -179,6 +180,25 @@ class Customer:
 
 
 @dataclass(frozen=True)
+class HowToPay:
+    """How to pay, as it was sealed into the bill (services/how_to_pay.py); an empty field is not printed."""
+
+    payee: str = ""
+    bank: str = ""
+    branch: str = ""
+    account: str = ""
+    link: str = ""
+    phone: str = ""
+    text: str = ""
+
+    @property
+    def lines(self) -> tuple[tuple[tuple[str, str], ...], ...]:
+        """The printed lines, each of (name, value): where to transfer; the payment site and whom to ask."""
+        rows = ((("למי משלמים", self.payee), ("בנק", self.bank), ("סניף", self.branch), ("חשבון בנק", self.account)), (("קישור לתשלום", self.link), ("טלפון לבירורים", self.phone)))
+        return tuple(row for row in (tuple((name, value) for name, value in r if value) for r in rows) if row)
+
+
+@dataclass(frozen=True)
 class MeterLine:
     name: str
     start_reading: Decimal | None  # None: no reading at the period start (printed as "לא נקלט")
@@ -267,7 +287,9 @@ class BillSnapshot:
     tou_daily: tuple[TouDay, ...] = ()  # EL5: the daily time-of-use table (empty for a fixed price)
     start_time: str = ""  # HH:MM of a bill that begins, or ends, inside a day (TURNOVER-HOUR-AND-CARD-2800)
     end_time: str = ""
+    pay: HowToPay | None = None  # None: the bill was issued without it
     water: bool = False  # the quantities (the `..kwh` fields) are cubic metres, 3 places
+    removed: bool = False  # a false jump was taken off a meter: its consumption is less than its readings say (BILL-REVIEW-FIXES-2800)
 
     @property
     def days(self) -> int:
@@ -339,9 +361,11 @@ class BillSnapshot:
                 general.append(text)
 
         meters: list[MeterLine] = []
+        removed = False
         for m in _list(raw, "meters", MAX_METER_LINES):
             if not isinstance(m, Mapping):
                 raise BillSnapshotError("meters: objects expected")
+            removed = removed or bool(m.get("removed"))
             coefficient = to_decimal(m.get("coefficient", "1"), "meters.coefficient")
             start, end = _obj(m, "start"), _obj(m, "end")
             flagged = m.get("reported_to_end") is False
@@ -396,7 +420,7 @@ class BillSnapshot:
         due = _opt_date(bill.get("due_date") or bill.get("expected_due_date"), "bill.due_date")
         return cls(
             mark=mark, number=number, period_start=p_start, period_end=p_end, start_time=start_time, end_time=end_time, business=business, customer=customer,
-            meters=tuple(meters), charges=tuple(charges),
+            meters=tuple(meters), removed=removed, charges=tuple(charges),
             total_kwh=to_decimal(totals.get(q), f"totals.{q}"), water=water,
             subtotal=to_decimal(totals.get("amount_ex_vat"), "totals.amount_ex_vat"),
             vat_total=to_decimal(totals.get("vat_amount"), "totals.vat_amount"),
@@ -412,7 +436,14 @@ class BillSnapshot:
             footer_note=clean_text(biz.get("footer_note"), MAX_NOTES_CHARS, multiline=True),
             previous_kwh=prev_kwh, history=points, same_period_last_year=ly,
             snapshot_hash=str(raw["sealed_id"]) if _SEALED_ID.match(str(raw.get("sealed_id") or "")) else sealed_id(raw),
-            tou_bands=tou_bands, tou_daily=tou_daily)
+            tou_bands=tou_bands, tou_daily=tou_daily, pay=_how_to_pay(raw.get("how_to_pay")))
+
+
+def _how_to_pay(value: Any) -> HowToPay | None:
+    if not isinstance(value, Mapping):
+        return None
+    said = {k: clean_text(v, MAX_PAY_CHARS, multiline=k == "text") for k in HowToPay.__dataclass_fields__ if isinstance(v := value.get(k), str)}
+    return HowToPay(**said) if any(said.values()) else None
 
 
 def _tou_table(t: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[TouDay, ...]]:

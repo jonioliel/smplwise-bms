@@ -50,7 +50,7 @@ function typeOf(w: Wire.ControlMeter, m: Meter): { type: string; typeName: strin
 
 /** One alert of the server, on the meter of the page. */
 export const alertOn = (meter: ControlMeter, a: Wire.MeterAlert): MeterAlert => ({
-  kind: a.kind, meter, value: a.value, slot: (a.slot ?? '') as Slot, missing: a.missing,
+  kind: a.kind, meter, value: a.value, limit: a.limit, slot: (a.slot ?? '') as Slot, missing: a.missing,
   // a counter that never moved has no beginning: the day the alert was written is not when it stopped
   since: a.kind === 'never' ? null : ms(a.started_at), until: ms(a.ended_at),
 });
@@ -65,7 +65,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
     const spot = spotOf(m);
     const type = typeOf(w, m);
     return {
-      id: m.id, name: m.name, status: m.status, role: w.role, parent: w.parent_id, placed: w.placed, model: w.model ?? '', address: w.address, ...type,
+      id: m.id, name: m.name.trim() || mt('noName'), status: m.status, role: w.role, parent: w.parent_id, placed: w.placed, model: w.model ?? '', address: w.address, ...type,
       floor: m.floor_id ?? m.floor_name ?? '_none', floorName: m.floor_name ?? '', spotId: spot.id ?? '', spot: spot.name ?? '',
       customer: w.customer?.name ?? null, customerId: w.customer?.id ?? null, accounts: w.accounts,
       whose: w.customer?.name ?? (w.accounts.length > 1 ? (w.accounts.length === 2 ? mt('inTwo') : mt('inMany', { n: w.accounts.length })) : w.role === 'unit' && said.customers_visible ? mt('noCustomer') : type.typeName),

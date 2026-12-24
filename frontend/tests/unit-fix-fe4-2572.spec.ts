@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ApiError } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // FIX-FE4-2572 (deep review 2.57 FRONTEND-CORE, fourth pass FE4-NN). Node only: a stubbed fetch, the real modules. Every module under
 // test is imported INSIDE its test, so a run against the code before the fix fails test by test (a missing export or the old behaviour)
@@ -179,3 +180,5 @@ test('FE4-08: without the rules the viewer gets the status\'s window, else none 
   expect(out).toEqual({ m1: null, m2: 'off' });
   expect(calls).toHaveLength(0);
 });
+
+leavesNoGlobals();

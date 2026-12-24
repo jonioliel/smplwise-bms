@@ -58,6 +58,14 @@ def reading(x: Decimal | None) -> str:
 # METERS-RATIO-2790: under a reading of a meter with a transformer ratio, the number that is written on the meter. The rule is on the page only
 # when there is one: the page of every other bill is as it was.
 FACE_CSS = ".face { direction: rtl; font-size: 7.5pt; color: #5b6a85; font-weight: 400; }\n"
+# how to pay (BILL-PAPER-HOW-TO-PAY-2800); like FACE_CSS only on a page that has it, so a bill without it is the same page to the letter
+PAY_CSS = """
+.pay { display: flex; gap: 5mm; margin-top: 2.5mm; border: 1px solid #c9d0dd; border-radius: 2.5mm; padding: 2mm 5mm; font-size: 9pt; break-inside: avoid; }
+.pay > .ph2 { flex: none; }
+.pay > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pay .it { display: inline-block; max-width: 100%; margin-inline-end: 5mm; vertical-align: top; }
+.pay .pt { white-space: pre-line; }
+"""
 
 
 def ratio_text(start: tuple[Decimal, Decimal] | None, end: tuple[Decimal, Decimal] | None) -> str:
@@ -390,6 +398,14 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     two = f'<div class="two"><div class="bx">{"<br>".join(cust_lines)}</div><div class="bx">{"<br>".join(per_lines)}</div></div>'
     big = f'<div class="big"><span>סה״כ לתשלום</span><b>{with_shekel(s.total)}</b></div>'
 
+    # --- how to pay, beside what is to pay: numbers and addresses from left to right
+    pay = ""
+    if s.pay:
+        lines = "".join("<div>" + "".join(f'<span class="it">{name}: <b>{num(v) if name in ("סניף", "חשבון בנק", "טלפון לבירורים") else typed(v)}</b></span>' for name, v in row) + "</div>"
+                        for row in s.pay.lines)
+        text = f'<div class="pt">{typed(s.pay.text)}</div>' if s.pay.text else ""
+        pay = f'<div class="pay"><b class="ph2">איך משלמים</b><div>{lines}{text}</div></div>'
+
     # --- meters
     flagged = []
     rows = []
@@ -439,7 +455,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
         base.append(E(s.price_note))
     # I18N-SYSNOTES-2631: the catalogue notes of bill_pdf_engine's plain layout (smplwise/sysnote_text.py `bill.pdf_*`); the bill is a
     # Hebrew document and prints their Hebrew, byte for byte as before
-    base.append(note("bill.pdf_readings"))
+    base.append(note("bill.pdf_readings_removed" if s.removed else "bill.pdf_readings"))
     line = " ".join(base)
     if s.previous_kwh is not None:
         line += " " + note("bill.pdf_previous", kwh=num(kwh(s.previous_kwh)))
@@ -468,7 +484,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     wm = f'<div class="wm {"void" if s.mark == "void" else ""}">{E(mark)}</div>' if mark else ""
     # the past periods and the notes go to the next page together, never the notes alone
     tail = f"<div class='tail'>{chart_section(s)}{''.join(notes_html)}</div>"
-    body = "".join([runhash, wm, header, two, big, meters, formula, charges, tail, tou_daily_section(s)])
+    body = "".join([runhash, wm, header, two, big, pay, meters, formula, charges, tail, tou_daily_section(s)])
     return (f'<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>{E(title)}</title>'
-            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}</style></head>'
+            f'<meta name="author" content="SmplWise Arx"><style>{_css(E(biz.accent))}{FACE_CSS if any(m.start_face or m.end_face for m in s.meters) else ""}{PAY_CSS if s.pay else ""}</style></head>'
             f"<body>{body}</body></html>")

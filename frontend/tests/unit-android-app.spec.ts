@@ -11,6 +11,7 @@ import {
   switchServer,
   withoutAppParam,
 } from '../src/arx/android-app';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-008 §9: "inside the Android app" detection - the own-WebView shell's injected `window.ArxApp`, and the
 // `?app=android` both Android apps add to the URL they open. Node only (a fake window where one is needed).
@@ -112,3 +113,5 @@ test('in a plain browser nothing app-specific shows', () => {
   expect(inAndroidApp()).toBe(false);
   expect(inAndroidShell()).toBe(false);
 });
+
+leavesNoGlobals();

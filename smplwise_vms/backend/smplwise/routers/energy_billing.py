@@ -16,15 +16,17 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from ..auth import get_conn, get_read_conn, read_gate, settings_of
 from ..audit import audit
 from ..errors import ApiError
 from ..i18n import lang_of
 from ..rbac import INSTALLATION, Principal, authorize, require
-from ..services import account_span, bill_gaps, customers, how_to_pay
+from ..services import account_span, bill_gaps, customers
+from ..services import before_issue
 from ..services import bill_ledger as bl
+from ..services import bill_removed
 from ..services import energy_billing as eb
 from ..services import energy_billing_store as store
 from ..services import energy_billing_pdf as pdfseam
@@ -222,6 +224,9 @@ class SettingsPut(_Body):
     numbering: NumberingIn | None = None
     auto: AutoIn | None = None
     how_to_pay: HowToPayIn | None = None
+    pay_confirm: Literal["ask", "ask_and_tell", "log"] | None = None
+    pay_on_paper: StrictBool | None = None
+    pay_confirmed: str | None = Field(default=None, max_length=64)  # `details.confirm` of the 409 that asked
 
 
 class BillCreate(_Body):
@@ -237,6 +242,17 @@ class IssueIn(_Body):
     row_version: int
     client_request_id: str = RID
     issue_date: dt.date | None = None
+    seen: str | None = Field(default=None, max_length=64)  # BILL-SAME-DAYS-WARN-2800: the `revision` of what the person was told (before-issue)
+    reason: str | None = Field(default=None, max_length=300)  # BILL-JUMP-HOLD-2800: why, when a reading of the meter is unusual (`reason_required`)
+
+
+class JumpIn(_Body):
+    """BILL-JUMP-REMOVE-2800: a false jump of a meter, named by its meter and time as `before-issue` says it. `amount`: taken off; null: put back."""
+    row_version: int
+    meter_id: str = Field(max_length=64)
+    at: str = Field(max_length=32)
+    amount: str | None = Field(default=None, max_length=24)
+    reason: str = Field(default="", max_length=300)
 
 
 class SentIn(_Body):
@@ -562,7 +578,7 @@ def formula_check(request: Request, principal: Principal = Depends(_form), raw: 
     names = eb.meter_names(provider, comp.meter_ids)
     values = {}
     meters = []
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names):
         w = meter_window(provider, mid, [a, b])
         values[mid] = w.wh
         meters.append({"meter_id": mid, "name": names.get(mid, mid), "kwh": px.s2(w.wh / 1000)})
@@ -844,12 +860,12 @@ def put_settings(request: Request, principal: Principal = Depends(_manage), raw:
     body = _parse(request, raw, SettingsPut)
     patch = body.model_dump(exclude_unset=True, exclude_none=True)
     base = patch.pop("base_revision", None)
-    before = eb.read_settings(conn)["how_to_pay"]
-    out, changed = eb.update_settings(conn, patch, base, principal.display_name or principal.username)
+    confirmed = patch.pop("pay_confirmed", None)
+    before = eb.read_settings(conn)
+    by = principal.display_name or principal.username
+    out, changed = eb.update_settings(conn, patch, base, by, confirmed)
     audit(conn, actor=principal, action="energy.billing_settings.update", decision="allowed", resource_type="energy_settings", resource_id="billing", request_id=_rid(request), details={"sections": changed})
-    said = how_to_pay.logged(before, out["how_to_pay"])
-    if said:  # RESIDENT-BILLS-2790: its own row, because it is where residents are told to send money
-        audit(conn, actor=principal, action="energy.billing_settings.how_to_pay", decision="allowed", resource_type="energy_settings", resource_id="how_to_pay", request_id=_rid(request), details=said)
+    enotify.pay_details_saved(conn, before, out, by, principal, _rid(request))
     return out
 
 
@@ -962,7 +978,7 @@ def recalculate(bid: str, request: Request, principal: Principal = Depends(_issu
     if bill["state"] != "draft":
         raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
     rights.on_draft(rconn, principal, BILLS, bill)
-    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
+    acc = bl.owned(eb.get_account_any(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     with limits.recompute(request.app, _user_key(principal), bid):  # ELECBILL77: per user + installation window, and one computation per bill at a time
         comp = eb.compute(rconn, get_provider(rconn, settings_of(request)), acc, p, origin=bill["origin"], replaces=_replaces(rconn, bill), bill_id=bid)
@@ -978,6 +994,44 @@ def delete_bill(bid: str, request: Request, row_version: int = Query(...), princ
     return Response(status_code=204)
 
 
+@router.get("/energy/bills/{bid}/before-issue", **wire(W.EnergyBeforeIssue))
+def bill_before_issue(bid: str, request: Request, principal: Principal = Depends(_issuing), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the issue dialog says: days of this draft that another issued bill already charges, and unusual readings of its meters."""
+    return before_issue.preview(eb.KIND, conn, eb.get_bill(conn, bid), get_provider(conn, settings_of(request))).api()
+
+
+def _jump(request: Request, conn: sqlite3.Connection, principal: Principal, bid: str, body: JumpIn, preview: bool = False) -> tuple[sqlite3.Row, bill_removed.Change]:
+    bill = eb.get_bill(conn, bid)
+    if bill["state"] != "draft":
+        raise ApiError(409, "bill_not_draft", "החיוב אינו טיוטה.", details={"state": bill["state"]})
+    rights.on_draft(conn, principal, BILLS, bill)
+    bl.check_version(bill, body.row_version)
+    acc, provider = bl.owned(eb.get_account_any(conn, bill["account_id"]), bill), get_provider(conn, settings_of(request))
+    p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
+    return bill, bill_removed.change(eb.KIND, conn, bill, provider, body.meter_id, body.at, body.amount, None if preview else body.reason, lambda off: eb.compute(
+        conn, provider, acc, p, origin=bill["origin"], replaces=_replaces(conn, bill), bill_id=bid, removals=off))
+
+
+@router.post("/energy/bills/{bid}/jumps", **wire(W.EnergyBill))
+def change_jump(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """Takes a false jump of a meter off a draft, or puts it back; with a reason, and only for whoever issues bills. The reading itself stays."""
+    body = _parse(request, raw, JumpIn)
+    with limits.recompute(request.app, _user_key(principal), bid):
+        bill, change = _jump(request, rconn, principal, bid, body)
+        with _db(request).connection(label="energy.bill.jump") as w:
+            bill_removed.store(eb.KIND, w, bill, change, principal, _rid(request), body.row_version)
+            return _bill(w, principal, eb.get_bill(w, bid))
+
+
+@router.post("/energy/bills/{bid}/jumps/preview", **wire(W.EnergyJumpPreview))
+def preview_jump(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """What the bill would come to after it. Writes nothing."""
+    body = _parse(request, raw, JumpIn)
+    with limits.recompute(request.app, _user_key(principal), bid):
+        comp = _jump(request, rconn, principal, bid, body, preview=True)[1].comp
+        return {"amount": comp.kwh, "total": comp.total}
+
+
 @router.post("/energy/bills/{bid}/issue", **wire(W.EnergyBill))
 def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), raw: bytes = Depends(_raw_body), rconn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     body = _parse(request, raw, IssueIn)
@@ -989,7 +1043,7 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
     rights.on_draft(rconn, principal, BILLS, bill)
     if bill["row_version"] != body.row_version:
         raise ApiError(409, "revision_conflict", "החיוב שונה בינתיים. יש לרענן ולנסות שוב.", details={"current_revision": bill["row_version"]})
-    acc = bl.owned(eb.get_account(rconn, bill["account_id"]), bill)
+    acc = bl.owned(eb.get_account_any(rconn, bill["account_id"]), bill)
     p = per.Period(eb._date(bill["period_start"]), eb._date(bill["period_end"]))
     today = _today(acc["timezone"])
     if today < p.end:
@@ -1013,7 +1067,8 @@ def issue(bid: str, request: Request, principal: Principal = Depends(_issuing), 
             fresh = eb.get_bill(w, bid)
             raise ApiError(409, "draft_stale", "הנתונים התעדכנו מאז שהטיוטה הוצגה. יש לעיין בטיוטה המעודכנת ולהנפיק שוב.",
                            details={"old_total": bill["total"], "new_total": comp.total, "old_kwh": bill["kwh"], "new_kwh": comp.kwh, "row_version": fresh["row_version"]})
-        eb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id)
+        eb.seal(w, cur, comp, actor=principal, issue_date=issue_date, request_id=_rid(request), client_request_id=body.client_request_id,
+                found=before_issue.look(eb.KIND, w, cur, comp.snapshot, comp.readings), seen=body.seen, reason=body.reason)
         return _bill(w, principal, eb.get_bill(w, bid))
 
 

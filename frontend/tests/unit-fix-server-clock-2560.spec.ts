@@ -6,6 +6,7 @@ import { ApiError, apiResponse, post, setStepUpHandler } from '../src/api/client
 import { noteDateHeader, noteServerTime, resetServerClock, serverNow, serverOffset } from '../src/api/server-clock';
 import { canConfirm } from '../src/access-control/people-csv-verify-logic';
 import { secondsLeft } from '../src/access-control/profiles-logic';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // FIX-SERVER-CLOCK-2560 (deep review 2.56: VD-01, VD-03, FE-01, FE-03, FE-04, WA-01): every client-stamped expiry of a command is on the
 // SERVER's clock (api/server-clock.ts); the clock learns only from short round trips; a physical action confirmed through step-up is
@@ -273,3 +274,5 @@ test('a settings change confirmed through step-up is still re-sent byte for byte
     expect(calls[1].body).toBe(calls[0].body);
   });
 });
+
+leavesNoGlobals();

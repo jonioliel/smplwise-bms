@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { instantDayTime, pairingHeldUntil } from '../src/tenants/residents-logic';
 import { resumePairing } from '../src/tenants/residents-api';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // TENANTS-GATE-PAIR-RESUME-2730: the resident card's "resume pairing" key - when it shows, the end time it names, and the call it
 // makes (the existing POST /tenants/cards/{id}/pairing/resume, `tenants.manage`). Node only, a stubbed fetch; invented ids only.
@@ -50,3 +51,5 @@ test('the key calls the existing resume route once and returns the number\'s pai
     }
   }
 });
+
+leavesNoGlobals();

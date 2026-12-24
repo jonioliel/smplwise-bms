@@ -97,7 +97,7 @@ def log(conn: sqlite3.Connection, p: EnergyProvider, meter: sqlite3.Row) -> dict
     before = cal.local_midnight(first - dt.timedelta(days=1), p.tz)
     found = md.find_for(conn, [meter["source_ref"]]).get(meter["source_ref"])
     return {
-        "ratio": meter["ratio"], "included": found is not None and found.included, "first_date": first.isoformat(), "bills": issued_bills(conn, meter["id"], before)[:MAX_BILLS] if first > start else [],
+        "ratio": meter["ratio"], "included": md.included(conn, meter["source_ref"], found), "first_date": first.isoformat(), "bills": issued_bills(conn, meter["id"], before)[:MAX_BILLS] if first > start else [],
         "stays": None if days.stays is None else days.stays.isoformat(),
         "changes": [{**{k: r[k] for k in ("id", "effective_date", "ratio", "ratio_before", "note", "created_at", "voided_at")},
                      "created_by_name": names.get(r["created_by"] or "")} for r in rows],
@@ -181,5 +181,5 @@ def save(conn: sqlite3.Connection, meter: sqlite3.Row, p: Plan, *, note: str | N
     conn.execute("UPDATE energy_meter_epochs SET ratio = ? WHERE id = ?", (p.began, p.epoch_id))
     if p.before is not None:
         em.set_before(conn, p.epoch_id, p.before.quarter_wh, p.before.day_wh, p.before.estimated)
-    conn.execute("UPDATE energy_meters SET ratio = ?, max_kw = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (v["ratio"], v["max_kw"], now, meter["id"]))
+    conn.execute("UPDATE energy_meters SET measured_kw = NULL, measured_at = NULL, ratio = ?, max_kw = ?, revision = revision + 1, updated_at = ? WHERE id = ?", (v["ratio"], v["max_kw"], now, meter["id"]))
     return cid

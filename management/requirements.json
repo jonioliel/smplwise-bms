@@ -21866,8 +21866,8 @@
   },
   {
     "id": "R-BILL-SAME-DAYS-WARN-2800-1",
-    "title": "Before a bill is issued the screen says what is worth a look: days that are on another bill, and readings that need a person's eye",
-    "statement": "When the parts of a meter that the accounts take on a day add up to more than the whole, the person who issues is told which bill and which days, and decides; A meter that is shared by parts up to the whole is not asked about; The automatic run leaves such a bill as a draft with the reason and sends a notice, in electricity and in water; An issued bill does not change",
+    "title": "Before a bill is issued: days that were billed already on the same meter, and readings that were not ordinary",
+    "statement": "A meter that is divided between accounts up to a whole is not said; over a whole the other bills and the days are named; A jump, counted or not, a restart and a reading that is still held are said with the day and the amount; Days whose readings were deleted are said and stop nothing; The automatic generation leaves such a bill as a draft, and the notice and the list say why; Issuing anyway is kept with who and when; Two people who issue together: the second one is told",
     "task_ids": [
       "BILL-SAME-DAYS-WARN-2800"
     ],
@@ -21914,8 +21914,8 @@
   },
   {
     "id": "R-DOOR-NAMES-AND-STALE-2800-1",
-    "title": "One word for a numbered door on every screen, and the doors of a guest invitation told apart",
-    "statement": "A door without a name is \"lock N\" on every screen, in every language and in the texts of the server; A call on the home screen offers only the doors its station can open; Two doors of a guest invitation never read the same; The page of a station shows its whole name; After a choice in the actions menu of a person the focus stays in the dialog",
+    "title": "A door opens over a live connection only; every door has one name on every screen",
+    "statement": "A door opens only over a live WisKey connection and with the copy of the stations, by one rule for both transports and every caller; otherwise nothing is signed or sent, and the attempt and its outcome are audited; A call on the home screen offers only the doors its station can open; The doors of a guest invitation are told apart; A numbered door is 'lock N' on every screen and in every language; A long station name can be read whole; After a choice in the actions menu of a person the focus stays in the dialog",
     "task_ids": [
       "DOOR-NAMES-AND-STALE-2800"
     ],
@@ -21978,8 +21978,8 @@
   },
   {
     "id": "R-A11Y-EXTREME-2800-1",
-    "title": "The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen",
-    "statement": "No sum is cut and no name covers a sum, at 360, 390, 768, 1024 and 1366 pixels; The final bill of a turnover shows its amount on a tablet held upright; What is found in the residents' bills is corrected on their own branch",
+    "title": "The card of a customer, the turnover and the meter pages with the data of real installations",
+    "statement": "Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole; On a phone all the alerts can be reached after one kind was chosen; The keyboard keeps its place in the meter pages and in the wizard, and a screen reader is told what each field, chart and pager is",
     "task_ids": [
       "A11Y-EXTREME-2800"
     ],
@@ -22026,8 +22026,8 @@
   },
   {
     "id": "R-TENANT-COUNT-2800-1",
-    "title": "A resident of several units is counted once in every sum of the building tree",
-    "statement": "In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum",
+    "title": "A person who holds several units is counted once on a floor, in the building and in a search",
+    "statement": "Somebody with two units on one floor and one on another is one person on each floor and one in the building; A unit still shows everybody who is in it; One function on the server counts; no screen adds up the counts of the units",
     "task_ids": [
       "TENANT-COUNT-2800"
     ],
@@ -22122,8 +22122,8 @@
   },
   {
     "id": "R-MAIL-BY-PERSON-2800-1",
-    "title": "A mail address receives only the notifications that are open to its person",
-    "statement": "An address that belongs to a person receives only what is open to that person, as on the telephone, in the browser and on WhatsApp; The settings choose between by person and all the notifications of the installation, and say beside each address which one it is; An address that belongs to nobody is said on the screen, with what it receives; The update says what changes for the addresses that exist",
+    "title": "A mail address of an Arx user gets only the notifications that are open to that user",
+    "statement": "An address written on a user is mailed only about notifications in that user's own notification centre, also when the mail waited or is sent again; An address that belongs to nobody is mailed as before; The settings say what each address gets, and a switch turns the rule off; After the upgrade the administrators are told once which addresses get less, and only where something changes; A critical notification that no address may get is in the delivery log and an orange line in system health",
     "task_ids": [
       "MAIL-BY-PERSON-2800"
     ],
@@ -22186,8 +22186,8 @@
   },
   {
     "id": "R-METER-LEVEL-MEMORY-2800-1",
-    "title": "A meter keeps the level it had before a drop or a jump, and says when its limit is probably too low",
-    "statement": "After a drop or a jump the reading that follows is judged against the level before it, in electricity and in water; A pace that stays wrong is not confirmed as consumption; A meter whose limit is probably too low has an alert that says so and where the limit is set; Meters that report as they should give the same bills as before",
+    "title": "A false number that goes on adds nothing, and a meter whose limit is too low says so once",
+    "statement": "A false number that goes on for an hour and comes back adds nothing beyond what the meter measured; A meter at 3, 20 and 50 times its limit is counted whole, with one jump on the bill; A reading that was not counted and can have been true is on the bill with its amount; One alert for a meter whose limit is too low, until a person sets the limit",
     "task_ids": [
       "METER-LEVEL-MEMORY-2800"
     ],
@@ -22282,8 +22282,8 @@
   },
   {
     "id": "R-METER-REPLACE-START-2800-1",
-    "title": "A meter is replaced only with a start reading that a person read",
-    "statement": "The server asks for the start reading in both replacements, electricity and water, and in their previews; On the screen the field is empty, and beside it stands what the meter shows now, when that is no longer the old meter; A start reading that is far from what the meter shows is said for every meter, electricity and water; The case of a replaced meter in the check against invented meters has no failure left",
+    "title": "A meter is replaced only with the start reading of the new one",
+    "statement": "A replacement without a start reading is refused, in electricity and in water; A start reading far from what the new meter shows needs an explicit confirmation; The number of the old meter is never offered as the start reading of the new one",
     "task_ids": [
       "METER-REPLACE-START-2800"
     ],
@@ -22314,8 +22314,8 @@
   },
   {
     "id": "R-BILL-JUMP-HOLD-2800-1",
-    "title": "A bill that holds a jump of a meter that was counted stays a draft until a person approves it",
-    "statement": "An automatic bill with a jump that was counted is not issued by itself: it stays a draft and says why; A person sees the day and the quantity of the jump and approves the bill, or does not; A bill without a jump is issued as before; The same in electricity and in water",
+    "title": "A bill with an unusual jump of a meter waits for an approval with a reason",
+    "statement": "A jump beyond the ordinary pace of its meter that changes the bill by more than 1 % leaves the bill a draft, and it is issued only by whoever manages the bills, with a reason that stays in its history; A healthy meter whose limit is too low does not stop its bills; above 50 times the limit it is asked about once; The automatic generation issues the other bills, and a turnover is saved and says that the final bill waits; Electricity and water alike",
     "task_ids": [
       "BILL-JUMP-HOLD-2800"
     ],
@@ -22346,8 +22346,8 @@
   },
   {
     "id": "R-BILL-JUMP-REMOVE-2800-1",
-    "title": "A false jump of a meter is taken off a draft bill, with a reason",
-    "statement": "Who may write bills takes a jump off a draft and writes why; The bill says what was taken off, who did it and the reason; An issued bill does not change; The same in electricity and in water",
+    "title": "A false jump of a meter is taken off a draft bill, with an amount and a reason",
+    "statement": "Whoever issues bills takes a false jump off a draft or puts it back, with a reason, never more than the jump and never below zero; The paper has the amount and the time, the log of the bill has the name and the reason too, and the readings stay; A jump over the end of a period leaves both bills, each its own part, and the next bill says which bill it waits for; Electricity and water alike",
     "task_ids": [
       "BILL-JUMP-REMOVE-2800"
     ],
@@ -22443,7 +22443,7 @@
   {
     "id": "R-EMPTY-DAYS-SUM-2800-1",
     "title": "The empty days of a turnover: one sum of electricity and one of water, and the accounts by name on a press",
-    "statement": "The empty days of a turnover are said as one sum of electricity and one of water; A press shows the accounts by name",
+    "statement": "With several accounts the head of the preview has one sum for each unit, and an account that stays is not in it; A press opens the accounts by name; Escape and a press elsewhere close the list and leave the window open; An account without a reading is said and is not counted as 0; Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole",
     "task_ids": [
       "EMPTY-DAYS-SUM-2800"
     ],
@@ -22502,6 +22502,294 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-CUSTOMER-ROLE-MIXED-RIGHTS-2810-1"
+    ]
+  },
+  {
+    "id": "R-PAY-DETAILS-CONFIRM-2800-1",
+    "title": "A change of the bank account, the payment link or the free words of the bills is confirmed, old beside new",
+    "statement": "The server saves a change of the payee, the bank, the branch, the account, the payment link or the free words only with a confirmation of exactly that change, unless the setting says it is only logged; The setting asks (default), asks and tells the main administrator, or only logs; its own change is always logged, and only whoever manages the billing settings changes it; The settings screen shows every changed detail old beside new, and a refused question saves nothing; A restored backup that brings other details is logged, and told by the setting that was there before it",
+    "task_ids": [
+      "PAY-DETAILS-CONFIRM-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAY-DETAILS-CONFIRM-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-PAPER-HOW-TO-PAY-2800-1",
+    "title": "The printed electricity and water bill says how to pay, as on the day it was issued",
+    "statement": "How to pay is sealed into a bill when it is issued and printed after the sum; a bill issued before keeps its paper to the letter; It is not printed when the setting is off, nothing is to pay, or the bill corrects a paid one; the setting prints by default; The usual bill stays on the same number of pages in both PDF layouts, and the longest details stay inside the sheet",
+    "task_ids": [
+      "BILL-PAPER-HOW-TO-PAY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-PAPER-HOW-TO-PAY-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-NAME-ORDER-2800-1",
+    "title": "Meters are listed in counting order: 1, 2, 3, 10",
+    "statement": "Every list of meters, electricity and water, is in counting order (1, 2, 3, 10 and not 1, 10, 2): the meters, the diagram, which meter feeds which, the choice of a meter, a customer, the form of a new account, the reports; The meters of a new bill are listed the same way and its sums do not change; A bill that was already issued stays exactly as it was; Paging and choosing several meters work as before",
+    "task_ids": [
+      "METER-NAME-ORDER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-NAME-ORDER-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-TREE-ONLY-MAIN-2800-1",
+    "title": "The only main meter is proposed as the feeder of the others only where it can be true, and taking such proposals together asks first",
+    "statement": "The main meter is not proposed when another meter stands at the top of the tree in the building, when it is in another building, or when it measured clearly less in the last day than the meters it would feed; Take all suggestions asks first, with the names, when a proposal rests only on there being one main meter; a refusal changes nothing; The other proposals are as they were",
+    "task_ids": [
+      "METER-TREE-ONLY-MAIN-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-TREE-ONLY-MAIN-2800-1"
+    ]
+  },
+  {
+    "id": "R-METERS-CONNECT-MIXED-2800-1",
+    "title": "Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others",
+    "statement": "A device with both counters is listed as an electricity meter and a water meter, and each can be connected; A device that cannot be read is left out with one line in the log, and the others are listed; A ratio is refused over readings that carry it, also when the device was left out",
+    "task_ids": [
+      "METERS-CONNECT-MIXED-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METERS-CONNECT-MIXED-2800-1"
+    ]
+  },
+  {
+    "id": "R-RESIDENT-BILLS-PHONE-OK-UI-2800-1",
+    "title": "The bills of the days before a new number, on the resident's card and on his customer's card (screen)",
+    "statement": "Both cards say whether the bills of the days before a new number wait, are open or are closed, and who confirmed it; The word is given and taken back only by the buttons that the server allows, after a question that says what it opens; why there is no button is said in words; Whoever may not see it, and an installation whose residents get no bills, see the cards as they were",
+    "task_ids": [
+      "RESIDENT-BILLS-PHONE-OK-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-JUMP-MIDNIGHT-2810-1",
+    "title": "A correction of a bill says that the next bill has the other part of the same jump",
+    "statement": "When a jump goes over the midnight between two issued bills, whoever corrects the first one and changes there what is taken off is told that the second one needs a correction too, with its number, in electricity and in water; No bill is changed by itself",
+    "task_ids": [
+      "BILL-JUMP-MIDNIGHT-2810"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-JUMP-MIDNIGHT-2810-1"
+    ]
+  },
+  {
+    "id": "R-UNIT-WINDOW-LEAK-2800-1",
+    "title": "A unit spec leaves the globals as it found them, and a guard fails the file that does not",
+    "statement": "The order of the specs that failed the 2.79 gate fails on the base and passes on the branch; Every unit spec that touches a global calls the guard and leaves nothing behind; No product code is changed and no check is weakened",
+    "task_ids": [
+      "UNIT-WINDOW-LEAK-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-UNIT-WINDOW-LEAK-2800-1"
+    ]
+  },
+  {
+    "id": "R-FLAKY-WAITS-2800-1",
+    "title": "Two unit specs wait for the event and not for the time a loaded machine takes",
+    "statement": "With a pause of 6 s where a loaded machine pauses, the old specs fail and the new ones pass; The page's own retry after five seconds has a test of its own; No wait time raised, nothing quarantined, no product code changed",
+    "task_ids": [
+      "FLAKY-WAITS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P0",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKY-WAITS-2800-1"
+    ]
+  },
+  {
+    "id": "R-CUSTOMER-PHONE-SCOPE-2800-1",
+    "title": "Customers: the phone of a resident card goes only to who may see phones in its building",
+    "statement": "Separating two customers, the first matching and the card in a turnover ask `sees_phones` for the building of the card; Whoever may see phones gets the answers of before; The answer of a separation says that a phone stays on the card, also when the card has none",
+    "task_ids": [
+      "CUSTOMER-PHONE-SCOPE-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-CUSTOMER-PHONE-SCOPE-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-LIMIT-FIELD-2800-1",
+    "title": "The limit of a meter has a field, with what its transformer can carry",
+    "statement": "The limit of an electricity meter and of a water meter is seen and set from the page of the meter; A meter behind a transformer is offered what the transformer can carry; The audit trail says the old number and the new one",
+    "task_ids": [
+      "METER-LIMIT-FIELD-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-LIMIT-FIELD-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-SETTINGS-OLDEST-2800-1",
+    "title": "The first hour of each meter is read from the disk once",
+    "statement": "The page of the data retention reads the old end of the hourly table once, and again only after a deletion or an import; The answers are the same as before",
+    "task_ids": [
+      "METER-SETTINGS-OLDEST-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SETTINGS-OLDEST-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-WHOLE-STORY-2800-1",
+    "title": "The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step",
+    "statement": "After every step the bills, the hours between two customers and the days without a bill are what the meters measured; No hour is on two bills and none is on none; A resident gets his own bills, and every other bill is the same answer as one that does not exist",
+    "task_ids": [
+      "BILL-WHOLE-STORY-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WHOLE-STORY-2800-1"
+    ]
+  },
+  {
+    "id": "R-METER-SUM-SETTINGS-2800-1",
+    "title": "How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report",
+    "statement": "The sum of several main meters nobody placed is the units or a dash, as chosen in the settings; The numbers of the meters page are of the chosen place or of the whole building, as chosen in the settings; The defaults are what 2.79 shows; The load now and the monthly report show a dash and a virtual meter when the main meter has no number",
+    "task_ids": [
+      "METER-SUM-SETTINGS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-SUM-SETTINGS-2800-1"
+    ]
+  },
+  {
+    "id": "R-WATER-BILL-WORDS-2800-1",
+    "title": "The page of a water bill says what the bill is now, in both languages",
+    "statement": "A bill that was issued, sent or paid is never called a draft; a draft and a cancelled bill say so beside the number; On an English screen the title of the bill and its note are in English",
+    "task_ids": [
+      "WATER-BILL-WORDS-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WATER-BILL-WORDS-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-REVIEW-FIXES-2800-1",
+    "title": "Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes",
+    "statement": "A correction is computed and issued after its account was deleted, and a deleted account gets no new bill; What was taken off an issued bill is not counted either in the months of a resident, the periods of the account and the empty days of a turnover, each jump once; Days that need no bill are not said to wait for one; The paper says that the consumption is less what was taken off, and the note about it is never cut; What was taken off is not explained by a calibration too, and a calibration beside it says its own part; An issued bill stays as it was; Electricity and water alike; The notice after the upgrade says how many addresses of the outgoing mail get less and how many are nobody's, and names none, in Hebrew and in English; The settings of the outgoing mail say which addresses belong to no user",
+    "task_ids": [
+      "BILL-REVIEW-FIXES-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-REVIEW-FIXES-2800-1"
+    ]
+  },
+  {
+    "id": "R-BILL-WORDS-CLEAR-2800-1",
+    "title": "What is said about the bills is true, and the payment details have one name",
+    "statement": "The nine texts of docs/changes/BILL-WORDS-CLEAR-2800.md say what the system does, in Hebrew and English, and on the page of the resident in Arabic and Russian too; Each payment detail has one name in the settings, in the confirmation, on both bills and on the page of the resident; The branch, the bank account and the telephone on the PDF are read from left to right",
+    "task_ids": [
+      "BILL-WORDS-CLEAR-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BILL-WORDS-CLEAR-2800-1"
+    ]
+  },
+  {
+    "id": "R-ROLLBACK-ORDER-2800-1",
+    "title": "Going back to the previous version: restore the copy first, and install the previous version after it",
+    "statement": "The screen after a failed update, the page of the backups, the guides and the runbook say: the backup of the home system first; without one, the copy from before the update is restored in the version that runs, and only then is the previous version installed; when the new version does not start, the previous one is installed and the same copy is restored in it at once; both languages say the same",
+    "task_ids": [
+      "ROLLBACK-ORDER-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ROLLBACK-ORDER-2800-1"
     ]
   }
 ]

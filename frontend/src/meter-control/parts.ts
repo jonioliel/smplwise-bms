@@ -36,7 +36,7 @@ export function meterHref(id: string, from?: string): string {
 export const vname = (key: ValueKey): string => mt(`v_${key}` as MeterControlKey);
 export const unitOf = (key: ValueKey): string => (key === 'energy_import' || key === 'energy_export' ? mt('kwh') : UNITS[key]);
 export const alertName = (k: AlertKind): string => mt(`al_${k}` as MeterControlKey);
-export const ALERT_ICON: Record<AlertKind, IconName> = { silent: 'offline', voltage: 'bolt', spread: 'signal', pf: 'activity', gap: 'route', never: 'power' };
+export const ALERT_ICON: Record<AlertKind, IconName> = { silent: 'offline', voltage: 'bolt', spread: 'signal', pf: 'activity', gap: 'route', limit: 'arrowUp', never: 'power' };
 
 /** How long ago a reading was taken; from another day - its date and hour. */
 export function ago(t: number | null): string {
@@ -103,6 +103,7 @@ export const calc = (short = false): TemplateResult => html`<span class="calc">$
 /** One rem in px: the skins and the phone set another size of the root text, and the rows of a page are counted from it. */
 export const rem = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
+const grouped = (n: number): string => Math.round(n).toLocaleString('en-US');
 /** One line of an alert: the measured value and the limit it passed. */
 export function alertText(a: MeterAlert): string {
   switch (a.kind) {
@@ -110,13 +111,14 @@ export function alertText(a: MeterAlert): string {
     case 'spread': return mt('at_spread', { v: Math.round(a.value ?? 0) });
     case 'pf': return mt('at_pf', { v: (a.value ?? 0).toFixed(2) });
     case 'gap': return mt('at_gap', { v: fixed(a.value ?? 0, 1) });
+    case 'limit': return mt('at_limit', { v: grouped(a.value ?? 0), l: grouped(a.limit ?? 0) });
     case 'never': return mt('at_never');
     default: return mt('at_silent');
   }
 }
 
 /** What to know first about an alert: a difference that holds the load of meters that do not answer, a counter that never moved. */
-export const alertWhy = (a: MeterAlert): string => (a.kind === 'never' ? mt('lim_never') : a.kind === 'gap' && a.missing ? (a.missing === 1 ? mt('oneSilent') : mt('someSilent', { n: a.missing })) : '');
+export const alertWhy = (a: MeterAlert): string => (a.kind === 'never' ? mt('lim_never') : a.kind === 'limit' ? mt('lim_limit') : a.kind === 'gap' && a.missing ? (a.missing === 1 ? mt('oneSilent') : mt('someSilent', { n: a.missing })) : '');
 
 /** A line of the last hours without an axis; a gap stays a gap. */
 export function spark(points: readonly Pt[], w = 96, h = 22): TemplateResult {
@@ -124,14 +126,15 @@ export function spark(points: readonly Pt[], w = 96, h = 22): TemplateResult {
   const max = Math.max(...vals, 0);
   const min = Math.min(...vals, 0);
   if (max - min <= 0) return html`<svg width=${w} height=${h} aria-hidden="true" style="display:block"><line x1="0" x2=${w} y1=${h - 2} y2=${h - 2} stroke="var(--sw-border-strong)" stroke-width="1.5" stroke-dasharray=${vals.length ? '' : '2 3'}></line></svg>`;
-  const X = (i: number) => (i / (points.length - 1)) * w;
+  const X = (i: number) => (i / Math.max(1, points.length - 1)) * w;
   const Y = (v: number) => h - 2 - ((v - min) / (max - min)) * (h - 4);
   let d = '';
   let open = false;
   points.forEach((p, i) => {
     if (p.v === null) open = false;
     else {
-      d += `${open ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`;
+      // a reading between two gaps is a dot, not nothing
+      d += `${open ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}${!open && points[i + 1]?.v == null ? 'h1.5' : ''}`;
       open = true;
     }
   });

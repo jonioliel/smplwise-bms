@@ -707,8 +707,8 @@ def _answer_no(conn: sqlite3.Connection, energy_customer_id: str, unit_id: str, 
 
 
 def suggestions(reach: Reach) -> list[dict[str, Any]]:
-    """Billing customers without a customer that look like the people of a unit: by phone and by name; a unit number in the address only
-    makes one of these stronger. Nothing is linked here. The surest first."""
+    """Billing customers without a customer that look like the people of a unit: by phone, where this caller may see phones, and by name; a
+    unit number in the address only makes one of these stronger. Nothing is linked here. The surest first."""
     reach.needs("energy.manage")
     conn = reach.conn
     if not reach.tenants:
@@ -723,7 +723,8 @@ def suggestions(reach: Reach) -> list[dict[str, Any]]:
     by_name: dict[str, list[dict[str, Any]]] = {}
     names = {c["id"]: (n, c["name"]) for n, c in enumerate(cards)}
     for c in cards:
-        by_phone.setdefault(c["phone"], []).append(c)
+        if reach.viewer.sees_phones(c["building_id"]):
+            by_phone.setdefault(c["phone"], []).append(c)
         by_name.setdefault(plain_name(c["name"]), []).append(c)
     no = {tuple(r) for r in conn.execute("SELECT energy_customer_id, unit_id FROM customer_not_same").fetchall()}
     waiting, out = _waiting(conn), []

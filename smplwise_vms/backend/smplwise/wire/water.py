@@ -86,6 +86,12 @@ class WaterEpoch(WireModel):
     note: str | None
 
 
+class WaterHeld(WireModel):
+    """METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real."""
+    at: str
+    value_l: float
+
+
 class WaterMeter(WireModel):
     """A meter as the list and the detail answer it: `source_ref` and `rules` only for water.manage, `epochs` only on the detail,
     `warning` only on create."""
@@ -116,9 +122,14 @@ class WaterMeter(WireModel):
     month: WaterDisplay | None
     # METERS-EASY-CONNECT-2780: the place in the building
     place: MeterPlace | None
+    # METER-LEVEL-MEMORY-2800: the highest flow that was measured above `max_flow_lph`, since when; null = none since the limit was set
+    measured_lph: float | None
+    measured_at: str | None
+    held: WaterHeld | None
     source_ref: str = None
     rules: WaterMeterRules = None
     epochs: list[WaterEpoch] = None
+    new_meter_l: float | None = Field(default=None, description="Only on the detail: what the source shows now, when it is not a number of this meter any more.")
     warning: str | None = None
 
 
@@ -136,8 +147,17 @@ class WaterReplaceFinal(WireModel):
 
 
 class WaterReplaceWarning(WireModel):
-    code: Literal["outlier", "reset_seen"]
+    code: Literal["outlier", "reset_seen", "start_jump"]
     at: str | None
+
+
+class WaterReplaceStart(WireModel):
+    """METER-REPLACE-START-2800: the start reading, what the source shows now and what the first sample adds; warning `start_jump` when the two
+    are far apart."""
+    reading_l: float | None
+    shown_l: float | None
+    added_l: float | None
+    old_meter_shown: bool = Field(description="The source still shows a number of the meter that is taken out (then `shown_l` is null).")
 
 
 class WaterReplacePreview(WireModel):
@@ -147,6 +167,7 @@ class WaterReplacePreview(WireModel):
     warnings: list[WaterReplaceWarning]
     needs_confirm: bool
     undo_window_hours: int
+    start: WaterReplaceStart
 
 
 class WaterMeterList(WireModel):

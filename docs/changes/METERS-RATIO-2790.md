@@ -102,6 +102,7 @@ on the code before this row (`tests/fixtures/bill_ratio_2790.json`) are the same
 
 By restoring the backup taken before the upgrade, as for every version. An older version must not run over this database once a ratio was corrected: it
 multiplies the counter with the ratio of today although the life is counted with the one it began with, and would count the difference as consumption.
+So the order matters: the copy is restored while this version still runs, and the older version is installed after it (`ROLLBACK-ORDER-2800.md`).
 
 ## Tests
 

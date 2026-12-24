@@ -6,6 +6,7 @@ import { DENIAL_CODES, streamErrorHint, streamErrorText, type StreamKind } from 
 import { VIDEO_SERVICE_DOWN_HE, VIDEO_SERVICE_HINT_OTHER } from '../src/api/video-service';
 import { installLangPack } from '../src/i18n/lang-packs';
 import { PACK as EN_PACK } from '../src/i18n/lang/en';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // PLAYER-ERROR-TEXT-2530 (VIDEO-SECFIX-2520 question 1 a): since 2.52 the relay sends fixed error codes, never go2rtc's text; the
 // player says each as a sentence (src/api/stream-errors.ts), with a retry hint, and an unknown code as the generic sentence - never the
@@ -143,3 +144,5 @@ test('the player never builds an on-screen text from the frame value', () => {
   expect(player, 'a raw value as a failure reason').not.toMatch(/Failed\(msg\.value/);
   expect(player, 'a raw value as the error').not.toMatch(/this\.fail\(msg\.value/);
 });
+
+leavesNoGlobals();

@@ -41,6 +41,9 @@ def test_water_meter_replacement(app):  # noqa: F811
     assert early.status_code == 422 and early.json()["details"]["fields"] == ["at"], "before the current counter life began"
     assert audit_rows(settings, "infra.water.meter.replace") == []
 
+    asked = c.post(f"{API}/meters/{m['id']}/replace", json=body)  # the sensor already shows far more than 0
+    assert (asked.status_code, asked.json()["code"]) == (409, "replacement_needs_confirm"), asked.text
+    body["confirm"] = True
     o = Oracle()
     r = c.post(f"{API}/meters/{m['id']}/replace", json=body)
     assert r.status_code == 200, r.text

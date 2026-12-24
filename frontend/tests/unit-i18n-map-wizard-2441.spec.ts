@@ -12,6 +12,7 @@ import { daysText } from '../src/map/history-replay';
 import { openWords, pillAria, type RoomSummary } from '../src/map/room-pills';
 import { skippedTwinsMessage } from '../src/map/studio-controller';
 import { detectedText } from '../src/plan-wizard/wizard-model';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-I18N-MAP / CR-I18N-PLANWIZARD (code review 08:F11): the texts of src/map/* and src/plan-wizard/* go through tr() of their
 // source-text tables (i18n/msg/map.ts, i18n/msg/plan-wizard.ts). Node-only:
@@ -160,3 +161,5 @@ test('English: the same sentences come from the tables', () => {
     expect(mapTr('עבר ל{rung} — קצב הפריימים היה נמוך', { rung: mapTr('סכמטי') })).toBe('Switched to Schematic — the frame rate was low');
   });
 });
+
+leavesNoGlobals();

@@ -133,6 +133,16 @@ export class ElecMeterPage extends ElecMeterCard {
         background: var(--sw-surface-3);
         color: var(--sw-text-2);
       }
+      /* beside the name the menu keeps its words, and the name gives way */
+      .go,
+      .go > sw-tabs {
+        flex: none;
+      }
+      .go {
+        display: flex;
+        align-items: center;
+        gap: var(--sw-s-3);
+      }
       :host > sw-tabs {
         flex: none;
         align-self: flex-start;
@@ -193,8 +203,15 @@ export class ElecMeterPage extends ElecMeterCard {
       :host([layout='phone']) {
         gap: var(--sw-s-2);
       }
-      :host([layout='phone']) .top {
+      :host(:not([layout='wide'])) .top {
         flex-wrap: wrap;
+      }
+      /* a tablet held upright, and the large menu of the capsule look: the menu and the two keys go to a second line together */
+      :host([layout='mid']) .who {
+        flex: 1 1 14rem;
+      }
+      :host([layout='mid']) .go {
+        margin-inline-start: auto;
       }
       :host([layout='phone']) .who {
         flex: 1 1 0;
@@ -231,14 +248,13 @@ export class ElecMeterPage extends ElecMeterCard {
     const t = m.detailReadAt;
     return html`<div class="top">
       <sw-button variant="ghost" icon="chevronBack" iconOnly data-meter-back label=${mt('backAll')} title=${mt('backAll')} @click=${() => (this.back ? (window.location.hash = this.back) : go(this, { meter: null, part: null, from: null }, true))}></sw-button>
-      <div class="who"><h2><span class="cut" title=${d.name} data-meter-name>${d.name}</span><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span>${d.main && !phone ? html`<span class="chip c-acc nodot" data-meter-main>${mt('of_main')}</span>` : nothing}${alert && !phone ? html`<span class="chip c-warn">${alert}</span>` : nothing}</h2>
+      <div class="who"><h2><span class="cut" title=${d.name || m.name} data-meter-name>${d.name || m.name}</span><span class="chip ${STATUS_CLASS[d.status]}" data-meter-status=${d.status}>${STATUS_LABEL[d.status]}</span>${d.main && !phone ? html`<span class="chip c-acc nodot" data-meter-main>${mt('of_main')}</span>` : nothing}${alert && !phone ? html`<span class="chip c-warn">${alert}</span>` : nothing}</h2>
         <p>${m.customer ? (bills && m.customerId ? html`<a class="link" href=${href.customer(m.customerId)} data-meter-customer title=${m.customer}><sw-icon name="user" size="14"></sw-icon><span class="cut">${m.customer}</span></a>` : html`<span class="cut" title=${m.customer}>${m.customer}</span>`) : html`<span class="mut">${m.whose}</span>`}
           ${m.accounts.map((a) => html`<a class="link" href=${href.account(a.id)} data-meter-account=${a.id} title=${a.name}><sw-icon name="list" size="14"></sw-icon><span class="cut">${a.name}</span></a>`)}</p></div>
       <span class="push"></span>
       ${phone ? nothing : html`<span class="readat">${d.status === 'paused' || !isLive(m) ? nothing : isLate(m) || isOld(m) ? readText(m, t) : mt('readAgo', { t: readText(m, t) })}</span>`}
-      ${tabs}
-      <div class="nav"><sw-button variant="ghost" icon="chevronBack" iconOnly label=${mt('prevMeter')} title=${step(-1)?.name ?? ''} @click=${() => go(this, { meter: step(-1)?.id ?? m.id })}></sw-button>
-        <sw-button variant="ghost" icon="chevron" iconOnly label=${mt('nextMeter')} title=${step(1)?.name ?? ''} @click=${() => go(this, { meter: step(1)?.id ?? m.id })}></sw-button></div>
+      <div class="go">${tabs}<div class="nav"><sw-button variant="ghost" icon="chevronBack" iconOnly label=${mt('prevMeter')} title=${step(-1)?.name ?? ''} @click=${() => go(this, { meter: step(-1)?.id ?? m.id })}></sw-button>
+        <sw-button variant="ghost" icon="chevron" iconOnly label=${mt('nextMeter')} title=${step(1)?.name ?? ''} @click=${() => go(this, { meter: step(1)?.id ?? m.id })}></sw-button></div></div>
     </div>`;
   }
 

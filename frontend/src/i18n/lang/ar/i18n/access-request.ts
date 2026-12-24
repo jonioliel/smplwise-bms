@@ -47,7 +47,7 @@ export const ar = {
   endsWithTicket: 'ينتهي الوصول عند إغلاق البلاغ',
   doors: 'الأبواب',
   searchDoor: 'ابحث عن محطة أو باب',
-  doorN: 'باب {n}',
+  doorN: 'قفل {n}',
   lockedStations: 'محطات بلا صلاحية ({n})',
   noStations: 'لا توجد محطة يمكنك طلب وصول إليها.',
   offline: 'WisKey غير متاح · قائمة الأبواب حتى {t}',

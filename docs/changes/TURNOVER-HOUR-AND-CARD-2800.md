@@ -60,7 +60,7 @@ A turnover may have an hour. Without one everything is as in 2.79, to the letter
   of an hour, that quarter is still split by the time, so one of the two can pay for some minutes of the other meter. A bill that ends at the very
   instant of a replacement ends with the last number of the old meter (`energy_consumption.closing_on`), typed or measured; one that is older than a quarter hour is marked as an estimate; this holds for every bill, of electricity and of water, also one that
   ends at midnight.
-* An account that has an hour shows it on the bill: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
+* An account that has an hour shows it on the bill, of electricity and of water: beside the days of the period, on the screen, on paper and in the PDF, and in a note about
   a day that is split between two customers.
   The bill document is in Hebrew in every language, as its PDF is, so its one new text is counted with those (`docs/i18n/EN_RATCHET.json`, 1000 -> 1001).
 * Two customers can hold a place on one day only when their hours do not overlap.
@@ -111,9 +111,24 @@ The row that boards later adapts itself. What git does not mark:
 The rest does not touch a number: the list of guarded migrations has 0266 and 0267, two imports and the English texts keep both sides, the inventory of the routes was made again, and the
 Hebrew that is kept on purpose is 1005 (counted by `scripts/i18n_missing_keys.mjs`).
 
+## A meter that is replaced shortly after the customer
+
+A bill does not change after it is issued, so the number that is printed on it has to be the number of one meter. `energy_counter.reading_between` says what a
+meter showed at an instant on the bills and in the preview of a turnover, for electricity and for water. (The log of the typed readings of a meter and its calibration still work it out
+on their own, in `energy_calibration.raw_reading_at`; that follows in 2.81.)
+
+* No line is drawn from the last reading of the meter that was taken out to the first one of the meter that was put in.
+* Before the replacement it is the last number that was read on the old meter (its final reading, when that was typed). Within 15 minutes it is a `reading`, otherwise `interpolated`.
+* After the replacement only the readings of the new meter count, and at its very minute each side has its own meter, also when the first reading of the new one was not typed
+  (`BoundaryReading.life_from`).
+
+The quantities and the amounts were right before and did not change; only the two numbers of the meter on the bills around a replacement did.
+Left for 2.81 (`TURNOVER-RATIO-SAME-DAY-2810`): the ratio of a meter that was put in on the day of the turnover can be corrected from that day only after the final bill is voided.
+The guide says so.
+
 ## Tests
 
-`tests/test_bill_hours_2800.py`, `tests/test_turnover_hour_2800.py`, `tests/test_turnover_hour_restore_2800.py`, `tests/test_turnover_hour_keeps_2800.py`, `frontend/tests/turnover-hour-2800.spec.ts`, `unit-turnover-hour-2800.spec.ts`,
+`tests/test_bill_hours_2800.py`, `tests/test_turnover_hour_2800.py`, `tests/test_turnover_hour_restore_2800.py`, `tests/test_turnover_hour_keeps_2800.py`, `frontend/tests/turnover-hour-2800.spec.ts`, `frontend/tests/turnover-hour-water-2800.spec.ts`, `unit-turnover-hour-2800.spec.ts`,
 `tests/test_turnover_card_2800.py`, `tests/test_resident_first_day_2800.py`, `frontend/tests/customer-turnover-2780.spec.ts`,
 `unit-customer-turnover-2780.spec.ts`, `unit-resident-2690.spec.ts`, `evidence-resident-2690.spec.ts`. With another row of 2.80 in the tree:
 `tests/test_turnover_hour_beside_2800.py`, `tests/test_resident_bills_hour_2800.py`, `tests/test_meter_and_customer_same_day_2800.py`.

@@ -15,15 +15,22 @@ One item per meter, with a confidence (high / medium / low) and reasons as codes
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from functools import partial
+from typing import Any, TypeVar
 
+from ..test_reset import register_reset
 from . import energy_meters as em
 from . import water_meters as wm
+from .natural_name import name_key
 from .timeutil import parse_utc
+
+log = logging.getLogger("smplwise.energy")
+_T = TypeVar("_T")
 
 MAX_ITEMS = 500
 FRESH_S = 1200  # a reading older than this is no reading: four cycles of the usual 300 seconds
@@ -278,6 +285,7 @@ def _judge_counter(f: Found) -> None:
 
 
 def _electric_meters(sensors: list[Sensor], device: dict[str, Any]) -> list[Found]:
+    sensors = [s for s in sensors if s.role != "water"]  # METERS-CONNECT-MIXED-2800: on a device that counts both, water is a meter of its own (_water_meters)
     counters = [s for s in sensors if s.role in ("energy_import", "tariff")]
     if not counters:
         return []
@@ -391,47 +399,90 @@ def _own_name(r: sqlite3.Row) -> str:
     return name
 
 
+def _sensor(r: sqlite3.Row) -> Sensor | None:
+    """A sensor with what its own name says; None for one no meter needs. Of a known layout, the unique ids say it later."""
+    s = Sensor(r["entity_id"], _own_name(r), r)
+    if r["platform"] in LAYOUTS and r["device_id"]:
+        return s
+    role = role_of(r)
+    if role is None:
+        return None
+    s.role = role
+    _sort(s)
+    return s
+
+
+def _by_role(found: list[Found]) -> list[Found]:
+    for f in found:
+        f.sensors.sort(key=lambda s: (_ORDER[s.role], s.slot or ""))
+    return found
+
+
+def _of_device(did: str, rows: list[sqlite3.Row]) -> list[Found]:
+    sensors = [s for s in map(_sensor, rows) if s is not None]
+    if not sensors:
+        return []
+    first = sensors[0].row
+    device = {"id": did, "name": first["device_name"], "model": first["device_model"]}
+    known = next((s.row["platform"] for s in sensors if s.row["platform"] in LAYOUTS), None)  # a helper of another kind may sit on the same device
+    if known is not None:
+        return _by_role(_layout_meters([s for s in sensors if s.row["platform"] == known], LAYOUTS[known], device))
+    return _by_role(_electric_meters(sensors, device) + _water_meters(sensors, device))
+
+
+def _of_no_device(sensors: list[Sensor]) -> list[Found]:
+    device = {"id": None, "name": None, "model": None}
+    found = _by_role(_electric_meters(sensors, device) + _water_meters(sensors, device))
+    for f in found:
+        f.name = f.counter.row["name"] or f.counter.own
+        f.lower("medium", "no_device")
+    return found
+
+
+_left_out: set[str] = set()  # what was written in the log already: these lists are read again and again
+register_reset(__name__, ("_left_out",), _left_out.clear)
+
+
+def _one(key: str, read: Callable[[], _T], nothing: _T) -> _T:
+    """What `read` finds on one device. A device that cannot be understood is left out, with a line in the log, and the others are listed."""
+    try:
+        return read()
+    except Exception:  # noqa: BLE001 - whatever it is, it is this device's own
+        if key not in _left_out:
+            _left_out.add(key)
+            log.warning("no meters were looked for on %s: what it reports was not understood", key, exc_info=True)
+        return nothing
+
+
 def _group(rows: list[sqlite3.Row]) -> list[Found]:
     out: list[Found] = []
-    devices: dict[str, list[Sensor]] = {}
-    alone: list[Sensor] = []
-    for r in rows:
-        s = Sensor(r["entity_id"], _own_name(r), r)
-        if r["platform"] in LAYOUTS and r["device_id"]:
-            devices.setdefault(r["device_id"], []).append(s)
-            continue
-        role = role_of(r)
-        if role is None:
-            continue
-        s.role = role
-        _sort(s)
-        (devices.setdefault(r["device_id"], []) if r["device_id"] else alone).append(s)
-    for did, sensors in devices.items():
-        first = sensors[0].row
-        device = {"id": did, "name": first["device_name"], "model": first["device_model"]}
-        layout = LAYOUTS.get(first["platform"] or "")
-        if layout is not None:
-            out += _layout_meters([s for s in sensors if s.row["platform"] == first["platform"]], layout, device)
-        else:
-            out += _electric_meters(sensors, device) + _water_meters(sensors, device)
+    devices: dict[str, list[sqlite3.Row]] = {}
     groups: dict[str, list[Sensor]] = {}
-    for s in alone:
-        groups.setdefault(s.stem or s.ref, []).append(s)
+    for r in rows:
+        if r["device_id"]:
+            devices.setdefault(r["device_id"], []).append(r)
+        elif (s := _one(r["entity_id"], partial(_sensor, r), None)) is not None:
+            groups.setdefault(s.stem or s.ref, []).append(s)
+    for did, mine in devices.items():
+        out += _one(did, partial(_of_device, did, mine), [])
     for sensors in groups.values():
-        device = {"id": None, "name": None, "model": None}
-        for f in _electric_meters(sensors, device) + _water_meters(sensors, device):
-            f.name = f.counter.row["name"] or f.counter.own
-            f.lower("medium", "no_device")
-            out.append(f)
-    for f in out:
-        f.sensors.sort(key=lambda s: (_ORDER[s.role], s.slot or ""))
+        out += _one(sensors[0].ref, partial(_of_no_device, sensors), [])
     return out
+
+
+def included(conn: sqlite3.Connection, ref: str, found: Found | None) -> bool:
+    """The readings of this counter carry the transformer ratio already: a ratio typed over them would multiply every bill. Of a counter that is not
+    among the meters found, its integration says it."""
+    if found is not None:
+        return found.included
+    row = conn.execute("SELECT platform FROM ha_entities WHERE entity_id = ?", (ref,)).fetchone()
+    return row is not None and row["platform"] in LAYOUTS and bool(LAYOUTS[row["platform"]]["included"])
 
 
 def find(conn: sqlite3.Connection) -> list[Found]:
     """Every meter of the mirror, in the order a person reads names (2 before 11)."""
     out = _group(conn.execute(f"{_SQL} AND {_WANTED} ORDER BY e.entity_id", _ARGS).fetchall())
-    return sorted(out, key=lambda f: ([(int(p), "") if p.isdigit() else (-1, p) for p in re.split(r"(\d+)", f.name.casefold()) if p], f.counter.ref))[:MAX_ITEMS]
+    return sorted(out, key=lambda f: (name_key(f.name), f.counter.ref))[:MAX_ITEMS]
 
 
 def find_for(conn: sqlite3.Connection, refs: Iterable[str]) -> dict[str, Found]:

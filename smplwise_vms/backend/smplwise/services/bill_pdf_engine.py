@@ -213,6 +213,12 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     if s.due_date:
         write(f"לתשלום עד: {dmy(s.due_date)}")
     write(f"סה״כ לתשלום: {money(s.total)} ₪", 15, True)
+    if s.pay:
+        write("איך משלמים", 10, True)
+        for row in s.pay.lines:
+            write("   ".join(f"{name}: {value}" for name, value in row), 9)
+        if s.pay.text:
+            write(s.pay.text, 9)
     pdf.ln(2)
     flagged = [m for m in s.meters if m.last_report is not None]
     table(["מונה", "קריאה בתחילת התקופה", "קריאה בסוף התקופה", f"צריכה ({s.unit})", "חלק", f"לחיוב ({s.unit})"],
@@ -270,7 +276,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     if s.price_note:
         notes.append(s.price_note)
     # I18N-SYSNOTES-2631: catalogue notes (smplwise/sysnote_text.py `bill.pdf_*`); the PDF is a Hebrew document and prints their Hebrew
-    notes.append(note("bill.pdf_readings"))
+    notes.append(note("bill.pdf_readings_removed" if s.removed else "bill.pdf_readings"))
     if s.previous_kwh is not None:
         notes.append(note("bill.pdf_previous", kwh=kwh(s.previous_kwh)))
     write(" ".join(notes), 9)

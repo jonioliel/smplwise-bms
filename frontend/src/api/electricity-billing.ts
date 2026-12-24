@@ -16,7 +16,8 @@ import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
-import { addDays, billNumber, daysInclusive, fmtRange, monthShort, r2 } from '../electricity/elec-format';
+import type { JumpChange } from '../electricity/bill-jump';
+import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
@@ -151,7 +152,7 @@ export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_s
 /** A bill in a list. `total` is absent from the reads answered without energy.bills (money-free): the screens show a dash then. */
 export type BillSummary = Pick<
   Wire.EnergyBillSummary,
-  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total'
+  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total' | 'waits_for' | 'waits_for_period'
 >;
 
 export interface HistoryPoint {
@@ -187,6 +188,8 @@ export interface SnapshotMeter {
   contribution_kwh: string;
   carried_in_kwh?: string;
   resets?: { at: string }[];
+  /** BILL-JUMP-REMOVE-2800: false jumps that were taken off, so the consumption is less than the two readings say */
+  removed?: { at: string }[];
   last_report_at?: string | null;
   reported_to_end?: boolean;
 }
@@ -245,6 +248,8 @@ export interface BillSnapshot {
   notes: { code: string; text_he: string }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
+  /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
+  how_to_pay?: Pick<HowToPay, 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'phone' | 'text'>;
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
 }
 export type BillAction = Wire.EnergyBill['actions'][number];
@@ -304,12 +309,30 @@ export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'def
   pdf_engine?: PdfEngine | null;
   /** RESIDENT-BILLS-UI-2800: absent from an older server */
   how_to_pay?: HowToPay;
+  /** PAY-DETAILS-CONFIRM-2800: absent from an older server */
+  pay_confirm?: PayConfirm;
+  /** BILL-PAPER-HOW-TO-PAY-2800: absent from an older server */
+  pay_on_paper?: boolean;
 };
 /** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
 export type HowToPay = Wire.EnergyHowToPay;
+/** What a change of the bank account, the payment link or the free words takes: a question; a question, and the main administrator is told; nothing, it is only logged. */
+export type PayConfirm = Wire.EnergyBillingSettings['pay_confirm'];
+/** One detail of where to pay, as it is and as it will be saved. */
+export interface PayMove {
+  field: 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'text';
+  from: string;
+  to: string;
+}
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & { how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'> };
+type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & {
+  how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
+  pay_confirm?: PayConfirm;
+  pay_on_paper?: boolean;
+  /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
+  pay_confirmed?: string;
+};
 
 type FormulaCheckWire = Wire.EnergyFormulaCheck;
 /** The editor's live check: each meter's consumption on the last full period and the account result. */
@@ -423,6 +446,8 @@ export interface DemoControl {
   opening?: boolean;
   /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
   ratio?: boolean;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous';
 }
 export function demoControl(): DemoControl {
   try {
@@ -481,7 +506,13 @@ export interface ElecBackend {
   takeDaysBack(accountId: string, days: { from: string; to: string }): Promise<Wire.EnergyMissingDays>;
   recalcBill(b: BillSummary): Promise<Bill>;
   deleteDraft(b: BillSummary): Promise<void>;
-  issueBill(b: BillSummary): Promise<Bill>;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before this draft is issued */
+  beforeIssue(id: string): Promise<Wire.EnergyBeforeIssue>;
+  /** BILL-JUMP-REMOVE-2800: a false jump of a meter is taken off the draft, or put back (`amount` null); `previewJump` writes nothing */
+  changeJump(b: BillSummary, c: JumpChange): Promise<Bill>;
+  previewJump(b: BillSummary, c: JumpChange): Promise<Wire.EnergyJumpPreview>;
+  /** `seen`: the revision of what the person saw; 409 `issue_needs_confirmation` with the list when there is something else */
+  issueBill(b: BillSummary, seen?: string, reason?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
@@ -553,7 +584,7 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
 }
 
 /** Hebrew line of the bill log for a server event. */
-export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> }): string {
+export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> & Partial<BillEventWire['actor']> }): string {
   const d = e.details ?? {};
   const how = { email: tr('בדוא״ל'), hand: tr('במסירה ידנית'), other: tr('באופן אחר') } as Record<string, string>;
   switch (e.action) {
@@ -566,6 +597,26 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'issue':
     case 'auto_issue':
       return d.replaces ? tr('הונפק, מחליף את {replaces}', { replaces: String(d.replaces) }) : tr('הונפק');
+    case 'issue_confirmed': {
+      const numbers = ((d.bills as { number: string }[] | undefined) ?? []).map((b) => b.number).join(', ');
+      const p = { numbers, name: e.actor?.display_name ?? '' };
+      const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
+      if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
+      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
+    }
+    case 'readings_unchecked':
+      return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });
+    case 'reading_waits':
+      return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
+    case 'jump_removed':
+    case 'jump_restored': {
+      const p = { n: String(d.kwh ?? ''), meter: String(d.meter ?? ''), jump: String(d.jump ?? ''), name: e.actor?.display_name ?? '' };
+      if (d.rescaled) return tr('תוקן היחס או הכיול של המונה {meter}, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש', p);
+      const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
+      return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
+    }
+    case 'auto_held':
+      return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
       return tr('סומן כנשלח {v}', { v: how[String(d.how)] ?? '' }).trim();
     case 'paid':
@@ -589,7 +640,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
 
 /** A period's label: the month for a period of one calendar month, the dates otherwise. */
 function periodRowLabel(from: string, to: string): string {
-  return from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && addDays(to, 1).endsWith('-01') ? monthShort(to) : fmtRange(from, to);
+  return wholeMonth(from, to) ? monthShort(to) : fmtRange(from, to);
 }
 
 /** The account page's history model from the history answer (shared by the REST adapter and the mock): one row per ended period, a period with
@@ -732,7 +783,10 @@ const rest: ElecBackend = {
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),
-  issueBill: (b) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid() }),
+  beforeIssue: (id) => get(`${E}bills/${id}/before-issue`),
+  changeJump: (b, c) => post<Bill>(`${E}bills/${b.id}/jumps`, { row_version: b.row_version, ...c }),
+  previewJump: (b, c) => post(`${E}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
+  issueBill: (b, seen, reason) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen, reason }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
   giveDaysUp: (accountId, days, reason) => post<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),

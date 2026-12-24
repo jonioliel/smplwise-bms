@@ -21,6 +21,12 @@ The tab stands beside Meters, Accounts, Bills and Customers. Whoever has `energy
    "computed".
 4. **Compare meters:** **Compare**, up to four in one chart, in units or as percent of each one's own peak.
 5. **Check the alerts:** **Alerts**, the ones that stand now or the ones that ended, with the time they began and how long they lasted.
+6. **Set the limit of a meter** (`energy.manage`, for a water meter `water.manage`, from version 2.80): the page of the meter > Management > **Power limit**, for a water meter **Flow limit**. It is
+   the highest value the meter can measure. A reading above it waits for the next one before it is counted. For a meter behind a transformer the system offers how much
+   the transformer can carry. It is only an offer: nothing changes until it is saved. The new limit holds from the next
+   reading, and past days and bills do not change. A number ten times larger or smaller than the limit now is saved only after it is confirmed: it is usually another unit, for
+   example MW and not kW, or cubic metres and not litres. The offer is for a transformer with a 5 A output. With a 1 A output it is 5 times too
+   high.
 
 The address keeps the choices, so a link opens the same view or the same meter.
 
@@ -142,6 +148,23 @@ more than what is written.
 ## Tabs
 
 The row of the views and the row of the parts of a meter follow Settings > General > Tabs like every other tab row: order, hidden tabs and look (capsule, underline, dropdown).
+
+## Unusual readings on a bill
+
+From version 2.80: when a meter showed unusual numbers in the days of a bill, the dialog before it is issued says what happened and how much, and a note stays on the bill.
+
+| What it says | What it means |
+|---|---|
+| The jump is counted in the bill | The meter rose faster than its limit, and the amount is inside the bill |
+| The jump is not counted in the bill | The jump is too large to be use, for example more than 50 times the limit of the meter. If it was real, it is missing from the bill |
+| Showed a low number and went back to its level | If the meter was reset then, the amount was not counted |
+| Showed wrong numbers and went back to its level | Up to the amount was counted beyond what the meter measured |
+| Fell | The meter fell and stayed low. If the number before that was wrong, up to the amount was counted beyond what the meter measured. If it was right, for example when the meter began again or a phase is no longer measured, part of what the meter measured is missing |
+| This meter is subtracted in the bill | The sentences speak about the meter. A meter that the formula subtracts works the other way round: what was counted too much makes the bill lower, and what is missing makes it higher |
+
+**When a bill waits for a person:** in the automatic generation a bill stays a draft when the jumps and the doubts together are more than a hundredth (1%) of the rest of the
+bill, and always when the meter fell or began again. It is issued with a reason. **Below a hundredth the bill is issued by itself**, and the amount is still in the dialog and on the
+bill. For example, 3.83 m³ missing do not stop a bill with more than 383 m³ of other use, and 63.47 kWh do not stop one with more than 6,347 kWh.
 
 ## What is not shown
 

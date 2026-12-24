@@ -8,8 +8,10 @@
  * VAT, the business details, payment terms, numbering and retention are the electricity billing settings: read here (`sharedSettings`),
  * edited only in the electricity settings.
  */
+import type { JumpChange } from '../electricity/bill-jump';
 import { api, apiBlob, del, get, patch, path, post, put } from './client';
 import { isApi } from './session';
+import type { BillSnapshot } from './electricity-billing';
 import type * as Wire from './generated/wire-consumption';
 
 /* The wire shapes are the backend's response models (smplwise_vms/backend/smplwise/wire/water_billing.py and energy_billing.py for the
@@ -57,6 +59,10 @@ interface WaterBillSnapshot {
   totals: { m3: string; amount_ex_vat: string; vat_amount: string; total: string; by_component_ex_vat: { water: string; sewage: string } };
   notes: { code: string; text_he: string }[];
   bill: { replaces: { number: string | null } | null; expected_due_date: string };
+  /** BILL-PAPER-HOW-TO-PAY-2800: as on an electricity bill */
+  how_to_pay?: BillSnapshot['how_to_pay'];
+  /** `from_time` / `to_time` as on an electricity bill: only of a day that a turnover cut */
+  period?: BillSnapshot['period'];
 }
 
 export type Bill =Omit<Wire.WaterBill, 'snapshot'> & { snapshot: WaterBillSnapshot };
@@ -120,7 +126,11 @@ export const waterBilling = {
   takeDaysBack: (accountId: string, days: Period) => api<Wire.EnergyMissingDays>(`${W}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   recalculate: (b: Bill) => post<Bill>(`${W}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b: Bill) => del(`${W}bills/${b.id}${qs({ row_version: b.row_version })}`),
-  issue: (b: Bill, clientRequestId = requestId()) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: clientRequestId }),
+  /** BILL-SAME-DAYS-WARN-2800: as electricity (`seen` = the revision of what the person saw) */
+  beforeIssue: (id: string) => get<Wire.EnergyBeforeIssue>(`${W}bills/${id}/before-issue`),
+  changeJump: (b: Bill, c: JumpChange) => post<Bill>(`${W}bills/${b.id}/jumps`, { row_version: b.row_version, ...c }),
+  previewJump: (b: Bill, c: JumpChange) => post<Wire.EnergyJumpPreview>(`${W}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
+  issue: (b: Bill, seen?: string, reason?: string) => post<Bill>(`${W}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: requestId(), seen, reason }),
   markSent: (b: Bill, how: 'email' | 'hand' | 'other', note = '') => post<Bill>(`${W}bills/${b.id}/sent`, { how, note, row_version: b.row_version }),
   markPaid: (b: Bill, reference = '') => post<Bill>(`${W}bills/${b.id}/paid`, { reference, row_version: b.row_version }),
   void: (b: Bill, reason: string) => post<Bill>(`${W}bills/${b.id}/void`, { reason, row_version: b.row_version }),

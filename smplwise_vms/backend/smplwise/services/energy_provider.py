@@ -32,7 +32,6 @@ from .timeutil import parse_utc, site_zone_name, zone
 Coverage = Literal["full", "partial", "none"]
 MeterState = Literal["reporting", "not_reporting", "paused", "retired"]
 UTC = dt.timezone.utc
-EXACT_S = 900
 
 
 @dataclass(frozen=True)
@@ -60,13 +59,17 @@ class MeterStatus:
     last_report_at: dt.datetime | None
     last_value_wh: int | None
     stale_after_minutes: int
+    held: tuple[dt.datetime, int | None] | None = None  # METER-LEVEL-MEMORY-2800: a reading that waits for the next one: when it came, and what it showed
 
 
 @dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
-    kind: str          # reset | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
-    detail_wh: int | None  # reset: what the counter showed; jump_accepted: what it added; rebase: what it showed above and was not counted (None: a drop)
+    kind: str          # reset | maybe_reset | level_down | overcounted | rebase | spike_dropped | jump_accepted | noise_ignored | replaced | unit_changed
+    detail_wh: int | None  # reset: what it counted since; jump_accepted: what it added; rebase: what it showed above and was not counted; level_down: by how much; maybe_reset: what is missing if it was one; overcounted: what false numbers added
+    beyond_wh: int | None = None  # of `steps` only, as in energy_billing_provider.MeterEvent
+    over_limit: int | None = None
+    parts: tuple[tuple[dt.datetime, dt.datetime, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,7 @@ class BoundaryReading:
     value_wh: int | None
     exact: bool
     epoch_id: str | None
+    life_from: dt.datetime | None = None  # when the counter life of `at` began
 
 
 @dataclass(frozen=True)
@@ -188,6 +192,28 @@ def window_from_daily(rows: dict[dt.date, tuple[int, int, int]], start: dt.date,
     if with_data == 0:
         return HistoryWindow(start, end, None, "none", 0, days_total)
     return HistoryWindow(start, end, wh, "full" if full else "partial", with_data, days_total)
+
+
+NO_PACE = ("reset", "level_down", *ec.DOUBTS)  # not a rise of the meter: there is nothing to compare
+
+
+def odd_events(store: st.EnergyStore, meter_id: str, start: int, end: int, limit: float, segs: Sequence[cal.Segment] | None = None) -> list[MeterEvent]:
+    """`steps` of a provider, electricity and water: every step of the store with how much of it is beyond the ordinary pace of the meter
+    (BILL-JUMP-HOLD-2800). `limit`: of the meter, a second. `segs`: what the counter stands for, when that is not its own number. The readings are
+    read again only when a jump is among the steps."""
+    found = store.odd_steps(meter_id, start, end)
+    rises = store.rises(meter_id, start, end) if any(kind not in NO_PACE and wh is not None for _ts, kind, wh in found) else {}
+    out = []
+    for ts, kind, wh in found:
+        # a jump is told a second before the reading that waited, and at its own time when none did
+        rise = None if kind in NO_PACE else rises.get(None) if kind == "held" else rises.get(ts + 1, rises.get(ts))
+        beyond, over, parts = (rise.beyond, rise.over(limit), rise.parts) if rise is not None else (None, None, ())
+        if segs is not None:
+            wh, beyond, over = (None if x is None else cal.round_int(cal.segment_at(segs, ts).energy(x)) for x in (wh, beyond, over))
+            parts = tuple(p for part in parts for p in cal.spread(segs, *part))
+            beyond = sum(up for _a, _b, up in parts) if parts else beyond
+        out.append(MeterEvent(_dt(ts), kind, wh, beyond, over, tuple((_dt(a), _dt(b), up) for a, b, up in parts)))  # type: ignore[arg-type,misc]
+    return out
 
 
 def coverage_of(covered: int, total: int, wh: int | None) -> Coverage:
@@ -398,7 +424,8 @@ class EnergyProvider:
                 state = "reporting"
             else:
                 state = "not_reporting"
-            out[mid] = MeterStatus(mid, state, _dt(reported), self.reading_now(mid, seen, c.seen_value_wh) if c else None, stale)
+            out[mid] = MeterStatus(mid, state, _dt(reported), self.reading_now(mid, seen, c.seen_value_wh) if c else None, stale,
+                                   (dt.datetime.fromtimestamp(c.held_ts, UTC), self.reading_now(mid, c.held_ts, c.held_value_wh)) if c and c.held_ts is not None else None)
         return out
 
     def last_report_at(self, meter_id: str) -> dt.datetime | None:
@@ -501,15 +528,16 @@ class EnergyProvider:
 
     def _events(self, meter_id: str, marks: Iterable[tuple[int, int, int]], steps: Iterable[tuple[int, int, int, int | None]], a: int, b: int) -> list[MeterEvent]:
         out: list[MeterEvent] = []
+        energy = lambda ts, wh: cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))  # noqa: E731
         for ts, value, flags in marks:
             if flags & ec.F_MANUAL:
                 continue  # replacement rows: reported from the epochs below
             for bit, kind in EVENT_KINDS:
                 if flags & bit:
-                    out.append(MeterEvent(_dt(ts), kind, value if kind == "reset" else None))
+                    out.append(MeterEvent(_dt(ts), kind, energy(ts, value) if kind == "reset" else None))
         for ts, flags, p, held in steps:
             kind, wh = ec.step_event(flags, p, held)
-            out.append(MeterEvent(_dt(ts), kind, None if wh is None else cal.round_int(cal.segment_at(self.segments(meter_id), ts).energy(wh))))
+            out.append(MeterEvent(_dt(ts), kind, None if wh is None else energy(ts, wh)))
         for e in meters.epochs(self.conn, meter_id):
             if e["reason"] == "first":
                 continue
@@ -518,6 +546,15 @@ class EnergyProvider:
                 out.append(MeterEvent(at, "replaced", e["start_reading_wh"]))
         out.sort(key=lambda e: e.at)
         return out
+
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        """BILL-SAME-DAYS-WARN-2800: what was not an ordinary reading of the counter and touches (start, end)."""
+        limit = self.conn.execute("SELECT max_kw FROM energy_meters WHERE id = ?", (meter_id,)).fetchone()
+        return odd_events(self.store, meter_id, _ts(start), _ts(end), self.ratios(meter_id).counted_max_kw(float(limit["max_kw"])) / 3.6 if limit else 0,
+                          self.segments(meter_id))
+
+    def kept_from(self, meter_id: str) -> dt.datetime | None:
+        return _dt(self.store.kept_from(meter_id, self.now() - int(es.value(self.conn, "energy.raw_retention_days")) * 86400))
 
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         return self._reading_at(meter_id, at)
@@ -531,7 +568,7 @@ class EnergyProvider:
         """(the number written on the meter in Wh, its ratio) for a reading of a meter with a transformer ratio; None without one."""
         if value_wh is None or all(s.ratio == 1 for s in self.ratios(meter_id).spans):
             return None
-        ratio = self._ratio_of(meter_id, _ts(at), self.store.reading_around(meter_id, _ts(at))[0], closing).ratio
+        ratio = self._ratio_of(meter_id, _ts(at), self._between(meter_id, _ts(at), meters.epochs(self.conn, meter_id))[2], closing).ratio
         return None if ratio == 1 else (mr.face_wh(value_wh, ratio), ratio)
 
     def _ratio_of(self, meter_id: str, t: int, before: tuple[int, int] | None, closing: bool) -> mr.Span:
@@ -541,32 +578,24 @@ class EnergyProvider:
         read = now if before is None else line.at(before[0])
         return now if read.epoch_id == now.epoch_id else read
 
+    def _between(self, meter_id: str, t: int, lives: list[sqlite3.Row]) -> tuple[int | None, bool, ec.Point | None, ec.Point | None]:
+        return ec.reading_between(*self.store.reading_around(meter_id, t), t, [_ts(parse_utc(e["started_at"])) for e in lives[1:]])
+
     def _reading_at(self, meter_id: str, at: dt.datetime, *, closing: bool = False) -> BoundaryReading:
         t = scale_at = _ts(at)
-        before, after = self.store.reading_around(meter_id, t)
+        lives = meters.epochs(self.conn, meter_id)
+        value, exact, before, after = self._between(meter_id, t, lives)
         if self.ratios(meter_id).corrected:
             until = self._ratio_of(meter_id, t, before, closing).end
             scale_at = t if until is None else min(t, until - 1)
-        value: int | None = None
-        exact = False
-        if before is not None and t - before[0] <= EXACT_S:
-            exact = True
-        if after is not None and after[0] - t <= EXACT_S:
-            exact = True
-        if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
-            value = before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
-        elif before is not None and t - before[0] <= EXACT_S:
-            value = before[1]
-        elif after is not None and before is None and after[0] - t <= EXACT_S:
-            value = after[1]
-        epoch_id = None
-        for e in meters.epochs(self.conn, meter_id):
+        epoch_id = life_from = None
+        for e in lives:
             if parse_utc(e["started_at"]).timestamp() <= t and (e["ended_at"] is None or t < parse_utc(e["ended_at"]).timestamp()):
-                epoch_id = e["id"]
+                epoch_id, life_from = e["id"], parse_utc(e["started_at"])
         # EL6: every counter value leaves on the physical meter's scale (the calibration in force at its own instant)
         return BoundaryReading(meter_id, at.astimezone(UTC), _dt(before[0]) if before else None, self.physical_at(meter_id, before[0], before[1]) if before else None,
                                _dt(after[0]) if after else None, self.physical_at(meter_id, after[0], after[1]) if after else None,
-                               self.physical_at(meter_id, scale_at, value), exact, epoch_id)
+                               self.physical_at(meter_id, scale_at, value), exact, epoch_id, life_from)
 
     def epochs(self, meter_id: str, start: dt.datetime | None = None, end: dt.datetime | None = None) -> list[EpochInfo]:
         out: list[EpochInfo] = []

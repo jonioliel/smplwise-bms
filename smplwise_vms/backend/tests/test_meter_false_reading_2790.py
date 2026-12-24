@@ -103,23 +103,28 @@ def test_a_restart_waits_for_one_more_reading_and_says_nothing_until_then(medium
 
 @pytest.mark.parametrize("medium", MEDIA)
 def test_another_meter_with_less_on_it_adds_nothing_for_the_step(medium):
-    """As before: a drop that stays and is no restart is a new counter; what is on it is not energy."""
+    """As before: a drop that stays and is no restart is a new counter; what is on it is not energy.
+
+    By hand (electricity): 19 kWh before the step and 75 after it, 94 in 2.79 and now. Only the name of what is told changed, METER-LEVEL-MEMORY-2800."""
     base, step = MEDIA[medium][2:]
     wh, _s, events = run(medium, lambda m: true_at(medium, m) if m < 100 else base // 2 + step * ((m - 100) // READ))
-    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["rebase"]
+    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["level_down"]
 
 
 @pytest.mark.parametrize("medium", MEDIA)
 def test_a_real_jump_is_counted_when_the_meter_goes_on(medium):
-    """More than the meter can measure in the time: held while the number stays, whole as soon as it moves."""
-    base, step = MEDIA[medium][2:]
-    jump = base // 5
-    flat = lambda m: true_at(medium, m) if m < 100 else true_at(medium, 99) + jump + step * max(0, (m - 400) // READ)  # noqa: E731
-    before = true_at(medium, 99) - true_at(medium, 0)
+    """More than the limit allows in the time, and more than a tenth of the counter: held while the number stays, whole as soon as it moves.
+    METER-LEVEL-MEMORY-2800: up to fifty times the limit. It was a fifth of any counter.
+
+    By hand: 100 kW allow 100 / 60 x 1.5 + 0.05 = 2.55 kWh in a minute, and fifty times that is 127.5: the jump of 50 kWh here is counted, a fifth of the
+    counter (30,000 kWh) is not. Water: 20,000 / 60 x 1.5 + 20 = 520 L, x 50 = 26 m3: the jump of 10 m3 is counted, a fifth (180 m3) is not."""
+    limit, base, step = MEDIA[medium][1:]
+    base, jump = base // 400, int(30 * limit * 1000 / 60)  # thirty times what the limit allows in the minute since the last look
+    flat = lambda m: base + step * (min(m, 99) // READ) + (0 if m < 100 else jump + step * max(0, (m - 400) // READ))  # noqa: E731
     wh, state, _e = run(medium, flat, 400)
-    assert (wh, state.held_kind, state.held_value_wh) == (before, "up", true_at(medium, 99) + jump)
+    assert (wh, state.held_kind, state.held_value_wh) == (flat(99) - base, "up", flat(100))
     wh, state, events = run(medium, flat)
-    assert wh == flat(LOOKS - 1) - true_at(medium, 0) and [k for k, _d in events] == ["jump_accepted"] and state.held_ts is None
+    assert wh == flat(LOOKS - 1) - base and [k for k, _d in events] == ["jump_accepted"] and state.held_ts is None
 
 
 @pytest.mark.parametrize(("medium", "jump"), [("electricity", 90_000), ("water", 9_000_000)])
@@ -173,10 +178,11 @@ def test_a_reset_that_is_declared_and_possible_counts_at_once(medium):
 
 @pytest.mark.parametrize("medium", MEDIA)
 def test_a_lower_number_that_no_meter_can_have_measured_since_is_not_a_restart(medium):
-    """A twentieth of the counter, and it goes on: another counter. As much as ten times the limit allows is still a restart."""
+    """A twentieth of the counter, and it goes on: another counter. As much as ten times the limit allows is still a restart.
+    94 kWh, as above, in 2.79 and now."""
     base, step = MEDIA[medium][2:]
     wh, _s, events = run(medium, lambda m: true_at(medium, m) if m < 100 else base // 20 + step * ((m - 100) // READ))
-    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["rebase"]
+    assert wh == (true_at(medium, 99) - true_at(medium, 0)) + step * ((LOOKS - 1 - 100) // READ) and [k for k, _d in events] == ["level_down"]
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -185,7 +191,11 @@ def test_a_thousand_times_the_counter_is_not_confirmed_by_its_pace(medium):
     step = MEDIA[medium][3]
     use = lambda m: step * (2 + m // READ)  # noqa: E731
     wh, state, events = run(medium, lambda m: 1000 * use(m) if 20 <= m < 80 else use(m))
-    assert wh == use(LOOKS - 1) - use(0) and state.held_ts is None and {k for k, _d in events} == {"spike_dropped"}
+    assert wh == use(LOOKS - 1) - use(0) and state.held_ts is None
+    # METER-LEVEL-MEMORY-2800: a young water meter can have measured that at fifty times its limit and begun again, so what was not added is told.
+    # By hand: the last false number is 1000 x 0.85 = 850 m3, an hour after the last true one, and (20,000 x 1.5 + 20) L x 50 = 1,501 m3 are possible in an
+    # hour. Electricity: 17,000 kWh, and (100 x 1.5 + 0.05) x 50 = 7,502 are possible. The use that is counted is the same as in 2.79.
+    assert events[0][0] == "spike_dropped" and [e for e in events[1:]] == ([("rebase", events[0][1])] if medium == "water" else [])
 
 
 # a healthy meter whose limit was set too low: what it uses between two readings, in parts of the limit; reading by reading
@@ -322,7 +332,8 @@ def test_the_file_tells_what_was_accepted_and_what_was_not_counted(tmp_path):
     feed(store, shown, 0, 400)
     rows_ = [(ts, f & (ec.F_REBASE | ec.F_JUMP_ACCEPTED)) for ts, _v, f in store.events("m", T0, T0 + 400 * 60)]
     assert [f for _ts, f in rows_] == [ec.F_REBASE, ec.F_JUMP_ACCEPTED, ec.F_REBASE]
-    assert [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, T0 + 400 * 60)] == [("rebase", true_at("electricity", 5)), ("jump_accepted", 90_000), ("rebase", None)]
+    # by hand, the last one: 150,019,000 + 90,000 = 150,109,000 Wh before the drop and 75,000,000 after it, so it fell by 75,109,000 (METER-LEVEL-MEMORY-2800)
+    assert [ec.step_event(f, p, held) for _ts, f, p, held in store.steps("m", T0, T0 + 400 * 60)] == [("rebase", true_at("electricity", 5)), ("jump_accepted", 90_000), ("level_down", true_at("electricity", 99) + 90_000 - 75_000_000)]
 
 
 @pytest.mark.parametrize("medium", MEDIA)
@@ -434,7 +445,9 @@ class Field(World):
         return r.json()
 
     def issue(self, bill: dict[str, Any]) -> dict[str, Any]:
-        r = self.c.post(f"{ENERGY}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex})
+        said = self.c.get(f"{ENERGY}/bills/{bill['id']}/before-issue").json()  # BILL-SAME-DAYS-WARN-2800: what is said is seen, and the bill is issued
+        why = {"reason": "checked"} if said["reason_required"] else {}
+        r = self.c.post(f"{ENERGY}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, "seen": said["revision"], **why})
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -505,13 +518,18 @@ def test_the_jumps_of_a_meter_whose_limit_is_too_low_are_one_sentence(field):
     assert float(bill["kwh"]) == 20 * 288 and len(told) == 1 and "text_i18n" in told[0], (bill["kwh"], told)
 
 
-def test_a_drop_of_an_hour_is_told_on_the_bill(field):
-    """The low numbers go on by themselves, so they are believed; the way back is a jump, and the bill says both."""
+def test_a_drop_of_an_hour_adds_nothing_to_the_bill(field):
+    """METER-LEVEL-MEMORY-2800: the low numbers go on by themselves, and the way back to the level of the meter adds only what it measured. The bill is
+    exactly the use of the day, so there is nothing to tell.
+
+    By hand: 1 kWh in each five minutes, 288 readings in the day = 288 kWh. The readings 100 to 111 show 75,100 to 75,111 and not 150,100 to 150,111. The
+    reading 112 is 150,112, and the last one that was true is 150,099: 13 kWh were measured between them, and 13 are counted. 2.79
+    counted the way back, 150,112 - 75,111 = 75,001 kWh, and lost 2 at the step down: 75,287 on the bill."""
     field.wrong = lambda k: BASE / 2 + k if 100 <= k < 112 else None
     account = field.account()
     field.minutes(24 * 60 + 5)
-    notes = codes(field.bill(account, 1))
-    assert notes.count("meter_reset") == 1 and {"jump_counted", "jump_not_counted"} & set(notes), notes
+    bill = field.bill(account, 1)
+    assert (float(bill["kwh"]), codes(bill)) == (288.0, []), (bill["kwh"], codes(bill))
 
 
 @pytest.mark.parametrize("wrong", [0.0, 150_020_000.0], ids=["zero", "x1000"])
@@ -579,14 +597,16 @@ def test_one_false_reading_does_not_reach_the_water_bill(water, wrong):
     assert bill["m3"] == "36.000" and not {"meter_reset", "meter_not_reporting", "jump_not_counted"} & set(codes(bill)), codes(bill)  # 50 L/h x 720 h
 
 
-def test_false_water_readings_that_go_on_are_told_on_the_bill(water):
-    """Not prevented yet (METER-LEVEL-MEMORY-2800): half the number for two readings, and the way back is a jump that is billed. The bill says so."""
+def test_false_water_readings_that_go_on_add_nothing_to_the_bill(water):
+    """METER-LEVEL-MEMORY-2800: half the number for two readings.
+
+    By hand: 50 L an hour x 720 hours = 36.000 m3. At the hours 400 and 401 the meter shows 510 and 510.025 m3 and not 1,020 and 1,020.050. The hour 402 is
+    1,020.100, and the last true one, 399, is 1,019.950: 0.150 m3 were measured in the three hours, and 0.150 are
+    counted. 2.79 counted the way back, 1,020.100 - 510.025 = 510.075 m3, and lost 0.125 at the step down: 545.950 on the bill."""
     c, settings, mid, account = water
     pour(settings, mid, s3.local(9, 1), s3.local(10, 1), {400: "half", 401: "half"})
     bill = s3.bill(c, account)
-    [told] = [n for n in bill["snapshot"]["notes"] if n["code"] == "jump_counted"]
-    amount = float(bill["m3"]) - 36.0
-    assert amount == pytest.approx(510.0, abs=0.2) and codes(bill).count("meter_reset") == 1 and "510." in told["text_he"], (amount, told)
+    assert (bill["m3"], codes(bill)) == ("36.000", []), (bill["m3"], codes(bill))
 
 
 @pytest.mark.parametrize("last", [False, True], ids=["regular", "final"])
@@ -615,7 +635,9 @@ def test_a_water_period_that_ends_while_a_reading_is_held(water, wrong):
     pour(settings, mid, s3.local(9, 1), s3.local(10, 1, 2), {h: wrong for h in range(715, 725)})
     first = s3.bill(c, account)
     assert first["m3"] == "35.700" and "meter_not_reporting" in codes(first) and first["snapshot"]["meters"][0]["reported_to_end"] is False  # 714 hours
-    r = c.post(f"{s3.API}/bills/{first['id']}/issue", json={"row_version": first["row_version"], "client_request_id": "issue-00001"})
+    seen = c.get(f"{s3.API}/bills/{first['id']}/before-issue").json()  # BILL-SAME-DAYS-WARN-2800: the held reading is said first
+    assert [x["kind"] for x in seen["readings"]] == ["held"]
+    r = c.post(f"{s3.API}/bills/{first['id']}/issue", json={"row_version": first["row_version"], "client_request_id": "issue-00001", "seen": seen["revision"], "reason": "checked"})
     assert r.status_code == 200, r.text
     pour(settings, mid, s3.local(10, 1, 3), s3.local(10, 11), {723: wrong, 724: wrong})
     r = c.post(f"{s3.API}/accounts/{account}/bills", json={"period": {"from": "2026-10-01", "to": "2026-10-10"}, "client_request_id": "req-000002"})

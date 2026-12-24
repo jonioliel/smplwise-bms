@@ -12,6 +12,7 @@ import './elec-chart';
 import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText } from './elec-format';
 import { factorLabel } from './elec-formula';
+import { type HowField, PAPER_NAMES, paperPay } from './how-to-pay';
 import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
@@ -20,6 +21,9 @@ const n = (s: string | number) => html`<span class="n">${s}</span>`;
 const typed = (s: string) => (/[\u0590-\u06ff]/.test(s) ? s : html`<bdi>${s}</bdi>`);
 /** The hour of a bill that begins, or ends, inside a day. */
 const hour = (at?: string) => (at ? html` בשעה ${n(at)}` : nothing); // i18n-keep: the bill is printed in Hebrew, as its PDF
+
+/** Read from left to right whatever stands around them. */
+const PAY_LTR: readonly HowField[] = ['branch', 'account', 'link', 'phone'];
 
 @customElement('elec-bill-paper')
 export class ElecBillPaper extends LitElement {
@@ -131,6 +135,32 @@ export class ElecBillPaper extends LitElement {
     }
     .big b {
       font-size: 26px;
+    }
+    .pay {
+      display: flex;
+      gap: 1.5em;
+      margin-block-start: 0.8em;
+      padding: 0.65em 1.5em;
+      border: thin solid var(--bp-rule);
+      border-radius: 0.8em;
+      font-size: 0.92em;
+    }
+    .pay > b {
+      flex: none;
+    }
+    .pay > div {
+      flex: 1;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    .it {
+      display: inline-block; /* a number goes to the next line whole */
+      max-inline-size: 100%;
+      margin-inline-end: 1.3em;
+      vertical-align: top;
+    }
+    .pt {
+      white-space: pre-line;
     }
     table {
       inline-size: 100%;
@@ -244,6 +274,7 @@ export class ElecBillPaper extends LitElement {
     const prev = s.history.previous.filter((p) => p.kwh !== null);
     const prevKwh = prev.length ? prev[prev.length - 1].kwh : null;
     const wm = this.watermark;
+    const pay = paperPay(s.how_to_pay);
     // i18n-keep-start: the bill document is issued in Hebrew (a server-issued Hebrew document; the PDF is the same)
     // METERS-RATIO-2790: a meter with a transformer ratio also says the number that is written on it (the PDF: services/bill_pdf_html.py)
     const faceLine = (side: SnapshotMeter['start']) => (side.face_kwh ? html`<div class="face" data-face>על המונה: ${n(readingText(side.face_kwh))}</div>` : nothing);
@@ -280,6 +311,9 @@ export class ElecBillPaper extends LitElement {
             </div>
           </div>
           <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>
+          ${pay ? html`<div class="pay" data-paper-pay><b>איך משלמים</b><div>
+            ${pay.rows.map((row) => html`<div>${row.map(([k, v]) => html`<span class="it">${PAPER_NAMES[k]}: <b>${PAY_LTR.includes(k) ? n(v) : typed(v)}</b></span> `)}</div>`)}
+            ${pay.text ? html`<div class="pt">${typed(pay.text)}</div>` : nothing}</div></div>` : nothing}
           <table>
             <thead><tr><th>מונה</th><th class="r">קריאה בתחילת התקופה</th><th class="r">קריאה בסוף התקופה</th><th class="r">צריכה (קוט״ש)</th><th class="r">חלק</th><th class="r">לחיוב (קוט״ש)</th></tr></thead>
             <tbody>
@@ -298,7 +332,7 @@ export class ElecBillPaper extends LitElement {
             </tbody>
           </table>
           <div class="note">
-            ${s.totals.price_mode_note_he ? html`${s.totals.price_mode_note_he}; המחיר לפני מע״מ מוצג מעוגל ל-4 ספרות. ` : nothing}הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.${prevKwh ? html` צריכה בתקופה הקודמת: ${n(f2(prevKwh))} קוט״ש.` : nothing}
+            ${s.totals.price_mode_note_he ? html`${s.totals.price_mode_note_he}; המחיר לפני מע״מ מוצג מעוגל ל-4 ספרות. ` : nothing}הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה${s.meters.some((m) => m.removed?.length) ? ', ופחות מה שהורד ממנה בגלל קפיצה שגויה' : ''}.${prevKwh ? html` צריכה בתקופה הקודמת: ${n(f2(prevKwh))} קוט״ש.` : nothing}
           </div>
           ${s.notes.map((x) => html`<div class="note" data-note=${x.code}>${x.text_he}</div>`)}
           ${b.footer_note ? html`<div class="note"><b>הערות:</b> ${typed(b.footer_note)}</div>` : nothing}

@@ -2,6 +2,7 @@ import { contentExtent, perspFit, type FrameInsets } from '../src/map/scene-fram
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { demoSceneInput } from '../src/fixtures/demo-3d';
 import { buildScene, type SceneDescription } from '../src/map/scene-builder';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // Plan Studio phase 4 (T087 task 5 review R1): real assertions on the three realisation behind <sw-plan-3d>, read from
 // the element's (private) SceneView at runtime in headless Chromium - the camera after each preset, a pick inside an
@@ -333,3 +334,5 @@ test('a new frameKey frames the new floor; a state push under the same key keeps
   expect(back.pos.x).toBeCloseTo(fresh.pos.x, 4);
   expect(back.pos.z).toBeCloseTo(fresh.pos.z, 4);
 });
+
+leavesNoGlobals();

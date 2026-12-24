@@ -81,12 +81,13 @@ class EnergyReplaceWarning(WireModel):
 
 
 class EnergyReplaceStart(WireModel):
-    """METERS-EASY-CONNECT-2780, only with a transformer ratio: the start reading as energy (the face of the meter times `ratio`), what the
+    """METERS-EASY-CONNECT-2780, METER-REPLACE-START-2800: the start reading as energy (the face of the meter times `ratio`), what the
     source shows now and the energy the first sample adds; warning `start_jump` when the two are far apart."""
     ratio: float
     reading_kwh: float | None
     shown_kwh: float | None
     added_kwh: float | None
+    old_meter_shown: bool = Field(description="The source still shows a number of the meter that is taken out (then `shown_kwh` is null).")
 
 
 class EnergyReplacePreview(WireModel):
@@ -96,12 +97,18 @@ class EnergyReplacePreview(WireModel):
     warnings: list[EnergyReplaceWarning]
     needs_confirm: bool
     undo_window_hours: int
-    start: EnergyReplaceStart | None = None
+    start: EnergyReplaceStart
 
 
 class EnergyMeterUse(WireModel):
     account_id: str
     name: str
+
+
+class EnergyHeld(WireModel):
+    """METER-LEVEL-MEMORY-2800: a reading far from the last one, that counts nothing until the next one says whether it was real."""
+    at: str
+    value_kwh: float
 
 
 class EnergyMeter(WireModel):
@@ -134,12 +141,17 @@ class EnergyMeter(WireModel):
     epochs: list[EnergyMeterEpoch] = None
     used_in: list[EnergyMeterUse] = None
     warning: str | None = None
+    new_meter_kwh: float | None = Field(default=None, description="Only on the detail: what the source shows now, on the face of the meter, when it is not a number of this meter any more.")
     # METERS-EASY-CONNECT-2780: the transformer ratio every reading is multiplied by, a main / feeder meter, the place in the building
     ratio: float
     main: bool
     place: MeterPlace | None
     # METER-SETTINGS-2790: this meter's own time until it is not reporting; null = the installation's (`stale_after_minutes` of the list)
     stale_after_minutes: int | None
+    # METER-LEVEL-MEMORY-2800: the highest pace that was measured above `max_kw`, since when; null = none since the limit was set
+    measured_kw: float | None
+    measured_at: str | None
+    held: EnergyHeld | None
     # MULTI-BUILDING-NEXT-2500: the buildings the meter's area serves - only in a list answer that carries `building_filter`
     buildings: list[str] | None = None
 
@@ -448,7 +460,7 @@ class EnergyStorage(WireModel):
 class EnergySettings(WireModel):
     """The `energy.*` settings the caller may read (keys are the setting names), whether each is editable, their ranges, and the
     storage in use with the estimate."""
-    values: dict[str, int | bool]
+    values: dict[str, int | bool | str]
     editable: dict[str, bool]
     ranges: dict[str, EnergySettingRange]
     storage: EnergyStorage
