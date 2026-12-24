@@ -27,6 +27,8 @@ class DoorPlacement(WireModel):
 class DoorMapStation(WireModel):
     id: str
     name: str
+    same_name: bool
+    """Another station is shown by the very same name, also with the buildings: one of them needs a new name, or its building."""
     online: bool
     relays: list[DoorMapRelay]
     """Only for a station whose lock is enabled in the WisKey copy."""

@@ -273,8 +273,13 @@ export const stationsCss = css`
   .scrim .name {
     min-inline-size: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    /* STATION-SAME-NAME-2810: a second line before the end is cut - the building of two stations of one name stands there */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+    line-height: var(--sw-lh-tight);
     /* R5-SECURITY: the station's name is the card's display line - 20/800 */
     font-size: var(--sw-fs-2xl);
     font-weight: 800;
@@ -589,8 +594,12 @@ export const stationsCss = css`
   .rowtext .t b {
     min-inline-size: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    /* STATION-SAME-NAME-2810: a second line before the end is cut - the building of two stations of one name stands there */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
   }
   .rowtext .s {
     color: var(--sw-text-3);

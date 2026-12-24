@@ -88,6 +88,8 @@ export const en = {
   'אין תזמוני נעילה על דלתות אינטרקום': 'No lock schedules on intercom doors',
   'מיקום תחנות': 'Station placement',
   'שיוך תחנה לאתר או למבנה: הרשאת פתיחה באתר או במבנה חלה גם על התחנות שבו': 'Place a station in a site or building: an opening permission for the site or building also covers its stations',
+  'כמה תחנות נקראות "{name}", וגם המבנה שלהן זהה. כדי להבחין ביניהן, שנו ב־WisKey את השם של אחת מהן.': 'Several stations are called "{name}", and their building is the same too. To tell them apart, rename one of them in WisKey.',
+  'כמה תחנות נקראות "{name}". שייכו כל אחת למבנה שלה, או שנו ב־WisKey את השם של אחת מהן.': 'Several stations are called "{name}". Place each one in its building, or rename one of them in WisKey.',
   'התחנה לא זמינה': 'The station is unavailable',
   'מיקום {name}': 'Placement of {name}',
   'אין תחנות': 'No stations',
