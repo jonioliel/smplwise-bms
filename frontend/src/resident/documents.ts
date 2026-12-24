@@ -344,5 +344,5 @@ function confirmBar(ctx: SectionCtx, d: ResidentDocument): HTMLElement | null {
   }
   return h('div', { class: 'confirm-bar', attrs: { 'data-key': 'confirm' } },
     s.refusal ? h('p', { class: 'refusal', attrs: { role: 'alert' } }, s.refusal) : ctx.online ? null : h('p', { class: 'hint' }, text(ctx.lang, 'needsConnection')),
-    button('doc-read', () => confirmRead(ctx, d), { disabled: s.sending || !ctx.online || s.failed || s.trouble === 'unreadable' }, 'btn', icon(ICONS.check), say(ctx, s.sending ? 'sending' : 'iRead')));
+    button('doc-read', () => confirmRead(ctx, d), { disabled: s.sending || !ctx.online || !s.drawn || s.trouble === 'unreadable' }, 'btn', icon(ICONS.check), say(ctx, s.sending ? 'sending' : 'iRead')));
 }

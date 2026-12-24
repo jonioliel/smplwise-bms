@@ -201,6 +201,7 @@ test('deleted while it is open; pages not ready; a page that did not load', asyn
   gate.answer.set('GET /documents/d1/versions/3/pages/1', { status: 409, code: 'document_preparing' });
   await tap(page, '[data-action="doc-open"]');
   await expect(page.locator('[data-page-trouble="preparing"]')).toBeVisible();
+  await expect(page.locator('[data-action="doc-read"]')).toBeDisabled(); // nothing of it was seen yet
   await shot(page, info, 'he-preparing');
   gate.answer.clear();
   await tap(page, '[data-action="retry"]');
@@ -231,17 +232,20 @@ test('nothing where there is nothing: no documents, turned off, not carried by t
   expect(off.calls.filter((c) => c.includes('/documents') || /asset documents/.test(c))).toEqual([]);
 });
 
-test('without a connection: what is open stays, "I read it" waits for the connection', async ({ page, context }, info) => {
+test('the connection is lost while reading: what is open stays, "I read it" says why it did not go, and goes when it is back', async ({ page }, info) => {
   const gate = newGate();
   await open(page, gate);
   await tap(page, '[data-action="doc-open"]');
   await expect(page.locator('img[data-page="1"]')).toBeVisible();
-  for (const d of ['GET /documents', 'GET /documents/d1', 'GET /me', 'POST /session']) gate.answer.set(d, 'offline');
-  await context.setOffline(true);
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await expect(page.locator('[data-action="doc-read"]')).toBeDisabled();
+  gate.answer.set('POST /documents/d1/read', 'offline');
+  await tap(page, '[data-action="doc-read"]');
+  await expect(page.locator('.confirm-bar [role="alert"]')).toBeVisible();
+  await expect(page.locator('[data-read]')).toHaveCount(0);
   await expect(page.locator('img[data-page="1"]')).toBeVisible();
   await shot(page, info, 'he-offline');
+  gate.answer.clear();
+  await tap(page, '[data-action="doc-read"]');
+  await expect(page.locator('[data-read]')).toBeVisible();
 });
 
 test('worst case: long names, 40 documents, two buildings, dark', async ({ page }, info) => {
