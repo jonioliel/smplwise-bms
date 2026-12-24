@@ -1031,7 +1031,7 @@ export interface EnergyNumbering {
  */
 export interface EnergyOddReading {
   meter: EnergyMeterRef;
-  kind: "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "overcounted" | "reset" | "taken_twice" | "uncounted";
+  kind: "climbed" | "final_above_limit" | "final_unclear" | "held" | "jump" | "level_down" | "low_limit" | "maybe_reset" | "offset" | "overcounted" | "reset" | "taken_twice" | "uncounted";
   at: string;
   day: string;
   last_day: string;
@@ -1243,7 +1243,7 @@ export interface EnergyRemovedJump {
 
 /**
  * FIX-UTIL3-2571 (CU3-03): what the typed final reading does. effect `allocation` adds `added_kwh` over [from, to]; `record` keeps
- * the reading only (reason no_counter_data | reported | counter_events | below_counter).
+ * the reading only (reason no_counter_data | reported | counter_events | below_counter | implausible).
  */
 export interface EnergyReplaceFinal {
   effect: "allocation" | "record";
@@ -1254,6 +1254,10 @@ export interface EnergyReplaceFinal {
   added_kwh: number | null;
   typical_daily_kwh: number | null;
   expected_kwh: number | null;
+  /** How much a reading that is not counted is above the last one; null when nothing is left out, or nobody can know. */
+  not_counted_kwh: number | null;
+  /** Only of a reading above the limit of the meter (reason `implausible`): the most that can be counted since the last one. */
+  possible_kwh: number | null;
 }
 
 /** POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`. */
@@ -1280,7 +1284,7 @@ export interface EnergyReplaceStart {
 }
 
 export interface EnergyReplaceWarning {
-  code: "outlier" | "reset_seen" | "start_jump";
+  code: "final_not_counted" | "outlier" | "reset_seen" | "start_jump";
   at: string | null;
 }
 
@@ -1696,7 +1700,8 @@ export interface MeasurementList {
 
 /**
  * One alert. `value` in the unit of the kind: V, % (spread, gap), 0..1 (pf), kW (limit); null for silent. `limit` = what it was held against when it
- * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands.
+ * began. `missing` (gap) = the meters under it without a value then: their load is in the difference. `ended_at` null = it stands. `other_unit`
+ * (silent, standing) = the readings come in this unit and cannot be counted.
  */
 export interface MeterAlert {
   id: string;
@@ -1710,6 +1715,7 @@ export interface MeterAlert {
   started_at: string;
   ended_at: string | null;
   end_reason: "back_to_normal" | "not_measured" | "paused" | "removed" | "silent" | null;
+  other_unit?: string | null;
 }
 
 /** The alerts, the newest first. `next_before` = the `before` of the next page, null on the last one. `counts`: the standing alerts. */
@@ -2231,7 +2237,7 @@ export interface WaterBill {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
   snapshot: Record<string, unknown>;
   snapshot_sha256: string | null;
@@ -2297,7 +2303,7 @@ export interface WaterBillSummary {
   created_at: string;
   updated_at: string;
   total?: string;
-  waits_for?: "auto_failed" | "billed_days" | "meter_limit" | "meter_reading" | "previous_bill" | null;
+  waits_for?: "auto_failed" | "billed_days" | "meter_climb" | "meter_limit" | "meter_reading" | "previous_bill" | null;
   waits_for_period?: EnergyPeriod | null;
 }
 
@@ -2616,7 +2622,7 @@ export interface WaterRecipients {
 
 /**
  * FIX-UTIL3-2571 (CU3-03): what the typed final reading does (litres). effect `allocation` adds `added_l` over [from, to]; `record`
- * keeps the reading only (reason no_counter_data | reported | counter_events | below_counter).
+ * keeps the reading only (reason no_counter_data | reported | counter_events | below_counter | implausible).
  */
 export interface WaterReplaceFinal {
   effect: "allocation" | "record";
@@ -2627,6 +2633,10 @@ export interface WaterReplaceFinal {
   added_l: number | null;
   typical_daily_l: number | null;
   expected_l: number | null;
+  /** How much a reading that is not counted is above the last one; null when nothing is left out, or nobody can know. */
+  not_counted_l: number | null;
+  /** Only of a reading above the limit of the meter (reason `implausible`): the most that can be counted since the last one. */
+  possible_l: number | null;
 }
 
 /** POST meters/{id}/replace/preview: nothing is saved. `needs_confirm`: the replacement needs `confirm: true`. */
@@ -2652,7 +2662,7 @@ export interface WaterReplaceStart {
 }
 
 export interface WaterReplaceWarning {
-  code: "outlier" | "reset_seen" | "start_jump";
+  code: "final_not_counted" | "outlier" | "reset_seen" | "start_jump";
   at: string | null;
 }
 
