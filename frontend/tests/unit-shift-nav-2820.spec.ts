@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { parseRoute } from '../src/router';
 import {
-  AREA_TABS, NAV_A, SECTION_TABS, SHIFT_HREF, SHIFT_TAB, activeAreaTab, applyShift, areaDot, areaOf, crumbsOf, defaultNavOrder, legacyRedirect, tabGroupOf, areaRowSection, visibleAreas, visibleTabs, type Can,
+  AREA_TABS, NAV_A, applyTabsConfig, normalizeTabsConfig, withShiftArea, SECTION_TABS, SHIFT_HREF, SHIFT_TAB, activeAreaTab, applyShift, areaDot, areaOf, crumbsOf, defaultNavOrder, legacyRedirect, tabGroupOf, areaRowSection, visibleAreas, visibleTabs, type Can,
 } from '../src/shell/nav';
 import { addressOpen, applyPageLimits, closedLinkCss, type PageLimits } from '../src/shell/page-gate';
 import { BAR_AREAS, splitBar } from '../src/shell/phone-bar';
@@ -18,6 +18,7 @@ const ids = (list: readonly { id: string }[]) => list.map((x) => x.id);
 
 test.afterEach(() => {
   applyShift(false);
+  applyTabsConfig(null);
   applyPageLimits(null);
 });
 
@@ -70,6 +71,26 @@ test('a handover that waits is a dot on the area and on its tab', () => {
   expect([areaDot('shift'), areaDot('security'), SHIFT_TAB.dot]).toEqual([true, false, 'warn']);
   applyShift(true, false);
   expect(areaDot('shift')).toBe(false);
+});
+
+test('an order of the areas from before 2.82 gets the shift beside security, not last', () => {
+  expect(withShiftArea(['wiskey', 'security', 'devices'])).toEqual(['wiskey', 'security', 'shift', 'devices']);
+  expect(withShiftArea(['shift', 'security']), 'an order that names it is the person\'s own').toEqual(['shift', 'security']);
+  expect(withShiftArea(['wiskey', 'devices']), 'without security there is no place to put it').toEqual(['wiskey', 'devices']);
+  applyTabsConfig({ 'ui.tabs': { areas: { order: ['wiskey', 'security', 'devices'], hidden: [] } } });
+  expect(defaultNavOrder().slice(0, 4)).toEqual(['wiskey', 'security', 'shift', 'devices']);
+});
+
+test('a shift tab that was hidden in the live pages hides the area, and the old entry is gone', () => {
+  applyShift(true);
+  const old = { live: { order: ['wall', 'shift', 'cameras'], hidden: ['shift', 'cameras'] } };
+  expect(normalizeTabsConfig(old)).toEqual({ live: { order: ['wall', 'cameras'], hidden: ['cameras'] }, areas: { order: [], hidden: ['shift'] } });
+  expect(normalizeTabsConfig({ live: { order: [], hidden: ['shift'] }, areas: { order: [], hidden: ['explore'] } })).toEqual({ areas: { order: [], hidden: ['explore', 'shift'] } });
+  expect(normalizeTabsConfig(normalizeTabsConfig(old)), 'twice is once').toEqual(normalizeTabsConfig(old));
+  applyTabsConfig({ 'ui.tabs': old });
+  expect(ids(visibleAreas(true, ALL))).not.toContain('shift');
+  applyTabsConfig({ 'ui.tabs': { live: { order: [], hidden: ['cameras'] } } });
+  expect(ids(visibleAreas(true, ALL)), 'the administrator showed it again').toContain('shift');
 });
 
 test('the phone bar: the first areas and the rest behind "more"; one row when the setting says so', () => {

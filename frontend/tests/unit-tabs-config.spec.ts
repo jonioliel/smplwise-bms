@@ -157,9 +157,9 @@ test('the security sections: first visible tab of the configured order is where 
 test('the rail: the admin order is the default, the user own order wins, hidden areas leave, an area lands on its first visible tab', () => {
   expect(ids(visibleAreas(true, ALL))).toEqual(['devices', 'security', 'explore', 'multimedia', 'wiskey', 'infra']); // CR-023: תשתיות after WisKey; CR-038: the tickets area is off by default
   applyTabsConfig({ 'ui.tabs': { areas: { order: ['explore', 'security'], hidden: ['wiskey'] }, explore: { order: ['floors', 'sites'], hidden: [] } } });
-  expect(defaultNavOrder()).toEqual(['explore', 'security', 'devices', 'shift', 'multimedia', 'wiskey', 'infra', 'tickets']);
+  expect(defaultNavOrder()).toEqual(['explore', 'security', 'shift', 'devices', 'multimedia', 'wiskey', 'infra', 'tickets']);
   const rail = visibleAreas(true, ALL); // default order = the admin's
-  expect(ids(rail)).toEqual(['explore', 'security', 'devices', 'shift', 'multimedia', 'infra']);
+  expect(ids(rail)).toEqual(['explore', 'security', 'devices', 'multimedia', 'infra']);
   expect(rail[0].href).toBe('#/explore/floors/f0'); // the map lands on the floor map: the order decides
   // a user's own order (passed by the shell) wins over the admin's for that user; the admin's hidden list still applies
   expect(ids(visibleAreas(true, ALL, ['wiskey', 'devices', 'security', 'explore']))).toEqual(['devices', 'security', 'explore', 'multimedia', 'infra']); // an id the order does not name keeps its default place after the named ones
