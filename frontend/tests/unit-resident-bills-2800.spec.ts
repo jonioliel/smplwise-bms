@@ -346,6 +346,20 @@ test.describe('RESIDENT-BILLS-UI-2800 one bill', () => {
     });
   }
 
+  // the setting of the office: the same bill as an ordinary bill to pay, and the difference stays beside it
+  for (const [total, way] of [['214.10', 'refund'], ['300.02', 'add'], ['231.02', 'none']] as const) {
+    test(`corrected and to pay: the day, "I paid" and the difference (${way})`, async () => {
+      const b = { ...corrected('electricity', '2026-11', { total }), state: 'to_pay', due_on: '2027-01-20', can_report: true } as const;
+      await open(b, { [`bills/electricity/${b.id}`]: ok(billOf(b, { how_to_pay: HOW })) });
+      expect(w.all('.bl-due')).toHaveLength(1);
+      expect(w.all('[data-difference]')[0].getAttribute('data-difference')).toBe(way);
+      expect(w.words()).toContain('החשבון הקודם סומן כשולם');
+      expect(w.words()).not.toMatch(/אין מה לשלם|מסדרים מול ההנהלה/);
+      expect(w.all('[data-action="bill-paid"]')).toHaveLength(1);
+      expect(w.all('[data-card="how"]')).toHaveLength(1);
+    });
+  }
+
   test('corrected after it was marked as paid: an answer without the difference says that alone', async () => {
     for (const was of [null, { paid_total: '231.02', paid_on: '2026-12-14' } as never]) {
       await open({ ...corrected('electricity', '2026-11'), corrected: was });

@@ -43,7 +43,7 @@ export interface WaterMockOptions {
   /** BILL-PAPER-HOW-TO-PAY-2800: how to pay, as it was sealed into every bill; absent = the bills were issued without it */
   pay?: Record<string, string>;
   /** BILL-CORRECTION-PAID-2810: every bill corrects one that was marked as paid */
-  paidBefore?: { number: string; total: string; on: string; difference: string };
+  paidBefore?: { number: string; total: string; on: string; difference: string; to_pay?: boolean };
   /** TURNOVER-HOUR-AND-CARD-2800: a turnover cut the first and the last day of every bill at these hours (HH:MM); absent = whole days */
   hours?: { from_time?: string; to_time?: string };
   /** WATER-CLIMB-WARN-2810: what is different in a bill, in the list and on its page, and what is in its log besides; by the id of the bill */

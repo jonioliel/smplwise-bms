@@ -537,7 +537,7 @@ const billColumns = (): TableColumn<BillSummary>[] => [
   { key: 'period', label: wt('colPeriod'), render: (b) => html`<span class="num">${range(b.period)}</span>` },
   { key: 'm3', label: wt('colM3'), kind: 'num', render: (b) => fmtM3(b.m3) },
   { key: 'total', label: wt('colTotal'), kind: 'num', render: (b) => (b.total !== undefined ? fmtIls(b.total) : '') },
-  { key: 'due', label: wt('colDue'), render: (b) => html`<span class="num">${b.due_date ? fmtDate(b.due_date) : '-'}</span>` },
+  { key: 'due', label: wt('colDue'), render: (b) => html`<span class="num">${b.due_date && !b.after_payment ? fmtDate(b.due_date) : '-'}</span>` },
   { key: 'state', label: wt('colState'), kind: 'status', render: (b) => billChipW(b) },
 ];
 

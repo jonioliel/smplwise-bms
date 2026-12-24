@@ -208,6 +208,7 @@ class PaidBefore:
     total: Decimal
     on: date | None
     difference: Decimal
+    to_pay: bool = False  # sealed by the setting: the sum is asked for by its day, as on any bill
 
     @property
     def result(self) -> str:
@@ -313,6 +314,11 @@ class BillSnapshot:
     water: bool = False  # the quantities (the `..kwh` fields) are cubic metres, 3 places
     removed: bool = False  # a false jump was taken off a meter: its consumption is less than its readings say (BILL-REVIEW-FIXES-2800)
     lang: str = bw.HE  # BILL-PDF-ENGLISH-2810: "en" = the translation of the bill, the same numbers with the words of bill_pdf_words
+
+    @property
+    def asks(self) -> bool:
+        """Is the sum to pay by a day? Not where the difference to a bill that was marked as paid is all that is left."""
+        return self.before is None or self.before.to_pay
 
     @property
     def days(self) -> int:
@@ -483,7 +489,7 @@ def _paid_before(value: Any) -> PaidBefore | None:
         return None
     try:
         return PaidBefore(clean_text(value["number"], MAX_NAME_CHARS), to_decimal(value.get("total"), "paid_before.total"),
-                          _opt_date(value.get("on"), "paid_before.on"), to_decimal(value.get("difference"), "paid_before.difference"))
+                          _opt_date(value.get("on"), "paid_before.on"), to_decimal(value.get("difference"), "paid_before.difference"), value.get("to_pay") is True)
     except BillSnapshotError:
         return None
 

@@ -183,7 +183,8 @@ export function astOf(terms: Term[]): Record<string, unknown> | null {
   return ast;
 }
 
-/** Bills that are due and unpaid on `today` (YYYY-MM-DD): issued or sent with a due date before today. */
-export function isLate(b: { state: BillState; due_date: string | null }, today: string): boolean {
-  return (b.state === 'issued' || b.state === 'sent') && !!b.due_date && b.due_date < today;
+/** Bills that are due and unpaid on `today` (YYYY-MM-DD): issued or sent with a due date before today. A bill that corrects a paid one
+ * has no day to pay by (BILL-PAID-DIFFERENCE-2820). */
+export function isLate(b: { state: BillState; due_date: string | null; after_payment?: boolean }, today: string): boolean {
+  return !b.after_payment && (b.state === 'issued' || b.state === 'sent') && !!b.due_date && b.due_date < today;
 }

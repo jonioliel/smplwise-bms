@@ -463,18 +463,16 @@ function one(ctx: SectionCtx, view: View & { at: 'bill' }, d: Bills): (Node | nu
 /** What happened to the bill, in a sentence: received, reported, not confirmed, corrected after it was paid. */
 function becameOf(ctx: SectionCtx, b: BillRow): (Node | null)[] {
   if (b.state === 'paid') return [b.receipt?.paid_on ? note(ICONS.check, say(ctx, 'received', { date: day(ctx, b.receipt.paid_on) }), 'paid') : null];
-  if (b.state === 'corrected_after_payment') {
-    const was = b.corrected, gap = gapOf(was?.difference); // an answer of before 2.81 has no difference
-    if (!was || !gap) return [note(ICONS.refresh, say(ctx, 'correctedOnly'), 'corrected'), h('p', null, say(ctx, 'settle'))];
-    return [
-      note(ICONS.refresh, say(ctx, 'marked', { was: money(ctx, was.paid_total) }), 'corrected'),
-      h('p', { class: 'hint' }, say(ctx, 'markedBill', { number: was.number, date: day(ctx, was.paid_on) })),
-      h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, say(ctx, gap.way === 'none' ? 'noGap' : gap.way, { sum: money(ctx, gap.sum) }))),
-      h('p', null, say(ctx, gap.way === 'none' ? 'nothingNow' : 'settle')),
-    ];
-  }
-  if (!b.report || s.said?.ok) return [];
-  return [b.report.state === 'waiting' ? note(ICONS.clock, say(ctx, 'waiting', { date: day(ctx, b.report.on) }), 'waiting') : note(ICONS.alert, say(ctx, 'declined'), 'declined')];
+  const was = b.corrected, gap = gapOf(was?.difference); // an answer of before 2.81 has no difference
+  const settles = b.state === 'corrected_after_payment'; // else, by the setting of the office, it is a bill to pay and the difference stays beside it
+  const beside = was && gap ? [
+    note(ICONS.refresh, say(ctx, 'marked', { was: money(ctx, was.paid_total) }), 'corrected'),
+    h('p', { class: 'hint' }, say(ctx, 'markedBill', { number: was.number, date: day(ctx, was.paid_on) })),
+    h('p', { attrs: { 'data-difference': gap.way } }, h('b', null, say(ctx, gap.way === 'none' ? 'noGap' : gap.way, { sum: money(ctx, gap.sum) }))),
+  ] : settles ? [note(ICONS.refresh, say(ctx, 'correctedOnly'), 'corrected')] : [];
+  if (settles) return [...beside, h('p', null, say(ctx, gap?.way === 'none' ? 'nothingNow' : 'settle'))];
+  if (!b.report || s.said?.ok) return beside;
+  return [...beside, b.report.state === 'waiting' ? note(ICONS.clock, say(ctx, 'waiting', { date: day(ctx, b.report.on) }), 'waiting') : note(ICONS.alert, say(ctx, 'declined'), 'declined')];
 }
 
 function actions(ctx: SectionCtx, b: BillRow): Node | null {

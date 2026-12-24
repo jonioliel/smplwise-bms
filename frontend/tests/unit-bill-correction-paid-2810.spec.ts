@@ -18,6 +18,11 @@ test('what is no sum is not read as 0', () => {
 });
 
 test('a bill without the section, or with one of another shape, says nothing', () => {
-  expect(paidBefore(SEALED)).toEqual({ ...SEALED, way: 'refund', sum: '283.20' });
+  expect(paidBefore(SEALED)).toEqual({ ...SEALED, way: 'refund', sum: '283.20', asks: false });
   for (const none of [undefined, null, {}, [], 'x', { ...SEALED, total: 5 }, { ...SEALED, number: null }, { ...SEALED, difference: undefined }]) expect(paidBefore(none as never), JSON.stringify(none)).toBeNull();
+});
+
+test('by the setting it is a bill to pay, and only a sealed yes says so', () => {
+  expect(paidBefore({ ...SEALED, to_pay: true })?.asks).toBe(true);
+  for (const no of [undefined, null, false, 1, 'true']) expect(paidBefore({ ...SEALED, to_pay: no } as never)?.asks, String(no)).toBe(false);
 });
