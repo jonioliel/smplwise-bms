@@ -1,6 +1,6 @@
 -- SHIFT-ALERT-2820 (docs/changes/SHIFT-AREA-2820.md, section 8): an alert that goes to a whole shift. New tables only; an older version never reads them.
 
-CREATE TABLE shift_alerts (
+CREATE TABLE IF NOT EXISTS shift_alerts (
   notification_id TEXT PRIMARY KEY REFERENCES notifications(id) ON DELETE CASCADE,
   kind            TEXT NOT NULL,
   teams_json      TEXT NOT NULL,               -- the ids of the teams that receive it together
@@ -16,9 +16,9 @@ CREATE TABLE shift_alerts (
   done_by         TEXT,
   done_at         TEXT
 );
-CREATE INDEX idx_shift_alerts_open ON shift_alerts (began_at) WHERE taken_by IS NULL;
+CREATE INDEX IF NOT EXISTS idx_shift_alerts_open ON shift_alerts (began_at) WHERE taken_by IS NULL;
 
-CREATE TABLE shift_alert_people (
+CREATE TABLE IF NOT EXISTS shift_alert_people (
   notification_id TEXT NOT NULL REFERENCES shift_alerts(notification_id) ON DELETE CASCADE,
   user_id         TEXT NOT NULL,
   step            TEXT NOT NULL CHECK (step IN ('shift', 'backup', 'managers')),
