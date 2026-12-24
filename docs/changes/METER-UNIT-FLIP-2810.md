@@ -75,7 +75,20 @@ What ran (24.12, on the test server, and the same or parts of it on the PC):
 - Types of the app and of the tests, and eslint of the 7 files that changed: clean.
 - More neighbours (connecting, ratio, water alerts, water bills, wire types, texts): NOT_RUN, in the queue of the test server.
 
-## 6. Release notes
+## 6. Merging with 2.80
+
+A trial merge with the 2.80 train (`aef8844e6c`; nothing was committed) stops in these places. The board, the status page and the generated client types are made again by their scripts.
+
+- `energy_sampler.py`, `water_sampler.py`: the pause of a meter whose unit changed goes away with its list `unit_changed`. The line `meter_limits.record(...)` of the train and its `scale`
+  (corrected ratios) stay, and so does the part about `stopped` of this row. The `return` is the one of this row (`resumed`).
+- `energy_store.py`, `water_sampler.py`: both imports stay.
+- `meter_alerts.py`: the alerts of the train that a limit is too low stay, and each `out(r)` becomes `out(r, units.get(r["id"]))`. The page of old alerts collects its rows in `found` first,
+  and then `_by_time([...] + more_of)`.
+- `wire/energy_control.py`, `meter-control/data.ts`: both fields stay, `limit` and `other_unit`.
+
+With METER-CLOCK-JUMP-2810: see section 4 there.
+
+## 7. Release notes
 
 - **עברית:** קריאה שמגיעה ביחידה אחרת (למשל MWh במקום kWh) לא עוצרת יותר את המונה. אם היחידה כתובה, הקריאה מומרת. אם אי אפשר לסמוך עליה, היא לא נספרת, המונה ממשיך
   מהקריאה הבאה, ואם זה נמשך ההתראה אומרת באיזו יחידה הקריאות מגיעות. מונה שנעצר בגלל זה בגרסה קודמת חוזר לפעול לבד.

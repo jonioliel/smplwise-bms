@@ -94,8 +94,8 @@ def tick(db: Database, settings: Settings, now: float | None = None, *, require_
             if unit is not None and unit[0] == r["unit"]:
                 value = meters.numeric_wh(r["state"], int(r["unit_factor"]), counted)
             elif unit is not None:
-                scale = Decimal(str(counted))
-                other = meter_unit.reading(r["state"], unit[1] * scale, int(r["unit_factor"]) * scale)
+                times = Decimal(str(counted))
+                other = meter_unit.reading(r["state"], unit[1] * times, int(r["unit_factor"]) * times)
             if (value is not None or other is not None) and measurements.stale(_attrs(r["read_json"]), ts):
                 value = other = None  # METERS-EASY-CONNECT-2780: the meter was not read lately - what the mirror still shows is an old reading
             attrs = _attrs(r["attributes_json"])
