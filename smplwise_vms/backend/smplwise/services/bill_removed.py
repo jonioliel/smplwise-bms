@@ -28,7 +28,7 @@ from ..errors import ApiError, conflict
 from ..i18n import register, t
 from . import bill_readings
 from . import energy_calibration as cal
-from .bill_readings import UNITS, Jump, at_of, scales
+from .bill_readings import UNITS, Elsewhere, Jump, at_of, scales
 from .energy_consumption import iso
 
 if TYPE_CHECKING:
@@ -139,23 +139,31 @@ def settled(removals: list[Removal], provider: Any) -> list[Removal]:
     return out
 
 
-def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[[str, Any, dt.datetime], list[Decimal]]:
+def elsewhere(kind: BillKind, conn: sqlite3.Connection, account_id: str, *but: str | None) -> Callable[[str, Any, dt.datetime], Elsewhere]:
     """For `bill_readings.read`: what the bills that stand, without `but`, took off a meter among the false numbers before it was back. The other bills of
-    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`)."""
-    def taken(meter_id: str, back: Any, since: dt.datetime) -> list[Decimal]:
+    the account; and when it had none then, whoever had the meter before it (the bill begins at `since`).
+
+    LATE-BILL-WORDS-2810: a draft too, so that a later bill that is issued first does not say of what is off the draft already that it was counted too much. When
+    it is put back there, or the draft is deleted, the jump waits for a person in that bill again. A draft that corrects a bill that stands has the same
+    removals, and is not asked."""
+    def taken(meter_id: str, back: Any, since: dt.datetime) -> Elsewhere:
         day = dt.timedelta(days=1)  # whatever the time zone is
-        by: dict[str, list[Decimal]] = {}
-        for bill in conn.execute(f"SELECT id, account_id, snapshot_json FROM {kind.table} WHERE state IN ('issued','sent','paid') AND period_end >= ? AND period_start <= ?",
-                                 ((back.then - day).date().isoformat(), (back.at + day).date().isoformat())).fetchall():
+        issued: dict[str, list[Decimal]] = {}
+        drafts: dict[str, list[Decimal]] = {}
+        for bill in conn.execute(f"SELECT id, account_id, state, snapshot_json FROM {kind.table} WHERE (state IN ('issued','sent','paid') OR (state = 'draft' AND replaces_bill_id IS NULL)) "
+                                 "AND period_end >= ? AND period_start <= ?", ((back.then - day).date().isoformat(), (back.at + day).date().isoformat())).fetchall():
             for m in json.loads(bill["snapshot_json"]).get("meters") or () if bill["id"] not in but else ():
                 if m["meter_id"] == meter_id and at_of(m["end"]["at"]) > back.then:
                     mine = bill["account_id"] == account_id
-                    by.setdefault(bill["account_id"], []).extend(bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if mine or at_of(d["at"]) < since]))
-        return by[account_id] if account_id in by else max(by.values(), key=sum, default=[])
+                    (drafts if bill["state"] == "draft" else issued).setdefault(bill["account_id"], []).extend(
+                        bill_readings.taken_off(kind, back, [d for d in m.get("removed") or () if mine or at_of(d["at"]) < since]))
+        own = account_id in issued
+        return Elsewhere(issued[account_id] if own else max(issued.values(), key=sum, default=[]),
+                         drafts.get(account_id, []) if own or account_id in drafts else max(drafts.values(), key=sum, default=[]))
     return taken
 
 
-def tell_over(kind: BillKind, provider: Any, w: MeterWindow, start: dt.datetime, taken: Callable[[str, Any, dt.datetime], list[Decimal]]) -> None:
+def tell_over(kind: BillKind, provider: Any, w: MeterWindow, start: dt.datetime, taken: Callable[[str, Any, dt.datetime], Elsewhere]) -> None:
     """The paper says of false numbers only what they added too much and nobody took off. `start`: of the bill; `taken`: `elsewhere`."""
     if w.over:
         since, off = min(start, w.start.at) if w.start.kind == "carried" else start, sealed(kind, w.removed)

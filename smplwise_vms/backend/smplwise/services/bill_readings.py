@@ -120,13 +120,26 @@ def taken_off(kind: BillKind, back: Any, off: Iterable[Mapping[str, Any]]) -> li
     return [here * inside / amount for here, amount, inside in found if inside]
 
 
-def left(kind: BillKind, back: Any, off: Iterable[Mapping[str, Any]], elsewhere: Sequence[Decimal] = ()) -> int:
+@dataclass(frozen=True)
+class Elsewhere:
+    """What the other bills took off a meter among the false numbers before it was back."""
+    issued: Sequence[Decimal] = ()
+    drafts: Sequence[Decimal] = ()  # LATE-BILL-WORDS-2810: of drafts, which are computed again before they are issued
+
+
+def left(kind: BillKind, back: Any, off: Iterable[Mapping[str, Any]], elsewhere: Elsewhere = Elsewhere()) -> int:
     """What the false numbers before `back` added too much and nobody took off: `off`, the removals of this bill, `elsewhere`, those of the other bills. Below
-    zero: that much was taken off although the counter took it into account itself. A bill rounds each of them, and that is not a difference."""
+    zero: that much was taken off although the counter took it into account itself. A bill rounds each of them, and that is not a difference.
+    A draft takes off no more than was too much once it is computed again (bill_removed.settled), so nothing is ever missing because of one."""
     whole, places = UNITS[kind.quantity]
-    gone = [*taken_off(kind, back, off), *elsewhere]
-    n = back.over - sum(gone, Decimal(0))
-    return int(n) if abs(n) > len(gone) * places * whole / 2 else 0
+
+    def rest(n: Decimal, gone: Sequence[Decimal], rounded: int) -> Decimal:
+        n -= sum(gone, Decimal(0))
+        return n if abs(n) > rounded * places * whole / 2 else Decimal(0)
+
+    gone = [*taken_off(kind, back, off), *elsewhere.issued]
+    n = rest(Decimal(back.over), gone, len(gone))
+    return int(max(Decimal(0), rest(n, elsewhere.drafts, len(gone) + len(elsewhere.drafts))) if n > 0 and elsewhere.drafts else n)
 
 
 def _deleted_until(provider: Any, meter_id: str, start: dt.datetime, end: dt.datetime) -> dt.datetime | None:
@@ -165,7 +178,7 @@ class _Line:
 
 
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None,
-         elsewhere: Callable[[str, Any, dt.datetime], Sequence[Decimal]] = lambda _meter_id, _back, _since: ()) -> Readings:
+         elsewhere: Callable[[str, Any, dt.datetime], Elsewhere] = lambda _meter_id, _back, _since: Elsewhere()) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending). `elsewhere`: what other bills took off (bill_removed.elsewhere)."""
     steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
