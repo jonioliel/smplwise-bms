@@ -177,24 +177,30 @@ test.describe('the notification center (mock)', () => {
     await setup(page);
     await open(page);
     await openCenter(page, info);
+    // the presses on "..." are ordinary ones, which wait for the centre to stand: a forced one lands where the key was while it slid in
     // snooze one hour: the row says until when, the menu no longer offers it
     const camera = rowOf(page, N(4));
-    await camera.locator('[data-row-more]').click({ force: true });
+    await camera.locator('[data-row-more]').click();
     await shot(page, `rowmenu-${vp(info)}-light`);
-    await camera.locator('[data-row-act="snooze"]').click();
+    // the word at the foot stays 3.5 s: it is looked for from the press on, not after the row was read
+    await Promise.all([
+      expect(page.locator('sw-app notify-center [data-center-toast]')).toContainText('הושתק לשעה'),
+      camera.locator('[data-row-act="snooze"]').click(),
+    ]);
     await expect(camera.locator('[data-row-tag="snz"]')).toContainText('הושתק עד 15:10');
-    await expect(page.locator('sw-app notify-center [data-center-toast]')).toContainText('הושתק לשעה');
-    await camera.locator('[data-row-more]').click({ force: true });
+    await camera.locator('[data-row-more]').click();
+    await expect(camera.locator('[data-row-menu]')).toBeVisible();
     await expect(camera.locator('[data-row-act="snooze"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await expect(camera.locator('[data-row-menu]')).toHaveCount(0);
     // until the morning: 07:00 tomorrow (the clock is 14:10)
     const person = rowOf(page, N(5));
-    await person.locator('[data-row-more]').click({ force: true });
+    await person.locator('[data-row-more]').click();
     await person.locator('[data-row-act="snooze_morning"]').click();
     await expect(person.locator('[data-row-tag="snz"]')).toContainText('הושתק עד 07:00');
     // acknowledge the leak (the administrator may): the pinned row goes, the avatar dot goes with the last open critical row
     const leak = rowOf(page, N(1));
-    await leak.locator('[data-row-more]').click({ force: true });
+    await leak.locator('[data-row-more]').click();
     await leak.locator('[data-row-act="ack"]').click();
     await expect(leak).toHaveAttribute('data-state', 'acknowledged');
     await expect(leak.locator('[data-row-tag="ack"]')).toContainText('אושר · יוני');
@@ -203,12 +209,12 @@ test.describe('the notification center (mock)', () => {
     // mark read: the unread dot of the doorbell goes, the count follows
     const ring = rowOf(page, N(2));
     await expect(ring.locator('[data-unread-dot]')).toHaveCount(1);
-    await ring.locator('[data-row-more]').click({ force: true });
+    await ring.locator('[data-row-more]').click();
     await ring.locator('[data-row-act="read"]').click();
     await expect(ring.locator('[data-unread-dot]')).toHaveCount(0);
     await expect(page.locator('sw-app notify-center [data-center-unread]')).toHaveCount(0);
     // open the device: the center closes and the address follows the row's link
-    await camera.locator('[data-row-more]').click({ force: true });
+    await camera.locator('[data-row-more]').click();
     await camera.locator('[data-row-act="open"]').click();
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('#/live/cameras/cam-parking');
     await expect(center(page)).not.toHaveAttribute('open', '');
