@@ -994,7 +994,7 @@ export class TenantsStructure extends LitElement {
   private floorPanel() {
     const f = this.floor;
     if (!f) return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor></section>`;
-    const cards = f.units.reduce((s, u) => s + u.cards, 0);
+    const cards = this.view!.floors.find((x) => x.id === f.id)?.cards ?? 0; // each person once (the units' counts are not added up)
     const u = this.unit();
     // by key: `this.floor` builds the rows afresh on every read, so the unit from this.unit() is never the same object as f's (an
     // indexOf here found nothing and left "merge" disabled for every unit - RELEASE-2690-TRAIN)

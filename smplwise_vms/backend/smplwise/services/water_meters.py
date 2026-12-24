@@ -24,11 +24,12 @@ from . import energy_meters as em
 from . import energy_store as st
 from . import ha_scope
 from . import water_settings as ws
+from .natural_name import by_name, name_key
 from .timeutil import site_zone
 
 FILE_NAME = "water.db"
 # CR-WATER78 4.5: noise = a drop under 10 % AND under 20 L; a drop to <= 10 % or <= 20 L is a reset; cap = max_flow x hours x 1.5 + 20 L
-WATER_PROFILE = ec.CounterProfile(reset_abs=20_000, noise_abs=20_000, cap_slack=20_000)
+WATER_PROFILE = ec.CounterProfile(reset_abs=20_000, noise_abs=20_000, cap_slack=20_000, most=1_000_000.0)
 DEFAULT_MAX_FLOW_LPH = 20000.0
 KINDS = ("main", "sub", "irrigation", "cooling", "pool", "other")
 
@@ -226,13 +227,13 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
         args.append(area_id)
     rows = conn.execute(
         f"""SELECT e.entity_id, e.name, e.original_name, e.domain, e.device_class, e.unit, e.state, e.attributes_json, e.area_id, e.area_name, e.device_id,
-                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name
+                   e.ha_floor_id, e.ha_floor_name, {DEVICE_NAME_SQL} AS device_name,
+                   CASE WHEN e.device_class = 'water' THEN 0 WHEN lower(COALESCE(e.unit, '')) IN ('l', 'm³', 'm3', 'gal', 'ft³') THEN 1 ELSE 2 END AS likely
             FROM ha_entities e LEFT JOIN ha_devices d ON d.device_id = e.device_id AND d.removed_at IS NULL
-            WHERE {' AND '.join(where)}
-            ORDER BY CASE WHEN e.device_class = 'water' THEN 0 WHEN lower(COALESCE(e.unit, '')) IN ('l', 'm³', 'm3', 'gal', 'ft³') THEN 1 ELSE 2 END, e.name, e.entity_id
-            LIMIT ?""",
-        (*args, max(limit * 4, limit)),
+            WHERE {' AND '.join(where)}""",
+        args,
     ).fetchall()
+    rows = sorted(rows, key=lambda r: (r["likely"], name_key(r["name"]), r["entity_id"]))[:max(limit * 4, limit)]
     live = _live_refs(conn)
     devices = _live_devices(conn)
     out: list[dict[str, Any]] = []
@@ -254,7 +255,7 @@ def candidates(conn: sqlite3.Connection, q: str | None, area_id: str | None, inc
 # ---------------------------------------------------------------- registry
 
 COLUMNS = ("m.id, m.medium, m.source_kind, m.source_ref, m.display_name, m.unit, m.unit_factor, m.area_id, m.kind, m.status, m.status_reason, "
-           "m.max_flow_lph, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, m.rules_json, m.muted_until, "  # slice 2: overrides + mute (0152)
+           "m.max_flow_lph, m.measured_lph, m.measured_at, m.revision, m.created_at, m.created_by, m.updated_at, m.retired_at, m.rules_json, m.muted_until, "  # slice 2: overrides + mute (0152)
            "m.floor_id AS place_floor_id, m.unit_id AS place_unit_id")  # METERS-EASY-CONNECT-2780 (0261)
 AREA_SQL = f"""SELECT {COLUMNS}, {DEVICE_NAME_SQL} AS device_name, COALESCE(a.name, e.area_name) AS area_name, COALESCE(m.area_id, e.area_id) AS eff_area_id,
                       CASE WHEN a.area_id IS NOT NULL THEN a.floor_id ELSE e.ha_floor_id END AS floor_id,
@@ -276,7 +277,7 @@ def get(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row | None:
 
 def list_rows(conn: sqlite3.Connection, include_retired: bool = False) -> list[sqlite3.Row]:
     where = "" if include_retired else " WHERE m.status <> 'retired'"
-    return conn.execute(f"{AREA_SQL}{where} ORDER BY m.display_name, m.id").fetchall()
+    return by_name(conn.execute(f"{AREA_SQL}{where}").fetchall())
 
 
 def require_row(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row:
@@ -288,6 +289,13 @@ def require_row(conn: sqlite3.Connection, meter_id: str) -> sqlite3.Row:
 
 def _mirror(conn: sqlite3.Connection, ref: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM ha_entities WHERE entity_id = ? AND removed_at IS NULL", (ref,)).fetchone()
+
+
+def shown_ml(conn: sqlite3.Connection, ref: str) -> int | None:
+    """What a source shows now, in mL; None when there is no usable number."""
+    row = _mirror(conn, ref)
+    factor = None if row is None else judge(row).unit_factor
+    return None if row is None or factor is None else to_ml(row["state"], factor)
 
 
 def _refuse(v: Verdict) -> ApiError:
@@ -368,6 +376,7 @@ def update(conn: sqlite3.Connection, meter_id: str, revision: int, fields: dict[
         sets.append("kind = ?"); args.append(fields["kind"]); changed.append("kind")
     if fields.get("max_flow_lph") is not None:
         sets.append("max_flow_lph = ?"); args.append(float(fields["max_flow_lph"])); changed.append("max_flow_lph")
+        sets += ["measured_lph = NULL", "measured_at = NULL"]  # METER-LEVEL-MEMORY-2800: a person decided, and what is measured from now on is asked again
     if "rules" in fields:  # slice 2: the meter's own leak-rule overrides (validated by water_alerts.validate_overrides; None clears)
         sets.append("rules_json = ?"); args.append(json.dumps(fields["rules"], ensure_ascii=False, sort_keys=True) if fields["rules"] else None); changed.append("rules")
     if fields.get("status") is not None and fields["status"] != row["status"]:
@@ -426,7 +435,7 @@ def replace(conn: sqlite3.Connection, meter_id: str, revision: int, *, at: str, 
     status, sreason = row["status"], row["status_reason"]
     if status == "paused" and sreason == "unit_changed":
         status, sreason = "active", None
-    conn.execute("UPDATE water_meters SET source_ref = ?, unit = ?, unit_factor = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+    conn.execute("UPDATE water_meters SET measured_lph = NULL, measured_at = NULL, source_ref = ?, unit = ?, unit_factor = ?, status = ?, status_reason = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
                  (ref, unit, factor, status, sreason, now_iso(), meter_id))
     return eid, reason
 

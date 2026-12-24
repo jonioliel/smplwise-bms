@@ -71,7 +71,7 @@ const settings = (enabled: boolean, kind: Kind, revision = 3): TenantsSettings =
 // TENANTS-RESIDENTS-2690: the residents picture of b1 (GET /tenants/buildings/b1/residents)
 const RESIDENTS = {
   building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: false, can_manage: true, committee: false,
-  counts: { units: 7, cards: 5, app: 1, wa: 2, none: 2, link_sent: 0, former: 0 },
+  counts: { units: 7, cards: 5, app: 1, wa: 2, none: 2, link_sent: 0, former: 0 }, floors: STRUCTURE.floors.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })),
   units: STRUCTURE.floors.flatMap((f) => f.units).map((u) => ({ id: u.id, reach: u.cards ? (u.id === 'u1' ? 'app' : 'wa') : 'empty', cards: u.cards, phones: u.cards, former: 0 })),
 };
 

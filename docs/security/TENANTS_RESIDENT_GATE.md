@@ -121,6 +121,16 @@ A device is bound to a **phone number's keyed hash**, and its cards are resolved
 that number. So a card that was removed, or whose number was changed, drops out by itself; a number with cards in two apartments or two
 buildings gets both in one app; and a device whose number no longer matches any live card is ended at its next exchange.
 
+**The first day of a card** (RESIDENT-FIRST-DAY-2800). A card with a first day (`lives_from`) that has not come, by the site's calendar
+and the gate's clock, reaches nothing: `gate_devices.cards_of_number` leaves it out for the start of a pairing, for the check of a code
+and for every request with a session, and `gate_card_units.units_of_cards` leaves out an extra unit in the same way. A card without a
+first day, or whose day has come, is as it was. To the start of a pairing such a number is a number that nobody has: the same answer and
+the same reads (T1), and no message is sent. The phone of a number that has only cards that wait is not ended: its exchange answers 403
+`not_yet` with `first_day`, only to whoever holds the valid credential and without using it up, and the phone opens by itself on that
+day. No join code is made before the day (409 `tenants_join_code_early`). The management sees these cards and phones as before, and can
+end them. What does not wait for the day: messages of the building to its residents, the link to the app, and the copy of the person's
+own data, which names an extra unit that waits.
+
 ### 5.3 Life cycle
 
 1. **Pair.** `pair/verify` with the attempt value and the right code, inside one write transaction: mark the attempt used, apply the
@@ -274,6 +284,8 @@ page tells when a building's or the installation's join window was full in the l
 | Session exchange, per device | 12 an hour |
 | Writes (inquiry, reply, "I paid", consent), per device | 20 an hour; photos 10 an hour |
 | Reads, per device | 120 a minute |
+| Files of the resident's bills (section 16) | 10 a minute per number, on all its phones, 60 a minute for the installation; two drawn at the same moment, one for each number |
+| Consumption by month (section 16) | 20 a minute per number, on all its phones, 60 a minute for the installation |
 | App package download, per client network | 30 an hour (the value in `GateLimits.download_net`; each file address serves 3 fetches) |
 | Decoy and real attempt rows kept | 24 hours; a hard cap on open rows, the oldest expired first |
 | Lobby poster PDF (operator side, 5.5), per manager | 6 a minute, the same per-user window as the reveals and exports (`NumberSearches`); one render at a time installation-wide, a busy renderer answers `pdf_busy` at once (TENANTS-LOBBY-QR-2750) |
@@ -343,6 +355,8 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
 | A restore: phones ended, residents erased, purged or removed again; requests given the legacy wait (`held`) or withdrawn again (`withdrawn`) | audit `tenants.restore.after` with the counts; a card removed again also writes `card.removed` with `why: restore` (the restore as the actor) | A |
 | An open inquiry of a purged card closed (section 11) | `inquiry.closed` with `why: resident_left` (the system as the actor) | |
+| A resident opened a bill, or its file (section 16) | `bill.opened` / `bill.file` with the kind and the bill's id; once a day per person and bill | A |
+| A resident reported a bill paid; the management declined the report (section 16) | `bill.reported` with the means when given / `bill.report_declined` | A |
 | Rate limit closed a network or the surface | one row per window and kind | A |
 
 Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
@@ -493,7 +507,8 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
     Until another manager than the one who wrote the number confirms on the card that it is the same person
     (`POST /tenants/cards/{card_id}/same-person` {revision}, `tenants.manage` on the card's building; the writer gets 409
     `tenants_same_person_changer`; no running week or a second confirmation 409 `tenants_same_person_none`; logged and audited as
-    `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again.
+    `privacy.same_person`). The confirmation does not shorten the requests' wait. After the week the history is the card's again. The same
+    word may be said after the week and taken back for the bills (section 16; `privacy.same_person_undone`); it is one word for both.
   * **The copy after a number change** (TENANTS-NUMBER-CHANGE-HISTORY-2730): a copy asked inside the week (from the app or on the
     resident's behalf) and not confirmed as the same person holds only what was recorded on the card since the change - in the app and
     in the management's hand-over alike. The card itself stays (the app shows its name and apartment to the new number anyway) without
@@ -844,3 +859,63 @@ either). The pattern's repeats are bounded: the search stays linear in the text 
 milliseconds). (5) The payments power is the
 membership's capacity at that moment: a capacity changed on the operator's screen is honoured by the next request of an already approved
 phone, so a change of capacity is guarded where the operator makes it (row TENANTS-COMMITTEE-STEPUP-2740).
+
+## 16. The resident's bills (row RESIDENT-BILLS-2790)
+
+Electricity and water bills reach the gate through one module, `gate_bills.py`, and one question, `stays`: which billing customers may this
+session see, and on which days. It is answered from the database on every request and nothing of it is kept.
+
+* **Off by default**, for the whole installation, by the system administrator; both this switch and the customer card's must be on.
+* **The person**: a live card of this session's number that is marked "receives bills" at the customer. Setting the mark asks for the bills
+  permission, as it opens the customer's bills to that person. The mark belongs to the number it was given for: a new number on the card ends
+  it, in the transaction of the change, whoever made the change and also while the gate is off.
+* **The days**: only those on which the person belonged to the customer, whatever the mark still says: the card is of a place the customer held
+  (its home unit or an extra unit), from the later of the customer's entry and the person's own, to the earliest of the two exits and the mark's
+  own last day (`bills_until`, written when the customer is replaced). A bill is seen only when its whole period is inside; a place without an
+  entry date opens nothing. The days until a new number was written on the card stay closed until the same person is confirmed, at any time:
+  unlike the other history of the card (section 11) they do not open when the watch week ends, unless the system administrator set
+  `bills.new_number` to `after_week`. After the week it is confirmed, and at any time taken back, on
+  `/resident-bills/new-number/{card_id}` by whoever manages the residents of the building and keeps every kind of bills; never confirmed by
+  who wrote the number, nor when that is not known. Taken back, the days stay closed under both settings. It is said of one number: the next
+  one and an erasure begin again; a number that a restore brings back stays closed until it is confirmed, and a restore does not bring a
+  confirmation that was taken back (docs/changes/RESIDENT-BILLS-PHONE-OK-2800.md).
+* **The hours** (RESIDENT-BILLS-TURNOVER-HOUR-2810): a place that passed on inside a day is the customer's from, or until, the instant that is kept with his
+  stay (`customer_holdings.starts_at` / `ends_at`). A bill is inside the stay by the hours it was sealed with, and consumption is read between the same
+  instants, whatever the account says: only the hours of the stay are in any answer. An account that a turnover closed counts nothing
+  after it, also when its customer comes back. A bill of the whole day, from an account that the turnover did not divide, opens to neither of the two.
+* **The unit**: every bill that is sent says its unit, and the unit is the one of the bill's days. On days with one unit of the customer it is that
+  one. On days with several, each meter has to have a place in a unit that was this person's on all of them; otherwise the bill is closed
+  here and told to whoever keeps the bills (`GET /resident-bills/hidden`), who may correct the meter.
+* **After leaving** a unit nothing of it is seen from the day after, old links included, unless the installation allows up to 180 days more; then
+  only bills of his own days, and nothing of a later one. It is counted for each unit by itself.
+* **One refusal.** A bill of another customer, of other days, a draft, a cancelled one, an id that does not exist, the other kind, and an
+  installation that keeps it off are the uniform not-found, the same bytes and the same headers. The list and the consumption answer it too
+  when the person has no bills here at all.
+* **How to pay** (a bank account and a link) is where residents are told to send money, so it is written only by whoever manages the billing
+  settings, a change has its own row in the audit log (never the whole account number), the link is one https address of a named host, and
+  what is stored is checked again when it is sent. It is only in a bill of his that is to pay.
+* **What is sent** is copied field by field from the sealed bill. No note, no payment reference, no identity number of anybody and no id of the
+  customer, the account or a meter is in any answer. The chart of the file shows periods of the stay only, and the snapshot it is
+  drawn from carries no identity number, telephone or e-mail address.
+* **What is told beside a bill** is of this customer too: that a bill was corrected after it was paid (only a payment of his own), and which of his
+  first days wait for a bill (whole periods inside the stay). Neither says why, and neither mentions another customer.
+* **Consumption** is a number of the stay's days only. Readings are used only while the meters surely stand in his unit, or while the customer
+  never held another place; otherwise only a sealed bill of his counts.
+* **An account that changed hands.** An account may move to another customer, or begin to count other meters. Its readings are used only from
+  the day after that edit (kept by `services/account_span.py`, else read from the audit log) and only after the last period that was sealed on it for
+  another customer. A sealed bill counts, in the consumption and in the chart of the file, only when it is in this customer's name.
+* **A correction** stays of the customer the first bill was made for, also after the account moved. A bill whose paper names another customer
+  than its row is seen by nobody.
+* **The log**: rows of bills in a resident's file are read by whoever keeps the bills of that kind.
+* **A restore** that keeps the customers and brings back older cards ends the mark of every card whose number is another one after it.
+  A merge adds a contact to a card of today without the mark.
+* **"I paid"** is written once per request id as an event of the bill, by the system as the actor, with the card's id; it changes
+  no state. The answer does not say who of the household reported. Only the holder of `energy.bills` / `water.bills` approves (the bill's own paid mark) or declines.
+* **Failures** of the file are refusals (409 with a closed code), so the edge's blanket for server errors is never needed for them.
+
+`gate_bills.py` imports the application's bills through `services/resident_bills.py` alone, a module without operator identity; the
+import test names it for that file only.
+
+**Residual risks.** (1) A wrong entry date on a card or a customer moves the first day seen: the dates are the control. (2) A person marked by mistake sees the customer's bills until the mark is taken away; every opening is in the
+log. (3) An account that moved before this version, was never billed to the former customer, and whose edit the audit log no longer keeps
+(`audit.retention_days`) is taken for his own on the days of his stay.

@@ -54,6 +54,7 @@ import {
 } from '../src/api/h265-support';
 import { lanLadder, type StepTransport } from '../src/api/video-policy';
 import type { CameraEncoding } from '../src/api/types';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // H265-FIRST-2640: "H.265 first" - the device's own answer per transport (MediaCapabilities first, getCapabilities /
 // isTypeSupported as the fallbacks, ManagedMediaSource on an iPhone), the 7-day memory of a transport that received H.265
@@ -522,7 +523,7 @@ test.describe('the 7-day memory of this device (re-review: per camera and stream
 
   test('L3: an answer that never comes is waited for at most once per stream shape in this page; answers are kept for the tab', async () => {
     const g = globalThis as Record<string, unknown>;
-    const saved = { navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), MediaSource: g.MediaSource, sessionStorage: g.sessionStorage };
+    const back = keepGlobals('navigator', 'MediaSource', 'sessionStorage');
     const session = memoryStore();
     try {
       Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'x', mediaCapabilities: { decodingInfo: () => new Promise(() => undefined) } }, configurable: true, writable: true });
@@ -541,9 +542,7 @@ test.describe('the 7-day memory of this device (re-review: per camera and stream
       await primeH265Support(quick);
       expect(Object.keys(JSON.parse(session.m.get('sw.live.h265_probe') ?? '{}'))).toContain(h265StreamKey(quick));
     } finally {
-      if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator);
-      g.MediaSource = saved.MediaSource;
-      g.sessionStorage = saved.sessionStorage;
+      back();
     }
   });
 
@@ -771,3 +770,5 @@ test.describe('what the player sends go2rtc', () => {
     expect(withoutH265([{ mimeType: 'video/H264' }, { mimeType: 'video/H265' }, { mimeType: 'video/hevc' }, { mimeType: 'video/rtx' }])).toEqual([{ mimeType: 'video/H264' }, { mimeType: 'video/rtx' }]);
   });
 });
+
+leavesNoGlobals();

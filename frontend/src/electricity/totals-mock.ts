@@ -4,7 +4,8 @@
  * the demo (api/electricity-totals.ts).
  */
 import { controlApi } from '../api/electricity-control';
-import { listMeters, meterSeries, spotOf, type Meter } from '../api/electricity-meters';
+import { listMeters, meterSeries, type Meter } from '../api/electricity-meters';
+import { spotOf } from './unit-name';
 import { shows } from '../components/building-filter-logic';
 import type { EnergyTotal, EnergyTotals, TotalsAdapter, TotalsArea, TotalsPoint } from '../api/electricity-totals';
 
@@ -56,9 +57,11 @@ export function totalsOf(list: readonly M[], all: readonly M[], feeder: Feeder, 
   };
   if (!list.length) return { reason: 'no_meters', main_ids: [], unit_ids: [], now: null, today: NONE, yesterday: NONE, month: NONE };
   const today = period((m) => m.today_kwh);
-  const last = tops.filter((m) => m.status !== 'reporting').map((m) => m.last_report_at);
+  // main meters nobody placed are not named: nobody knows what each of them feeds
+  const known = several ? [] : tops;
+  const last = known.filter((m) => m.status !== 'reporting').map((m) => m.last_report_at);
   return {
-    reason: several ? 'several_mains' : null, main_ids: tops.map((m) => m.id), unit_ids: units.map((m) => m.id), now: null,
+    reason: several ? 'several_mains' : null, main_ids: known.map((m) => m.id), unit_ids: units.map((m) => m.id), now: null,
     today, yesterday: period((m) => yesterday(m.id), today.of ?? undefined), month: period((m) => m.month_kwh),
     main_silent_since: last.every((t) => t) ? (last.sort()[0] ?? null) : null,
   };
@@ -75,7 +78,10 @@ function inArea(m: Meter, area: string, board: boolean): boolean {
 export const demoTotals: TotalsAdapter = {
   async totals(ask) {
     const [all, told] = await Promise.all([listMeters(), controlApi().control(ask.building ?? '').then((c) => new Map(c.meters.map((m) => [m.meter_id, m])), () => null)]);
-    const { area, building } = ask;
+    const { values } = (await controlApi().sums()) ?? { values: null };
+    const whole = !!ask.as_set && !!ask.area && values?.place_sums === 'building';
+    const { building } = ask;
+    const area = whole ? null : ask.area;
     const known = building ? all.filter((m) => shows(m.buildings, building)) : all;
     const list = area ? known.filter((m) => inArea(m, area, ['main', 'board'].includes(told?.get(m.id)?.role ?? ''))) : known;
     const feeder = (id: string) => (told?.get(id)?.placed ? told.get(id)?.parent_id : undefined);
@@ -96,6 +102,6 @@ export const demoTotals: TotalsAdapter = {
       for (const p of lines.flat()) by.set(p.t, (by.get(p.t) ?? 0) + p.kwh);
       points = [...by].sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, total]) => ({ t, total }));
     }
-    return { ...said, points, areas: [...areas.values()] };
+    return { ...said, unplaced_dash: values?.unplaced_mains === 'dash', whole_building: whole, points, areas: [...areas.values()] };
   },
 };

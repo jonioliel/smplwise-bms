@@ -469,9 +469,18 @@ def _job_checks(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> 
     bage = _age_s(last["created_at"]) if last else None
     detail = t("health.backups.detail", count=len(backups), last=last["name"] + " (" + last["kind"] + ")" if last else t("health.backups.none_yet"),
                age=t("health.backups.h_ago", n=int(bage // 3600)) if bage is not None else "")
+    uncopied = _no_copy(conn, backups)
+    if uncopied is not None:
+        detail = join(" · ", [uncopied, t("health.pre_upgrade.until"), detail])
     # HEALTH-WARN-2620: no backup yet is a warning (nothing stops working; the summary always said `warn`)
-    checks.append(_check("backups", t("health.backups.label"), "warn" if not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
+    checks.append(_check("backups", t("health.backups.label"), "warn" if uncopied is not None or not last or (bage is not None and bage > 2 * 86400) else "ok", detail, count=len(backups), last=last["name"] if last else None, last_kind=last["kind"] if last else None, last_age_s=bage))
     return checks
+
+
+def _no_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> Any:
+    """PRE-UPGRADE-COPY-2800: the sentence about an upgrade that went on without its safety copy, or None."""
+    r = backup_svc.no_pre_upgrade_copy(conn, backups)
+    return t("health.pre_upgrade.none", version=r["to"], reason=t(f"health.pre_upgrade.{r['reason']}")) if r else None
 
 
 def _portal_check() -> dict[str, Any] | None:
@@ -681,11 +690,26 @@ def step_up_methods_check(conn: sqlite3.Connection, *, names: bool = False) -> d
     return _check("step_up_methods", t("health.step_up_methods.label"), "warn", detail, missing=n)
 
 
+def critical_mail_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """MAIL-BY-PERSON-2800: critical notifications of the last week that no address of the outgoing mail may get, now either
+    (services/notify_mail_unsent). An orange warning in the report, never the top banner (owner rule 10.12); a count, never a place or an
+    address. The card's key opens Settings › Notifications › Outgoing mail (screens/system-diagnostics-health-view.ts)."""
+    try:
+        from . import notify_mail_unsent
+
+        n = notify_mail_unsent.count(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not n:
+        return None
+    return _check("critical_mail", t("health.critical_mail.label"), "warn", t("health.critical_mail.one") if n == 1 else t("health.critical_mail.many", n=n), unsent=n)
+
+
 # TENANTS-STEPUP-NO-MFA-WARNING-2750 (independent review N2): the fleet report (services/fleet_report.collect) shows 13 components and drops
 # this check, so its overall status must not count it. HEALTH-SUPPORT-DOC-RULE-2760: the support document no longer uses this list (its rule
 # is derived from its own allow-list: `status_among`, support_technical.is_shown); the fleet report is still on it - a decision for the
 # owner (docs/changes/HEALTH-SUPPORT-DOC-RULE-2760.md, question 1). The health screen, the module page and the log export count every check.
-LOCAL_ONLY_CHECKS = frozenset({"step_up_methods"})
+LOCAL_ONLY_CHECKS = frozenset({"step_up_methods", "critical_mail"})
 
 
 def status_outside(report: dict[str, Any]) -> str:
@@ -914,7 +938,8 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True, name
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), public_origin_check(conn), tenants_privacy_check(conn), tenants_pair_holds_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
-                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names)):
+                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only), step_up_methods_check(conn, names=names),
+                  critical_mail_check(conn)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
@@ -1012,7 +1037,10 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
         pass
     backups = backup_svc.list_backups(settings)
     last_age = _age_s(backups[0]["created_at"]) if backups else None
-    if not backups:
+    uncopied = _no_copy(conn, backups)
+    if uncopied is not None:
+        items.append({"id": "backups", "status": "warn", "label": uncopied})
+    elif not backups:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.no_backup")})
     elif last_age is not None and last_age > 2 * 86400:
         items.append({"id": "backups", "status": "warn", "label": t("health.sum.backup_old")})

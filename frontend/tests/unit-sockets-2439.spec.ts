@@ -7,6 +7,7 @@ import { subscribeIntercom, type IntercomPush } from '../src/api/intercom';
 import { schedulesSocket } from '../src/api/schedules';
 import { openSessionSocket } from '../src/wiskey/session-socket';
 import type { SocketLike as SessionSocket } from '../src/wiskey/talk-session';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-SOCKETS-2439 (review 07:F6 remaining sockets, 08:F24): /events/ws, /ha/ws (the push socket and the schedules' own), /intercom/ws on
 // the shared reconnecting socket (api/reconnecting-socket.ts, SESSION-DEMO-WS-2435); the WisKey sessions' shared socket start.
@@ -351,3 +352,5 @@ test.describe('WisKey sessions: the shared socket start (wiskey/session-socket.t
     }
   });
 });
+
+leavesNoGlobals();

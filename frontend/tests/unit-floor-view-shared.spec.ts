@@ -6,6 +6,7 @@ import { fallbackLevelId, hoverLabelsOf, isTypingTarget, libraryLookups, readPla
 import { stateEntitiesOf } from '../src/map/state-facts';
 import type { CatalogLibrary } from '../src/api/plan-catalog';
 import type { GeometryDoc } from '../src/map/geometry';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // CR-MAP-SHARED-2440 (code review 06:DUP-9): the pieces the live floor map, the historical map and the plan editor wrote
 // two or three times each are one definition in map/floor-view-shared.ts. Each test pins the shared piece to the text it
@@ -15,7 +16,7 @@ const src = (name: string) => fs.readFileSync(path.join(path.dirname(fileURLToPa
 
 test('a key belongs to a field: input, textarea, select and editable nodes only', () => {
   const g = globalThis as unknown as { HTMLElement?: unknown };
-  const before = g.HTMLElement;
+  const back = keepGlobals('HTMLElement');
   class FakeElement {
     constructor(public tagName: string, public isContentEditable = false) {}
   }
@@ -29,7 +30,7 @@ test('a key belongs to a field: input, textarea, select and editable nodes only'
     expect(isTypingTarget(null)).toBe(false);
     expect(isTypingTarget(undefined)).toBe(false);
   } finally {
-    g.HTMLElement = before;
+    back();
   }
 });
 
@@ -150,3 +151,5 @@ test('the three screens read the shared module and keep no private copy', () => 
     expect(s).not.toMatch(/level_id: z\.level_id \?\? null/);
   }
 });
+
+leavesNoGlobals();

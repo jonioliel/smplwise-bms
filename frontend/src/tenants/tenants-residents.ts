@@ -26,7 +26,7 @@ import * as api from './residents-api';
 import { tenantsStructure, tenantsSummary, tenantsUnitCards } from '../api/tenants';
 import {
   extraUnitChoices, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
-  treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
+  peopleOf, treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -34,6 +34,8 @@ import { tr } from '../i18n/msg/tenants-residents';
 import { tenantsKindFor, tenantsWordFor } from './shell';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer of the unit, over its residents
 import { customerRouteOf, residentCardHref } from '../customer-card/routes';
+import { canAnywhere } from '../api/session';
+import { CUSTOMERS_MANAGE } from '../electricity/access';
 import { unitNames } from '../customer-card/unit-names';
 import { unitName } from '../i18n/unit-name';
 
@@ -375,7 +377,7 @@ export class TenantsResidents extends LitElement {
   private treeInput() {
     const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
     return {
-      buildingId: this.buildingId, buildingName: b?.name ?? '', structure: this.structure, reach: reachMap(this.overview?.units),
+      buildingId: this.buildingId, buildingName: b?.name ?? '', structure: this.structure, reach: reachMap(this.overview?.units), people: peopleOf(this.overview),
       openFloor: this.openFloor, selectedUnit: this.unitId, perPage: !this.lists.paged ? 0 : this.treeFit < 0 ? TREE_PER_PAGE : this.treeFit, page: this.treePage,
       unitName: (u: TenantUnit, n: number) => (n ? tr('{unit} · {n}', { unit: unitName(u), n }) : unitName(u)),
       floorName: (f: { name: string }) => f.name,
@@ -623,7 +625,7 @@ export class TenantsResidents extends LitElement {
       return html`<sw-state-panel icon="search" state="empty" compact heading=${tr('אין כרטיסים שמתאימים')} hint=${tr('נסו מילה אחרת, או נקו את הסינון.')}
         actionLabel=${tr('ניקוי הסינון')} @action=${() => this.clearFilters()} data-no-results></sw-state-panel>`;
     }
-    return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.total })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: l.rows.length })}` : ''}</p>
+    return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.people })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: new Set(l.rows.map((r) => r.id)).size })}` : ''}</p>
       <div class="rows scrollable" role="list" aria-label=${tr('תוצאות')}>
         ${l.rows.map((r) => this.resultRow(r, sees))}
       </div>
@@ -671,7 +673,7 @@ export class TenantsResidents extends LitElement {
         <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${limit && phones >= limit ? tr('היחידה הגיעה למגבלת המספרים') : tr('מספרי טלפון שונים ביחידה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span>
         ${this.opensFiles() ? html`<a class="pill mini" data-open-unit-file href=${fileHref('unit', u.id)} title=${tr('תיק היחידה')}><sw-icon name="case" size="15"></sw-icon><span class="lb">${tr('תיק היחידה')}</span></a>` : nothing}
         ${manage ? html`<button type="button" class="pill mini" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${tr('דייר ליחידה')}</span></button>` : nothing}</h2>
-      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage} @customer-turned=${() => this.turned(u.id)}></customer-unit-strip>` : nothing}
+      ${customersOn() ? html`<customer-unit-strip unitId=${u.id} .hrefOf=${residentCardHref} ?manages=${manage || canAnywhere(CUSTOMERS_MANAGE)} @customer-turned=${() => this.turned(u.id)}></customer-unit-strip>` : nothing}
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('היחידה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
         : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : this.customerNames.has(u.id) ? tr('אין דיירים') : tr('היחידה ריקה')}</b>

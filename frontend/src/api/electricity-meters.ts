@@ -10,7 +10,7 @@ import { ApiError, del, get, patch, post } from './client';
 import { isApi } from './session';
 import { getDevicesTree } from './devices';
 import { lazy, lazyAdapter } from './demo-load';
-import { unitName } from '../electricity/unit-name';
+import { spotOf } from '../electricity/unit-name';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
 import type { BuildingFilterMeta } from '../components/building-filter-logic';
@@ -37,6 +37,8 @@ export interface Meter {
   floor_name: string | null;
   status: MeterStatus;
   reading_kwh: number | null;
+  /** METER-REPLACE-START-2800 (the detail only): what the source shows now, on the face of the meter, when it is not a number of this meter any more. */
+  new_meter_kwh?: number | null;
   last_report_at: string | null;
   today_kwh: number | null;
   /** Month to date (from /energy/consumption); null when that read failed. */
@@ -52,10 +54,12 @@ export interface Meter {
   main?: boolean;
   /** The place the person gave the meter (a floor, or a unit on it); null = none. */
   place?: Wire.MeterPlace | null;
-  /** The current-transformer ratio every reading is multiplied by (1 = none). */
+  /** The transformer ratio every reading is multiplied by (1 = none). */
   ratio?: number;
   /** METER-SETTINGS-2790: the meter's own minutes until it is not reporting; null = as all the meters. */
   silent_after?: number | null;
+  /** METER-LIMIT-FIELD-2800: the most the meter can measure, kW; a reading above it waits for the next one. */
+  max_kw?: number;
 }
 
 export interface MeterEpoch {
@@ -116,6 +120,8 @@ export interface EnergySettings extends Record<RetentionKey, number> {
   disk_free_bytes: number | null;
   /** What the state history (the main database) keeps of the meters, for a fixed time; null = the server does not say. */
   state_history: Wire.EnergyStateHistory | null;
+  /** Days that are split between two customers (TURNOVER-HOUR-AND-CARD-2800): their quarter hours are never deleted. */
+  split_days: number;
   meter_count: number;
   /** Per key: may this caller change it (retention classes need system.configure, drafts energy.manage). */
   editable: Record<RetentionKey, boolean>;
@@ -162,12 +168,24 @@ interface ReplaceMeterBody {
   note?: string;
   /** The meter's revision (optimistic concurrency). */
   revision?: number;
+  /** METERS-RATIO-2790: the transformer ratio of the new meter (absent = as it was). */
+  ratio?: number;
   /** FIX-UTIL3-2571 (CU3-03): the replacement goes through although the preview warned (an outlier / a recent counter reset). */
   confirm?: boolean;
 }
 
 /** FIX-UTIL3-2571 (CU3-03): what a replacement would do - nothing is saved (`POST energy/meters/{id}/replace/preview`). */
 export type ReplacePreview = Wire.EnergyReplacePreview;
+
+/** METERS-RATIO-2790: the transformer ratio of a meter that goes on counting - its corrections and the first date it may be corrected from. */
+export type RatioLog = Wire.EnergyRatioLog;
+/** What a correction changes; the server works it out and saves nothing. */
+export type RatioPreview = Wire.EnergyRatioPreview;
+interface RatioBody {
+  ratio: number;
+  effective_date: string;
+  note?: string;
+}
 
 interface MeterPlaceBody {
   floor_id: string | null;
@@ -187,9 +205,13 @@ interface MeterAdapter {
   setPlace(id: string, body: MeterPlaceBody, revision: number): Promise<Meter>;
   /** METER-SETTINGS-2790: the meter's own minutes until it is not reporting; null = as all the meters. */
   setSilentAfter(id: string, minutes: number | null, revision: number): Promise<Meter>;
+  /** METER-LIMIT-FIELD-2800: the most the meter can measure, kW. */
+  setLimit(id: string, kw: number, revision: number): Promise<Meter>;
   remove(id: string, revision: number): Promise<void>;
   replace(id: string, body: ReplaceMeterBody): Promise<MeterDetail>;
   previewReplace(id: string, body: ReplaceMeterBody): Promise<ReplacePreview>;
+  ratioLog(id: string): Promise<RatioLog>;
+  correctRatio(id: string, body: RatioBody, revision: number, dry: boolean): Promise<Wire.EnergyRatioSaved>;
   series(id: string, step: SeriesStep, from: string, to: string): Promise<SeriesPoint[]>;
   getSettings(): Promise<EnergySettings>;
   patchSettings(p: RetentionPatch): Promise<EnergySettings>;
@@ -231,6 +253,7 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
     floor_name: floor?.name ?? null,
     status: st === 'paused' ? 'paused' : st === 'not_reporting' ? 'stale' : 'reporting',
     reading_kwh: w.value_kwh,
+    new_meter_kwh: w.new_meter_kwh ?? null,
     last_report_at: w.last_report_at,
     today_kwh: w.today_kwh,
     month_kwh: month.get(w.id) ?? null,
@@ -242,6 +265,7 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
     place: w.place,
     ratio: w.ratio,
     silent_after: w.stale_after_minutes ?? null,
+    max_kw: w.max_kw,
   };
 }
 
@@ -249,15 +273,6 @@ export function wireMeter(w: WireMeter, floors: Map<string, { id: string; name: 
 function placeFloor(p: Wire.MeterPlace, floors: Map<string, { id: string; name: string }>): { id: string; name: string } {
   return [...floors.values()].find((f) => f.name === p.floor_name) ?? { id: `place:${p.floor_id}`, name: p.floor_name };
 }
-/** METERS-EASY-CONNECT-2780: where a meter is shown - its unit, the shared meters of its floor, or without a place the area of its device. */
-export function spotOf(m: Pick<Meter, 'place' | 'area_id' | 'area_name'>): { id: string | null; name: string | null } {
-  const p = m.place;
-  if (!p) return { id: m.area_id, name: m.area_name };
-  return p.unit_id && p.unit_label ? { id: `unit:${p.unit_id}`, name: unitName(p.unit_kind, p.unit_label) } : { id: `shared:${p.floor_id}`, name: tr('משותף') };
-}
-/** What the search knows about where a meter is: its place, and the area of its device also when it has a place. */
-export const spotText = (m: Pick<Meter, 'place' | 'area_id' | 'area_name'>): string => [...new Set([spotOf(m).name, m.area_name])].filter(Boolean).join(' ').toLowerCase();
-
 function wireDetail(w: WireMeter, floors: Map<string, { id: string; name: string }>): MeterDetail {
   return {
     ...wireMeter(w, floors, new Map()),
@@ -305,6 +320,7 @@ function wireSettings(w: WireSettings, meterCount: number): EnergySettings {
     unnamed: KEYS.filter((k) => (w.values[`energy.${k}`] ?? w.values[k]) === undefined),
     disk_free_bytes: w.storage?.disk_free_bytes ?? null,
     state_history: w.storage?.state_history ?? null,
+    split_days: w.storage?.split_days ?? 0,
     meter_count: w.storage?.estimate?.meters ?? meterCount,
     editable: Object.fromEntries(KEYS.map((k) => [k, !!(w.editable?.[`energy.${k}`] ?? w.editable?.[k])])) as EnergySettings['editable'],
     ranges: Object.fromEntries(KEYS.map((k) => [k, range(k)])) as EnergySettings['ranges'],
@@ -376,18 +392,23 @@ const http: MeterAdapter = {
   async setSilentAfter(id, minutes, revision) {
     return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, stale_after_minutes: minutes }), new Map(), new Map());
   },
+  async setLimit(id, kw, revision) {
+    return wireMeter(await patch<WireMeter>(`energy/meters/${encodeURIComponent(id)}`, { revision, max_kw: kw }), new Map(), new Map());
+  },
   async remove(id, revision) {
     await del(`energy/meters/${encodeURIComponent(id)}?revision=${revision}`);
   },
   async replace(id, body) {
     const cur = body.revision ?? (await get<WireMeter>(`energy/meters/${encodeURIComponent(id)}`)).revision;
-    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true } : {}) });
+    const w = await post<WireMeter>(`energy/meters/${encodeURIComponent(id)}/replace`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}), ...(body.note ? { note: body.note } : {}), ...(body.confirm ? { confirm: true } : {}) });
     return wireDetail(w, new Map());
   },
   async previewReplace(id, body) {
     const cur = body.revision ?? (await get<WireMeter>(`energy/meters/${encodeURIComponent(id)}`)).revision;
-    return post<Wire.EnergyReplacePreview>(`energy/meters/${encodeURIComponent(id)}/replace/preview`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh });
+    return post<Wire.EnergyReplacePreview>(`energy/meters/${encodeURIComponent(id)}/replace/preview`, { revision: cur, old_final_reading_kwh: body.final_reading_kwh, new_start_reading_kwh: body.start_reading_kwh, ...(body.ratio ? { ratio: body.ratio } : {}) });
   },
+  ratioLog: (id) => get<RatioLog>(`energy/meters/${encodeURIComponent(id)}/ratio`),
+  correctRatio: (id, body, revision, dry) => post<Wire.EnergyRatioSaved>(`energy/meters/${encodeURIComponent(id)}/ratio`, { ...body, revision, dry_run: dry }),
   async series(id, step, from, to) {
     const p = new URLSearchParams({ from, to, step });
     return items<Wire.EnergySeriesPoint>(await get<Wire.EnergySeries>(`energy/meters/${encodeURIComponent(id)}/series?${p}`)).map((i) => ({ t: i.start, kwh: i.kwh ?? 0 }));
@@ -468,6 +489,11 @@ const demoNow: MeterAdapter = {
     Object.assign(m, { main: body.main, place, revision: m.revision + 1 }, place ? { floor_id: place.floor_id, floor_name: place.floor_name } : {});
     return { ...m };
   },
+  setLimit: (id, kw) => {
+    const m = find(id);
+    Object.assign(m, { max_kw: kw, revision: m.revision + 1 });
+    return delay({ ...m });
+  },
   setSilentAfter: (id, minutes) => {
     const m = find(id);
     Object.assign(m, { silent_after: minutes, revision: m.revision + 1 });
@@ -486,7 +512,8 @@ const demoNow: MeterAdapter = {
     if (open) open.ended_at = fx().FIXTURE_NOW;
     list.push({ started_at: fx().FIXTURE_NOW, ended_at: null, start_reading_kwh: body.start_reading_kwh, reason: 'replace', note: body.note ?? '' });
     demoEpochs.set(id, list);
-    m.reading_kwh = body.start_reading_kwh;
+    if (body.ratio) m.ratio = body.ratio;
+    m.reading_kwh = body.start_reading_kwh * (m.ratio ?? 1);
     m.revision += 1;
     return delay({ ...m, epochs: list });
   },
@@ -500,8 +527,11 @@ const demoNow: MeterAdapter = {
       at: fx().FIXTURE_NOW, warnings: [], needs_confirm: false, undo_window_hours: 24,
       final: { effect: up ? 'allocation' : 'record', reason: up ? 'replacement_final' : 'below_counter',
         from: m.last_report_at, to: fx().FIXTURE_NOW, last_reading_kwh: m.reading_kwh, added_kwh: added, typical_daily_kwh: null, expected_kwh: null },
+      start: { ratio: m.ratio ?? 1, reading_kwh: body.start_reading_kwh * (m.ratio ?? 1), shown_kwh: null, added_kwh: null, old_meter_shown: true },
     });
   },
+  ratioLog: async (id) => (await import('../electricity/ratio-mock')).demoRatioLog(find(id), fx().FIXTURE_NOW),
+  correctRatio: async (id, body, _revision, dry) => (await import('../electricity/ratio-mock')).demoCorrectRatio(find(id), body, dry, fx().FIXTURE_NOW),
   series: (id, step, from, to) => delay(fx().fixtureSeries(id, step === '1h' ? 24 : Math.max(1, Math.min(400, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))), step === '1h' ? 3_600_000 : 86_400_000)),
   getSettings: () => {
     demoSettings ??= fx().fixtureSettings();
@@ -534,9 +564,12 @@ export const resumeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().setSt
 export const renameMeter = (m: Pick<Meter, 'id' | 'revision'>, name: string) => meters().rename(m.id, name, m.revision);
 export const placeMeter = (m: Pick<Meter, 'id' | 'revision'>, body: MeterPlaceBody) => meters().setPlace(m.id, body, m.revision);
 export const setSilentAfter = (m: Pick<Meter, 'id' | 'revision'>, minutes: number | null) => meters().setSilentAfter(m.id, minutes, m.revision);
+export const setLimit = (m: Pick<Meter, 'id' | 'revision'>, kw: number) => meters().setLimit(m.id, kw, m.revision);
 export const removeMeter = (m: Pick<Meter, 'id' | 'revision'>) => meters().remove(m.id, m.revision);
 export const replaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision'>) => meters().replace(m.id, { ...body, revision: m.revision });
 export const previewReplaceMeter = (m: Pick<Meter, 'id' | 'revision'>, body: Omit<ReplaceMeterBody, 'revision' | 'confirm'>) => meters().previewReplace(m.id, { ...body, revision: m.revision });
+export const ratioLog = (id: string) => meters().ratioLog(id);
+export const correctRatio = (m: Pick<Meter, 'id' | 'revision'>, body: RatioBody, dry: boolean) => meters().correctRatio(m.id, body, m.revision, dry);
 export const meterSeries = (id: string, step: SeriesStep, from: string, to: string) => meters().series(id, step, from, to);
 export const getRetention = () => meters().getSettings();
 export const putRetention = (p: RetentionPatch) => meters().patchSettings(p);

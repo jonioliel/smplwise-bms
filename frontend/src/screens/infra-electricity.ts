@@ -39,7 +39,7 @@ interface PageDef {
 const electricityPages = (): PageDef[] => INFRA_ELECTRICITY_PAGES.map((p) => ({ id: p.id as ElectricityPage, label: p.label, tag: `elec-${p.id}-page`, money: INFRA_MONEY_PAGES.includes(p.id) }));
 
 /** Whether this viewer may open a page: a page of money asks for the bills, and the customers also for whoever keeps them (shell/nav.ts). */
-const opensTo = (p: PageDef, a: EnergyAccess): boolean => !p.money || infraPageNeeds('electricity', p.id).some((n) => (n === 'energy.manage' ? a.manage : a.bills));
+const opensTo = (p: PageDef, a: EnergyAccess): boolean => (!a.accounts || p.id === 'accounts' ? a.accounts : p.money ? a.bills || (infraPageNeeds('electricity', p.id).includes('energy.manage') && a.keeps) : a.view); // the needs of a page are any one of them
 
 /** The page a route names (`#/infra/electricity/<page>`); the meters page by default. */
 export function pageOf(segments: readonly string[]): ElectricityPage {
@@ -188,7 +188,7 @@ export class InfraElectricity extends LitElement {
     // AUDIT30-E2: no area row of one tab here any more (the lone "מוני חשמל" chip only repeated the page title); the navigation draws the
     // area row itself once it holds two or more tabs
     let body;
-    if (!this.access.view || !opensTo(def, this.access)) {
+    if (!this.access.accounts || !opensTo(def, this.access)) {
       body = html`<sw-state-panel state="forbidden" data-elec=${page} data-state="forbidden"></sw-state-panel>`;
     } else if (page === 'control' && !customElements.get(def.tag)) {
       if (!this.pageError) this.loadControl();

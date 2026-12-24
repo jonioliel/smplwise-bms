@@ -8,14 +8,14 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ALL_VALUES, ALERT_KINDS, childrenOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, near, num, pageLines, phasesOf, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid, timesOf, feederOf,
+  ALL_VALUES, TIMED_KINDS, childrenOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, near, num, pageLines, phasesOf, read, readingsOf, show, showLoad, shown, spread, statsOf, ticksOf, tileGrid, timesOf, feederOf,
   type ControlMeter, type Reading,
 } from '../src/meter-control/model';
 import { DEFAULT_LIMITS, alertsOf, clockState, gapOf, neverCounted } from '../src/meter-control/rules';
 import { historyOf as historyShown } from '../src/meter-control/history';
 import { dayLine, peakOf } from '../src/meter-control/lines';
 import { branchesOf } from '../src/meter-control/tree';
-import { branchOf, changesOf, feedersFor, isPlaced, proposals, rowsOf, takeAll, type TreeDraft } from '../src/electricity/meter-tree-model';
+import { branchOf, changesOf, feedersFor, isPlaced, proposals, rowsOf, takeAll, weakOf, type TreeDraft } from '../src/electricity/meter-tree-model';
 import type { MeterFeed } from '../src/api/electricity-control';
 import { controlApi, notReady } from '../src/api/electricity-control';
 import { ApiError } from '../src/api/client';
@@ -253,7 +253,7 @@ test('the sample shows every state of a value and of a meter, and every value is
     expect(m.parent === null, m.id).toBe(m.role === 'main');
     if (m.status === 'paused') expect([m.values, alerts.get(m.id)]).toEqual([{}, []]);
   }
-  expect(new Set([...alerts.values()].flat().map((a) => a.kind)), 'the sample shows every kind of alert').toEqual(new Set(ALERT_KINDS));
+  expect(new Set([...alerts.values()].flat().map((a) => a.kind)), 'the sample shows every kind of alert; a limit that is too low is in the list only when there is one').toEqual(new Set(TIMED_KINDS));
 });
 
 test('the physics of the sample holds: S² = P² + Q², the phases add up, a board carries its meters', async () => {
@@ -437,6 +437,11 @@ test('the settings of what feeds what: proposals count for nothing until taken, 
   // two proposals that point at each other: one is taken, the circle is not closed
   const loop = [feed('a', { suggested_parent_id: 'b' }), feed('b', { suggested_parent_id: 'a' })];
   expect(changesOf(loop, takeAll(loop, none))).toEqual([{ meter_id: 'a', parent_id: 'b' }]);
+  // METER-TREE-ONLY-MAIN-2800: what rests only on there being one main meter is told apart, as long as nobody placed the meter
+  const weak = [feed('main', { main: true }), feed('x', { suggested_parent_id: 'main', suggestion: 'only_main' }), feed('y', { suggested_parent_id: 'main', suggestion: 'only_main' }), feed('z', { suggested_parent_id: 'main', suggestion: 'floor' })];
+  expect(weakOf(weak, none).map((i) => i.meter_id)).toEqual(['x', 'y']);
+  expect(weakOf(weak, new Map([['x', null]])).map((i) => i.meter_id)).toEqual(['y']);
+  expect(weakOf(items, none)).toEqual([]);
   // stored under a board, moved and moved back
   const stored = [feed('main', { placed: true }), feed('x', { placed: true, parent_id: 'main' })];
   expect(changesOf(stored, new Map([['x', null]]))).toEqual([{ meter_id: 'x', parent_id: null }]);
@@ -446,7 +451,7 @@ test('the settings of what feeds what: proposals count for nothing until taken, 
 test('the messages of the alerts are off until somebody turns one on, each kind by itself', async () => {
   const api = controlApi();
   const before = await api.messages();
-  expect(Object.keys(before ?? {}).sort()).toEqual([...ALERT_KINDS].sort());
+  expect(Object.keys(before ?? {}).sort(), 'a limit that is too low has no message').toEqual([...TIMED_KINDS].sort());
   expect(Object.values(before ?? {}).every((m) => !m.enabled)).toBe(true);
   await api.saveMessage('voltage', true, before?.voltage?.revision ?? 0);
   expect([(await api.messages())?.voltage?.enabled, (await api.messages())?.pf?.enabled]).toEqual([true, false]);

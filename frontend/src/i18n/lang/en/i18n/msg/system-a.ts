@@ -1367,6 +1367,8 @@ export const en = {
   'כבוי (ברירת מחדל): רק תקלה משביתה (וידאו, הקלטות, מאגר או אחסון) מוצגת בפס האדום בראש המסך. אזהרה (כתום) - למשל מקליט שלא עונה לשאילתות בזמן שהווידאו עובד - מוצגת בבריאות המערכת, בפעמון ובנקודת המצב. פעיל: גם האזהרות מוצגות בפס, בכתום': 'Off (default): only a blocking failure (video, recordings, database or storage) shows in the red bar at the top of the screen. A warning (orange) - for example a recorder that does not answer queries while its video works - shows in system health, in the bell and on the status dot. On: the warnings show in the bar too, in orange',
   'איך מגדירים?': 'How do I set it up?',
   'להגדרות האבטחה': 'Security settings',
+  // MAIL-BY-PERSON-2800
+  'להגדרות ההתראות': 'Notification settings',
   'שירות וידאו': 'Video service',
   'שירותי הווידאו שנמצאו בהתקנה, מצבם, ובאיזה מהם המערכת משתמשת': 'The video services found in the installation, their state, and which one the system uses',
   'נדרשת הרשאת מנהל מערכת.': 'System admin permission is required.',
@@ -1610,7 +1612,7 @@ export const en = {
   'עותק של הנתונים נכתב לפני שהגרסה החדשה נוגעת במסד; נשמרים {v} האחרונים': 'A copy of the data is written before the new version touches the database; the last {v} are kept',
   'יומי': 'Daily',
   'עותק אחד ביום, נשמרים {v} האחרונים': 'One copy a day, the last {v} are kept',
-  'חוזרים לגרסה קודמת דרך Home Assistant ואז משחזרים את הגיבוי "לפני עדכון" (החלפה)': 'Go back to a previous version through Home Assistant, then restore the "before update" backup (Replace)',
+  'קודם משחזרים כאן את הגיבוי "לפני עדכון" (החלפה), ורק אחר כך מתקינים את הגרסה הקודמת': 'First restore the "before update" backup here (Replace), and only then install the previous version',
   'גיבוי Home Assistant': 'Home Assistant backup',
   'ה־Add-on מוגדר backup: hot, ולכן /data (כולל הגיבויים האלה) נכלל גם בגיבוי המלא של HA': 'The add-on is set to backup: hot, so /data (including these backups) is also in HA\'s full backup',
   'כוללת logs עם request/session/job id, מדדים, capability matrix, גרסאות. לא כוללת וידאו, תוכניות, סודות או כתובות מלאות ללא הסכמה.': 'Includes logs with request/session/job id, metrics, the capability matrix and versions. Does not include video, plans, secrets or full addresses without consent.',

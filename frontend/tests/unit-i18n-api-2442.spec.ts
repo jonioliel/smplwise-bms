@@ -20,6 +20,7 @@ import { closedErrorText } from '../src/api/closed-errors';
 import { demoReadiness } from '../src/api/readiness';
 import { demoSetupState } from '../src/api/setup';
 import { hasHebrew, hebrewOutsideTr, trCalls, trModule } from './helpers/i18n-source-scan';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-I18N-API-2442: the texts built in src/api/* (labels, error sentences, summaries the screens show as they are).
 // Lint: a Hebrew string or template text in src/api/*.ts is the first argument of `tr(...)`, whose English lives in one of the
@@ -319,3 +320,5 @@ test('behaviour: demo reports and closed error sentences in Hebrew as written, i
     expect(closedErrorText('no_such_code')).toBeNull();
   });
 });
+
+leavesNoGlobals();

@@ -617,7 +617,9 @@ def test_gate_modules_import_allow_list():
     # pure rules over the module's own tables, no schedule code; for that file alone
     committee_items = {"smplwise.services.tenants.committee", "smplwise.services.tenants.committee_items"}
     per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo | request_line,
-                                     "gate_links.py": logo, "gate_committee_items.py": committee_items}
+                                     "gate_links.py": logo, "gate_committee_items.py": committee_items,
+                                     # RESIDENT-BILLS-2790: the bills as a resident may see them (no operator identity, no rbac in it)
+                                     "gate_bills.py": {"smplwise.services.resident_bills"}}
     # TENANTS-COMMITTEE-MODE-2740: committee mode reads the seat (committee) and sends a building message through the messages module's
     # own interface (audience, delivery, messages) - none of them imports the operator identity, a router or rbac; for these two files alone
     committee_mode = {"committee", "audience", "delivery", "messages"}

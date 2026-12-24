@@ -89,6 +89,8 @@ export class ElecDialog extends LitElement {
   @property() heading = '';
   @property({ type: Boolean, reflect: true }) wide = false;
   @property({ type: Boolean }) locked = false;
+  /** Two short buttons stay beside each other on a phone too (a dialog that has much to say needs the height). */
+  @property({ type: Boolean, reflect: true }) row = false;
 
   static styles = css`
     :host {
@@ -108,6 +110,9 @@ export class ElecDialog extends LitElement {
     @media (max-width: 767px) {
       .act {
         flex-direction: column;
+      }
+      :host([row]) .act {
+        flex-direction: row;
       }
     }
   `;

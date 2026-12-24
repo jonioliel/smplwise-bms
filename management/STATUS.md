@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-23T15:25:56.283581+00:00
+Generated: 2026-12-24T15:16:58.917226+00:00
 
-Tasks: 1184 | Requirements: 1300 | Tests: 1317 | Screens: 32
+Tasks: 1245 | Requirements: 1361 | Tests: 1378 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 22
+- BACKLOG: 38
 - BLOCKED: 27
-- DONE: 561
+- DONE: 562
 - IN_PROGRESS: 3
-- REVIEW: 571
+- REVIEW: 615
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
 - V1: 902
-- V2: 215
+- V2: 276
 - V3: 3
 
 ## Blockers
@@ -1239,3 +1239,64 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RESTORE-ERASED-2790](tasks/RESTORE-ERASED-2790.md) | V2 | REVIEW | A resident who was erased does not come back with a restore of an earlier backup | CUSTOMERS-2790 |
 | [METER-NOW-FIT-2790](tasks/METER-NOW-FIT-2790.md) | V2 | REVIEW | Every value of a meter can be read on its first screen: a laptop with an alert, a tablet in English | METER-CONTROL-2780 |
 | [SITE-DELETE-CUSTOMER-2790](tasks/SITE-DELETE-CUSTOMER-2790.md) | V2 | REVIEW | A floor that a customer holds is not deleted, and nobody is registered in a place that is gone | CUSTOMERS-2790 |
+| [RESIDENT-BILLS-2790](tasks/RESIDENT-BILLS-2790.md) | V2 | REVIEW | A resident's electricity and water bills in the residents' app: bills, file, consumption by month, "I paid" (server, off) | CUSTOMER-CARD-2780, RESIDENT-SAME-PERSON-2780, TURNOVER-SEAL-2790 |
+| [RESIDENT-BILLS-UI-2800](tasks/RESIDENT-BILLS-UI-2800.md) | V2 | REVIEW | A resident's electricity and water bills on the residents' page: the card, one bill, all bills, consumption by month | RESIDENT-BILLS-2790, RESIDENT-SAME-PERSON-2780 |
+| [BILL-SAME-DAYS-WARN-2800](tasks/BILL-SAME-DAYS-WARN-2800.md) | V2 | REVIEW | Before a bill is issued: days that were billed already on the same meter, and readings that were not ordinary | TURNOVER-SEAL-2790 |
+| [METERS-RATIO-2790](tasks/METERS-RATIO-2790.md) | V2 | REVIEW | The transformer ratio of a meter: one word, a correction from a date on, and the number that is written on the meter | METERS-EASY-CONNECT-2780, METER-RESTORE-KEEP-2790, METER-SETTINGS-2790 |
+| [HISTORY-DELETE-2800](tasks/HISTORY-DELETE-2800.md) | V2 | BACKLOG | What is past its time is deleted a little at every pass | HISTORY-SIZE-2790 |
+| [DOOR-NAMES-AND-STALE-2800](tasks/DOOR-NAMES-AND-STALE-2800.md) | V2 | REVIEW | A door opens over a live connection only; every door has one name on every screen | ANNOUNCE-TARGET-2790 |
+| [METERS-DIRTY-DATA-2800](tasks/METERS-DIRTY-DATA-2800.md) | V2 | BACKLOG | The bill of a meter under reports as they come in a real building, checked to the bill with simulated meters | — |
+| [SMALL-FINDINGS-2800](tasks/SMALL-FINDINGS-2800.md) | V2 | REVIEW | The plan editor keeps its message after it reads the floor again, and two guides name pages that exist | SMALL-FINDINGS-2790 |
+| [NAV-SHIFT-FONT-2800](tasks/NAV-SHIFT-FONT-2800.md) | V2 | REVIEW | The tab row marks the page that is open; the titles of the pages without a web font keep one typeface | SHIFT-HANDOVER-2640, TENANTS-PAGE-2690 |
+| [A11Y-EXTREME-2800](tasks/A11Y-EXTREME-2800.md) | V2 | REVIEW | The card of a customer, the turnover and the meter pages with the data of real installations | CUSTOMER-REVIEW-2790 |
+| [BILL-PAPER-WATER-2800](tasks/BILL-PAPER-WATER-2800.md) | V2 | REVIEW | The file of a water bill has the same page as the electricity bill, also for the staff | BILL-PAPER-2790, RESIDENT-BILLS-2790 |
+| [HISTORY-SIZE-2800](tasks/HISTORY-SIZE-2800.md) | V2 | BACKLOG | The disk space of old readings is given back, without holding the other work | HISTORY-SIZE-2790, HISTORY-DELETE-2800 |
+| [TENANT-COUNT-2800](tasks/TENANT-COUNT-2800.md) | V2 | REVIEW | A person who holds several units is counted once on a floor, in the building and in a search | TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 |
+| [BILL-DRAFT-CLEANUP-2800](tasks/BILL-DRAFT-CLEANUP-2800.md) | V2 | REVIEW | The monthly cleaning of drafts leaves no day of an account without a bill | CUSTOMER-TURNOVER-2780 |
+| [METER-CLOCK-JUMP-2800](tasks/METER-CLOCK-JUMP-2800.md) | V2 | BACKLOG | The count of a meter goes on when the clock of the server is corrected | METER-READ-SPEED-2790 |
+| [CUSTOMER-ROLE-2800](tasks/CUSTOMER-ROLE-2800.md) | V2 | REVIEW | The built-in role "customer management": customers, matching, turnover, accounts and bills, for the whole installation | CUSTOMER-REVIEW-2790 |
+| [VIRTUAL-METER-2810](tasks/VIRTUAL-METER-2810.md) | V2 | BACKLOG | A sum of meters is shown as a virtual meter | ELEC-ONE-PLACE-2790, METER-TOTALS-2790 |
+| [TURNOVER-HOUR-AND-CARD-2800](tasks/TURNOVER-HOUR-AND-CARD-2800.md) | V2 | REVIEW | A turnover that is recorded days later has a reading of a day and an hour, and whoever enters gets a resident card | CUSTOMER-TURNOVER-2780, CUSTOMER-TURNOVER-UI-2780, TURNOVER-SEAL-2790 |
+| [MAIL-BY-PERSON-2800](tasks/MAIL-BY-PERSON-2800.md) | V2 | REVIEW | A mail address of an Arx user gets only the notifications that are open to that user | CAMERA-DENY-REST-2790 |
+| [METER-TOTALS-CHOICE-2800](tasks/METER-TOTALS-CHOICE-2800.md) | V2 | BACKLOG | The settings choose what is shown for several main meters that are not arranged, and for a floor | METER-TOTALS-2790, ELEC-ONE-PLACE-2790 |
+| [BILL-HOW-TO-PAY-2800](tasks/BILL-HOW-TO-PAY-2800.md) | V2 | REVIEW | A bill that is not paid says how to pay, with the words and the payment details of the settings | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |
+| [CUSTOMER-SEPARATE-DETAILS-2800](tasks/CUSTOMER-SEPARATE-DETAILS-2800.md) | V2 | BACKLOG | Taking apart a wrong match says which details were changed since, and with whom they stayed | CUSTOMER-FIXUPS-2790 |
+| [METER-LEVEL-MEMORY-2800](tasks/METER-LEVEL-MEMORY-2800.md) | V2 | REVIEW | A false number that goes on adds nothing, and a meter whose limit is too low says so once | METER-SETTINGS-2790, METER-FALSE-READING-2790 |
+| [BILL-CORRECT-CUSTOMER-2800](tasks/BILL-CORRECT-CUSTOMER-2800.md) | V2 | REVIEW | The correction of a bill keeps the customer of the original bill | CUSTOMER-TURNOVER-2780, TURNOVER-SEAL-2790 |
+| [CUSTOMER-RESTORE-CONTACT-2800](tasks/CUSTOMER-RESTORE-CONTACT-2800.md) | V2 | REVIEW | A contact who was removed does not come back when a backup is merged | CUSTOMERS-2790 |
+| [BILLS-PAGE-ACCESS-2800](tasks/BILLS-PAGE-ACCESS-2800.md) | V2 | REVIEW | A bills page that is closed to a person closes the bills everywhere | CUSTOMER-CARD-2780 |
+| [METER-BELL-DEFAULT-2800](tasks/METER-BELL-DEFAULT-2800.md) | V2 | BACKLOG | The bell message about a meter that does not report is on from the start for a system administrator | METER-SETTINGS-2790 |
+| [BILL-ADDRESS-APPROVAL-2800](tasks/BILL-ADDRESS-APPROVAL-2800.md) | V2 | BACKLOG | A new telephone or mail for the bills waits for approval when whoever wrote it has no permission for bills | CUSTOMER-FIXUPS-2790 |
+| [METER-REPLACE-START-2800](tasks/METER-REPLACE-START-2800.md) | V2 | REVIEW | A meter is replaced only with the start reading of the new one | METERS-EASY-CONNECT-2780, METER-SETTINGS-2790, METER-FALSE-READING-2790 |
+| [PRE-UPGRADE-COPY-2800](tasks/PRE-UPGRADE-COPY-2800.md) | V2 | REVIEW | The copy before an upgrade: a failure is shown on the health page, the partial file is removed, and the cleaning never deletes the copy just made | — |
+| [BILL-JUMP-HOLD-2800](tasks/BILL-JUMP-HOLD-2800.md) | V2 | REVIEW | A bill with an unusual jump of a meter waits for an approval with a reason | METER-FALSE-READING-2790, BILL-SAME-DAYS-WARN-2800 |
+| [CAMERA-DENY-SESSIONS-2800](tasks/CAMERA-DENY-SESSIONS-2800.md) | V2 | BACKLOG | Each list of the live and the playback sessions of a camera is checked by its own permission | CAMERA-DENY-REST-2790 |
+| [BILL-JUMP-REMOVE-2800](tasks/BILL-JUMP-REMOVE-2800.md) | V2 | REVIEW | A false jump of a meter is taken off a draft bill, with an amount and a reason | BILL-JUMP-HOLD-2800 |
+| [RESIDENT-BILLS-PHONE-OK-2800](tasks/RESIDENT-BILLS-PHONE-OK-2800.md) | V2 | REVIEW | The bills of the days before a new number on a resident's card: the office confirms, or they open after a week (server) | RESIDENT-BILLS-2790 |
+| [RELEASE-2800-TRAIN](tasks/RELEASE-2800-TRAIN.md) | V2 | DONE | Release train 2.80.0: the bills in the residents' app, the role that keeps the customers, a turnover at an hour, and what is said before a bill is issued | — |
+| [METER-UNIT-FLIP-2810](tasks/METER-UNIT-FLIP-2810.md) | V2 | BACKLOG | One reading of a meter in another unit does not stop the meter without a word | METERS-RATIO-2790 |
+| [CUSTOMER-CARD-RESIDENT-VIEW-2810](tasks/CUSTOMER-CARD-RESIDENT-VIEW-2810.md) | V2 | BACKLOG | The card of a customer shows what the resident sees | RESIDENT-BILLS-2790 |
+| [METERS-RATIO-REST-2810](tasks/METERS-RATIO-REST-2810.md) | V2 | BACKLOG | What is left of the correction of a transformer ratio | METERS-RATIO-2790 |
+| [EMPTY-DAYS-SUM-2800](tasks/EMPTY-DAYS-SUM-2800.md) | V2 | REVIEW | The empty days of a turnover: one sum of electricity and one of water, and the accounts by name on a press | BILL-DRAFT-CLEANUP-2800 |
+| [ANNOUNCE-CARD-SAVE-2800](tasks/ANNOUNCE-CARD-SAVE-2800.md) | V2 | REVIEW | Two choices one after the other on the announcements page are both kept; a build never replaces the source maps of a published version | — |
+| [RESIDENT-BILLS-TURNOVER-HOUR-2810](tasks/RESIDENT-BILLS-TURNOVER-HOUR-2810.md) | V2 | REVIEW | The hour of a turnover on the bill in the residents' app | RESIDENT-BILLS-2790, TURNOVER-HOUR-AND-CARD-2800 |
+| [CUSTOMER-ROLE-MIXED-RIGHTS-2810](tasks/CUSTOMER-ROLE-MIXED-RIGHTS-2810.md) | V2 | BACKLOG | The button of a turnover for whoever holds a mix of permissions | CUSTOMER-ROLE-2800 |
+| [PAY-DETAILS-CONFIRM-2800](tasks/PAY-DETAILS-CONFIRM-2800.md) | V2 | REVIEW | A change of the bank account, the payment link or the free words of the bills is confirmed, old beside new | RESIDENT-BILLS-2790, RESIDENT-BILLS-UI-2800 |
+| [BILL-PAPER-HOW-TO-PAY-2800](tasks/BILL-PAPER-HOW-TO-PAY-2800.md) | V2 | REVIEW | The printed electricity and water bill says how to pay, as on the day it was issued | RESIDENT-BILLS-UI-2800, PAY-DETAILS-CONFIRM-2800, BILL-PAPER-2790 |
+| [METER-NAME-ORDER-2800](tasks/METER-NAME-ORDER-2800.md) | V2 | REVIEW | Meters are listed in counting order: 1, 2, 3, 10 | — |
+| [METER-TREE-ONLY-MAIN-2800](tasks/METER-TREE-ONLY-MAIN-2800.md) | V2 | REVIEW | The only main meter is proposed as the feeder of the others only where it can be true, and taking such proposals together asks first | METER-CONTROL-SERVER-2780, METER-CONTROL-2780 |
+| [METERS-CONNECT-MIXED-2800](tasks/METERS-CONNECT-MIXED-2800.md) | V2 | REVIEW | Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others | METERS-EASY-CONNECT-2780 |
+| [RESIDENT-BILLS-PHONE-OK-UI-2800](tasks/RESIDENT-BILLS-PHONE-OK-UI-2800.md) | V2 | REVIEW | The bills of the days before a new number, on the resident's card and on his customer's card (screen) | RESIDENT-BILLS-PHONE-OK-2800, RESIDENT-BILLS-UI-2800 |
+| [BILL-JUMP-MIDNIGHT-2810](tasks/BILL-JUMP-MIDNIGHT-2810.md) | V2 | BACKLOG | A correction of a bill says that the next bill has the other part of the same jump | BILL-JUMP-REMOVE-2800 |
+| [UNIT-WINDOW-LEAK-2800](tasks/UNIT-WINDOW-LEAK-2800.md) | V2 | REVIEW | A unit spec leaves the globals as it found them, and a guard fails the file that does not | FLAKY-LOAD-2790 |
+| [FLAKY-WAITS-2800](tasks/FLAKY-WAITS-2800.md) | V2 | REVIEW | Two unit specs wait for the event and not for the time a loaded machine takes | FLAKY-LOAD-2790 |
+| [CUSTOMER-PHONE-SCOPE-2800](tasks/CUSTOMER-PHONE-SCOPE-2800.md) | V2 | REVIEW | Customers: the phone of a resident card goes only to who may see phones in its building | CUSTOMER-FIXUPS-2790, TURNOVER-HOUR-AND-CARD-2800, CUSTOMER-ROLE-2800 |
+| [METER-LIMIT-FIELD-2800](tasks/METER-LIMIT-FIELD-2800.md) | V2 | REVIEW | The limit of a meter has a field, with what its transformer can carry | — |
+| [METER-SETTINGS-OLDEST-2800](tasks/METER-SETTINGS-OLDEST-2800.md) | V2 | REVIEW | The first hour of each meter is read from the disk once | METER-SETTINGS-2790 |
+| [BILL-WHOLE-STORY-2800](tasks/BILL-WHOLE-STORY-2800.md) | V2 | REVIEW | The bills of 2.80 as one story: all the bills and the days without a bill are what was measured, after every step | BILL-SAME-DAYS-WARN-2800, TURNOVER-HOUR-AND-CARD-2800, METERS-CONNECT-MIXED-2800 |
+| [METER-SUM-SETTINGS-2800](tasks/METER-SUM-SETTINGS-2800.md) | V2 | REVIEW | How a sum of meters is shown is a choice in the settings, and a virtual meter is named in the load now and in the monthly report | ELEC-VIRTUAL-METER-2790, METER-TOTALS-2790 |
+| [WATER-BILL-WORDS-2800](tasks/WATER-BILL-WORDS-2800.md) | V2 | REVIEW | The page of a water bill says what the bill is now, in both languages | BILL-PAPER-WATER-2800 |
+| [BILL-REVIEW-FIXES-2800](tasks/BILL-REVIEW-FIXES-2800.md) | V2 | REVIEW | Six corrections of the 2.80 bills: a deleted account, a jump that was taken off, days that need no bill, the sentence of the paper, its notes and their causes | BILL-JUMP-REMOVE-2800, BILL-DRAFT-CLEANUP-2800 |
+| [BILL-WORDS-CLEAR-2800](tasks/BILL-WORDS-CLEAR-2800.md) | V2 | REVIEW | What is said about the bills is true, and the payment details have one name | PAY-DETAILS-CONFIRM-2800, BILL-PAPER-HOW-TO-PAY-2800, RESIDENT-BILLS-UI-2800 |
+| [ROLLBACK-ORDER-2800](tasks/ROLLBACK-ORDER-2800.md) | V2 | REVIEW | Going back to the previous version: restore the copy first, and install the previous version after it | METERS-RATIO-2790, PRE-UPGRADE-COPY-2800 |
+| [CUSTOMER-RESTORE-ACCESS-2800](tasks/CUSTOMER-RESTORE-ACCESS-2800.md) | V2 | BACKLOG | What an erased person leaves behind at a customer, also after a backup is merged | CUSTOMER-RESTORE-CONTACT-2800, BILLS-PAGE-ACCESS-2800, TURNOVER-HOUR-AND-CARD-2800 |

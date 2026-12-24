@@ -7,6 +7,7 @@ import { otherOutlineIsUpper } from '../src/map/shared-space';
 import { cardModel, type CardItem } from '../src/tickets/list-card-model';
 import { sentenceAwaitsHandler } from '../src/tickets/status-sentence';
 import { sectionLinksOf } from '../src/xsection/xs-data';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // FE-LEAK-TEXTKEY-2435 (code review 2026-11-13, frontend F03): program logic must never be decided by the wording of a display text.
 // Every case below runs once with today's Hebrew texts (the behaviour must not move) and once with an English or reworded text, which
@@ -131,3 +132,5 @@ test.describe('tickets cards: "no handler" is left out by status, not by the sen
     expect(m.run.text).toContain('ללא מטפל');
   });
 });
+
+leavesNoGlobals();

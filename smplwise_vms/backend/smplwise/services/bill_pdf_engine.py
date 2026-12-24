@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 from ..count_form import counted
 from .bill_pdf_html import (ASSET_SCHEME, BRAND_FILE, BRAND_URL, FONT_FILES, LOGO_URL, STATE_MARKS, build_html, chart_series, dmy, kwh, moment,
-                            money, price, reading)
+                            money, price, ratio_text, reading)
 from .bill_pdf_model import BillSnapshot
 from .pdf_shaping import HEBREW
 from ..sysnote import note
@@ -206,23 +206,34 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
               f"חשבון: {cust.account_name}" if cust.account_name else ""):
         if t:
             write(t)
-    write(f"תקופת החיוב: {dmy(s.period_start)} - {dmy(s.period_end)} ({counted(s.days, 'ימים')})", 10, True)
+    begins, ends = (f"{dmy(d)} בשעה {t}" if t else dmy(d) for d, t in ((s.period_start, s.start_time), (s.period_end, s.end_time)))
+    write(f"תקופת החיוב: {begins} - {ends} ({counted(s.days, 'ימים')})", 10, True)
     if s.tariff_name:
         write(f"תעריף: {s.tariff_name}")
     if s.due_date:
         write(f"לתשלום עד: {dmy(s.due_date)}")
     write(f"סה״כ לתשלום: {money(s.total)} ₪", 15, True)
+    if s.pay:
+        write("איך משלמים", 10, True)
+        for row in s.pay.lines:
+            write("   ".join(f"{name}: {value}" for name, value in row), 9)
+        if s.pay.text:
+            write(s.pay.text, 9)
     pdf.ln(2)
     flagged = [m for m in s.meters if m.last_report is not None]
-    table(["מונה", "קריאה בתחילת התקופה", "קריאה בסוף התקופה", "צריכה (קוט״ש)", "חלק", "לחיוב (קוט״ש)"],
+    table(["מונה", "קריאה בתחילת התקופה", "קריאה בסוף התקופה", f"צריכה ({s.unit})", "חלק", f"לחיוב ({s.unit})"],
           [[m.name + (" *" if m.last_report is not None else ""), reading(m.start_reading), reading(m.end_reading),
-            kwh(m.consumption_kwh), m.share_text.replace("\u2212", "-"),
-            kwh(m.billed_kwh)] for m in s.meters], [48, 30, 30, 28, 16, 30])
+            s.qty(m.consumption_kwh), m.share_text.replace("\u2212", "-"),
+            s.qty(m.billed_kwh)] for m in s.meters], [48, 30, 30, 28, 16, 30])
+    for m in s.meters:  # METERS-RATIO-2790: the number written on a meter with a transformer ratio
+        sides = [f"{reading(f[0])} {where}" for f, where in ((m.start_face, "בתחילת התקופה"), (m.end_face, "בסופה")) if f is not None]
+        if sides:
+            write(f"{m.name}: {ratio_text(m.start_face, m.end_face)}. על המונה: {', '.join(sides)}", 9)
     if s.formula_text:
         write("נוסחת החשבון: " + s.formula_text, 9)
     pieces = {(c.period_start, c.period_end) for c in s.charges}
-    rows = [[c.label + (f" {dmy(c.period_start)} - {dmy(c.period_end)}" if (len(pieces) > 1 or (len(s.charges) > 1 and not c.band))
-                        and c.period_start and c.period_end else ""), f"{kwh(c.kwh)} קוט״ש", f"{price(c.price_per_kwh)} ₪",
+    rows = [[c.label + (f" {dmy(c.period_start)} - {dmy(c.period_end)}" if (len(pieces) > 1 or (len(s.charges) > 1 and not c.band and not c.name))
+                        and c.period_start and c.period_end else ""), f"{s.qty(c.kwh)} {s.unit}", f"{price(c.price_per_kwh)} ₪",
              money(c.amount)] for c in s.charges]
     rows.append(["סה״כ לפני מע״מ", "", "", money(s.subtotal)])
     rates: dict[Any, Any] = {}
@@ -237,7 +248,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     if prev or ly:
         if pdf.get_y() > 200:
             pdf.add_page()
-        write("צריכה בתקופות קודמות (קוט״ש)", 10, True)
+        write(f"צריכה בתקופות קודמות ({s.unit})", 10, True)
         pts = [(p.period_end, p.kwh, "p") for p in prev] + [(s.period_end, s.total_kwh, "c")]
         if ly is not None:
             pts.append((ly.period_end, ly.kwh, "y"))
@@ -265,7 +276,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     if s.price_note:
         notes.append(s.price_note)
     # I18N-SYSNOTES-2631: catalogue notes (smplwise/sysnote_text.py `bill.pdf_*`); the PDF is a Hebrew document and prints their Hebrew
-    notes.append(note("bill.pdf_readings"))
+    notes.append(note("bill.pdf_readings_removed" if s.removed else "bill.pdf_readings"))
     if s.previous_kwh is not None:
         notes.append(note("bill.pdf_previous", kwh=kwh(s.previous_kwh)))
     write(" ".join(notes), 9)

@@ -32,6 +32,8 @@ interface Opts {
   emptyBuilding?: boolean;
   noBuildings?: boolean;
   refuse?: string;
+  /** RESIDENT-BILLS-2790: the first card of a unit is marked "receives bills"; null: the caller is not told */
+  seesBills?: boolean | null;
 }
 
 interface Calls {
@@ -66,6 +68,7 @@ function building(o: Opts) {
     overview: {
       building_id: 'b-sea', limits: { phones_per_unit: o.limit ?? 12, devices_per_phone: 2 }, sees_phones: o.seesPhones ?? true, can_manage: o.canManage ?? true,
       committee: o.canManage === false, counts: mgmt ? { units: 19, cards: 31, app: 12, wa: 9, none: 10, link_sent: 4, former: 3 } : { units: 19, cards: 31, app: 12, wa: 0, none: 19, link_sent: 4, former: 0 }, units,
+      floors: floors.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })),
     },
   };
 }
@@ -90,7 +93,7 @@ function detailOf(c: ReturnType<typeof cardOf>, o: Opts) {
   return {
     ...c, building_id: 'b-sea', floor_id: c.unit_id.startsWith('u2-') ? 'f2' : `f${c.unit_id[1]}`,
     ...(o.canManage ?? true
-      ? { phone_confirmed: false, wa_consent_via: c.wa_consent === 'yes' ? 'management' : null, marketing_consent: 'unknown', link_sent_count: c.app.state === 'link_sent' ? 1 : 0,
+      ? { phone_confirmed: false, wa_consent_via: c.wa_consent === 'yes' ? 'management' : null, marketing_consent: 'unknown', link_sent_count: c.app.state === 'link_sent' ? 1 : 0, sees_bills: o.seesBills === null ? null : !!o.seesBills && c.id.endsWith('-0'),
         created_at: '2026-12-01T08:00:00Z', updated_at: '2026-12-01T08:00:00Z', note: 'הערה פנימית לבדיקה' }
       : { phone_confirmed: null, wa_consent_via: null, marketing_consent: null, link_sent_count: null, created_at: null, updated_at: null }),
   };
@@ -135,7 +138,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/buildings/b-empty/structure') return json(route, { building_id: 'b-empty', revision: 'r0', floors: o.emptyBuilding === false ? [] : [] });
     if (p === 'tenants/buildings/b-empty/residents') {
       return json(route, { building_id: 'b-empty', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: true, committee: false,
-        counts: { units: 0, cards: 0, app: 0, wa: 0, none: 0, link_sent: 0, former: 0 }, units: [] });
+        counts: { units: 0, cards: 0, app: 0, wa: 0, none: 0, link_sent: 0, former: 0 }, floors: [], units: [] });
     }
     if (p === 'tenants/buildings/b-sea/cards/search' && req.method() === 'POST') {
       const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
@@ -152,7 +155,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
         return { ...c, ...(removed ? { name: '', phone_masked: null, app: { state: 'none', link_sent_at: null, devices: 0 } } : {}), unit_label: '3', floor_id: 'f2', floor_name: 'קומה 2', floor_level: 2,
           status: removed ? 'former' : c.lives_until ? 'leaving' : 'current', channel: removed ? 'none' : k % 3 === 0 ? 'app' : k % 3 === 1 ? 'wa' : 'none', removed, removed_at: removed ? '2026-11-01T08:00:00Z' : null };
       });
-      return json(route, { total, offset, limit, rows });
+      return json(route, { total, people: total, offset, limit, rows });
     }
     const unitCards = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
     if (unitCards) {
@@ -352,6 +355,31 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(ed.locator('[data-field-error="phone"]')).toContainText('כבר רשום');
     expect(calls.patches).toEqual([{ id: 'cu6-1-0', body: { revision: 3, phone: '052-111-2233', wa_consent: 'yes' } }]);
   });
+
+  for (const [seesBills, whom] of [[true, ''], [null, ', and to whoever is not told about bills only what the rule is'], [false, ', not where there is no mark']] as const)
+    test(`RESIDENT-BILLS-2790: the editor says before it is saved that a new number ends "receives bills"${whom}`, async ({ page }) => {
+      await open(page, { seesBills });
+      await toUnit(page);
+      const s = scr(page);
+      await s.locator('tenants-resident-card [data-edit]').click();
+      const ed = s.locator('tenants-resident-editor');
+      await expect(ed.locator('[data-tenants-editor]')).toBeVisible();
+      await expect(ed.locator('[data-bills-note]'), 'nothing is said while the number stays').toHaveCount(0);
+      await ed.locator('input[data-f="phone"]').fill('052-111-2244');
+      await expect(ed.locator('[data-phone-change]')).toBeVisible();
+      await expect(ed.locator('[data-bills-note]')).toHaveCount(seesBills === false ? 0 : 1);
+      await settle(page);
+      const over = await ed.locator('sw-dialog').evaluate((d) => {
+        const body = d.shadowRoot!.querySelector('.body') as HTMLElement;
+        return body.scrollHeight - body.clientHeight;
+      });
+      expect(over, 'the warning opens no scroll').toBeLessThanOrEqual(0);
+      if (seesBills === false) return;
+      await expect(ed.locator('[data-bills-note]')).toContainText('יסמן שוב');
+      await expect(ed.locator('[data-bills-note]')).toContainText(seesBills ? /^\s*הסימון/ : /^\s*אם הכרטיס מסומן/);
+      await ed.locator('[data-clear-phone]').click();
+      await expect(ed.locator('[data-bills-note]'), 'taking the number away ends it too').toHaveCount(1);
+    });
 
   test('TENANTS-MOVE-PAY-DATES-2730: the date says where the payments start; the move says the date becomes the day of the move; no dialog scrolls', async ({ page }) => {
     await open(page);

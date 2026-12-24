@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { classifyDevice, classifyOptionsFor, envKey, FOLDABLE_MAX_ASPECT, FOLDABLE_OPEN_DEFAULT, isOpenFoldable, SETTLE_MS, wallModeFor, watchDeviceClass, type DeviceEnv } from '../src/wall/device-class';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // CR-030 section 3.2.1: the worked table of the detection rule, one assertion per row. Node only (the pure function).
 const touch = (w: number, h: number, mobileUA = false, over: Partial<DeviceEnv> = {}): DeviceEnv => ({ maxTouchPoints: 5, coarsePointer: true, hoverNone: true, screenWidth: w, screenHeight: h, mobileUA, ...over });
@@ -149,7 +150,7 @@ function fakeWindow() {
 
 test('fold / unfold: one call per settled change, transient sizes and keyboard resizes ignored', async () => {
   const g = globalThis as unknown as { window?: unknown };
-  const saved = g.window;
+  const back = keepGlobals('window');
   const win = fakeWindow();
   g.window = win;
   try {
@@ -179,6 +180,8 @@ test('fold / unfold: one call per settled change, transient sizes and keyboard r
     await new Promise((r) => setTimeout(r, SETTLE_MS + 60));
     expect(seen).toEqual(['tablet', 'phone']); // unsubscribed
   } finally {
-    g.window = saved;
+    back();
   }
 });
+
+leavesNoGlobals();

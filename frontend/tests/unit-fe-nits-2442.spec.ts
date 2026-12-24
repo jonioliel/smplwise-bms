@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { FrameCoalescer, type FrameEnv } from '../src/components/frame-coalescer';
 import { browserSession, browserStorage, dropStored, readStoredJson, storeText, storedText, writeStoredJson, type StorageLike } from '../src/api/safe-storage';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-FE-NITS-2442 (code review 06, frontend chain step FE-4): the small findings NOOP-1, STORE-1, TIMER-1 (rest), RESIZE-1 (rest), RTL-1.
 // Node only. The pure pieces (safe storage, the frame coalescer) are run; how the screens use them is checked in the source, as the
@@ -374,3 +375,5 @@ test('RTL-1: the physical alignments that stay are all on left-to-right content 
   expect(forms).toContain('<div class="lockcode" data-locked-code dir="ltr">');
   expect(rule(forms, '  .lockcode')).toMatch(/text-align: (left|start);/);
 });
+
+leavesNoGlobals();

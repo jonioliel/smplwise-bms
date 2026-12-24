@@ -65,7 +65,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/buildings/b1/structure') return json(route, STRUCTURE);
     if (p === 'tenants/buildings/b1/residents') {
       return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: mgmt, committee: !mgmt,
-        counts: { units: 5, cards: 2, app: 0, wa: mgmt ? 2 : 0, none: mgmt ? 0 : 2, link_sent: 0, former: 0 },
+        counts: { units: 5, cards: 2, app: 0, wa: mgmt ? 2 : 0, none: mgmt ? 0 : 2, link_sent: 0, former: 0 }, floors: [{ id: 'f3', cards: 1 }, { id: 'f2', cards: 1 }], // one person in u5 and u6
         units: [{ id: 'u5', reach: 'wa', cards: 1, phones: 1, former: 0 }, { id: 'u6', reach: 'wa', cards: 1, phones: 1, former: 0 }, { id: 'u7', reach: 'empty', cards: 0, phones: 0, former: 0 },
           { id: 'u9', reach: 'wa', cards: 1, phones: 1, former: 0 }, { id: 'u10', reach: 'empty', cards: 0, phones: 0, former: 0 }] });
     }
@@ -73,7 +73,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       const row = (c: ReturnType<typeof card>, unitId: string, label: string, floor: string, level: number) => ({ ...c, unit_id: unitId, unit_label: label, floor_id: floor,
         floor_name: `קומה ${level}`, floor_level: level, status: 'current', channel: mgmt ? 'wa' : 'none', removed: false, removed_at: null });
       const rows = [row(dana(), 'u5', '5', 'f3', 3), ...extras.map((x) => row(dana(true), x, x.slice(1), 'f3', 3)), row(eli(), 'u9', '9', 'f2', 2)];
-      return json(route, { total: rows.length, offset: 0, limit: 20, rows });
+      return json(route, { total: rows.length, people: new Set(rows.map((r) => r.id)).size, offset: 0, limit: 20, rows });
     }
     const unitCards = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
     if (unitCards) {
@@ -188,6 +188,21 @@ test.describe('TENANTS-MULTI-UNIT the residents tab', () => {
     await expect(s.locator('tenants-resident-card [data-extra-here]')).toHaveText('יחידה נוספת');
     await noScroll(page);
     await shot(page, 'extra-unit', info);
+  });
+
+  test('the person is counted once in the tree: on the floor, in the building, and in the results of a search', async ({ page }) => {
+    await open(page);
+    const s = scr(page);
+    const tree = s.locator('[data-tenants-tree] sw-place-tree');
+    test.skip(!(await tree.isVisible()), 'this size has no tree');
+    const n = (row: string) => tree.locator(`[data-place-row="${row}"] .n`);
+    await expect(n('b:b1'), 'Dana (two units) and Eli').toHaveText('2');
+    await expect(n('f:f3')).toHaveText('1');
+    await expect(n('f:f2')).toHaveText('1');
+    await expect(n('u:u5')).toHaveText('1');
+    await expect(n('u:u6'), 'she is in each of her units').toHaveText('1');
+    await s.locator('[data-search]').locator('input').fill('דנה');
+    await expect(s.locator('[data-results-count]')).toContainText('2'); // the three rows of the answer are two people
   });
 
   test('the committee sees the units without the keys', async ({ page }) => {

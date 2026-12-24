@@ -14,7 +14,7 @@ sub-meter" = the losses account), the price / VAT pieces and rounding (energy_pr
 (energy_consumption.meter_window). Water's own: the readings provider over water.db (`WaterReadings`, millilitres in the integer slots
 the engine calls `wh`), two price components per m3 (water, sewage) and the m3 quantity (3 places).
 
-Not built in this slice (recorded in the CR): the PDF of a water bill (the PDF model is the electricity snapshot's), time-of-use prices,
+The file of a bill is drawn at every request (BILL-PAPER-WATER-2800). Not built (recorded in the CR): time-of-use prices,
 the tariff correction planner (a version a sealed bill used is never changed - a new version is added instead)."""
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import logging
 import sqlite3
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -34,19 +34,24 @@ from ..db import Database, has_table, new_id, now_iso
 from ..errors import ApiError, conflict, not_found
 from ..i18n import DEFAULT_LANG
 from ..sysnote import note
-from . import account_span
+from . import account_span, bill_gaps
+from . import before_issue
 from . import bill_ledger as bl
+from . import bill_readings
+from . import bill_removed
 from . import energy_billing as eb
+from . import energy_billing_pdf as pdfseam
 from . import energy_counter as ec
 from . import energy_formula as fx
 from . import energy_periods as per
 from . import energy_pricing as px
 from . import energy_store as st
+from . import how_to_pay
 from . import water_meters as wm
 from . import water_settings as ws
 from .energy_billing_provider import BoundaryReading, Consumption, MeterEvent, MeterInfo
-from .energy_consumption import MeterWindow, data_until, is_held, meter_window
-from .energy_provider import coverage_of
+from .energy_consumption import MeterWindow, between, data_until, is_held, meter_window
+from .energy_provider import Back, backs, coverage_of, odd_events
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.water_billing")
@@ -66,7 +71,6 @@ HISTORY_PERIODS = 12
 AUTO_MAX_PER_ACCOUNT = 24
 AUTO_RETRY = dt.timedelta(hours=6)
 ML_PER_M3 = Decimal(1_000_000)
-EXACT_S = 900
 MAX_NOTES = 40
 COMPONENT_HE = {"water": "צריכת מים", "sewage": "דמי ביוב"}
 
@@ -129,7 +133,8 @@ class WaterReadings:
         a, b = int(start.timestamp()), int(end.timestamp())
         if b < a:
             raise ValueError("range_invalid")
-        r = self.store.consumption(meter_id, a, b, tz=self.tz, interval_floor=wm.interval_floor(self.conn, self.now()))
+        r = self.store.consumption(meter_id, a, b, tz=self.tz, interval_floor=wm.interval_floor(self.conn, self.now()),
+                                   split=lambda m: account_span.split_at(self.conn, "water", m))
         return Consumption(meter_id, start, end, r["wh"], coverage_of(r["covered_s"], r["total_s"], r["wh"]), tuple(self.events(meter_id, a, b)))
 
     def events(self, meter_id: str, a: int, b: int) -> list[MeterEvent]:
@@ -137,29 +142,40 @@ class WaterReadings:
         out += [MeterEvent(_dt(ts), *ec.step_event(flags, p, held)) for ts, flags, p, held in self.store.steps(meter_id, a, b)]
         for e in wm.epochs(self.conn, meter_id):
             if e["reason"] != "first":
-                at = _parse_iso(e["started_at"]) if e["started_at"].endswith("Z") else dt.datetime.fromisoformat(e["started_at"])
+                at = _began(e)
                 if a <= at.timestamp() < b:
                     out.append(MeterEvent(at, "replaced", e["start_reading_ml"]))
         return sorted(out, key=lambda e: e.at)
 
+    def steps(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[MeterEvent]:
+        limit = self.conn.execute("SELECT max_flow_lph FROM water_meters WHERE id = ?", (meter_id,)).fetchone()
+        return odd_events(self.store, meter_id, int(start.timestamp()), int(end.timestamp()), float(limit["max_flow_lph"] or wm.DEFAULT_MAX_FLOW_LPH) / 3.6 if limit else 0)
+
+    def returns(self, meter_id: str, since: dt.datetime) -> list[Back]:
+        return backs(self.store, meter_id, int(since.timestamp()))
+
+    def kept_from(self, meter_id: str) -> dt.datetime | None:
+        return _dt(self.store.kept_from(meter_id, self.now() - int(ws.value(self.conn, "water.raw_retention_days")) * 86400))
+
     def reading_at(self, meter_id: str, at: dt.datetime) -> BoundaryReading:
         t = int(at.timestamp())
-        before, after = self.store.reading_around(meter_id, t)
-        value: int | None = None
-        exact = (before is not None and t - before[0] <= EXACT_S) or (after is not None and after[0] - t <= EXACT_S)
-        if before is not None and after is not None and after[1] >= before[1] and after[0] > before[0]:
-            value = before[1] + int(round((after[1] - before[1]) * (t - before[0]) / (after[0] - before[0])))
-        elif before is not None and t - before[0] <= EXACT_S:
-            value = before[1]
-        elif after is not None and before is None and after[0] - t <= EXACT_S:
-            value = after[1]
+        lives = wm.epochs(self.conn, meter_id)
+        value, exact, before, after = ec.reading_between(*self.store.reading_around(meter_id, t), t, [int(_began(e).timestamp()) for e in lives[1:]])
+        life = next((e for e in reversed(lives) if _began(e).timestamp() <= t), None)
         return BoundaryReading(meter_id, at, _dt(before[0]) if before else None, before[1] if before else None,
-                               _dt(after[0]) if after else None, after[1] if after else None, value, bool(exact))
+                               _dt(after[0]) if after else None, after[1] if after else None, value, exact, life["id"] if life else None,
+                               _began(life) if life else None)
 
     def manual_readings(self, meter_id: str, start: dt.datetime, end: dt.datetime) -> list[tuple[dt.datetime, int, str]]:
         rows = self.conn.execute("""SELECT read_at, value_ml, effect FROM water_meter_manual_readings WHERE meter_id = ? AND voided_at IS NULL
                                     AND read_at >= ? AND read_at < ? ORDER BY read_at""", (meter_id, _iso(start), _iso(end))).fetchall()
         return [(_parse_iso(r["read_at"]), int(r["value_ml"]), r["effect"]) for r in rows]
+
+
+def _began(epoch: sqlite3.Row) -> dt.datetime:
+    """When a counter life of a meter began."""
+    at = epoch["started_at"]
+    return _parse_iso(at) if at.endswith("Z") else dt.datetime.fromisoformat(at)
 
 
 def _dt(ts: int | None) -> dt.datetime | None:
@@ -493,12 +509,14 @@ def update_account(conn: sqlite3.Connection, provider: WaterReadings, aid: str, 
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
     account_span.refuse_change(conn, KIND.name, row, f)  # CUSTOMER-TURNOVER-2780
     account_span.refuse_second(conn, KIND.name, row, f)
+    changed = account_span.edited(conn, KIND.name, row, f, now_utc())
     if f:
         sets = ", ".join(f"{k} = ?" for k in f)
         conn.execute(f"UPDATE water_accounts SET {sets}, revision = revision + 1, updated_at = ? WHERE id = ?", (*f.values(), now_iso(), aid))
+        account_span.moved(conn, KIND.name, row, changed, now_utc())
     if meters is not None:
         _set_meters(conn, aid, meters)
-    return sorted(f)
+    return changed
 
 
 def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> int:
@@ -594,6 +612,8 @@ class Computed:
     snapshot: dict[str, Any]
     m3: str
     total: str
+    readings: bill_readings.Readings = field(default_factory=bill_readings.Readings)  # what was unusual in them: whoever keeps or issues this has it
+    removals: Sequence[bill_removed.Removal] = ()  # what was taken off in it
 
 
 def _line(piece: px.Piece, component: str, m3_exact: Decimal, price: Decimal) -> dict[str, Any]:
@@ -652,16 +672,18 @@ def _reading(v: Decimal | None) -> str | None:
 
 
 def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.Row, period: per.Period, *, origin: str = "manual",
-            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False) -> Computed:
+            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False, until: dt.datetime | None = None,
+            removals: Sequence[bill_removed.Removal] | None = None) -> Computed:
     """The draft snapshot of `account` for `period`: per price / VAT piece, the formula over the meters' measured m3, a water line and
     (when the sewage price is not 0) a sewage line, then VAT. Raises ApiError: formula_invalid / formula_negative / tariff_missing /
-    vat_missing. Reads only. `final`: as in energy_billing.compute."""
+    vat_missing. Reads only. `final` and `until`: as in energy_billing.compute."""
     now = now or now_utc()
     final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]
-    customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (account["customer_id"],)).fetchone()
+    customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (bl.customer_of(account, replaces),)).fetchone()
     tariff = conn.execute("SELECT * FROM water_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
     settings = read_settings(conn)
+    customer = bl.details_of(account, customer)
     names_all = eb.meter_names(provider)
     try:
         comp = fx.compile_formula(json.loads(account["formula_json"]), known=names_all.keys())
@@ -674,14 +696,18 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     except px.MissingRate as e:
         msg = "אין מחיר מים בתוקף לתאריך " if e.code == "tariff_missing" else "אין שיעור מע״מ בתוקף לתאריך "
         raise _err(422, e.code, msg + _fmt_date(e.day) + ".", date=e.day.isoformat()) from None
-    bounds = [per.local_midnight_utc(p.start, tz) for p in pieces] + [per.local_midnight_utc(period.end, tz)]
-    w_start, w_end = bounds[0], bounds[-1]
+    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
+    w_end = until or w_end
+    bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
+    if removals is None:
+        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
+    taken = bill_removed.elsewhere(KIND, conn, account["id"], bill_id, replaces["id"] if replaces is not None else None)
     windows: dict[str, MeterWindow] = {}
     for mid in comp.meter_ids:
         try:
-            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+            windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid), removals=removals)
         except ValueError:
             raise eb.edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
     lines: list[dict[str, Any]] = []
@@ -696,10 +722,10 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
         if sewage > 0:
             lines.append(_line(piece, "sewage", exact, sewage))
     totals = _totals(lines)
-    notes: list[dict[str, Any]] = [eb.final_note(period.last_day)] if final else []
+    notes: list[dict[str, Any]] = eb.hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
     stale = stale_after(conn)
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names_all):
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = m3(w.wh)
@@ -718,6 +744,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             "consumption_m3": s3(cons), "contribution_m3": s3(cons * coef), "carried_in_m3": s3(m3(w.carried_in_wh)),
             "resets": [{"at": _iso(r)} for r in w.resets], "last_report_at": _iso(last_report),
             "reported_to_end": bool(known_to is not None and known_to >= w_end - patience),
+            **({"removed": bill_removed.sealed(KIND, w.removed)} if w.removed else {}),
         })
         if w.start.kind == "pruned":  # CAL-BILL-2580 (CU4-04): raw readings pruned; the measured quarter-hour data are billed
             notes.append(eb.pruned_note(mid, name))
@@ -732,9 +759,11 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
             notes.append(eb.manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
             notes.append(eb.bill_note("carried_in", note("bill.carried_in_m3", amount=s3(m3(w.carried_in_wh)), name=name), meter_id=mid))
-        for r in w.resets:
-            notes.append(eb.bill_note("meter_reset", note("bill.meter_reset_or_replaced", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
-        notes.extend(eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml)))))
+        bill_removed.tell_over(KIND, provider, w, w_start, taken)
+        steps = [*eb.reset_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))), "bill.meter_reset_or_replaced"),
+                 *eb.jump_notes(mid, name, w, tz, "m3", lambda ml: s3(m3(Decimal(ml))))]
+        notes += [*steps, *eb.subtracted_note(mid, name, coef, steps)]
+        notes.extend(eb.removed_notes(KIND, mid, name, w, tz))
     if len(pieces) > 1:
         notes.append(eb.period_split_note(pieces))
     terms = settings["payment_terms"]
@@ -749,17 +778,18 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
                  "state": "draft", "origin": origin, "issue_date": None, "due_date": None,
                  "expected_due_date": px.due_date(per.local_date(now, tz), terms).isoformat(), "payment_terms": terms, "issued_at": None, "issued_by": None},
         "period": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "end_exclusive": period.end.isoformat(), "days": period.days,
-                   "timezone": tz, "start_utc": _iso(w_start), "end_utc": _iso(w_end)},
+                   "timezone": tz, "start_utc": _iso(w_start), "end_utc": _iso(w_end), **eb.hours_of(period, w_start, w_end, tz)},
         "business": biz,
         "customer": {"id": customer["id"], "customer_number": customer["customer_number"], "name": customer["name"],
                      **{k: customer[k] for k in ("address", "phone", "email", "tax_id")}},
         "account": {"id": account["id"], "name": account["name"], "tariff": {"id": tariff["id"], "name": tariff["name"]},
                     "formula": {"ast": comp.ast, "text": fx.to_text(comp.ast, names), "sentence_he": fx.sentence_he(comp.ast, names)}},
-        "meters": meters_out, "lines": lines, "totals": totals, "notes": notes[:MAX_NOTES],
+        "meters": meters_out, "lines": lines, "totals": totals, "notes": eb.kept_notes(notes, MAX_NOTES),
         "rounding": {"rule": "half_up", "m3_places": 3, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
+        **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
     }
-    return Computed(snapshot, totals["m3"], totals["total"])
+    return Computed(snapshot, totals["m3"], totals["total"], bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 
 
 # ====================================================================== status and history for the account page
@@ -773,23 +803,23 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
     today = per.local_date(now, tz)
     p = per.period_containing(c, max(today, c.first_start))
     out: dict[str, Any] = {"period": p.as_api() if p else None, "day_of_period": None, "days": None, "m3_so_far": None, "meters": [], "stale": [],
-                           "billing_gaps": [g.as_api() for g in bl.billing_gaps(KIND, conn, acc["id"])]}  # DATA-RULES-2-2550
-    last = account_span.of(conn, KIND.name, acc["id"]).last
-    if last is not None and today > last:  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
+                           **bill_gaps.status(KIND, conn, acc, money)}
+    if account_span.of(conn, KIND.name, acc["id"]).over(now, tz):  # CUSTOMER-TURNOVER-2780: the meter counts for the next customer now
         out["period"] = p = None
     if p is None:
         return out
     out["day_of_period"], out["days"] = min(p.days, (today - p.start).days + 1), p.days
-    a = per.local_midnight_utc(p.start, tz)
+    a, _end = account_span.edges(conn, KIND.name, acc, p)
     names = eb.meter_names(provider)
     try:
         comp = fx.compile_formula(json.loads(acc["formula_json"]), known=names.keys())
     except fx.FormulaError as e:
         raise eb.formula_error(e) from None
     carried = _carried_from(conn, acc["id"], p, a)
+    off = bill_removed.before(KIND, conn, acc["id"], p.start, provider)
     values: dict[str, Decimal] = {}
-    for mid in comp.meter_ids:
-        w = meter_window(provider, mid, [a, max(a, now)], carried.get(mid))
+    for mid in fx.listed(comp, names):
+        w = meter_window(provider, mid, [a, max(a, now)], carried.get(mid), removals=off)
         values[mid] = w.wh
         stale = _is_stale(conn, provider, mid)
         cur = provider.reading_at(mid, now) if not stale else None
@@ -834,28 +864,31 @@ def _amount_like_bill(m3_so_far: Decimal, price: WaterPrice, rate: Decimal) -> s
 
 
 def period_m3(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.Row, p: per.Period, comp: fx.Compiled,
-              sealed: dict[tuple[str, str], sqlite3.Row] | None = None) -> dict[str, Any]:
+              sealed: dict[tuple[str, str], sqlite3.Row] | None = None, window: tuple[dt.datetime, dt.datetime] | None = None,
+              removals: Sequence[bill_removed.Removal] | None = None) -> dict[str, Any]:
     """m3 of one period: from an issued bill of exactly that period, else from the store with the formula; missing stays null.
-    `sealed`: the sealed bills already read for a list of periods (bill_ledger.period_bills, code review 04:F26)."""
+    `sealed`: the sealed bills already read for a list of periods (bill_ledger.period_bills, code review 04:F26). `window`, `removals`: as in period_kwh."""
     base = {"from": p.start.isoformat(), "to": p.last_day.isoformat()}
     if sealed is not None:
         row = sealed.get((p.start.isoformat(), p.end.isoformat()))
     else:
         row = conn.execute("SELECT m3 FROM water_bills WHERE account_id = ? AND period_start = ? AND period_end = ? AND state IN ('issued','sent','paid') ORDER BY revision DESC LIMIT 1",
                            (account["id"], p.start.isoformat(), p.end.isoformat())).fetchone()
-    if row and row["m3"] is not None:
+    if row and row["m3"] is not None and window is None:
         return {**base, "m3": row["m3"], "status": "measured", "source": "bill"}
-    a, b = per.utc_window(p, account["timezone"])
+    a, b = window or account_span.edges(conn, KIND.name, account, p)
+    if removals is None:
+        removals = bill_removed.standing(KIND, conn, account["id"], p, provider)
     total, complete, got = Decimal(0), True, 0
     for mid, coef in comp.coefficients.items():
         try:
-            c = provider.consumption(mid, a, b)
+            c = between(provider, mid, a, b)
         except ValueError:
             continue
         if c.wh is None or c.coverage == "none":
             continue
         got += 1
-        total += coef * Decimal(int(c.wh))
+        total += coef * bill_removed.without(removals, mid, int(c.wh), a, b)
         complete = complete and c.coverage == "full"
     if got == 0 or got < len(comp.coefficients) or total < 0:
         return {**base, "m3": None, "status": "missing", "source": None}
@@ -876,10 +909,11 @@ def account_history(conn: sqlite3.Connection, provider: WaterReadings, account: 
         return {"periods": []}
     rows: list[dict[str, Any]] = []
     started = [p for p in per.previous_like(ref, cycle, past) + [ref] if p.start <= today]
-    started = account_span.own(conn, KIND.name, account).clip(started)  # CUSTOMER-TURNOVER-2780
-    sealed, shown = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
+    started = account_span.told_office(conn, KIND.name, account).clip(account_span.own(conn, KIND.name, account).clip(started))  # CUSTOMER-TURNOVER-2780
+    sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], started)  # one read of the account's bills, not two per period (04:F26)
+    off = bill_removed.of_issued(conn, issued, provider)
     for p in started:
-        entry = period_m3(conn, provider, account, p, comp, sealed)
+        entry = period_m3(conn, provider, account, p, comp, sealed, removals=off)
         if p.end > today:
             entry["status"] = "open"
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
@@ -913,6 +947,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
            "row_version": row["row_version"], "created_at": row["created_at"], "updated_at": row["updated_at"]}
     if money:
         out["total"] = row["total"]
+        out.update(before_issue.waiting(KIND, conn, row))
     return out
 
 
@@ -925,7 +960,8 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
                 "sent": {"at": row["sent_at"], "how": row["sent_how"], "note": row["sent_note"]} if row["sent_at"] else None,
                 "paid": {"at": row["paid_at"], "reference": row["paid_ref"]} if row["paid_at"] else None,
                 "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
-                "actions": bill_actions(row), "pdf": {"state": "unavailable", "error_code": "pdf_later"}})
+                "actions": bill_actions(row), "pdf": {"state": "ready", "error_code": None} if pdfseam.available() else {"state": "unavailable", "error_code": "pdf_unavailable"},
+                **bl.about_customer(KIND, conn, row)})
     return out
 
 
@@ -968,7 +1004,7 @@ def recompute_drafts(conn: sqlite3.Connection, provider: WaterReadings, tid: str
     for bill in drafts_on_tariff(conn, tid):
         conn.execute("SAVEPOINT water_recompute")
         try:
-            acc = get_account(conn, bill["account_id"])
+            acc = bl.owned(get_account(conn, bill["account_id"]), bill)
             p = per.Period(_date(bill["period_start"]), _date(bill["period_end"]))
             replaces = get_bill(conn, bill["replaces_bill_id"]) if bill["replaces_bill_id"] else None
             store_recalculated(conn, bill, compute(conn, provider, acc, p, origin=bill["origin"], replaces=replaces, bill_id=bill["id"]), actor, request_id, bill["row_version"])
@@ -992,11 +1028,11 @@ def number_for(conn: sqlite3.Connection, bill: sqlite3.Row, customer_number: str
 
 
 def seal(conn: sqlite3.Connection, bill: sqlite3.Row, comp: Computed, *, actor: Any | None, issue_date: dt.date, request_id: str | None,
-         client_request_id: str | None) -> None:
+         client_request_id: str | None, found: before_issue.Found, seen: str | None = None, reason: str | None = None) -> None:
     """Issue a draft inside the caller's write transaction: overlap check, number (shared ledger), sealed snapshot + hash, the original of a
     correction cancelled."""
     bl.seal(KIND, conn, bill, comp, actor=actor, issue_date=issue_date, request_id=request_id, client_request_id=client_request_id,
-            clock=lambda: now_utc())
+            clock=lambda: now_utc(), found=found, seen=seen, reason=reason)
 
 
 def mark_sent(conn: sqlite3.Connection, bid: str, at: str, how: str, note: str, actor: Any, request_id: str | None, row_version: int | None = None) -> None:
@@ -1035,14 +1071,14 @@ def auto_generate(db: Database, settings: Any, now: dt.datetime | None = None) -
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
         enabled=lambda c: ws.enabled(c),
-        draft_ready=lambda c, bid, start, end: _draft_ready(c, bid, start, end),  # DATA-RULES-2540 (review D-05): a water draft is announced too
+        draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),  # DATA-RULES-2540 (review D-05): a water draft is announced too
     ))
 
 
-def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date) -> Any:
+def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> Any:
     from . import energy_notify
 
-    return energy_notify.water_draft_ready(conn, bid, start, end)
+    return energy_notify.water_draft_ready(conn, bid, start, end, waits)
 
 
 def retention(db: Database, now: dt.datetime | None = None) -> dict[str, int]:

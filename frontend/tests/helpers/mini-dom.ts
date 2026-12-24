@@ -4,6 +4,8 @@
 // the document hands the focus to the body, as a browser does) and a log of every change made to a node that is in the document (what
 // a drawing touched). Not a DOM: only what the residents' page parts use.
 
+import { keepGlobals } from './page-globals';
+
 export interface Change { kind: 'attr' | 'text' | 'child'; target: MiniNode; detail: string }
 
 export class MiniNode {
@@ -74,6 +76,8 @@ export class MiniElement extends MiniNode {
   /** RESIDENT-FRAME-REDRAW-2760: the inquiries tab draws its list only when it has items (`childElementCount`) */
   get childElementCount(): number { return this.childNodes.filter((c) => c instanceof MiniElement).length; }
   override get textContent(): string { return this.childNodes.map((c) => c.textContent).join(''); }
+  /** RESIDENT-BILLS-UI-2800: the page's own link writes its label this way (dom.ts `noticeLink`) */
+  override set textContent(v: string) { for (const c of [...this.childNodes]) c.remove(); if (v) this.append(v); }
   appendChild<T extends MiniNode>(c: T): T { return this.insertBefore(c, null); }
   append(...cs: Array<MiniNode | string>): void {
     for (const c of cs) this.appendChild(typeof c === 'string' ? new MiniText(this.ownerDocument, c) : c);
@@ -189,8 +193,8 @@ export class MiniDocument {
 /** Puts a new mini document in place of `document`; `restore` puts back whatever was there. */
 export function installMiniDom(): { doc: MiniDocument; restore(): void } {
   const g = globalThis as { document?: unknown };
-  const before = g.document;
+  const restore = keepGlobals('document');
   const doc = new MiniDocument();
   g.document = doc;
-  return { doc, restore: () => { g.document = before; } };
+  return { doc, restore };
 }

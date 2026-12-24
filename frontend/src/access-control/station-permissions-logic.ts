@@ -53,9 +53,9 @@ export function blockNotice(p: SpPerson): SpKey | null {
   return null;
 }
 
-/** The doors line ("דלתות 1, 2") only when more than one relay exists or the station's doors are not just relay 1. */
+/** The doors line ("מנעולים 1, 2") only when more than one relay exists or the station's doors are not just relay 1. */
 export function doorsText(relays: number[]): string {
-  return relays.length && !(relays.length === 1 && relays[0] === 1) ? spt('doors', { doors: relays.join(', ') }) : '';
+  return relays.length && !(relays.length === 1 && relays[0] === 1) ? spt(relays.length === 1 ? 'door' : 'doors', { doors: relays.join(', ') }) : '';
 }
 
 export function stationLabel(st: Pick<SpStation, 'station_id' | 'name'>, names: Record<string, string>): string {

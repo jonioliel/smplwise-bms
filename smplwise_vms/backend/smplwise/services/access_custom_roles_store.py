@@ -42,6 +42,12 @@ def update_custom_role(conn: sqlite3.Connection, role_id: str, name_he: str, des
     )
 
 
+def bound_scopes(conn: sqlite3.Connection, role_id: str, now: str) -> list[str]:
+    """The kinds of scope the role is given for today."""
+    return [r[0] for r in conn.execute("SELECT DISTINCT scope_type FROM bindings WHERE role_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
+                                       (role_id, now)).fetchall()]
+
+
 def delete_custom_role(conn: sqlite3.Connection, role_id: str, deleted_at: str, updated_by: str, updated_by_username: str) -> None:
     """Soft delete (the revision does not move, as before)."""
     conn.execute("UPDATE custom_roles SET deleted_at = ?, updated_by = ?, updated_by_username = ? WHERE id = ?", (deleted_at, updated_by, updated_by_username, role_id))

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { del, get, inflightGetCount } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // GATE-FLAKES-2720: plain GETs of one address that are in flight together share one request (PERF-HOME-DEVICES-2342) - but a GET asked
 // after a write went out never joins a read sent before that write: that read may predate the write. evidence-mfa-screens-2510 flickered
@@ -89,3 +90,5 @@ test('the older read ending first leaves the newer one shared', async () => {
   expect(await joined).toEqual({ keys: 1 });
   expect(inflightGetCount()).toBe(0);
 });
+
+leavesNoGlobals();

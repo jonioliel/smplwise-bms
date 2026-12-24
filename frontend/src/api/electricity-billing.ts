@@ -10,12 +10,14 @@
  * a caller without `energy.bills` (the keys are absent, not null); the UI never draws money without that permission.
  */
 import { ApiError, api, apiBlob, apiUrl, del, fieldsOf, get, patch, post, problemsOf, put } from './client';
-import { isApi } from './session';
+import { accountChoices } from './customers';
+import { canAnywhere, isApi } from './session';
 import { MOCK_TODAY, mockBackend } from './electricity-billing-mock';
 // the meters endpoints have ONE client (electricity-meters.ts, ELECTRICITY_INTERFACES.md section 3); this module never calls them itself
 import { listMeters, type Meter } from './electricity-meters';
 import { coefficients, factorLabel, type FormulaAst } from '../electricity/elec-formula';
-import { addDays, billNumber, daysInclusive, fmtRange, monthShort, r2 } from '../electricity/elec-format';
+import type { JumpChange } from '../electricity/bill-jump';
+import { addDays, billNumber, daysInclusive, fmtDate, fmtRange, monthShort, r2, wholeMonth } from '../electricity/elec-format';
 import type { TouCheck, TouDefinition, TouNamesEn, TouTemplate } from '../electricity/elec-tou';
 import { tr } from '../i18n/msg/api-electricity';
 import type * as Wire from './generated/wire-consumption';
@@ -145,12 +147,12 @@ export interface AccountBody {
 export type StatusMeterWire = Wire.EnergyStatusMeter & { start_reading_kwh?: string; end_reading_kwh?: string };
 /** The open period so far (the server sends note objects, like BillSnapshot.notes). `period` null = the cycle has no period yet (kWh null, no
  * meters); `error_code` = the period could not be computed (kWh null, no meters: e.g. `tariff_missing`). */
-export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_so_far' | 'notes' | 'amount_so_far' | 'error_code' | 'billing_gaps'> & { meters: StatusMeterWire[] };
+export type AccountStatusWire = Pick<Wire.EnergyAccountStatus, 'period' | 'kwh_so_far' | 'notes' | 'amount_so_far' | 'error_code' | 'billing_gaps' | 'days_given_up'> & { meters: StatusMeterWire[] };
 
 /** A bill in a list. `total` is absent from the reads answered without energy.bills (money-free): the screens show a dash then. */
 export type BillSummary = Pick<
   Wire.EnergyBillSummary,
-  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total'
+  'id' | 'account_id' | 'account_name' | 'customer' | 'number' | 'revision' | 'state' | 'origin' | 'period' | 'issue_date' | 'due_date' | 'kwh' | 'replaces_bill_id' | 'replaced_by_bill_id' | 'row_version' | 'total' | 'waits_for' | 'waits_for_period'
 >;
 
 export interface HistoryPoint {
@@ -166,18 +168,28 @@ export interface BillHistory {
   previous: HistoryPoint[];
   same_period_last_year: HistoryPoint | null;
 }
+interface SnapshotReading {
+  at: string;
+  reading_kwh: string | null;
+  kind: string;
+  /** METERS-RATIO-2790: only for a meter with a transformer ratio: the number written on the meter, and the ratio. */
+  face_kwh?: string;
+  ratio?: string;
+}
 export interface SnapshotMeter {
   meter_id: string;
   name: string;
   coefficient: string;
   /** kind: reading | interpolated | carried | first_reading (the meter's first stored reading, inside the period) | manual (an
    *  administrator's opening reading) | none; reading_kwh null = not captured (shown as "לא נקלט") */
-  start: { at: string; reading_kwh: string | null; kind: string };
-  end: { at: string; reading_kwh: string | null; kind: string };
+  start: SnapshotReading;
+  end: SnapshotReading;
   consumption_kwh: string;
   contribution_kwh: string;
   carried_in_kwh?: string;
   resets?: { at: string }[];
+  /** BILL-JUMP-REMOVE-2800: false jumps that were taken off, so the consumption is less than the two readings say */
+  removed?: { at: string }[];
   last_report_at?: string | null;
   reported_to_end?: boolean;
 }
@@ -222,8 +234,9 @@ export interface BillSnapshot {
     expected_due_date: string | null;
     payment_terms: { mode: string; days: number | null; day_of_month: number | null };
   };
-  /** start_utc: the instant the period starts (local midnight of `from` in the account's zone) */
-  period: { from: string; to: string; days: number; start_utc?: string; end_utc?: string; timezone?: string };
+  /** start_utc: the instant the period starts (local midnight of `from` in the account's zone). from_time / to_time (HH:MM): only of a bill that
+   *  begins or ends inside a day (TURNOVER-HOUR-AND-CARD-2800) */
+  period: { from: string; to: string; days: number; start_utc?: string; end_utc?: string; timezone?: string; from_time?: string; to_time?: string };
   business: { name: string; registration_no: string; address: string; phone: string; email: string; accent_color: string; footer_note: string; logo: { sha256: string; mime: string } | null };
   customer: { id: string; customer_number: string; name: string; address: string; phone: string; email: string; tax_id: string };
   account: { id: string; name: string; tariff: { id: string; name: string; kind?: TariffKind }; formula: { text: string; sentence_he: string } };
@@ -235,6 +248,8 @@ export interface BillSnapshot {
   notes: { code: string; text_he: string }[];
   history: BillHistory;
   meta: { software_version: string; computed_at: string };
+  /** BILL-PAPER-HOW-TO-PAY-2800: as it was on the day of issue; absent = nothing was written, the setting was off, or nothing is to pay */
+  how_to_pay?: Pick<HowToPay, 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'phone' | 'text'>;
   /** the first 12 hex characters of snapshot_sha256 (the server sends the full hash on the Bill) */
 }
 export type BillAction = Wire.EnergyBill['actions'][number];
@@ -259,6 +274,9 @@ export interface Bill extends BillSummary {
   pdf?: BillPdf;
   /** I18N-SYSNOTES-2631: the snapshot's notes in the reader's language (`text`); absent from an older server: `snapshot.notes` */
   notes?: Wire.EnergyBill['notes'];
+  /** BILL-CORRECT-CUSTOMER-2800: only on a draft (see bill-customer-note.ts) */
+  changed_details?: Wire.EnergyBill['changed_details'];
+  account_customer?: Wire.EnergyBill['account_customer'];
 }
 /** POST /energy/bills/{id}/sent: `at` a date (`YYYY-MM-DD`, default today on the server) */
 interface SentBody {
@@ -289,10 +307,32 @@ export type PaymentTerms = Wire.EnergyPaymentTerms;
 /** The billing settings; `pdf_engine` = the PDF engine of this installation (read only; null or absent from an older server). */
 export type BillingSettings = Pick<Wire.EnergyBillingSettings, 'revision' | 'default_price_mode' | 'payment_terms' | 'business' | 'numbering' | 'auto' | 'logo'> & {
   pdf_engine?: PdfEngine | null;
+  /** RESIDENT-BILLS-UI-2800: absent from an older server */
+  how_to_pay?: HowToPay;
+  /** PAY-DETAILS-CONFIRM-2800: absent from an older server */
+  pay_confirm?: PayConfirm;
+  /** BILL-PAPER-HOW-TO-PAY-2800: absent from an older server */
+  pay_on_paper?: boolean;
 };
+/** How a resident pays a bill, as the management wrote it (an empty field is not shown), and who changed it last and when (null: nobody yet). */
+export type HowToPay = Wire.EnergyHowToPay;
+/** What a change of the bank account, the payment link or the free words takes: a question; a question, and the main administrator is told; nothing, it is only logged. */
+export type PayConfirm = Wire.EnergyBillingSettings['pay_confirm'];
+/** One detail of where to pay, as it is and as it will be saved. */
+export interface PayMove {
+  field: 'payee' | 'bank' | 'branch' | 'account' | 'link' | 'text';
+  from: string;
+  to: string;
+}
 /** `crash_fallbacks` (EL8, 2.0.1+) is absent on older servers. */
 type PdfEngine = Omit<Wire.EnergyPdfEngine, 'crash_fallbacks'> & { crash_fallbacks?: number };
-type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>>;
+type BillingSettingsPatch = Partial<Pick<BillingSettings, 'default_price_mode' | 'payment_terms' | 'business' | 'auto'>> & {
+  how_to_pay?: Omit<HowToPay, 'updated_at' | 'updated_by'>;
+  pay_confirm?: PayConfirm;
+  pay_on_paper?: boolean;
+  /** `confirm` of the question (electricity/how-to-pay.ts `payAsk`): the change that was shown is confirmed */
+  pay_confirmed?: string;
+};
 
 type FormulaCheckWire = Wire.EnergyFormulaCheck;
 /** The editor's live check: each meter's consumption on the last full period and the account result. */
@@ -346,8 +386,10 @@ export interface AccountStatus {
   stale: { meter: string; since: string } | null;
   /** I18N-SYSNOTES-2631: `text` is the note in the reader's language (absent from an older server: show `text_he`) */
   notes: { code: string; text_he: string; text?: string }[];
-  /** DATA-RULES-2-2550: days between the account's issued bills that no bill covers (`to` inclusive), oldest first. */
-  gaps: { from: string; to: string }[];
+  /** DATA-RULES-2-2550: days that should be on a bill and are on none (`to` inclusive), oldest first. */
+  gaps: Wire.EnergyBillingGap[];
+  /** BILL-DRAFT-CLEANUP-2800: days that get no bill by decision; empty for a reader who may not see bills. */
+  given_up: Wire.EnergyDaysGivenUp[];
   next: { from: string; to: string; number: string; draft_on: string } | null;
   customer: Customer | null;
   price?: { tariff: string; ex_vat: string; inc_vat: string; vat: string };
@@ -402,6 +444,10 @@ export interface DemoControl {
   tou?: boolean;
   /** BILL-start-reading: the draft shows a meter that began reporting inside the period and one without an opening reading */
   opening?: boolean;
+  /** METERS-RATIO-2790: the first meter of the draft has a transformer ratio of 40, corrected inside the period from 1 on the second one */
+  ratio?: boolean;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before the draft b101 is issued (`race`: only once it is issued) */
+  sameDays?: 'one' | 'many' | 'multiplied' | 'race' | 'readings' | 'both' | 'unchecked' | 'lowLimit' | 'small' | 'previous';
 }
 export function demoControl(): DemoControl {
   try {
@@ -456,9 +502,17 @@ export interface ElecBackend {
   getBill(id: string): Promise<Bill>;
   billEvents(id: string): Promise<BillEvent[]>;
   createBill(accountId: string, period: PeriodChoice): Promise<Bill>;
+  giveDaysUp(accountId: string, days: { from: string; to: string }, reason: string): Promise<Wire.EnergyMissingDays>;
+  takeDaysBack(accountId: string, days: { from: string; to: string }): Promise<Wire.EnergyMissingDays>;
   recalcBill(b: BillSummary): Promise<Bill>;
   deleteDraft(b: BillSummary): Promise<void>;
-  issueBill(b: BillSummary): Promise<Bill>;
+  /** BILL-SAME-DAYS-WARN-2800: what is said before this draft is issued */
+  beforeIssue(id: string): Promise<Wire.EnergyBeforeIssue>;
+  /** BILL-JUMP-REMOVE-2800: a false jump of a meter is taken off the draft, or put back (`amount` null); `previewJump` writes nothing */
+  changeJump(b: BillSummary, c: JumpChange): Promise<Bill>;
+  previewJump(b: BillSummary, c: JumpChange): Promise<Wire.EnergyJumpPreview>;
+  /** `seen`: the revision of what the person saw; 409 `issue_needs_confirmation` with the list when there is something else */
+  issueBill(b: BillSummary, seen?: string, reason?: string): Promise<Bill>;
   markSent(id: string, body: SentBody): Promise<Bill>;
   markPaid(id: string, body: PaidBody): Promise<Bill>;
   correctBill(id: string): Promise<Bill>;
@@ -515,7 +569,8 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
     rows,
     stale: stale ? { meter: stale.name, since: stale.last_report_at ? stale.last_report_at.slice(11, 16) : '' } : null,
     notes: w.notes,
-    gaps: (w.billing_gaps ?? []).map((g) => ({ from: g.from, to: g.to })),
+    gaps: w.billing_gaps ?? [],
+    given_up: w.days_given_up ?? [],
     next: nf ? { from: nf.from, to: nf.to, number: billNumber(nf.to, account.customer?.customer_number ?? '', ''), draft_on: addDays(nf.to, 1) } : null,
     customer: ctx.customer,
   };
@@ -529,7 +584,7 @@ export function buildStatus(account: Account, w: AccountStatusWire, ctx: { today
 }
 
 /** Hebrew line of the bill log for a server event. */
-export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> }): string {
+export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & { actor?: Pick<BillEventWire['actor'], 'kind'> & Partial<BillEventWire['actor']> }): string {
   const d = e.details ?? {};
   const how = { email: tr('בדוא״ל'), hand: tr('במסירה ידנית'), other: tr('באופן אחר') } as Record<string, string>;
   switch (e.action) {
@@ -542,10 +597,35 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'issue':
     case 'auto_issue':
       return d.replaces ? tr('הונפק, מחליף את {replaces}', { replaces: String(d.replaces) }) : tr('הונפק');
+    case 'issue_confirmed': {
+      const numbers = ((d.bills as { number: string }[] | undefined) ?? []).map((b) => b.number).join(', ');
+      const p = { numbers, name: e.actor?.display_name ?? '' };
+      const why = d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '';
+      if (!numbers) return tr('הונפק אחרי אישור על קריאה חריגה של מונה, {name}', p) + why;
+      return (d.readings as unknown[] | undefined)?.length ? tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}', p) + why : tr('הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}', p);
+    }
+    case 'readings_unchecked':
+      return tr('הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו', { date: fmtDate(String(d.until ?? '')) });
+    case 'reading_waits':
+      return (d.why as string[] | undefined)?.length ? tr('בתקופה יש קריאה חריגה של מונה, לאישור') : tr('אין יותר קריאה חריגה שמחכה לאישור');
+    case 'jump_removed':
+    case 'jump_restored': {
+      const p = { n: String(d.kwh ?? ''), meter: String(d.meter ?? ''), jump: String(d.jump ?? ''), name: e.actor?.display_name ?? '' };
+      if (d.rescaled) return tr('תוקן היחס או הכיול של המונה {meter}, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש', p);
+      if (d.returned) return e.action === 'jump_removed' ? tr('המונה {meter} חזר לרמה שלו, וחלק מהקפיצה כבר קוזז. עכשיו יורדים {n} קוט״ש', p) : tr('המונה {meter} חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של {n} קוט״ש', p);
+      const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
+      return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
+    }
+    case 'auto_held':
+      return tr('ההפקה האוטומטית השאירה טיוטה, לאישור');
     case 'sent':
       return tr('סומן כנשלח {v}', { v: how[String(d.how)] ?? '' }).trim();
     case 'paid':
       return d.reference ? tr('סומן כשולם, אסמכתה {reference}', { reference: String(d.reference) }) : tr('סומן כשולם');
+    case 'resident_reported':
+      return tr('הדייר דיווח ששילם');
+    case 'resident_report_declined':
+      return tr('דיווח הדייר נדחה');
     case 'correct':
       return tr('נוצרה טיוטה מתוקנת');
     case 'void':
@@ -561,7 +641,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
 
 /** A period's label: the month for a period of one calendar month, the dates otherwise. */
 function periodRowLabel(from: string, to: string): string {
-  return from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && addDays(to, 1).endsWith('-01') ? monthShort(to) : fmtRange(from, to);
+  return wholeMonth(from, to) ? monthShort(to) : fmtRange(from, to);
 }
 
 /** The account page's history model from the history answer (shared by the REST adapter and the mock): one row per ended period, a period with
@@ -583,6 +663,16 @@ export async function elecMeters(): Promise<ElecMeter[]> {
   const list = await listMeters();
   const last = await elec().lastPeriodKwh(list.map((m) => m.id)).catch(() => ({}) as Record<string, number>);
   return list.map((m) => ({ ...m, last_period_kwh: last[m.id] ?? null }));
+}
+
+const NAMED: Omit<ElecMeter, 'id' | 'name'> = {
+  area_id: null, area_name: null, device_id: null, device_name: null, entity_name: null, floor_id: null, floor_name: null, status: 'reporting', reading_kwh: null, last_report_at: null,
+  today_kwh: null, month_kwh: null, accounts: [], accounts_count: null, revision: 0, last_period_kwh: null,
+};
+/** CUSTOMER-ROLE-2800: the same two lists for whoever keeps accounts and has neither the meters' screens nor the prices: names alone. */
+export async function elecChoices(): Promise<{ meters: ElecMeter[]; tariffs: Tariff[] }> {
+  const { meters, tariffs } = await accountChoices('electricity');
+  return { meters: meters.map((m) => ({ ...NAMED, ...m })), tariffs: tariffs.map((t) => ({ ...t, currency: 'ILS', kind: 'fixed', versions: [], current: null, used_by: 0 })) };
 }
 
 const rest: ElecBackend = {
@@ -607,10 +697,11 @@ const rest: ElecBackend = {
   accountStatus: async (id) => {
     const [account, w] = await Promise.all([get<Account>(`${E}accounts/${id}`), get<AccountStatusWire>(`${E}accounts/${id}/status`)]);
     const money = w.amount_so_far !== undefined;
+    const prices = canAnywhere('energy.bills') || canAnywhere('energy.manage'); // CUSTOMER-ROLE-2800: amounts without the tariffs
     const [customer, tariffs, vat] = await Promise.all([
       account.customer ? get<Customer>(`${E}customers/${account.customer.id}`).catch(() => null) : Promise.resolve(null),
-      money ? get<{ items: Tariff[] }>(`${E}tariffs`).then((x) => x.items).catch(() => undefined) : Promise.resolve(undefined),
-      money ? get<VatRates>(`${E}vat-rates`).catch(() => null) : Promise.resolve(null),
+      money && prices ? get<{ items: Tariff[] }>(`${E}tariffs`).then((x) => x.items).catch(() => undefined) : Promise.resolve(undefined),
+      money && prices ? get<VatRates>(`${E}vat-rates`).catch(() => null) : Promise.resolve(null),
     ]);
     return buildStatus(account, w, { today: new Date().toISOString().slice(0, 10), customer, tariffs, vat });
   },
@@ -693,9 +784,14 @@ const rest: ElecBackend = {
   createBill: (accountId, period) => post<Bill>(`${E}accounts/${accountId}/bills`, { ...(period.kind === 'range' ? { period: { from: period.from, to: period.to } } : {}), client_request_id: uid() }),
   recalcBill: (b) => post<Bill>(`${E}bills/${b.id}/recalculate`, { row_version: b.row_version }),
   deleteDraft: (b) => del(`${E}bills/${b.id}${qs({ row_version: b.row_version })}`),
-  issueBill: (b) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid() }),
+  beforeIssue: (id) => get(`${E}bills/${id}/before-issue`),
+  changeJump: (b, c) => post<Bill>(`${E}bills/${b.id}/jumps`, { row_version: b.row_version, ...c }),
+  previewJump: (b, c) => post(`${E}bills/${b.id}/jumps/preview`, { row_version: b.row_version, ...c }),
+  issueBill: (b, seen, reason) => post<Bill>(`${E}bills/${b.id}/issue`, { row_version: b.row_version, client_request_id: uid(), seen, reason }),
   markSent: (id, body) => post<Bill>(`${E}bills/${id}/sent`, body),
   markPaid: (id, body) => post<Bill>(`${E}bills/${id}/paid`, body),
+  giveDaysUp: (accountId, days, reason) => post<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill`, { from: days.from, to: days.to, reason }),
+  takeDaysBack: (accountId, days) => api<Wire.EnergyMissingDays>(`${E}accounts/${accountId}/days-without-bill${qs({ from: days.from, to: days.to })}`, { method: 'DELETE' }),
   correctBill: (id) => post<Bill>(`${E}bills/${id}/correct`, { client_request_id: uid() }),
   voidBill: (id, reason) => post<Bill>(`${E}bills/${id}/void`, { reason }),
   fetchPdf: async (id) => {

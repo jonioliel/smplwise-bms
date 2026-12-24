@@ -13,8 +13,10 @@
 //   --archive <dir> | env SW_SOURCEMAP_ARCHIVE    an explicit base folder
 //   ~/smplwise-results/sourcemaps                 when ~/smplwise-results exists (the runner, where releases are built)
 //   frontend/.sourcemaps                          otherwise (a workstation build; gitignored)
-// The version is `version:` of smplwise_vms/config.yaml. A rebuild of the same version replaces that version's folder (the last
-// build of a version is the one committed in the release).
+// The version is `version:` of smplwise_vms/config.yaml. Until it is published, a rebuild replaces that version's folder (the last build of a
+// version is the one committed in the release). ANNOUNCE-CARD-SAVE-2800: a published version (it has the tag v<version>, or its folder is
+// read-only) keeps its maps. A build of another commit with the same number, which every branch has until the number goes up, puts its maps in
+// <archive>/not-released/<version>-<commit>, and says so; the newest five of those stay.
 //
 // Usage: node scripts/sourcemaps-archive.mjs [--archive <dir>] [--addon <smplwise_vms dir>] [--dry-run]
 // Exit 0 on success (also when there was nothing to move), 1 on an error, 2 on usage.
@@ -70,12 +72,45 @@ function gitHead(cwd) {
   }
 }
 
+/** The commit of the tag `v<version>`; null = there is no such tag, so it was not published; undefined = git cannot tell. */
+function releaseCommit(cwd, version) {
+  try {
+    return execFileSync('git', ['-C', cwd, 'rev-parse', '-q', '--verify', `refs/tags/v${version}^{commit}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch (e) {
+    return e.status === 1 ? null : undefined;
+  }
+}
+
+const NOT_RELEASED = 'not-released';
+export const KEPT = 5;
+
+/** Where the maps of this build go: the folder of its version, unless that one belongs to a release that this build is not. */
+export function placeFor({ base, version, head, release }) {
+  const own = path.join(base, version);
+  const there = fs.existsSync(own);
+  let locked = false;
+  try {
+    if (there) fs.accessSync(own, fs.constants.W_OK);
+  } catch {
+    locked = true;
+  }
+  const mine = release === null ? !locked : !there && (release === undefined || release === head);
+  return mine ? own : path.join(base, NOT_RELEASED, `${version}-${(head ?? 'unknown').slice(0, 9)}`);
+}
+
+function keepNewest(dir) {
+  const age = (n) => fs.statSync(path.join(dir, n)).mtimeMs;
+  for (const n of fs.readdirSync(dir).sort((a, b) => age(b) - age(a)).slice(KEPT)) fs.rmSync(path.join(dir, n), { recursive: true, force: true });
+}
+
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
 /** Move the maps out of the shipped folders and strip the comments. Returns the manifest (also written unless dryRun). */
 export function archive({ addon, base, dryRun = false, log = console.log }) {
   const version = addonVersion(addon);
-  const dest = path.join(base, version);
+  const head = gitHead(addon);
+  const dest = placeFor({ base, version, head, release: releaseCommit(addon, version) });
+  const aside = path.basename(path.dirname(dest)) === NOT_RELEASED;
   const maps = [];
   const stripped = [];
   for (const folder of SHIPPED) {
@@ -104,7 +139,7 @@ export function archive({ addon, base, dryRun = false, log = console.log }) {
   }
   const manifest = {
     version,
-    commit: gitHead(addon),
+    commit: head,
     built_at: new Date().toISOString(),
     maps: maps.length,
     bytes: maps.reduce((n, m) => n + m.bytes, 0),
@@ -125,7 +160,9 @@ export function archive({ addon, base, dryRun = false, log = console.log }) {
       }
     }
     fs.writeFileSync(path.join(dest, 'MANIFEST.json'), JSON.stringify(manifest, null, 1) + '\n');
+    if (aside) keepNewest(path.dirname(dest));
   }
+  if (aside && maps.length) log(`sourcemaps-archive: ${version} is published, so its maps stay as they are; the maps of this build are kept apart`);
   const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   log(`sourcemaps-archive: ${maps.length} .map file(s), ${kb(manifest.bytes)}, ${dryRun ? 'would move' : 'moved'} to ${dest}; `
     + `sourceMappingURL comment removed from ${stripped.length} file(s)${dryRun ? ' (dry run)' : ''}`);

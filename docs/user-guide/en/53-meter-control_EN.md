@@ -21,6 +21,12 @@ The tab stands beside Meters, Accounts, Bills and Customers. Whoever has `energy
    "computed".
 4. **Compare meters:** **Compare**, up to four in one chart, in units or as percent of each one's own peak.
 5. **Check the alerts:** **Alerts**, the ones that stand now or the ones that ended, with the time they began and how long they lasted.
+6. **Set the limit of a meter** (`energy.manage`, for a water meter `water.manage`, from version 2.80): the page of the meter > Management > **Power limit**, for a water meter **Flow limit**. It is
+   the highest value the meter can measure. A reading above it waits for the next one before it is counted. For a meter behind a transformer the system offers how much
+   the transformer can carry. It is only an offer: nothing changes until it is saved. The new limit holds from the next
+   reading, and past days and bills do not change. A number ten times larger or smaller than the limit now is saved only after it is confirmed: it is usually another unit, for
+   example MW and not kW, or cubic metres and not litres. The offer is for a transformer with a 5 A output. With a 1 A output it is 5 times too
+   high.
 
 The address keeps the choices, so a link opens the same view or the same meter.
 
@@ -73,6 +79,35 @@ general time. One meter can have from 15 minutes to 14 days.
 **Messages are off by default.** The alerts always show on the screen, and a message is turned on for each kind apart. Who gets it and how is set in the notification settings of the
 system. Only a person with `energy.view` can get one.
 
+## Transformer ratio: what it is, and how to correct it (`energy.manage`)
+
+A meter that is connected through a current transformer counts only a part of the energy. The **transformer ratio** is the number it is multiplied by, and it
+is printed on the transformer: 200/5 is 40. The system multiplies, so every consumption and reading on the screens is the real one. A number you type is always the
+number written on the meter.
+
+When the ratio was entered wrong, the meter does not have to be replaced (version 2.80):
+
+1. Infrastructure > Electricity meters > Meters, press the meter, **Transformer ratio**.
+2. Type the right ratio and the date it is right from.
+3. The screen shows what the consumption will be after the correction, month by month. Nothing is saved before **Save the correction**.
+
+**An issued bill does not change.** When the date falls inside a period that has a bill, the screen names the bill and offers the first date the ratio can be corrected
+from. Drafts are worked out again.
+
+**A meter that was replaced in the middle of a day.** A correction from the day of the replacement applies only to what the new meter counted; what the old meter counted that
+day stays as it was. When the replacement is old and its readings are not kept any more, the screen and the bill say that the division of that quarter hour is an estimate.
+When the hourly data is not kept any more either, the correction starts the day after, and the screen says which day stays at the previous ratio.
+
+**A meter with a calibration that was replaced in the middle of a quarter hour (from version 2.80).** The calibration applies exactly to what the old meter counted, and the new
+meter is counted without it. Before, the quarter hour they share was divided by time, and the consumption around the replacement was slightly different. Bills that were
+already issued do not change, and replacements made before 2.80 stay as they were.
+
+**A meter with a calibration.** If a calibration was set to put the same wrong ratio right, set a new one with factor 1 from the same date: otherwise the difference is counted twice. The screen reminds you of it
+before you save.
+
+When a meter with a transformer ratio is replaced, the screen also asks for the ratio of the new meter. In a bill of such a meter, the number written on the meter is
+beside the reading at the start and at the end of the period.
+
 ## Setting: how long the data is kept (`system.configure`)
 
 Settings > System and infrastructure > Infrastructure > **Data retention**.
@@ -94,6 +129,9 @@ says so.
 cannot be restored. The file of the measurements itself does not get smaller: it stops growing, and the space serves the next readings. A longer time does not bring back
 what was deleted.
 
+**What is not deleted:** data inside the period of an open draft, and the quarter hours of a day that was split between two customers (a turnover
+inside a day, 2.80). The part of each customer is worked out from them. They are in every backup too.
+
 Repeated readings of meters are not kept in the general history any more. What was stored before the update is deleted after 30 days, as before, and until then it can take
 more than what is written.
 
@@ -110,6 +148,23 @@ more than what is written.
 ## Tabs
 
 The row of the views and the row of the parts of a meter follow Settings > General > Tabs like every other tab row: order, hidden tabs and look (capsule, underline, dropdown).
+
+## Unusual readings on a bill
+
+From version 2.80: when a meter showed unusual numbers in the days of a bill, the dialog before it is issued says what happened and how much, and a note stays on the bill.
+
+| What it says | What it means |
+|---|---|
+| The jump is counted in the bill | The meter rose faster than its limit, and the amount is inside the bill |
+| The jump is not counted in the bill | The jump is too large to be use, for example more than 50 times the limit of the meter. If it was real, it is missing from the bill |
+| Showed a low number and went back to its level | If the meter was reset then, the amount was not counted |
+| Showed wrong numbers and went back to its level | Up to the amount was counted beyond what the meter measured |
+| Fell | The meter fell and stayed low. If the number before that was wrong, up to the amount was counted beyond what the meter measured. If it was right, for example when the meter began again or a phase is no longer measured, part of what the meter measured is missing |
+| This meter is subtracted in the bill | The sentences speak about the meter. A meter that the formula subtracts works the other way round: what was counted too much makes the bill lower, and what is missing makes it higher |
+
+**When a bill waits for a person:** in the automatic generation a bill stays a draft when the jumps and the doubts together are more than a hundredth (1%) of the rest of the
+bill, and always when the meter fell or began again. It is issued with a reason. **Below a hundredth the bill is issued by itself**, and the amount is still in the dialog and on the
+bill. For example, 3.83 m³ missing do not stop a bill with more than 383 m³ of other use, and 63.47 kWh do not stop one with more than 6,347 kWh.
 
 ## What is not shown
 

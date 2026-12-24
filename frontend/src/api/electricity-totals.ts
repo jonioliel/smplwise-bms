@@ -14,6 +14,8 @@ export type EnergyTotals = Wire.EnergyTotals;
 export type TotalsArea = Wire.EnergyTotalArea;
 export type TotalsPoint = Pick<Wire.EnergyTotalPoint, 't' | 'total'>;
 export interface TotalsPage extends EnergyTotals {
+  /** The installation keeps these numbers of the whole building when a place is chosen (`as_set`). */
+  whole_building?: boolean;
   points: TotalsPoint[] | null;
   areas: TotalsArea[];
 }
@@ -21,6 +23,8 @@ export interface TotalsAsk {
   building?: string | null;
   /** A place, by the key the meters page has in its address. */
   area?: string | null;
+  /** The page whose numbers may stay of the whole building when a place is chosen, as the settings say. */
+  as_set?: 'true' | null;
   from?: string;
   to?: string;
   by?: 'hour' | 'day';

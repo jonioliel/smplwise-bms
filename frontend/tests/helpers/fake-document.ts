@@ -6,6 +6,7 @@
 // and `fire` are the specs' own finders and presses. Not a DOM: only what the residents' page parts use.
 
 import { MiniDocument, MiniElement } from './mini-dom';
+import { keepGlobals } from './page-globals';
 
 export class FakeEl extends MiniElement {
   /** every element below this one, in document order */
@@ -34,11 +35,11 @@ class FakeDocument extends MiniDocument {
 /** Puts the fake document in place of `document` while a spec draws; `show` puts the root the page shows now on the page (null: none). */
 export function fakeDocument(): { show(root: FakeEl | null): void; restore(): void } {
   const g = globalThis as { document?: unknown };
-  const before = g.document;
+  const restore = keepGlobals('document');
   const doc = new FakeDocument();
   g.document = doc;
   return {
     show: (root) => { doc.body.replaceChildren(...(root ? [root] : [])); },
-    restore: () => { g.document = before; },
+    restore,
   };
 }
