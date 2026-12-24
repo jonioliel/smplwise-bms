@@ -31,7 +31,8 @@ import {
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
-import { tenantsKindFor, tenantsWordFor } from './shell';
+import { peopleCount, unitPeople } from './people-count';
+import { tenantsWordFor } from './shell';
 import { customersOn } from '../customer-card/switch'; // CUSTOMER-CARD-2780: the customer of the unit, over its residents
 import { customerRouteOf, residentCardHref } from '../customer-card/routes';
 import { canAnywhere } from '../api/session';
@@ -592,12 +593,12 @@ export class TenantsResidents extends LitElement {
             ${units.slice((page - 1) * per, page * per).map((u) => {
               const r = reach.get(u.id);
               const rc = r?.reach ?? 'empty';
-              const people = u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tenantsWordFor('residentsCount', this.buildingKind(), { n: r.cards }) : tenantsWordFor('noResidents', this.buildingKind());
+              const people = u.kind === 'vacant' ? tr('פנויה') : r?.cards ? unitPeople(r.cards, u, this.buildingKind()) : tenantsWordFor('noResidents', this.buildingKind());
               const customer = this.customerNames.get(u.id);
               return html`<button type="button" class="well" data-unit-row=${u.id} aria-current=${u.id === this.unitId ? 'true' : 'false'} @click=${() => void this.pickUnit(u.id)}>
                 <span class="no" title=${u.label}>${u.label}</span>
                 <div class="tx">${customer ? html`<b data-unit-customer title=${`${customer} · ${people}`}>${customer}</b>` : html`<b title=${unitName(u)}>${unitName(u)}</b>`}
-                  <small>${customer ? unitName(u) : r?.cards && u.kind !== 'vacant' && tenantsKindFor(this.buildingKind()) === 'mixed' ? html`<span data-unit-count>${r.cards}</span> ${tenantsWordFor('residents', this.buildingKind())}` : people} · ${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
+                  <small>${customer ? unitName(u) : html`<span data-unit-count>${people}</span>`} · ${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
                 <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc, u.id)}</span></button>`;
             })}
             ${!units.length ? html`<p class="muted">${tr('בקומה הזו אין יחידות.')}</p>` : nothing}
@@ -625,7 +626,7 @@ export class TenantsResidents extends LitElement {
       return html`<sw-state-panel icon="search" state="empty" compact heading=${tr('אין כרטיסים שמתאימים')} hint=${tr('נסו מילה אחרת, או נקו את הסינון.')}
         actionLabel=${tr('ניקוי הסינון')} @action=${() => this.clearFilters()} data-no-results></sw-state-panel>`;
     }
-    return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.people })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: new Set(l.rows.map((r) => r.id)).size })}` : ''}</p>
+    return html`<p class="muted" data-results-count>${peopleCount(l.people, l.businesses, this.buildingKind())}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: new Set(l.rows.map((r) => r.id)).size })}` : ''}</p>
       <div class="rows scrollable" role="list" aria-label=${tr('תוצאות')}>
         ${l.rows.map((r) => this.resultRow(r, sees))}
       </div>

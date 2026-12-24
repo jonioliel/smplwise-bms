@@ -41,6 +41,8 @@ export class SystemTenants extends LitElement {
   @state() private data: TenantsSettings | null = null;
   @state() private error = '';
   @state() private note = '';
+  /** COUNT-BY-TYPE-2810: what became of the last choice */
+  @state() private counted: { text: string; bad: boolean } | null = null;
   @state() private saving = false;
   @state() private group: Group = 'general';
   @state() private scope = ALL;
@@ -57,6 +59,7 @@ export class SystemTenants extends LitElement {
     .bar > * { flex: 1 1 14rem; min-inline-size: 0; }
     .card { background: var(--sw-surface-solid, var(--sw-surface)); border: thin solid var(--sw-border); border-radius: var(--sw-r-lg); padding: var(--sw-s-2) var(--sw-s-5);
       box-shadow: var(--sw-shadow-1); max-inline-size: 52rem; }
+    .count { padding-block: 0; margin-block-end: var(--sw-s-3); }
     .srow { display: flex; align-items: center; gap: var(--sw-s-3); padding-block: var(--sw-s-2); border-block-start: thin solid var(--sw-border); min-inline-size: 0; }
     .srow:first-child { border-block-start: 0; }
     .tx { flex: 1; min-inline-size: 0; }
@@ -170,7 +173,7 @@ export class SystemTenants extends LitElement {
       this.refusedSwitch = '';
       this.error = '';
       this.note = ts('saved');
-      applyTenants(d.switches.enabled, tenantsKindOf(d.values['site.kind'])); // the rail follows at once
+      applyTenants(d.switches.enabled, tenantsKindOf(d.values['site.kind']), d.values['count.words']); // the rail follows at once
     } catch (err) {
       if (err instanceof ApiError && err.code === 'tenants_settings_moved') {
         await this.load();
@@ -248,6 +251,37 @@ export class SystemTenants extends LitElement {
     </div>`;
   }
 
+  /** COUNT-BY-TYPE-2810: how a count of people is worded. This page has no save of its own, so the choice is stored at once and alone:
+   * what was changed on another page of the settings waits for that page's save. */
+  private countRow() {
+    const spec = this.spec('count.words');
+    if (!spec) return nothing;
+    const editable = this.data!.can.mgmt;
+    const text = this.counted?.text ?? this.hint({ ...spec, per_building: false }, editable, false);
+    return html`<div class="card count" data-group="count"><div class="srow" data-row=${spec.key}>
+      <div class="tx"><b>${this.label(spec.key)}</b><span class=${this.counted?.bad ? 'warn' : ''} role="status" data-count-note>${text}</span></div>
+      <div class="ctl"><sw-segmented size="sm" label=${this.label(spec.key)} value=${String(this.data!.values[spec.key])} data-setting=${spec.key} ?disabled=${!editable || this.saving}
+        .options=${(spec.choices ?? []).map((c) => ({ value: c, label: tsAny(`c.${spec.key}.${c}`), attrs: { 'data-choice': c } }))}
+        @change=${(e: CustomEvent<SegmentedChange>) => void this.saveCount(String(e.detail.value))}></sw-segmented></div></div></div>`;
+  }
+
+  private async saveCount(value: string) {
+    if (!this.data || this.saving || value === this.data.values['count.words']) return;
+    this.saving = true;
+    this.counted = null;
+    try {
+      const d = await saveTenantsSettings({ revision: this.data.revision, values: { 'count.words': value } });
+      this.data = d;
+      this.counted = { text: ts('saved'), bad: false };
+      applyTenants(d.switches.enabled, tenantsKindOf(d.values['site.kind']), d.values['count.words']);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'tenants_settings_moved') await this.load();
+      this.counted = { text: describeError(err) || ts('saveError'), bad: true };
+    } finally {
+      this.saving = false;
+    }
+  }
+
   private switchRow(name: SwitchName) {
     const d = this.data!;
     const value = name in this.switches ? this.switches[name] : d.switches[name];
@@ -281,7 +315,7 @@ export class SystemTenants extends LitElement {
     if (!this.data) return html`<sw-page heading=${heading}><sw-state-panel state="loading"></sw-state-panel></sw-page>`;
     if (this.group === 'types') {
       // UNIT-TYPES-2780: a list of the installation, written one by one - no building's own values, no page save
-      return html`<sw-page heading=${heading} data-tenants-settings><div class="bar">${this.groupField()}</div><tenants-unit-types></tenants-unit-types></sw-page>`;
+      return html`<sw-page heading=${heading} data-tenants-settings><div class="bar">${this.groupField()}</div>${this.countRow()}<tenants-unit-types></tenants-unit-types></sw-page>`;
     }
     const specs = this.data.schema.filter((s) => groupOf(s.key) === this.group && (!this.scope || s.per_building));
     const switches = !this.scope && this.group === 'general' ? SWITCHES.map((n) => this.switchRow(n)) : [];
