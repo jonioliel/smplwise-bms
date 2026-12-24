@@ -22,6 +22,8 @@ One place: `store.people` (`services/tenants/store.py`), from (floor, card) pair
 | Residents, "N matching cards" of a search | the rows, one per unit of a person | `people` of `POST /tenants/buildings/{id}/cards/search`; the pages still go by the rows (`total`) |
 | Building structure, the residents of the open floor | the units added up in the browser | `floors[].cards` of `GET /tenants/buildings/{id}/structure/editor` |
 | `cards` of the same answer (not shown on a screen) | the units added up | each person once |
+| Residents, "former residents" | somebody whose last day has passed and whose card was not removed yet, once for every unit | each person once (`counts.former`) |
+| The place view of the customer card (2.79) | its own sum over the tree of the residents | the same tree, with its people given to it |
 
 Counted once already, and not changed: the list of the buildings, "residents now" and its percentages, the recipients of a message, the
 invitations to the app. A charge is counted by units on purpose.
@@ -29,12 +31,17 @@ invitations to the app. A charge is counted by units on purpose.
 Found beside it, not changed here: after a unit is added, renamed or merged, the `unit` of the answer counts only the cards at home in it
 (`router_store.live_card_count`), without those who hold it as an extra unit. The structure in the same answer is right.
 
+Also not changed: somebody whose last day has passed is still counted in the list of the buildings and in the structure editor until his card is
+removed, and not in the tree of the residents, so those two numbers may differ until then. As in 2.79.
+
 ## Tests
 
 - `smplwise_vms/backend/tests/test_tenants_people_count_2800.py`: two units on one floor and one on another; the tree, the editor, the
-  buildings and the search; the units' own counts stay.
+  buildings and the search; the units' own counts stay; a former resident with three units is one.
 - `frontend/tests/unit-tenants-residents-2690.spec.ts`: the tree shows the server's counts and does not add up the units.
-- The answers in the screen tests of the residents have the new fields.
+- The answers in the screen tests of the residents and of the structure have the new fields.
+- `frontend/tests/evidence-tenants-structure-2690.spec.ts`, the area of a unit: the test cleared the field while the first save was still
+  running, and the answer wrote the field again. It waits for the end of the save now.
 
 Results: not run yet at this commit.
 
