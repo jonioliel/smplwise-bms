@@ -116,7 +116,7 @@ def test_a_meter_that_reports_ends_at_midnight(feed, world):  # noqa: F811
 
 
 def test_prices_by_the_hour_too(energy_app):  # noqa: F811
-    world = Energy(energy_app)
+    world = Energy(energy_app)  # noqa: F811
     tou = ok(world.c.post(f"{E}/tariffs", json={"name": "hours", "kind": "tou", "definition": definition(), "price_mode": "ex_vat", "effective_from": "2026-01-01"}), 201)["id"]
     world.aid = account(world.c, "hours", "[feeder]", tou)
     f = Feed(world)
