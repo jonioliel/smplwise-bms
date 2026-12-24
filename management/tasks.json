@@ -50024,7 +50024,8 @@
       "docs/changes/HISTORY-DELETE-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/HISTORY-DELETE-2800. Nothing of it is in 2.79"
+      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/HISTORY-DELETE-2800. Nothing of it is in 2.79",
+      "2026-12-24: Moved to 2.81 by the release lead. It changes how a database is locked and was not measured on its last head (04730dba2). It does not board 2.80"
     ],
     "owner": null,
     "commit": null,
@@ -50202,7 +50203,7 @@
   },
   {
     "id": "A11Y-EXTREME-2800",
-    "title": "The customers, the turnover and the residents' bills with long names and large sums, from a small phone to a wide screen",
+    "title": "The card of a customer, the turnover and the meter pages with the data of real installations",
     "epic": "UX",
     "phase": "V2",
     "dependencies": [
@@ -50213,7 +50214,7 @@
     "owner_role": "frontend",
     "requires_hardware": false,
     "acceptance": [
-      "No sum is cut and no name covers a sum, at 360, 390, 768, 1024 and 1366 pixels; The final bill of a turnover shows its amount on a tablet held upright; What is found in the residents' bills is corrected on their own branch"
+      "Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole; On a phone all the alerts can be reached after one kind was chosen; The keyboard keeps its place in the meter pages and in the wizard, and a screen reader is told what each field, chart and pager is"
     ],
     "requirement_ids": [
       "R-A11Y-EXTREME-2800-1"
@@ -50221,7 +50222,7 @@
     "test_ids": [
       "AT-A11Y-EXTREME-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -50231,11 +50232,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "docs/design/evidence/A11Y-EXTREME-2800/",
+      "frontend/src/customer-card/*",
+      "frontend/src/meter-control/*",
+      "frontend/src/electricity/connect-wizard.ts",
       "docs/changes/A11Y-EXTREME-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/A11Y-EXTREME-2800. The amount of a final bill on a tablet (981acc161) is in 2.79, with CUSTOMER-REVIEW-2790"
+      "docs/changes/A11Y-EXTREME-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 070f868d6 (branch head 9c9ef65f1)"
     ],
     "owner": null,
     "commit": null,
@@ -50328,7 +50332,7 @@
   },
   {
     "id": "TENANT-COUNT-2800",
-    "title": "A resident of several units is counted once in every sum of the building tree",
+    "title": "A person who holds several units is counted once on a floor, in the building and in a search",
     "epic": "TENANTS",
     "phase": "V2",
     "dependencies": [
@@ -50339,7 +50343,7 @@
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
-      "In every level that shows a sum (floor, wing, building, site) a resident with several units is counted once; A person with two units on two floors is 1 on each floor and 1 in the building; The same calculation on every screen that shows the sum"
+      "Somebody with two units on one floor and one on another is one person on each floor and one in the building; A unit still shows everybody who is in it; One function on the server counts; no screen adds up the counts of the units"
     ],
     "requirement_ids": [
       "R-TENANT-COUNT-2800-1"
@@ -50347,7 +50351,7 @@
     "test_ids": [
       "AT-TENANT-COUNT-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -50357,10 +50361,13 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "smplwise_vms/backend/smplwise/services/tenants/store.py",
+      "frontend/src/tenants/residents-logic.ts",
       "docs/changes/TENANT-COUNT-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80; in development on pilot/TENANT-COUNT-2800. Nothing of it is in 2.79"
+      "docs/changes/TENANT-COUNT-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 6f5304588 (branch head 62c4cb5a2)"
     ],
     "owner": null,
     "commit": null,
@@ -50557,7 +50564,7 @@
     "test_ids": [
       "AT-TURNOVER-HOUR-AND-CARD-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -50571,7 +50578,8 @@
       "docs/changes/TURNOVER-HOUR-AND-CARD-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 3 and 14). Nothing of it is in 2.79"
+      "docs/changes/TURNOVER-HOUR-AND-CARD-2800.md",
+      "2026-12-23: Boarded the 2.80 train at 2cd738793 (branch head 9ed5818ee)"
     ],
     "owner": null,
     "commit": null,
@@ -50680,7 +50688,7 @@
     "test_ids": [
       "AT-BILL-HOW-TO-PAY-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -50690,10 +50698,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "docs/changes/BILL-HOW-TO-PAY-2800.md"
+      "smplwise_vms/backend/smplwise/services/how_to_pay.py",
+      "frontend/src/electricity/how-to-pay.ts",
+      "docs/changes/RESIDENT-BILLS-UI-2800.md",
+      "docs/changes/BILL-PAPER-HOW-TO-PAY-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, from the owner's answers of the morning (question 36). Nothing of it is in 2.79"
+      "2026-12-23: The settings and the resident's page boarded the 2.80 train with RESIDENT-BILLS-UI-2800 (41d422a25)",
+      "2026-12-24: The printed bill and its file boarded with BILL-PAPER-HOW-TO-PAY-2800 (7c3904881)"
     ],
     "owner": null,
     "commit": null,
@@ -51406,7 +51418,7 @@
     "owner_role": "fullstack",
     "requires_hardware": false,
     "acceptance": [
-      "The empty days of a turnover are said as one sum of electricity and one of water; A press shows the accounts by name"
+      "With several accounts the head of the preview has one sum for each unit, and an account that stays is not in it; A press opens the accounts by name; Escape and a press elsewhere close the list and leave the window open; An account without a reading is said and is not counted as 0; Names, days and figures of a turnover with several meters do not lie on each other at 360, 390, 768, 1024 and 1366; The number of the places, the names and the lists of a customer of 17 places are whole"
     ],
     "requirement_ids": [
       "R-EMPTY-DAYS-SUM-2800-1"
@@ -51414,7 +51426,7 @@
     "test_ids": [
       "AT-EMPTY-DAYS-SUM-2800-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -51424,10 +51436,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
+      "frontend/src/customer-card/turnover-dialog.ts",
+      "frontend/src/customer-card/turnover-logic.ts",
+      "frontend/src/customer-card/*",
       "docs/changes/EMPTY-DAYS-SUM-2800.md"
     ],
     "evidence": [
-      "2026-12-23: Registered as BACKLOG for 2.80, by the release lead; it boards only after its tests are green and a short review"
+      "docs/changes/EMPTY-DAYS-SUM-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 9ead078fe (branch head 43cc297cb)"
     ],
     "owner": null,
     "commit": null,
@@ -51552,6 +51568,275 @@
     ],
     "evidence": [
       "2026-12-23: Registered as BACKLOG for 2.81, by the release lead"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PAY-DETAILS-CONFIRM-2800",
+    "title": "A change of the bank account, the payment link or the free words of the bills is confirmed, old beside new",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-2790",
+      "RESIDENT-BILLS-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The server saves a change of the payee, the bank, the branch, the account, the payment link or the free words only with a confirmation of exactly that change, unless the setting says it is only logged; The setting asks (default), asks and tells the main administrator, or only logs; its own change is always logged, and only whoever manages the billing settings changes it; The settings screen shows every changed detail old beside new, and a refused question saves nothing; A restored backup that brings other details is logged, and told by the setting that was there before it"
+    ],
+    "requirement_ids": [
+      "R-PAY-DETAILS-CONFIRM-2800-1"
+    ],
+    "test_ids": [
+      "AT-PAY-DETAILS-CONFIRM-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/how_to_pay.py",
+      "smplwise_vms/backend/smplwise/routers/energy_billing.py",
+      "smplwise_vms/backend/smplwise/services/backup.py",
+      "frontend/src/electricity/pay-change.ts",
+      "frontend/src/electricity/elec-settings.ts",
+      "docs/changes/PAY-DETAILS-CONFIRM-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/PAY-DETAILS-CONFIRM-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 7c3904881 (branch head c0447610f)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "BILL-PAPER-HOW-TO-PAY-2800",
+    "title": "The printed electricity and water bill says how to pay, as on the day it was issued",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-UI-2800",
+      "PAY-DETAILS-CONFIRM-2800",
+      "BILL-PAPER-2790"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "How to pay is sealed into a bill when it is issued and printed after the sum; a bill issued before keeps its paper to the letter; It is not printed when the setting is off, nothing is to pay, or the bill corrects a paid one; the setting prints by default; The usual bill stays on the same number of pages in both PDF layouts, and the longest details stay inside the sheet"
+    ],
+    "requirement_ids": [
+      "R-BILL-PAPER-HOW-TO-PAY-2800-1"
+    ],
+    "test_ids": [
+      "AT-BILL-PAPER-HOW-TO-PAY-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/how_to_pay.py",
+      "smplwise_vms/backend/smplwise/services/bill_pdf_html.py",
+      "smplwise_vms/backend/smplwise/services/bill_pdf_engine.py",
+      "frontend/src/electricity/elec-bill-paper.ts",
+      "frontend/src/screens/water/page-bills.ts",
+      "docs/changes/BILL-PAPER-HOW-TO-PAY-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/BILL-PAPER-HOW-TO-PAY-2800.md",
+      "2026-12-24: Boarded the 2.80 train at 7c3904881 (branch head 3a300aed3)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-NAME-ORDER-2800",
+    "title": "Meters are listed in counting order: 1, 2, 3, 10",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every list of meters, electricity and water, is in counting order (1, 2, 3, 10 and not 1, 10, 2): the meters, the diagram, which meter feeds which, the choice of a meter, a customer, the form of a new account, the reports; The meters of a new bill are listed the same way and its sums do not change; A bill that was already issued stays exactly as it was; Paging and choosing several meters work as before"
+    ],
+    "requirement_ids": [
+      "R-METER-NAME-ORDER-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-NAME-ORDER-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/natural_name.py",
+      "smplwise_vms/backend/smplwise/services/energy_formula.py",
+      "docs/changes/METER-NAME-ORDER-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-NAME-ORDER-2800.md",
+      "2026-12-24: Boarded the 2.80 train at cbcb6d4c9 (branch head 41d72877c)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METER-TREE-ONLY-MAIN-2800",
+    "title": "The only main meter is proposed as the feeder of the others only where it can be true, and taking such proposals together asks first",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METER-CONTROL-SERVER-2780",
+      "METER-CONTROL-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The main meter is not proposed when another meter stands at the top of the tree in the building, when it is in another building, or when it measured clearly less in the last day than the meters it would feed; Take all suggestions asks first, with the names, when a proposal rests only on there being one main meter; a refusal changes nothing; The other proposals are as they were"
+    ],
+    "requirement_ids": [
+      "R-METER-TREE-ONLY-MAIN-2800-1"
+    ],
+    "test_ids": [
+      "AT-METER-TREE-ONLY-MAIN-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/meter_tree.py",
+      "smplwise_vms/backend/smplwise/routers/energy_control.py",
+      "frontend/src/electricity/meter-tree-model.ts",
+      "frontend/src/screens/electricity/settings-tree.ts",
+      "docs/changes/METER-TREE-ONLY-MAIN-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METER-TREE-ONLY-MAIN-2800.md",
+      "2026-12-24: Boarded the 2.80 train at e23a2a350 (branch head 865753286)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "METERS-CONNECT-MIXED-2800",
+    "title": "Connecting meters: a device that counts electricity and water is two meters, and a device that is not understood does not hide the others",
+    "epic": "ENERGY",
+    "phase": "V2",
+    "dependencies": [
+      "METERS-EASY-CONNECT-2780"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A device with both counters is listed as an electricity meter and a water meter, and each can be connected; A device that cannot be read is left out with one line in the log, and the others are listed; A ratio is refused over readings that carry it, also when the device was left out"
+    ],
+    "requirement_ids": [
+      "R-METERS-CONNECT-MIXED-2800-1"
+    ],
+    "test_ids": [
+      "AT-METERS-CONNECT-MIXED-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "smplwise_vms/backend/smplwise/services/meter_discovery.py",
+      "docs/changes/METERS-CONNECT-MIXED-2800.md"
+    ],
+    "evidence": [
+      "docs/changes/METERS-CONNECT-MIXED-2800.md",
+      "2026-12-24: Boarded the 2.80 train at e8b173042 (branch head 9a26cd4e2)"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RESIDENT-BILLS-PHONE-OK-UI-2800",
+    "title": "The bills of the days before a new number, on the resident's card and on his customer's card (screen)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "RESIDENT-BILLS-PHONE-OK-2800",
+      "RESIDENT-BILLS-UI-2800"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "Both cards say whether the bills of the days before a new number wait, are open or are closed, and who confirmed it; The word is given and taken back only by the buttons that the server allows, after a question that says what it opens; why there is no button is said in words; Whoever may not see it, and an installation whose residents get no bills, see the cards as they were"
+    ],
+    "requirement_ids": [
+      "R-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ],
+    "test_ids": [
+      "AT-RESIDENT-BILLS-PHONE-OK-UI-2800-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/customer-card/new-number.ts",
+      "frontend/src/customer-card/new-number-words.ts",
+      "frontend/src/tenants/residents-card.ts",
+      "frontend/src/customer-card/card-view.ts",
+      "docs/changes/RESIDENT-BILLS-PHONE-OK-2800-SCREEN.md"
+    ],
+    "evidence": [
+      "2026-12-24: Boarded the 2.80 train at 826191ae1 (branch head 81a528f92)"
     ],
     "owner": null,
     "commit": null,

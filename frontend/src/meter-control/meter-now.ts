@@ -436,6 +436,26 @@ export class McMeterNow extends LitElement {
         line-height: 1.2;
         text-align: end;
       }
+      /* the same on a phone: only the two rows of the imbalance are higher where the word takes two lines */
+      @media (max-height: 53.75rem) {
+        :host([layout='phone']) .grid {
+          min-block-size: auto;
+          grid-template-rows: auto minmax(min-content, 1fr);
+        }
+        :host([layout='phone']) section {
+          padding-block: var(--sw-s-2);
+        }
+        :host([layout='phone']) .mxs,
+        :host([layout='phone']) .powerline {
+          row-gap: var(--sw-s-1);
+        }
+        :host([layout='phone']) .whole {
+          padding-block-start: var(--sw-s-1);
+        }
+        :host([layout='phone']) .mx {
+          grid-template-rows: auto repeat(6, minmax(1.35rem, auto));
+        }
+      }
       :host([layout='phone']) .mx span[role='rowheader'],
       :host([layout='phone']) .mx span[role='columnheader'] {
         font-size: var(--sw-fs-sm);
@@ -495,7 +515,12 @@ export class McMeterNow extends LitElement {
     const p = shown(m, 'power') ?? 0;
     const q = shown(m, 'reactive_power') ?? 0;
     const s = shown(m, 'apparent_power') ?? 1;
-    const W = 160;
+    // thousands of kvar are written beside the triangle, so it leaves them the room (240 is the whole drawing; a letter takes 7)
+    const beside = `${showLoad(q)} kvar`;
+    const W = Math.min(160, 240 - 22 - beside.length * 7);
+    // a word under or over a short side does not start outside the drawing
+    const mid = (at: number, text: string) => Math.max(at, text.length * 3.5);
+    const [over, under] = [`${showLoad(s)} kVA`, `${showLoad(p)} kW`];
     // power that is given back has the same triangle; its number says the minus
     const x = (Math.abs(p) / s) * W + 14;
     // a small reactive part keeps its true angle: the drawing is to scale
@@ -506,9 +531,9 @@ export class McMeterNow extends LitElement {
     const H = h + 48;
     return html`<svg class="tri" viewBox="0 0 240 ${H}" role="img" aria-label=${mt('triSay', { p: show('power', p), q: show('reactive_power', q), s: show('apparent_power', s) })}>
       ${svg`<path d=${`M14 ${y0}H${x}V${y1}Z`}></path><line x1="14" y1=${y0} x2=${x} y2=${y1}></line><line x1=${x} y1=${y0} x2=${x} y2=${y1}></line><line class="p" x1="14" y1=${y0} x2=${x} y2=${y0}></line>
-      <text x=${x + 8} y=${(y0 + y1) / 2 + 4}>${showLoad(q)} kvar</text>
-      <text x=${x / 2} y=${up ? Math.max(14, y1 + (y0 - y1) / 2 - 12) : y1 - h / 2 + 24} text-anchor="middle">${showLoad(s)} kVA</text>
-      <text x=${x / 2 + 7} y=${up ? y0 + 18 : y0 - 9} text-anchor="middle">${showLoad(p)} kW</text>`}</svg>`;
+      <text x=${x + 8} y=${(y0 + y1) / 2 + 4}>${beside}</text>
+      <text x=${mid(x / 2, over)} y=${up ? Math.max(14, y1 + (y0 - y1) / 2 - 12) : y1 - h / 2 + 24} text-anchor="middle">${over}</text>
+      <text x=${mid(x / 2 + 7, under)} y=${up ? y0 + 18 : y0 - 9} text-anchor="middle">${under}</text>`}</svg>`;
   }
 
   // ---- the 25 values
@@ -523,7 +548,7 @@ export class McMeterNow extends LitElement {
     const cell = (key: ValueKey, slot: Slot) => {
       const r = read(m, key, slot);
       const noLoad = key === 'power_factor' && shown(m, key, slot) !== null && shown(m, 'apparent_power', slot) === 0;
-      return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
+      return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')} role="img" aria-label=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
     };
     // "1,325.41" and "−761.32" beside each other: in a narrow card long numbers are written smaller, with all their digits
     const big = this.layout !== 'wide' && phases.length > 1 && rows.some((key) => key !== 'current' && phases.some((s) => show(key, shown(m, key, s)).length > 6));
@@ -577,7 +602,7 @@ export class McMeterNow extends LitElement {
     const st = h.series.map((s) => ({ l: { id: s.slot || 'p', name: s.slot ? `L${s.slot}` : vname(metric), tone: (Number(s.slot) || 1) as 1 | 2 | 3, points: s.points } satisfies ChartLine, s: s.stats }));
     const lines = st.map((x) => x.l);
     const unit = UNITS[metric];
-    const digits = metric === 'power_factor' || (metric === 'power' && (st[0]?.s?.max.v ?? 0) < 10) ? 2 : 1;
+    const digits = metric === 'power_factor' || (metric === 'power' && Math.max(Math.abs(st[0]?.s?.max.v ?? 0), Math.abs(st[0]?.s?.min.v ?? 0)) < 10) ? 2 : 1;
     const F = (v: number) => fixed(v, digits);
     const all = st.flatMap((x) => (x.s ? [x.s.min.v, x.s.max.v] : []));
     const volts = limits ? [limits.voltage_low, limits.voltage_high] : [];

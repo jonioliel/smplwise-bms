@@ -67,6 +67,7 @@ const canonicalFields = (details: Record<string, unknown>): Record<string, unkno
   const map = f as Record<string, string>;
   return { ...details, fields: Object.keys(map), problems: Object.entries(map).map(([field, message]) => ({ field, code: 'invalid', message })) };
 };
+const PAY_FIELDS = ['payee', 'bank', 'branch', 'account', 'link', 'text'] as const;
 const err = (status: number, code: string, user_message: string, details: Record<string, unknown> = {}): ApiError =>
   new ApiError(status, { code, user_message, retryable: false, correlation_id: '', details: canonicalFields(details) });
 
@@ -400,6 +401,8 @@ let settings: BillingSettings = {
   numbering: { customer_digits: 4, format: 'YYYY-MM-NNNN' },
   auto: { delay_hours: 6 },
   how_to_pay: { text: '', payee: '', bank: '', branch: '', account: '', link: '', phone: '', updated_at: null, updated_by: null },
+  pay_confirm: 'ask',
+  pay_on_paper: true,
   logo: null,
   pdf_engine: { configured: 'auto', active: 'weasyprint', checked: true, detail: '', last_render_engine: 'weasyprint', slow_fallbacks: 0, crash_fallbacks: 0, fallback_after_s: 20 },
 };
@@ -424,6 +427,13 @@ interface StoredBill extends Bill {
 }
 let bills: StoredBill[] = [];
 let billSeq = 100;
+
+/** BILL-PAPER-HOW-TO-PAY-2800: what a bill computed now says about how to pay */
+function onPaper(): Pick<BillSnapshot, 'how_to_pay'> {
+  const { text, payee, bank, branch, account, link, phone } = settings.how_to_pay!;
+  const said = { text, payee, bank, branch, account, link, phone };
+  return settings.pay_on_paper && Object.values(said).some(Boolean) ? { how_to_pay: said } : {};
+}
 
 function buildSnapshot(a: MA, from: string, to: string, number: string | null, state: string, issue: string | null, replaces: { bill_id: string; number: string } | null, revision: number, kwhOverride?: number): BillSnapshot {
   const t = tariff(a.tariff_id);
@@ -472,6 +482,7 @@ function buildSnapshot(a: MA, from: string, to: string, number: string | null, s
     notes,
     history: historyFor(a.id, { from, to, kwh }),
     meta: { software_version: '0.1.157', computed_at: `${MOCK_TODAY}T09:30:00Z` },
+    ...onPaper(),
   };
 }
 
@@ -1078,7 +1089,7 @@ export const mockBackend: ElecBackend = {
     b.state = 'issued';
     b.issue_date = MOCK_TODAY;
     b.due_date = dueDate(MOCK_TODAY);
-    b.snapshot = { ...b.snapshot, bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
+    b.snapshot = { ...b.snapshot, how_to_pay: undefined, ...onPaper(), bill: { ...b.snapshot.bill, number: no, state: 'issued', issue_date: MOCK_TODAY, due_date: dueDate(MOCK_TODAY) } };
     b.snapshot_sha256 = 'a3f9c21e0b7d4455aa10c3d1e9f8b2c7';
     log(b, orig ? `הונפק, מחליף את ${orig.number}` : 'הונפק');
     if (orig && orig.state !== 'void') {
@@ -1173,8 +1184,11 @@ export const mockBackend: ElecBackend = {
     if (b.auto && !(b.auto.delay_hours >= 0 && b.auto.delay_hours <= 72)) throw err(422, 'validation', 'ההשהיה חייבת להיות בין 0 ל-72 שעות.', { fields: { delay_hours: 'ההשהיה חייבת להיות בין 0 ל-72 שעות' } });
     if (b.business && !/^#[0-9a-fA-F]{6}$/.test(b.business.accent_color)) throw err(422, 'validation', 'צבע לא תקין.', { fields: { accent_color: 'צבע לא תקין' } });
     if (b.how_to_pay && !payLinkOk(b.how_to_pay.link)) throw err(422, 'validation', 'הקישור לתשלום אינו תקין.', { fields: { 'how_to_pay.link': 'הקישור לתשלום אינו תקין' } });
+    const moves = PAY_FIELDS.filter((k) => b.how_to_pay && b.how_to_pay[k] !== settings.how_to_pay![k]).map((field) => ({ field, from: settings.how_to_pay![field], to: b.how_to_pay![field] }));
+    const { pay_confirmed, ...sent } = b;
+    if (moves.length && settings.pay_confirm !== 'log' && pay_confirmed !== JSON.stringify(moves)) throw err(409, 'pay_details_need_confirm', 'שינוי של פרטי התשלום צריך אישור.', { changes: moves, confirm: JSON.stringify(moves) });
     const how_to_pay = b.how_to_pay ? { ...b.how_to_pay, updated_at: new Date().toISOString(), updated_by: 'מנהל לדוגמה' } : settings.how_to_pay;
-    settings = { ...settings, ...b, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
+    settings = { ...settings, ...sent, how_to_pay, business: { ...settings.business, ...(b.business ?? {}) }, revision: settings.revision + 1 };
     return JSON.parse(JSON.stringify(settings)) as BillingSettings;
   },
   async uploadLogo(file) {

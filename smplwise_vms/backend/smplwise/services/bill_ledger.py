@@ -274,6 +274,13 @@ def about_customer(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, 
     return {**out, "account_customer": dict(today)} if today else out
 
 
+def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None) -> bool:
+    """Whether a bill in the line this one replaces was paid."""
+    while replaces is not None and not replaces["paid_at"]:
+        replaces = get_bill(kind, conn, replaces["replaces_bill_id"]) if replaces["replaces_bill_id"] else None
+    return replaces is not None
+
+
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,
                  request_id: str | None, client_request_id: str | None, replaces: sqlite3.Row | None = None) -> str:
     """The write half of "create a draft" (inside the caller's write transaction; the computation was done before). `comp` carries the

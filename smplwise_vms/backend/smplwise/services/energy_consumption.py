@@ -6,6 +6,7 @@ window is billed up to its last report; the next bill of the account starts exac
 late is billed once - in the next bill - never lost and never twice. Decimal Wh; nothing is estimated."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -22,6 +23,7 @@ class Anchor:
     at: dt.datetime
     reading_wh: Decimal | None
     kind: str  # reading | interpolated | carried | last_report | first_reading | manual (set by the bill) | none | pruned (CU4-04: raw readings no longer kept)
+    read_at: dt.datetime | None = None  # when the number was read, of a meter that was replaced at `at`; None: at `at`
 
 
 @dataclass
@@ -113,6 +115,26 @@ def _consumptions(provider: BillingReadings, meter_id: str, windows: list[tuple[
     return [provider.consumption(meter_id, a, b) for a, b in windows]
 
 
+QUARTER_S = 900
+
+
+def _quarter(at: dt.datetime) -> dt.datetime:
+    return at - dt.timedelta(seconds=at.timestamp() % QUARTER_S)
+
+
+def between(provider: BillingReadings, meter_id: str, a: dt.datetime, b: dt.datetime) -> Any:
+    """`consumption` of a window whose edge may be the instant of a turnover (TURNOVER-HOUR-AND-CARD-2800). The readings are kept by quarter
+    hours, and one that is cut is split by time. Whoever leaves gets the rounded part before the instant, and whoever enters the rest of
+    the same quarter, so the two always add up to what was measured, to the watt-hour."""
+    qa, qb = _quarter(a), _quarter(b)
+    c = provider.consumption(meter_id, a, b)
+    if (qa, qb) == (a, b):
+        return c
+    parts = [(times, provider.consumption(meter_id, x, y).wh) for times, x, y in ((1, qa, qb), (1, qb, b), (-1, qa, a)) if x < y]
+    known = [times * int(wh) for times, wh in parts if wh is not None]
+    return dataclasses.replace(c, wh=max(0, sum(known))) if known and c.wh is not None else c
+
+
 def reading_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Anchor:
     """What a meter showed at `at`, as an opening reading of a bill says it: reading / interpolated / none."""
     return _anchor(at, provider.reading_at(meter_id, at))
@@ -121,6 +143,24 @@ def reading_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Anc
 def _anchor(at: dt.datetime, br: Any) -> Anchor:
     v = _value(br)
     return Anchor(at, v, "none" if v is None else ("reading" if getattr(br, "exact", False) else "interpolated"))
+
+
+def _read_at(br: Any, at: dt.datetime) -> dt.datetime | None:
+    read = getattr(br, "at", at)
+    return read if read != at else None
+
+
+def closing_on(provider: BillingReadings, meter_id: str, at: dt.datetime) -> Any:
+    """The boundary reading a bill ends with. A meter that was replaced at that very instant ends with the last number of the old one: the
+    first number of the new one is the opening reading of whoever comes next, and no line is drawn from the one to the other."""
+    read = getattr(provider, "closing_at", None) or provider.reading_at  # METERS-RATIO-2790: the ratio of the period, not of what begins at its end
+    br = read(meter_id, at)
+    if at in (getattr(br, "before_at", None), getattr(br, "life_from", None)):
+        old = read(meter_id, at - dt.timedelta(seconds=1))
+        if getattr(old, "epoch_id", None) != getattr(br, "epoch_id", None):
+            near = old.before_at is not None and at - old.before_at <= dt.timedelta(seconds=QUARTER_S)
+            return dataclasses.replace(old, at=old.before_at or old.at, value_wh=old.before_wh, after_at=None, after_wh=None, exact=near)
+    return br
 
 
 def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datetime], carried_from: dt.datetime | None = None,
@@ -134,6 +174,7 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
     EL5 (time-of-use): `carried_bounds` = [carried_from, ..., bounds[0]] splits the carried energy by those instants into
     `carried_pieces_wh` (so each part can take the band of the time it was used) instead of adding it to piece 0."""
     w_start, w_end = bounds[0], bounds[-1]
+    cut = {at for at in (w_start, w_end) if _quarter(at) != at}  # the hour of a turnover: every other edge of a bill is a midnight
     stopped = stop_at is not None and stop_at < w_end
     if stopped:
         w_end = max(stop_at, w_start)
@@ -168,8 +209,8 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         events += list(getattr(c, "events", ()) or ())
     wins = [(i, bounds[i], min(bounds[i + 1], until)) for i in range(len(pieces))]
     wins = [w for w in wins if w[2] > w[1]]
-    for (i, _a, _b), c in zip(wins, _consumptions(provider, meter_id, [(a, b) for _i, a, b in wins])):
-        pieces[i] += _wh(c)
+    for (i, a, b), c in zip(wins, _consumptions(provider, meter_id, [(a, b) for _i, a, b in wins])):
+        pieces[i] += _wh(between(provider, meter_id, a, b) if a in cut or b in cut and not stopped else c)
         partial = partial or getattr(c, "coverage", "full") != "full"
         events += list(getattr(c, "events", ()) or ())
     gaps: list[tuple[dt.datetime, dt.datetime]] = []
@@ -194,16 +235,15 @@ def meter_window(provider: BillingReadings, meter_id: str, bounds: list[dt.datet
         if g:
             gaps.append(g)
     reported = until >= w_end and not stopped
-    closing = getattr(provider, "closing_at", None) or provider.reading_at  # METERS-RATIO-2790: the ratio of the period, not of what begins at its end
     if reported:
-        br = closing(meter_id, w_end)
-        end = Anchor(w_end, _value(br), "reading" if getattr(br, "exact", False) else "interpolated")
+        br = closing_on(provider, meter_id, w_end)
+        end = Anchor(w_end, _value(br), "reading" if getattr(br, "exact", False) else "interpolated", _read_at(br, w_end))
         g = _gap(br)
         if g and g not in gaps:
             gaps.append(g)
     else:
-        br = closing(meter_id, until)
-        end = Anchor(until, _value(br), "last_report")
+        br = closing_on(provider, meter_id, until)
+        end = Anchor(until, _value(br), "last_report", _read_at(br, until))
     seen = [e for e in events if eff_start < e.at <= until]
     resets = sorted({e.at for e in seen if getattr(e, "kind", "") in RESET_KINDS or (getattr(e, "kind", "") == "rebase" and not getattr(e, "detail_wh", None))})
     jumps, uncounted = (sorted({(e.at, int(e.detail_wh)) for e in seen if getattr(e, "kind", "") == kind and getattr(e, "detail_wh", None)}) for kind in ("jump_accepted", "rebase"))

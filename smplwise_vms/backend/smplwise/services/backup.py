@@ -633,7 +633,7 @@ def _whole(out: Path) -> Iterator[Path]:
 
 
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
-              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS) -> Path:
+              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
     left out and the manifest says so (`sensitive.state = omitted`)."""
@@ -664,10 +664,10 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
                 missing.append(ref)
         from . import energy_backup  # CR-023: daily totals always, the energy.db copy only when the setting asks for it
 
-        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history)
+        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()))
         from . import water_backup  # CR-WATER78: daily totals whenever water.db exists, the file only when the setting asks for it
 
-        water = water_backup.add_to_zip(settings, z, with_history=water_history)
+        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()))
         if sealed is not None:
             z.writestr(sens.MEMBER, sealed[1])
         manifest = {
@@ -775,14 +775,14 @@ def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", incl
         sens.password_bytes(backup_password, min_chars)  # refuse a weak / oversized password before the snapshot is taken
     return {"data": snapshot(conn, include_access, include_audit, include_events), "kind": kind, "schema": schema_version(conn), "note": note,
             "energy_history": energy_backup.include_history(conn), "water_history": water_backup.include_history(conn),
-            "backup_password": backup_password, "min_chars": min_chars}
+            "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn)}
 
 
 def write_prepared(settings: Settings, prepared: dict[str, Any]) -> dict[str, Any]:
     """CORE-05: the archive of a `prepare` snapshot - no database connection is used here."""
     p = prepared
     out = write_zip(settings, p["data"], p["kind"], p["schema"], p["note"], energy_history=p["energy_history"], water_history=p["water_history"],
-                    backup_password=p["backup_password"], min_chars=p["min_chars"])
+                    backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"])
     return entry(out)
 
 
@@ -1035,6 +1035,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         raise ValueError(f"backup schema {manifest.get('schema_version')} is newer than this installation ({current_schema}); update the add-on first")
     existing = _tables(conn)
     incidents_were_on = _incidents_on(conn)  # ALARM-STATS-2670 review L4: before the settings move
+    billing_was = _billing_settings(conn)  # PAY-DETAILS-CONFIRM-2800: where the customers pay, before the settings move
     # EXPORT_ONLY_TABLES (the recording evidence, N1): in the archive, never read from it, never emptied - the live rows stay
     tables = [t for t in PROJECT_TABLES + (ACCESS_TABLES if scope == "project+access" else [])
               if t in existing and t not in NEVER_EXPORTED_TABLES and t not in EXPORT_ONLY_TABLES]
@@ -1217,6 +1218,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
+    if process_hooks:
+        _pay_details_restored(conn, billing_was, actor_user_id)
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
@@ -1273,6 +1276,22 @@ def _incidents_switch_audit(conn: sqlite3.Connection, were_on: bool, actor_user_
     if now_on != were_on:
         audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action="incident.module.enable" if now_on else "incident.module.disable",
               decision="allowed", resource_type="installation", resource_id="incidents", details={"from": were_on, "to": now_on, "via": "restore"})
+
+
+def _billing_settings(conn: sqlite3.Connection) -> dict[str, Any]:
+    from .energy_billing import read_settings
+
+    return read_settings(conn)
+
+
+def _pay_details_restored(conn: sqlite3.Connection, before: dict[str, Any], actor_user_id: str | None) -> None:
+    """PAY-DETAILS-CONFIRM-2800: the billing settings travel with the project's settings, so a restore can bring another bank account or payment
+    link, or another answer to who is told of it. The restore has its own confirmation; what it changed there is logged, and told by the setting
+    that was there before it, as a save on the settings page is (plus `via: restore`)."""
+    from .energy_notify import pay_details_saved
+
+    row = conn.execute("SELECT COALESCE(NULLIF(display_name, ''), username) FROM users WHERE id = ?", (actor_user_id,)).fetchone()
+    pay_details_saved(conn, before, _billing_settings(conn), str(row[0]) if row else "-", _RestoreActor(actor_user_id) if actor_user_id else None, restored=True)
 
 
 class _RestoreActor:
@@ -1478,7 +1497,8 @@ def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | 
             if stored == __version__:
                 return None, None
             data = snapshot(conn)
-            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}")
+            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}",
+                            split=_energy_backup.split_days(conn))
         finally:
             conn.close()
         with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones

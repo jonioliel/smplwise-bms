@@ -36,6 +36,7 @@ export interface BackupBackupManifest {
 export interface BackupBackupManifestEnergy {
   daily: number;
   history: boolean;
+  split_days?: number;
 }
 
 export interface BackupBackupManifestSensitive {
@@ -253,6 +254,7 @@ export interface BackupRestoreBackupDoorAutomations {
 export interface BackupRestoreBackupEnergy {
   daily: number;
   history: Record<string, unknown>;
+  split_quarters?: number;
 }
 
 export interface BackupRestoreBackupPasswords {

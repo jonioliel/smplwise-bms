@@ -209,6 +209,17 @@ NOTES: dict[str, tuple[str, str]] = {
     "meters.many": ("{n} מונים", "{n} meters"),
     "meters.names_more": ("{names} ועוד {more}", "{names} and {more} more"),
 
+    # ---------------------------------------------------------------- PAY-DETAILS-CONFIRM-2800: what changed (services/energy_notify.pay_details_changed)
+    "pay.changed": ("השתנה: {what}", "Changed: {what}"),
+    "pay.payee": ("שם המוטב", "beneficiary name"),
+    "pay.bank": ("הבנק", "bank"),
+    "pay.branch": ("הסניף", "branch"),
+    "pay.account": ("מספר החשבון", "account number"),
+    "pay.link": ("הקישור לתשלום", "payment link"),
+    "pay.text": ("ההסבר החופשי", "free text"),
+    "pay.restored": ("השינוי הגיע בשחזור של גיבוי", "The change came with a restored backup"),
+    "pay.not_told_any_more": ("לא תישלח יותר הודעה על שינוי של פרטי התשלום", "Changes of the payment details are no longer reported"),
+
     # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params
     # services/notify_sources.py: the values the bell's own templates take (name / place / detail / channel). A name a person gave (a
     # scene, a schedule, an automation, a station, a place) is data; these are the words the server puts there itself.
@@ -343,6 +354,12 @@ NOTES: dict[str, tuple[str, str]] = {
     # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
     "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",
                    "Final bill: the usage is charged until {day}, and the account is closed after that day."),
+    # TURNOVER-HOUR-AND-CARD-2800: a day that is split between the one who left and the one who entered
+    "bill.final_at": ("חשבון סופי: הצריכה מחויבת עד {at}, ואחרי השעה הזו החשבון סגור.",
+                      "Final bill: the usage is charged until {at}, and the account is closed after that hour."),
+    "bill.begins_at": ("החשבון מתחיל ב-{at}. מה שנצרך לפני כן באותו יום לא נכלל בו.", "The bill begins on {at}. What was used earlier that day is not in it."),
+    "bill.split_by_time": ("הערכה: {at} היא באמצע רבע שעה של מדידה, מ-{start} עד {end}. הצריכה של רבע השעה הזה חולקה לפי הזמן.",
+                           "An estimate: {at} is inside a measured quarter of an hour, from {start} to {end}. The usage of that quarter was split by time."),
     "bill.final_last_reading": ("המונה {name} לא דיווח עד סוף התקופה. החשבון נסגר לפי הקריאה האחרונה שהתקבלה, ב-{at}.",
                                 "Meter {name} did not report until the end of the period. The account is closed by the last reading that was received, "
                                 "on {at}."),

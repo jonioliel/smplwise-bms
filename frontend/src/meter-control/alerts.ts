@@ -285,7 +285,7 @@ export class McAlerts extends LitElement {
     const page = Math.min(this.page, Math.max(1, pages));
     const l = data.limits;
     const limit = (k: AlertKind) => mt(`lim_${k}` as MeterControlKey, { lo: Math.round(l.voltage_low), hi: Math.round(l.voltage_high), pct: l.spread_pct, a: l.spread_min_a, pf: l.pf_min, gap: l.gap_pct, n: l.silent_after_minutes });
-    const card = (k: AlertKind | null, n: number, name: string, small: string): TemplateResult => html`<button class="kind" type="button" aria-pressed=${kind === k} ?disabled=${!n && !ended} @click=${() => go(this, { kind: k })}>
+    const card = (k: AlertKind | null, n: number, name: string, small: string): TemplateResult => html`<button class="kind" type="button" aria-pressed=${kind === k} ?disabled=${!n && !ended && kind !== k} @click=${() => go(this, { kind: kind === k ? null : k })}>
       <span class="ic ${k ?? 'all'}"><sw-icon name=${k ? ALERT_ICON[k] : 'list'} size="17"></sw-icon></span><b class="cut" title=${name}>${name}</b><small class="cut" title=${small}>${small}</small>${ended ? nothing : html`<span class="n num">${n}</span>`}</button>`;
     const body = ended && this.failed ? html`<sw-state-panel state="error" heading=${mt('historyFailed')} hint=${this.failed} @action=${() => void this.readPast(kind)}></sw-state-panel>`
       : ended && !this.past ? html`<sw-state-panel state="loading"></sw-state-panel>`
@@ -307,12 +307,13 @@ export class McAlerts extends LitElement {
     const board = this.data?.meters.find((x) => x.id === m.parent)?.name ?? '';
     const icon = html`<span class="ic ${a.kind}"><sw-icon name=${ALERT_ICON[a.kind]} size="17"></sw-icon></span>`;
     const since = a.since === null ? mt('sinceStart') : a.until === null ? mt('since', { t: sinceText(a.since) }) : `${sinceText(a.since)}, ${lasted(a.until - a.since)}`;
+    const more = [since, a.kind === 'never' || a.until !== null ? '' : alertWhy(a)].filter(Boolean).join(', ');
     const go2 = html`<sw-icon name="chevron" size="16" style="color:var(--sw-text-3)"></sw-icon>`;
-    if (this.layout === 'phone') return html`<a class="row" href=${meterHref(m.id)}>${icon}<span class="two"><b class="cut">${m.name}</b><small class="cut" title=${alertText(a)}>${alertText(a)}</small></span><span class="since">${a.since === null ? '' : sinceText(a.since)}</span></a>`;
+    if (this.layout === 'phone') return html`<a class="row" href=${meterHref(m.id)}>${icon}<span class="two"><b class="cut" title=${m.name}>${m.name}</b><small class="cut" title=${alertText(a)}>${alertText(a)}</small></span><span class="since">${a.since === null ? '' : sinceText(a.since)}</span></a>`;
     return html`<a class="row" href=${meterHref(m.id)}>${icon}
-      <span class="two"><b class="cut" title=${m.name}>${m.name}</b><small class="cut">${m.whose}</small></span>
-      <span class="two"><b class="cut" title=${alertText(a)}>${alertText(a)}</b><small class="cut">${[since, a.kind === 'never' || a.until !== null ? '' : alertWhy(a)].filter(Boolean).join(', ')}</small></span>
-      ${this.layout === 'mid' ? nothing : html`<span class="two"><span class="cut">${m.floorName}</span><small class="cut">${board}</small></span>`}${go2}</a>`;
+      <span class="two"><b class="cut" title=${m.name}>${m.name}</b><small class="cut" title=${m.whose}>${m.whose}</small></span>
+      <span class="two"><b class="cut" title=${alertText(a)}>${alertText(a)}</b><small class="cut" title=${more}>${more}</small></span>
+      ${this.layout === 'mid' ? nothing : html`<span class="two"><span class="cut" title=${m.floorName}>${m.floorName}</span><small class="cut" title=${board}>${board}</small></span>`}${go2}</a>`;
   }
 }
 

@@ -34,6 +34,7 @@ export class CustomerUnitStrip extends LitElement {
   private mo?: MutationObserver;
   private frame = 0;
   private seen: ShadowRoot | null = null;
+  private number: Element | null = null;
   /** The height it takes with everything in it, once it was drawn that way for this unit. */
   private full = 0;
 
@@ -44,15 +45,17 @@ export class CustomerUnitStrip extends LitElement {
     .nm { min-inline-size: 0; line-height: 1.3; }
     .nm small { display: block; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .nm b { display: block; font-size: var(--sw-fs-md); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 2.6), 1fr)); gap: var(--sw-s-2); margin: 0; }
+    /* a figure is never cut: one that needs more than its share takes it, and what has no room beside it goes to the next line */
+    dl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--sw-s-2); margin: 0; }
+    dl > div { flex: 1 1 calc(var(--sw-s-10) * 2.6); }
     /* a meter has a free name: a line of its own, and a second one when it is long */
-    .of-meter { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--sw-s-2); min-inline-size: 0; }
+    dl > .of-meter { flex-basis: 100%; display: flex; align-items: baseline; gap: var(--sw-s-2); min-inline-size: 0; }
     .of-meter dt { flex: none; }
-    .of-meter dd { min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .of-meter dd { min-inline-size: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     .turn { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
     .who sw-avatar { background: var(--sw-surface); border-radius: 50%; }
     dt { font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow-wrap: anywhere; }
-    dd { margin: 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    dd { margin: 0; font-weight: var(--sw-fw-semibold); color: var(--sw-heading); white-space: nowrap; }
     dd.late { color: var(--sw-danger-text); }
     a.link { color: var(--sw-accent-text); font-weight: var(--sw-fw-semibold); text-decoration: none; }
     .before { flex: none; margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -120,6 +123,9 @@ export class CustomerUnitStrip extends LitElement {
     const inside = this.parentElement?.querySelector('tenants-resident-card')?.shadowRoot ?? null;
     if (inside && inside !== this.seen) this.mo?.observe(inside, { childList: true, subtree: true }); // his phones and dates come after his name
     this.seen = inside;
+    const number = inside?.querySelector('new-number-bills') ?? null;
+    if (number && number !== this.number) this.ro?.observe(number); // the row of the earlier bills is drawn after a reading of its own
+    this.number = number;
     const card = inside?.querySelector<HTMLElement>('.rcard');
     if (!this.data?.customer || !this.offsetHeight) return;
     if (!this.tight) this.full = this.offsetHeight;

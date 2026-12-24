@@ -163,6 +163,11 @@ export class McCompare extends LitElement {
       :host([layout='phone']) .box {
         padding: var(--sw-s-2) var(--sw-s-3);
       }
+      /* "maximum" and "today, kWh" side by side */
+      :host([layout='phone']) .sum span[role='columnheader'] {
+        gap: 0.2rem;
+        font-size: var(--sw-fs-xs);
+      }
       :host([layout='phone']) .one {
         max-inline-size: 11rem;
         font-size: var(--sw-fs-sm);
