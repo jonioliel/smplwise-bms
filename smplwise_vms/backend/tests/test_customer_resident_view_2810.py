@@ -285,6 +285,48 @@ def test_every_bill_is_of_other_days(w):
     assert (person(w)["why"], person(w)["bills"], person(w)["since"]) == (["other_days"], NONE, "2026-12-01")
 
 
+def test_the_first_day_on_the_card_has_not_come(w):
+    """RESIDENT-FIRST-DAY-2800: his phone opens nothing before it, and the office is told the day and not that he left."""
+    w.bill(DANA, OCT)
+    w.sign_in(DANA, PHONE_A)
+    w.since(DANA, "2027-01-01")
+    got = person(w)
+    assert (got["why"], got["starts_on"], got["bills"], got["since"], got["app"]) == (["not_yet"], "2027-01-01", NONE, None, False)
+    assert one(w)["bills"] is None
+    w.since(DANA, "2026-10-01")
+    assert (person(w)["why"], person(w)["starts_on"], person(w)["bills"]) == ([], None, OCTOBER)
+
+
+def test_whoever_comes_later_and_is_not_marked_is_told_both(w):
+    w.since(PARTNER, "2027-01-01")
+    assert (person(w, PARTNER)["why"], person(w, PARTNER)["starts_on"]) == (["not_yet", "not_marked"], "2027-01-01")
+
+
+def test_the_customer_himself_comes_later(w):
+    w.bill(DANA, OCT)
+    w.holding(DANA, starts_on="2027-01-15")
+    w.sign_in(DANA, PHONE_A)
+    assert w.g.get(w.phones[DANA], "/api/bills").status_code == 404
+    assert (person(w)["why"], person(w)["starts_on"]) == (["not_yet"], "2027-01-15")
+
+
+def test_a_second_unit_that_begins_later_takes_nothing_from_the_first(w):
+    w.bill(DANA, OCT)
+    w.parking()
+    w.sql("UPDATE tenant_card_units SET lives_from = '2027-01-01'")
+    w.sign_in(DANA, PHONE_A)
+    assert (person(w)["why"], person(w)["starts_on"], person(w)["bills"]) == ([], None, OCTOBER)
+
+
+def test_only_the_unit_that_begins_later_is_of_this_customer(w):
+    """The home of the card is of somebody else; its further unit is the customer's, from a day that is ahead."""
+    w.parking()
+    w.holding(DANA, unit_id=w.g.ids["a9"])
+    w.sql("UPDATE tenant_card_units SET lives_from = '2027-01-01'")
+    w.sign_in(DANA, PHONE_A)
+    assert (person(w)["why"], person(w)["starts_on"]) == (["not_yet"], "2027-01-01")
+
+
 def test_whoever_left(w):
     w.bill(DANA, OCT)
     w.bill(DANA, NOV)

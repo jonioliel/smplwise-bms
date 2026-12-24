@@ -52,7 +52,7 @@ By role (`tests/test_customer_resident_view_2810.py` asks for each of them, and 
 
 ```json
 {"customer_id": "c1", "kinds": ["electricity", "water"], "app_on": true, "issued": 3, "elsewhere": false, "hidden": [],
- "people": [{"card_id": "0123456789abcdef", "app": true, "since": "2026-11-01", "until": null,
+ "people": [{"card_id": "0123456789abcdef", "app": true, "starts_on": null, "since": "2026-11-01", "until": null,
    "bills": {"count": 2, "first": "2026-11-01", "last": "2026-11-30"}, "with_mark": null,
    "waiting": {"count": 1, "first": "2026-10-01", "last": "2026-10-31"}, "opens_on": null, "why": ["new_number"], "new_number": null}]}
 ```
@@ -69,6 +69,7 @@ By role (`tests/test_customer_resident_view_2810.py` asks for each of them, and 
 | `why` | It means | It is put right by |
 |---|---|---|
 | `left` | his days here are over | - |
+| `not_yet` | his first day here has not come, by his card or by the customer's entry (`starts_on`, RESIDENT-FIRST-DAY-2800) | - |
 | `not_marked` | not marked as receiving bills; `with_mark` says what the mark would open | the mark, on the customer's people |
 | `no_number` | his card has no telephone number | the resident's card |
 | `no_app` | no device of his number is connected | the resident, with an invitation |
