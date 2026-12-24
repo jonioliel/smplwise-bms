@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from conftest import as_user
-from resident_bills_world import DANA, ELI, NOV, OCT, PARKING, PARTNER, PHONE_A, PHONE_NEW, PHONE_PARTNER, World, build, close
+from resident_bills_world import DANA, ELI, NOV, NOW, OCT, PARKING, PARTNER, PHONE_A, PHONE_NEW, PHONE_PARTNER, World, build, close
 from tenants_gate_world import API, set_switch
 from test_customer_doors_2780 import role
 from test_page_access_2770 import _choose
@@ -285,8 +285,15 @@ def test_every_bill_is_of_other_days(w):
     assert (person(w)["why"], person(w)["bills"], person(w)["since"]) == (["other_days"], NONE, "2026-12-01")
 
 
+def of_these_days(w):
+    """The gate's own clock is in 2030 in the tests: here it stands on the day of the bills, before the first days that are ahead."""
+    assert w.g.app
+    w.g.clock.t = NOW.timestamp()
+
+
 def test_the_first_day_on_the_card_has_not_come(w):
     """RESIDENT-FIRST-DAY-2800: his phone opens nothing before it, and the office is told the day and not that he left."""
+    of_these_days(w)
     w.bill(DANA, OCT)
     w.sign_in(DANA, PHONE_A)
     w.since(DANA, "2027-01-01")
@@ -298,11 +305,13 @@ def test_the_first_day_on_the_card_has_not_come(w):
 
 
 def test_whoever_comes_later_and_is_not_marked_is_told_both(w):
+    of_these_days(w)
     w.since(PARTNER, "2027-01-01")
     assert (person(w, PARTNER)["why"], person(w, PARTNER)["starts_on"]) == (["not_yet", "not_marked"], "2027-01-01")
 
 
 def test_the_customer_himself_comes_later(w):
+    of_these_days(w)
     w.bill(DANA, OCT)
     w.holding(DANA, starts_on="2027-01-15")
     w.sign_in(DANA, PHONE_A)
@@ -311,6 +320,7 @@ def test_the_customer_himself_comes_later(w):
 
 
 def test_a_second_unit_that_begins_later_takes_nothing_from_the_first(w):
+    of_these_days(w)
     w.bill(DANA, OCT)
     w.parking()
     w.sql("UPDATE tenant_card_units SET lives_from = '2027-01-01'")
@@ -320,6 +330,7 @@ def test_a_second_unit_that_begins_later_takes_nothing_from_the_first(w):
 
 def test_only_the_unit_that_begins_later_is_of_this_customer(w):
     """The home of the card is of somebody else; its further unit is the customer's, from a day that is ahead."""
+    of_these_days(w)
     w.parking()
     w.holding(DANA, unit_id=w.g.ids["a9"])
     w.sql("UPDATE tenant_card_units SET lives_from = '2027-01-01'")
