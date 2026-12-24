@@ -40,7 +40,15 @@ bill, a period without a reading, a bill of an earlier version, prices by the ho
 
 ## 5. What ran
 
-Nothing yet on this commit: every test is NOT_RUN and waits in the queue of the PC (24.12). This section is updated when it ran.
+On the PC, 24.12, `tests/test_silent_meter_quarter_2810.py` as it is in this commit:
+
+- Base 962b3f9180: 9 FAILED as expected (three bills of 576 hours are 5759.45 kWh and 28.797 m3 there, not 5760.00 and 28.800), and the 8 that keep a limit passed.
+- With the change (code of ccee148578): 17 passed.
+
+In a first run 4 water tests failed because of their numbers: two bills ended at exactly half a litre and both were rounded up, 24.001 m3 together. A bill is rounded to a litre wherever it
+ends, before this change too. The last reading of the tests is now at 239:35, which gives whole litres, and the sums are still compared without a tolerance.
+
+NOT_RUN: the neighbouring bill, meter and turnover tests, ruff. They wait for the runner.
 
 ## 6. Release notes
 
