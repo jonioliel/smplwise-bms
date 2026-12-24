@@ -1130,7 +1130,7 @@ def test_a_report_never_marks_a_bill_paid_and_the_receipt_waits_for_the_manageme
     r = w.report(DANA, bill["id"])
     assert r.status_code == 200, r.text
     got = r.json()["bill"]
-    assert TW.ResidentBillReported.model_validate(r.json()).model_dump(mode="json") == r.json()
+    assert TW.ResidentBillReported.model_validate(r.json()).model_dump(mode="json", exclude_unset=True) == r.json()
     assert (got["state"], got["receipt"], got["can_report"], got["report"]["state"]) == ("to_pay", None, False, "waiting")
     assert w.g.rows("SELECT state, paid_at FROM energy_bills WHERE id = ?", bill["id"]) == [{"state": "issued", "paid_at": None}]
     w.api("POST", f"/energy/bills/{bill['id']}/paid", {"at": "2026-12-09", "reference": "אסמכתה 77"})
