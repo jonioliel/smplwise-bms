@@ -251,6 +251,7 @@ def restore_backup(name: str, body: RestoreIn, request: Request, principal: Prin
         svc.prune(st)
     audit(conn, actor=principal, action="backup.restore", decision="allowed", resource_type="backup", resource_id=name, request_id=_rid(request), details={"mode": body.mode, "scope": scope, "tables": result["tables"], "files": result["files"],
                    **({"dependents_dropped": result["dependents_dropped"]} if result.get("dependents_dropped") else {}),  # CORE-01
+                   **({"mail_recipients": result["mail_recipients"]} if any(result["mail_recipients"].values()) else {}),  # RESTORE-KEEPS-REMOVED-2810
                    **({"customers_left_out": result["customers_left_out"]} if result["customers_left_out"] else {}),  # CUSTOMERS-2790
                    "safety": safety["name"] if safety else None,
                    **({"roles_pruned": result["roles_pruned"]} if result.get("roles_pruned") else {}),

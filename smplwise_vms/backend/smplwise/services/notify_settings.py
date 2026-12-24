@@ -129,7 +129,7 @@ def _email_view(raw: dict[str, Any], settings: "Settings | Path | None") -> dict
         "configured": bool(host and sender and recipients and port),
         "host": host, "port": port, "security": raw.get("security") if raw.get("security") in ("starttls", "tls", "none") else "starttls",
         "user": str(raw.get("user") or ""), "password_set": password_set(settings) if settings is not None else False,
-        "from": sender, "recipients": recipients, "by_person": raw.get("by_person") is not False, "last_test": raw.get("last_test") if isinstance(raw.get("last_test"), dict) else None,
+        "from": sender, "recipients": recipients, "waiting": [a for a in (raw.get("waiting") or []) if isinstance(a, str)], "by_person": raw.get("by_person") is not False, "last_test": raw.get("last_test") if isinstance(raw.get("last_test"), dict) else None,
     }
 
 
@@ -172,7 +172,7 @@ def view(conn: sqlite3.Connection, settings: "Settings | Path | None") -> dict[s
     from . import notify_mail_people
 
     out = load(conn, settings)
-    out["email"]["people"] = notify_mail_people.listed(conn, out["email"]["recipients"])
+    out["email"]["people"] = notify_mail_people.listed(conn, [*out["email"]["recipients"], *out["email"]["waiting"]])
     return out
 
 
