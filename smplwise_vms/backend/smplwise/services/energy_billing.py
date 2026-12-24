@@ -47,7 +47,7 @@ from . import energy_tou as tou
 from . import meter_ratio as mr
 from . import safe_paths
 from .energy_billing_provider import BillingReadings, get_provider
-from .energy_consumption import Anchor, MeterWindow, data_until, is_held, meter_window
+from .energy_consumption import QUARTER_S, Anchor, MeterWindow, between, data_until, is_held, meter_window
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy_billing")
@@ -954,9 +954,30 @@ def first_reading_note(mid: str, name: str, at: dt.datetime, tz: str) -> dict[st
     return bill_note("opening_first_reading", note("bill.opening_first_reading", name=name, at=_fmt_local(at, tz)), meter_id=mid, at=_iso(at))
 
 
-def final_note(last_day: dt.date) -> dict[str, Any]:
-    """The bill is the last one of its account (both bills)."""
-    return bill_note("final_bill", note("bill.final", day=_fmt_date(last_day)))
+def final_note(last_day: dt.date, until: dt.datetime | None = None, tz: str = "UTC") -> dict[str, Any]:
+    """The bill is the last one of its account (both bills); `until`: it ends inside its last day."""
+    return bill_note("final_bill", note("bill.final_at", at=_fmt_local(until, tz)) if until else note("bill.final", day=_fmt_date(last_day)))
+
+
+def hours_of(period: per.Period, w_start: dt.datetime, w_end: dt.datetime, tz: str) -> dict[str, str]:
+    """TURNOVER-HOUR-AND-CARD-2800: `from_time` and `to_time` (HH:MM, local) of a bill that begins or ends inside a day (both bills); every other bill
+    has neither, and stays as it was."""
+    a, b = per.utc_window(period, tz)
+    return {name: at.astimezone(per.zone(tz)).strftime("%H:%M") for name, at, midnight in (("from_time", w_start, a), ("to_time", w_end, b)) if at != midnight}
+
+
+def hour_notes(period: per.Period, w_start: dt.datetime, w_end: dt.datetime, tz: str, final: bool) -> list[dict[str, Any]]:
+    """What a bill says about its first and its last instant (both bills): it is the last one, it begins with an hour, a quarter hour was split."""
+    hours = hours_of(period, w_start, w_end, tz)
+    out = [final_note(period.last_day, w_end if "to_time" in hours else None, tz)] if final else []
+    if "from_time" in hours:
+        out.append(bill_note("begins_at", note("bill.begins_at", at=_fmt_local(w_start, tz)), at=_iso(w_start)))
+    for at in (w_start, w_end):
+        if at.timestamp() % QUARTER_S:
+            first = at - dt.timedelta(seconds=at.timestamp() % QUARTER_S)
+            start, end = (x.astimezone(per.zone(tz)).strftime("%H:%M") for x in (first, first + dt.timedelta(seconds=QUARTER_S)))
+            out.append(bill_note("split_by_time", note("bill.split_by_time", at=_fmt_local(at, tz), start=start, end=end), at=_iso(at)))
+    return out
 
 
 def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str, final: bool = False) -> dict[str, Any]:
@@ -983,7 +1004,7 @@ def _face(provider: BillingReadings, mid: str, a: Anchor, *, closing: bool = Fal
     """METERS-RATIO-2790: beside a reading of a meter with a transformer ratio, the number that is written on the meter and its ratio. Nothing for
     any other meter: its reading is the number on it, and its bill is as it was."""
     fn = getattr(provider, "face_of", None)
-    got = fn(mid, a.at, a.reading_wh, closing=closing) if fn is not None else None
+    got = fn(mid, a.read_at or a.at, a.reading_wh, closing=closing and a.read_at is None) if fn is not None else None
     return {} if got is None else {"face_kwh": str(px.r3(_kwh(got[0]))), "ratio": mr.text(got[1])}
 
 
@@ -1073,11 +1094,12 @@ def removed_notes(kind: bl.BillKind, mid: str, name: str, w: MeterWindow, tz: st
 
 
 def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, period: per.Period, *, origin: str = "manual",
-            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False,
+            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False, until: dt.datetime | None = None,
             removals: Sequence[bill_removed.Removal] | None = None) -> Computed:
     """The draft snapshot of `account` for `period` (raises ApiError: formula_invalid / formula_negative / tariff_missing /
-    vat_missing). Reads only. `final`: the account is about to be closed with this period (CUSTOMER-TURNOVER-2780); an account that was
-    closed is known by its own last day. `removals`: what is taken off (BILL-JUMP-REMOVE-2800); None: what the log of the bill says."""
+    vat_missing). Reads only. `final`: the account is about to be closed with this period (CUSTOMER-TURNOVER-2780), `until` an instant inside
+    its last day; an account that was closed is known by its own last day. `removals`: what is taken off (BILL-JUMP-REMOVE-2800); None: what the log
+    of the bill says."""
     now = now or now_utc()
     final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]
@@ -1095,18 +1117,19 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     except px.MissingRate as e:
         msg = "אין מחיר בתוקף לתאריך " if e.code == "tariff_missing" else "אין שיעור מע״מ בתוקף לתאריך "
         raise _err(422, e.code, msg + _fmt_date(e.day) + ".", date=e.day.isoformat()) from None
-    bounds = [per.local_midnight_utc(p.start, tz) for p in pieces] + [per.local_midnight_utc(period.end, tz)]
-    w_start, w_end = bounds[0], bounds[-1]
+    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
+    w_end = until or w_end
+    bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
     if removals is None:
-        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces)
+        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
     windows: dict[str, MeterWindow] = {}
     lines: list[px.Line] = []
     tou_part: TouPart | None = None
     kinds = {p.price.definition is not None for p in pieces}
     if kinds == {True}:
-        tou_part = compute_tou(conn, provider, period, pieces, comp, carried, caps, tz, names_all, removals)
+        tou_part = compute_tou(conn, provider, period, (w_start, w_end), pieces, comp, carried, caps, tz, names_all, removals)
         windows, lines = tou_part.windows, tou_part.lines
     elif len(kinds) > 1:
         raise _err(422, "tariff_kind_mixed", "בתקופה יש גם מחיר קבוע וגם תעריף לפי שעות. יש לתקן את גרסאות התעריף.")
@@ -1126,7 +1149,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             lines.append(px.line(piece, kwh_exact))
     totals = px.totals(lines)
     # meters and notes
-    notes: list[dict[str, Any]] = [final_note(period.last_day)] if final else []
+    notes: list[dict[str, Any]] = hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
     for mid in comp.meter_ids:
         held = is_held(provider, mid)
@@ -1214,7 +1237,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             "issued_at": None, "issued_by": None,
         },
         "period": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "end_exclusive": period.end.isoformat(), "days": period.days,
-                   "timezone": tz, "start_utc": _iso(w_start), "end_utc": _iso(w_end)},
+                   "timezone": tz, "start_utc": _iso(w_start), "end_utc": _iso(w_end), **hours_of(period, w_start, w_end, tz)},
         "business": biz,
         "customer": {"id": customer["id"], "customer_number": customer["customer_number"], "name": customer["name"],
                      **{k: customer[k] for k in ("address", "phone", "email", "tax_id")}},
@@ -1249,12 +1272,12 @@ class TouPart:
     snapshot: dict[str, Any]
 
 
-def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per.Period, pieces: list[px.Piece], comp: fx.Compiled,
+def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per.Period, window: tuple[dt.datetime, dt.datetime], pieces: list[px.Piece], comp: fx.Compiled,
                 carried: dict[str, dt.datetime], caps: dict[str, dt.datetime], tz: str, names_all: dict[str, str],
                 removals: Sequence[bill_removed.Removal]) -> TouPart:
     """Time-of-use lines of one bill (docs/architecture/ELECTRICITY_TOU.md section 5).
 
-    1. The window [local midnight of the start, local midnight of the end) is classified into segments (energy_tou.segments):
+    1. The window [local midnight of the start, local midnight of the end), or up to the hour of a turnover, is classified into segments (energy_tou.segments):
        price piece x local date x season x day type x band, by the local wall-clock time of every UTC quarter hour.
     2. Per meter the readings store answers the energy of every segment (allocation by time, additive) - the same
        meter_window as a fixed bill, with the segment starts as bounds. Energy carried from the previous bill (a late report)
@@ -1272,7 +1295,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
     def definition_of(i: int) -> tou.Definition:
         return pieces[i].price.definition
 
-    w_start, w_end = per.local_midnight_utc(period.start, tz), per.local_midnight_utc(period.end, tz)
+    w_start, w_end = window
     segs = tou.segments(w_start, w_end, z, piece_of, definition_of, cal.kind)
     bounds = [s.start for s in segs] + [segs[-1].end]
     windows: dict[str, MeterWindow] = {}
@@ -1415,11 +1438,12 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
 
 
 def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, p: per.Period, comp: fx.Compiled,
-               sealed: dict[tuple[str, str], sqlite3.Row] | None = None) -> dict[str, Any]:
+               sealed: dict[tuple[str, str], sqlite3.Row] | None = None, window: tuple[dt.datetime, dt.datetime] | None = None) -> dict[str, Any]:
     """kWh of the account in one period: from an issued bill of exactly that period when there is one, else from the readings
     store (raw readings / quarter-hour buckets / daily totals, allocated by time) with the account formula. Missing data stays
     null - never invented; partial coverage is 'partial'. `sealed`: the sealed bills already read for a list of periods
-    (bill_ledger.period_bills, code review 04:F26); without it the one period is looked up."""
+    (bill_ledger.period_bills, code review 04:F26); without it the one period is looked up. `window`: exactly these instants, and no bill is
+    asked (the hours between two customers)."""
     tz = account["timezone"]
     if sealed is not None:
         row = sealed.get((p.start.isoformat(), p.end.isoformat()))
@@ -1429,15 +1453,15 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
             (account["id"], p.start.isoformat(), p.end.isoformat()),
         ).fetchone()
     base = {"from": p.start.isoformat(), "to": p.last_day.isoformat()}
-    if row and row["kwh"] is not None:
+    if row and row["kwh"] is not None and window is None:
         return {**base, "kwh": row["kwh"], "status": "measured", "source": "bill"}
-    a, b = per.utc_window(p, tz)
+    a, b = window or account_span.edges(conn, KIND.name, account, p)
     total = Decimal(0)
     complete = True
     got = 0
     for mid, coef in comp.coefficients.items():
         try:
-            c = provider.consumption(mid, a, b)
+            c = between(provider, mid, a, b)
         except ValueError:  # e.g. edges not day-aligned beyond the quarter-hour retention: no data, never a guess
             continue
         if getattr(c, "wh", None) is None or getattr(c, "coverage", "none") == "none":

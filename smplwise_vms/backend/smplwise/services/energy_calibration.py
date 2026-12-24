@@ -278,6 +278,16 @@ def pieces(segs: Sequence[Segment], a: int, b: int) -> list[tuple[int, int, Segm
     return out or [(a, b, IDENTITY)]
 
 
+def spread(segs: Sequence[Segment], a: int, b: int, raw_wh: int | Decimal) -> list[tuple[int, int, int]]:
+    """What the counter rose evenly in [a, b), as energy: [(x, y, Wh)], each piece in its own segment."""
+    return [(x, y, round_int(s.energy(Decimal(raw_wh) * (y - x) / (b - a)))) for x, y, s in pieces(segs, a, b)]
+
+
+def scale(segs: Sequence[Segment], a: int, b: int) -> str:
+    """The energy that one unit of the counter stands for in [a, b), as text to compare with: every value it has there."""
+    return "/".join(dict.fromkeys(f"{float(s.energy(ONE)):.12g}" for _x, _y, s in pieces(segs, a, b)))
+
+
 def shared(segs: Sequence[Segment], a: int, b: int, wh: int, *, day: bool = False) -> list[tuple[int, int, Segment, int]]:
     """METERS-RATIO-2790: the `wh` of one quarter hour [a, b) - or of one local day - by the segments it was counted in: [(x, y, segment, its Wh)], which
     add up to `wh`. Two meters that were swapped inside it have the part each of them counted (Segment.before). Where that is not known, all of it

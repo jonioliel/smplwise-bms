@@ -35,6 +35,7 @@ log = logging.getLogger("smplwise.energy")
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations_energy"
 SCHEMA_VERSION = 1  # the highest E-migration this build knows (backup restore refuses a newer archive)
 FILE_NAME = "energy.db"
+SplitAt = Callable[[str], Iterable[int]]
 BUCKET_S = 900
 HEARTBEAT_S = 900           # an unchanged value is still written (and processed) every 15 minutes
 MIN_STORE_GAP_S = 60        # never more than one raw row per meter per minute
@@ -806,17 +807,18 @@ class EnergyStore:
                 out[ext] = CursorInfo(*seen, row["last_ts"], row["last_value_wh"], bool(row["unavailable"]), row["epoch_id"], held, row["held_ts"], row["held_value_wh"], typed=typed)
         return out
 
-    def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None) -> dict[str, Any]:
+    def consumption(self, ext_id: str, start: int, end: int, *, tz: ZoneInfo, interval_floor: int | None, split: SplitAt | None = None) -> dict[str, Any]:
         """Energy in [start, end): intervals while the whole range is within the quarter-hour retention (`interval_floor`
         = the oldest bucket start still kept, None = everything kept), daily totals otherwise (local-midnight edges only).
         `wh` None = nothing known at all. Edge buckets are prorated by time."""
-        with self.reading(tz=tz, interval_floor=interval_floor) as read:
+        with self.reading(tz=tz, interval_floor=interval_floor, split=split) as read:
             return read(ext_id, start, end)
 
     @contextlib.contextmanager
-    def reading(self, *, tz: ZoneInfo, interval_floor: int | None) -> Iterator[Callable[[str, int, int], dict[str, Any]]]:
+    def reading(self, *, tz: ZoneInfo, interval_floor: int | None, split: SplitAt | None = None) -> Iterator[Callable[[str, int, int], dict[str, Any]]]:
         """METER-READ-SPEED-2790: `consumption` for as many meters and windows as the caller asks, on one connection and as of one moment
-        (opening one for each question was most of the time of a page with a hundred meters)."""
+        (opening one for each question was most of the time of a page with a hundred meters). `split`: the instants a meter passed on to
+        another customer (TURNOVER-HOUR-AND-CARD-2800). `prune` keeps the quarter hours of those days, so a window may begin or end inside one."""
         with self.db.connection(mode="read", label="energy.consumption") as conn:
             def read(ext_id: str, start: int, end: int) -> dict[str, Any]:
                 total = max(0, end - start)
@@ -825,7 +827,7 @@ class EnergyStore:
                     return {"wh": None, "covered_s": 0, "total_s": total, "source": "intervals"}
                 if interval_floor is None or start >= interval_floor:
                     return self._fill_restored_days(conn, mid, start, end, tz, self._from_intervals(conn, mid, start, end))
-                return self._from_daily(conn, mid, start, end, tz)
+                return self._from_daily(conn, mid, start, end, tz, lambda: {local_date(at, tz) for at in split(ext_id)} if split else set())
 
             yield read
 
@@ -915,15 +917,34 @@ class EnergyStore:
                              (mid, first, start, mid, start, last, end)).fetchall()
         return self._sum_rows(edges, 0, start, end, whole[0] or 0, whole[1] or 0)  # exact numerators for the edge buckets (x BUCKET_S), prorated by time
 
-    def _from_daily(self, conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo) -> dict[str, Any]:
-        d0 = local_date(start, tz)
-        d1 = local_date(end, tz)
-        if day_bounds(d0, tz)[0] != start or day_bounds(d1, tz)[0] != end:
-            raise ValueError("edge_not_day_aligned")
-        rows = conn.execute("SELECT wh, covered_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ?", (mid, d0.isoformat(), d1.isoformat())).fetchall()
+    def _from_daily(self, conn: sqlite3.Connection, mid: int, start: int, end: int, tz: ZoneInfo, kept: Callable[[], set[dt.date]] = set) -> dict[str, Any]:
+        a, b, parts = start, end, []
+        first = day_bounds(local_date(start, tz), tz)
+        if first[0] != start:
+            a = min(end, first[1])
+            parts.append((first, start, a))
+        last = day_bounds(local_date(end, tz), tz)
+        if b > a and last[0] != end:
+            b = last[0]
+            parts.append((last, b, end))
+        rows = conn.execute("SELECT wh, covered_s FROM daily WHERE meter_id = ? AND date >= ? AND date < ?",
+                            (mid, local_date(a, tz).isoformat(), local_date(b, tz).isoformat())).fetchall() if b > a else []
+        rows += [self._of_a_kept_day(conn, mid, day, x, y, tz, kept()) for day, x, y in parts]
         cov = sum(r["covered_s"] for r in rows)
-        wh = sum(r["wh"] for r in rows)
+        wh = sum(r["wh"] or 0 for r in rows)
         return {"wh": wh if rows and cov else None, "covered_s": cov, "total_s": end - start, "source": "daily"}
+
+    def _of_a_kept_day(self, conn: sqlite3.Connection, mid: int, day: tuple[int, int], start: int, end: int, tz: ZoneInfo, kept: set[dt.date]) -> dict[str, Any]:
+        """A part of an old day. Only a day whose quarter hours were kept can be cut, and one that has a total without them (an archive that had
+        no quarter hours was restored) cannot: what is not known is never counted as nothing."""
+        date = local_date(day[0], tz)
+        if date not in kept:
+            raise ValueError("edge_not_day_aligned")
+        part = self._from_intervals(conn, mid, start, end)
+        if not conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT 1", (mid, *day)).fetchone() and \
+                conn.execute("SELECT 1 FROM daily WHERE meter_id = ? AND date = ? AND covered_s > 0", (mid, date.isoformat())).fetchone():
+            raise ValueError("edge_not_day_aligned")
+        return part
 
     def daily(self, ext_id: str, start: dt.date, end: dt.date) -> dict[dt.date, tuple[int, int, int]]:
         """{local date: (wh, covered_s, day_s)} for start <= date < end (only dates with a row)."""
@@ -1148,7 +1169,7 @@ class EnergyStore:
     def prune(self, *, raw_before: int, intervals_before: int, daily_before: dt.date, keep_intervals: Sequence[tuple[str, int, int]] = (),
               keep_readings: Sequence[tuple[str, int]] = ()) -> dict[str, int]:
         """Delete raw readings older than `raw_before`, quarter-hour buckets older than `intervals_before` (except the
-        ranges in `keep_intervals` = open drafts: (ext_id, start, end)) and daily rows before `daily_before`, in batches of
+        ranges in `keep_intervals` = open drafts and days that were split between two customers: (ext_id, start, end)) and daily rows before `daily_before`, in batches of
         PRUNE_BATCH rows per transaction (other writers get the gate between batches).
         FIX-CU5-2573 (review CU5-01): `keep_readings` ((ext_id, ts)) = the manual readings that can still be undone - each one and the
         accepted readings just before and after it stay, so the undo still finds the span the reading changed."""
@@ -1178,17 +1199,24 @@ class EnergyStore:
         rguard = "".join(" AND NOT (meter_id = ? AND ts = ?)" for _ in kept_rows)
         rargs: tuple[Any, ...] = tuple(v for k in sorted(kept_rows) for v in k)
         batch(f"DELETE FROM readings WHERE (meter_id, ts) IN (SELECT meter_id, ts FROM readings WHERE ts < ?{rguard} LIMIT ?)", (raw_before, *rargs), "readings")
-        keeps: list[tuple[int, int, int]] = []
+        keeps: dict[int, list[tuple[int, int]]] = {}
+        gaps: list[tuple[int, int, int]] = []
         if keep_intervals:
             with self.db.connection(mode="read", label="energy.prune.keep") as conn:
                 for ext, a, b in keep_intervals:
                     mid = self._mid(conn, ext, create=False)
-                    if mid is not None:
-                        keeps.append((mid, a, b))
-        guard = "".join(" AND NOT (meter_id = ? AND bucket >= ? AND bucket < ?)" for _ in keeps)
-        guard_args: tuple[Any, ...] = tuple(v for k in keeps for v in k)
-        batch(f"DELETE FROM intervals WHERE (meter_id, bucket) IN (SELECT meter_id, bucket FROM intervals WHERE bucket < ?{guard} LIMIT ?)",
-              (intervals_before, *guard_args), "intervals")
+                    if mid is not None and a < intervals_before:
+                        keeps.setdefault(mid, []).append((a, b))
+                for mid, ranges in keeps.items():  # what is between them goes; a split day stays for years, so there may be many (one condition for each would not do)
+                    at = 0
+                    for a, b in [*sorted(ranges), (intervals_before, intervals_before)]:
+                        if at < a and conn.execute("SELECT 1 FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT 1", (mid, at, a)).fetchone():
+                            gaps.append((mid, at, a))
+                        at = max(at, b)
+        others = f" AND meter_id NOT IN ({', '.join(str(m) for m in sorted(keeps))})" if keeps else ""
+        batch(f"DELETE FROM intervals WHERE (meter_id, bucket) IN (SELECT meter_id, bucket FROM intervals WHERE bucket < ?{others} LIMIT ?)", (intervals_before,), "intervals")
+        for gap in gaps:
+            batch("DELETE FROM intervals WHERE (meter_id, bucket) IN (SELECT meter_id, bucket FROM intervals WHERE meter_id = ? AND bucket >= ? AND bucket < ? LIMIT ?)", gap, "intervals")
         batch("DELETE FROM daily WHERE (meter_id, date) IN (SELECT meter_id, date FROM daily WHERE date < ? LIMIT ?)", (daily_before.isoformat(),), "daily")
         return removed
 
@@ -1240,6 +1268,32 @@ class EnergyStore:
         with self.db.connection(mode="read", label="energy.export_daily") as conn:
             rows = conn.execute("SELECT m.ext_id, d.date, d.wh, d.covered_s, d.day_s, d.quality_max FROM daily d JOIN meter_map m ON m.meter_id = d.meter_id ORDER BY m.ext_id, d.date").fetchall()
         return [{"meter": r[0], "date": r[1], "wh": r[2], "covered_s": r[3], "day_s": r[4], "quality_max": r[5]} for r in rows]
+
+    def export_split(self, days: Sequence[tuple[str, int, int]]) -> list[dict[str, Any]]:
+        """TURNOVER-HOUR-AND-CARD-2800: the quarter hours of the days that are split between two customers ((ext_id, start, end)). A daily total
+        cannot say what each of them used, so these go with every archive, as the totals do."""
+        with self.db.connection(mode="read", label="energy.export_split") as conn:
+            rows = [(ext, conn.execute("SELECT i.bucket, i.wh, i.covered_s, i.quality FROM intervals i JOIN meter_map m ON m.meter_id = i.meter_id "
+                                       "WHERE m.ext_id = ? AND i.bucket >= ? AND i.bucket < ? ORDER BY i.bucket", (ext, a, b)).fetchall()) for ext, a, b in days]
+        return [{"meter": ext, "quarters": [list(q) for q in quarters]} for ext, quarters in rows if quarters]
+
+    def import_split(self, days: list[dict[str, Any]], allowed: set[str], replace: bool) -> int:
+        """What `export_split` wrote, by the rules of `import_daily`: a merge fills only what is missing, a replacement takes the archive's
+        quarter hour unless the one here covers more of it."""
+        sql = "INSERT INTO intervals(meter_id, bucket, wh, covered_s, quality) VALUES (?, ?, ?, ?, ?) ON CONFLICT(meter_id, bucket) DO " + (
+            "UPDATE SET wh = excluded.wh, covered_s = excluded.covered_s, quality = excluded.quality WHERE excluded.covered_s >= intervals.covered_s" if replace else "NOTHING")
+        n = 0
+        with self._write("energy.import_split", durable=True) as conn:
+            for day in days:
+                ext = day.get("meter") if isinstance(day, dict) else None
+                if not isinstance(ext, str) or ext not in allowed or not isinstance(day.get("quarters"), list):
+                    continue
+                mid = self._mid(conn, ext, create=True)
+                for q in day["quarters"]:
+                    if isinstance(q, list) and len(q) == 4 and all(type(v) is int for v in q) and q[0] % BUCKET_S == 0 and 0 <= q[2] <= BUCKET_S:
+                        conn.execute(sql, (mid, *q))
+                        n += 1
+        return n
 
     def copy_to(self, dest: Path) -> None:
         """A consistent copy of energy.db (SQLite online backup API; readers and the sampler keep running)."""

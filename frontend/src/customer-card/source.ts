@@ -14,6 +14,7 @@ const holding = (h: CustomerHolding): Holding => {
   const at = [h.unit_id ? h.floor_name : '', h.building_name].filter(Boolean).join(', ');
   return {
     id: h.id, type: h.floor_id && !h.unit_id ? 'floor' : (h.kind ?? ''), place: h.unit_id ?? h.floor_id ?? '', what: placeText(h), where: at, from: h.starts_on ?? '', until: h.ends_on,
+    ...(h.starts_time ? { fromTime: h.starts_time } : {}), ...(h.ends_time ? { untilTime: h.ends_time, ...(h.running ? {} : { left: true }) } : {}),
     ...(h.unit_id ? {} : { whole: true }), ...(h.unit_id && h.building_id ? { href: residentHref(h.building_id, h.unit_id) } : {}),
   };
 };

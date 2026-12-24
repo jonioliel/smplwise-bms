@@ -62,17 +62,18 @@ class World:
                                                                "contacts": [self.g.cards[card]["id"]] if card else []}, 201)
         return self.customers[name]
 
-    def bill(self, name: str, period: tuple[str, str], *, issue: bool = True) -> dict[str, Any]:
+    def bill(self, name: str, period: tuple[str, str], *, issue: bool = True, over: list[str] | None = None) -> dict[str, Any]:
+        """`over`: the issued bills that have the same meter and days. They are said before the issue, and it is confirmed (BILL-SAME-DAYS-WARN-2800)."""
         b = self.api("POST", f"/energy/accounts/{self.accounts[name]['id']}/bills",
                      {"client_request_id": crid(), "period": {"from": period[0], "to": period[1]}}, 201)
         if issue:
-            b = self.issue(b)
+            b = self.issue(b, over=over or [])
         return b
 
-    def issue(self, bill: dict[str, Any], base: str = "/energy") -> dict[str, Any]:
-        """BILL-SAME-DAYS-WARN-2800: a meter that another bill charges for the same days is said before, and that is seen."""
+    def issue(self, bill: dict[str, Any], base: str = "/energy", over: list[str] | None = None) -> dict[str, Any]:
+        """What is said before the issue is seen. `over`: the bills that have to be said, None when it is not asked here."""
         said = self.api("GET", f"{base}/bills/{bill['id']}/before-issue")
-        assert not said["reason_required"], said
+        assert not said["reason_required"] and (over is None or [x["bill_id"] for x in said["billed"]] == over), said
         return self.api("POST", f"{base}/bills/{bill['id']}/issue", {"row_version": bill["row_version"], "client_request_id": crid(),
                                                                      **({"seen": said["revision"]} if said["revision"] else {})})
 

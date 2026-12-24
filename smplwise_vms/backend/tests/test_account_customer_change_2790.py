@@ -130,7 +130,10 @@ def test_two_cards_of_one_person_are_still_joined(w):  # noqa: F811
     set_switch(w.db, "customers.enabled", False)
     shop = w.ask("POST", f"{ENERGY}/customers", {"name": RUTH}, expect=201)
     account = w.account({"billing": {"id": shop["id"]}}, "[מונה 5]", name="חשמל רות", first="2026-08-01")
-    bill = w.issue(w.draft(account["id"], AUGUST))
+    draft = w.draft(account["id"], AUGUST)
+    told = w.ask("GET", f"{ENERGY}/bills/{draft['id']}/before-issue")  # BILL-SAME-DAYS-WARN-2800: the August of this meter was billed to Dana already
+    assert [(b["bill_id"], b["customer"]["name"], b["from"], b["to"]) for b in told["billed"]] == [(w.august["id"], OLD, "2026-08-01", "2026-08-31")]
+    bill = w.issue(draft, seen=told["revision"])
     set_switch(w.db, "customers.enabled", True)
     card = w.customer(RUTH, billing=False, not_same=[shop["id"]], holdings=[{"unit_id": w.ids["a9"], "starts_on": "2026-01-01"}])
     w.ask("POST", f"{URL}/suggestions", {"items": [{"energy_customer_id": shop["id"], "unit_id": w.ids["a9"], "card_ids": [], "same": True}]})

@@ -5,7 +5,10 @@ when; the log of the bill has the name and the reason too. The amount leaves the
 the hours that had it, and a jump over the last midnight of a period leaves both periods, each its own part.
 
 A removal of a draft is in its log (REMOVED, RESTORED), and an issued bill has it sealed in its document (`removed` of the meter). From there a
-correction takes it over, and the next bill of the account takes off what lies in its own days."""
+correction takes it over, and the next bill of the account takes off what lies in its own days.
+
+The false part of a jump is something that the counter showed. So when the calibration of the meter or its transformer ratio is corrected afterwards, what is
+taken off follows it exactly as the energy does (`today`), in all of these, also when the readings are not kept any more. The log of the bill says so."""
 from __future__ import annotations
 
 import datetime as dt
@@ -19,7 +22,8 @@ from typing import TYPE_CHECKING, Any
 from ..errors import ApiError, conflict
 from ..i18n import register, t
 from . import bill_readings
-from .bill_readings import UNITS, Jump, at_of
+from . import energy_calibration as cal
+from .bill_readings import UNITS, Jump, at_of, scales
 from .energy_consumption import iso
 
 if TYPE_CHECKING:
@@ -54,12 +58,25 @@ class Removal:
 
     def as_dict(self) -> dict[str, Any]:
         return {"at": self.jump.at, "amount": self.amount, "steps": list(self.jump.steps),
-                "parts": [[iso(a), iso(b), wh] for a, b, wh in self.jump.parts]}
+                "parts": [[iso(a), iso(b), wh] for a, b, wh in self.jump.parts], **({"scale": list(self.jump.scale)} if self.jump.scale else {})}
+
+    def today(self, conn: sqlite3.Connection, provider: Any = None) -> Removal:
+        """The same on the scale that the meter has now. `provider`: the readings of a computation; without them, what is saved."""
+        if not self.jump.scale:
+            return self
+        segments = getattr(provider, "segments", None)
+        segs = segments(self.meter_id) if segments else cal.segments(conn, self.meter_id)
+        if scales(segs, self.jump.parts) == self.jump.scale:
+            return self
+        now = [p for (a, b, wh), was in zip(self.jump.parts, self.jump.scale) for p in cal.spread(segs, int(a.timestamp()), int(b.timestamp()), Decimal(wh) / Decimal(was))]
+        parts = tuple((dt.datetime.fromtimestamp(a, dt.timezone.utc), dt.datetime.fromtimestamp(b, dt.timezone.utc), wh) for a, b, wh in now)
+        jump = replace(self.jump, parts=parts, scale=scales(segs, parts))
+        return replace(self, amount=cal.round_int(Decimal(self.amount) * jump.counted / self.jump.counted), jump=jump)
 
 
 def _read(meter_id: str, d: Mapping[str, Any], bill: str | None = None) -> Removal:
     parts = tuple((at_of(a), at_of(b), int(wh)) for a, b, wh in d["parts"])
-    return Removal(meter_id, int(d["amount"]), Jump(d["at"], tuple(d["steps"]), parts), d.get("bill") or bill)
+    return Removal(meter_id, int(d["amount"]), Jump(d["at"], tuple(d["steps"]), parts, tuple(d.get("scale") or ())), d.get("bill") or bill)
 
 
 def _sealed(bill: sqlite3.Row | None) -> list[tuple[Removal, dt.datetime]]:
@@ -82,19 +99,20 @@ def of_draft(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> list[Rem
     return list(out.values())
 
 
-def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date) -> list[Removal]:
+def before(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, provider: Any = None) -> list[Removal]:
     """Of the issued bill just before `start`: what of its jumps lies in later days is taken off there."""
     from . import bill_ledger as bl
 
     prev = bl.prev_bill(kind, conn, account_id, start)
-    return [replace(r, bill=r.bill or prev["number"]) for r, end in _sealed(prev) if any(b > end for _a, b, _wh in r.jump.parts)] if prev is not None else []
+    return [replace(r, bill=r.bill or prev["number"]).today(conn, provider) for r, end in _sealed(prev) if r.jump.goes_on(end)] if prev is not None else []
 
 
-def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces: sqlite3.Row | None) -> list[Removal]:
+def of(kind: BillKind, conn: sqlite3.Connection, account_id: str, start: dt.date, bill_id: str | None, replaces: sqlite3.Row | None,
+       provider: Any = None) -> list[Removal]:
     """Everything that a computation of this bill takes off, a jump once: what was decided in the bill itself comes first."""
-    own = of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None]
+    own = [r.today(conn, provider) for r in (of_draft(kind, conn, bill_id) if bill_id else [r for r, _end in _sealed(replaces) if r.bill is None])]
     have = {(r.meter_id, step) for r in own for step in r.steps}
-    return own + [r for r in before(kind, conn, account_id, start) if not any((r.meter_id, step) in have for step in r.steps)]
+    return own + [r for r in before(kind, conn, account_id, start, provider) if not any((r.meter_id, step) in have for step in r.steps)]
 
 
 def pending(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
@@ -123,6 +141,16 @@ def done(kind: BillKind, conn: sqlite3.Connection, bill: Mapping[str, Any], jump
 def _cover(removals: Iterable[Removal], jumps: Iterable[Iterable[str]]) -> bool:
     gone = {(r.meter_id, step) for r in removals for step in r.steps}
     return all((meter_id, step) in gone for meter_id, *steps in jumps for step in steps)
+
+
+def follow(kind: BillKind, conn: sqlite3.Connection, bill_id: str) -> None:
+    """The draft was computed. When the scale of a meter changed since something was taken off it, the log says how much it is now."""
+    from . import bill_ledger as bl
+
+    moved = [now for r in of_draft(kind, conn, bill_id) if (now := r.today(conn)) is not r]
+    names = {m["meter_id"]: m.get("name") for m in json.loads(bl.get_bill(kind, conn, bill_id)["snapshot_json"]).get("meters") or ()} if moved else {}
+    for r in moved:
+        bl.event(kind, conn, bill_id, REMOVED, None, {**_said(kind, r, names.get(r.meter_id) or r.meter_id), "rescaled": True})
 
 
 def inherit(kind: BillKind, conn: sqlite3.Connection, bill_id: str, replaces: sqlite3.Row, actor: Any) -> None:
@@ -156,7 +184,7 @@ def suggested(kind: BillKind, conn: sqlite3.Connection, meter_id: str, steps: It
                                 WHERE e.action = ? AND e.details_json LIKE ? AND b.state != 'void' ORDER BY e.rowid DESC LIMIT 20""", (REMOVED, f'%"{meter_id}"%')).fetchall():
         for r in of_draft(kind, conn, row["bill_id"]):
             if r.meter_id == meter_id and steps == set(r.steps):
-                return text(kind, r.amount)
+                return text(kind, r.today(conn).amount)
     return None
 
 

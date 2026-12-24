@@ -11,12 +11,13 @@ import pytest
 from conftest import as_user, bind
 from fake_smtp import FakeSMTP
 from notify_world import API, World, fake_push  # noqa: F401 - fixture
+from test_local_identity import lx  # noqa: F401 - fixture
 from test_camera_deny_rest_2790 import CAM_NAME, MORE, all_of, paper, told, w  # noqa: F401 - fixtures
 from test_page_access_sweep_2770 import own  # noqa: F401 - a fixture of theirs
 
 from smplwise import startup_steps
 from smplwise.db import Database
-from smplwise.services import notify, notify_channels, notify_email, notify_mail_people
+from smplwise.services import local_privacy, notify, notify_channels, notify_email, notify_mail_people
 from smplwise.services import notify_settings as ns
 from smplwise.services import push as push_svc
 
@@ -366,6 +367,85 @@ def test_many_long_addresses_are_counted_and_the_way_to_the_setting_is_never_cut
             conn.execute("INSERT INTO users(id, username, source, email, active, first_seen_at, last_seen_at) VALUES (?, ?, 'dev', ?, 1, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')", (f"dev-x{i}", f"x{i}", a))
     (row,) = _upgraded(mail, *addresses)
     assert addresses[0] in row["body"] and "ועוד 5" in row["body"] and "דואר יוצא" in row["body"] and len(row["body"]) < 180
+
+
+# ---------------------------------------------------------------- an address that is a person's no more
+
+def _recipients(world) -> list[str]:
+    return world.c.get(f"{API}/notify/email").json()["recipients"]
+
+
+def _erase(world, name: str) -> dict:
+    """What the janitor does with a removed person after the days of the setting."""
+    with world.db.connection() as conn:
+        conn.execute("UPDATE users SET active = 0, source = 'local' WHERE id = ?", (f"dev-{name}",))
+        return local_privacy.purge_user(conn, f"dev-{name}")
+
+
+def _no_address(world) -> list[dict]:
+    with world.db.connection(mode="read") as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM notifications WHERE dedupe_key = ? ORDER BY rowid", (notify_mail_people.EMPTY,))]
+
+
+@pytest.mark.parametrize("by_person", [True, False])
+def test_the_address_leaves_the_list_with_the_details_of_its_person(mail, by_person):
+    _save(mail, ADMIN, OPS2, OPS3, by_person=by_person)
+    assert _erase(mail, "ops3")["notify_settings.recipient"] == 1, "counted in the audit row of the deletion, without the address"
+    assert _recipients(mail) == [ADMIN, OPS2]
+    _camera(mail)
+    _fault(mail)
+    _send(mail)
+    assert OPS3 not in _got(mail)
+    assert _no_address(mail) == [], "there are others"
+
+
+def test_a_mail_that_waited_does_not_go_to_an_address_that_left(mail):
+    _save(mail, ADMIN, NOBODY)
+    mail.smtp.rcpt_reply = "451 4.3.0 try again later"
+    _camera(mail)
+    _send(mail)
+    mail.smtp.rcpt_reply = None
+    mail.smtp.messages.clear()
+    _save(mail, ADMIN)
+    _later(mail)
+    assert _got(mail) == [ADMIN]
+
+
+def test_an_address_that_somebody_else_has_stays(mail):
+    _own(mail, vera=OPS3)
+    _save(mail, ADMIN, OPS3)
+    assert "notify_settings.recipient" not in _erase(mail, "ops3")
+    assert _recipients(mail) == [ADMIN, OPS3]
+
+
+def test_the_administrators_are_told_when_no_address_is_left(mail):
+    _save(mail, OPS3)
+    with mail.db.connection() as conn:
+        conn.execute("UPDATE users SET display_name = 'Lee Someone' WHERE id = 'dev-ops3'")
+    _erase(mail, "ops3")
+    assert _recipients(mail) == [] and mail.c.get(f"{API}/notify/email").json()["configured"] is False
+    [row] = _no_address(mail)
+    assert row["state"] == "open" and "לא נשארה כתובת" in row["body"]
+    assert not [x for x in ("ops3", "Lee", "Someone") if x in json.dumps(row, ensure_ascii=False)], "nothing about whose address it was"
+    _save(mail, ADMIN)
+    assert [r["state"] for r in _no_address(mail)] == ["resolved"]
+
+
+@pytest.mark.parametrize("new,by_person,left", [("new@example.test", True, True), (None, True, True), ("LEE@example.test", True, False), ("new@example.test", False, False)])
+def test_an_address_that_is_changed_on_its_person_leaves_the_list(lx, new, by_person, left):  # noqa: F811
+    """The new one is not put in its place: who gets the mail of the installation is decided in the settings of the mail."""
+    lx.enable()
+    uid = lx.ready("lee")[0]["user"]["id"]
+    path = f"/api/v1/identity/local-users/{uid}"
+    assert lx.admin.patch(path, json={"email": "lee@example.test"}).status_code == 200
+    raw = {"host": "mail.example.test", "port": 25, "security": "none", "from": "arx@example.test", "recipients": ["Lee@example.test", NOBODY], "by_person": by_person}
+    with lx.db.connection() as conn:
+        conn.execute("UPDATE notify_settings SET email_json = ? WHERE id = 1", (json.dumps(raw),))
+    assert lx.admin.patch(path, json={"email": new}).status_code == 200
+    now = json.loads(lx.rows("SELECT email_json FROM notify_settings WHERE id = 1")[0]["email_json"])
+    assert now == {**raw, "recipients": [NOBODY] if left else raw["recipients"]}
+    said = json.loads(lx.rows("SELECT details_json FROM audit_log WHERE action = 'identity.local.user.updated' ORDER BY rowid DESC LIMIT 1")[0]["details_json"])
+    assert said["fields"] == (["email", "mail_recipient"] if left else ["email"])
 
 
 # ---------------------------------------------------------------- what it says

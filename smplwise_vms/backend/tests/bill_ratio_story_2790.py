@@ -1,6 +1,7 @@
 """METERS-RATIO-2790: the electricity bills of six accounts over two months - plain meters, a calibrated one, a replaced one, time-of-use prices
-and meters behind a transformer - as snapshots and as the printed page. It uses only what TRAIN-2780 (85b1fbf5e) has too: its record there
-(tests/fixtures/bill_ratio_2790.json) is what this version must answer for every bill (tests/test_meters_ratio_2790.py)."""
+and meters behind a transformer - as snapshots and as the printed page. It uses only what TRAIN-2780 (85b1fbf5e) has too, and since
+BILL-SAME-DAYS-WARN-2800 the confirmation that the second bill of one meter asks for: its record there (tests/fixtures/bill_ratio_2790.json)
+is what this version must answer for every bill (tests/test_meters_ratio_2790.py)."""
 from __future__ import annotations
 
 import copy
@@ -53,13 +54,11 @@ def draft(c, aid: str, frm: str, to: str) -> dict:
     return ok(c.post(f"{E}/accounts/{aid}/bills", json={"period": {"from": frm, "to": to}, "client_request_id": uuid.uuid4().hex}), 201)
 
 
-def issue(c, bill: dict) -> dict:
-    # BILL-SAME-DAYS-WARN-2800: the accounts here charge the same meters for the same days, and that is seen (the code of the record does not ask)
-    asked = c.get(f"{E}/bills/{bill['id']}/before-issue")
-    said = asked.json() if asked.status_code == 200 else {}
-    seen = {"seen": said["revision"]} if said.get("revision") else {}
-    why = {"reason": "checked"} if said.get("reason_required") else {}
-    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, **seen, **why}))
+def issue(c, bill: dict, said: dict | None = None) -> dict:
+    """`said`: what is told before the issue; somebody saw it, and an unusual reading has a reason (BILL-JUMP-HOLD-2800). None: there is nothing to
+    tell, and the bill is refused when there is."""
+    seen = {} if said is None else {"seen": said["revision"], **({"reason": "checked"} if said["reason_required"] else {})}
+    return ok(c.post(f"{E}/bills/{bill['id']}/issue", json={"row_version": bill["row_version"], "client_request_id": uuid.uuid4().hex, **seen}))
 
 
 def page(snapshot: dict) -> str:
@@ -106,7 +105,12 @@ def story(c, db, settings) -> dict[str, dict]:
     def keep(key: str, bill: dict) -> None:
         out[key] = {"snapshot": _plain(copy.deepcopy(bill["snapshot"]), names), "html": _plain(page(bill["snapshot"]), names)}
 
+    asked: dict[str, list[str]] = {}
     for n, aid in accounts.items():
-        keep(f"{n} 09", issue(c, draft(c, aid, "2026-09-01", "2026-09-30")))
+        september = draft(c, aid, "2026-09-01", "2026-09-30")
+        told = ok(c.get(f"{E}/bills/{september['id']}/before-issue"))
+        asked[n] = [b["account_name"] for b in told["billed"]]
+        keep(f"{n} 09", issue(c, september, told))
         keep(f"{n} 10", draft(c, aid, "2026-10-01", "2026-10-31"))
+    assert asked == {"plain": [], "hours": ["plain"], "eighty": [], "sixty": [], "eighty-hours": ["eighty"], "mixed": ["plain", "hours", "eighty", "eighty-hours"]}
     return out

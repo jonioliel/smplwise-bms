@@ -232,8 +232,9 @@ export interface BillSnapshot {
     expected_due_date: string | null;
     payment_terms: { mode: string; days: number | null; day_of_month: number | null };
   };
-  /** start_utc: the instant the period starts (local midnight of `from` in the account's zone) */
-  period: { from: string; to: string; days: number; start_utc?: string; end_utc?: string; timezone?: string };
+  /** start_utc: the instant the period starts (local midnight of `from` in the account's zone). from_time / to_time (HH:MM): only of a bill that
+   *  begins or ends inside a day (TURNOVER-HOUR-AND-CARD-2800) */
+  period: { from: string; to: string; days: number; start_utc?: string; end_utc?: string; timezone?: string; from_time?: string; to_time?: string };
   business: { name: string; registration_no: string; address: string; phone: string; email: string; accent_color: string; footer_note: string; logo: { sha256: string; mime: string } | null };
   customer: { id: string; customer_number: string; name: string; address: string; phone: string; email: string; tax_id: string };
   account: { id: string; name: string; tariff: { id: string; name: string; kind?: TariffKind }; formula: { text: string; sentence_he: string } };
@@ -588,6 +589,7 @@ export function eventText(e: Pick<BillEventWire, 'at' | 'action' | 'details'> & 
     case 'jump_removed':
     case 'jump_restored': {
       const p = { n: String(d.kwh ?? ''), meter: String(d.meter ?? ''), jump: String(d.jump ?? ''), name: e.actor?.display_name ?? '' };
+      if (d.rescaled) return tr('היחס או הכיול של המונה {meter} תוקנו, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש', p);
       const said = e.action === 'jump_removed' ? tr('הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}', p) : tr('הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}', p);
       return said + (d.from_bill ? tr(', כמו בחשבון {no}', { no: String(d.from_bill) }) : d.reason ? tr('. הסיבה: {reason}', { reason: String(d.reason) }) : '');
     }

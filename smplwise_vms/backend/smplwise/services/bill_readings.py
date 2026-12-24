@@ -15,13 +15,14 @@ The steps are known from the readings themselves, which are kept for a while. Da
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from .energy_consumption import iso, measured_before
+from . import energy_calibration as cal
+from .energy_consumption import QUARTER_S, iso, measured_before, quarter
 
 if TYPE_CHECKING:
     from .bill_ledger import BillKind
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
 # the stores keep integers: Wh of electricity, millilitres of water; a bill says kWh with 2 places and m3 with 3
 UNITS = {"kwh": (1000, Decimal("0.01")), "m3": (1_000_000, Decimal("0.001"))}
 PART = Decimal("0.01")
+QUARTER = dt.timedelta(seconds=QUARTER_S)
 LOW_LIMIT = "low_limit"
 
 
@@ -38,13 +40,28 @@ class Jump:
     at: str  # of the first
     steps: tuple[str, ...]  # the time of each
     parts: tuple[tuple[dt.datetime, dt.datetime, int], ...]  # from, to, how much; each is counted evenly over its time
+    scale: tuple[str, ...] = ()  # of each part, what the counter stood for (energy_calibration.scale); empty: this source has no scale
 
     @property
     def counted(self) -> int:
         return sum(wh for _a, _b, wh in self.parts)
 
     def inside(self, start: dt.datetime, end: dt.datetime) -> Decimal:
-        """How much of it was counted in [start, end)."""
+        """How much of it a bill of [start, end) has: what was counted then, and a quarter of an hour that is cut is split by time, as the
+        energy itself is (energy_consumption.between)."""
+        if end <= start:
+            return Decimal(0)
+        first, last = quarter(start), quarter(end)
+        return self._over(first, last) + self._of_a_quarter(last, end) - self._of_a_quarter(first, start)
+
+    def goes_on(self, at: dt.datetime) -> bool:
+        """Whether some of it belongs to the bill that begins at `at`."""
+        return self.inside(at, max(at, *(b for _a, b, _wh in self.parts)) + QUARTER) > 0
+
+    def _of_a_quarter(self, first: dt.datetime, until: dt.datetime) -> Decimal:
+        return self._over(first, first + QUARTER) * Decimal((until - first).total_seconds()) / QUARTER_S if until > first else Decimal(0)
+
+    def _over(self, start: dt.datetime, end: dt.datetime) -> Decimal:
         both = [(wh, (min(b, end) - max(a, start)).total_seconds(), (b - a).total_seconds()) for a, b, wh in self.parts]
         return sum((Decimal(wh) * Decimal(now) / Decimal(whole) for wh, now, whole in both if now > 0), Decimal(0))
 
@@ -60,6 +77,10 @@ class Readings:
 
 def at_of(value: str) -> dt.datetime:
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def scales(segs: Sequence[cal.Segment] | None, parts: Iterable[tuple[dt.datetime, dt.datetime, int]]) -> tuple[str, ...]:
+    return () if segs is None else tuple(cal.scale(segs, int(a.timestamp()), int(b.timestamp())) for a, b, _wh in parts)
 
 
 def _deleted_until(provider: Any, meter_id: str, start: dt.datetime, end: dt.datetime) -> dt.datetime | None:
@@ -100,7 +121,7 @@ class _Line:
 def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mapping[str, list[dict[str, Any]]] | None = None) -> Readings:
     """Oldest first; `amount` in the unit of the bill (kWh, m3), None when the reading was lower than the one before it. `also`: by meter, what the next
     computation takes off and this one did not yet (bill_removed.pending)."""
-    steps, period = getattr(provider, "steps", None), snapshot.get("period")
+    steps, segments, period = getattr(provider, "steps", None), getattr(provider, "segments", None), snapshot.get("period")
     if steps is None or not period:
         return Readings()
     whole, places = UNITS[kind.quantity]
@@ -131,7 +152,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         removed += [{"meter": meter, "at": r["at"], "day": at_of(r["at"]).astimezone(tz).date().isoformat(), "amount": r[kind.quantity], "jump": r["jump"],
                      "bill": r["bill"]} for r in off]
         settled = {step for r in off for step in r["steps"]}
-        for s in steps(m["meter_id"], since, end):
+        for s in steps(m["meter_id"], quarter(since), quarter(end + QUARTER - dt.timedelta(seconds=1))):  # a quarter that is cut is on two bills, with its steps
             if iso(s.at) in settled:
                 continue
             day = (m["meter_id"], s.kind, s.at.astimezone(tz).date())
@@ -168,7 +189,7 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
 
     def span(meter_id: str) -> tuple[dict[str, Any], dt.datetime, dt.datetime]:
         m = next(m for m in snapshot["meters"] if m["meter_id"] == meter_id)
-        return m, at_of(m["start"]["at"]), at_of(m["end"]["at"])
+        return m, at_of(m["start"]["at"]) if m["start"]["kind"] == "carried" else start, at_of(m["end"]["at"])
 
     def ordinary(meter_id: str) -> Decimal:
         """What the meter used in a second of this bill, its unusual jumps left out."""
@@ -186,9 +207,9 @@ def read(kind: BillKind, provider: Any, snapshot: Mapping[str, Any], also: Mappi
         row = said(line)
         odd.append(row)
         if line.kind == "jump" and line.parts:
-            jump = can[(line.meter["id"], row["at"])] = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts))
+            jump = can[(line.meter["id"], row["at"])] = Jump(row["at"], tuple(iso(x) for x in line.steps), tuple(line.parts), scales(segments(line.meter["id"]) if segments else None, line.parts))
             _m, a, b = span(line.meter["id"])
-            row["partly"] = any(p < a or q > b for p, q, _wh in jump.parts)
+            row["partly"] = jump.inside(a, b) < jump.counted
             rate = ordinary(line.meter["id"])
             false = sum((max(Decimal(0), wh - rate * Decimal((q - p).total_seconds())) for p, q, wh in jump.parts), Decimal(0))
             row["take_off"] = next((str(x) for x in ((n / whole).quantize(places) for n in (false, Decimal(jump.counted))) if x), None)

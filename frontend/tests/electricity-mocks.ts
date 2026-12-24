@@ -81,6 +81,8 @@ export interface MockOptions {
   settings?: 'ready' | 'error';
   /** METER-SETTINGS-2790: the server names the times of the measurements, the oldest of each kind and the free space */
   volume?: { oldest: Record<string, string | null>; free: number | null };
+  /** Days that are split between two customers (TURNOVER-HOUR-AND-CARD-2800); without it the server is one that does not say. */
+  splitDays?: number;
   /** the month-to-date read fails (the screen shows dashes) */
   consumptionFails?: boolean;
   /** the devices tree (the floors of the areas) is refused */
@@ -434,7 +436,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
         editable: { 'energy.raw_retention_days': sys, 'energy.interval_retention_months': sys, 'energy.bill_retention_years': sys, 'energy.draft_retention_days': mgr, 'energy.measure_detail_days': sys, 'energy.measure_summary_months': sys },
         ranges: { 'energy.raw_retention_days': { min: 7, max: 366 }, 'energy.interval_retention_months': { min: 3, max: 120 }, 'energy.bill_retention_years': { min: 1, max: 15 }, 'energy.draft_retention_days': { min: 7, max: 365 }, 'energy.measure_detail_days': { min: 1, max: 366 }, 'energy.measure_summary_months': { min: 1, max: 120 } },
         storage: {
-          energy_db_bytes: 308 * MB, ...(vol && { disk_free_bytes: vol.free, state_history: { days: 30, sensors: 26, rows: 1000, bytes: 64_000 } }),
+          energy_db_bytes: 308 * MB, ...(opts.splitDays !== undefined && { split_days: opts.splitDays }), ...(vol && { disk_free_bytes: vol.free, state_history: { days: 30, sensors: 26, rows: 1000, bytes: 64_000 } }),
           classes: Object.fromEntries(Object.entries({ raw: 212, intervals: 96, daily: 2, ...(vol && { drafts: 0, measure_detail: 3, measure_summary: 1 }) }).map(([k, mb]) => [k, { rows: 1, bytes_estimate: mb * MB, ...(vol && { oldest_at: vol.oldest[k] ?? null }) }])),
           estimate: { meters: st.meters.length },
         },

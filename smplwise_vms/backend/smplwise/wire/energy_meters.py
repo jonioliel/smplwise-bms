@@ -451,6 +451,8 @@ class EnergyStorage(WireModel):
     # METER-SETTINGS-2790: free on the disk of the data; null = it could not be read
     disk_free_bytes: int | None = None
     state_history: EnergyStateHistory | None = None
+    # TURNOVER-HOUR-AND-CARD-2800: how many days of a meter are split between two customers; their quarter hours are never deleted
+    split_days: int = 0
     classes: EnergyStorageClasses
     estimate: EnergyStorageEstimate
 

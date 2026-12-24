@@ -141,6 +141,7 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_disk_error": ("תקלה בדיסק במקליט", "A disk fault in the recorder"),
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
+    "health.mail_no_address": ("בדואר היוצא לא נשארה כתובת לשליחה", "The outgoing mail has no address left to send to"),
     # services/notify_mail_people.py (notify.mail_people): the addresses the notification names, and how many more there are
     "mail.more": ("{names} ועוד {n}", "{names} and {n} more"),
     # services/recorder_health.py (recorder.* notifications: the detail)
@@ -345,6 +346,12 @@ NOTES: dict[str, tuple[str, str]] = {
     # CUSTOMER-TURNOVER-2780: the last bill of a customer who left; there is no next one to carry anything
     "bill.final": ("חשבון סופי: הצריכה מחויבת עד {day}, ואחרי היום הזה החשבון סגור.",
                    "Final bill: the usage is charged until {day}, and the account is closed after that day."),
+    # TURNOVER-HOUR-AND-CARD-2800: a day that is split between the one who left and the one who entered
+    "bill.final_at": ("חשבון סופי: הצריכה מחויבת עד {at}, ואחרי השעה הזו החשבון סגור.",
+                      "Final bill: the usage is charged until {at}, and the account is closed after that hour."),
+    "bill.begins_at": ("החשבון מתחיל ב-{at}. מה שנצרך לפני כן באותו יום לא נכלל בו.", "The bill begins on {at}. What was used earlier that day is not in it."),
+    "bill.split_by_time": ("הערכה: {at} היא באמצע רבע שעה של מדידה, מ-{start} עד {end}. הצריכה של רבע השעה הזה חולקה לפי הזמן.",
+                           "An estimate: {at} is inside a measured quarter of an hour, from {start} to {end}. The usage of that quarter was split by time."),
     "bill.final_last_reading": ("המונה {name} לא דיווח עד סוף התקופה. החשבון נסגר לפי הקריאה האחרונה שהתקבלה, ב-{at}.",
                                 "Meter {name} did not report until the end of the period. The account is closed by the last reading that was received, "
                                 "on {at}."),

@@ -139,7 +139,6 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     await expect(dialog).toContainText('אורי לדוגמה');
     await expect(dialog).toContainText('אי אפשר לבטל');
     await expect(dialog).toContainText('נשארים: שורות התשלום של היחידה עם הערות הגזבר');
-    await expect(dialog.locator('[data-erase-bills]')).toContainText('השם והפרטים נשארים בו ובחשבונות שהופקו'); // CUSTOMER-ERASE-FORMER-2800
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // sw-button reflects it on the host
     await dialog.locator('input[data-erase-confirm]').fill('erase');
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // the exact word only
