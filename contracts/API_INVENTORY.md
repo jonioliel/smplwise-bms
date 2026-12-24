@@ -1792,7 +1792,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | shift | POST | `/api/v1/shift/alerts/impact` | SHIFT-ALERT-2820: before a team is saved: who will stop being woken, by name. Nothing is written. |
 | shift | GET | `/api/v1/shift/alerts/{notification_id}` | SHIFT-ALERT-2820: one alert: who was told and how, who holds it, the next step. |
 | shift | POST | `/api/v1/shift/alerts/{notification_id}/done` | SHIFT-ALERT-2820: handled (the holder, or a team manager). |
-| shift | POST | `/api/v1/shift/alerts/{notification_id}/pass` | SHIFT-ALERT-2820: give it to somebody on the shift or to the backup, who is told (the holder, or a team manager). |
+| shift | POST | `/api/v1/shift/alerts/{notification_id}/pass` | SHIFT-ALERT-2820: give it to somebody on the shift or to the backup, who is woken like the shift and has to open it within the team's time, or the steps begin again (the holder, or a team manager). |
 | shift | POST | `/api/v1/shift/alerts/{notification_id}/take` | SHIFT-ALERT-2820: take it. Exactly one person gets `taken`; everybody else is told who has it. |
 | shift | GET | `/api/v1/shift/board` | SHIFT-ROSTER-2820: the slots of up to 31 days, what is missing from now on, the swaps of those days. |
 | shift | GET | `/api/v1/shift/end` | SHIFT-ROSTER-2820: the draft of the handover, as `/shift-handovers/current` gives it, and the events that are still open. |
@@ -1823,7 +1823,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | shift | POST | `/api/v1/shift/teams` | SHIFT-ROSTER-2820: a new team with its first pattern (shift.manage in its place; audited). |
 | shift | DELETE | `/api/v1/shift/teams/{team_id}` | SHIFT-ROSTER-2820: close a team (shift.manage in its place). Its history stays; its kinds go back to whoever receives them without a team. |
 | shift | GET | `/api/v1/shift/teams/{team_id}` | SHIFT-ROSTER-2820: one team. |
-| shift | PUT | `/api/v1/shift/teams/{team_id}` | SHIFT-ROSTER-2820: the name, the backup and the time to take an alert (team manager); the place, the kinds and the manager (shift.manage there). |
+| shift | PUT | `/api/v1/shift/teams/{team_id}` | SHIFT-ROSTER-2820: the name, the backup and the time to take an alert (team manager); the place, the kinds, the manager, and a time that is |
 | shift | POST | `/api/v1/shift/teams/{team_id}/members` | SHIFT-ROSTER-2820: add people: in the first open places of the order and then at its end from tomorrow on, or without a place. |
 | shift | POST | `/api/v1/shift/teams/{team_id}/members/{user_id}/leave` | SHIFT-ROSTER-2820: a person leaves the team: who takes the shifts of the next 14 days, and what becomes of the place. `dry_run` shows and writes nothing. |
 | shift | PUT | `/api/v1/shift/teams/{team_id}/pattern` | SHIFT-ROSTER-2820: the hours, the numbers and the rotation from a day on (team manager). What was worked before does not change. |
