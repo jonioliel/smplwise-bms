@@ -70,7 +70,8 @@ export class NewNumberBills extends LitElement {
     this.dispatchEvent(new CustomEvent<NewNumberSaid>('new-number', { detail: { reading, read: this.n, shown: this.failed || !!(this.n && numberWords(this.n)), written } }));
   }
 
-  private async read(again = false): Promise<void> {
+  /** `written`: the revision that a write of here was answered with. The result is told only with a reading that has it. */
+  private async read(again = false, written = 0): Promise<void> {
     const id = this.cardId;
     // the server answers whoever manages the residents of the building, has their page, and keeps the bills
     if (!id || !residentBillsOn() || !canAnywhere('tenants.manage') || !canOpen('#/tenants/residents') || !(canAnywhere('energy.bills') || canAnywhere('water.bills'))) return;
@@ -81,7 +82,7 @@ export class NewNumberBills extends LitElement {
       const n = await newNumberOf(id);
       if (this.turn !== turn) return;
       // two readings at once share one answer, so this one can be from before the card moved
-      if (n.revision < this.revision && !again) return await this.read(true);
+      if (n.revision < Math.max(this.revision, written) && !again) return await this.read(true, written);
       this.reading = this.failed = false;
       this.n = n;
     } catch (e) {
@@ -90,7 +91,7 @@ export class NewNumberBills extends LitElement {
       this.n = null;
       this.failed = !(e instanceof ApiError && (e.status === 403 || e.status === 404)); // he may not see it, or residents get no bills here
     }
-    this.say(false);
+    this.say(written > 0 && !!this.n && this.n.revision >= written);
   }
 
   /** The row stays as it is until the answer, and the keyboard with it. */
@@ -117,12 +118,7 @@ export class NewNumberBills extends LitElement {
     try {
       const now = await (yes ? confirmNewNumber(n) : withdrawNewNumber(n));
       if (this.cardId !== n.card_id) return;
-      this.turn++;
-      const asked = this.reading;
-      this.reading = false;
-      if (!(this.n && this.n.revision > now.revision)) this.n = now; // somebody wrote after it, and that was read already
-      this.say(true);
-      if (asked) await this.read(); // it may have been asked after a later writing
+      await this.read(false, now.revision); // the row says the new state when it was read, and not before
     } catch (e) {
       if (this.cardId !== n.card_id) return;
       this.error = describeError(e);
