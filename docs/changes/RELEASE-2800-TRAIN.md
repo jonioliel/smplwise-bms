@@ -31,7 +31,7 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 15 | BILL-PAPER-HOW-TO-PAY-2800 | `3a300aed3` | `7c3904881` |
 | 16 | BILL-HOW-TO-PAY-2800: rows 9 and 15 together are all of it | `0b071dc97`, `3a300aed3` | `41d422a25`, `7c3904881` |
 | 17 | EMPTY-DAYS-SUM-2800 | `43cc297cb`, `60b0f9f91` | `9ead078fe`, `d7cfb2538` |
-| 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c` | `6f5304588`, `cda5dc9a4` |
+| 18 | TENANT-COUNT-2800, and after it a former resident with several units (`14f5a790c`; read by somebody else) | `62c4cb5a2`, `14f5a790c`, `0ed2e41f1` | `6f5304588`, `cda5dc9a4`, `f7371d920` |
 | 19 | A11Y-EXTREME-2800, and after it the two small findings of its review (`c42ae75a7`) | `9c9ef65f1`, `c42ae75a7` | `070f868d6`, `5dd9eb942` |
 | 20 | METER-NAME-ORDER-2800 | `41d72877c` | `cbcb6d4c9` |
 | 21 | METER-TREE-ONLY-MAIN-2800 | `865753286`, `e7530e6fc` | `e23a2a350`, `42ee4ba4b` |
@@ -44,14 +44,14 @@ money or permissions. The list closes on 2026-12-25 at 18:00 and the full gate i
 | 28 | METER-REPLACE-START-2800 | `d69befb3e` | `afcd711ef` |
 | 29 | MAIL-BY-PERSON-2800 | `d69befb3e` | `afcd711ef` |
 | 30 | UNIT-WINDOW-LEAK-2800 | `5ecc2389f` | `e36e49d7c` |
-| 31 | FLAKY-WAITS-2800 | `4690c1a07` | `51adc1bbd` |
+| 31 | FLAKY-WAITS-2800 | `4690c1a07`, `5533425ad` | `51adc1bbd`, `57b1a679d` |
 | 32 | CUSTOMER-PHONE-SCOPE-2800 | `c36e1d456` | `1aa8703c0` |
 | 33 | METER-LEVEL-MEMORY-2800 | `f7c471a14` | `5bd2f32f6` |
-| 34 | METER-LIMIT-FIELD-2800 | `da16a57ab` | `4460ec9ca` |
+| 34 | METER-LIMIT-FIELD-2800 | `da16a57ab`, `d89ef0db7` | `4460ec9ca`, `70141828f` |
 | 35 | METER-SETTINGS-OLDEST-2800 | `15d19b59e` | `753883943` |
 | 36 | BILL-WHOLE-STORY-2800 | `dfbd00cb8` | `2a37e48df` |
 | 37 | METER-SUM-SETTINGS-2800 | `0a154ead4` | `47fea780a` |
-| 38 | WATER-BILL-WORDS-2800 | `c0e59d808`, `23880a8dc` | `35632c151`, `c00afed5c` |
+| 38 | WATER-BILL-WORDS-2800 | `c0e59d808`, `7c08276ab` | `35632c151`, `c00afed5c`, `7d7d60548` |
 | 39 | BILL-REVIEW-FIXES-2800 | `533cf5eb9`, `86cb6cecc`, `8db287876`, `a723eb3f0` | `e89f0a136`, `baca1322e`, `d979c425d`, `c77c16399` |
 | 40 | BILL-WORDS-CLEAR-2800 | `c5e5f4a55` | `410e93cf9` |
 | 41 | ROLLBACK-ORDER-2800 | `8b224663d` | `037781bdf` |

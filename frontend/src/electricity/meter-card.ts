@@ -154,7 +154,6 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   protected beforeLoad() {
     if (this.log?.meter_id !== this.meterId) this.log = null;
-    if (this.dlg === 'ratio') this.dlg = ''; // what was typed is about the meter it was opened on
   }
 
   protected afterLoad() {
@@ -198,15 +197,15 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   /** After a reading or a calibration: the readings, the current value and the list all change. */
   private async onReadingsSaved(e: CustomEvent<ReadingLog>) {
-    this.log = e.detail;
+    if (e.detail.meter_id === this.meterId) this.log = e.detail;
     this.fire('changed');
     await this.refresh();
     void this.loadSeries();
   }
 
   /** METERS-RATIO-2790: after a correction the reading, the consumption, the counter lives and the typed readings all change. */
-  private async onRatioSaved() {
-    this.dlg = '';
+  private async onRatioSaved(d: MeterDetail) {
+    this.closeDialog(d);
     this.fire('changed');
     await this.refresh();
     void this.loadSeries();
@@ -222,15 +221,15 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   private async toggleStatus() {
     const d = this.detail;
-    if (!d || this.busy) return;
+    if (!d || this.busy || !this.isOn(d)) return;
     this.busy = true;
     this.actionError = '';
     try {
       await (d.status === 'paused' ? resumeMeter(d) : pauseMeter(d));
       this.fire('changed');
-      await this.load();
+      if (this.isOn(d)) await this.load();
     } catch (err) {
-      this.actionError = describeError(err);
+      if (this.isOn(d)) this.actionError = describeError(err);
     } finally {
       this.busy = false;
     }
@@ -243,11 +242,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.actionError = '';
     try {
       await removeMeter(d);
-      this.dlg = '';
+      this.closeDialog(d);
       this.fire('changed');
-      this.fire('close');
+      if (this.isOn(d)) this.fire('close');
     } catch (err) {
-      this.actionError = describeError(err);
+      if (this.isOn(d)) this.actionError = describeError(err);
     } finally {
       this.busy = false;
     }
@@ -268,7 +267,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
       }, 80),
     );
     // the duplicate check compares with the other meters (paused ones too); a failed read leaves the check to the server
-    void listMeters().then((l) => (this.otherNames = l.filter((m) => m.id !== d.id).map((m) => m.name))).catch(() => undefined);
+    void listMeters().then((l) => this.isOn(d) && (this.otherNames = l.filter((m) => m.id !== d.id).map((m) => m.name))).catch(() => undefined);
   }
 
   private async rename() {
@@ -281,10 +280,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.nameError = '';
     try {
       await renameMeter(d, chk.name);
-      this.dlg = '';
+      this.closeDialog(d);
       this.fire('changed');
       await this.refresh();
     } catch (err) {
+      if (!this.isOn(d)) return;
       if (err instanceof ApiError && err.code === 'revision_conflict') {
         this.nameError = tr('מישהו אחר שינה את המונה בינתיים. הנתונים רועננו, בדקו את השם ושמרו שוב.');
         await this.refresh();
@@ -314,10 +314,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.placeError = '';
     try {
       await placeMeter(d, { ...placeIds(this.newPlace, this.places), main: this.newMain });
-      this.dlg = '';
+      this.closeDialog(d);
       this.fire('changed');
       await this.refresh();
     } catch (err) {
+      if (!this.isOn(d)) return;
       this.placeError = describeError(err);
       if (err instanceof ApiError && err.code === 'revision_conflict') await this.refresh();
     } finally {
@@ -327,7 +328,7 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
 
   private async setLimit(kw: number): Promise<number | null> {
     const d = this.detail;
-    return d ? storeLimit(d, async () => (this.detail = await getMeter(this.meterId)), (m) => m.max_kw, (m) => setLimit(m, kw)) : null;
+    return d ? storeLimit(d, async () => this.show(await getMeter(d.id)), (m) => m.max_kw, (m) => setLimit(m, kw)) : null;
   }
 
   private get ratio(): number {
@@ -384,13 +385,15 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
     this.replaceError = '';
     try {
       if (!this.replacePv) {
-        this.replacePv = await previewReplaceMeter(d, body);
+        const pv = await previewReplaceMeter(d, body);
+        if (this.isOn(d)) this.replacePv = pv;
         return;
       }
-      this.detail = await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk });
-      this.dlg = '';
+      this.show(await replaceMeter(d, { ...body, note: this.note.trim() || undefined, confirm: this.replacePv.needs_confirm && this.replaceOk }));
+      this.closeDialog(d);
       this.fire('changed');
     } catch (err) {
+      if (!this.isOn(d)) return;
       const pv = err instanceof ApiError && err.code === 'replacement_needs_confirm' ? (err.body.details?.preview as ReplacePreview | undefined) : undefined;
       if (pv) {
         this.replacePv = pv;
@@ -516,9 +519,10 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
   }
 
   protected renderDialogs() {
+    const d = this.detail;
     const finalBad = !!this.replaceError && !this.finalReading;
     return html`
-      <sw-dialog ?open=${this.dlg === 'remove'} heading=${tr('הסרת המונה')} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
+      <sw-dialog ?open=${this.dlg === 'remove'} heading=${tr('הסרת המונה')} subheading=${d ? this.titles(d).heading : ''} data-meter-remove-dialog @close=${() => (this.dlg = '')}>
         <div>${tr('המונה יוסר מהרשימה. הנתונים שנאספו יישמרו.')}</div>
         ${this.actionError && this.dlg === 'remove' ? html`<div class="alert err" role="alert">${this.actionError}</div>` : nothing}
         <sw-button slot="footer" variant="danger" data-meter-remove-confirm ?disabled=${this.busy} @click=${() => void this.confirmRemove()}>${tr('הסרה')}</sw-button>
@@ -556,11 +560,11 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <sw-button slot="footer" variant="primary" data-place-save ?disabled=${this.busy || !this.places} @click=${() => void this.savePlace()}>${tr('שמירה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
-      ${this.dlg === 'silent' && this.detail
-        ? html`<elec-silent-dialog .meters=${[this.detail]} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-silent-dialog>`
+      ${this.dlg === 'silent' && d
+        ? html`<elec-silent-dialog .meters=${[d]} @close=${() => (this.dlg = '')} @saved=${() => this.saved(d)}></elec-silent-dialog>`
         : nothing}
-      ${this.dlg === 'limit' && this.detail
-        ? html`<elec-limit-dialog .value=${this.detail.max_kw ?? 0} .ratio=${this.ratio} .save=${(kw: number) => this.setLimit(kw)} @close=${() => (this.dlg = '')} @saved=${() => { this.dlg = ''; this.fire('changed'); void this.refresh(); }}></elec-limit-dialog>`
+      ${this.dlg === 'limit' && d
+        ? html`<elec-limit-dialog .value=${d.max_kw ?? 0} .ratio=${this.ratio} .save=${(kw: number) => this.setLimit(kw)} @close=${() => (this.dlg = '')} @saved=${() => this.saved(d)}></elec-limit-dialog>`
         : nothing}
       <sw-dialog ?open=${this.dlg === 'replace'} heading=${tr('החלפת מונה')} data-meter-replace-dialog @close=${() => (this.dlg = '')}>
         <div class="form">
@@ -575,10 +579,10 @@ export class ElecMeterCard extends MeterCardBase<MeterDetail, 'remove' | 'replac
         <sw-button slot="footer" variant="primary" data-replace-save ?disabled=${this.busy || (!!this.replacePv?.needs_confirm && !this.replaceOk)} @click=${() => void this.replace()}>${this.replacePv ? tr('אישור והחלפה') : tr('בדיקה לפני החלפה')}</sw-button>
         <sw-button slot="footer" @click=${() => (this.dlg = '')}>${tr('ביטול')}</sw-button>
       </sw-dialog>
-      ${this.dlg === 'ratio' ? html`<elec-ratio-dialog .meter=${this.detail} @close=${() => (this.dlg = '')} @saved=${() => void this.onRatioSaved()}></elec-ratio-dialog>` : nothing}
-      ${this.dlg === 'reading' || this.dlg === 'calibrate' || this.dlg === 'undo-reading' || this.dlg === 'undo-calibration'
+      ${this.dlg === 'ratio' && d ? html`<elec-ratio-dialog .meter=${d} @close=${() => (this.dlg = '')} @saved=${() => void this.onRatioSaved(d)}></elec-ratio-dialog>` : nothing}
+      ${d && (this.dlg === 'reading' || this.dlg === 'calibrate' || this.dlg === 'undo-reading' || this.dlg === 'undo-calibration')
         ? html`<elec-reading-dialogs .meterId=${this.meterId} .ratio=${this.ratio} .log=${this.log} .kind=${this.dlg} .targetId=${this.dlgDetail?.id ?? ''} .presetFactor=${this.dlgDetail?.factor ?? ''}
-            .presetAnchor=${this.dlgDetail?.anchor ?? ''} @close=${() => { this.dlg = ''; this.dlgDetail = null; }} @saved=${(e: CustomEvent<ReadingLog>) => void this.onReadingsSaved(e)}></elec-reading-dialogs>`
+            .presetAnchor=${this.dlgDetail?.anchor ?? ''} @close=${() => this.closeDialog(d)} @saved=${(e: CustomEvent<ReadingLog>) => void this.onReadingsSaved(e)}></elec-reading-dialogs>`
         : nothing}`;
   }
 }

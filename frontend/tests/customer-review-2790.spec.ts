@@ -5,6 +5,7 @@ import { fmtDate } from '../src/electricity/elec-format';
 import { bills } from './customer-card-bills-mock';
 import { previewWire } from './customer-card-wire';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 import { at } from './page-access-mock';
 
 // CUSTOMER-REVIEW-2790: the form of a new customer saves what was chosen, asks about everybody who may be the same one, and says which days wait for a bill
@@ -112,9 +113,15 @@ for (const lang of ['he', 'en'] as const) {
         await expect(question).toBeVisible();
         shown.add(await who());
         if (!i) {
+          await settle(page);
           await whole(page, question);
-          const [line, yes, no] = await Promise.all([question, ask.locator('[data-same]').last(), ask.locator('[data-other]')].map((l) => l.boundingBox()));
-          for (const b of [yes, no]) expect((b?.x ?? -1) >= (line?.x ?? 0) - 1 && (b?.x ?? 0) + (b?.width ?? 9999) <= (line?.x ?? 0) + (line?.width ?? 0) + 1, 'the buttons keep the margin of the window').toBe(true);
+          // the window opens with a movement: its edges are read together, once it stands (FLAKY-WAITS-2800)
+          const out = await ask.evaluate((el) => {
+            const box = (sel: string) => [...el.shadowRoot!.querySelectorAll(sel)].at(-1)!.getBoundingClientRect();
+            const line = box('[data-same-question]');
+            return ['[data-same]', '[data-other]'].filter((key) => box(key).left < line.left - 1 || box(key).right > line.right + 1);
+          });
+          expect(out, 'the buttons keep the margin of the window').toEqual([]);
           await shot(page, '02-same-first-of-four', lang);
         }
         const before = await who();
