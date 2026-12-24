@@ -1,9 +1,9 @@
-"""BILL-REVIEW-FIXES-2800 (docs/changes/BILL-REVIEW-FIXES-2800.md): five corrections of the bills of 2.80.
+"""BILL-REVIEW-FIXES-2800 (docs/changes/BILL-REVIEW-FIXES-2800.md): six corrections of the bills of 2.80.
 
 A correction goes on after its account was deleted. A false jump that was taken off an issued bill is not counted either where the days are
 counted from the readings: the months of a resident, the periods of the account and the empty days of a turnover. Days that need no bill do
 not wait for one on the page of the resident. The paper says what the consumption of a meter is, also when something was taken off it, and
-the note about it is never cut. Electricity and water; every name and number is invented."""
+the note about it is never cut, and no other cause is given for the same difference. Electricity and water; every name and number is invented."""
 from __future__ import annotations
 
 import dataclasses

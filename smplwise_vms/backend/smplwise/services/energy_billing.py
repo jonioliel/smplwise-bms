@@ -1049,7 +1049,8 @@ def _swap_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow, 
 
 def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, ratio_changed: bool = False) -> list[dict[str, Any]]:
     """BILL-start-reading: say where the opening reading of a meter comes from when it is not a plain reading at the period start,
-    and say so when the consumption is not simply the end reading minus the opening reading (`ratio_changed`: a note of its own says why)."""
+    and say so when the consumption is not simply the end reading minus the opening reading (`ratio_changed`: a note of its own says why). What was
+    taken off for a false jump has a note of its own too (removed_notes): beside it only the rest of the difference is said (BILL-REVIEW-FIXES-2800)."""
     out: list[dict[str, Any]] = []
     if start_kind == "pruned":  # CAL-BILL-2580 (CU4-04): the raw readings are gone, the measured quarter-hour data are billed
         out.append(pruned_note(mid, name))
@@ -1059,8 +1060,12 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
         out.append(first_reading_note(mid, name, w.start.at, tz))
     if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets and not w.uncounted and not ratio_changed:
         delta = _kwh(w.end.reading_wh - w.start.reading_wh)
-        if abs(px.r2(delta) - px.r2(cons)) > Decimal("0.01"):
-            out.append(bill_note("reading_difference", note("bill.reading_difference", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))), meter_id=mid))
+        off = _kwh(sum((wh for _r, wh in w.removed), Decimal(0)))
+        rest = abs(px.r2(max(delta - off, Decimal(0)) if off else delta) - px.r2(cons))
+        if rest > Decimal("0.01"):
+            text = (note("bill.reading_difference_rest", name=name, rest=str(px.s2(rest))) if off else
+                    note("bill.reading_difference", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))))
+            out.append(bill_note("reading_difference", text, meter_id=mid))
     return out
 
 

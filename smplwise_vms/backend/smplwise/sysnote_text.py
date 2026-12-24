@@ -353,6 +353,10 @@ NOTES: dict[str, tuple[str, str]] = {
     "bill.reading_difference": ("הצריכה של המונה {name} ({usage} קוט״ש) שונה מהפרש הקריאות ({delta} קוט״ש) בגלל כיול או קריאה ידנית. החיוב לפי הצריכה שנמדדה.",
                                 "The usage of meter {name} ({usage} kWh) differs from the difference of its readings ({delta} kWh) because of a "
                                 "calibration or a manual reading. The bill follows the measured usage."),
+    # beside "bill.jump_removed_kwh": only what the false jump does not explain
+    "bill.reading_difference_rest": ("מלבד מה שהורד בגלל קפיצה שגויה, הצריכה של המונה {name} שונה ב-{rest} קוט״ש מהפרש הקריאות, בגלל כיול או קריאה ידנית.",
+                                     "Apart from what was taken off because of a false jump, the usage of meter {name} differs by {rest} kWh from the difference of "
+                                     "its readings, because of a calibration or a manual reading."),
     # the English is the `text_en` CAL-BILL-2580 already stored beside it
     "bill.readings_pruned": ("הקריאות הגולמיות של המונה {name} מתקופה זו כבר לא נשמרות במערכת, ולכן קריאת הפתיחה לא מוצגת. הצריכה מחושבת מנתוני רבע השעה שנמדדו.",
                              "The raw readings of meter {name} for this period are no longer kept, so the opening reading is not shown. "
