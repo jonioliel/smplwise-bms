@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/CUSTOMER-RESIDENT-VIEW-2830`, on `pilot/TRIAL-2810` (`3eb50b4b86`) |
+| Branch | `pilot/CUSTOMER-RESIDENT-VIEW-2830`, on `pilot/TRIAL-2810` (`54af9da876`) |
 | Holds | `pilot/CUSTOMER-CARD-RESIDENT-VIEW-2810` (server) and `pilot/CUSTOMER-CARD-RESIDENT-VIEW-UI-2810` (screen); those two do not board by themselves |
 | Status | the design was approved by the owner on 2026-12-24 for 2.83 |
 | Data | no migration, nothing is written |
