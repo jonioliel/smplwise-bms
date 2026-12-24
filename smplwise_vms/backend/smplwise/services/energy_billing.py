@@ -1079,6 +1079,19 @@ def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: 
     return out
 
 
+def kept_notes(notes: list[dict[str, Any]], most: int) -> list[dict[str, Any]]:
+    """The first `most` notes of a bill. What was taken off it is always said, and the last of the others make place for it."""
+    room = most - sum(n["code"] == "jump_removed" for n in notes)
+    out = []
+    for n in notes:
+        if n["code"] != "jump_removed":
+            room -= 1
+            if room < 0:
+                continue
+        out.append(n)
+    return out
+
+
 def removed_notes(kind: bl.BillKind, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
     """BILL-JUMP-REMOVE-2800: what was taken off this bill, and in a jump over midnight of the period, that the rest is in the bill beside it (both bills)."""
     out = []
@@ -1242,7 +1255,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "meters": meters_out,
         "lines": [ln.as_dict() for ln in lines],
         "totals": totals,
-        "notes": notes[:MAX_SNAPSHOT_NOTES],
+        "notes": kept_notes(notes, MAX_SNAPSHOT_NOTES),
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
@@ -1256,7 +1269,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
 
 # ---------------------------------------------------------------- EL5: time-of-use
 
-MAX_SNAPSHOT_NOTES = 40  # services/bill_pdf_model.MAX_NOTES: a longer list would make the PDF refuse the snapshot
+MAX_SNAPSHOT_NOTES = 40  # kept_notes; the PDF refuses a snapshot with more than services/bill_pdf_model.MAX_NOTES
 TOU_GAP = dt.timedelta(hours=2)  # a reporting gap this long whose energy was spread over more than one band gets a note
 TOU_GAP_NOTES = 6
 
@@ -1435,12 +1448,14 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
 
 
 def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, p: per.Period, comp: fx.Compiled,
-               sealed: dict[tuple[str, str], sqlite3.Row] | None = None, window: tuple[dt.datetime, dt.datetime] | None = None) -> dict[str, Any]:
+               sealed: dict[tuple[str, str], sqlite3.Row] | None = None, window: tuple[dt.datetime, dt.datetime] | None = None,
+               removals: Sequence[bill_removed.Removal] | None = None) -> dict[str, Any]:
     """kWh of the account in one period: from an issued bill of exactly that period when there is one, else from the readings
     store (raw readings / quarter-hour buckets / daily totals, allocated by time) with the account formula. Missing data stays
     null - never invented; partial coverage is 'partial'. `sealed`: the sealed bills already read for a list of periods
     (bill_ledger.period_bills, code review 04:F26); without it the one period is looked up. `window`: exactly these instants, and no bill is
-    asked (the hours between two customers)."""
+    asked (the hours between two customers). `removals`: the false jumps that the issued bills took off, already read for a list of periods; without
+    it they are looked up. The readings still have them (BILL-REVIEW-FIXES-2800)."""
     if sealed is not None:
         row = sealed.get((p.start.isoformat(), p.end.isoformat()))
     else:
@@ -1452,6 +1467,8 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
     if row and row["kwh"] is not None and window is None:
         return {**base, "kwh": row["kwh"], "status": "measured", "source": "bill"}
     a, b = window or account_span.edges(conn, KIND.name, account, p)
+    if removals is None:
+        removals = bill_removed.standing(KIND, conn, account["id"], p, provider)
     total = Decimal(0)
     complete = True
     got = 0
@@ -1463,7 +1480,7 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
         if getattr(c, "wh", None) is None or getattr(c, "coverage", "none") == "none":
             continue
         got += 1
-        total += coef * Decimal(int(c.wh))
+        total += coef * bill_removed.without(removals, mid, int(c.wh), a, b)
         complete = complete and c.coverage == "full"
     if got == 0 or got < len(comp.coefficients):
         return {**base, "kwh": None, "status": "missing", "source": None}
@@ -1485,13 +1502,14 @@ def compute_history(conn: sqlite3.Connection, provider: BillingReadings, account
     span = account_span.own(conn, KIND.name, account)  # CUSTOMER-TURNOVER-2780: the same meter counted for somebody else before
     wanted = told.clip(span.clip(per.previous_like(period, cycle, HISTORY_PERIODS)))
     ly_period = per.same_period_last_year(period)
-    sealed, _shown = bl.period_bills(KIND, conn, account["id"], [*wanted, ly_period])  # one read for the 13 periods (04:F26)
-    previous = [period_kwh(conn, provider, account, p, comp, sealed) for p in wanted]
+    sealed, _shown, issued = bl.period_bills(KIND, conn, account["id"], [*wanted, ly_period])  # one read for the 13 periods (04:F26)
+    off = bill_removed.of_issued(conn, issued, provider)
+    previous = [period_kwh(conn, provider, account, p, comp, sealed, removals=off) for p in wanted]
     # trim leading entries that have no data at all (before the account / the meters existed)
     while previous and previous[0]["kwh"] is None:
         previous.pop(0)
     tell_year = span.covers(ly_period) and told.shows(ly_period.start.isoformat(), ly_period.last_day.isoformat())
-    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed) if tell_year else {"kwh": None}
+    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed, removals=off) if tell_year else {"kwh": None}
     return {"current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": current_kwh},
             "previous": previous, "same_period_last_year": last_year if last_year["kwh"] is not None else None}
 
@@ -1516,9 +1534,10 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
     ended = [p for p in per.previous_like(ref, cycle, past) if p.end <= today]  # only ended periods
     told = account_span.told_office(conn, KIND.name, account)
     ended = told.clip(account_span.own(conn, KIND.name, account).clip(ended))  # CUSTOMER-TURNOVER-2780
-    sealed, shown = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
+    sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
+    off = bill_removed.of_issued(conn, issued, provider)
     for p in ended:
-        entry = period_kwh(conn, provider, account, p, comp, sealed)
+        entry = period_kwh(conn, provider, account, p, comp, sealed, removals=off)
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
         entry["bill"] = bill_summary(conn, b, money) if b is not None else None
         rows.append(entry)

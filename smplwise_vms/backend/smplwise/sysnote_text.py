@@ -424,11 +424,15 @@ NOTES: dict[str, tuple[str, str]] = {
                             "Meter {name} did not report between {start} and {end}; the usage in that time was spread over time between the "
                             "tariff bands."),
     "bill.tou_spread_gap_more": ("ועוד {count} פערי דיווח שהצריכה בהם חולקה לפי זמן.", "And {count} more reporting gaps whose usage was spread over time."),
-    # services/bill_pdf_engine.py: two fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
+    # services/bill_pdf_engine.py: the fixed sentences of the PDF. The PDF is a Hebrew document (Hebrew font, right-to-left shaping, every
     # title and label Hebrew): it prints the Hebrew; the English waits for a bill language of its own.
     "bill.pdf_readings": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה.",
                           "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
                           "opening reading."),
+    "bill.pdf_readings_removed": ("הקריאות הן קריאות מונה מצטברות שנמדדו בפועל; הצריכה של כל מונה היא קריאת הסוף פחות קריאת הפתיחה, ופחות מה שהורד ממנה "
+                                  "בגלל קפיצה שגויה.",
+                                  "The readings are cumulative meter readings actually measured; the usage of each meter is the closing reading minus the "
+                                  "opening reading, and minus what was taken off it because of a false jump."),
     "bill.pdf_previous": ("צריכה בתקופה הקודמת: {kwh} קוט״ש.", "Usage in the previous period: {kwh} kWh."),
 
     # ---------------------------------------------------------------- notes computed per request (I18N-SYSNOTES-2631; never stored)

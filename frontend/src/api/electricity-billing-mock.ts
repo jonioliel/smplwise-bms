@@ -1139,6 +1139,7 @@ export const mockBackend: ElecBackend = {
     const was = off ?? { kwh: b.kwh, total: b.total ?? '' };
     off = c.amount === null ? null : { ...was, amount: c.amount };
     Object.assign(b, { kwh: after.amount, total: after.total });
+    b.snapshot.meters[0].removed = off ? [{ at: '2026-09-10T06:00:00Z' }] : [];
     log(b, eventText({ at: '', action: off ? 'jump_removed' : 'jump_restored', actor: { kind: 'user', display_name: 'דנה' }, details: { kwh: c.amount ?? '', meter: b.snapshot.meters[0].name, jump: '412.50', reason: c.reason } }));
     return full(b);
   },

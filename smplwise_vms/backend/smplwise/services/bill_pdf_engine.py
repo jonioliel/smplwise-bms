@@ -276,7 +276,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     if s.price_note:
         notes.append(s.price_note)
     # I18N-SYSNOTES-2631: catalogue notes (smplwise/sysnote_text.py `bill.pdf_*`); the PDF is a Hebrew document and prints their Hebrew
-    notes.append(note("bill.pdf_readings"))
+    notes.append(note("bill.pdf_readings_removed" if s.removed else "bill.pdf_readings"))
     if s.previous_kwh is not None:
         notes.append(note("bill.pdf_previous", kwh=kwh(s.previous_kwh)))
     write(" ".join(notes), 9)
