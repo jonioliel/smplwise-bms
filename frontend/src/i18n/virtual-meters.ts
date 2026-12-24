@@ -63,6 +63,8 @@ const he = {
   outOne: 'אחד לא נספר',
   outMany: '{n} לא נספרו',
   ofType: 'יחידות מסוג {name}',
+  many_unit: 'יחידות',
+  many_other: 'מונים אחרים',
   load: 'הספק',
   daily: 'צריכה לפי יום',
   days: '{n} ימים',

@@ -57,6 +57,8 @@ export const en = {
   outOne: 'one not counted',
   outMany: '{n} not counted',
   ofType: 'Units of type {name}',
+  many_unit: 'Units',
+  many_other: 'Other meters',
   load: 'Power',
   daily: 'Use by day',
   days: '{n} days',

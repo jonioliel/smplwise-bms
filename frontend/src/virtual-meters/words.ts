@@ -64,10 +64,10 @@ export function allOf(what: string): string {
   return pair ? vt('allOf', { what: `${words[0]} ה${last}` }) : vt('allOfPlain', { what: [...words.slice(0, -1), `ה${last}`].join(' ') });
 }
 const MANY: readonly VirtualKey[] = ['many_shop', 'many_office', 'many_apartment', 'many_parking', 'many_storage', 'many_shared', 'many_board'];
-/** Many meters of one kind; a kind the building named itself is said by its own word. */
+/** Many meters of one kind; a kind the building named itself is said by its own word, and units nobody gave a kind are units. */
 export function manyName(type: string, typeName: string): string {
   const key = MANY.find((k) => k === `many_${type}`);
-  return key ? vt(key) : vt('ofType', { name: typeName });
+  return vt(key ?? (!typeName ? 'many_other' : type ? 'ofType' : 'many_unit'), { name: typeName });
 }
 const capital = (s: string): string => (inHebrew() ? s : s.charAt(0).toUpperCase() + s.slice(1));
 /** The name an offer gives. `twin`: another offer has the same words (a second building), so the building is named too. */
