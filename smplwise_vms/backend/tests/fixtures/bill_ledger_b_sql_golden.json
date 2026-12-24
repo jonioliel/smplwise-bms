@@ -1593,6 +1593,7 @@
    "INSERT INTO energy_bill_events(id, bill_id, at, action, actor_kind, actor_id, actor_name, details_json) VALUES ('<HEX>', '<HEX>', '<TS>', 'correct', 'user', 'u-joni', 'יוני', '{\"replaces\": \"2026-09-0042\"}')",
    "SELECT value FROM settings WHERE key = 'permission_revision'",
    "INSERT INTO audit_log(at, actor_user_id, actor_username, action, resource_type, resource_id, decision, reason, request_id, permission_revision, details_json) VALUES ('<TS>', 'u-joni', 'joni', 'energy.bill.correct', 'energy_bill', '<HEX>', 'allowed', NULL, 'rq', 1, '{\"account_id\": \"acc-1\", \"period\": {\"from\": \"2026-09-01\", \"to\": \"2026-09-30\"}}')",
+   "SELECT action, details_json FROM energy_bill_events WHERE bill_id = '<HEX>' AND action IN ('jump_removed', 'jump_restored') ORDER BY rowid",
    "SELECT details_json FROM energy_bill_events WHERE bill_id = '<HEX>' AND action = 'reading_waits' ORDER BY rowid DESC LIMIT 1",
    "-- result '<HEX>'"
   ],
@@ -1621,6 +1622,7 @@
    "INSERT INTO energy_bill_events(id, bill_id, at, action, actor_kind, actor_id, actor_name, details_json) VALUES ('<HEX>', '<HEX>', '<TS>', 'recalculate', 'user', 'u-joni', 'יוני', NULL)",
    "SELECT value FROM settings WHERE key = 'permission_revision'",
    "INSERT INTO audit_log(at, actor_user_id, actor_username, action, resource_type, resource_id, decision, reason, request_id, permission_revision, details_json) VALUES ('<TS>', 'u-joni', 'joni', 'energy.bill.recalculate', 'energy_bill', '<HEX>', 'allowed', NULL, 'rq', 1, NULL)",
+   "SELECT action, details_json FROM energy_bill_events WHERE bill_id = '<HEX>' AND action IN ('jump_removed', 'jump_restored') ORDER BY rowid",
    "SELECT details_json FROM energy_bill_events WHERE bill_id = '<HEX>' AND action = 'reading_waits' ORDER BY rowid DESC LIMIT 1"
   ],
   "store_recalculated_conflict": [
@@ -1705,6 +1707,7 @@
    "INSERT INTO water_bill_events(id, bill_id, at, action, actor_kind, actor_id, actor_name, details_json) VALUES ('<HEX>', '<HEX>', '<TS>', 'correct', 'user', 'u-joni', 'יוני', '{\"replaces\": \"2026-09-0042\"}')",
    "SELECT value FROM settings WHERE key = 'permission_revision'",
    "INSERT INTO audit_log(at, actor_user_id, actor_username, action, resource_type, resource_id, decision, reason, request_id, permission_revision, details_json) VALUES ('<TS>', 'u-joni', 'joni', 'infra.water.bill.correct', 'water_bill', '<HEX>', 'allowed', NULL, 'rq', 1, '{\"account_id\": \"acc-1\", \"period\": {\"from\": \"2026-09-01\", \"to\": \"2026-09-30\"}}')",
+   "SELECT action, details_json FROM water_bill_events WHERE bill_id = '<HEX>' AND action IN ('jump_removed', 'jump_restored') ORDER BY rowid",
    "SELECT details_json FROM water_bill_events WHERE bill_id = '<HEX>' AND action = 'reading_waits' ORDER BY rowid DESC LIMIT 1",
    "-- result '<HEX>'"
   ],
@@ -1733,6 +1736,7 @@
    "INSERT INTO water_bill_events(id, bill_id, at, action, actor_kind, actor_id, actor_name, details_json) VALUES ('<HEX>', '<HEX>', '<TS>', 'recalculate', 'user', 'u-joni', 'יוני', NULL)",
    "SELECT value FROM settings WHERE key = 'permission_revision'",
    "INSERT INTO audit_log(at, actor_user_id, actor_username, action, resource_type, resource_id, decision, reason, request_id, permission_revision, details_json) VALUES ('<TS>', 'u-joni', 'joni', 'infra.water.bill.recalculate', 'water_bill', '<HEX>', 'allowed', NULL, 'rq', 1, NULL)",
+   "SELECT action, details_json FROM water_bill_events WHERE bill_id = '<HEX>' AND action IN ('jump_removed', 'jump_restored') ORDER BY rowid",
    "SELECT details_json FROM water_bill_events WHERE bill_id = '<HEX>' AND action = 'reading_waits' ORDER BY rowid DESC LIMIT 1"
   ],
   "store_recalculated_conflict": [

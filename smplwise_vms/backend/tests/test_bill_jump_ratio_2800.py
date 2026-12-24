@@ -142,7 +142,7 @@ def test_a_jump_over_the_midnight_of_a_corrected_ratio_is_counted_on_two_scales(
     d = draft(c, account(c, "shop", "[feeder]", tariffs(c)[0]), "2026-10-01", "2026-10-31")
     assert (d["kwh"], d["waits_for"]) == ("11720.00", "meter_reading"), "240 hours of 9 kWh, 505 of 12, and 1,500 and 2,000 of the jump"
     off, d = _take_off(f, d)
-    assert (off, d["kwh"], d["waits_for"]) == ("3500.00", "8220.00", None)
+    assert (off, d["kwh"], d["waits_for"]) == ("3498.93", "8221.07", None), "3,521 in two hours, less twice the 11.035 of an hour of the rest of the bill"
 
 
 def test_a_correction_of_a_bill_takes_over_what_was_taken_off_on_the_scale_of_today(app):  # noqa: F811
