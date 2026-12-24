@@ -1,5 +1,5 @@
 """PY-CONSTRAINTS-LOCK-2407: the add-on image installs `-r requirements.txt -c constraints.txt`, and constraints.txt pins every
-package of the resolved set exactly (CPython 3.12, musl, amd64 and aarch64). These tests keep the pair consistent offline:
+package of the resolved set exactly (the base image's CPython, musl, amd64 and aarch64). These tests keep the pair consistent offline:
 every direct requirement is pinned at a version that satisfies it, the lock has only `name==version` lines, the extras of
 uvicorn[standard] are locked too, and the build inputs (Dockerfile, the gate's Supervisor build check, the bill PDF image check)
 carry the file. The online checks (wheels per arch, pip's own resolution, a fresh uv resolution) are scripts/lock_python.py
@@ -81,13 +81,19 @@ def test_specifier_check_with_and_without_packaging(version, spec, ok):
     assert lp.satisfies(version, spec) is ok
 
 
+# BASE-IMAGE-ALPINE324-2750: the image is CPython 3.14 on Alpine 3.24 (musl 1.2.6) - a cp312 / cp313 wheel no longer installs
 @pytest.mark.parametrize("filename,amd,arm", [
-    ("pydantic_core-2.46.5-cp312-cp312-musllinux_1_1_x86_64.whl", True, False),
-    ("pydantic_core-2.46.5-cp312-cp312-musllinux_1_1_aarch64.whl", False, True),
+    ("pydantic_core-2.46.5-cp314-cp314-musllinux_1_1_x86_64.whl", True, False),
+    ("pydantic_core-2.46.5-cp314-cp314-musllinux_1_1_aarch64.whl", False, True),
+    ("pydantic_core-2.46.5-cp312-cp312-musllinux_1_1_x86_64.whl", False, False),                 # the previous image's CPython
     ("cryptography-50.0.2-cp311-abi3-musllinux_1_2_x86_64.whl", True, False),
-    ("numpy-2.5.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", False, False),   # glibc: not on Alpine
+    ("watchfiles-1.3.0-cp310-abi3-musllinux_1_1_aarch64.whl", False, True),
+    ("x-1.0-cp315-abi3-musllinux_1_2_x86_64.whl", False, False),                                   # abi3 of a newer CPython
+    ("numpy-2.5.4-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", False, False),   # glibc: not on Alpine
     ("numpy-2.5.4-cp313-cp313-musllinux_1_2_x86_64.whl", False, False),
-    ("x-1.0-cp312-cp312-musllinux_1_3_x86_64.whl", False, False),                              # newer musl than Alpine 3.22
+    ("numpy-2.5.4-cp314-cp314t-musllinux_1_2_x86_64.whl", False, False),                           # free-threaded build
+    ("x-1.0-cp314-cp314-musllinux_1_3_x86_64.whl", False, False),                              # newer musl than Alpine 3.24
+    ("websockets-15.0.1-py3-none-any.whl", True, True),                                        # no cp314 wheel: the pure one
     ("idna-3.20-py3-none-any.whl", True, True),
     ("six-1.0-py2.py3-none-any.whl", True, True),
     ("idna-3.20.tar.gz", False, False),
@@ -95,6 +101,61 @@ def test_specifier_check_with_and_without_packaging(version, spec, ok):
 def test_wheel_tag_matching_follows_the_image(filename, amd, arm):
     assert lp._wheel_ok(filename, "amd64") is amd
     assert lp._wheel_ok(filename, "aarch64") is arm
+
+
+def test_the_lock_targets_the_base_image_of_the_dockerfile_and_build_yaml():
+    """BASE-IMAGE-ALPINE324-2750: lock_python.py resolves and checks wheels for the CPython / Alpine pair of the image the Supervisor
+    builds FROM - the Dockerfile default (multi-arch) and build.yaml (per arch) - so a base-image move cannot leave the lock behind."""
+    df = (ROOT / "smplwise_vms" / "Dockerfile").read_text(encoding="utf-8")
+    m = re.search(r"^ARG BUILD_FROM=ghcr\.io/home-assistant/base-python:(\d+\.\d+)-alpine(\d+\.\d+)$", df, re.M)
+    assert m, "the Dockerfile default is not the multi-arch HA python base"
+    assert (lp.PYTHON_VERSION, lp.ALPINE_VERSION) == m.groups(), "scripts/lock_python.py targets another image than the Dockerfile"
+    assert lp.PY_TAG == "cp" + m.group(1).replace(".", "")
+    build = (ROOT / "smplwise_vms" / "build.yaml").read_text(encoding="utf-8")
+    tags = set(re.findall(r"^\s+(?:amd64|aarch64):\s*ghcr\.io/home-assistant/(?:amd64|aarch64)-base-python:(\S+)\s*$", build, re.M))
+    assert tags == {f"{m.group(1)}-alpine{m.group(2)}"}, tags
+    assert f"CPython {lp.PYTHON_VERSION} on Alpine {lp.ALPINE_VERSION}" in CONS.read_text(encoding="utf-8")
+
+
+def test_exclude_newer_reaches_uv(monkeypatch):
+    """BASE-IMAGE-ALPINE324-2750: `--exclude-newer` is passed to every uv resolution (re-target the Python, keep the pins)."""
+    seen = []
+
+    def fake_run(cmd, *a, **kw):
+        seen.append(list(cmd))
+        if "--version" in cmd:
+            return type("P", (), {"stdout": "uv 0.0.0 (test)", "returncode": 0})()
+        Path(cmd[cmd.index("-o") + 1]).write_text("idna==3.20\n", encoding="utf-8")
+        return type("P", (), {"stdout": "", "returncode": 0})()
+
+    monkeypatch.setattr(lp.subprocess, "run", fake_run)
+    pins, ver = lp.resolve(ROOT, ["uv"], "2026-11-08")
+    assert pins == {"idna": "3.20"} and ver == "uv 0.0.0"
+    compiles = [c for c in seen if "compile" in c]
+    assert len(compiles) == len(lp.ARCHES)
+    for c in compiles:
+        assert c[c.index("--exclude-newer") + 1] == "2026-11-08"
+        assert c[c.index("--python-version") + 1] == lp.PYTHON_VERSION
+    seen.clear()
+    lp.resolve(ROOT, ["uv"])
+    assert all("--exclude-newer" not in c for c in seen)
+
+
+def test_verify_wheels_tells_a_pure_fallback_from_a_binary_wheel(monkeypatch):
+    """BASE-IMAGE-ALPINE324-2750: a package with musllinux wheels for older CPythons only installs its pure wheel on the image's
+    CPython (websockets 15.0.1 on 3.14) - reported as such, not as a binary wheel per arch."""
+    files = {
+        "websockets": ["websockets-15.0.1-cp313-cp313-musllinux_1_2_x86_64.whl", "websockets-15.0.1-cp313-cp313-musllinux_1_2_aarch64.whl",
+                       "websockets-15.0.1-py3-none-any.whl", "websockets-15.0.1.tar.gz"],
+        "pillow": [f"pillow-13.0.0-{lp.PY_TAG}-{lp.PY_TAG}-musllinux_1_2_x86_64.whl", f"pillow-13.0.0-{lp.PY_TAG}-{lp.PY_TAG}-musllinux_1_2_aarch64.whl"],
+        "idna": ["idna-3.20-py3-none-any.whl"],
+    }
+    monkeypatch.setattr(lp, "pypi_files", lambda name, version, timeout=20.0: files[name])
+    rows = {r["name"]: r for r in lp.verify_wheels({"websockets": "15.0.1", "pillow": "13.0.0", "idna": "3.20"}, ["amd64", "aarch64"])["rows"]}
+    assert rows["websockets"]["amd64"] == rows["websockets"]["aarch64"] == "wheel"
+    assert rows["websockets"]["pure_fallback"] and not rows["websockets"]["arch_specific"]
+    assert rows["pillow"]["arch_specific"] and not rows["pillow"]["pure_fallback"]
+    assert not rows["idna"]["arch_specific"] and not rows["idna"]["pure_fallback"]
 
 
 def test_installed_set_comparison():

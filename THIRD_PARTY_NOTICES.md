@@ -114,7 +114,7 @@ no requirements.
 
 ## System packages of the add-on image (Alpine)
 
-The image is built **on each Supervisor** from `ghcr.io/home-assistant/{amd64,aarch64}-base-python:3.12-alpine3.22` (Apache-2.0
+The image is built **on each Supervisor** from `ghcr.io/home-assistant/{amd64,aarch64}-base-python:3.14-alpine3.24` (Apache-2.0
 base image plus Alpine packages, referenced by tag) and `apk add poppler-utils jpeg zlib libpng ffmpeg pango`. The owner does not
 distribute a prebuilt image (`config.yaml` has no `image:` key).
 

@@ -1,6 +1,6 @@
 """USR2 phase 4: the minimal WebAuthn (Level 2/3) relying-party verification SmplWise Arx needs for passkeys - nothing else.
 
-Why our own code and not `py_webauthn`: the add-on image is Alpine 3.22 (musl). `py_webauthn` pulls `cbor2` (a C extension with a
+Why our own code and not `py_webauthn`: the add-on image is Alpine (musl). `py_webauthn` pulls `cbor2` (a C extension with a
 pure-Python fallback), `asn1crypto` and `pyOpenSSL`; their musllinux wheels for amd64 + aarch64 could not be verified from this
 workstation, and the verification we need is small. `cryptography` (already a pinned dependency, requirements.txt) does every
 signature check; this module only parses.

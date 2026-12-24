@@ -349,8 +349,8 @@ exit 3
 
 
 @pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="the nightly runs on the Linux runner")
-@pytest.mark.parametrize(("base", "want"), [("ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.22", "FAIL - the default base image"),
-                                            ("ghcr.io/home-assistant/base-python:3.12-alpine3.22", "OK - default base")])
+@pytest.mark.parametrize(("base", "want"), [("ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24", "FAIL - the default base image"),
+                                            ("ghcr.io/home-assistant/base-python:3.14-alpine3.24", "OK - default base")])
 def test_the_nightly_arm64_check_reads_the_default_base_without_build_args(tmp_path, base, want):
     tree = tmp_path / "tree"
     (tree / "smplwise_vms").mkdir(parents=True)

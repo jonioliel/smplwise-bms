@@ -19,7 +19,7 @@ smplwise_vms/backend/requirements.txt`, `npm audit` בתיקיית `frontend/`, 
 
 | רכיב | גרסה | רישיון | שימוש | הערות |
 |---|---|---|---|---|
-| תמונת בסיס Home Assistant `amd64-base-python:3.12-alpine3.22` | כפי שמקובע ב-Dockerfile | Apache-2.0 (בסיס add-on של HA) | בסיס תמונה | בסיס HA רשמי |
+| תמונת בסיס Home Assistant `{amd64,aarch64}-base-python:3.14-alpine3.24` (עד BASE-IMAGE-ALPINE324-2750: `3.12-alpine3.22`, ש-HA הפסיקה לבנות ב-2026.11) | כפי שמקובע ב-Dockerfile וב-build.yaml (תגית, לא digest) | Apache-2.0 (בסיס add-on של HA) | בסיס תמונה | בסיס HA רשמי |
 | fastapi | 0.141.1 | MIT | API של HTTP | |
 | uvicorn[standard] | 0.53.0 | BSD-3 | שרת ASGI | תוספי `standard`: httptools (MIT), uvloop (MIT/Apache), websockets, watchfiles (MIT) |
 | pydantic | 2.13.5 | MIT | אימות (validation) | |

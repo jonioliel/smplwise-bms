@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import dataclasses
+import sys
 from typing import Any, Literal
 
 import pytest
@@ -122,7 +123,10 @@ def test_the_order_of_an_enum_is_no_difference_its_values_are():
     a = _spec(first)
     _typing_meets_first("high", "mid", "low")
     b = _spec(second)
-    assert first.openapi() != second.openapi(), "typing keeps the written order now: _spec() is not needed any more"
+    if sys.version_info >= (3, 14):   # BASE-IMAGE-2810: 3.14 builds every union anew (types.UnionType is typing.Union), so the written order stays
+        assert first.openapi() == second.openapi()
+    else:
+        assert first.openapi() != second.openapi(), "typing keeps the written order now: _spec() is not needed any more"
     assert a == b
     assert _spec(other) != a, "a missing value is a difference"
 

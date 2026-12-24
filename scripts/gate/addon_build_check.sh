@@ -5,15 +5,18 @@
 # ("pip install ... exit code: 127"). release_check.py has the static rules (fast, everywhere); this script is the real build.
 #
 # What the Supervisor does for a local add-on: `docker build` of the add-on folder (the context) with its Dockerfile and the
-# build args BUILD_VERSION (config.yaml version) and BUILD_ARCH. Supervisors from 2026.04 pass NO BUILD_FROM: they build FROM the
-# Dockerfile's ARG default - since FIX-CORE2-2570 the multi-arch ghcr.io/home-assistant/base-python:<tag>, which is NOT the string
-# of build.yaml. Older Supervisors pass BUILD_FROM = build.yaml build_from.<arch> (the per-arch name; release_check.py keeps the
-# two tags equal). FIX-GATE3-2571 (review CD3-05) - this script checks both, for amd64 (the runner's arch), with the layer cache:
+# build args BUILD_VERSION (config.yaml version) and BUILD_ARCH. While build.yaml exists a Supervisor also passes BUILD_FROM =
+# build.yaml build_from.<arch> (the per-arch name; from 2026.04 with a deprecation warning in its log); without build.yaml it passes
+# NO BUILD_FROM and builds FROM the Dockerfile's ARG default - since FIX-CORE2-2570 the multi-arch
+# ghcr.io/home-assistant/base-python:<tag>, which is NOT the string of build.yaml (release_check.py keeps the two tags equal;
+# BASE-IMAGE-ALPINE324-2750 read the Supervisor source, supervisor/apps/build.py: the older comment here had the two cases the other
+# way round). FIX-GATE3-2571 (review CD3-05) - this script checks both, for amd64 (the runner's arch), with the layer cache:
 #   base_platforms  the Dockerfile default's registry manifest (docker buildx imagetools inspect, nothing pulled) lists linux/amd64
 #                   AND linux/arm64 - an aarch64 Supervisor without BUILD_FROM builds on it (BLOCKING: a FAIL fails the gate)
-#   build           the image the way a CURRENT Supervisor builds it: NO --build-arg BUILD_FROM (the Dockerfile default); the smoke
-#                   tests below run in THIS image
-#   build_yaml_base the image the way an OLDER Supervisor builds it (BUILD_FROM = build.yaml amd64), then import_yaml_base
+#   build           the image the way a Supervisor builds it without build.yaml: NO --build-arg BUILD_FROM (the Dockerfile
+#                   default); the smoke tests below run in THIS image
+#   build_yaml_base the image the way a Supervisor builds it while build.yaml exists (BUILD_FROM = build.yaml amd64), then
+#                   import_yaml_base
 # then inside the image (--network none, the s6 entrypoint bypassed, nothing reaches the lab):
 #   1. python3 -c 'import smplwise' and its __version__ = config.yaml version
 #   2. the server import smoke test: from smplwise.main import create_app; create_app()
@@ -25,10 +28,11 @@
 #      and every bashio:: function it calls exists in the image's bashio library
 # The Python lock is also checked before the engine probe, so it runs on a machine without docker too:
 #   lock_static  scripts/lock_python.py --check (offline): every direct requirement pinned in constraints.txt and satisfied
-#   lock_wheels  scripts/lock_python.py --verify-wheels: every pin has a CPython 3.12 musllinux wheel for amd64 and aarch64 (PyPI)
+#   lock_wheels  scripts/lock_python.py --verify-wheels: every pin has a musllinux wheel for the base image's CPython
+#                (lock_python.py PYTHON_VERSION, the tag's <py>; 3.14 since BASE-IMAGE-ALPINE324-2750) for amd64 and aarch64 (PyPI)
 #   lock_pip     scripts/lock_python.py --pip-resolve --arch amd64: pip in a clean venv of this python3 resolves
-#                -r requirements.txt -c constraints.txt for musllinux / CPython 3.12 to exactly the lock (exact on a Linux
-#                amd64 host - the runner; skipped elsewhere)
+#                -r requirements.txt -c constraints.txt for musllinux / the base image's CPython to exactly the lock (exact on a
+#                Linux amd64 host - the runner; skipped elsewhere)
 # lock_static fails the check; lock_wheels / lock_pip fail it when PyPI answers and the lock is wrong, and are NOT_RUN offline.
 # Without an engine the result stays NOT_RUN (the image was not built) unless a lock step FAILED.
 #

@@ -4,7 +4,7 @@ Hashing
 - The stored value is a PHC-style string whose prefix names the algorithm, so a later switch needs no migration:
   `$scrypt$ln=17,r=8,p=1$<salt b64>$<hash b64>` (hashlib, no new dependency) or `$argon2id$v=19$m=...` (argon2-cffi).
 - The ACTIVE algorithm is scrypt. argon2id (the spec's first choice) is used only when the `argon2` module can be imported AND
-  `PREFER_ARGON2` is on; that the argon2-cffi wheels exist for the add-on image (Alpine 3.22, musl, amd64 + aarch64) was NOT
+  `PREFER_ARGON2` is on; that the argon2-cffi wheels exist for the add-on image (Alpine, musl, amd64 + aarch64) was NOT
   verified, so the dependency is not added and `PREFER_ARGON2` is off. A row hashed with argon2id still verifies when the
   library is present (and is refused - never a crash - when it is not).
 - Profiles (params_version): 1 = scrypt N=2^17, r=8, p=1 (128 MiB, ~0.3-0.6 s on one core); 2 = the low-memory profile N=2^16

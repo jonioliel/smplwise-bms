@@ -1,4 +1,6 @@
-# Kept for Supervisors older than 2026.04 (newer ones read the base image from the Dockerfile).
+# Deprecated by Home Assistant, but every Supervisor still reads it (from 2026.04 with a warning in its log) and then passes
+# BUILD_FROM = the image of its arch below; without this file a Supervisor builds FROM the Dockerfile's default (the multi-arch
+# name of the same tag). release_check.py keeps both on one tag (BASE-IMAGE-ALPINE324-2750: 3.14-alpine3.24).
 build_from:
-  amd64: ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.22
-  aarch64: ghcr.io/home-assistant/aarch64-base-python:3.12-alpine3.22
+  amd64: ghcr.io/home-assistant/amd64-base-python:3.14-alpine3.24
+  aarch64: ghcr.io/home-assistant/aarch64-base-python:3.14-alpine3.24
