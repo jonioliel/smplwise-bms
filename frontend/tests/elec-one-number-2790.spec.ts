@@ -186,8 +186,12 @@ test.describe('the invented building: the meters page and the control page', () 
     test.skip(!(await page.locator('[data-mockup]').count()), 'the invented building is in the development server only');
     await expect(page.locator(number).first()).toHaveText(/\d/, { timeout: 30_000 });
     expect(await noSideScroll(page), hash).toBe(true);
-    const beside = page.locator('[data-below]').filter({ visible: true }).first();
-    return [((await page.locator(number).first().innerText()).match(/[\d,]+/) ?? [''])[0], ((await beside.count()) ? await beside.innerText() : '').replace(/^.*?: /, '').trim()];
+    return [((await page.locator(number).first().innerText()).match(/[\d,]+/) ?? [''])[0], await beside(page)];
+  };
+  /** What stands beside the number now, without the name a phone puts before it; '' = nothing. */
+  const beside = async (page: Page): Promise<string> => {
+    const words = page.locator('[data-below]').filter({ visible: true }).first();
+    return ((await words.count()) ? await words.innerText() : '').replace(/^.*?: /, '').trim();
   };
   const METERS = '[data-today]';
   const CONTROL = 'mc-overview .band [data-mc-today]';
@@ -207,7 +211,7 @@ test.describe('the invented building: the meters page and the control page', () 
       if (data === 'notree' && (page.viewportSize()?.width ?? 0) < 700) await expect(page.locator('[data-mc-mains]')).toContainText('הסכום הוא של היחידות');
       else {
         // the same words; what is not whole in the number is the hint of the line
-        expect(same(there[1])).toBe(same(list[1]).split(' · ')[0]);
+        await expect.poll(async () => same(await beside(page))).toBe(same(list[1]).split(' · ')[0]);
         if (list[1]) expect(same(await page.locator('mc-overview [data-below]').first().getAttribute('title'))).toBe(same(list[1]));
       }
     });
