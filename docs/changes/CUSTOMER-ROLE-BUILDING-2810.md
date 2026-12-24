@@ -182,31 +182,40 @@ has to say in `HOW` how it keeps to the building. In the code:
 
 ## 6. Tests
 
-At `769d1e2fd6` (the code), on the server, unless another place is named. The copy was compared with the commit file by file before the last round.
+At `ab886f7796` (the code, over the train of 2.80 at `d30c961aaa`), on the server, unless another place is named. The copy was compared with the commit
+file by file before the round.
 
 | What | Result |
 |---|---|
-| Red first, on the merged code before the corrections: the cases of the review (kept outside the repository) | 10 failed, 8 of them for the reason they were written for; 2 because of the case itself, corrected |
+| Red first, before the corrections of `ed58ac8014`: the cases of the first review (kept outside the repository) | 10 failed, 8 of them for the reason they were written for; 2 because of the case itself, corrected |
 | Red first, the same code: `test_customer_turnover_2780.py` | 1 failed: a water account was left out of a turnover without a word. Corrected |
-| `test_customer_role_routes_2810.py`, `test_customer_role_building_2800.py`, the cases of the review | 25, 26 and 13 passed |
-| `test_customer_role_2800.py`, `test_customer_role_pages_2800.py`, `test_customer_page_access_2800.py` | 65 passed |
-| `test_customer_turnover_2780.py`, `test_customer_doors_2780.py`, `test_customer_corrections_2790.py` | 131, 66 and 45 passed |
-| `test_customer_parts_2780.py`, `test_customers_2780.py`, `test_customers_2790.py`, `test_customer_review_2790.py`, `test_account_customer_change_2790.py`, `test_customers_speed_2790.py` | 135 passed |
-| Bills of residents, correction of the customer of a bill, bringing a customer back, erasing (9 files) | passed |
-| `test_energy_billing_api.py`, `test_water_billing_s3.py`, four files of the permissions, three of the page access | passed, 1 skipped |
-| `test_page_routes_2770.py`, `test_get_routes_read_conn.py`, wire drift, ratchet and coverage, `test_docs_settings_2550.py`, `test_error_contract_inventory_2490.py` | passed |
-| A second ring: 27 more files of bills, water, residents, home and notices | passed, 1 skipped |
-| Generated types, types of the application and of the tests, eslint on the changed files, ruff on the changed files | clean |
-| Unit specs of the customer, the residents and the languages | 169 passed |
-| Eight screen specs of the customer and the turnover, three sizes | 371 passed, 161 skipped (written for one size), 2 failed |
-| The two that failed, eight times each | 16 passed |
+| Red first, before `e2a35b2dae`: the new tests of the independent review, and its own cases (kept outside the repository) | 5 of the building, 2 of the button and 10 of its cases failed, each for its reason |
+| `test_customer_role_routes_2810.py`, `test_customer_role_building_2800.py`, the cases of both reviews | 37, 33 and 49 passed |
+| `test_customer_role_2800.py`, `test_customer_role_pages_2800.py`, `test_customer_page_access_2800.py` | 67 passed |
+| `test_customer_turnover_2780.py`; `test_customer_doors_2780.py` with `test_customer_corrections_2790.py` | 133 and 113 passed |
+| `test_turnover_hour_2800.py`, `test_turnover_hour_beside_2800.py`, `test_turnover_card_2800.py` | 66 passed, 3 skipped |
+| `test_customer_parts_2780.py`, `test_customers_2780.py`, `test_customers_2790.py`, `test_customers_speed_2790.py` | 78 passed |
+| `test_customer_review_2790.py`, `test_account_customer_change_2790.py`, four files of the permissions | 100 passed |
+| Bills of residents (3 files), correction of the customer of a bill | 171 passed |
+| Bringing a customer back (3 files), erasing a site, the hour after a restore | 79 passed |
+| `test_energy_billing_api.py`, `test_water_billing_s3.py`, `test_bill_hours_2800.py` | 82 passed |
+| Payment details, how to pay on the paper, notices (6 files), because `energy_notify.py` was merged by hand | passed |
+| `test_page_routes_2770.py`; three files of the page access | 29 passed; 136 passed, 1 skipped |
+| `test_get_routes_read_conn.py` | 855 passed |
+| Wire drift, ratchet and coverage, `test_docs_settings_2550.py`, `test_error_contract_inventory_2490.py` | 48 passed |
+| Generated types, types of the application and of the tests, eslint on the changed files | clean |
+| ruff on the server code and the changed tests | clean but for two lines the train has too: an unused import in `customer_turnover.py`, an unused name in `energy_billing.py` |
+| Unit specs of the customer, the residents, the hour, the payment details and the languages (11 files) | 187 passed |
+| Thirteen screen specs of the customer, the role and the turnover, three sizes | 459 passed, 255 skipped (written for one size) |
 
-The two: `customer-approval-2790.spec.ts` "three meters, two without a reading, 360x740", and `customer-turnover-2780.spec.ts` "somebody of the leaving
-side can stay, and an account can stay behind". Each failed once, while the server was busy. The cause was not found; in the second, a click on an account
-while the preview is being asked again is a likely one, and that code is not touched here.
+At `769d1e2fd6`, before the two merges and the corrections of the independent review, a second ring of 27 more files of bills, water, residents, home
+and notices passed (1 skipped), and eight screen specs in three sizes gave 371 passed, 161 skipped (written for one size) and 2 failed. The two:
+`customer-approval-2790.spec.ts` "three meters, two without a reading, 360x740", and `customer-turnover-2780.spec.ts` "somebody of the leaving side can
+stay, and an account can stay behind". Each failed once, while the server was busy, passed eight times of eight afterwards, and passed in the round above. The
+cause was not found.
 
-NOT_RUN: the wide round of the backend and of the screens (after 2.80), the full gate, the build of the add-on, mypy (not installed there), a real
-installation, and a look at the screens by eye: nothing is drawn differently, only shown or not.
+NOT_RUN: the second ring again on this code, the wide round of the backend and of the screens (after 2.80), the full gate, the build of the add-on, mypy
+(not installed there), a real installation, and a look at the screens by eye: nothing is drawn differently, only shown or not.
 
 ## 7. For the register
 
