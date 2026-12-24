@@ -149,7 +149,7 @@ def test_first_period_of_new_meters_has_real_opening_readings_and_consistent_ari
     assert "04.09.2026 14:05" in note["text_he"]
     # the PDF model prints the numbers, never a dash or "לא נקלט"
     doc = BillSnapshot.from_billing_snapshot(b["snapshot"])
-    assert [m.start_reading for m in doc.meters] == [D("593.670"), D("277.890")]
+    assert [(m.name, m.start_reading) for m in doc.meters] == [("חשמל סטודיו", D("277.890")), ("מזגן סטודיו", D("593.670"))]  # by name, each with its own reading
     html = bill_pdf_html.build_html(doc, False)
     assert "593.67" in html and bill_pdf_html.NOT_CAPTURED not in html
     assert any("הקריאה הראשונה שנקלטה" in n for n in doc.notes)

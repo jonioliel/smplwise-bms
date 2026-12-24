@@ -706,7 +706,7 @@ def compute(conn: sqlite3.Connection, provider: WaterReadings, account: sqlite3.
     notes: list[dict[str, Any]] = eb.hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
     stale = stale_after(conn)
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names_all):
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = m3(w.wh)
@@ -795,7 +795,7 @@ def account_status(conn: sqlite3.Connection, provider: WaterReadings, acc: sqlit
         raise eb.formula_error(e) from None
     carried = _carried_from(conn, acc["id"], p, a)
     values: dict[str, Decimal] = {}
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names):
         w = meter_window(provider, mid, [a, max(a, now)], carried.get(mid))
         values[mid] = w.wh
         stale = _is_stale(conn, provider, mid)
