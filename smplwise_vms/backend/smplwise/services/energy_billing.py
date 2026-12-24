@@ -1048,9 +1048,15 @@ def _swap_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow, 
                        if s.before is not None and s.before.estimated and a < s.start < b)]
 
 
-def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, ratio_changed: bool = False) -> list[dict[str, Any]]:
+def _corrected(provider: BillingReadings, mid: str, w: MeterWindow, cals: Sequence[Any], manual: Sequence[Any]) -> bool:
+    """METER-LEVEL-MEMORY-2800: a calibration or a manual reading is why the consumption is not the difference of the readings. It is not when some of the
+    days are of false numbers, after which the counter was back at its level: one of the two readings, or what was counted between them, is of these."""
+    return (bool(cals) or any(eff == "allocation" for _at, _v, eff in manual)) and not any(b.then < w.end.at for b in bill_readings.returns(provider, mid, w.start.at))
+
+
+def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, other_cause: bool = False) -> list[dict[str, Any]]:
     """BILL-start-reading: say where the opening reading of a meter comes from when it is not a plain reading at the period start,
-    and say so when the consumption is not simply the end reading minus the opening reading (`ratio_changed`: a note of its own says why). What was
+    and say so when the consumption is not simply the end reading minus the opening reading (`other_cause`: a note of its own says why, or nobody knows it). What was
     taken off for a false jump has a note of its own too (removed_notes): beside it only the rest of the difference is said (BILL-REVIEW-FIXES-2800)."""
     out: list[dict[str, Any]] = []
     if start_kind == "pruned":  # CAL-BILL-2580 (CU4-04): the raw readings are gone, the measured quarter-hour data are billed
@@ -1059,7 +1065,7 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
         out.append(bill_note("opening_unknown", note("bill.opening_unknown", name=name), meter_id=mid))
     elif start_kind == "first_reading":
         out.append(first_reading_note(mid, name, w.start.at, tz))
-    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets and not w.uncounted and not ratio_changed:
+    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets and not w.uncounted and not other_cause:
         delta = _kwh(w.end.reading_wh - w.start.reading_wh)
         off = _kwh(sum((wh for _r, wh in w.removed), Decimal(0)))
         rest = abs(px.r2(max(delta - off, Decimal(0)) if off else delta) - px.r2(cons))
@@ -1222,7 +1228,8 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             entry["removed"] = bill_removed.sealed(KIND, w.removed)
         meters_out.append(entry)
         ratio_notes = _ratio_notes(provider, mid, name, w, tz)
-        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, any(n["at"] != _iso(w.start.at) for n in ratio_notes)))
+        other_cause = any(n["at"] != _iso(w.start.at) for n in ratio_notes) or not _corrected(provider, mid, w, cals, manual)
+        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, other_cause))
         notes.extend(ratio_notes)
         notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:

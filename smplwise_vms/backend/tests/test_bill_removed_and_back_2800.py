@@ -33,8 +33,14 @@ from smplwise.services import energy_store as st
 from smplwise.services import water_meters as wm
 
 JUMP, NEVER = 20, 10**6
+CAUSES = ("jump_removed", "overcounted", "reading_difference", "meter_calibrated", "manual_reading")
 FIRST, SECOND = {"from": "2026-10-01", "to": "2026-10-10"}, {"from": "2026-10-11", "to": "2026-10-20"}
 WHY = "checked at the meter"
+
+
+def paper(bill: dict) -> list[str]:
+    """Why the consumption is not the difference of the readings, as the bill says it."""
+    return [n["code"] for n in bill["snapshot"]["notes"] if n["code"] in CAUSES]
 
 
 class World:
@@ -170,8 +176,7 @@ def test_a_jump_that_was_taken_off_is_not_taken_off_again_when_the_meter_is_back
     assert (bill["waits_for"], world.asked(bill), world.asked(bill, "small")) == (None, [], [])
     kept = [("jump_removed", world.text(over), True)] if over else [("jump_restored", world.text(JUMP), True)]
     assert world.log(bill) == [("jump_removed", world.text(JUMP), False), *kept]
-    notes = [n["code"] for n in bill["snapshot"]["notes"] if n["code"] in ("jump_removed", "overcounted")]
-    assert notes == ["jump_removed"] * bool(over), "the paper has what is taken off, and does not say that it was counted too much"
+    assert paper(bill) == ["jump_removed"] * bool(over), "the paper has what is taken off, and does not say that it was counted too much or because of a calibration"
     assert (world.again(bill)[world.q], len(world.log(bill))) == (world.text(240), 2), "told once"
     assert world.issue(bill)[world.q] == world.text(240)
 
@@ -244,6 +249,29 @@ def test_the_scale_of_the_meter_counts_too(energy_app):  # noqa: F811
     assert (bill[world.q], bill["snapshot"]["meters"][0]["removed"][0]["kwh"]) == (world.text(240), world.text(18))
 
 
+# ---------------------------------------------------------------- the paper says no cause that is not so
+
+def test_what_was_counted_too_much_is_no_calibration(world):
+    """The second case above, and nobody took the jump off: 18 too much. The readings say 240."""
+    world.false, world.jumps = [(49, 65, NEVER)], [60]
+    world.until(264)
+    bill = world.draft()
+    assert (bill[world.q], paper(bill)) == (world.text(258), ["overcounted"])
+
+
+@pytest.mark.parametrize("false,jumps,hours,said", [
+    ([], [], 120 + 132, ["reading_difference", "meter_calibrated"]), ([(49, 65, NEVER)], [60], 120 + 18 + 132, ["meter_calibrated", "overcounted"]),
+    ([(205, 265, 222)], [216], 120 + 1.1 * (241 - 120), ["meter_calibrated"])], ids=["the meter's own numbers", "it was back at its level", "it was back after the end"])
+def test_a_calibration_is_said_and_no_more_than_that(energy_app, false, jumps, hours, said):  # noqa: F811
+    """A factor of 1.1 from October 6th (hour 120). The difference is of the calibration only when the counter showed its own numbers all along."""
+    world = Energy(energy_app)
+    world.false, world.jumps = false, jumps
+    world.until(504)
+    world.ok(world.c.post(f"{E}/meters/{world.mid}/calibrations", json={"effective_date": "2026-10-06", "factor": "1.1", "note": WHY}))
+    bill = world.draft()
+    assert (bill["kwh"], paper(bill)) == (world.text(hours), said)
+
+
 # ---------------------------------------------------------------- over the end of a bill
 
 def _over_the_end(world: World) -> dict:
@@ -303,6 +331,7 @@ def test_what_the_bill_before_took_off_is_not_told_as_counted_too_much(world, ta
     second = world.draft(SECOND)
     line = lambda rows: [(kind, world.text(n), None) for kind, n in rows]  # noqa: E731
     assert (second[world.q], world.asked(second), world.asked(second, "small")) == (world.text(239), line(readings), line(small))
+    assert paper(second) == [kind for kind, _n in readings], "it begins with a false number, and that is no calibration"
     told = [n["text_he"] for n in second["snapshot"]["notes"] if n["code"] == "overcounted"]
     assert [bool(re.search(rf"\b{re.escape(world.text(n))}\b", t)) for t, (_k, n) in zip(told, readings, strict=True)] == [True] * len(readings)
 
