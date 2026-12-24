@@ -2,7 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import path, { join } from 'node:path';
 import { TOKEN, lobbyFeed } from './notice-tv-fixtures';
 import { digest, screen } from './bustimes-fixtures';
 
@@ -125,6 +125,13 @@ const elecAnswer = (s: Sent): Answer | undefined => {
   }
   return undefined;
 };
+const SHOTS = process.env.SW_SHOTS_DIR || '';
+/** The product's own font, so the words take the room they take in the system. */
+async function productFont(page: Page) {
+  const dir = path.join(HERE, '../public');
+  const css = readFileSync(path.join(dir, 'fonts.css'), 'utf8').replace(/url\('\.\/(fonts\/[^']+)'\)/g, (_, f: string) => `url('data:font/woff2;base64,${readFileSync(path.join(dir, f)).toString('base64')}')`);
+  await page.addStyleTag({ content: css });
+}
 const posts = (sent: Sent[], p: string) => sent.filter((s) => s.method === 'POST' && s.path === p);
 
 async function openWaterReplace(page: Page) {
@@ -268,6 +275,51 @@ test.describe('METER-REPLACE-REFUSED-READING-2810: a final reading that is not c
       expect(posts(sent, `${path}/preview`)).toHaveLength(1);
       expect(posts(sent, path)).toHaveLength(0);
     });
+  }
+
+  // What was looked at by hand before: the whole question stands in the window, in both languages and in three sizes, and it can be answered there.
+  for (const lang of ['he', 'en'] as const) {
+    for (const [size, width, height] of [['desktop', 1440, 900], ['tablet', 820, 1180], ['phone', 390, 844]] as const) {
+      for (const [tag, path] of [['elec-meter-card', 'energy/meters/m1/replace'], ['water-meter-card', 'infra/water/meters/w1/replace']] as const) {
+        test(`the window of ${tag}, ${lang} ${size}: the title, the numbers, the reason and the confirmation are all inside it`, async ({ page }) => {
+          const elec = tag === 'elec-meter-card';
+          const over = elec
+            ? { ...ELEC_PV, warnings, final: { ...ELEC_PV.final, ...kept, reason: 'implausible', not_counted_kwh: 500, possible_kwh: 90.05 } }
+            : { ...WATER_PV, warnings, final: { ...WATER_PV.final, effect: 'record', reason: 'implausible', added_l: 0, typical_daily_l: null, expected_l: null, not_counted_l: 5000, possible_l: 920 } };
+          await page.setViewportSize({ width, height });
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          const sent = await setup(page, (s) => (s.path === `${path}/preview` ? { body: over } : elecAnswer(s) ?? waterAnswer({ alertsDown: false })(s)));
+          await productFont(page);
+          await page.evaluate((l) => { document.documentElement.lang = l; document.documentElement.dir = l === 'he' ? 'rtl' : 'ltr'; }, lang);
+          await page.locator(`html[data-lang-words="${lang}"]`).waitFor({ state: 'attached' });
+          await (elec ? openElecReplace(page, '9510') : openWaterReplace(page));
+          const card = page.locator(tag);
+          const dialog = card.locator(elec ? 'sw-dialog:has([data-replace-final])' : '[data-meter-replace-dialog]');
+          const save = dialog.locator(elec ? '[data-replace-save]' : '[data-dialog-save]');
+          if (SHOTS) await page.screenshot({ path: join(SHOTS, `${elec ? 'electricity' : 'water'}-${size}-${lang}-1-asked.png`) });
+          await save.click();
+          const said = dialog.locator('[data-replace-preview="confirm"]');
+          await expect(said).toBeVisible();
+          await expect(said.locator('[data-replace-preview-main]')).toContainText(elec ? '500' : '5.000');
+          await expect(said.locator('[data-replace-preview-main]')).toContainText(elec ? '90.05' : '0.920');
+          expect(/[\u05d0-\u05ea]/.test((await said.innerText()))).toBe(lang === 'he');
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(400); // the sheet of a phone has risen
+          if (SHOTS) await page.screenshot({ path: join(SHOTS, `${elec ? 'electricity' : 'water'}-${size}-${lang}-2-said.png`) });
+          for (const [what, part] of [['the title', dialog.getByRole('heading').first()], ['the first number', card.locator(elec ? '[data-replace-final]' : '#wfr')], ['what is said', said],
+            ['the confirmation', said.locator('[data-replace-confirm]')], ['the key', save]] as const) {
+            await expect(part, `${what} is in the window`).toBeInViewport({ ratio: 0.99 });
+          }
+          const wide = await said.evaluate((el) => [el, ...el.querySelectorAll('div, b')].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).display !== 'inline').length);
+          expect(wide, 'no words over the side of the window').toBe(0);
+          await expect(save).toHaveAttribute('disabled', '');
+          await said.locator('[data-replace-confirm]').click();
+          await save.click();
+          await expect.poll(() => posts(sent, path).length).toBe(1);
+          expect(posts(sent, path)[0].body).toMatchObject({ confirm: true, seen: ['final_not_counted'] });
+        });
+      }
+    }
   }
 
   test('electricity: after an unclear reading the amount is said, and a lower one has none', async ({ page }) => {
@@ -481,7 +533,6 @@ test('CU3-07: one failed bus-times read does not stop the reads (the next one co
 
 // ------------------------------------------------------------------------------------------------ compare-page screenshots (SW_SHOTS_DIR only)
 
-const SHOTS = process.env.SW_SHOTS_DIR || '';
 for (const scheme of ['light', 'dark'] as const) {
   for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
     test(`shots: ${vp.name} ${scheme}`, async ({ page }) => {
