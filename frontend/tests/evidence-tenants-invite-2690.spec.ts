@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-LINK-2690: the residents' app link (CR-TENANTS-2690 8.1, 10.3, 13 "App link"), every project (desktop 1440x900, tablet
 // 1024x768, phone 390x844), against a mocked API: the bar key and its dialog (the link, its QR code, copying, the printable sheet with
@@ -13,7 +14,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // card's own key, the committee without keys, and the download page itself in a real browser (Android: the download and the honest
 // steps; iPhone: on to the residents' page in the browser). Invented data only; the site is `res.example.test`.
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const LINK = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
 const LINK2 = 'ZyXwVuTsRqPoNmLkJiHgFeDcBa987654';
 const SHA = '3f'.repeat(32);
@@ -93,7 +95,7 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: FLOORS });
     if (p === 'tenants/buildings/b1/residents') {
       return json(route, { building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: manage, committee: !manage,
-        counts: { units: 6, cards: 14, app: 5, wa: 6, none: 3, link_sent: 3, former: 0 },
+        counts: { units: 6, cards: 14, app: 5, wa: 6, none: 3, link_sent: 3, former: 0 }, floors: FLOORS.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })),
         units: FLOORS.flatMap((f) => f.units).map((u) => ({ id: u.id, reach: 'wa', cards: u.cards, phones: u.cards, former: 0 })) });
     }
     const uc = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
@@ -289,7 +291,7 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
 
   test('the card key sends to one card after its preview (one person: no second confirmation)', async ({ page }) => {
     const calls = await open(page);
-    if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('הדירה').click();
+    if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
     const c = scr(page).locator('tenants-resident-card tenants-invite-card');
     await expect(c.locator('[data-invite-card="send"]')).toBeVisible();
     await c.locator('[data-invite-card]').click();
@@ -303,7 +305,7 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
 
   test('a committee holder (no manage) sees no link key and no card key', async ({ page }) => {
     await open(page, { canManage: false });
-    if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('הדירה').click();
+    if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
     await expect(scr(page).locator('tenants-resident-card')).toBeVisible();
     await expect(key(page)).toHaveCount(0);
     await expect(scr(page).locator('tenants-resident-card tenants-invite-card')).toHaveCount(0);

@@ -23,7 +23,7 @@ import { installWaterMock, type WaterMockOptions } from './wkwater-mocks';
 // limit has no line, so the file says how many of the abilities a run checked.
 
 type Ctl = { persona?: 'full' | 'view' | 'bills_only'; tou?: boolean; opening?: boolean; pdf_failed?: boolean };
-const expect = plain.configure({ timeout: 12_000 });
+const expect = plain.configure({ timeout: 20_000 });
 const EL = '/infra/electricity';
 const WT = '/infra/water';
 const MONEY = /₪/;
@@ -141,7 +141,7 @@ const test = base.extend<{ led: Ledger }>({
 });
 
 test.describe.configure({ timeout: 300_000 });
-test.use({ actionTimeout: 20_000 }); // a claim that cannot press its key fails alone, and the claims after it are still asked
+test.use({ actionTimeout: 40_000 }); // long, for a server that runs three gates at once: a claim that cannot press its key fails alone, and the claims after it are still asked
 test.skip(process.env.SW_LIVE === '1', 'the demo building and mocked answers only');
 
 /** A control inside a drawer that may be below its fold: pressed as its own click, as the readings spec does. */
@@ -507,6 +507,59 @@ test('electricity: what can be done to a meter', async ({ page, led }) => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------- accounts
+
+// A calibration or a reading that is saved twice would change the use of a meter and the bill of its customer. The answer of the server is held here, the
+// key is pressed again while it is on its way, and the requests are counted.
+test('electricity: one press is one request, for a reading and for a calibration', async ({ page, led }) => {
+  const saves = [
+    { id: 'EC-05', path: 'manual-readings', list: '[data-reading-list] [data-reading]', from: 2, open: '[data-reading-add]', key: '[data-reading-save]', fill: async () => {
+      await led.see('[data-reading-value]').fill('248950.5');
+      await expect(led.see('[data-reading-preview]')).toBeVisible();
+    } },
+    { id: 'EC-07', path: 'calibrations', list: '[data-cal-list] [data-cal]', from: 1, open: '[data-calibrate]', key: '[data-cal-save]', fill: async () => {
+      await led.see('[data-cal-factor]').fill('1.01');
+      await led.see('[data-cal-date]').fill('2026-10-06');
+      await press(page.locator('[data-cal-mode="offset"]').first());
+      await led.see('[data-cal-offset]').fill('0');
+      await expect(led.see('[data-cal-preview]:not([data-cal-preview="error"])')).toBeVisible();
+    } },
+  ];
+  for (const s of saves) {
+    await led.still(s.id, 'one press, one request', async () => {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await installElectricityMock(page, { perms: PERMS.bills });
+      let sent = 0;
+      let answer = (): void => undefined;
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(new RegExp(`/energy/meters/m1/${s.path}$`), async (route) => {
+        const body = route.request().method() === 'POST' ? (route.request().postDataJSON() as { dry_run?: boolean }) : null;
+        if (body && !body.dry_run) {
+          sent += 1;
+          await held;
+        }
+        await route.fallback();
+      });
+      await led.go(`${EL}/meters?meter=m1`);
+      const list = led.see('[data-meter-card="m1"]').locator(s.list);
+      await expect(list).toHaveCount(s.from);
+      await press(led.see('[data-meter-card="m1"]').locator(s.open).first());
+      await s.fill();
+      const key = page.locator(s.key).first();
+      await key.evaluate((el) => {
+        (el as HTMLElement).click();
+        (el as HTMLElement).click();
+      });
+      await expect.poll(() => sent).toBe(1);
+      await expect(key.locator('button').first(), 'locked while it is being saved').toBeDisabled();
+      await press(key);
+      await page.waitForTimeout(500);
+      answer();
+      await expect(list).toHaveCount(s.from + 1);
+      await expect(page.locator(s.key)).toHaveCount(0);
+      expect(sent, 'requests of one save').toBe(1);
+    });
+  }
+});
 
 test('electricity: the list of the accounts', async ({ page, led }) => {
   const { phone } = led;
@@ -1055,8 +1108,9 @@ if (CARD) {
     await led.still('EN-04', `${ON}: from the card to the page of a meter, and back`, async () => {
       await start(`${EL}/customers/c2`);
       await expect(led.see('customer-card-view [data-customer="k2"]')).toBeVisible();
-      // a wide card shows the power use at once, a narrow one behind a row; either comes with the second answer of the server
+      // a wide card shows the power use at once, a phone behind a row and a tablet behind the second tab; they come with the second answer
       const meter = led.see('customer-meter-use a[data-meter]');
+      if (test.info().project.name === 'tablet') await page.locator('customer-card-view').getByRole('tab', { name: 'חשבונות וצריכה' }).click();
       await expect(led.see('customer-meter-use a[data-meter], customer-card-view [data-open="use"]')).toBeVisible();
       if (!(await meter.isVisible())) await led.see('customer-card-view [data-open="use"]').click();
       await meter.click();
@@ -1422,6 +1476,8 @@ test('one number: a meter, an account and a bill say the same on every screen', 
   if (!led.phone) {
     await led.open(`${EL}/meters`);
     await led.ready('meters');
+    // a dash until the answer about the tree came
+    for (const total of ['[data-today]', '[data-month]']) await expect(led.all(total).first(), total).toHaveText(/\d/);
     const rows = led.all('[data-meters-table] tbody [data-meter]').filter({ hasNot: page.locator('[data-main]') });
     expect.soft(await figures(led.all('[data-tiles] .tile .num').first()), 'today').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="היום"]'))))]);
     expect.soft(await figures(led.all('[data-month]').first()), 'the month').toEqual([Math.round(sum(await figures(rows.locator('td[data-label="מתחילת החודש"]'))))]);
@@ -1499,7 +1555,7 @@ test('one page of a meter and one card of a customer, from every screen that nam
     const customers = (await hrefs('customers/')).filter((h) => !/\/customers\/new$/.test(h));
     expect.soft(customers.filter((h) => !/^#\/infra\/electricity\/customers\/[\w-]+$/.test(h)), `${route}: a customer opens at one address`).toEqual([]);
     // what the meters say now is read after the page, and its links come with it
-    if (control) await expect.poll(async () => (await hrefs('meter=')).length).toBeGreaterThan(0).catch(() => undefined);
+    if (control) await expect.poll(async () => (await hrefs('meter=')).length, { timeout: 25_000 }).toBeGreaterThan(0).catch(() => undefined);
     const meters = await hrefs('meter=');
     if (!control) {
       expect.soft(meters.filter((h) => !h.startsWith('#/infra/electricity/meters?')), `${route}: a meter opens at one address`).toEqual([]);

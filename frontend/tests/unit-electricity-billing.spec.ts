@@ -5,6 +5,7 @@ import { BAR_MAX, barPath, chartBars, hasComparison, labelledBars } from '../src
 import { mockBackend, mockHistoryWire } from '../src/api/electricity-billing-mock';
 import { ERROR_TEXT, PDF_RETRYABLE, buildHistory, eventText, type BillHistory } from '../src/api/electricity-billing';
 import { ENERGY_PERMISSIONS, ENERGY_PERMISSION_LABELS, energyPermissionLabel } from '../src/electricity/access';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // Pure logic of the electricity screens (CR-023): the formula grammar and AST, presets, text mode, periods and numbers, the chart data and the golden
 // bill of the mock layer. No DOM, no browser (the module imports are DOM-free).
@@ -314,3 +315,5 @@ test.describe('bill reading columns', () => {
     expect(openingSource('none')).toBe('לא נקלט');
   });
 });
+
+leavesNoGlobals();

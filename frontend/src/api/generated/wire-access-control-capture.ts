@@ -53,7 +53,7 @@ export interface AccessControlCaptureCardCaptureConfirm {
 
 export interface AccessControlCaptureCardCaptureConfirmPerson {
   id: string;
-  employee_no: string;
+  employee_no: string | null;
   display_name: string;
   active: boolean;
   valid_from: unknown;
@@ -62,15 +62,15 @@ export interface AccessControlCaptureCardCaptureConfirmPerson {
   access_category: string;
   access_known: boolean;
   stations_known: boolean;
-  redacted_fields: unknown[];
+  redacted_fields: unknown[] | null;
   operator_editable: unknown;
   group_ids: string[];
   stations: AccessControlCaptureCardCaptureConfirmPersonStation[];
-  phone: string;
+  phone: string | null;
   identity_locked: boolean;
   pin_configured: boolean | null;
   credentials_known: boolean;
-  cards: AccessControlCaptureCardCaptureConfirmPersonCard[];
+  cards: AccessControlCaptureCardCaptureConfirmPersonCard[] | null;
   permission_overrides: AccessControlCaptureCardCaptureConfirmPersonPermissionOverrides;
   has_timing: boolean;
   archived: boolean;
@@ -150,16 +150,17 @@ export interface AccessControlCaptureCardCaptureStartCapture {
   reader_may_be_collecting: boolean;
 }
 
+/** The session with the access system as every answer describes it (services/intercom_sync.IntercomState.as_dict). */
 export interface AccessControlCaptureCardCaptureStartSync {
   state: string;
   connected: boolean;
   last_error: unknown;
   reconnects: number;
-  started_at: string;
-  fetched_at: string;
+  started_at: string | null;
+  fetched_at: string | null;
   refreshes: number;
   sequence: number;
-  wiskey_version: string;
+  wiskey_version: string | null;
 }
 
 /** The caller's own capture session as SMPLWISE's poller last read it from WisKey (no WisKey traffic per request): `state` preparing | waiting | captured | applying (active) or error | cancelled | cancel_unknown | expired | lost | confirmed | */

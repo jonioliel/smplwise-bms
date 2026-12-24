@@ -18,7 +18,7 @@ export class ControlTouches implements ReactiveController {
     new ControlData(host, false);
   }
   hostConnected(): void {
-    const tell = () => setMeterLive(controlStore.data && controlStore.phase !== 'off' ? touches(controlStore.data) : null);
+    const tell = () => setMeterLive(controlStore.data && controlStore.phase !== 'off' ? touches(controlStore.data) : null, controlStore.phase !== 'loading');
     tell();
     this.stop = controlStore.watch(tell);
     window.addEventListener('changed', this.onChanged);

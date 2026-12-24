@@ -162,19 +162,19 @@ def test_the_building_is_read_from_the_main_meter(world):
     assert world.control()["summary"]["meters"] == {"total": 5, "reporting": 5, "not_reporting": 0, "paused": 0}
 
 
-def test_two_main_meters_without_a_tree_are_not_added_to_the_meters_behind_them(world):
+def test_several_main_meters_without_a_tree_are_not_added_and_the_units_are_shown(world):
     building(world)
-    s = world.control()["summary"]
-    assert (s["source"], sorted(s["meter_ids"]), s["power_kw"]) == ("meters", sorted([world.meter[4], world.meter[5]]), 49.0)
+    s = world.control()["summary"]  # METER-TOTALS-2790: the units and why, where 2.78 showed nothing
+    assert (s["source"], set(s["meter_ids"]), s["power_kw"], s["power_reason"], s["totals"]["reason"]) == ("meters", {world.meter[4], world.meter[5]}, 49.0, None, "several_mains")
 
 
-def test_a_main_meter_that_is_not_read_gives_no_total_and_never_a_zero(world):
+def test_when_no_meter_is_read_there_is_no_total_and_never_a_zero(world):
     building(world)
     world.tree({1: None, 2: 1, 3: 1, 4: 2, 5: 3})
     world.put(1, read=False)
     world.at += dt.timedelta(minutes=30)
     s = world.control()["summary"]
-    assert (s["source"], s["power_kw"], s["power_reason"]) == ("main", None, "not_reporting")
+    assert (s["source"], s["power_kw"], s["power_reason"], s["missing"]) == ("main", None, "not_reporting", 3)
 
 
 def test_a_fresh_zero_is_a_zero(world):

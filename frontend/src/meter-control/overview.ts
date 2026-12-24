@@ -11,8 +11,11 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import type { TableColumn } from '../components/sw-table';
 import type { PlaceRow } from '../screens/wiskey-stations-logic';
 import { mt, type MeterControlKey } from '../i18n/meter-control';
-import { buildAreaTree, summarize, withoutMain, type Meter } from '../api/electricity-meters';
+import { buildAreaTree, countMeters, totalParts, type Meter } from '../api/electricity-meters';
+import { saidOf, saidText, virtualLoad } from '../electricity/totals';
+import { TotalsRead } from '../electricity/totals-read';
 import { clock } from './chart';
+import { href } from '../electricity/elec-routes';
 import { STATUS_CLASS, STATUS_LABEL } from '../electricity/meter-card';
 import { toneOf } from '../electricity/table-tones';
 import { fmtInt, fmtKwh } from '../electricity/format';
@@ -20,7 +23,7 @@ import './chart';
 import { typesOf, type Control } from './data';
 import { dayLine, peakOf, type Lines } from './lines';
 import {
-  ALERT_KINDS, PHASES, UNITS, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, num, pageLines, read, show, showLoad, shown, spread, stands, tileGrid,
+  ALERT_KINDS, PHASES, UNITS, feederOf, fixed, groupMeters, isLate, isLive, isOld, lookOf, matches, num, pageLines, read, show, showLoad, shown, spread, stands, tileGrid,
   type ControlMeter, type GroupBy, type Look, type MeterAlert, type MeterGroup, type ValueKey,
 } from './model';
 import { ALERT_ICON, BoxController, GROUPS, alertName, alertsText, calc, controlHref, go, meterHref, partSilent, readText, rem, sayState, sinceText, spark, stateChip, unitOf, val, whyNot, type Group } from './parts';
@@ -44,10 +47,18 @@ export class McOverview extends LitElement {
   @property({ attribute: false }) lines: Lines | null = null;
   @property({ attribute: false }) params: URLSearchParams = new URLSearchParams();
   @property() layout: 'wide' | 'mid' | 'phone' = 'wide';
+  @property({ type: Boolean }) canManage = false;
   @state() private page = 1;
   @state() private rowH = 37;
   @state() private headH = 37;
+  /** What gave way in a table that is wider than its card, one step at a time: 1 the words of an alert (its mark says them), 2 the line of the
+   * day and the hour of the reading, 3 the hour beside the state of a late meter. The language and the numbers decide it, so it is measured. */
+  @state() private give = 0;
+  private gave = '';
   private readonly box = new BoxController(this, '.list');
+  private readonly side = new BoxController(this, '.main');
+  /** The page of the floors; 0 = the one of the chosen floor. */
+  @state() private treePage = 0;
   private readonly rows = new TabRows(this);
 
   static styles = [
@@ -86,7 +97,7 @@ export class McOverview extends LitElement {
       .band {
         flex: none;
         display: grid;
-        grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.15fr);
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1.15fr) minmax(0, 1.3fr) minmax(0, 1.15fr);
         ${cardLook}
       }
       .cell {
@@ -98,6 +109,23 @@ export class McOverview extends LitElement {
       }
       .cell + .cell {
         border-inline-start: thin solid var(--sw-border);
+      }
+      .mains {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: var(--sw-s-2);
+        margin: 0;
+        padding: var(--sw-s-2) var(--sw-s-4);
+        border-block-start: thin solid var(--sw-border);
+        color: var(--sw-text-2);
+        font-size: var(--sw-fs-sm);
+      }
+      .mains sw-icon {
+        flex: none;
+      }
+      .mains .linkbtn {
+        display: inline;
       }
       .lbl {
         display: flex;
@@ -124,6 +152,21 @@ export class McOverview extends LitElement {
       .sub {
         font-size: var(--sw-fs-sm);
         color: var(--sw-text-3);
+      }
+      /* what stands beside today's use: one line that adds nothing to the height of the band */
+      .sub.beside {
+        margin-block-start: calc(-1 * var(--sw-s-1));
+        font-size: var(--sw-fs-xs);
+        line-height: 1.25;
+      }
+      .sub.virtual {
+        font-size: var(--sw-fs-xs);
+        line-height: 1.25;
+        color: var(--sw-text);
+      }
+      .mains.beside {
+        padding-block: var(--sw-s-1);
+        font-size: var(--sw-fs-xs);
       }
       .load {
         flex-direction: row;
@@ -389,6 +432,13 @@ export class McOverview extends LitElement {
         color: var(--sw-warning-text);
         font-size: var(--sw-fs-sm);
       }
+      /* a state is a word and not a number: it ends with dots where it does not fit, and the hint of the tile says all of it */
+      .tile:is([data-s='silent'], [data-s='never'], [data-s='paused']) b {
+        max-inline-size: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .tile[data-s='never'],
       .tile[data-s='paused'] {
         background: transparent;
@@ -558,10 +608,20 @@ export class McOverview extends LitElement {
     return { place: p.get('place') ?? 'all', values: p.has('values') || this.live ? pick<Group>('values', GROUPS) : ('energy' as Group), by: pick<GroupBy>('by', ['floor', 'type', 'board']), only: p.get('only') ?? '', text: p.get('q') ?? '', dense: p.get('dense') === '1' };
   }
 
+  /** The numbers of a chosen place; those of the whole building come with the page. */
+  private readonly totals = new TotalsRead(this, () => (this.data && this.q.place !== 'all' ? { building: this.data.building || null, area: this.q.place } : null));
+
   willUpdate(changed: Map<string, unknown>) {
+    if (changed.get('data')) void this.totals.again(); // a round of the page
     if (changed.has('params')) {
       const wanted = Number(this.params.get('page'));
       this.page = wanted > 0 ? wanted : 1;
+    }
+    // another width, page or language starts from everything again
+    const what = `${this.box.w} ${document.documentElement.lang} ${this.params}`;
+    if (what !== this.gave) {
+      this.gave = what;
+      this.give = 0;
     }
   }
 
@@ -572,7 +632,7 @@ export class McOverview extends LitElement {
   private inPlace(m: ControlMeter, place: string): boolean {
     if (place === 'all') return true;
     const [floor, type] = place.replace(/^floor:/, '').split('|');
-    return m.floor === floor && (!type || m.type === type);
+    return m.floor === floor && (type === undefined || m.type === type); // '' = the units nobody gave a kind
   }
   private is(m: ControlMeter, only: string): boolean {
     return only === 'alert' ? (this.alerts.get(m.id) ?? []).some((a) => a.kind !== 'silent' && a.kind !== 'never') : only === 'never' ? this.st(m) === 'never' : m.status === only;
@@ -586,15 +646,26 @@ export class McOverview extends LitElement {
 
   render() {
     const list = this.filtered();
-    return html`${this.layout === 'wide' ? html`<sw-place-tree class="tree" .rows=${this.places()} .selected=${this.q.place} heading=${mt('places')} foldLabel=${mt('fold')} unfoldLabel=${mt('unfold')}
-        @place-select=${(e: CustomEvent<string>) => go(this, { place: e.detail === 'all' ? null : e.detail, page: null })}
-        @place-toggle=${(e: CustomEvent<string>) => go(this, { open: this.openFloor() === e.detail ? '-' : e.detail })}></sw-place-tree>` : nothing}
+    return html`${this.layout === 'wide' ? this.tree() : nothing}
       <div class="main">${this.band()}${this.tools(list)}
         <div class="card" ?data-plain=${this.q.dense && this.layout !== 'phone'}><div class="list">${this.box.h ? (list.length ? this.list(list) : html`<sw-state-panel state="empty" icon="search" heading=${mt('noMatch')} actionLabel=${mt('clearFilters')} @action=${() => go(this, { place: null, only: null, q: null })}></sw-state-panel>`) : nothing}</div>
         ${this.foot(list)}</div></div>`;
   }
 
   // ---- the tree of floors and areas
+  /** More floors than the screen is high go in pages, with "everything" on top of each; the page of the chosen (or open) floor comes first. */
+  private tree(): TemplateResult {
+    const rows = this.places();
+    const room = Math.floor((this.side.h - 5.5 * rem()) / (2.25 * rem() + 2));
+    const per = !this.side.h || rows.length <= room ? rows.length : Math.max(3, room - 2);
+    const pages = Math.max(1, Math.ceil((rows.length - 1) / per));
+    const at = rows.findIndex((r) => r.id === (this.q.place === 'all' ? this.openFloor() : this.q.place));
+    const page = Math.min(pages, this.treePage || Math.floor(Math.max(0, at - 1) / per) + 1);
+    return html`<div class="tree"><sw-place-tree .rows=${[...rows.slice(0, 1), ...rows.slice(1 + (page - 1) * per, 1 + page * per)]} .selected=${this.q.place} heading=${mt('places')} foldLabel=${mt('fold')} unfoldLabel=${mt('unfold')}
+        @place-select=${(e: CustomEvent<string>) => go(this, { place: e.detail === 'all' ? null : e.detail, page: null })}
+        @place-toggle=${(e: CustomEvent<string>) => { this.treePage = page; go(this, { open: this.openFloor() === e.detail ? '-' : e.detail }); }}></sw-place-tree>
+      ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.treePage = e.detail.page)}></sw-pager>` : nothing}</div>`;
+  }
   private openFloor(): string {
     const o = this.params.get('open');
     return o ?? this.q.place.split('|')[0] ?? '';
@@ -617,7 +688,7 @@ export class McOverview extends LitElement {
   }
 
   // ---- the summary
-  /** The chosen place in numbers. The counts and today's use are the meters page's own (`summarize`: a main meter is not added to the total). The
+  /** The chosen place in numbers. Today's use is the server's sum, the one every screen says (docs/changes/METER-TOTALS-2790.md). The
    * load of the whole building is the server's (from its main meter, or added up when it has none); the load of a place is the sum of its
    * meters that no other meter of the place feeds. */
   private scope() {
@@ -625,28 +696,34 @@ export class McOverview extends LitElement {
     const here = this.meters.filter((m) => this.inPlace(m, place));
     const ids = new Set(here.map((m) => m.id));
     const src = this.source.filter((m) => ids.has(m.id));
-    const counted = new Set(withoutMain(src).map((m) => m.id));
+    const feeder = feederOf(this.meters);
+    const total = totalParts(src, feeder);
+    const counted = new Set(total?.map((m) => m.id));
     const parts = here.filter((m) => counted.has(m.id));
-    const both = parts.filter((m) => m.today !== null && m.yesterday !== null);
     const sum = (list: readonly ControlMeter[], f: (m: ControlMeter) => number | null) => {
       const v = list.map(f).filter((x): x is number => x !== null);
       return v.length ? v.reduce((a, b) => a + b, 0) : null;
     };
     const s = this.data?.summary;
     const whole = place === 'all' && !!s;
+    const said = place === 'all' ? (this.data?.totals ?? null) : this.totals.page;
+    const use = said ? saidOf(said, said.today) : null;
+    // several main meters and nobody said which feeds which: no load, no peak and no line of the day
+    const mains = whole ? s.power_reason === 'several_mains' : !total;
+    const counts = countMeters(src);
     const under = (m: ControlMeter): boolean => {
       const up = parts.find((x) => x.id === m.parent);
       return !!up && isLive(up);
     };
-    const top = whole ? here.filter((m) => s.meter_ids.includes(m.id)) : parts.filter((m) => !under(m));
+    const top = mains ? [] : whole ? here.filter((m) => s.meter_ids.includes(m.id)) : parts.filter((m) => !under(m));
     const line = dayLine(this.lines, top.map((m) => m.id));
     // one main meter whose reading is on its way: its last value stands, with its hour
     const one = top.length === 1 ? top[0] : undefined;
     const last = one && stands(read(one, 'power')) ? read(one, 'power') : null;
     return {
-      computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts: summarize(src), load: whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, today: sum(both, (m) => m.today), before: sum(both, (m) => m.yesterday),
-      silent: whole ? s.missing : top.filter((m) => m.status !== 'paused' && num(m, 'power') === null).length, measured: top.some(isLive), line, prev: dayLine(this.lines, top.map((m) => m.id), true),
-      peak: whole && s.peak_kw !== null && s.peak_at ? { v: s.peak_kw, t: Date.parse(s.peak_at) } : peakOf(line),
+      mains, byMain: top.some((m) => said?.main_ids.includes(m.id) && num(m, 'power') !== null), computed: whole ? s.source === 'meters' : top.length > 1, list: here, counts, load: mains ? null : whole ? s.power_kw : sum(top, (m) => num(m, 'power')), last, said, use, today: use?.value ?? null, before: use?.virtual ? null : (said?.yesterday.total ?? null), several: said?.reason === 'several_mains',
+      silent: mains ? 0 : whole ? s.missing : top.filter((m) => m.status !== 'paused' && num(m, 'power') === null).length, measured: top.some(isLive), line, prev: dayLine(this.lines, top.map((m) => m.id), true),
+      peak: mains ? null : whole && s.peak_kw !== null && s.peak_at ? { v: s.peak_kw, t: Date.parse(s.peak_at) } : peakOf(line),
     };
   }
 
@@ -654,29 +731,38 @@ export class McOverview extends LitElement {
     const s = this.scope();
     const kinds = ALERT_KINDS.map((k) => ({ k, n: s.list.filter((m) => (this.alerts.get(m.id) ?? []).some((a) => a.kind === k)).length })).filter((x) => x.n);
     const phone = this.layout === 'phone';
+    // one line beside today's use, so the table under the band keeps its rows; what is not whole in the number is its hint
+    const below = s.use?.below ?? '';
+    const hint = s.use ? saidText(s.use) : '';
+    const virtual = s.use?.virtual ? `${s.use.virtual.name}\u00a0· ${s.use.virtual.text}` : '';
     const diff = s.before ? Math.round((((s.today ?? 0) - s.before) / s.before) * 100) : null;
     const max = Math.max(s.today ?? 0, s.before ?? 0, 0.001);
     const reporting = html`<span class="big ${phone ? '' : 'mid'}"><span class="num">${s.counts.reporting}</span><span class="u">${phone ? `/ ${s.counts.total}` : mt('outOf', { n: s.counts.total })}</span></span>`;
     const slim = this.q.dense && !phone;
-    const load = s.load ?? s.last?.last ?? null;
-    const say = !s.measured ? mt('noPower') : s.load === null && s.last ? whyNot({ ...s.last, last: null }, 'power') : s.silent ? partSilent(s.silent) : s.peak ? mt('peakAt', { v: showLoad(s.peak.v), time: clock(s.peak.t) }) : '';
+    // METER-SUM-SETTINGS-2800: no main meter is in the load, and there is one: a dash, and the sum of the units by its name
+    const summed = s.load !== null && s.said && !s.byMain ? virtualLoad(s.said, showLoad(s.load)) : null;
+    const load = summed ? null : (s.load ?? s.last?.last ?? null);
+    const say = s.mains ? '' : !s.measured ? mt('noPower') : s.load === null && s.last ? whyNot({ ...s.last, last: null }, 'power') : s.silent ? partSilent(s.silent) : s.peak ? mt('peakAt', { v: showLoad(s.peak.v), time: clock(s.peak.t) }) : '';
     const to = now();
     // one cell for every meter, in the order of the building; a site of hundreds says the number alone
     const wall = this.meters.length <= 240;
-    return html`<section class="band" ?data-tight=${this.layout === 'mid' && this.tight} ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
+    return html`<section class="band" ?data-tight=${this.layout === 'mid' && this.narrow} ?data-slim=${slim} aria-label=${mt('summary')} data-mc-band>
       <div class="cell load"><div><span class="lbl">${mt('loadNow')}${s.computed && load !== null ? calc(phone) : nothing}</span>
           <span class="num big ${s.load === null && load !== null ? 'mut' : ''}">${load === null ? '–' : showLoad(load)}<span class="u">kW</span></span>
-          ${phone ? nothing : html`<span class="sub">${say}</span>`}</div>
+          ${phone ? nothing : summed ? html`<span class="sub virtual" data-virtual-load title=${say}>${summed.text}</span>` : html`<span class="sub">${say}</span>`}</div>
         ${phone ? nothing : s.line.some((p) => p.v !== null) ? html`<mc-chart small zero label=${mt('load24')} unit="kW" digits="1" .from=${to - 86_400_000} .to=${to}
           .lines=${[{ id: 'now', name: mt('today'), tone: 1 as const, points: s.line }, { id: 'prev', name: mt('yesterday'), tone: 'soft' as const, points: s.prev }]}></mc-chart>` : html`<span class="sub none">${s.measured && this.lines ? mt('noHistory') : ''}</span>`}</div>
       <div class="cell"><span class="lbl">${mt('useToday')}</span>
-        <span class="big ${phone ? '' : 'mid'}"><span class="num">${fmtInt(s.counts.today_kwh)}</span><span class="u">${mt('kwh')}</span></span>
+        <span class="big ${phone ? '' : 'mid'}"><span class="num" data-mc-today>${s.today === null ? '–' : fmtInt(s.today)}</span><span class="u">${mt('kwh')}</span></span>
+        ${s.said && s.today === null && !below ? html`<span class="sub">${mt('noToday')}</span>` : nothing}${!phone && below ? html`<span class="sub beside" data-below title=${hint}>${below}</span>${virtual ? html`<span class="sub virtual" data-virtual>${virtual}</span>` : nothing}` : nothing}
         ${phone || diff === null ? nothing : html`<div class="pair"><i style="inline-size:${((s.today ?? 0) / max) * 100}%"></i><i class="prev" style="inline-size:${((s.before ?? 0) / max) * 100}%"></i>${slim ? nothing : html`<span>${diff ? mt(diff > 0 ? 'moreThan' : 'lessThan', { n: Math.abs(diff) }) : mt('sameAs')}</span>`}</div>`}</div>
       ${phone ? html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}</div>`
         : html`<div class="cell"><span class="lbl">${mt('answering')}</span>${reporting}
-          ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${m.name} tabindex="-1"></a>`)}</div>`}</div>
+          ${slim || !wall ? html`<span class="sub">${this.updatedAt()}</span>` : html`<div class="wall" role="group" aria-label=${mt('wall')} style=${this.meters.length > 108 ? 'grid-template-columns:repeat(30,minmax(0,1fr))' : nothing}>${this.meters.map((m) => html`<a href=${meterHref(m.id)} data-s=${this.st(m)} ?data-off=${!this.inPlace(m, this.q.place)} title=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} aria-label=${`${m.name}: ${sayState(m, this.alerts.get(m.id) ?? [])}`} tabindex="-1"></a>`)}</div>`}</div>
         <div class="cell"><span class="lbl">${mt('alerts')}</span>
           ${kinds.length ? html`<ul class="kinds">${kinds.map(({ k, n }) => html`<li><a class=${k} href=${controlHref({ view: 'alerts', kind: k })}><sw-icon name=${ALERT_ICON[k]} size="15"></sw-icon><span class="cut" title=${alertName(k)}>${alertName(k)}</span><b>${n}</b></a></li>`)}</ul>` : html`<span class="sub">${mt('noAlerts')}</span>`}</div>`}
+      ${phone && below && !(s.several && s.said?.today.of === 'units' && !virtual) ? html`<p class="mains beside" data-below title=${hint}><span>${mt('useToday')}: ${below}${virtual ? html`<br /><span data-virtual>${virtual}</span>` : nothing}${summed ? (virtual ? html`<span data-virtual-load>, ${mt('nowIs', { v: summed.kw })}</span>` : html`<br /><span data-virtual-load>${mt('loadNow')}: ${summed.text}</span>`) : nothing}</span></p>` : nothing}
+      ${s.mains || s.several ? html`<p class="mains" role="status" data-mc-mains><sw-icon name="route" size="16"></sw-icon><span>${mt(s.said?.unplaced_dash && s.today === null ? 'severalMainsDash' : 'severalMains')}${this.canManage ? html` <a class="linkbtn" href=${href.settings('meter-tree')}>${mt('arrange')}</a>` : nothing}</span></p>` : nothing}
     </section>`;
   }
   /** When the server last answered: the page says it instead of promising a pace. */
@@ -746,21 +832,26 @@ export class McOverview extends LitElement {
     return readText(m, this.q.values === 'power' ? m.powerReadAt : m.detailReadAt);
   }
 
-  private get tight(): boolean {
+  /** The width of a tablet held upright. */
+  private get narrow(): boolean {
     return this.box.w > 0 && this.box.w < 840;
+  }
+  private get tight(): boolean {
+    return this.narrow || this.give > 1;
   }
   private columns(): TableColumn[] {
     const { values } = this.q;
     const wide = this.layout === 'wide';
     // a tablet held upright: the values stay, the little line of the day goes, and the hour of the reading is written only beside a meter whose reading is not fresh
-    const { tight } = this;
+    const { tight, give } = this;
+    const sign = (text: string, icon: string, ink: string) => html`<span role="img" aria-label=${text} title=${text} style="display:inline-flex;color:var(${ink})"><sw-icon name=${icon} size="14"></sw-icon></span>`;
     const m = (r: Record<string, unknown>) => (r as Row).m;
     const v = (key: ValueKey, slot: '' | '1' | '2' | '3' = '', label = '') => ({ key: `${key}${slot}`, label: label || `${mt(`s_${key}` as MeterControlKey)}${UNITS[key] ? `, ${unitOf(key)}` : ''}`, kind: 'num' as const, render: (r: Record<string, unknown>) => val(read(m(r), key, slot), key) });
     const n = (id: string, label: string, f: (x: ControlMeter) => number | null, text: (x: number) => string, why: ValueKey) => ({
       key: id, label, kind: 'num' as const,
       render: (r: Record<string, unknown>) => {
         const x = f(m(r));
-        return x === null ? html`<span style="color:var(--sw-text-3)" title=${whyNot(read(m(r), why), why)}>–</span>` : html`<span style="direction:ltr;unicode-bidi:isolate;${HEAD}${x === 0 ? ';color:var(--sw-text-3);font-weight:400' : ''}">${text(x)}</span>`;
+        return x === null ? html`<span style="color:var(--sw-text-3)" title=${whyNot(read(m(r), why), why)} role="img" aria-label=${whyNot(read(m(r), why), why)}>–</span>` : html`<span style="direction:ltr;unicode-bidi:isolate;${HEAD}${x === 0 ? ';color:var(--sw-text-3);font-weight:400' : ''}">${text(x)}</span>`;
       },
     });
     const mid: TableColumn[] = values === 'power'
@@ -779,14 +870,14 @@ export class McOverview extends LitElement {
       { key: 'state', label: mt('state'), kind: 'status', render: (r) => {
         const alert = alertsText(this.alerts.get(m(r).id) ?? []);
         const s = m(r).status;
-        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>` : nothing}</span>`;
+        return html`<span style="display:inline-flex;align-items:center;gap:0.5em;white-space:nowrap"><span class="chip" data-tone=${toneOf(STATUS_CLASS[s])}>${STATUS_LABEL[s]}</span>${alert && give ? sign(alert, 'warning', '--sw-warning-text') : alert ? html`<span style="display:inline-flex;align-items:center;gap:0.3em;color:var(--sw-warning-text)"><sw-icon name="warning" size="14"></sw-icon>${tight ? html`<span style="max-inline-size:8rem;overflow:hidden;text-overflow:ellipsis" title=${alert}>${alert}</span>` : alert}</span>` : nothing}${tight && (isLate(m(r)) || isOld(m(r))) ? (give > 2 ? sign(this.when(m(r)), 'clock', '--sw-text-3') : html`<span style="color:var(--sw-text-3)">${this.when(m(r))}</span>`) : nothing}</span>`;
       } },
       ...(tight ? [] : [{ key: 'read', label: mt('readAt'), kind: 'muted', render: (r) => html`<span style="white-space:nowrap" title=${isLate(m(r)) || isOld(m(r)) ? whyNot(read(m(r), 'power'), 'power') : nothing}>${this.when(m(r))}</span>` } satisfies TableColumn]),
     ];
   }
   private pf(m: ControlMeter): TemplateResult {
     const r = read(m, 'power_factor');
-    if (r.value === null || num(m, 'apparent_power') === 0) return r.value === null ? val(r, 'power_factor') : html`<span style="color:var(--sw-text-3)" title=${mt('pfNoLoad')}>–</span>`;
+    if (r.value === null || num(m, 'apparent_power') === 0) return r.value === null ? val(r, 'power_factor') : html`<span style="color:var(--sw-text-3)" title=${mt('pfNoLoad')} role="img" aria-label=${mt('pfNoLoad')}>–</span>`;
     return html`<span style="direction:ltr;${HEAD}">${show('power_factor', r.value)}</span><span style="color:var(--sw-text-3);font-size:var(--sw-fs-xs);margin-inline-start:0.5em">${mt(r.value < 0 ? 'cap' : 'ind')}</span>`;
   }
 
@@ -810,6 +901,8 @@ export class McOverview extends LitElement {
       const h = Math.max(...rows);
       if (h > 10 && Math.abs(h - this.rowH) > 0.6) this.rowH = h;
       if (head > 10 && Math.abs(head - this.headH) > 0.6) this.headH = head;
+      const wide = root.querySelector('table')?.offsetWidth ?? 0;
+      if (this.give < 3 && wide > root.host.clientWidth + 1) this.give += 1;
     });
   }
 
@@ -838,10 +931,10 @@ export class McOverview extends LitElement {
     const heat = this.q.values !== 'quality';
     return html`<div class="tiles" style="grid-template-columns:repeat(${Math.max(grid.cols, Math.floor(this.box.w / 180))},minmax(0,1fr));grid-template-rows:repeat(${grid.rows},minmax(0,3.9rem))" data-mc-tiles>
       ${cells.slice(from, from + grid.per).map(({ g, m }) => {
-        if (!m) return html`<div class="tlabel"><span class="cut">${g.label}</span><small>${mt('metersN', { n: g.meters.length })}</small></div>`;
+        if (!m) return html`<div class="tlabel"><span class="cut" title=${g.label}>${g.label}</span><small>${mt('metersN', { n: g.meters.length })}</small></div>`;
         const s = this.st(m);
         const l = this.lead(m);
-        const k = heat && l ? 4 + 40 * Math.sqrt(Math.min(1, l.v / top)) : 4;
+        const k = heat && l ? 4 + 40 * Math.sqrt(Math.max(0, Math.min(1, l.v / top))) : 4;
         const say = `${m.name}${m.customer ? `, ${m.customer}` : ''}: ${sayState(m, this.alerts.get(m.id) ?? [])}. ${!isLive(m) ? mt('noLive') : isLate(m) || isOld(m) || !l ? whyNot(read(m, 'power'), 'power') : mt('readAgo', { t: this.when(m) })}`;
         return html`<a class="tile" href=${meterHref(m.id)} data-s=${s} title=${say} style="--k:${k.toFixed(0)}%"><small class="cut">${m.name}</small><b class="num">${s === 'silent' || s === 'paused' ? STATUS_LABEL[m.status] : s === 'never' ? mt('ph_never') : html`${l?.text ?? '–'}${l?.unit ? html`<span class="u">${l.unit}</span>` : nothing}`}</b></a>`;
       })}</div>`;
@@ -860,10 +953,11 @@ export class McOverview extends LitElement {
       const m = l.meter;
       const s = this.st(m);
       const lead = this.lead(m);
+      const more = [s === 'alert' ? alertsText(this.alerts.get(m.id) ?? []) : m.customer, this.when(m)].filter(Boolean).join(', ');
       const v = s === 'silent' || s === 'paused' ? stateChip(m) : s === 'never' ? html`<span class="chip">${mt('ph_never')}</span>`
         : values === 'phases' ? html`<span class="v three">${PHASES.map((p) => val(read(m, 'current', p), 'current'))}<span class="u">A</span></span>`
           : html`<span class="v ${s === 'alert' ? 'bad' : s === 'old' ? 'mut' : ''}"><span class="num">${lead?.text ?? '–'}${lead?.unit ? html`<span class="u">${lead.unit}</span>` : nothing}</span></span>`;
-      return html`<a class="row" href=${meterHref(m.id)}><span class="who"><b class="cut">${m.name}</b><small class="cut">${[s === 'alert' ? alertsText(this.alerts.get(m.id) ?? []) : m.customer, this.when(m)].filter(Boolean).join(', ')}</small></span>${v}</a>`;
+      return html`<a class="row" href=${meterHref(m.id)}><span class="who"><b class="cut" title=${m.name}>${m.name}</b><small class="cut" title=${more}>${more}</small></span>${v}</a>`;
     })}</div>`;
   }
 
@@ -873,7 +967,7 @@ export class McOverview extends LitElement {
     const { dense, values } = this.q;
     const heat = dense && this.layout !== 'phone' && values !== 'quality';
     return html`<div class="foot">${heat ? html`<span class="scale"><span>${mt(`tl_${values}` as MeterControlKey)}</span><span class="num">0</span><i></i><span class="num">${showLoad(this.top())}</span></span>` : html`<span>${list.length === this.meters.length ? mt('metersN', { n: list.length }) : mt('ofMeters', { n: list.length, all: this.meters.length })}${this.layout === 'phone' ? nothing : html`<span style="margin-inline-start:1.25em">${this.updatedAt()}</span>`}</span>`}
-      ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}</div>`;
+      ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}</div>`;
   }
 }
 

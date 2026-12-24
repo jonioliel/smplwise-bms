@@ -13,7 +13,7 @@ import { ApiError, describeError } from '../api/client';
 import { bpt } from '../i18n/backup-password';
 import { obr, obrApiError } from '../i18n/backup-offbox-restore';
 import { localSafetyOn, safetyBody, scopeFromSetting } from '../api/backup-offbox';
-import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, restoreBackup, setMeterBackup, uploadBackup, type BackupEntry } from '../api/backup';
+import { KIND_LABEL, TABLE_LABEL, backupDownloadUrl, createBackup, deleteBackup, fmtBytes, leftOutText, restoreBackup, setMeterBackup, uploadBackup, type BackupEntry } from '../api/backup';
 import { dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
 import { SystemDiagnostics } from './system-diagnostics';
@@ -192,7 +192,7 @@ async function doRestore(h: SystemDiagnostics) {
     const safety = r.safety_archive ? ` · ${obr('safetyDone', { safety: r.safety_archive.name })}` : '';
     const parts = Object.entries(r.tables).filter(([k]) => TABLE_LABEL[k]).map(([k, n]) => counted(n, TABLE_LABEL[k]));
     const reset = r.passwords?.need_reset_count ? ` · ${bpt('resultNeedReset', { n: r.passwords.need_reset_count })}` : '';
-    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety });
+    h.backupMsg = tr('שוחזר מ־{name} ({v}): {join} · {files} קבצים{v2}{reset}{safety}', { name: b.name, v: r.mode === 'replace' ? tr('החלפה') : tr('מיזוג'), join: parts.join(', '), files: r.files, v2: r.files_skipped ? tr(' · {files_skipped} קבצים לא שוחזרו', { files_skipped: r.files_skipped }) : '', reset, safety }) + leftOutText(r.customers_left_out);
     h.restoreTarget = null;
     invalidateSettings();
     await h.loadBackups();
@@ -308,7 +308,7 @@ function renderBackup(h: SystemDiagnostics) {
     <sw-card heading=${tr('אוטומטי ו־Rollback')}>
       <div class="row"><span class="lbl">${tr('לפני כל עדכון גרסה')}<span class="muted">${tr('עותק של הנתונים נכתב לפני שהגרסה החדשה נוגעת במסד; נשמרים {v} האחרונים', { v: h.backupPolicy['auto-pre-upgrade'] ?? 5 })}</span></span><sw-badge kind="live" label=${tr('פעיל')}></sw-badge></div>
       <div class="row"><span class="lbl">${tr('יומי')}<span class="muted">${tr('עותק אחד ביום, נשמרים {v} האחרונים', { v: h.backupPolicy['auto-daily'] ?? 7 })}</span></span><sw-badge kind="live" label=${tr('פעיל')}></sw-badge></div>
-      <div class="row"><span class="lbl">Rollback<span class="muted">${tr('חוזרים לגרסה קודמת דרך Home Assistant ואז משחזרים את הגיבוי "לפני עדכון" (החלפה)')}</span></span><span class="ltr">${h.version || '…'}</span></div>
+      <div class="row"><span class="lbl">Rollback<span class="muted">${tr('קודם משחזרים כאן את הגיבוי "לפני עדכון" (החלפה), ורק אחר כך מתקינים את הגרסה הקודמת')}</span></span><span class="ltr">${h.version || '…'}</span></div>
       <div class="row"><span class="lbl">${tr('גיבוי Home Assistant')}<span class="muted">${tr('ה־Add-on מוגדר backup: hot, ולכן /data (כולל הגיבויים האלה) נכלל גם בגיבוי המלא של HA')}</span></span></div>
     </sw-card>
   </div>

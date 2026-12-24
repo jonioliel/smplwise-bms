@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import './sw-icon';
 import './wk-action-button';
 import { describeError } from '../api/client';
@@ -14,13 +15,13 @@ import { wkIcon } from '../screens/wiskey-stations-icons';
 import { armRingTone, Ringer, ringBlocked } from '../wiskey/ring-tone';
 import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
-import { answerPlan, clockText, doorFailure, doorLabel, elapsedNow, frontCall, frontSettled, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
+import { answerPlan, clockText, doorFailure, doorLabel, doorQuestion, elapsedNow, frontCall, frontSettled, offeredDoors, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
 import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
-import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { canCall, capsNoteAt, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
 
 const HIDDEN_KEY = 'sw.calls.hidden';
 const PICTURE_MS = 2_000;
@@ -650,10 +651,8 @@ export class SwIncomingCall extends LitElement {
     const t = ict().banner;
     const ask = this.doorAsk?.startsWith(`${c.call_id}/`) ? Number(this.doorAsk.split('/')[1]) : null;
     if (ask !== null) {
-      const lock = c.locks.find((l) => l.physical_index === ask);
-      const name = lock?.name || c.station_name;
       return html`<div class="ask" role="group" data-call-door-ask=${ask}>
-        <span>${fill(t.doorAsk, { name })}</span>
+        <span>${doorQuestion(c, ask, ict())}</span>
         <div class="row">
           <wk-action-button tone="primary" icon="unlock" size="lg" block data-call-door-yes @click=${() => { if (this.settled(c)) void this.openDoor(c, ask); }}>${t.doorYes}</wk-action-button>
           <wk-action-button size="lg" block data-call-door-no @click=${() => (this.doorAsk = null)}>${t.doorNo}</wk-action-button>
@@ -666,22 +665,24 @@ export class SwIncomingCall extends LitElement {
   /** STATION-CAPS-2600 review fixes (Fable 09.12, finding 2): WisKey offers the stations' capabilities but they could not be read - a
    * small note under a call whose doors the gate decides (with the default switch the doors stay exactly as before). */
   protected capsLine(c: IncomingCall): TemplateResult | typeof nothing {
-    const note = c.can_open_door && c.locks.length ? capsNote(this.caps) : '';
+    const note = c.can_open_door && c.locks.length ? capsNoteAt(this.caps, c.station_id) : '';
     return note ? html`<p class="line" role="note" data-call-caps-unread=${this.caps.fallback ? 'fallback' : 'strict'}>${note}</p>` : nothing;
   }
 
-  protected doorButtons(c: IncomingCall): TemplateResult[] {
-    if (!c.can_open_door || !c.online) return [];
+  protected doorButtons(c: IncomingCall): TemplateResult | typeof nothing {
+    if (!c.can_open_door || !c.online) return nothing;
     const t = ict().banner;
     // PHYSICAL-CONFIRM-2540 (SCR-11 / SCR-12): sending / held per door; only this call's own open question disables its doors
     const asking = !!this.doorAsk?.startsWith(`${c.call_id}/`);
-    return c.locks.filter((l) => canDoor(this.caps, c.station_id, l.physical_index).allowed).map((l) => {
+    // by the call and the door, not by the place in the row: a button never becomes another door's (ANNOUNCE-TARGET-2790)
+    const doors = offeredDoors(c, this.caps);
+    return html`${repeat(doors, (l) => SwIncomingCall.doorKey(c, l.physical_index), (l) => {
       const key = SwIncomingCall.doorKey(c, l.physical_index);
       const sending = this.doorSending.has(key);
       const held = !sending && this.isHeld(key);
       return html`<wk-action-button icon="unlock" size="lg" block data-call-door=${l.physical_index} data-call-door-held=${held ? 'true' : 'false'} ?busy=${sending} ?disabled=${sending || held || asking}
-        @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${sending ? t.doorSending : held ? t.doorHeld : doorLabel(l, c.locks.length, ict())}</wk-action-button>`;
-    });
+        @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${sending ? t.doorSending : held ? t.doorHeld : doorLabel(l, c.locks, ict())}</wk-action-button>`;
+    })}`;
   }
 
   render() {
@@ -715,7 +716,7 @@ export class SwIncomingCall extends LitElement {
       ${st === 'ringing' ? this.soundLine() : this.talkLine(c)}
       ${this.doorPart(c)}
       ${canCall(this.caps, c.station_id).allowed ? this.callActs(c, st, busy, t) : nothing /* AKUVOX-READONLY-2610: a read-only station's ring is shown, never answered here */}
-      ${c.can_open_door && c.online && c.locks.some((l) => canDoor(this.caps, c.station_id, l.physical_index).allowed) ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
+      ${offeredDoors(c, this.caps).length ? html`<div class="acts doors">${this.doorButtons(c)}</div>` : nothing}
       <div class="foot">
         <a href=${stationDrawerHref(c.station_id)} data-call-open-station>${wkIcon('window', 14)}${t.station}</a>
         ${others > 0 ? html`<button class="link" data-call-next aria-label=${t.next} @click=${() => this.showNext(shown, c)}>${fill(t.more, { n: others })}</button>` : nothing}

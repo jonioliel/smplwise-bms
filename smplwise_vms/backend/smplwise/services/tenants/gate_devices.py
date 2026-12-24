@@ -3,6 +3,8 @@ of a number (docs/security/TENANTS_RESIDENT_GATE.md sections 5, 6, 9, 10, 11; T5
 
 * A device is bound to the number's keyed hash, never to a card: the cards it reaches are resolved again at every request
   (`cards_of_number`), so a number on cards in two apartments reaches both, and a card that loses the number stops being reached.
+* A card whose first day (`lives_from`) has not come reaches nothing yet (RESIDENT-FIRST-DAY-2800): no unit, and no pairing. The phone of a
+  number that has only such cards stays paired and waits, so it opens by itself on that day.
 * A device ends (`end`) by the management, by the resident (sign-out, "end my other phone"), by the device limit, by credential reuse,
   by idleness or its total lifetime, when its number leaves the last live card (the card hooks below), when the module or the gate is
   switched off (a trigger of migration 0244) and when the module key is replaced. Every end writes `device.revoked` /
@@ -23,10 +25,12 @@ import re
 import sqlite3
 import time
 from typing import Any, Callable, Iterable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from ...db import new_id
+from ...db import get_setting, new_id
 from ...test_reset import register_reset
 from . import activity, registry
+from .gate_unit_names import add_names
 
 LIVE_STATES: tuple[str, ...] = ("active", "pending_approval")
 END_STATES: tuple[str, ...] = ("revoked", "signed_out", "expired")
@@ -39,6 +43,10 @@ PAUSE_S = 86400
 ATTEMPT_KEEP_S = 86400
 DEVICE_KEEP_S = 30 * 86400
 HOLD_GRACE_S = 120  # a pause or cap that ends this soon is not shown as a hold (GATE-PUBLIC-HARDEN-2730's grace)
+
+ZONE_KEY = "time.zone"
+DEFAULT_ZONE = "Asia/Jerusalem"
+ALWAYS = "9999-12-31"  # a day after every first day
 
 _CLOCK: list[Callable[[], float]] = [time.time]
 # the kind shown to the management and the resident, in SQL (see rules_kind)
@@ -72,21 +80,37 @@ def parse_iso(text: str | None) -> float | None:
         return None
 
 
+def zone(conn: Any) -> ZoneInfo:
+    name = get_setting(conn, ZONE_KEY, DEFAULT_ZONE) or DEFAULT_ZONE
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return ZoneInfo(DEFAULT_ZONE)
+
+
+def today(conn: Any) -> str:
+    """The site's calendar day, YYYY-MM-DD, by the gate's clock."""
+    return dt.datetime.fromtimestamp(now_s(), zone(conn)).date().isoformat()
+
+
 # ---------------------------------------------------------------- cards of a number
 
-_CARDS_SQL = ("SELECT c.id, c.name, c.role, c.lang, c.wa_consent, c.unit_id, u.label AS unit_label, f.building_id, b.name AS building_name "
+_CARDS_SQL = ("SELECT c.id, c.name, c.role, c.lang, c.wa_consent, c.unit_id, c.lives_from, u.label AS unit_label, f.building_id, b.name AS building_name "
               "FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
               "JOIN buildings b ON b.id = f.building_id "
               "WHERE c.phone_key = ? AND c.phone_key != '' AND c.removed_at IS NULL AND u.deleted_at IS NULL AND f.deleted_at IS NULL "
-              "AND b.deleted_at IS NULL")
+              "AND b.deleted_at IS NULL AND COALESCE(c.lives_from, '') <= ?")
 
 
-def cards_of_number(conn: sqlite3.Connection, phone_key: str, building_id: str | None = None) -> list[dict[str, Any]]:
-    """The live cards of a number (in one building when given), in a stable order."""
+def cards_of_number(conn: sqlite3.Connection, phone_key: str, building_id: str | None = None, *, waiting: bool = False) -> list[dict[str, Any]]:
+    """The live cards of a number (in one building when given), in a stable order: what its phones reach today. A card without a first day,
+    or whose day has come, counts; one that waits for its day (residents.status_of `incoming`) counts only with `waiting`, for the
+    management and for whether a phone stays paired. The day is read for every number (T1)."""
+    until = ALWAYS if waiting else today(conn)
     if building_id is None:
-        rows = conn.execute(f"{_CARDS_SQL} ORDER BY b.name, u.label, c.id", (phone_key,)).fetchall()
+        rows = conn.execute(f"{_CARDS_SQL} ORDER BY b.name, u.label, c.id", (phone_key, until)).fetchall()
     else:
-        rows = conn.execute(f"{_CARDS_SQL} AND f.building_id = ? ORDER BY u.label, c.id", (phone_key, building_id)).fetchall()
+        rows = conn.execute(f"{_CARDS_SQL} AND f.building_id = ? ORDER BY u.label, c.id", (phone_key, until, building_id)).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -101,7 +125,7 @@ def _write_end(conn: sqlite3.Connection, device: dict[str, Any], *, state: str, 
     if cur.rowcount != 1:
         return False
     action = "device.signed_out" if state == "signed_out" else "device.revoked"
-    targets = list(cards) if cards is not None else cards_of_number(conn, device["phone_key"])
+    targets = list(cards) if cards is not None else cards_of_number(conn, device["phone_key"], waiting=True)
     detail = {"reason": reason, "device": device["id"], "kind": rules_kind(device)}
     if not targets:
         activity.record(conn, action=action, actor=actor, detail=detail)
@@ -147,7 +171,7 @@ def approve(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Ac
     cur = conn.execute("UPDATE tenant_devices SET state = 'active' WHERE id = ? AND state = 'pending_approval'", (device["id"],))
     if cur.rowcount != 1:
         return False
-    cards = cards_of_number(conn, device["phone_key"])
+    cards = cards_of_number(conn, device["phone_key"], waiting=True)
     limit, _at_limit = device_limit(conn, cards)
     active = [dict(r) for r in conn.execute("SELECT * FROM tenant_devices WHERE phone_key = ? AND state = 'active' AND id != ? "
                                             "ORDER BY last_seen_at, paired_at, id", (device["phone_key"], device["id"])).fetchall()]
@@ -433,6 +457,7 @@ def repeated_holds(conn: sqlite3.Connection, now: float, times: int, hours: int,
         for c in conn.execute(_CARD_NAMES_SQL.format(marks=",".join("?" * len(part))), part).fetchall():
             found.append({"card_id": c["id"], "building_id": c["building_id"], "building": c["building_name"], "unit_id": c["unit_id"],
                           "unit": c["unit_label"], "holds": holds[c["id"]]})
+    add_names(conn, found)  # UNIT-TYPES-2780
     found.sort(key=lambda c: (c["building"] or "", c["unit"] or "", c["card_id"]))
     return len(found), found[:most]
 
@@ -440,7 +465,7 @@ def repeated_holds(conn: sqlite3.Connection, now: float, times: int, hours: int,
 # ---------------------------------------------------------------- the CORE hooks
 
 def _number_still_on_a_card(conn: sqlite3.Connection, phone_key: str) -> bool:
-    return bool(cards_of_number(conn, phone_key))
+    return bool(cards_of_number(conn, phone_key, waiting=True))
 
 
 def card_hook(conn: sqlite3.Connection, event: str, before: dict[str, Any], after: dict[str, Any] | None) -> None:

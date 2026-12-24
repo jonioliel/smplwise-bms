@@ -76,7 +76,7 @@ class AccessControlPeoplePersonEditorPersonTimingPolicy(ExactModel):
 
 class AccessControlPeoplePersonEditorPerson(ExactModel):
     id: str
-    employee_no: str
+    employee_no: str | None  # SMALL-FINDINGS-2790: null when the installation keeps the number to the sensitive level; so is a marker that cannot be read
     display_name: str
     active: bool
     valid_from: Any
@@ -85,7 +85,7 @@ class AccessControlPeoplePersonEditorPerson(ExactModel):
     access_category: str
     access_known: bool
     stations_known: bool
-    redacted_fields: list[Any]
+    redacted_fields: list[Any] | None
     operator_editable: Any
     group_ids: list[str]
     stations: list[AccessControlPeoplePersonEditorPersonStation]
@@ -132,15 +132,16 @@ class AccessControlPeoplePersonPinGeneratePin(ExactModel):
 
 
 class AccessControlPeoplePersonPinGenerateSync(ExactModel):
+    """The session with the access system as every answer describes it (services/intercom_sync.IntercomState.as_dict)."""
     state: str
     connected: bool
     last_error: Any
     reconnects: Num
-    started_at: str
-    fetched_at: str
+    started_at: str | None
+    fetched_at: str | None
     refreshes: Num
     sequence: Num
-    wiskey_version: str
+    wiskey_version: str | None
 
 
 class AccessControlPeoplePersonPinGenerate(ExactModel):
@@ -165,7 +166,7 @@ class AccessControlPeoplePersonCreatePersonStation(ExactModel):
 
 class AccessControlPeoplePersonCreatePerson(ExactModel):
     id: str
-    employee_no: str
+    employee_no: str | None  # SMALL-FINDINGS-2790: null when the installation keeps the number to the sensitive level; so is a marker that cannot be read
     display_name: str
     active: bool
     valid_from: Any
@@ -174,7 +175,7 @@ class AccessControlPeoplePersonCreatePerson(ExactModel):
     access_category: str
     access_known: bool
     stations_known: bool
-    redacted_fields: list[Any]
+    redacted_fields: list[Any] | None
     operator_editable: Any
     group_ids: list[str]
     stations: list[AccessControlPeoplePersonCreatePersonStation]
@@ -210,7 +211,7 @@ class AccessControlPeoplePersonCreate(ExactModel):
 
 class AccessControlPeoplePersonUpdatePerson(ExactModel):
     id: str
-    employee_no: str
+    employee_no: str | None  # SMALL-FINDINGS-2790: null when the installation keeps the number to the sensitive level; so is a marker that cannot be read
     display_name: str
     active: bool
     valid_from: Any
@@ -219,7 +220,7 @@ class AccessControlPeoplePersonUpdatePerson(ExactModel):
     access_category: str
     access_known: bool
     stations_known: bool
-    redacted_fields: list[Any]
+    redacted_fields: list[Any] | None
     operator_editable: Any
     group_ids: list[str]
     stations: list[AccessControlPeoplePersonCreatePersonStation]

@@ -300,7 +300,9 @@ def test_without_arx_credentials_the_home_assistant_path_is_still_ready(media):
     pair_bridge(media)
     c = TestClient(create_app(replace(media.s, wiskey_password=None)))
     acc = c.get("/api/v1/intercom/overview").json()["camera_access"]
-    assert acc["ak-lobby"] == "ready" and acc["ak-gate"] == "no_credentials"
+    assert acc["ak-lobby"] == "ready"
+    # STATION-AKUVOX-NO-ACCOUNT-2780: a host without an Arx account goes to the Home Assistant camera too (it was `no_credentials`)
+    assert acc["ak-gate"] == "ready"
     assert c.get(SNAP.format("ak-lobby")).status_code == 200
 
 

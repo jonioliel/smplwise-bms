@@ -123,7 +123,12 @@ the same in seven years.
      "text_he": "המונה מזגן לובי לא מדווח מאז 28.10.2026 09:40. הצריכה שלאחר מכן תחויב בחיוב הבא."},
     {"code": "allocated_by_time", "meter_id": "...", "text_he": "הצריכה של לוח ראשי בין 30.10.2026 08:00 ל-02.11.2026 09:00 חולקה לפי זמן בגבול התקופה."},
     {"code": "carried_in", "meter_id": "...", "text_he": "כולל 12.40 קוט״ש מהתקופה הקודמת שדווחו באיחור."},
-    {"code": "meter_reset", "meter_id": "...", "at": "...", "text_he": "כולל איפוס מונה ב-12.10.2026 03:12."},
+    {"code": "meter_reset", "meter_id": "...", "at": "...", "text_he": "כולל איפוס של המונה לוח ראשי ב-12.10.2026 03:12. נספרו 3.00 קוט״ש שהוא הראה אחריו."},  // or by how much it went down and stayed
+    {"code": "jump_counted", "meter_id": "...", "at": "...", "text_he": "הצריכה כוללת קפיצה של 41.00 קוט״ש במונה לוח ראשי ב-12.10.2026 08:19."},
+    {"code": "jump_not_counted", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי קפץ ב-12.10.2026 08:19 ב-150002.00 קוט״ש. ההפרש לא נספר ולא חויב."},
+    {"code": "reset_in_doubt", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי הראה ב-12.10.2026 08:19 מספר נמוך וחזר לרמה שלו. אם הוא התאפס אז, 3.90 קוט״ש לא נספרו ולא חויבו."},
+    {"code": "overcounted", "meter_id": "...", "at": "...", "text_he": "המונה לוח ראשי הראה מספרים שגויים וחזר לרמה שלו ב-12.10.2026 09:19. עד אז נספרו 9.00 קוט״ש יותר ממה שהוא מדד."},
+                                             // one of each kind when there are more than five: how many, between which times, and their sum
     {"code": "period_split", "text_he": "התקופה פוצלה ב-15.10.2026 בגלל שינוי מחיר או שיעור מע״מ."}
   ],
   "history": {                               // owner round 3: the consumption chart; computed at generation, never invented
@@ -245,3 +250,27 @@ snapshot.
 - The screens do not read `text_i18n`: the bill's answer carries, outside the sealed snapshot, `notes[]` = `{code, text_he, text,
   meter_id?, at?}` with `text` in the reader's interface language (`ui.lang`); `GET /energy/accounts/{id}/status` gives its notes the same
   `text`. A renderer that ignores `text_i18n` still prints a correct bill.
+
+### The last bill of an account (CUSTOMER-TURNOVER-2780, electricity and water)
+
+When a unit passes to the next customer, the last bill of who leaves is told apart by its words only, and no key is added to the snapshot:
+
+- `doc.title_he` is "חשבון סופי לצריכת חשמל ודרישת תשלום" (water: "חשבון סופי לצריכת מים ודרישת תשלום");
+- the first note is `final_bill`, with the last day that is charged;
+- the note `meter_not_reporting` keeps its code, `meter_id` and `at`, and says by which reading the account was closed. There is no next bill.
+
+A regular bill is the same to the letter as before (`tests/fixtures/regular_bill_2780_golden.json`), and a bill that was issued keeps the
+words it was issued with.
+
+## 8. How to pay (BILL-PAPER-HOW-TO-PAY-2800, electricity and water; additive, `schema` stays `/1`)
+
+```jsonc
+"how_to_pay": {"text": "...", "payee": "...", "bank": "...", "branch": "...", "account": "...", "link": "https://...", "phone": "..."}
+```
+
+- What the billing settings said on the day the bill was issued (a draft is computed again when it is issued). It is covered by the seal, so it
+  never changes afterwards, whatever is written in the settings.
+- The key is absent when nobody wrote how to pay, when the setting `pay_on_paper` is off, when nothing is to pay, and on a correction of a bill
+  that was paid. Every bill issued before this version is without it. A renderer prints nothing then.
+- Printed right after the sum: one line with where to transfer, one with the payment site and the telephone, then the free words. An empty field is
+  not named; numbers and the address are laid out from left to right; the address is text, not a link.

@@ -18,7 +18,7 @@ export interface AccessControlWritesPersonArchive {
 
 export interface AccessControlWritesPersonArchivePerson {
   id: string;
-  employee_no: string;
+  employee_no: string | null;
   display_name: string;
   active: boolean;
   valid_from: unknown;
@@ -27,21 +27,21 @@ export interface AccessControlWritesPersonArchivePerson {
   access_category: string;
   access_known: boolean;
   stations_known: boolean;
-  redacted_fields: unknown[];
+  redacted_fields: unknown[] | null;
   operator_editable: unknown;
   group_ids: string[];
   stations: AccessControlWritesPersonArchivePersonStation[];
-  phone: string;
+  phone: string | null;
   identity_locked: boolean;
-  pin_configured: boolean;
+  pin_configured: boolean | null;
   credentials_known: boolean;
-  cards: AccessControlWritesPersonArchivePersonCard[];
+  cards: AccessControlWritesPersonArchivePersonCard[] | null;
   permission_overrides: Record<string, unknown>;
   has_timing: boolean;
   archived: boolean;
   responsible_person: string | null;
   access_purpose: string | null;
-  photo_configured: boolean;
+  photo_configured: boolean | null;
   timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | null;
   timing_policy: unknown;
   level: string;
@@ -73,16 +73,17 @@ export interface AccessControlWritesPersonArchivePersonTimingDraft {
   periods: Record<string, string>[];
 }
 
+/** The session with the access system as every answer describes it (services/intercom_sync.IntercomState.as_dict). */
 export interface AccessControlWritesPersonArchiveSync {
   state: string;
   connected: boolean;
   last_error: unknown;
   reconnects: number;
-  started_at: string;
-  fetched_at: string;
+  started_at: string | null;
+  fetched_at: string | null;
   refreshes: number;
   sequence: number;
-  wiskey_version: string;
+  wiskey_version: string | null;
 }
 
 /** Set or remove the person's photo (WisKey `users/update` with `photo`): `{photo: "data:image/jpeg;base64,..." | null, revision, sync_now, client_request_id, expires_at}` - a JPEG of at most 512 x 512 and 32 KB, checked here exactly as WisKey */
@@ -100,7 +101,7 @@ export interface AccessControlWritesPersonPhotoSet {
 
 export interface AccessControlWritesPersonPhotoSetPerson {
   id: string;
-  employee_no: string;
+  employee_no: string | null;
   display_name: string;
   active: boolean;
   valid_from: unknown;
@@ -109,21 +110,21 @@ export interface AccessControlWritesPersonPhotoSetPerson {
   access_category: string;
   access_known: boolean;
   stations_known: boolean;
-  redacted_fields: unknown[];
+  redacted_fields: unknown[] | null;
   operator_editable: unknown;
   group_ids: string[];
   stations: AccessControlWritesPersonArchivePersonStation[];
-  phone: string;
+  phone: string | null;
   identity_locked: boolean;
-  pin_configured: boolean;
+  pin_configured: boolean | null;
   credentials_known: boolean;
-  cards: AccessControlWritesPersonArchivePersonCard[];
+  cards: AccessControlWritesPersonArchivePersonCard[] | null;
   permission_overrides: Record<string, unknown>;
   has_timing: boolean;
   archived: boolean;
   responsible_person: string | null;
   access_purpose: string | null;
-  photo_configured: boolean;
+  photo_configured: boolean | null;
   timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | null;
   timing_policy: unknown;
   level: string;
@@ -144,7 +145,7 @@ export interface AccessControlWritesPersonUnarchive {
 
 export interface AccessControlWritesPersonUnarchivePerson {
   id: string;
-  employee_no: string;
+  employee_no: string | null;
   display_name: string;
   active: boolean;
   valid_from: unknown;
@@ -153,21 +154,21 @@ export interface AccessControlWritesPersonUnarchivePerson {
   access_category: string;
   access_known: boolean;
   stations_known: boolean;
-  redacted_fields: unknown[];
+  redacted_fields: unknown[] | null;
   operator_editable: unknown;
   group_ids: string[];
   stations: AccessControlWritesPersonArchivePersonStation[];
-  phone: string;
+  phone: string | null;
   identity_locked: boolean;
-  pin_configured: boolean;
+  pin_configured: boolean | null;
   credentials_known: boolean;
-  cards: AccessControlWritesPersonArchivePersonCard[];
+  cards: AccessControlWritesPersonArchivePersonCard[] | null;
   permission_overrides: Record<string, unknown>;
   has_timing: boolean;
   archived: boolean;
   responsible_person: string | null;
   access_purpose: string | null;
-  photo_configured: boolean;
+  photo_configured: boolean | null;
   timing_draft: unknown;
   timing_policy: unknown;
   level: string;

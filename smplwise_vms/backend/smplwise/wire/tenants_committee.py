@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from . import ExactModel
+from .tenants import UnitName
 
 # routes without a JSON body
 NO_JSON: frozenset[str] = frozenset()
@@ -39,6 +40,7 @@ class TenantCommitteeMember(ExactModel):
     name: str
     role: str
     unit_label: str
+    unit_name: UnitName | None = None  # UNIT-TYPES-2780
     capacity: Capacity
     state: MemberState
     started_at: str

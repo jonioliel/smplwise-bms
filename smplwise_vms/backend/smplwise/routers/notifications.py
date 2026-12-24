@@ -302,7 +302,7 @@ def _delivery(conn: sqlite3.Connection, r: sqlite3.Row, with_user: bool = True) 
 @router.get("/notify/settings", **wire(W.NotifySettings))
 def get_settings(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     _manager(conn, principal)
-    return nsettings.load(conn, settings_of(request))
+    return nsettings.view(conn, settings_of(request))
 
 
 @router.put("/notify/settings", **wire(W.NotifySettings))
@@ -316,7 +316,7 @@ def put_settings(request: Request, body: dict[str, Any] = Body(...), if_match: s
     except nsettings.SettingsInvalid as exc:
         raise named_field_error(exc.status, exc.code, exc.message, exc.details) from None
     audit(conn, actor=principal, action="notify.settings.update", decision="allowed", resource_type="installation", resource_id="notify", request_id=_rid(request), details={"changed": changed})
-    return nsettings.load(conn, settings_of(request))
+    return nsettings.view(conn, settings_of(request))
 
 
 def _policy_view(p: dict[str, Any], audience: str = "admins") -> dict[str, Any]:
@@ -442,7 +442,7 @@ def all_deliveries(principal: Principal = Depends(current_principal_ro), conn: s
             raise field_error("since חייב להיות זמן UTC.", ["since"], legacy={"field": "since"}) from None
     rows = store.all_deliveries(conn, status, channel, since, limit)
     sources = Sources(conn, principal)
-    if sources.limited:  # PAGE-ACCESS-2770-SWEEP: a row carries the title of its notification - the camera's or the recorder's name
+    if sources.narrowed:  # PAGE-ACCESS-2770-SWEEP: a row carries the title of its notification - the camera's or the recorder's name
         shown: dict[str, bool] = {}
         for r in rows:
             nid = r["notification_id"]

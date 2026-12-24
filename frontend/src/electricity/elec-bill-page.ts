@@ -15,8 +15,11 @@ import { ERROR_TEXT, PDF_RETRYABLE, elec, elecErrorCode, elecErrorText, elecToda
 import { energyAccess } from './access';
 import { ElecBase, alertBox, billChip, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
+import { JumpWindow } from './bill-jump';
+import { asks, beforeIssueNotice, beforeIssueOf, lacksReason, reasonField, waitsText, type BeforeIssue } from './before-issue';
 import { baseNumber, f2, fmtDate, ilsOr, fmtDateTime, fmtRange, isIsoDate, openingSource, readingText } from './elec-format';
 import { addManualReading, effectText, parseReading } from '../api/electricity-readings';
+import { billCustomerNotes } from './bill-customer-note';
 import { go, href, route } from './elec-routes';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
@@ -50,6 +53,17 @@ export class ElecBillPage extends ElecBase {
   @state() private openingInfo = '';
   /** EL5: the daily time-of-use table is open */
   @state() private daily = false;
+  /** BILL-SAME-DAYS-WARN-2800: read before the issue dialog opens, so that nothing moves under the pointer */
+  @state() private told: BeforeIssue | null = null;
+  /** BILL-JUMP-REMOVE-2800: opens over the issue dialog, which is there again when it closes */
+  private jump = new JumpWindow(this, 'energy', {
+    preview: (c) => elec().previewJump(this.bill as Bill, c),
+    save: async (c) => {
+      this.bill = await elec().changeJump(this.bill as Bill, c);
+      [this.told] = await Promise.all([elec().beforeIssue(this.billId).catch(() => null), this.refreshEvents()]);
+    },
+    error: elecErrorText,
+  });
   private loaded = '';
 
   willUpdate(ch: Map<string, unknown>) {
@@ -108,15 +122,26 @@ export class ElecBillPage extends ElecBase {
       await this.refreshEvents();
       after?.(r);
     } catch (e) {
-      this.error = elecErrorText(e);
+      const found = beforeIssueOf(e); // something came up since the dialog opened: it is shown, and the person decides
+      if (found) this.told = found;
+      else this.error = elecErrorText(e);
     } finally {
       this.busy = false;
     }
   }
 
-  private issue() {
+  private async openIssue() {
+    if (this.busy) return;
+    this.busy = true;
+    this.told = await elec().beforeIssue(this.billId).catch(() => null); // the server checks again when the bill is issued
+    this.busy = false;
+    this.open('issue');
+  }
+  /** `detail` above 1 is the second click of a double click: the list may have come between the two, unread */
+  private issue(e: MouseEvent) {
+    if (e.detail > 1) return;
     const b = this.bill as Bill;
-    void this.act(() => elec().issueBill(b), () => {
+    void this.act(() => elec().issueBill(b, this.told?.revision ?? undefined, this.reason.trim() || undefined), () => {
       // the first PDF is rendered when the bill is issued: a failure is shown at once, the bill stays issued
       // (CR-FE-PROMISES-2442: pdf() never rejects - a failed render is the PDF note of this page, `pdfFail`)
       void this.pdf('check');
@@ -146,7 +171,7 @@ export class ElecBillPage extends ElecBase {
 
   private btn(a: BillAction, b: Bill) {
     switch (a) {
-      case 'issue': return html`<sw-button variant="primary" data-act="issue" @click=${() => this.open('issue')}>${tr('הנפקה')}</sw-button>`;
+      case 'issue': return html`<sw-button variant="primary" data-act="issue" @click=${() => void this.openIssue()}>${tr('הנפקה')}</sw-button>`;
       case 'sent': return html`<sw-button variant=${b.state === 'issued' ? 'primary' : 'secondary'} data-act="sent" @click=${() => this.open('sent')}>${tr('סימון כנשלח')}</sw-button>`;
       case 'paid': return html`<sw-button variant=${b.state === 'sent' ? 'primary' : 'secondary'} data-act="paid" @click=${() => this.open('paid')}>${tr('סימון כשולם')}</sw-button>`;
       case 'recalculate': return html`<sw-button data-act="recalculate" ?disabled=${this.busy} @click=${() => void this.act(() => elec().recalcBill(b))}>${tr('חישוב מחדש')}</sw-button>`;
@@ -191,6 +216,8 @@ export class ElecBillPage extends ElecBase {
       ${this.phone ? html`<div class="row" data-actions>${actions}</div>` : nothing}
       ${this.pdfNotice(b)}
       ${b.state === 'void' && b.void ? alertBox('err', html`<b>${tr('בוטל:')}</b> ${b.void.reason}`) : nothing}
+      ${b.waits_for ? html`<div data-waits>${alertBox('warn', waitsText(b))}</div>` : nothing}
+      ${billCustomerNotes(b)}
       ${warnings.map((x) => alertBox('warn', x.text ?? x.text_he))}
       <div class="cols side-l"><div style="min-inline-size:0"><elec-bill-paper .snapshot=${s} watermark=${wm} .hash=${(b.snapshot_sha256 ?? '').slice(0, 12).replace(/(.{4})/g, '$1 ').trim()} .logo=${this.logoSrc()}></elec-bill-paper></div><div class="col">${side}</div></div>
       ${this.daily && s.tou ? this.dailyTable(s.tou) : nothing}
@@ -319,15 +346,17 @@ export class ElecBillPage extends ElecBase {
   // ---------------------------------------------------------------- dialogs
   private dialogs(b: Bill) {
     const err = this.error ? alertBox('err', this.error) : nothing;
-    const cancel = (label = tr('ביטול')) => html`<sw-button slot="actions" @click=${() => this.close()}>${label}</sw-button>`;
+    const cancel = (label = tr('ביטול')) => html`<sw-button slot="actions" data-cancel @click=${() => this.close()}>${label}</sw-button>`;
+    const ask = asks(this.told);
     const nextRev = `${baseNumber(b.number ?? '')}-${b.revision + 1}`;
     const reasonEmpty = !this.reason.trim();
     return html`
-      <elec-dialog heading=${tr('הנפקת חיוב')} ?open=${this.dlg === 'issue'} data-dialog="issue" @close=${() => this.close()}>
+      <elec-dialog heading=${tr('הנפקת חיוב')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => this.close()}>
         <div>${tr('החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.')}</div>
-        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${err}
-        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy} @click=${() => this.issue()}>${tr('הנפקה')}</sw-button>${cancel()}
+        <dl class="kv"><dt>${tr('חשבון')}</dt><dd>${b.account_name}</dd><dt>${tr('תקופה')}</dt><dd>${n(fmtRange(b.period.from, b.period.to))}</dd><dt>${tr('סה״כ לתשלום')}</dt><dd>${n(ilsOr(b.total))}</dd></dl>${beforeIssueNotice(this.told, 'energy', this.jump)}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => this.issue(e)}>${ask ? tr('הנפקה בכל זאת') : tr('הנפקה')}</sw-button>${ask ? cancel(tr('חזרה')) : cancel()}
       </elec-dialog>
+      ${this.jump.dialog({ amount: b.kwh, total: b.total })}
       <elec-dialog heading=${tr('ביטול חיוב {no}', { no: b.number ?? '' })} ?open=${this.dlg === 'void'} data-dialog="void" @close=${() => this.close()}>
         <div>${tr('החיוב יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.')}</div>
         <div class="fld"><label for="vr">${tr('סיבת הביטול')}</label>
@@ -355,7 +384,7 @@ export class ElecBillPage extends ElecBase {
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || !isIsoDate(this.date)} @click=${() => void this.act(() => elec().markPaid(b.id, { at: this.date, reference: this.text.trim(), row_version: b.row_version }))}>${tr('שמירה')}</sw-button>${cancel()}
       </elec-dialog>
       <elec-dialog heading=${tr('קריאת פתיחה - {name}', { name: this.openingMeter?.name ?? '' })} ?open=${this.dlg === 'opening'} data-dialog="opening" @close=${() => this.close()}>
-        <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה 00:00. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.')}
+        <div>${tr('מה הראה המונה ב-')}${n(fmtDate(b.period.from))} ${tr('בשעה {time}. הצריכה מאז ועד הקריאה הראשונה שנקלטה תתווסף לחיוב.', { time: b.snapshot.period.from_time ?? '00:00' })}
           ${tr('אם חלק מהזמן הזה כבר נמדד במערכת, תתווסף רק הצריכה שלפני המדידה הראשונה; אם הוא כולו נמדד, לא תתווסף צריכה והקריאה לא תישמר.')}</div>
         <div class="form">
           <div class="fld"><label for="ov">${tr('קריאה (קוט״ש)')}</label><input id="ov" class="ltr ${this.text && parseReading(this.text) === null ? 'err' : ''}" inputmode="decimal" data-opening-value .value=${this.text} @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)} /></div>

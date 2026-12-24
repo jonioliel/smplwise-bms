@@ -32,6 +32,7 @@ import {
 import { committeePanels } from './committee-panels';
 import './committee-items-register'; // TENANTS-COMMITTEE-SCHEDULES-UI-2750: the schedule-values panel (its module loads with the column)
 import type { TenantResidentRow } from '../api/generated/wire-tenants-residents';
+import { unitName } from '../i18n/unit-name';
 
 const ROLES_HREF = '#/system/access';
 const FIND_LIMIT = 6;
@@ -232,13 +233,12 @@ export class TenantsCommittee extends LitElement {
   // ------------------------------------------------------------------ the committee column
 
   private memberRow(m: TenantCommitteeMember) {
-    const unit = tenantsWord('unit', this.kind);
     const ps = phoneState(m);
     return html`<li><button class="member" type="button" data-member=${m.id} data-state=${m.state} title=${m.name}
         @click=${() => { this.note = ''; this.openId = m.id; }}>
       <sw-avatar decorative name=${m.name || '?'} size="32"></sw-avatar>
       <span class="who"><b>${m.name || tenantsWord('formerResident', this.kind)}</b>
-        <span>${unit} ${m.unit_label} · <span data-phones=${ps}>${phoneText(ps)}</span></span></span>
+        <span>${unitName(m)} · <span data-phones=${ps}>${phoneText(ps)}</span></span></span>
       ${m.state === 'suspended' ? html`<span class="tag warn" data-suspended>${tr('מושהה')}</span>` : nothing}
       <span class="tag" data-capacity=${m.capacity}>${capacityText(m.capacity as Capacity)}</span>
     </button></li>`;
@@ -248,7 +248,6 @@ export class TenantsCommittee extends LitElement {
     const committee = tenantsWord('committee', this.kind);
     const pg = pageOf(d.members, this.memberPage, this.rows.members);
     const actPages = Math.max(1, Math.ceil(this.activityTotal / this.rows.activity));
-    const unit = tenantsWord('unit', this.kind);
     return html`<section class="panel committee" data-committee-members>
       <div class="head"><h2>${committee}</h2><span class="count" data-member-count>${d.counts.members === 1 ? tr('חבר אחד') : tr('{n} חברים', { n: d.counts.members })}${d.counts.suspended ? ` · ${d.counts.suspended === 1 ? tr('אחד מושהה') : tr('{n} מושהים', { n: d.counts.suspended })}` : ''}</span>
         <span class="grow"></span>
@@ -260,7 +259,7 @@ export class TenantsCommittee extends LitElement {
       ${d.can.manage ? html`<h3>${tr('נעשה לאחרונה')}</h3>
       ${this.activity === null ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
         : this.activity.length ? html`<ul data-activity>${this.activity.map((a) => {
-          const extra = detailText(a.detail, unit);
+          const extra = detailText(a.detail);
           return html`<li class="act" data-action=${a.action}><b>${actionText(a.action)}${a.card?.name ? `: ${a.card.name}` : ''}${extra ? ` · ${extra}` : ''}</b>
             <span>${actorText(a.actor)} · ${when(a.at)}</span></li>`;
         })}</ul>${actPages > 1 ? html`<sw-pager data-activity-pager .page=${this.activityPage} .pages=${actPages}
@@ -310,8 +309,7 @@ export class TenantsCommittee extends LitElement {
   }
 
   private powerRow(row: PowerRow) {
-    const unit = tenantsWord('unit', this.kind);
-    const t = rowText(row, unit);
+    const t = rowText(row);
     if (row.kind === 'role') {
       return html`<div class="prow" data-role-row=${row.id}><div class="tx"><b>${t.title}</b><span>${t.sub}</span></div>
         <a href=${ROLES_HREF} data-roles-link>${tr('לתפקידים')}</a></div>`;
@@ -373,9 +371,8 @@ export class TenantsCommittee extends LitElement {
     const m = this.member(this.openId);
     if (!m || !this.data) return nothing;
     const can = this.data.can.manage;
-    const unit = tenantsWord('unit', this.kind);
     const off = this.busy || !can;
-    return html`<sw-dialog open heading=${m.name || tenantsWord('formerResident', this.kind)} subheading=${`${unit} ${m.unit_label}`}
+    return html`<sw-dialog open heading=${m.name || tenantsWord('formerResident', this.kind)} subheading=${unitName(m)}
         @close=${() => (this.openId = '')} data-member-dialog=${m.id}>
       <div class="form">
         <sw-field label=${tr('תפקיד בוועד')}>
@@ -446,7 +443,6 @@ export class TenantsCommittee extends LitElement {
   private addDialog() {
     if (!this.adding || !this.data) return nothing;
     const d = this.data;
-    const unit = tenantsWord('unit', this.kind);
     const members = new Set(d.members.map((m) => m.card_id));
     const add = (c: TenantResidentRow) => {
       this.adding = false;
@@ -459,11 +455,11 @@ export class TenantsCommittee extends LitElement {
             .options=${CAPACITIES.map((c) => ({ value: c, label: capacityText(c), attrs: { 'data-capacity': c } }))}
             @change=${(e: CustomEvent<SegmentedChange>) => (this.addAs = String(e.detail.value) as Capacity)}></sw-segmented>
         </sw-field>
-        <sw-field label=${tr('חיפוש לפי שם או {unit}', { unit })}><input type="search" data-add-search autocomplete="off" .value=${live(this.q)}
+        <sw-field label=${tr('חיפוש לפי שם או יחידה')}><input type="search" data-add-search autocomplete="off" .value=${live(this.q)}
           @input=${(e: Event) => this.queueFind((e.target as HTMLInputElement).value)}></sw-field>
         ${this.found === null ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
           : this.found.length ? html`<ul data-add-results>${this.found.map((c) => html`<li class="pick" data-card=${c.id}>
-              <span class="who"><b title=${c.name}>${c.name}</b><span>${unit} ${c.unit_label}${c.role && CARD_LABEL_ROLES[c.role] ? ` · ${tr('תווית: {label}', { label: capacityText(CARD_LABEL_ROLES[c.role]) })}` : ''}</span></span>
+              <span class="who"><b title=${c.name}>${c.name}</b><span>${unitName(c)}${c.role && CARD_LABEL_ROLES[c.role] ? ` · ${tr('תווית: {label}', { label: capacityText(CARD_LABEL_ROLES[c.role]) })}` : ''}</span></span>
               ${members.has(c.id) ? html`<span class="tag">${tr('כבר חבר')}</span>`
                 : html`<sw-button size="sm" data-add-card ?disabled=${this.busy} @click=${() => add(c)}>${tr('להוסיף')}</sw-button>`}
             </li>`)}</ul>`

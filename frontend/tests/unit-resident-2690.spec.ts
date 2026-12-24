@@ -139,6 +139,7 @@ test('boot: the credential decides, the link only opens the first screen; offlin
   for (const c of ['credential_invalid', 'device_ended', 'signature_invalid', 'stale_request']) expect(exchangeOutcome(f(401, c))).toBe('signedOut');
   expect(exchangeOutcome(f(422, 'invalid_body'))).toBe('signedOut');
   expect(exchangeOutcome(f(403, 'pending_approval'))).toBe('pending');
+  expect(exchangeOutcome(f(403, 'not_yet'))).toBe('early');
   expect(exchangeOutcome(f(0, 'offline', true))).toBe('offline');
   expect(exchangeOutcome(f(503, 'busy'))).toBe('down');
   expect(exchangeOutcome(f(500, 'server_error'))).toBe('down');
@@ -607,9 +608,12 @@ test('the page registers its own two sections, home and settings, through the re
   // the page's own home cards are home parts too, before any content part (a feed of a later row starts at order 10)
   // RELEASE-2690-TRAIN: row MSG's messages feed is the first content part
   // TENANTS-PRIVACY-ON-BEHALF (owner M1): the page's own notice of a request the management recorded on the resident's behalf
-  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['privacy-behalf', 4], ['messages', 10]]);
+  // RESIDENT-BILLS-UI-2800: the electricity and water bills, drawn before the messages (the list is in the order the parts were registered)
+  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['privacy-behalf', 4], ['messages', 10], ['bills', 5]]);
+  expect(partsFor(me({ features: ['bills', 'messages'] }), reg.homeParts().filter((p) => p.order >= 5)).map((p) => p.id)).toEqual(['bills', 'messages']);
   // RELEASE-2690-TRAIN: row LINK's download page is the entry page of /<prefix>/d - it registers itself through the same list
-  expect(list).toContain("import './download-page';");
+  // (RESIDENT-BILLS-UI-2800: the registration alone is in the page's first load; the download page is a part of its own)
+  expect(list).toContain("import './section-download';");
   expect(reg.entryPage('d')).not.toBeNull();
 });
 
@@ -791,7 +795,7 @@ test('the build: its own entry and its own output folder; the operator build nev
 /** The gate's asset name rule (services/tenants/gate_app.py `_ASSET`). */
 const GATE_ASSET = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[-.][A-Za-z0-9_-]{8,}\.[a-z0-9]{1,8}$/;
 
-test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, the entry within 44 KiB gzip', () => {
+test('a built resident bundle: index.html names only its own assets, every name passes the gate, no operator module, the entry within 45 KiB gzip', () => {
   const dir = [process.env.SW_RESIDENT_BUNDLE, path.join(REPO, 'smplwise_vms', 'www-resident'), path.join(FRONTEND, 'dist-resident')]
     .find((d) => d && existsSync(path.join(d, 'index.html')));
   test.skip(!dir, 'not built here (npm run build:resident)');
@@ -816,9 +820,18 @@ test('a built resident bundle: index.html names only its own assets, every name 
   // bytes in the gate client, the frame's header and the tab's leave) and REDRAW's listener relay in dom.ts (every part's `h` uses it, so
   // it is in the entry): 43,024 at the dry run's a65a084e5, 16 over 42 KiB - small and needed; the margin is for 2.76. Before: 42 KiB
   // (RELEASE-2690-TRAIN: join codes, privacy and the paid note, 41,280 at c1785102f).
-  expect(entry).toBeLessThanOrEqual(44 * 1024);
+  // RELEASE-2790-TRAIN: 45 KiB (46,080 B). UNIT-TYPES-2780 lets the administrator name what a unit is, and the page says that word instead of
+  // a fixed one: 45,072 at bd6af01dc, 16 over 44 KiB - small and needed. The bills of 2.80 come as a part of their own.
+  expect(entry).toBeLessThanOrEqual(45 * 1024);
   const packs = Object.keys(gz).filter((f) => !named.has(f) && /^lang-(ar|ru)-[A-Za-z0-9_-]{8,}\.js$/.test(f));
-  const parts = Object.keys(gz).filter((f) => !named.has(f) && !packs.includes(f));
+  // RESIDENT-BILLS-UI-2800: the bills (loaded only for a person who has some) and the download page (loaded only at /<prefix>/d) are parts
+  // of their own as well, each with its own ceiling; what the download page left behind in the entry is room for the page's own screens
+  const OWN: Record<string, number> = { bills: 10 * 1024, 'download-page': 8 * 1024 };
+  const ownOf = (f: string) => Object.keys(OWN).find((n) => new RegExp(`^${n}-[A-Za-z0-9_-]{8}\\.js$`).test(f));
+  const own = Object.keys(gz).filter((f) => !named.has(f) && ownOf(f));
+  expect(new Set(own.map(ownOf)).size, 'one file for each').toBe(own.length);
+  for (const f of own) expect(gz[f], f).toBeLessThanOrEqual(OWN[ownOf(f)!]);
+  const parts = Object.keys(gz).filter((f) => !named.has(f) && !packs.includes(f) && !own.includes(f));
   for (const f of parts) {
     expect(f, 'a part outside the entry is a committee part or a language pack').toMatch(/^committee-[a-z-]+-[A-Za-z0-9_-]{8,}\.js$/);
     expect(gz[f], f).toBeLessThanOrEqual(12 * 1024);

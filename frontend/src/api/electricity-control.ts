@@ -32,6 +32,7 @@ interface AlertsAsk {
 }
 /** The limits of the alerts, as the settings hold them (without the `energy.` of the key). */
 export const LIMIT_KEYS = [
+  'stale_after_minutes', // METER-SETTINGS-2790: the one time after which a meter is not reporting, everywhere
   'alert_voltage_nominal', 'alert_voltage_pct', 'alert_spread_pct', 'alert_spread_min_a', 'alert_pf_min_pct', 'alert_pf_min_kva', 'alert_gap_pct', 'alert_gap_min_kw',
   'alert_start_minutes', 'alert_end_minutes', 'alert_keep_months',
 ] as const;
@@ -42,8 +43,18 @@ export interface LimitSettings {
   editable: boolean;
 }
 
+/** METER-SUM-SETTINGS-2800: how a sum of meters is shown; the first choice of each is what the screens do until somebody chooses. */
+export const SUM_CHOICES = { unplaced_mains: ['units', 'dash'], place_sums: ['place', 'building'] } as const;
+export type SumKey = keyof typeof SUM_CHOICES;
+export interface SumSettings {
+  values: Record<SumKey, string>;
+  editable: boolean;
+}
+
+/** The kinds a message can be sent of: a limit that is too low has none (METER-LEVEL-MEMORY-2800). */
+type MessageKind = Exclude<Wire.MeterAlert['kind'], 'limit'>;
 /** Of which kinds a message is sent too: the notification policy `meters.<kind>` of each. */
-export type AlertMessages = Partial<Record<Wire.MeterAlert['kind'], { enabled: boolean; revision: number }>>;
+export type AlertMessages = Partial<Record<MessageKind, { enabled: boolean; revision: number }>>;
 
 export interface ControlAdapter {
   control(building: string): Promise<MeterControl>;
@@ -56,9 +67,12 @@ export interface ControlAdapter {
   saveTree(revision: number, items: readonly { meter_id: string; parent_id: string | null }[]): Promise<MeterTree>;
   limits(): Promise<LimitSettings>;
   saveLimits(values: Partial<Record<LimitKey, number>>): Promise<LimitSettings>;
+  /** null: a server without these settings (an older one). */
+  sums(): Promise<SumSettings | null>;
+  saveSums(values: Partial<Record<SumKey, string>>): Promise<SumSettings | null>;
   /** null: this person does not manage notifications, or the server has no messages for meters. */
   messages(): Promise<AlertMessages | null>;
-  saveMessage(kind: Wire.MeterAlert['kind'], enabled: boolean, revision: number): Promise<{ enabled: boolean; revision: number }>;
+  saveMessage(kind: MessageKind, enabled: boolean, revision: number): Promise<{ enabled: boolean; revision: number }>;
 }
 
 const ask = (path: string, words: Record<string, string | null>): string => {
@@ -79,6 +93,11 @@ function limitsOf(w: Wire.EnergySettings): LimitSettings {
     editable: LIMIT_KEYS.every((k) => !!w.editable?.[`energy.${k}`]),
   };
 }
+const SUM_KEYS = Object.keys(SUM_CHOICES) as SumKey[];
+function sumsOf(w: Wire.EnergySettings): SumSettings | null {
+  if (SUM_KEYS.some((k) => typeof w.values[`energy.${k}`] !== 'string')) return null;
+  return { values: Object.fromEntries(SUM_KEYS.map((k) => [k, w.values[`energy.${k}`]])) as SumSettings['values'], editable: SUM_KEYS.every((k) => !!w.editable?.[`energy.${k}`]) };
+}
 
 /** The notification source of a kind of alert. */
 const SOURCE = 'meters.';
@@ -87,6 +106,9 @@ interface Policy {
   enabled: boolean;
   revision: number;
 }
+
+const save = (values: Partial<Record<LimitKey | SumKey, number | string>>): Promise<Wire.EnergySettings> =>
+  patch<Wire.EnergySettings>('energy/settings', Object.fromEntries(Object.entries(values).map(([k, v]) => [`energy.${k}`, v])));
 
 const http: ControlAdapter = {
   control: (building) => get<MeterControl>(ask('energy/control', { building })),
@@ -111,7 +133,9 @@ const http: ControlAdapter = {
     const p = await put<Policy>(`notify/policies/${SOURCE}${kind}`, { enabled, base_revision: revision });
     return { enabled: p.enabled, revision: p.revision };
   },
-  saveLimits: async (values) => limitsOf(await patch<Wire.EnergySettings>('energy/settings', Object.fromEntries(Object.entries(values).map(([k, v]) => [`energy.${k}`, v])))),
+  saveLimits: async (values) => limitsOf(await save(values)),
+  sums: async () => sumsOf(await get<Wire.EnergySettings>('energy/settings')),
+  saveSums: async (values) => sumsOf(await save(values)),
 };
 
 const store = lazy(() => import('../electricity/control-mock'));

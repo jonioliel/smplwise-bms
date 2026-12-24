@@ -46,6 +46,7 @@ export function fixtureMeters(): Meter[] {
     accounts,
     accounts_count: accounts.length,
     revision: 1,
+    max_kw: 100,
   }));
 }
 
@@ -100,16 +101,24 @@ export function fixtureCandidates(): MeterCandidate[] {
   ];
 }
 
-export function fixtureSettings(): EnergySettings {
+export function fixtureSettings(now: number = Date.parse(FIXTURE_NOW)): EnergySettings {
+  const daysAgo = (n: number): string => new Date(now - n * 86_400_000).toISOString();
   return {
     raw_retention_days: 90,
     interval_retention_months: 26,
+    measure_detail_days: 90,
+    measure_summary_months: 26,
     bill_retention_years: 7,
     draft_retention_days: 30,
-    usage: { raw_bytes: 212 * 1_048_576, interval_bytes: 96 * 1_048_576, bill_bytes: 41 * 1_048_576, draft_bytes: 1_048_576 },
+    usage: { raw_retention_days: 212 * 1_048_576, interval_retention_months: 96 * 1_048_576, measure_detail_days: 158 * 1_048_576, measure_summary_months: 38 * 1_048_576, bill_retention_years: 41 * 1_048_576, draft_retention_days: 1_048_576 },
+    oldest: { raw_retention_days: daysAgo(90), interval_retention_months: daysAgo(396), measure_detail_days: daysAgo(90), measure_summary_months: daysAgo(90), bill_retention_years: daysAgo(396), draft_retention_days: daysAgo(22) },
+    unnamed: [],
+    disk_free_bytes: 41.6 * 1_073_741_824,
+    state_history: { days: 30, sensors: 1_284, rows: 1_110_000, bytes: 181 * 1_048_576 },
+    split_days: 0,
     meter_count: 12,
-    editable: { raw_retention_days: true, interval_retention_months: true, bill_retention_years: true, draft_retention_days: true },
-    ranges: { raw_retention_days: { min: 7, max: 366 }, interval_retention_months: { min: 3, max: 120 }, bill_retention_years: { min: 1, max: 15 }, draft_retention_days: { min: 7, max: 365 } },
+    editable: { raw_retention_days: true, interval_retention_months: true, measure_detail_days: true, measure_summary_months: true, bill_retention_years: true, draft_retention_days: true },
+    ranges: { raw_retention_days: { min: 7, max: 366 }, interval_retention_months: { min: 3, max: 120 }, measure_detail_days: { min: 1, max: 366 }, measure_summary_months: { min: 1, max: 120 }, bill_retention_years: { min: 1, max: 15 }, draft_retention_days: { min: 7, max: 365 } },
   };
 }
 

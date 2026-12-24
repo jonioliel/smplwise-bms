@@ -23,7 +23,12 @@ from zoneinfo import ZoneInfo
 from ..count_form import fmt
 from . import building_report_extra as extra
 from . import insights_common as ic
+from . import meter_totals, meter_tree
 from .building_report_extra import LABELS_EXTRA
+from .energy_provider import EnergyProvider
+from .energy_store import day_bounds
+from .meter_parts import same, total
+from .natural_name import by_name
 
 E = html.escape
 TOP = 5
@@ -44,7 +49,18 @@ LABELS: dict[str, dict[str, str]] = {
            "door": "דלת", "unexplained": "לא מוסברות", "openings": "פתיחות", "unverifiable": "לא ניתן לאמת", "not_configured": "לא הוגדרו זוגות דלת",
            "events": "אירועים", "minutes": "דקות", "camera": "מצלמה / מקליט", "recorder": "מקליט",
            "empty_room": "דלוק בחדר ריק", "after_hours": "דלוק בשעות הלילה", "anomalies": "חריגות צריכה בלילה", "night": "לילה",
-           "change": "שינוי", "none": "אין", "no_data": "אין נתונים בחודש הזה", "min_u": "דק׳", "h_u": "שע׳",
+           "change": "שינוי", "none": "אין", "no_data": "אין נתונים בחודש הזה", "energy_several_mains": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן אין סכום לבניין.",
+           "energy_several_mains_dash": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן אין מספר מדוד לבניין.",
+           "energy_several_mains_units": "כמה מונים מסומנים כראשיים, ולא ידוע מי מזין את מי. לכן הסכום הוא של היחידות.",
+           "energy_main_units": "המונה הראשי מדד {m} קוט״ש. סכום היחידות {u} קוט״ש. ההפרש {g} קוט״ש.",
+           "energy_main_beside": "המונה הראשי מדד {m} קוט״ש, ומונים שאינם מאחוריו {b} קוט״ש. סכום היחידות {u} קוט״ש. ההפרש {g} קוט״ש.",
+           "energy_total_units": "סכום היחידות {u} קוט״ש. ההפרש מהסכום שלמעלה {g} קוט״ש.",
+           "energy_main_silent": "למונה הראשי אין נתון לכל התקופה הזאת, ולכן אין לה מספר מדוד.",
+           "energy_main_silent_units": "למונה הראשי אין נתון לכל התקופה הזאת, ולכן הסכום הוא של היחידות.",
+           "energy_virtual": "מונה וירטואלי: סכום היחידות {u} קוט״ש. זה חישוב ולא מדידה.", "energy_prev_virtual": "בחודש הקודם אין מספר מדוד. מונה וירטואלי: סכום היחידות {u} קוט״ש.", "s_energy_virtual": "מונה וירטואלי, סכום היחידות: {k} קוט״ש",
+           "energy_main_late": "המונה הראשי חובר באמצע התקופה הזאת, ולכן הסכום הוא של היחידות.",
+           "energy_missing_one": "בסכום חסר מונה אחד בלי נתון.", "energy_missing": "בסכום חסרים {n} מונים בלי נתון.",
+           "energy_units_missing_one": "בסכום היחידות חסר מונה אחד בלי נתון.", "energy_units_missing": "בסכום היחידות חסרים {n} מונים בלי נתון.", "min_u": "דק׳", "h_u": "שע׳",
            "partial_history": "חלקי: נתוני מצבים זמינים רק מ-{d}", "no_history": "אין נתוני מצבים לחודש הזה (נשמרים {n} ימים)",
            "s_tickets": "{o} בקשות נפתחו · {c} בקשות נסגרו · {e} בקשות פתוחות", "s_energy": "{k} קוט״ש · {d} מול חודש קודם",
            "s_elevators": "{m} דקות השבתה", "s_generator": "{n} התראות ({c} קריטיות)", "s_generator_runs": "{r} הפעלות · {h} שעות עבודה",
@@ -77,7 +93,18 @@ LABELS: dict[str, dict[str, str]] = {
            "door": "Door", "unexplained": "Unexplained", "openings": "Openings", "unverifiable": "Cannot verify", "not_configured": "No door pairs are set",
            "events": "Events", "minutes": "Minutes", "camera": "Camera / recorder", "recorder": "Recorder",
            "empty_room": "On in an empty room", "after_hours": "On at night", "anomalies": "Night consumption anomalies", "night": "Night",
-           "change": "Change", "none": "None", "no_data": "No data this month", "min_u": "min", "h_u": "h",
+           "change": "Change", "none": "None", "no_data": "No data this month", "energy_several_mains": "Several meters are marked as main, and it is not known which feeds which. So there is no total for the building.",
+           "energy_several_mains_dash": "Several meters are marked as main, and it is not known which feeds which. So there is no measured number for the building.",
+           "energy_several_mains_units": "Several meters are marked as main, and it is not known which feeds which. So the total is the sum of the units.",
+           "energy_main_units": "The main meter measured {m} kWh. The units add up to {u} kWh. The difference is {g} kWh.",
+           "energy_main_beside": "The main meter measured {m} kWh, and meters that are not behind it {b} kWh. The units add up to {u} kWh. The difference is {g} kWh.",
+           "energy_total_units": "The units add up to {u} kWh. The difference from the total above is {g} kWh.",
+           "energy_main_silent": "The main meter has no reading for the whole of this period, so there is no measured number.",
+           "energy_main_silent_units": "The main meter has no reading for the whole of this period, so the total is the sum of the units.",
+           "energy_virtual": "Virtual meter: the units add up to {u} kWh. It is worked out, not measured.", "energy_prev_virtual": "The previous month has no measured number. Virtual meter: the units add up to {u} kWh.", "s_energy_virtual": "Virtual meter, sum of the units: {k} kWh",
+           "energy_main_late": "The main meter was connected in the middle of this period, so the total is the sum of the units.",
+           "energy_missing_one": "One meter without a reading is missing from the total.", "energy_missing": "{n} meters without a reading are missing from the total.",
+           "energy_units_missing_one": "One meter without a reading is missing from the units.", "energy_units_missing": "{n} meters without a reading are missing from the units.", "min_u": "min", "h_u": "h",
            "partial_history": "Partial: state history only from {d}", "no_history": "No state history for this month (kept {n} days)",
            "s_tickets": "{o} opened · {c} closed · {e} open", "s_energy": "{k} kWh · {d} vs previous month",
            "s_elevators": "{m} minutes down", "s_generator": "{n} alerts ({c} critical)", "s_generator_runs": "{r} runs · {h} run hours",
@@ -178,31 +205,77 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
         p1 = min(d0, p0 + dt.timedelta(days=days))
         ly1 = ly0 + dt.timedelta(days=days)
     out = []
-    per_day: dict[dt.date, float] = {}  # MONTHLY-REPORT-EMAIL-2650: the month's total per local day (the PDF's column chart)
+    p = EnergyProvider(conn, store, tz_name=tz.key)  # METER-TOTALS-2790: with the calibration, as on every screen
+    by_day: dict[str, dict[dt.date, int]] = {}
+    used: dict[str, dict[str, int | None]] = {"kwh": {}, "prev_kwh": {}}  # Wh: the sums are of what was measured, not of the rounded column
     # FIX-UTIL3-2571 (review CU3-24): a meter retired during or after the month still counted in it - its energy stays in the month's total
-    for m in conn.execute("SELECT id, display_name FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name", (ic.iso(lo),)).fetchall():
-        def kwh(a: dt.date, b: dt.date, days_out: dict[dt.date, float] | None = None) -> tuple[float | None, float]:
-            rows = store.daily(m["id"], a, b)
-            days = max(1, (b - a).days)
-            wh = sum(r[0] for r in rows.values() if r[1] > 0)
-            cov = sum(min(1.0, r[1] / max(1, r[2])) for r in rows.values()) / days
-            if days_out is not None:
-                for day, r in rows.items():
-                    if r[1] > 0:
-                        days_out[day] = days_out.get(day, 0.0) + r[0] / 1000
-            return (round(wh / 1000, 1) if rows else None), round(cov * 100)
-        cur, cov = kwh(d0, d1, per_day)
-        prev, _ = kwh(p0, p1)
+    # METER-TOTALS-2790: so did one that was retired in the month before, in the sum of that month
+    rows = by_name(conn.execute("SELECT id, display_name, status, is_main, created_at, retired_at FROM energy_meters WHERE status <> 'retired' OR retired_at >= ?",
+                                (ic.iso(min(lo, day_bounds(p0, tz)[0])),)).fetchall())
+    for m in rows:
+        def kwh(a: dt.date, b: dt.date, key: str | None = None) -> tuple[float | None, float]:
+            days = p.daily_rows(m["id"], a, b)
+            wh = sum(r[0] for r in days.values() if r[1] > 0)
+            cov = sum(min(1.0, r[1] / max(1, r[2])) for r in days.values()) / max(1, (b - a).days)
+            if key is not None:
+                used[key][m["id"]] = wh if any(r[1] > 0 for r in days.values()) else None
+            if key == "kwh":
+                by_day[m["id"]] = {day: r[0] for day, r in days.items() if r[1] > 0}
+            return (round(wh / 1000, 1) if days else None), round(cov * 100)
+        cur, cov = kwh(d0, d1, "kwh")
+        prev, _ = kwh(p0, p1, "prev_kwh")
+        if m["status"] == "retired" and m["retired_at"] < ic.iso(lo) and used["prev_kwh"][m["id"]] is None:
+            continue
         ly, _ = kwh(ly0, ly1)
         out.append({"name": m["display_name"], "kwh": cur, "prev_kwh": prev, "last_year_kwh": ly, "coverage": cov})
-    tot = round(sum(x["kwh"] or 0 for x in out), 1)
-    ptot = round(sum(x["prev_kwh"] or 0 for x in out), 1)
-    daily, d = [], d0
+    # METER-TOTALS-2790: the sums are the ones of every screen (services/meter_totals)
+    homes = meter_tree.buildings_of(conn)
+    times = {key: (day_bounds(a, tz)[0], day_bounds(b, tz)[0]) for key, a, b in (("kwh", d0, d1), ("prev_kwh", p0, p1))}
+    parts = {key: meter_totals.of_time(conn, rows, homes, wh, times[key][0], end if (end := times[key][1]) < p.now() else None) for key, wh in used.items()}
+    ceased = {key: meter_totals.stopped(p, rows, end) for key, (_start, end) in times.items()}
+    now, before = (total(parts[key], wh, ceased[key], scale=1000) for key, wh in used.items())
+    tot, ptot = (None if t["total"] is None else round(t["total"], 1) for t in (now, before))
+    alike = tot is not None and ptot is not None and now["of"] == before["of"]  # one month from the main meter, the other without it
+    # METER-SUM-SETTINGS-2800: as on every screen, the units are a virtual meter and never the number of a main meter that has none
+    silent = {key: t["of"] == "units" and any(used[key][i] is None or i in ceased[key] for i in parts[key].mains) for key, t in (("kwh", now), ("prev_kwh", before))}
+    dash = meter_totals.unplaced_dash(conn)
+    virtual, was = (t["of"] == "units" and (dash if parts[key].reason else silent[key] and not t["late"]) for key, t in (("kwh", now), ("prev_kwh", before)))
+    chosen, daily, d = same(parts["kwh"], used["kwh"], ceased["kwh"]), [], d0  # MONTHLY-REPORT-EMAIL-2650: the total per local day (the PDF's column chart)
     while d < d1:
-        daily.append({"date": d.isoformat(), "kwh": round(per_day[d], 1) if d in per_day else None})
+        k = total(chosen, {i: days.get(d) for i, days in by_day.items()}, away=meter_totals.away(rows, *day_bounds(d, tz)), scale=1000, digits=1)["total"]
+        daily.append({"date": d.isoformat(), "kwh": k})
         d += dt.timedelta(days=1)
-    return {"available": True, "meters": out, "total_kwh": tot, "prev_total_kwh": ptot,
-            "change_pct": round((tot - ptot) / ptot * 100, 1) if ptot else None, "daily": daily}
+    reason = parts["kwh"].reason
+    return {"available": True, "meters": out, "total_kwh": None if virtual else tot, "prev_total_kwh": None if was else ptot,
+            "change_pct": round((tot - ptot) / ptot * 100, 1) if tot is not None and ptot and alike and not virtual and not was else None, "daily": daily,
+            **({"virtual_kwh": tot} if virtual else {}), **({"prev_virtual_kwh": ptot} if was else {}),
+            "totals": {**now, "silent_main": silent["kwh"]}, "prev_totals": before, **({"total_reason": reason} if reason else {})}
+
+
+def energy_notes(d: dict[str, Any], lang: str) -> str:
+    """What stands under the total of the electricity: what the main meter measured against the units, and what is missing from the sum."""
+    L, t = LABELS[lang], d.get("totals") or {}
+    said, virtual = [], d.get("virtual_kwh") is not None
+    if d.get("total_reason") == meter_tree.SEVERAL:
+        said.append(L["energy_several_mains_dash" if virtual else "energy_several_mains" if d.get("total_kwh") is None else "energy_several_mains_units"])
+    if t.get("gap") is not None:
+        whole, units = round(t["total"], 1), round(t["units"], 1)  # what is printed adds up as it is printed
+        main = None if t["main"] is None else round(t["main"], 1)
+        beside = None if main is None else round(whole - main, 1)
+        key = "energy_total_units" if beside is None else "energy_main_beside" if beside else "energy_main_units"
+        said.append(L[key].format(m=_num(main), b=_num(beside), u=_num(units), g=_num(round(whole - units, 1))))
+    if virtual and not d.get("total_reason"):
+        said.append(L["energy_main_silent"])
+    elif not virtual and t.get("of") == "units" and (t.get("silent_main") or t.get("late")):  # the sum stays the number, and is said as in 2.79
+        said.append(L["energy_main_silent_units" if t.get("silent_main") else "energy_main_late"])
+    if virtual:
+        said.append(L["energy_virtual"].format(u=_num(d["virtual_kwh"])))
+    if d.get("prev_virtual_kwh") is not None:
+        said.append(L["energy_prev_virtual"].format(u=_num(d["prev_virtual_kwh"])))
+    for key, n in (("energy_missing", t.get("missing")), ("energy_units_missing", t.get("units_missing") if t.get("of") == "main" else 0)):
+        if n:
+            said.append(L[f"{key}_one"] if n == 1 else L[key].format(n=n))
+    return "".join(f'<p class="sub">{E(x)}</p>' for x in said)
 
 
 def elevators(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
@@ -451,7 +524,8 @@ def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
             t = fmt(L["s_tickets"], o=d["opened"], c=d["closed"], e=d["open_end"])
         elif s == "energy":
             ch = d.get("change_pct")
-            t = L["s_energy"].format(k=_num(d.get("total_kwh")), d="—" if ch is None else f"{ch:+.1f}%") if d.get("available") else L["no_data"]
+            t = (L["s_energy_virtual"].format(k=_num(d["virtual_kwh"])) if d.get("virtual_kwh") is not None else L["energy_several_mains"] if d.get("total_reason") and d.get("total_kwh") is None else L["s_energy"].format(k=_num(d.get("total_kwh")), d="—" if ch is None else f"{ch:+.1f}%")) if d.get("available") \
+                else L["no_data"]
         elif s == "elevators":
             t = fmt(L["s_elevators"], m=d["down_min"])
         elif s == "generator":
@@ -535,7 +609,7 @@ def section_html(s: str, d: dict[str, Any], lang: str) -> str:
         if not d.get("available"):
             return f'<p class="sub">{E(L["no_data"])}</p>'
         body = _kpis([("total", d["total_kwh"]), ("prev", d["prev_total_kwh"]), ("change", "—" if d["change_pct"] is None else f'{d["change_pct"]:+.1f}%')], L)
-        return body + _table([L["meter"], L["kwh"], L["prev"], L["last_year"], L["coverage"]],
+        return body + energy_notes(d, lang) + _table([L["meter"], L["kwh"], L["prev"], L["last_year"], L["coverage"]],
                              [[E(m["name"]), _n(m["kwh"]), _n(m["prev_kwh"]), _n(m["last_year_kwh"]), f'<span class="n">{m["coverage"]}%</span>'] for m in d["meters"]], L)
     if s == "elevators":
         return _table([L["elevator"], L["fault_min"], L["out_min"], L["fire_min"], L["coverage"]],

@@ -19,7 +19,7 @@ type Metric = 'power' | 'power_factor';
 
 /** A line as percent of its own highest point (a meter without load stays at 0). */
 function ofPeak(pts: readonly Pt[]): Pt[] {
-  const top = Math.max(0, ...pts.map((p) => p.v ?? 0));
+  const top = Math.max(0, ...pts.map((p) => Math.abs(p.v ?? 0)));
   return pts.map((p) => ({ t: p.t, v: p.v === null || !top ? p.v : (p.v / top) * 100 }));
 }
 
@@ -152,6 +152,11 @@ export class McCompare extends LitElement {
       }
       :host([layout='phone']) .box {
         padding: var(--sw-s-2) var(--sw-s-3);
+      }
+      /* "maximum" and "today, kWh" side by side */
+      :host([layout='phone']) .sum span[role='columnheader'] {
+        gap: 0.2rem;
+        font-size: var(--sw-fs-xs);
       }
       :host([layout='phone']) .one {
         max-inline-size: 11rem;

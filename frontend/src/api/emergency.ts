@@ -60,7 +60,8 @@ export interface EmergencyConfig {
   suggestions: Record<Slot, SlotTask[]>;
   not_applicable: Record<string, { by: string; at: string; note: string }>;
   thresholds: { effective: Record<string, number>; defaults: Record<string, number>; overrides: Record<string, number>; ranges: Record<string, [number, number]> };
-  cameras: { selected: string[]; choices: { id: string; name: string; recorder: string }[] };
+  /** `hidden`: how many chosen cameras are not open to the reader (a save keeps them); absent = none. */
+  cameras: { selected: string[]; hidden?: number; choices: { id: string; name: string; recorder: string }[] };
   history_keep_days: number;
 }
 

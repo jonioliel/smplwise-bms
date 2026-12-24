@@ -55,12 +55,14 @@ const he = {
   al_spread: 'אי־איזון',
   al_pf: 'מקדם נמוך',
   al_gap: 'הפרש בלוח',
+  al_limit: 'מגבלה נמוכה מדי',
   al_never: 'מעולם לא ספר',
   ph_silent: 'לא מדווח',
   ph_voltage: 'מתח חריג',
   ph_spread: 'אי־איזון',
   ph_pf: 'מקדם נמוך',
   ph_gap: 'הפרש בלוח',
+  ph_limit: 'מגבלה',
   ph_never: 'לא ספר',
   at_silent: 'לא מדווח',
   at_voltage: 'מתח {slot}: {v} V',
@@ -69,6 +71,7 @@ const he = {
   at_gap: 'הפרש של {v}% מול המונים שתחתיו',
   oneSilent: 'מונה אחד בלי קריאה עכשיו',
   someSilent: '{n} מונים בלי קריאה עכשיו',
+  at_limit: 'מדד {v} קילוואט, מעל המגבלה של {l}',
   at_never: 'מונה הצריכה על 0 מאז שהותקן',
   lim_all: 'בלי מונים שמעולם לא ספרו',
   lim_silent: 'אין קריאה יותר מ־{n} דקות',
@@ -76,6 +79,7 @@ const he = {
   lim_spread: 'מעל {pct}%, מ־{a} אמפר',
   lim_pf: 'מתחת {pf}, בעומס של ממש',
   lim_gap: 'מעל {gap}% מעומס הלוח',
+  lim_limit: 'המונה מודד יותר מהמגבלה שלו',
   lim_never: 'כדאי לבדוק חיווט',
   allFaults: 'כל ההתראות',
   neverHint: 'אם היחידה בשימוש, כדאי לבדוק את החיווט ואת כיוון המשנה.',
@@ -92,6 +96,7 @@ const he = {
   whyOld: 'הקריאה האחרונה ישנה, מ־{time}',
   lastWas: 'הערך האחרון: {v}',
   noRead: 'אין קריאה',
+  noName: 'מונה בלי שם',
   noReads: 'אין קריאות',
   // all the meters
   places: 'אזורים',
@@ -100,6 +105,7 @@ const he = {
   unfold: 'פתיחה',
   summary: 'סיכום',
   loadNow: 'הספק עכשיו',
+  nowIs: 'עכשיו\u00a0{v}',
   load24: 'הספק ב־24 השעות האחרונות',
   peakAt: 'שיא ב־24 שעות: {v} ב־{time}',
   partSilentOne: 'חלקי, מונה אחד בלי קריאה עכשיו',
@@ -198,6 +204,20 @@ const he = {
   lateAt: 'מתעכב, {time}',
   updated: 'עודכן ב־{t}',
   noPower: 'המונים האלה לא מודדים הספק',
+  noToday: 'אין נתון להיום',
+  severalMains: 'יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, הסכום הוא של היחידות.',
+  severalMainsDash: 'יש כמה מונים ראשיים. עד שיסודר מי מזין את מי, אין מספר מדוד.',
+  arrange: 'סידור המונים',
+  // METER-SUM-SETTINGS-2800: how a sum is shown, in the settings
+  sumsTitle: 'סכומים במסכים',
+  sums_unplaced_mains: 'כמה מונים ראשיים שלא סודרו',
+  sums_unplaced_mainsHint: 'מה מוצג עד שיסודר מי מזין את מי, גם בדוח החודשי',
+  sums_units: 'סכום היחידות',
+  sums_dash: 'קו, ומתחתיו מונה וירטואלי',
+  sums_place_sums: 'המספרים שמעל רשימת המונים',
+  sums_place_sumsHint: 'כשבוחרים קומה, יחידה או אזור',
+  sums_place: 'של מה שנבחר',
+  sums_building: 'של כל הבניין',
   noHistory: 'עוד לא נאספה היסטוריה',
   historyOff: 'ההיסטוריה עוד לא זמינה במערכת הזאת',
   historyFailed: 'ההיסטוריה לא נטענה',
@@ -239,6 +259,12 @@ const he = {
   takeAll: 'קבלת כל ההצעות ({n})',
   takeOffer: 'קבלת ההצעה',
   offer: 'הצעה: {name}',
+  weakOne: 'לשייך מונה אחד ל"{name}"?',
+  weakN: 'לשייך {n} מונים ל"{name}"?',
+  weakWhy: 'ההצעה נשענת רק על זה שאין בבניין מונה ראשי אחר. כדאי לוודא ש"{name}" באמת מזין את המונים האלה:',
+  weakMore: '{names} ועוד {n}',
+  weakTop: '"{name}" עצמו יסומן כהזנה ראשית.',
+  weakYes: 'שיוך',
   sg_only_main: 'המונה הראשי היחיד בבניין',
   sg_main_name: 'לפי השם של המונה הראשי',
   sg_unit_kind: 'לפי סוג היחידה',
@@ -274,7 +300,7 @@ const he = {
   nothingFound: 'לא נמצא מונה',
   minutes: 'דק׳',
   months: 'חודשים',
-  set_silent: 'לפי הגדרת הזמן לאי דיווח',
+  set_silent: 'גם ברשימת המונים, בבקרה ובדוח',
   set_spread: 'הפרש הזרם בין הפאזות',
   set_pf: 'מקדם הספק נמוך',
   set_gap: 'ההפרש בין לוח למונים שהוא מזין',
@@ -287,6 +313,7 @@ const he = {
   f_pf_min_kva: 'החל מעומס של',
   f_gap_pct: 'הפרש מותר',
   f_gap_min_kw: 'החל מעומס של',
+  f_stale_after_minutes: 'לא מדווח אחרי',
   f_start_minutes: 'נפתחת אחרי',
   f_end_minutes: 'נסגרת אחרי',
   f_keep_months: 'נשמרת במשך',
@@ -361,6 +388,9 @@ const he = {
   w_customer: 'מאפיית השחר והבנים מסחר, ייבוא ושיווק (2019) בע״מ',
   w_short: 'א׳',
   w_code: 'QF-GF-03/B-EXT.RETAIL_0003',
+  x_long: 'מונה חנות 12 Main Feeder QF-12/B, מזגנים ומקררים באגף המזרחי',
+  x_board: 'לוח מכונות גג Rooftop MCC-07/B, קירור ואוורור של כל המתחם',
+  x_unit: 'חדר 304 / אגף מזרחי',
 } as const;
 
 export type MeterControlKey = keyof typeof he;
@@ -371,5 +401,7 @@ registerCatalogue('i18n/meter-control', { he, en });
 
 /** The screen's text in the document language (a missing English falls back to the Hebrew), `{vars}` filled. */
 export const mt = (key: MeterControlKey, vars?: Vars | null): string => fill((docLang(['en']) === 'en' ? en[key] : undefined) ?? he[key], vars);
+/** A name of the invented building as its installer typed it: the page may be in English, the name of a meter is not translated. */
+export const typed = (key: 'x_long' | 'x_board'): string => he[key];
 /** A list of invented names, one entry for each comma. */
 export const words = (key: 'names' | 'shops' | 'offices'): (string | null)[] => mt(key).split(',').map((s) => s || null);

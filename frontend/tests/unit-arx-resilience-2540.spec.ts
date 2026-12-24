@@ -93,6 +93,17 @@ async function setup(page: Page, net: Net, stored: 'near-expiry' | 'fresh' | 'no
   await page.waitForFunction(() => 'ArxBoot' in window);
 }
 
+/**
+ * FLAKY-WAITS-2800: the page's own clock stands still from the start and moves only when the test moves it. boot.ts tries again by itself 5 s
+ * after a try that found no connection. On a loaded machine those 5 s passed between "the panel is up" and the press on "try now": the page's
+ * own try met the refusal first, the panel gave way to the sign-in form and the button was never there again.
+ */
+async function holdClock(page: Page): Promise<void> {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 3_600_000);
+}
+
 const stored = (page: Page) => page.evaluate((key) => window.localStorage.getItem(key) ?? '', KEY);
 type W = { ArxBoot: { bootRemote(): Promise<void> }; ArxAuth: Record<string, (...a: unknown[]) => Promise<unknown>>; ArxClient: { get(p: string): Promise<unknown> } };
 
@@ -140,15 +151,35 @@ test('the start-up without a connection shows "no connection, trying again" - ne
 
 test('"try now" tries again at once; a refusal on that try shows the sign-in form', async ({ page }) => {
   const net: Net = { token: 'abort', session: 200, me: 200, calls: [] };
+  await holdClock(page); // the only try in this test is the one that is pressed
   await setup(page, net);
   void page.evaluate(() => (window as unknown as W).ArxBoot.bootRemote());
   await expect(page.locator('arx-reconnect [data-arx-reconnect]')).toBeVisible();
   const before = net.calls.filter((c) => c === 'token:refresh_token').length;
   net.token = 'invalid';
   await page.locator('arx-reconnect sw-state-panel sw-button').click();
+  await page.clock.resume(); // a refusal counts only after a wait for a newer sign-in of another tab
   await expect(page.locator('arx-login')).toBeVisible();
   await expect(page.locator('arx-reconnect')).toHaveCount(0);
   expect(net.calls.filter((c) => c === 'token:refresh_token').length).toBe(before + 1);
+});
+
+test('without a press the page tries again by itself: not before five seconds, and then once', async ({ page }) => {
+  const net: Net = { token: 'abort', session: 200, me: 200, calls: [] };
+  const tries = () => net.calls.filter((c) => c === 'token:refresh_token').length;
+  await holdClock(page);
+  await setup(page, net);
+  void page.evaluate(() => (window as unknown as W).ArxBoot.bootRemote());
+  await expect(page.locator('arx-reconnect [data-arx-reconnect]')).toBeVisible();
+  const before = tries();
+  net.token = 'ok';
+  await page.clock.runFor(4_900);
+  await expect(page.locator('arx-reconnect')).toHaveCount(1);
+  expect(tries()).toBe(before);
+  await page.clock.runFor(200);
+  await expect(page.locator('sw-app')).toHaveCount(1);
+  await expect(page.locator('arx-reconnect')).toHaveCount(0);
+  expect(tries()).toBe(before + 1);
 });
 
 test('an explicit refusal at start-up still shows the sign-in form (no regression)', async ({ page }) => {

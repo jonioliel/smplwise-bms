@@ -77,9 +77,14 @@ def set_room_wallpaper(conn: sqlite3.Connection, room_key: str, value: str | Non
     return walls
 
 
+GUEST_DOORS_MAX = 24  # the doors one invitation screen lists
+
+
 def guest_doors(conn: sqlite3.Connection, principal: Principal) -> list[dict[str, Any]]:
     """The doors (station + relay) the caller may put in a guest invitation: stations of the served WisKey copy where the caller holds
-    `access.visitor.invite` (deny-overrides over the station chain), each with its lock relays and names."""
+    `access.visitor.invite` (deny-overrides over the station chain), each with its lock relays and names. DOOR-NAMES-AND-STALE-2800: `name`
+    is the lock's own name ('' when it has none; the screen words it), and a station that does not fit is left out whole - a part of its
+    doors would look like all of them."""
     from . import intercom_doors
     from .access_visitors import PERMISSION
     from .intercom_sync import SYNC
@@ -90,7 +95,9 @@ def guest_doors(conn: sqlite3.Connection, principal: Principal) -> list[dict[str
         if not sid or not authorize(conn, principal, PERMISSION, (STATION, sid)).allowed:
             continue
         relays = intercom_doors.station_relays(s)
+        if len(out) + len(relays) > GUEST_DOORS_MAX:
+            continue
         names = {int(lk["physical_index"]): (lk.get("name") or "") for lk in s.get("locks") or [] if "physical_index" in lk}
         for r in relays:
-            out.append({"station_id": sid, "relay": r, "name": names.get(r) or str(s.get("name") or "דלת"), "station_name": str(s.get("name") or "")})
-    return out[:24]
+            out.append({"station_id": sid, "relay": r, "name": names.get(r, ""), "station_name": str(s.get("name") or "")})
+    return out

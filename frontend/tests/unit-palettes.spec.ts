@@ -10,6 +10,7 @@ import {
   type Palette,
 } from '../src/design/palette';
 import { contrastRatio, parseColor } from '../src/design/contrast';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // Release 0.1.155: the palette loader and validator. Node only: the palettes are data, the checks are pure functions.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -391,3 +392,5 @@ test("the 'pairs' ring mode (per-entity-type hues) is kept as a documented futur
   }
   expect(DEFAULTS_FOR_OPEN_QUESTIONS.RING_MODE).toBe('accent');
 });
+
+leavesNoGlobals();

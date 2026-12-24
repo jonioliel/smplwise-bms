@@ -7,13 +7,14 @@ import '../components/sw-drawer';
 import '../components/sw-dialog';
 import '../components/sw-segmented';
 import '../components/sw-tabs';
+import { ReadBack } from '../components/read-back';
 import type { SegmentedChange } from '../components/sw-segmented';
 import './scenario-recipients';
 import { aIcon } from '../components/automation-icons';
 import { automationsStyles } from '../styles/automations-glass';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { SkinController } from '../design/skin';
-import { ApiError, issuesOf } from '../api/client';
+import { ApiError, describeError, issuesOf } from '../api/client';
 import { bidi } from '../i18n/bidi';
 import { sct } from '../i18n/scenarios';
 import {
@@ -130,7 +131,7 @@ export class ScenariosPanel extends LitElement {
   /** Cards per page = what fits the panel's box (no page scroll on a control screen). */
   private fit() {
     const w = this.clientWidth || 900;
-    const h = (this.clientHeight || 520) - 60;
+    const h = (this.clientHeight || 520) - 60 - (this.noteRow ? this.noteRow.offsetHeight + 12 : 0);
     const cols = Math.max(1, Math.floor((w + 12) / 292));
     const rows = Math.max(1, Math.floor((h + 12) / 130));
     const size = cols * rows;
@@ -144,19 +145,40 @@ export class ScenariosPanel extends LitElement {
     this.dispatchEvent(new CustomEvent<DrawerResult>('result', { detail: { text, tone }, bubbles: true, composed: true }));
   }
 
-  private async load() {
+  /** '' when the list was read, else why not. A list that is on the screen stays there when a later read fails (TRUE-RESULTS-2780). */
+  private async load(): Promise<string> {
+    let why = '';
     try {
       const [l, c] = await Promise.all([listScenarios(), this.cat ? Promise.resolve(this.cat) : scenarioSignals()]);
       this.list = l.scenarios;
       this.cat = c;
       this.failed = false;
-    } catch {
-      this.failed = true;
+      this.back.landed();
+    } catch (err) {
+      this.failed = this.list === null;
+      why = describeError(err);
     }
     if (this.status?.can.manage && !this.choices) void scenarioChoices().then((c) => (this.choices = c)).catch(() => undefined);
+    return why;
   }
 
+  /** TRUE-RESULTS-2780: saved / enabled / disabled / deleted are said when the list shows it. */
+  private readonly back = new ReadBack(this, () => this.load());
+  private listed(id: string): Scenario | undefined {
+    return this.list?.find((s) => s.id === id);
+  }
+
+  /** The "sent, but not confirmed" row over the list: the cards make room for it (no page scroll on a control screen). */
+  private noteRow: HTMLElement | null = null;
+
   protected updated(changed: PropertyValues<this>): void {
+    const row = this.renderRoot.querySelector<HTMLElement>('.wrap > [data-unverified]');
+    if (row !== this.noteRow) {
+      if (this.noteRow) this.ro?.unobserve(this.noteRow);
+      if (row) this.ro?.observe(row); // its height is known when it has drawn
+      this.noteRow = row;
+      this.fit();
+    }
     if (changed.has('scenarioId') && this.scenarioId !== this.loadedId) void this.openEditor(this.scenarioId);
   }
 
@@ -395,18 +417,25 @@ export class ScenariosPanel extends LitElement {
       return;
     }
     this.busy = true;
+    const opened = this.loadedId;
+    const sent = this.draft;
     try {
       const s = this.editing.id
         ? await updateScenario(this.editing.id, this.editing.version, this.name.trim(), this.description.trim(), this.draft)
         : await createScenario(this.name.trim(), this.description.trim(), this.draft);
-      this.say(sct('saved'));
-      this.loadedId = s.id;
-      const full = await getScenario(s.id);
-      this.editing = full;
-      this.draft = structuredClone(full.definition ?? this.draft);
-      this.errors = [];
-      void this.load();
-      if (!this.scenarioId || this.scenarioId === 'new') this.open(s.id);
+      if (this.loadedId === opened) { // still the scenario on the screen (it may have been closed, or another one opened, meanwhile)
+        this.loadedId = s.id;
+        // the save's own answer first: when the page cannot be read again, the next save updates this scenario and never makes a second one
+        this.editing = { ...this.editing, tested_version: false, definition: sent, ...s };
+        this.errors = [];
+        if (!this.scenarioId || this.scenarioId === 'new') this.open(s.id);
+        const full = await getScenario(s.id).catch(() => null);
+        if (full && this.loadedId === s.id) {
+          this.editing = full;
+          if (this.draft === sent) this.draft = structuredClone(full.definition ?? this.draft); // what was changed meanwhile stays
+        }
+      }
+      await this.back.confirm(() => this.say(sct('saved')), () => (this.listed(s.id)?.version ?? 0) >= s.version);
     } catch (e) {
       this.fail(e);
     } finally {
@@ -418,10 +447,9 @@ export class ScenariosPanel extends LitElement {
     this.busy = true;
     try {
       const r = on ? await enableScenario(s.id, s.version, confirm) : await disableScenario(s.id, s.version);
-      this.say(on ? sct('enabled') : sct('disabledNote'));
       if (this.editing?.id === r.id) this.editing = { ...this.editing, ...r };
       this.dialog = '';
-      void this.load();
+      await this.back.confirm(() => this.say(on ? sct('enabled') : sct('disabledNote')), () => this.listed(s.id)?.enabled === on);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'confirmation_required') this.dialog = 'confirm-enable';
       else this.fail(e);
@@ -435,11 +463,11 @@ export class ScenariosPanel extends LitElement {
     if (!this.editing?.id || this.busy) return;
     this.busy = true;
     try {
-      await deleteScenario(this.editing.id);
-      this.say(sct('deleted'));
+      const { id } = this.editing;
+      await deleteScenario(id);
       this.dialog = '';
-      void this.load();
       this.close();
+      await this.back.confirm(() => this.say(sct('deleted')), () => !this.listed(id));
     } catch (e) {
       this.fail(e);
     } finally {
@@ -507,6 +535,7 @@ export class ScenariosPanel extends LitElement {
     const onlyDevices = paths.length > 0 && paths.every((p) => this.sig(p.leaf.signal)?.module === 'doors');
     return html`<sw-drawer open modal heading=${e.id ? e.name || sct('title') : sct('new')} data-scen-editor @close=${() => this.close()}>
       <div class="ed">
+        ${this.back.note()}
         ${this.status?.kill_switch ? html`<div class="kill" role="alert">${sct('killOn')}</div>` : nothing}
         ${e.warnings?.map((w) => html`<div class="banner warn" role="status">${w.message}</div>`)}
         ${e.state_reason_text ? html`<div class="banner bad" role="status" data-state-reason=${e.state_reason ?? ''}>${e.state_reason_text}</div>` : nothing}
@@ -553,6 +582,7 @@ export class ScenariosPanel extends LitElement {
   render() {
     return html`<div class="wrap" data-scenarios-panel>
       ${this.status?.kill_switch ? html`<div class="kill" role="alert" data-scen-kill>${sct('killOn')}</div>` : nothing}
+      ${this.editing ? nothing : this.back.note() /* an open scenario's drawer has it */}
       ${this.listView()}
     </div>${this.editor()}${this.dialogs()}`;
   }

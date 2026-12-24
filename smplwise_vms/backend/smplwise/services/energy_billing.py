@@ -18,7 +18,8 @@ import json
 import logging
 import re
 import sqlite3
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -30,15 +31,23 @@ from ..errors import ApiError, conflict, field_error, not_found
 from ..i18n import DEFAULT_LANG, Msg, cat
 from .. import sysnote
 from ..sysnote import note, notes_join
+from . import account_span
+from . import before_issue
 from . import bill_ledger as bl
+from . import bill_readings
+from . import bill_removed
+from . import how_to_pay
 from . import energy_calendar as ecal
 from . import energy_formula as fx
+from . import energy_meters
 from . import energy_periods as per
 from . import energy_pricing as px
 from . import energy_settings as es
 from . import energy_tou as tou
+from . import meter_ratio as mr
+from . import safe_paths
 from .energy_billing_provider import BillingReadings, get_provider
-from .energy_consumption import MeterWindow, data_until, meter_window
+from .energy_consumption import QUARTER_S, Anchor, MeterWindow, between, data_until, is_held, meter_window
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.energy_billing")
@@ -55,7 +64,8 @@ STATE_HE = {"draft": "טיוטה", "issued": "הונפק", "sent": "נשלח", "
 # CR-BILL-LEDGER-A-2436: the sealed-bill lifecycle shared with water (services/bill_ledger.py); every name is a constant, never input
 KIND = bl.BillKind(name="energy", table="energy_bills", events_table="energy_bill_events", quantity="kwh", resource_type="energy_bill",
                    audit_prefix="energy.", state_he=STATE_HE, issued_states=ISSUED_STATES, correction_columns="*",
-                   number_tables=("energy_bill_numbers", "energy_bills"), account_table="energy_accounts",
+                   # BILL-NUMBER-RESTORE-2790: the water bills too - after a restore to a new installation the ledger is empty (it is never in a backup)
+                   number_tables=("energy_bill_numbers", "energy_bills", "water_bills"), account_table="energy_accounts",
                    accounts_table="energy_accounts", runs_table="energy_auto_runs", account_resource_type="energy_account", log_word="",
                    pdf_column="pdf_path")
 
@@ -115,6 +125,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "numbering": {"customer_digits": 4, "format": "YYYY-MM-NNNN"},
     "auto": {"delay_hours": 6},
     "logo": None,
+    "pay_confirm": how_to_pay.CONFIRMS[0],
+    "pay_on_paper": True,
+    "how_to_pay": how_to_pay.DEFAULT,  # RESIDENT-BILLS-2790: beside a bill that is to pay, and on its paper
 }
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 # One registry of energy.* settings (services/energy_settings.py): the billing document is registered there with its own route.
@@ -122,10 +135,14 @@ es.register(es.SettingSpec(SETTINGS_KEY, DEFAULT_SETTINGS, "json", es.MANAGE, re
                            label_he="הגדרות חיוב", own_route="/energy/billing-settings"))
 
 
-def stale_after(conn: sqlite3.Connection) -> dt.timedelta:
-    """A meter whose last report is older than this before the period end is 'not reporting' (energy.stale_after_minutes)."""
+def stale_after(conn: sqlite3.Connection, meter_id: str | None = None, held: bool = False) -> dt.timedelta:
+    """A meter whose last report is older than this before the period end is 'not reporting': its own time, or energy.stale_after_minutes. `held`: its
+    last reading waits to be confirmed (METER-FALSE-READING-2790), so a bill that ends after the reading before it says so at once."""
+    if held:
+        return dt.timedelta(0)
     try:
-        return dt.timedelta(minutes=es.stale_after_minutes(conn))
+        row = energy_meters.get(conn, meter_id) if meter_id else None
+        return dt.timedelta(minutes=energy_meters.silent_minutes(row, es.stale_after_minutes(conn)))
     except sqlite3.Error:
         return NOT_REPORTING_AFTER
 
@@ -144,10 +161,15 @@ def read_settings(conn: sqlite3.Connection) -> dict[str, Any]:
             elif k in out:
                 out[k] = v
     out["numbering"]["format"] = "YYYY-MM-NNNN"
+    out["pay_confirm"] = how_to_pay.confirms(out["pay_confirm"])
+    out["how_to_pay"] = how_to_pay.stored(out["how_to_pay"])
+    out["pay_on_paper"] = out["pay_on_paper"] is not False
     return out
 
 
-def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None) -> tuple[dict[str, Any], list[str]]:
+def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revision: int | None, by: str = "",
+                    confirmed: str | None = None) -> tuple[dict[str, Any], list[str]]:
+    """`by`: the name of whoever saves, kept beside "how to pay". `confirmed`: what he confirmed of it (how_to_pay.must_confirm)."""
     cur = read_settings(conn)
     if base_revision is not None and base_revision != cur["revision"]:
         raise conflict("revision_conflict", "ההגדרות שונו בינתיים. יש לרענן ולנסות שוב.", current_revision=cur["revision"])
@@ -181,6 +203,17 @@ def update_settings(conn: sqlite3.Connection, patch: dict[str, Any], base_revisi
             raise _err(422, "validation", "ההשהיה היא 0 עד 72 שעות.", fields=["auto.delay_hours"])
         cur["auto"]["delay_hours"] = h
         changed.append("auto")
+    if "how_to_pay" in patch:
+        was, cur["how_to_pay"] = cur["how_to_pay"], how_to_pay.changed(cur["how_to_pay"], patch["how_to_pay"], by, now_iso())
+        if cur["pay_confirm"] != "log":  # the setting that is there, whatever this request makes of it
+            how_to_pay.must_confirm(was, cur["how_to_pay"], confirmed)
+        changed.append("how_to_pay")
+    if "pay_confirm" in patch:
+        cur["pay_confirm"] = patch["pay_confirm"]
+        changed.append("pay_confirm")
+    if "pay_on_paper" in patch:
+        cur["pay_on_paper"] = patch["pay_on_paper"]
+        changed.append("pay_on_paper")
     cur["revision"] += 1
     _store_settings(conn, cur)
     return cur, changed
@@ -253,6 +286,19 @@ def logo_bytes(conn: sqlite3.Connection, data_dir: Path, sha: str | None) -> byt
     except OSError:
         return None
     return data if hashlib.sha256(data).hexdigest() == sha else None
+
+
+def stored_pdf(data_dir: Path, bill: sqlite3.Row) -> bytes | None:
+    """The stored PDF of an issued bill, as it was sealed; None when there is none, it is not the file that was stored, or the row names a
+    path outside energy/bills/ (CR-PATH-CONFINE-2438, 05:P2-13: treated like a missing file - the bill is drawn again from its snapshot)."""
+    if not bill["pdf_path"] or not bill["pdf_sha256"]:
+        return None
+    path = safe_paths.column_file(data_dir, "energy_bills", "pdf_path", bill)
+    try:
+        data = path.read_bytes() if path is not None else None
+    except OSError:
+        return None
+    return data if data is not None and hashlib.sha256(data).hexdigest() == bill["pdf_sha256"] else None
 
 
 # ====================================================================== customers
@@ -346,7 +392,8 @@ def _has_water_accounts(conn: sqlite3.Connection, cid: str) -> bool:
         return False
 
 
-def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> None:
+def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> dict[str, int]:
+    """Returns what else it did, for the log: his stays that ended with it (services/customer_places.billing_removed)."""
     row = get_customer(conn, cid)
     if base_revision != row["revision"]:
         raise conflict("revision_conflict", "הלקוח שונה בינתיים. יש לרענן ולנסות שוב.", current_revision=row["revision"])
@@ -355,6 +402,10 @@ def delete_customer(conn: sqlite3.Connection, cid: str, base_revision: int) -> N
     # contact details are erased; the customer number stays reserved; issued bills keep their own snapshot copy
     conn.execute("UPDATE energy_customers SET deleted_at = ?, address = '', phone = '', email = '', tax_id = '', notes = '', revision = revision + 1, updated_at = ? WHERE id = ?",
                  (now_iso(), now_iso(), cid))
+    from . import customer_places
+
+    ended = customer_places.billing_removed(conn, row)
+    return {"stays_ended": ended} if ended else {}
 
 
 # ====================================================================== tariffs and VAT
@@ -551,21 +602,39 @@ def _drafts_in_range(conn: sqlite3.Connection, tid: str, lo: dt.date, hi: dt.dat
 
 
 def recompute_drafts(conn: sqlite3.Connection, provider: Any, tid: str, plan: dict[str, Any], actor: Any | None, request_id: str | None) -> dict[str, Any]:
-    """After a correction: recompute the draft bills in the corrected range, one savepoint each. A failing draft is reported and
-    never rolls the correction back."""
+    """After a correction of a price: recompute the draft bills in the corrected range."""
     lo = _date(plan["applies_from"]) if plan["kind"] == "later_only" else _date(min(plan["old"]["effective_from"], plan["new"]["effective_from"]))
     hi = _date(plan["range_to"]) if plan.get("range_to") else None
+    return _recompute(conn, provider, _drafts_in_range(conn, tid, lo, hi), actor, request_id, "energy.bill.recalculate_after_price_correction", {"tariff_id": tid})
+
+
+def drafts_of_meter(conn: sqlite3.Connection, meter_id: str, day: dt.date) -> list[sqlite3.Row]:
+    """METERS-RATIO-2790: the draft bills of the accounts that use the meter whose period goes on after the start of `day`."""
+    return conn.execute("""SELECT b.* FROM energy_bills b JOIN energy_accounts a ON a.id = b.account_id
+                           WHERE b.state = 'draft' AND a.deleted_at IS NULL AND b.period_end > ?
+                             AND EXISTS (SELECT 1 FROM energy_account_meters m WHERE m.account_id = a.id AND m.meter_id = ?) ORDER BY b.period_start""",
+                        (day.isoformat(), meter_id)).fetchall()
+
+
+def recompute_meter_drafts(conn: sqlite3.Connection, provider: Any, meter_id: str, day: dt.date, actor: Any | None, request_id: str | None) -> dict[str, Any]:
+    """After a correction of a meter's transformer ratio from `day` on."""
+    return _recompute(conn, provider, drafts_of_meter(conn, meter_id, day), actor, request_id, "energy.bill.recalculate_after_ratio_correction", {"meter_id": meter_id})
+
+
+def _recompute(conn: sqlite3.Connection, provider: Any, drafts: list[sqlite3.Row], actor: Any | None, request_id: str | None, action: str,
+               details: dict[str, Any]) -> dict[str, Any]:
+    """Recompute draft bills, one savepoint each. A failing draft is reported and never rolls the correction back."""
     done: list[str] = []
     failed: list[dict[str, str]] = []
-    for bill in _drafts_in_range(conn, tid, lo, hi):
+    for bill in drafts:
         conn.execute("SAVEPOINT recompute_draft")
         try:
-            acc = get_account(conn, bill["account_id"])
+            acc = bl.owned(get_account(conn, bill["account_id"]), bill)
             p = per.Period(_date(bill["period_start"]), _date(bill["period_end"]))
             replaces = get_bill(conn, bill["replaces_bill_id"]) if bill["replaces_bill_id"] else None
             comp = compute(conn, provider, acc, p, origin=bill["origin"], replaces=replaces, bill_id=bill["id"])
             store_recalculated(conn, bill, comp, actor, request_id, bill["row_version"])
-            _audit(conn, actor, "energy.bill.recalculate_after_price_correction", "energy_bill", bill["id"], request_id, {"tariff_id": tid})
+            _audit(conn, actor, action, "energy_bill", bill["id"], request_id, details)
             conn.execute("RELEASE SAVEPOINT recompute_draft")
             done.append(bill["id"])
         except Exception as e:  # noqa: BLE001 - reported to the caller, the correction stays
@@ -681,9 +750,10 @@ def formula_from_input(provider: BillingReadings, formula: dict[str, Any]) -> fx
     return fx.compile_formula(ast, known=names.keys())
 
 
-def formula_api(provider: BillingReadings, ast: dict[str, Any]) -> dict[str, Any]:
+def formula_api(provider: BillingReadings, ast: dict[str, Any], names: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """`names`: those of all the meters, when they were read already."""
     ids = fx.meter_ids(ast)
-    names = meter_names(provider, ids)
+    names = meter_names(provider, ids) if names is None else {i: names[i] for i in ids if i in names}
     return {"ast": ast, "text": fx.to_text(ast, names), "sentence_he": fx.sentence_he(ast, names), "meter_ids": ids}
 
 
@@ -730,6 +800,7 @@ def create_account(conn: sqlite3.Connection, provider: BillingReadings, actor_id
     for k in ("name", "customer_id", "tariff_id", "formula_json", "period_months", "period_anchor_day", "first_period_start"):
         if k not in f:
             raise _err(422, "validation", "חסר שדה חובה.", fields=[k])
+    account_span.refuse_second(conn, KIND.name, None, f)  # CUSTOMER-TURNOVER-2780
     aid = new_id()
     now = now_iso()
     meters = f.pop("_meters")
@@ -756,12 +827,16 @@ def update_account(conn: sqlite3.Connection, provider: BillingReadings, aid: str
     f = _account_fields(conn, provider, body, row, installation_tz)
     meters = f.pop("_meters", None)
     bl.guard_cycle_change(KIND, conn, row, f)  # DATA-RULES-2540 (review D-01): a cycle change never leaves days unbilled
+    account_span.refuse_change(conn, KIND.name, row, f)  # CUSTOMER-TURNOVER-2780
+    account_span.refuse_second(conn, KIND.name, row, f)
+    changed = account_span.edited(conn, KIND.name, row, f, now_utc())
     if f:
         sets = ", ".join(f"{k} = ?" for k in f)
         conn.execute(f"UPDATE energy_accounts SET {sets}, revision = revision + 1, updated_at = ? WHERE id = ?", (*f.values(), now_iso(), aid))
+        account_span.moved(conn, KIND.name, row, changed, now_utc())
     if meters is not None:
         _set_account_meters(conn, aid, meters)
-    return sorted(f)
+    return changed
 
 
 def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> int:
@@ -774,14 +849,27 @@ def delete_account(conn: sqlite3.Connection, aid: str, base_revision: int) -> in
     return drafts
 
 
-def account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlite3.Row, money: bool, today: dt.date | None = None) -> dict[str, Any]:
+def account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlite3.Row, money: bool) -> dict[str, Any]:
+    return account_dicts(conn, provider, [row], money)[0]
+
+
+def account_dicts(conn: sqlite3.Connection, provider: BillingReadings, rows: Sequence[sqlite3.Row], money: bool) -> list[dict[str, Any]]:
+    """The accounts of a list (CUSTOMERS-SPEED-2790): the names of the meters and each tariff are read once for all of them."""
+    names, tariffs = meter_names(provider) if rows else {}, {}
+    for tid in {r["tariff_id"] for r in rows}:
+        prices = conn.execute("SELECT * FROM energy_tariff_versions WHERE tariff_id = ?", (tid,)).fetchall() if money else []
+        tariffs[tid] = (conn.execute("SELECT id, name, kind FROM energy_tariffs WHERE id = ?", (tid,)).fetchone(),
+                        [px.PriceVersion(r["id"], _date(r["effective_from"]), Decimal(r["price"]), r["price_mode"], bool(r["definition_json"])) for r in prices])
+    return [_account_dict(conn, provider, r, money, names, *tariffs[r["tariff_id"]]) for r in rows]
+
+
+def _account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlite3.Row, money: bool, names: Mapping[str, str], tar: sqlite3.Row | None,
+                  prices: list[px.PriceVersion]) -> dict[str, Any]:
     cust = conn.execute("SELECT id, customer_number, name FROM energy_customers WHERE id = ?", (row["customer_id"],)).fetchone()
-    tar = conn.execute("SELECT id, name, kind FROM energy_tariffs WHERE id = ?", (row["tariff_id"],)).fetchone()
     tariff: dict[str, Any] = {"id": row["tariff_id"], "name": tar["name"] if tar else "", "kind": tar["kind"] if tar else "fixed"}
-    today = today or per.local_date(now_utc(), row["timezone"])
+    today = per.local_date(now_utc(), row["timezone"])
     if money:
-        cur = px.in_force([px.PriceVersion(r["id"], _date(r["effective_from"]), Decimal(r["price"]), r["price_mode"], bool(r["definition_json"]))
-                           for r in conn.execute("SELECT * FROM energy_tariff_versions WHERE tariff_id = ?", (row["tariff_id"],)).fetchall()], today)
+        cur = px.in_force(prices, today)
         tariff.update({"price": str(cur.price) if cur and not cur.definition else None, "price_mode": cur.mode if cur else None})
     c = cycle_of(row)
     nxt = per.period_containing(c, max(today, c.first_start))
@@ -789,7 +877,7 @@ def account_dict(conn: sqlite3.Connection, provider: BillingReadings, row: sqlit
     return {
         "id": row["id"], "name": row["name"],
         "customer": {"id": cust["id"], "customer_number": cust["customer_number"], "name": cust["name"]} if cust else None,
-        "formula": formula_api(provider, json.loads(row["formula_json"])),
+        "formula": formula_api(provider, json.loads(row["formula_json"]), names),
         "tariff": tariff,
         "period_months": row["period_months"], "period_anchor_day": row["period_anchor_day"], "period_anchor_month": row["period_anchor_month"],
         "first_period_start": row["first_period_start"], "timezone": row["timezone"], "auto_mode": row["auto_mode"], "status": row["status"],
@@ -807,6 +895,8 @@ class Computed:
     kwh: str
     total: str
     end_caps: dict[str, str]
+    readings: bill_readings.Readings = field(default_factory=bill_readings.Readings)  # what was unusual in them: whoever keeps or issues this has it
+    removals: Sequence[bill_removed.Removal] = ()  # what was taken off in it
 
 
 # test-only: no product caller; the name is read only by tests: tests/test_bill_ledger_lifecycle_b.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).
@@ -879,8 +969,38 @@ def first_reading_note(mid: str, name: str, at: dt.datetime, tz: str) -> dict[st
     return bill_note("opening_first_reading", note("bill.opening_first_reading", name=name, at=_fmt_local(at, tz)), meter_id=mid, at=_iso(at))
 
 
-def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str) -> dict[str, Any]:
-    """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills)."""
+def final_note(last_day: dt.date, until: dt.datetime | None = None, tz: str = "UTC") -> dict[str, Any]:
+    """The bill is the last one of its account (both bills); `until`: it ends inside its last day."""
+    return bill_note("final_bill", note("bill.final_at", at=_fmt_local(until, tz)) if until else note("bill.final", day=_fmt_date(last_day)))
+
+
+def hours_of(period: per.Period, w_start: dt.datetime, w_end: dt.datetime, tz: str) -> dict[str, str]:
+    """TURNOVER-HOUR-AND-CARD-2800: `from_time` and `to_time` (HH:MM, local) of a bill that begins or ends inside a day (both bills); every other bill
+    has neither, and stays as it was."""
+    a, b = per.utc_window(period, tz)
+    return {name: at.astimezone(per.zone(tz)).strftime("%H:%M") for name, at, midnight in (("from_time", w_start, a), ("to_time", w_end, b)) if at != midnight}
+
+
+def hour_notes(period: per.Period, w_start: dt.datetime, w_end: dt.datetime, tz: str, final: bool) -> list[dict[str, Any]]:
+    """What a bill says about its first and its last instant (both bills): it is the last one, it begins with an hour, a quarter hour was split."""
+    hours = hours_of(period, w_start, w_end, tz)
+    out = [final_note(period.last_day, w_end if "to_time" in hours else None, tz)] if final else []
+    if "from_time" in hours:
+        out.append(bill_note("begins_at", note("bill.begins_at", at=_fmt_local(w_start, tz)), at=_iso(w_start)))
+    for at in (w_start, w_end):
+        if at.timestamp() % QUARTER_S:
+            first = at - dt.timedelta(seconds=at.timestamp() % QUARTER_S)
+            start, end = (x.astimezone(per.zone(tz)).strftime("%H:%M") for x in (first, first + dt.timedelta(seconds=QUARTER_S)))
+            out.append(bill_note("split_by_time", note("bill.split_by_time", at=_fmt_local(at, tz), start=start, end=end), at=_iso(at)))
+    return out
+
+
+def not_reporting_note(mid: str, name: str, known_to: dt.datetime | None, tz: str, final: bool = False) -> dict[str, Any]:
+    """The meter has not reported since `known_to` (None: never) - the usage after that is billed in the next bill (both bills). A final
+    bill has no next one: it says by which reading the account was closed."""
+    if final:
+        said = note("bill.final_last_reading", name=name, at=_fmt_local(known_to, tz)) if known_to else note("bill.final_no_reading", name=name)
+        return bill_note("meter_not_reporting", said, meter_id=mid, at=_iso(known_to))
     since = note("bill.since", at=_fmt_local(known_to, tz)) if known_to else note("bill.never")
     return bill_note("meter_not_reporting", note("bill.not_reporting", name=name, since=since), meter_id=mid, at=_iso(known_to))
 
@@ -895,9 +1015,49 @@ def period_split_note(pieces: list[Any]) -> dict[str, Any]:
     return bill_note("period_split", note("bill.period_split", dates=", ".join(_fmt_date(p.start) for p in pieces[1:])))
 
 
-def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str) -> list[dict[str, Any]]:
+def _face(provider: BillingReadings, mid: str, a: Anchor, *, closing: bool = False) -> dict[str, str]:
+    """METERS-RATIO-2790: beside a reading of a meter with a transformer ratio, the number that is written on the meter and its ratio. Nothing for
+    any other meter: its reading is the number on it, and its bill is as it was."""
+    fn = getattr(provider, "face_of", None)
+    got = fn(mid, a.read_at or a.at, a.reading_wh, closing=closing and a.read_at is None) if fn is not None else None
+    return {} if got is None else {"face_kwh": str(px.r3(_kwh(got[0]))), "ratio": mr.text(got[1])}
+
+
+def _ratio_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
+    """METERS-RATIO-2790: a corrected ratio that begins inside the period, with the number on the meter that day: the two parts can be checked. Also one
+    that begins with the period: the bill before it ended with the same number on the meter and another reading."""
+    fn = getattr(provider, "ratios", None)
+    out = []
+    for s in fn(mid).between(int(w.start.at.timestamp()), int(w.end.at.timestamp())) if fn is not None else ():
+        at = dt.datetime.fromtimestamp(s.start, dt.timezone.utc)
+        there = getattr(provider.reading_at(mid, at), "value_wh", None)
+        face = _face(provider, mid, Anchor(at, None if there is None else Decimal(int(there)), "reading")).get("face_kwh")
+        words = {"name": name, "day": _fmt_date(per.local_date(at, tz)), "ratio": mr.text(s.ratio), "before": mr.text(s.before or s.began)}
+        out.append(bill_note("ratio_changed", note("bill.ratio_changed", **words) if face is None else note("bill.ratio_changed_face", face=face, **words), meter_id=mid,
+                             at=_iso(at)))
+    return out
+
+
+def _swap_notes(provider: BillingReadings, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
+    """METERS-RATIO-2790: a meter was replaced inside the period and the two are not read with one ratio, and how much of the quarter hour of the
+    replacement each of them counted is not known any more: it was estimated."""
+    fn = getattr(provider, "segments", None)
+    a, b = int(w.start.at.timestamp()), int(w.end.at.timestamp())
+    return [bill_note("swap_estimated", note("bill.swap_estimated", name=name, day=_fmt_date(per.local_date(at, tz))), meter_id=mid, at=_iso(at))
+            for at in (dt.datetime.fromtimestamp(s.start, dt.timezone.utc) for s in (fn(mid)[1:] if fn is not None else ())
+                       if s.before is not None and s.before.estimated and a < s.start < b)]
+
+
+def _corrected(provider: BillingReadings, mid: str, w: MeterWindow, cals: Sequence[Any], manual: Sequence[Any]) -> bool:
+    """METER-LEVEL-MEMORY-2800: a calibration or a manual reading is why the consumption is not the difference of the readings. It is not when some of the
+    days are of false numbers, after which the counter was back at its level: one of the two readings, or what was counted between them, is of these."""
+    return (bool(cals) or any(eff == "allocation" for _at, _v, eff in manual)) and not any(b.then < w.end.at for b in bill_readings.returns(provider, mid, w.start.at))
+
+
+def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: Decimal, tz: str, other_cause: bool = False) -> list[dict[str, Any]]:
     """BILL-start-reading: say where the opening reading of a meter comes from when it is not a plain reading at the period start,
-    and say so when the consumption is not simply the end reading minus the opening reading."""
+    and say so when the consumption is not simply the end reading minus the opening reading (`other_cause`: a note of its own says why, or nobody knows it). What was
+    taken off for a false jump has a note of its own too (removed_notes): beside it only the rest of the difference is said (BILL-REVIEW-FIXES-2800)."""
     out: list[dict[str, Any]] = []
     if start_kind == "pruned":  # CAL-BILL-2580 (CU4-04): the raw readings are gone, the measured quarter-hour data are billed
         out.append(pruned_note(mid, name))
@@ -905,22 +1065,87 @@ def _opening_notes(mid: str, name: str, w: MeterWindow, start_kind: str, cons: D
         out.append(bill_note("opening_unknown", note("bill.opening_unknown", name=name), meter_id=mid))
     elif start_kind == "first_reading":
         out.append(first_reading_note(mid, name, w.start.at, tz))
-    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets:
+    if w.start.reading_wh is not None and w.end.reading_wh is not None and not w.resets and not w.uncounted and not other_cause:
         delta = _kwh(w.end.reading_wh - w.start.reading_wh)
-        if abs(px.r2(delta) - px.r2(cons)) > Decimal("0.01"):
-            out.append(bill_note("reading_difference", note("bill.reading_difference", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))), meter_id=mid))
+        off = _kwh(sum((wh for _r, wh in w.removed), Decimal(0)))
+        rest = abs(px.r2(max(delta - off, Decimal(0)) if off else delta) - px.r2(cons))
+        if rest > Decimal("0.01"):
+            text = (note("bill.reading_difference_rest", name=name, rest=str(px.s2(rest))) if off else
+                    note("bill.reading_difference", name=name, usage=str(px.s2(cons)), delta=str(px.s2(delta))))
+            out.append(bill_note("reading_difference", text, meter_id=mid))
+    return out
+
+
+def reset_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str], plain: str) -> list[dict[str, Any]]:
+    """Every restart, drop and replacement of the counter inside the bill, a restart with what was counted since it and a drop with its size (both
+    bills, METER-LEVEL-MEMORY-2800). `plain`: the text when there is no amount."""
+    out: list[dict[str, Any]] = []
+    for r in w.resets:
+        kind, wh = w.reset_wh.get(r, ("", 0))
+        text = note(f"bill.{'level_down' if kind == 'level_down' else 'meter_reset_counted'}_{unit}", name=name, at=_fmt_local(r, tz), amount=amount(wh)) if kind else note(plain, name=name, at=_fmt_local(r, tz))
+        out.append(bill_note("meter_reset", text, meter_id=mid, at=_iso(r)))
+    return out
+
+
+JUMPS_SHOWN = 5  # one by one up to here, more of them in one sentence: a meter whose limit is too low jumps at every reading
+
+
+def jump_notes(mid: str, name: str, w: MeterWindow, tz: str, unit: str, amount: Callable[[int], str]) -> list[dict[str, Any]]:
+    """METER-FALSE-READING-2790: every jump of the counter that the bill includes, and every one it does not, with its time and amount (both bills).
+    METER-LEVEL-MEMORY-2800: and what is missing if a low number that was dropped was a counter that began again."""
+    out: list[dict[str, Any]] = []
+    for code, found in (("jump_counted", w.jumps), ("jump_not_counted", w.uncounted), ("reset_in_doubt", w.in_doubt), ("overcounted", w.over)):
+        if len(found) > JUMPS_SHOWN:
+            text = note(f"bill.{code}_many_{unit}", name=name, count=len(found), amount=amount(sum(wh for _at, wh in found)), start=_fmt_local(found[0][0], tz), end=_fmt_local(found[-1][0], tz))
+            out.append(bill_note(code, text, meter_id=mid, at=_iso(found[0][0])))
+        else:
+            out += [bill_note(code, note(f"bill.{code}_{unit}", name=name, at=_fmt_local(at, tz), amount=amount(wh)), meter_id=mid, at=_iso(at)) for at, wh in found]
+    return out
+
+
+def subtracted_note(mid: str, name: str, coef: Decimal, said: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the notes say was counted too much or not at all is said of the meter; the bill of a meter that is taken off has it the other way round
+    (both bills, METER-LEVEL-MEMORY-2800)."""
+    return [bill_note("meter_subtracted", note("bill.meter_subtracted", name=name), meter_id=mid)] if said and coef < 0 else []
+
+
+def kept_notes(notes: list[dict[str, Any]], most: int) -> list[dict[str, Any]]:
+    """The first `most` notes of a bill. What was taken off it is always said, and the last of the others make place for it."""
+    room = most - sum(n["code"] == "jump_removed" for n in notes)
+    out = []
+    for n in notes:
+        if n["code"] != "jump_removed":
+            room -= 1
+            if room < 0:
+                continue
+        out.append(n)
+    return out
+
+
+def removed_notes(kind: bl.BillKind, mid: str, name: str, w: MeterWindow, tz: str) -> list[dict[str, Any]]:
+    """BILL-JUMP-REMOVE-2800: what was taken off this bill, and in a jump over midnight of the period, that the rest is in the bill beside it (both bills)."""
+    out = []
+    for r, wh in w.removed:
+        at = bill_removed.at_of(r.jump.at)
+        code = f"bill.jump_removed_{'part_' if bill_removed.text(kind, wh) != bill_removed.text(kind, r.amount) else ''}{kind.quantity}"
+        out.append(bill_note("jump_removed", note(code, name=name, at=_fmt_local(at, tz), amount=bill_removed.text(kind, wh), jump=bill_removed.text(kind, r.jump.counted)), meter_id=mid, at=_iso(at)))
     return out
 
 
 def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, period: per.Period, *, origin: str = "manual",
-            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None) -> Computed:
+            replaces: sqlite3.Row | None = None, bill_id: str | None = None, now: dt.datetime | None = None, final: bool = False, until: dt.datetime | None = None,
+            removals: Sequence[bill_removed.Removal] | None = None) -> Computed:
     """The draft snapshot of `account` for `period` (raises ApiError: formula_invalid / formula_negative / tariff_missing /
-    vat_missing). Reads only."""
+    vat_missing). Reads only. `final`: the account is about to be closed with this period (CUSTOMER-TURNOVER-2780), `until` an instant inside
+    its last day; an account that was closed is known by its own last day. `removals`: what is taken off (BILL-JUMP-REMOVE-2800); None: what the log
+    of the bill says."""
     now = now or now_utc()
+    final = final or account_span.of(conn, KIND.name, account["id"]).ends_with(period)
     tz = account["timezone"]
-    customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (account["customer_id"],)).fetchone()
+    customer = conn.execute("SELECT * FROM energy_customers WHERE id = ?", (bl.customer_of(account, replaces),)).fetchone()
     tariff = conn.execute("SELECT * FROM energy_tariffs WHERE id = ?", (account["tariff_id"],)).fetchone()
     settings = read_settings(conn)
+    customer = bl.details_of(account, customer)
     names_all = meter_names(provider)
     try:
         comp = fx.compile_formula(json.loads(account["formula_json"]), known=names_all.keys())
@@ -931,23 +1156,27 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     except px.MissingRate as e:
         msg = "אין מחיר בתוקף לתאריך " if e.code == "tariff_missing" else "אין שיעור מע״מ בתוקף לתאריך "
         raise _err(422, e.code, msg + _fmt_date(e.day) + ".", date=e.day.isoformat()) from None
-    bounds = [per.local_midnight_utc(p.start, tz) for p in pieces] + [per.local_midnight_utc(period.end, tz)]
-    w_start, w_end = bounds[0], bounds[-1]
+    w_start, w_end = account_span.edges(conn, KIND.name, account, period)
+    w_end = until or w_end
+    bounds = [w_start, *(per.local_midnight_utc(p.start, tz) for p in pieces[1:]), w_end]
     carried = _carried_from(conn, account["id"], period, w_start)
     caps = _end_caps(conn, account["id"], period, replaces, w_end)
+    if removals is None:
+        removals = bill_removed.of(KIND, conn, account["id"], period.start, bill_id, replaces, provider)
+    taken = bill_removed.elsewhere(KIND, conn, account["id"], bill_id, replaces["id"] if replaces is not None else None)
     windows: dict[str, MeterWindow] = {}
     lines: list[px.Line] = []
     tou_part: TouPart | None = None
     kinds = {p.price.definition is not None for p in pieces}
     if kinds == {True}:
-        tou_part = compute_tou(conn, provider, period, pieces, comp, carried, caps, tz, names_all)
+        tou_part = compute_tou(conn, provider, period, (w_start, w_end), pieces, comp, carried, caps, tz, names_all, removals)
         windows, lines = tou_part.windows, tou_part.lines
     elif len(kinds) > 1:
         raise _err(422, "tariff_kind_mixed", "בתקופה יש גם מחיר קבוע וגם תעריף לפי שעות. יש לתקן את גרסאות התעריף.")
     else:
         for mid in comp.meter_ids:
             try:
-                windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid))
+                windows[mid] = meter_window(provider, mid, bounds, carried.get(mid), caps.get(mid), removals=removals)
             except ValueError:
                 raise edge_needs_intervals(mid) from None  # CAL-BILL-2580 (CU4-09): a clear 422, never an unhandled 500
         # lines: the formula per piece
@@ -960,17 +1189,18 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             lines.append(px.line(piece, kwh_exact))
     totals = px.totals(lines)
     # meters and notes
-    notes: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = hour_notes(period, w_start, w_end, tz, final)
     meters_out: list[dict[str, Any]] = []
-    stale = stale_after(conn)
-    for mid in comp.meter_ids:
+    for mid in fx.listed(comp, names_all):
+        held = is_held(provider, mid)
+        stale = stale_after(conn, mid, held)
         w = windows[mid]
         name = names_all.get(mid, mid)
         cons = _kwh(w.wh)
         coef = comp.coefficients[mid]
         last_report = provider.last_report_at(mid)
         known_to = data_until(provider, mid)  # EL6: a manual reading after the last report extends what is known (and billed)
-        if known_to is None or (last_report is not None and last_report > known_to):
+        if known_to is None or (last_report is not None and last_report > known_to and not held):
             known_to = last_report
         manual_fn = getattr(provider, "manual_readings", None)
         manual = manual_fn(mid, w.start.at, w_end + dt.timedelta(seconds=1)) if manual_fn is not None else []
@@ -981,8 +1211,10 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             start_kind = "manual"  # BILL-start-reading: the opening reading was typed by an administrator (audited manual reading)
         entry: dict[str, Any] = {
             "meter_id": mid, "name": name, "coefficient": fx._dec_str(coef),
-            "start": {"at": _iso(w.start.at), "reading_kwh": str(px.r3(_kwh(w.start.reading_wh))) if w.start.reading_wh is not None else None, "kind": start_kind},
-            "end": {"at": _iso(w.end.at), "reading_kwh": str(px.r3(_kwh(w.end.reading_wh))) if w.end.reading_wh is not None else None, "kind": w.end.kind},
+            "start": {"at": _iso(w.start.at), "reading_kwh": str(px.r3(_kwh(w.start.reading_wh))) if w.start.reading_wh is not None else None, "kind": start_kind,
+                      **_face(provider, mid, w.start)},
+            "end": {"at": _iso(w.end.at), "reading_kwh": str(px.r3(_kwh(w.end.reading_wh))) if w.end.reading_wh is not None else None, "kind": w.end.kind,
+                    **_face(provider, mid, w.end, closing=True)},
             "consumption_kwh": px.s2(cons), "contribution_kwh": px.s2(cons * coef), "carried_in_kwh": px.s2(_kwh(w.carried_in_wh)),
             "resets": [{"at": _iso(r)} for r in w.resets],
             "last_report_at": _iso(last_report),
@@ -992,10 +1224,16 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             entry["calibrations"] = [{"from": s.effective_date, "factor": str(s.factor), "offset_kwh": str(px.r3(_kwh(Decimal(s.offset_wh))))} for s in cals]
         if manual:
             entry["manual_readings"] = [{"at": _iso(at), "reading_kwh": str(px.r3(_kwh(Decimal(v)))), "effect": eff} for at, v, eff in manual[:12]]
+        if w.removed:
+            entry["removed"] = bill_removed.sealed(KIND, w.removed)
         meters_out.append(entry)
-        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz))
+        ratio_notes = _ratio_notes(provider, mid, name, w, tz)
+        other_cause = any(n["at"] != _iso(w.start.at) for n in ratio_notes) or not _corrected(provider, mid, w, cals, manual)
+        notes.extend(_opening_notes(mid, name, w, start_kind, cons, tz, other_cause))
+        notes.extend(ratio_notes)
+        notes.extend(_swap_notes(provider, mid, name, w, tz))
         if known_to is None or known_to < w_end - stale:
-            notes.append(not_reporting_note(mid, name, known_to, tz))
+            notes.append(not_reporting_note(mid, name, known_to, tz, final))
         for s in cals:
             day = _fmt_date(dt.date.fromisoformat(s.effective_date)) if s.effective_date else ""
             notes.append(bill_note("meter_calibrated", note("bill.calibrated", name=name, day=day, factor=str(s.factor)), meter_id=mid))
@@ -1004,8 +1242,11 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             notes.append(manual_reading_note(mid, name, at, tz))
         if w.carried_in_wh > 0:
             notes.append(bill_note("carried_in", note("bill.carried_in_kwh", amount=str(px.s2(_kwh(w.carried_in_wh))), name=name), meter_id=mid))
-        for r in w.resets:
-            notes.append(bill_note("meter_reset", note("bill.meter_reset", name=name, at=_fmt_local(r, tz)), meter_id=mid, at=_iso(r)))
+        bill_removed.tell_over(KIND, provider, w, w_start, taken)
+        steps = [*reset_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))), "bill.meter_reset"),
+                 *jump_notes(mid, name, w, tz, "kwh", lambda wh: str(px.s2(_kwh(Decimal(wh)))))]
+        notes += [*steps, *subtracted_note(mid, name, coef, steps)]
+        notes.extend(removed_notes(KIND, mid, name, w, tz))
         for g0, g1 in w.long_gaps:
             notes.append(bill_note("allocated_by_time", note("bill.allocated_by_time", name=name, start=_fmt_local(g0, tz), end=_fmt_local(g1, tz)), meter_id=mid))
     if len(pieces) > 1:
@@ -1017,16 +1258,19 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
     names = {mid: names_all.get(mid, mid) for mid in comp.meter_ids}
     if replaces is not None:
         history = json.loads(replaces["snapshot_json"]).get("history")
-        history = {**history, "current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": totals["kwh"]}} if history else None
+        if history:  # a new paper: whatever the first one told of somebody else is not told again
+            history = {**account_span.told(conn, KIND.name, account, customer["id"]).chart(history),
+                       "current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": totals["kwh"]}}
     else:
         history = None
     if history is None:
-        history = compute_history(conn, provider, account, period, comp, totals["kwh"])
+        his = {**account, "customer_id": customer["id"]}
+        history = compute_history(conn, provider, his, period, comp, totals["kwh"], account_span.told(conn, KIND.name, his, customer["id"]))
     biz = dict(settings["business"])
     biz["logo"] = settings["logo"]
     snapshot = {
         "schema": SCHEMA,
-        "doc": {"title_he": "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
+        "doc": {"title_he": "חשבון סופי לצריכת חשמל ודרישת תשלום" if final else "חשבון צריכת חשמל ודרישת תשלום", "subtitle_he": "אינו חשבונית מס", "is_tax_invoice": False},
         "bill": {
             "id": bill_id, "number": None, "revision": (replaces["revision"] + 1) if replaces is not None else 1,
             "replaces": {"bill_id": replaces["id"], "number": replaces["number"]} if replaces is not None else None,
@@ -1035,7 +1279,7 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
             "issued_at": None, "issued_by": None,
         },
         "period": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "end_exclusive": period.end.isoformat(), "days": period.days,
-                   "timezone": tz, "start_utc": _iso(w_start), "end_utc": _iso(w_end)},
+                   "timezone": tz, "start_utc": _iso(w_start), "end_utc": _iso(w_end), **hours_of(period, w_start, w_end, tz)},
         "business": biz,
         "customer": {"id": customer["id"], "customer_number": customer["customer_number"], "name": customer["name"],
                      **{k: customer[k] for k in ("address", "phone", "email", "tax_id")}},
@@ -1044,20 +1288,21 @@ def compute(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite
         "meters": meters_out,
         "lines": [ln.as_dict() for ln in lines],
         "totals": totals,
-        "notes": notes[:MAX_SNAPSHOT_NOTES],
+        "notes": kept_notes(notes, MAX_SNAPSHOT_NOTES),
         "history": history,
         "rounding": {"rule": "half_up", "kwh_places": 2, "unit_price_places": 4, "money_places": 2, "order": "per_line_then_sum", "vat": "per_line"},
         "meta": {"engine": ENGINE, "software_version": __version__, "computed_at": _iso(now)},
+        **how_to_pay.for_paper(settings, totals["total"], bl.paid_before(KIND, conn, replaces)),
     }
     if tou_part is not None:
         snapshot["tou"] = tou_part.snapshot
         snapshot["meta"]["tou_engine"] = tou.ENGINE
-    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()})
+    return Computed(snapshot, totals["kwh"], totals["total"], {k: _iso(v) or "" for k, v in caps.items()}, bill_readings.read(KIND, provider, snapshot, elsewhere=taken), removals)
 
 
 # ---------------------------------------------------------------- EL5: time-of-use
 
-MAX_SNAPSHOT_NOTES = 40  # services/bill_pdf_model.MAX_NOTES: a longer list would make the PDF refuse the snapshot
+MAX_SNAPSHOT_NOTES = 40  # kept_notes; the PDF refuses a snapshot with more than services/bill_pdf_model.MAX_NOTES
 TOU_GAP = dt.timedelta(hours=2)  # a reporting gap this long whose energy was spread over more than one band gets a note
 TOU_GAP_NOTES = 6
 
@@ -1070,11 +1315,12 @@ class TouPart:
     snapshot: dict[str, Any]
 
 
-def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per.Period, pieces: list[px.Piece], comp: fx.Compiled,
-                carried: dict[str, dt.datetime], caps: dict[str, dt.datetime], tz: str, names_all: dict[str, str]) -> TouPart:
+def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per.Period, window: tuple[dt.datetime, dt.datetime], pieces: list[px.Piece], comp: fx.Compiled,
+                carried: dict[str, dt.datetime], caps: dict[str, dt.datetime], tz: str, names_all: dict[str, str],
+                removals: Sequence[bill_removed.Removal]) -> TouPart:
     """Time-of-use lines of one bill (docs/architecture/ELECTRICITY_TOU.md section 5).
 
-    1. The window [local midnight of the start, local midnight of the end) is classified into segments (energy_tou.segments):
+    1. The window [local midnight of the start, local midnight of the end), or up to the hour of a turnover, is classified into segments (energy_tou.segments):
        price piece x local date x season x day type x band, by the local wall-clock time of every UTC quarter hour.
     2. Per meter the readings store answers the energy of every segment (allocation by time, additive) - the same
        meter_window as a fixed bill, with the segment starts as bounds. Energy carried from the previous bill (a late report)
@@ -1092,7 +1338,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
     def definition_of(i: int) -> tou.Definition:
         return pieces[i].price.definition
 
-    w_start, w_end = per.local_midnight_utc(period.start, tz), per.local_midnight_utc(period.end, tz)
+    w_start, w_end = window
     segs = tou.segments(w_start, w_end, z, piece_of, definition_of, cal.kind)
     bounds = [s.start for s in segs] + [segs[-1].end]
     windows: dict[str, MeterWindow] = {}
@@ -1102,7 +1348,7 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
         cs = tou.segments(cf, w_start, z, lambda _d: 0, definition_of, cal.kind) if cf is not None and cf < w_start else []
         carried_segs[mid] = cs
         try:
-            windows[mid] = meter_window(provider, mid, bounds, cf, caps.get(mid), carried_bounds=[s.start for s in cs] + [cs[-1].end] if cs else None)
+            windows[mid] = meter_window(provider, mid, bounds, cf, caps.get(mid), carried_bounds=[s.start for s in cs] + [cs[-1].end] if cs else None, removals=removals)
         except ValueError:
             raise _err(422, "tou_needs_interval_data", "לחישוב לפי שעות (תעו״ז) נדרשים נתוני רבע שעה, ולתקופה זו הם כבר לא נשמרים. "
                        "אפשר להפיק את החיוב בתעריף קבוע או להאריך את שמירת נתוני רבע השעה בהגדרות.", meter_id=mid) from None
@@ -1235,12 +1481,14 @@ def compute_tou(conn: sqlite3.Connection, provider: BillingReadings, period: per
 
 
 def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, p: per.Period, comp: fx.Compiled,
-               sealed: dict[tuple[str, str], sqlite3.Row] | None = None) -> dict[str, Any]:
+               sealed: dict[tuple[str, str], sqlite3.Row] | None = None, window: tuple[dt.datetime, dt.datetime] | None = None,
+               removals: Sequence[bill_removed.Removal] | None = None) -> dict[str, Any]:
     """kWh of the account in one period: from an issued bill of exactly that period when there is one, else from the readings
     store (raw readings / quarter-hour buckets / daily totals, allocated by time) with the account formula. Missing data stays
     null - never invented; partial coverage is 'partial'. `sealed`: the sealed bills already read for a list of periods
-    (bill_ledger.period_bills, code review 04:F26); without it the one period is looked up."""
-    tz = account["timezone"]
+    (bill_ledger.period_bills, code review 04:F26); without it the one period is looked up. `window`: exactly these instants, and no bill is
+    asked (the hours between two customers). `removals`: the false jumps that the issued bills took off, already read for a list of periods; without
+    it they are looked up. The readings still have them (BILL-REVIEW-FIXES-2800)."""
     if sealed is not None:
         row = sealed.get((p.start.isoformat(), p.end.isoformat()))
     else:
@@ -1249,21 +1497,23 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
             (account["id"], p.start.isoformat(), p.end.isoformat()),
         ).fetchone()
     base = {"from": p.start.isoformat(), "to": p.last_day.isoformat()}
-    if row and row["kwh"] is not None:
+    if row and row["kwh"] is not None and window is None:
         return {**base, "kwh": row["kwh"], "status": "measured", "source": "bill"}
-    a, b = per.utc_window(p, tz)
+    a, b = window or account_span.edges(conn, KIND.name, account, p)
+    if removals is None:
+        removals = bill_removed.standing(KIND, conn, account["id"], p, provider)
     total = Decimal(0)
     complete = True
     got = 0
     for mid, coef in comp.coefficients.items():
         try:
-            c = provider.consumption(mid, a, b)
+            c = between(provider, mid, a, b)
         except ValueError:  # e.g. edges not day-aligned beyond the quarter-hour retention: no data, never a guess
             continue
         if getattr(c, "wh", None) is None or getattr(c, "coverage", "none") == "none":
             continue
         got += 1
-        total += coef * Decimal(int(c.wh))
+        total += coef * bill_removed.without(removals, mid, int(c.wh), a, b)
         complete = complete and c.coverage == "full"
     if got == 0 or got < len(comp.coefficients):
         return {**base, "kwh": None, "status": "missing", "source": None}
@@ -1273,21 +1523,26 @@ def period_kwh(conn: sqlite3.Connection, provider: BillingReadings, account: sql
     return {**base, "kwh": str(kwh), "status": "measured" if complete else "partial", "source": "readings"}
 
 
-def compute_history(conn: sqlite3.Connection, provider: BillingReadings, account: sqlite3.Row, period: per.Period, comp: fx.Compiled, current_kwh: str | None) -> dict[str, Any]:
+def compute_history(conn: sqlite3.Connection, provider: BillingReadings, account: Mapping[str, Any], period: per.Period, comp: fx.Compiled, current_kwh: str | None,
+                    told: account_span.Told) -> dict[str, Any]:
     """Owner round 3: up to 12 previous periods and the same period last year - from issued bills of the account when one
-    covers exactly that period, else from the readings store's long-term totals; missing data stays null (never invented)."""
+    covers exactly that period, else from the readings store's long-term totals; missing data stays null (never invented).
+    `told`: what of the past is of the account's customer."""
     try:
         cycle = cycle_of(account)
     except (TypeError, ValueError):
         cycle = None
-    wanted = per.previous_like(period, cycle, HISTORY_PERIODS)
+    span = account_span.own(conn, KIND.name, account)  # CUSTOMER-TURNOVER-2780: the same meter counted for somebody else before
+    wanted = told.clip(span.clip(per.previous_like(period, cycle, HISTORY_PERIODS)))
     ly_period = per.same_period_last_year(period)
-    sealed, _shown = bl.period_bills(KIND, conn, account["id"], [*wanted, ly_period])  # one read for the 13 periods (04:F26)
-    previous = [period_kwh(conn, provider, account, p, comp, sealed) for p in wanted]
+    sealed, _shown, issued = bl.period_bills(KIND, conn, account["id"], [*wanted, ly_period])  # one read for the 13 periods (04:F26)
+    off = bill_removed.of_issued(conn, issued, provider)
+    previous = [period_kwh(conn, provider, account, p, comp, sealed, removals=off) for p in wanted]
     # trim leading entries that have no data at all (before the account / the meters existed)
     while previous and previous[0]["kwh"] is None:
         previous.pop(0)
-    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed)
+    tell_year = span.covers(ly_period) and told.shows(ly_period.start.isoformat(), ly_period.last_day.isoformat())
+    last_year = period_kwh(conn, provider, account, ly_period, comp, sealed, removals=off) if tell_year else {"kwh": None}
     return {"current": {"from": period.start.isoformat(), "to": period.last_day.isoformat(), "kwh": current_kwh},
             "previous": previous, "same_period_last_year": last_year if last_year["kwh"] is not None else None}
 
@@ -1310,9 +1565,12 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
         return out
     rows: list[dict[str, Any]] = []
     ended = [p for p in per.previous_like(ref, cycle, past) if p.end <= today]  # only ended periods
-    sealed, shown = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
+    told = account_span.told_office(conn, KIND.name, account)
+    ended = told.clip(account_span.own(conn, KIND.name, account).clip(ended))  # CUSTOMER-TURNOVER-2780
+    sealed, shown, issued = bl.period_bills(KIND, conn, account["id"], ended)  # one read of the account's bills, not two per period (04:F26)
+    off = bill_removed.of_issued(conn, issued, provider)
     for p in ended:
-        entry = period_kwh(conn, provider, account, p, comp, sealed)
+        entry = period_kwh(conn, provider, account, p, comp, sealed, removals=off)
         b = shown.get((p.start.isoformat(), p.end.isoformat()))
         entry["bill"] = bill_summary(conn, b, money) if b is not None else None
         rows.append(entry)
@@ -1321,7 +1579,7 @@ def account_history(conn: sqlite3.Connection, provider: BillingReadings, account
     out["periods"] = rows
     if rows:
         latest = per.Period(_date(rows[-1]["from"]), _date(rows[-1]["to"]) + dt.timedelta(days=1))
-        out["comparison"] = compute_history(conn, provider, account, latest, comp, rows[-1]["kwh"])
+        out["comparison"] = compute_history(conn, provider, account, latest, comp, rows[-1]["kwh"], told)
     return out
 
 
@@ -1358,6 +1616,7 @@ def bill_summary(conn: sqlite3.Connection, row: sqlite3.Row, money: bool = True)
     }
     if money:
         out["total"] = row["total"]
+        out.update(before_issue.waiting(KIND, conn, row))
     return out
 
 
@@ -1410,6 +1669,7 @@ def bill_dict(conn: sqlite3.Connection, row: sqlite3.Row, lang: str = DEFAULT_LA
         "void": {"at": row["voided_at"], "reason": row["void_reason"]} if row["state"] == "void" else None,
         "actions": bill_actions(row),
         "pdf": pdf_state(conn, row),
+        **bl.about_customer(KIND, conn, row),
     })
     return out
 
@@ -1477,11 +1737,11 @@ def number_for(conn: sqlite3.Connection, bill: sqlite3.Row, customer_number: str
 
 
 def seal(conn: sqlite3.Connection, bill: sqlite3.Row, comp: Computed, *, actor: Any | None, issue_date: dt.date, request_id: str | None,
-         client_request_id: str | None) -> None:
+         client_request_id: str | None, found: before_issue.Found, seen: str | None = None, reason: str | None = None) -> None:
     """Issue a draft inside the caller's write transaction: overlap check, number, sealed snapshot + hash, the original of a
     correction cancelled. `comp` is the fresh computation the caller made before taking the write lock."""
     bl.seal(KIND, conn, bill, comp, actor=actor, issue_date=issue_date, request_id=request_id, client_request_id=client_request_id,
-            clock=lambda: now_utc())
+            clock=lambda: now_utc(), found=found, seen=seen, reason=reason)
 
 
 # ====================================================================== lifecycle marks
@@ -1511,11 +1771,11 @@ def check_correctable(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
 AutoOutcome = bl.AutoOutcome  # created / issued / failed / skipped of one pass (shared with water)
 
 
-def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date) -> None:
+def _draft_ready(conn: sqlite3.Connection, bid: str, start: dt.date, end: dt.date, waits: str | None) -> None:
     """ELECBILL77: a draft is waiting for review - told once, in the pass's transaction (never for an auto-issued bill)."""
     from . import energy_notify
 
-    energy_notify.draft_ready(conn, bid, start, end)
+    energy_notify.draft_ready(conn, bid, start, end, waits)
 
 
 def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt.datetime | None = None, settings: Any = None) -> AutoOutcome:
@@ -1534,7 +1794,7 @@ def auto_generate(db: Database, provider: BillingReadings | None = None, now: dt
         get_bill=lambda c, bid: get_bill(c, bid),
         max_per_account=AUTO_MAX_PER_ACCOUNT,
         retry=AUTO_RETRY,
-        draft_ready=lambda c, bid, start, end: _draft_ready(c, bid, start, end),
+        draft_ready=lambda c, bid, start, end, waits: _draft_ready(c, bid, start, end, waits),
     ))
 
 
@@ -1561,11 +1821,6 @@ def retention(db: Database, data_dir: Path | None, now: dt.datetime | None = Non
     settings registry; read here with their defaults). The ledger of used numbers and the automatic-run rows stay, so a
     number is never reused and an old period is never generated again."""
     return bl.retention(KIND, db, now or now_utc(), data_dir)
-
-
-def billing_gaps(conn: sqlite3.Connection, aid: str) -> list[dict[str, str]]:
-    """DATA-RULES-2-2550: the days between the account's issued bills that no bill covers, for the account status (bill_ledger.billing_gaps)."""
-    return [g.as_api() for g in bl.billing_gaps(KIND, conn, aid)]
 
 
 def janitor(db: Database, settings: Any = None) -> AutoOutcome | None:

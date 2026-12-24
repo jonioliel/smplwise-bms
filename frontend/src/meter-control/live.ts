@@ -19,17 +19,21 @@ export interface MeterLive {
   /** The load of a meter now, and the title of its column. */
   power(meterId: string): TemplateResult | typeof nothing;
   readonly powerTitle: string;
+  /** The meter that feeds a meter: null at the top of the tree, undefined when nobody said. */
+  feeder(meterId: string): string | null | undefined;
   /** The meters of a customer, each with its state, its load and a link to its page. */
   customer(customerId: string): TemplateResult | null;
 }
 
 let live: MeterLive | null = null;
+let settled = false;
 const hosts = new Set<ReactiveControllerHost>();
 export const meterLive = (): MeterLive | null => live;
 /** Called by start.ts with every answer; the pages on the screen are drawn again. */
-export function setMeterLive(l: MeterLive | null): void {
-  if (!l && !live) return;
+export function setMeterLive(l: MeterLive | null, ended = !!l): void {
+  if (!l && !live && ended === settled) return;
   live = l;
+  settled = ended;
   for (const h of hosts) h.requestUpdate();
 }
 

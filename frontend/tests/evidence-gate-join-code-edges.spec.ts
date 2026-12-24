@@ -75,7 +75,7 @@ async function install(page: Page, o: Opts = {}) {
     if (p === 'tenants/buildings/b-sea/structure') return json(route, STRUCTURE);
     if (p === 'tenants/buildings/b-sea/residents') {
       return json(route, { building_id: 'b-sea', limits: { phones_per_unit: 12, devices_per_phone: 2 }, sees_phones: true, can_manage: true, committee: false,
-        counts: { units: 3, cards: 3, app: 0, wa: 1, none: 2, link_sent: 0, former: 0 },
+        counts: { units: 3, cards: 3, app: 0, wa: 1, none: 2, link_sent: 0, former: 0 }, floors: STRUCTURE.floors.map((f) => ({ id: f.id, cards: f.units.reduce((n, u) => n + u.cards, 0) })),
         units: [{ id: 'u3-1', reach: 'wa', cards: 2, phones: 2, former: 0 }, { id: 'u3-2', reach: 'empty', cards: 0, phones: 0, former: 0 }, { id: 'u2-1', reach: 'none', cards: 1, phones: 1, former: 0 }] });
     }
     const unitCards = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
@@ -142,7 +142,7 @@ async function makeCode(page: Page, o: Opts = {}) {
 async function makeCodeOn(page: Page, calls: Awaited<ReturnType<typeof install>>, o: Opts = {}) {
   await gotoApp(page, screenUrl());
   await expect(scr(page)).toBeVisible({ timeout: 30_000 });
-  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Apartment' : 'הדירה', { exact: true }).click();
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText(o.lang === 'en' ? 'Unit' : 'היחידה', { exact: true }).click();
   await expect(card(page).locator('[data-tenants-card="c-held"]')).toBeVisible();
   await settle(page);
   calls.readsBeforeJoin = calls.cardReads.length;

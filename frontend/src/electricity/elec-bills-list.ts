@@ -1,5 +1,5 @@
 /** CR-023 (mockup "רשימת חיובים"): all bills with the status filter (טיוטה, הונפק, נשלח, שולם, בוטל), a month filter and a search by number, customer or account. Bills permission only. */
-import { html } from 'lit';
+import { html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { BILL_STATES, BILL_STATE_LABEL, elec, type BillState, type BillSummary } from '../api/electricity-billing';
 import { energyAccess } from './access';
@@ -10,6 +10,8 @@ import { go, route } from './elec-routes';
 import { tr } from '../i18n/msg/electricity';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
+import '../customer-card/resident-bills-desk';
+import { residentBillsOn } from '../customer-card/switch';
 
 @customElement('elec-bills-list')
 export class ElecBillsList extends ElecBase {
@@ -23,8 +25,9 @@ export class ElecBillsList extends ElecBase {
     super.connectedCallback();
     if (energyAccess().bills) void this.load();
   }
-  private async load() {
-    this.st = 'loading';
+  /** `again`: the list is read once more in its place, so what the user is doing over it stays. */
+  private async load(again = false) {
+    if (!again) this.st = 'loading';
     try {
       this.all = (await elec().listBills()).items;
       this.st = this.all.length ? 'ready' : 'empty';
@@ -43,6 +46,7 @@ export class ElecBillsList extends ElecBase {
     const q = this.q.trim();
     const list = this.all.filter((b) => (!this.filter || b.state === this.filter) && (!this.month || b.period.to.startsWith(this.month)) && (!q || (b.number ?? '').includes(q) || b.customer.name.includes(q) || b.account_name.includes(q)));
     return html`<div class="page" data-elec="bills" data-state=${list.length ? 'ready' : 'filtered-empty'}>
+      ${residentBillsOn() ? html`<resident-bills-desk kind="electricity" @resident-bills-changed=${() => void this.load(true)}></resident-bills-desk>` : nothing}
       <div class="row">
         <sw-segmented label=${tr('סינון לפי מצב')} data-state-filter value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => (this.filter = e.detail.value as typeof this.filter)}
           .options=${[{ value: '', label: tr('הכול'), count: n(this.all.length), attrs: { 'data-filter': '' } }, ...BILL_STATES.map((s) => ({ value: s, label: BILL_STATE_LABEL[s], count: n(cnt(s)), attrs: { 'data-filter': s } }))]}></sw-segmented>

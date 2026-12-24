@@ -21,6 +21,7 @@ import re
 import sqlite3
 import threading
 import time
+from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -32,12 +33,12 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import new_id, now_iso
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, authorize, require
+from ..services import energy_calibration as ecal
 from ..services import energy_counter as ec
 from ..services import energy_store as st
 from ..services import meter_places as mp
 from ..services import water_alerts as wa
 from ..services import water_billing as wb
-from ..services.energy_calibration import UNDO_WINDOW_S
 from ..services import water_meters as wm
 from ..services import water_meters_store as wstore
 from ..services import water_runtime as wr
@@ -158,20 +159,36 @@ MANUAL_LIMIT = _Limiter(60, 3600)
 
 # ---------------------------------------------------------------- output
 
-def _consumption(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, meter_id: str, a: int, b: int, floor: int | None) -> dict[str, Any]:
+def _consumption(read: Callable[[str, int, int], dict[str, Any]], meter_id: str, a: int, b: int) -> dict[str, Any]:
     try:
-        return store.consumption(meter_id, a, b, tz=tz, interval_floor=floor)
+        return read(meter_id, a, b)
     except ValueError:
         raise _err(422, "period_invalid", "מחוץ לתקופת נתוני הרבע שעה אפשר לשאול רק מחצות לחצות.",
                    "Outside the quarter-hour retention only midnight-to-midnight ranges can be asked.", fields=["from", "to"]) from None
 
 
-def _meter_out(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s: int,
-               manage: bool, places: mp.Reader) -> dict[str, Any]:
-    today = month = None
-    if row["status"] != "retired":
-        today = store.consumption(row["id"], wm.day_start(now, tz), now, tz=tz, interval_floor=None)["wh"]
-        month = store.consumption(row["id"], wm.month_start(now, tz), now, tz=tz, interval_floor=None)["wh"]
+def _placed(places: mp.Reader, row: sqlite3.Row) -> dict[str, Any]:
+    """METERS-RATIO-2790: the place a person gave the meter of a usage or an alert row; nothing for a meter without one."""
+    at = places.out(row["place_floor_id"], row["place_unit_id"])
+    return {} if at is None else {"place": at}
+
+
+def _place_text(i: dict[str, Any]) -> str:
+    """The place of a meter in the file: the floor and the unit it was given, else the floor and the area of its device."""
+    at = i.get("place")
+    return " / ".join(x for x in ((at["floor_name"], at["unit_label"]) if at else (i["floor_name"], i["area_name"])) if x)
+
+
+def _used(store: st.EnergyStore, tz: Any, rows: list[sqlite3.Row], now: int) -> dict[str, tuple[int | None, int | None]]:
+    """Today and this month of each meter in use, in one reading of the counters (CUSTOMERS-SPEED-2790)."""
+    today, month = wm.day_start(now, tz), wm.month_start(now, tz)
+    with store.reading(tz=tz, interval_floor=None) as read:
+        return {r["id"]: (read(r["id"], today, now)["wh"], read(r["id"], month, now)["wh"]) for r in rows if r["status"] != "retired"}
+
+
+def _meter_out(row: sqlite3.Row, cursor: st.CursorInfo | None, now: int, stale_s: int, manage: bool, places: mp.Reader,
+               used: Mapping[str, tuple[int | None, int | None]]) -> dict[str, Any]:
+    today, month = used.get(row["id"], (None, None))
     value = cursor.seen_value_wh if cursor else None
     out = {
         "id": row["id"], "display_name": row["display_name"], "medium": row["medium"], "kind": row["kind"], "unit": row["unit"],
@@ -182,6 +199,9 @@ def _meter_out(conn: sqlite3.Connection, store: st.EnergyStore, tz: Any, row: sq
         "value_l": wm.litres(value), "value": wm.display(value),
         "today_l": wm.litres(today), "today": wm.display(today), "month_l": wm.litres(month), "month": wm.display(month),
         "place": places.out(row["place_floor_id"], row["place_unit_id"]),  # METERS-EASY-CONNECT-2780
+        # METER-LEVEL-MEMORY-2800: what it measured above its limit, and a reading that waits for the next one
+        "measured_lph": row["measured_lph"], "measured_at": row["measured_at"],
+        "held": None if cursor is None or cursor.held_ts is None else {"at": _iso(cursor.held_ts), "value_l": wm.litres(cursor.held_value_wh)},
     }
     if manage:
         out["source_ref"] = row["source_ref"]
@@ -202,9 +222,12 @@ def _one(request: Request, conn: sqlite3.Connection, principal: Principal, row: 
     store = wm.store_for(settings_of(request))
     tz = wm.tz_of(conn)
     cur = store.cursor_info([row["id"]]).get(row["id"])
-    out = _meter_out(conn, store, tz, row, cur, int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal))
+    now = int(time.time())
+    out = _meter_out(row, cur, now, _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal), _used(store, tz, [row], now))
     if detail:
         out["epochs"] = [_epoch_out(e) for e in wm.epochs(conn, row["id"])]
+        shown = None if row["status"] == "retired" else wm.shown_ml(conn, row["source_ref"])  # METER-REPLACE-START-2800: once this meter cannot have reached it
+        out["new_meter_l"] = wm.litres(shown) if ecal.shows_new_meter(shown, cur, max_rate=float(row["max_flow_lph"]), now=now) else None
     return out
 
 
@@ -268,7 +291,8 @@ def list_meters(request: Request, include_retired: bool = Query(False), principa
     tz = wm.tz_of(conn)
     cursors = store.cursor_info([r["id"] for r in rows])
     now, stale, manage, places = int(time.time()), _stale_s(conn), _can(conn, principal, ws.MANAGE), mp.Reader(conn, principal)
-    return {"items": [_meter_out(conn, store, tz, r, cursors.get(r["id"]), now, stale, manage, places) for r in rows], "stale_after_minutes": stale // 60}
+    used = _used(store, tz, rows, now)
+    return {"items": [_meter_out(r, cursors.get(r["id"]), now, stale, manage, places, used) for r in rows], "stale_after_minutes": stale // 60}
 
 
 @router.get(f"{API}/meters/{{meter_id}}", **wire(W.WaterMeter))
@@ -323,7 +347,8 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     _manage_check(conn, principal)
     fields = body.model_dump(exclude_unset=True)
     revision = fields.pop("revision")
-    fields = mp.patch(conn, principal, fields, wm.require_row(conn, meter_id))
+    before = wm.require_row(conn, meter_id)
+    fields = mp.patch(conn, principal, fields, before)
     if "rules" in fields:
         try:
             fields["rules"] = wa.validate_overrides(fields["rules"])
@@ -332,7 +357,7 @@ def patch_meter(meter_id: str, request: Request, principal: Principal = Depends(
     changed = wm.update(conn, meter_id, revision, fields)
     if changed:
         audit(conn, actor=principal, action="infra.water.meter.update", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
-              details={"fields": changed})
+              details={"fields": changed, **({"limit_from": before["max_flow_lph"], "limit_to": fields["max_flow_lph"]} if "max_flow_lph" in changed else {})})
     return _one(request, conn, principal, wm.require_row(conn, meter_id))
 
 
@@ -363,6 +388,7 @@ class MeterReplace(_Body):
 
 
 REPLACEMENT_REASONS = ("replacement_final", "replacement_kept")
+START_SLACK_ML = 100_000  # METER-REPLACE-START-2800: a new meter without a history to judge by may have counted this much before it was registered
 
 
 def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, body: MeterReplace) -> dict[str, Any]:
@@ -378,7 +404,9 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
     if row["status"] == "retired":
         raise _err(409, "meter_retired", "המונה הוצא משימוש.", "The meter is retired.")
     final_ml = None if body.old_final_reading_l is None else int(round(body.old_final_reading_l * 1000))
-    start_ml = None if body.new_start_reading_l is None else int(round(body.new_start_reading_l * 1000))
+    if body.new_start_reading_l is None:  # METER-REPLACE-START-2800: electricity's rule
+        raise _err(422, "start_reading_required", "צריך להזין את קריאת ההתחלה של המונה החדש.", "Enter the start reading of the new meter.", fields=["new_start_reading_l"])
+    start_ml = int(round(body.new_start_reading_l * 1000))
     cur = wm.current_epoch(conn, meter_id)
     if cur is not None and int(parse_utc(cur["started_at"]).timestamp()) >= at:
         raise _err(422, "validation", "מועד ההחלפה חייב להיות אחרי תחילת המונה הנוכחי.", "The replacement must be after the current counter life began.", fields=["at"])
@@ -400,7 +428,11 @@ def _replace_prepare(request: Request, conn: sqlite3.Connection, meter_id: str, 
             raise _err(422, "implausible", "הקריאה הסופית גבוהה מהסביר לספיקה המרבית של המונה מאז הדיווח האחרון. בדקו את הקריאה.",
                        "The final reading is higher than the meter's maximum flow allows since its last report. Check the reading.",
                        fields=["old_final_reading_l"], added_l=wm.litres(plan.wh), **{"from": _iso(plan.t0)})
-    return {"at": at, "row": row, "epoch": cur, "lo": lo, "final_ml": final_ml, "start_ml": start_ml, "store": store, "tz": tz, "plan": plan}
+    shown = wm.shown_ml(conn, body.new_source_ref or row["source_ref"])
+    old = body.new_source_ref in (None, row["source_ref"]) and ecal.shows_old_meter(
+        shown, store.cursor_info([row["id"]]).get(row["id"]), final=final_ml, max_rate=float(row["max_flow_lph"]), now=now)
+    start = {**ecal.start_check(start_wh=start_ml, shown_wh=None if old else shown, slack=START_SLACK_ML, plan=plan, at=at, now=now), "old": old}
+    return {"at": at, "row": row, "epoch": cur, "lo": lo, "final_ml": final_ml, "start_ml": start_ml, "store": store, "tz": tz, "plan": plan, "start": start}
 
 
 def _replace_preview_out(c: dict[str, Any]) -> dict[str, Any]:
@@ -411,7 +443,11 @@ def _replace_preview_out(c: dict[str, Any]) -> dict[str, Any]:
         final = {"effect": plan.effect, "reason": plan.reason, "from": _iso(plan.t0), "to": _iso(c["at"]), "last_reading_l": wm.litres(plan.v0),
                  "added_l": wm.litres(plan.wh if alloc else 0), "typical_daily_l": wm.litres(plan.typical_daily_wh), "expected_l": wm.litres(plan.expected_wh)}
     warnings = [{"code": code, "at": _iso(t)} for code, t in (plan.warnings if plan is not None else ())]
-    return {"at": _iso(c["at"]), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": UNDO_WINDOW_S // 3600}
+    start = c["start"]
+    if start["jump"]:
+        warnings.append({"code": "start_jump", "at": None})
+    return {"at": _iso(c["at"]), "final": final, "warnings": warnings, "needs_confirm": bool(warnings), "undo_window_hours": ecal.UNDO_WINDOW_S // 3600,
+            "start": {"reading_l": wm.litres(start["start"]), "shown_l": wm.litres(start["shown"]), "added_l": wm.litres(start["added"]), "old_meter_shown": start["old"]}}
 
 
 @router.post(f"{API}/meters/{{meter_id}}/replace/preview", **wire(W.WaterReplacePreview))
@@ -434,9 +470,13 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     _manage_check(conn, principal)
     c = _replace_prepare(request, conn, meter_id, body)
     at, final_ml, start_ml, plan = c["at"], c["final_ml"], c["start_ml"], c["plan"]
+    preview = _replace_preview_out(c)
+    if c["start"]["jump"] and not (plan is not None and plan.warnings) and not body.confirm:
+        raise _err(409, "replacement_needs_confirm", "קריאת ההתחלה רחוקה ממה שהמונה מראה עכשיו. בדקו אותה ואשרו את ההחלפה במפורש.",
+                   "The start reading is far from what the meter shows now. Check it and confirm the replacement explicitly.", preview=preview)
     if plan is not None and plan.warnings and not body.confirm:
         raise _err(409, "replacement_needs_confirm", "הקריאה הסופית חריגה לעומת הצריכה בימים האחרונים. בדקו אותה ואשרו את ההחלפה במפורש.",
-                   "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.", preview=_replace_preview_out(c))
+                   "The final reading is far from the recent daily use. Check it and confirm the replacement explicitly.", preview=preview)
     epoch_id, reason = wm.replace(conn, meter_id, body.revision, at=_iso(at) or "", final_ml=final_ml, start_ml=start_ml, new_ref=body.new_source_ref,
                                   note=body.note, actor=principal.user_id)
     store = c["store"]
@@ -459,7 +499,7 @@ def replace_meter(meter_id: str, request: Request, principal: Principal = Depend
     audit(conn, actor=principal, action="infra.water.meter.replace", decision="allowed", resource_type="water_meter", resource_id=meter_id, request_id=_rid(request),
           details={"reason": reason, "manual_ml": res["manual_wh"], "typed_final": final_ml is not None, "typed_start": start_ml is not None,
                    "final_reading_id": rid, "final_effect": plan.reason if plan is not None else None,
-                   "confirmed": [code for code, _t in plan.warnings] if plan is not None and body.confirm else []})
+                   "confirmed": [x["code"] for x in preview["warnings"]]})
     return _one(request, conn, principal, wm.require_row(conn, meter_id))
 
 
@@ -569,16 +609,18 @@ def _consumption_rows(request: Request, conn: sqlite3.Connection, principal: Pri
     tz = wm.tz_of(conn)
     floor = wm.interval_floor(conn, int(time.time()))
     pa, pb = previous_range(a, b, tz)
+    places = mp.Reader(conn, principal)
     out = []
-    for r in rows:
-        c = _consumption(conn, store, tz, r["id"], a, b, floor)
-        try:
-            prev = store.consumption(r["id"], pa, pb, tz=tz, interval_floor=floor)["wh"]
-        except ValueError:
-            prev = None
-        out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
-                    "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
-                    "source": c["source"], "previous_litres": wm.litres(prev)})
+    with store.reading(tz=tz, interval_floor=floor) as read:  # CUSTOMERS-SPEED-2790: every meter in one reading of the counters
+        for r in rows:
+            c = _consumption(read, r["id"], a, b)
+            try:
+                prev = read(r["id"], pa, pb)["wh"]
+            except ValueError:
+                prev = None
+            out.append({"meter_id": r["id"], "display_name": r["display_name"], "kind": r["kind"], "area_name": r["area_name"], "floor_name": r["floor_name"],
+                        **_placed(places, r), "ml": c["wh"], "litres": wm.litres(c["wh"]), "value": wm.display(c["wh"]), "coverage": coverage_of(c["covered_s"], c["total_s"], c["wh"]),
+                        "source": c["source"], "previous_litres": wm.litres(prev)})
     return out
 
 
@@ -608,7 +650,7 @@ def consumption(request: Request, meter_ids: str | None = Query(None, max_length
             d, d1 = st.local_date(a, tz), st.local_date(b - 1, tz) + dt.timedelta(days=1)
             if (d1 - d).days > MAX_POINTS:
                 raise _err(422, "range_too_large", "טווח הזמן ארוך מדי.", "The time range is too long.")
-            per = {m: store.daily(m, d, d1) for m in ids}
+            per = store.daily_many(ids, d, d1)
             while d < d1:
                 x, y = st.day_bounds(d, tz)
                 vals = [per[m][d][0] for m in ids if d in per[m] and per[m][d][1] > 0]
@@ -619,11 +661,9 @@ def consumption(request: Request, meter_ids: str | None = Query(None, max_length
             if (b - t) / 3600 > MAX_POINTS:
                 raise _err(422, "range_too_large", "טווח הזמן ארוך מדי לרזולוציה הזו.", "The time range is too long for this resolution.")
             sums: dict[int, int] = {}
-            for m in ids:
-                for bk, ml, cov, _q in store.intervals(m, t, b):
-                    if cov > 0:
-                        h = bk // 3600 * 3600
-                        sums[h] = sums.get(h, 0) + ml
+            for by_hour in store.hours(ids, t, b).values():
+                for hour, ml in by_hour.items():
+                    sums[hour] = sums.get(hour, 0) + ml
             while t < b:
                 series.append({"start": _iso(t), "end": _iso(t + 3600), "litres": wm.litres(sums[t]) if t in sums else None})
                 t += 3600
@@ -654,7 +694,7 @@ def consumption_csv(request: Request, meter_ids: str | None = Query(None, max_le
     loc = lambda ts: dt.datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d %H:%M")  # noqa: E731
     for i in items:
         ml = i["ml"]
-        w.writerow([safe(i["display_name"]), i["kind"], safe(" / ".join(x for x in (i["floor_name"], i["area_name"]) if x)), loc(a), loc(b),
+        w.writerow([safe(i["display_name"]), i["kind"], safe(_place_text(i)), loc(a), loc(b),
                     "" if ml is None else f"{ml / 1000:.1f}", "" if ml is None else f"{ml / 1_000_000:.3f}",
                     "" if i["previous_litres"] is None else f"{i['previous_litres']:.1f}", i["coverage"]])
     audit(conn, actor=principal, action="infra.water.export", decision="allowed", resource_type="water_meter", resource_id=None, request_id=_rid(request),
@@ -744,7 +784,7 @@ def undo_manual(meter_id: str, reading_id: str, request: Request, principal: Pri
     if r["voided_at"]:
         raise _err(409, "reading_voided", "הקריאה כבר בוטלה.", "The reading was already undone.")
     # FIX-UTIL-A-2570 (review CU2-07): electricity's two undo guards - the 24-hour window and "already billed"
-    if int(time.time()) > int(parse_utc(r["created_at"]).timestamp()) + UNDO_WINDOW_S:
+    if int(time.time()) > int(parse_utc(r["created_at"]).timestamp()) + ecal.UNDO_WINDOW_S:
         raise _err(409, "undo_window_passed", "עבר הזמן שבו אפשר לבטל את הקריאה (24 שעות).", "The time to undo the reading has passed (24 hours).")
     if r["effect"] == "allocation":
         ts = int(parse_utc(r["read_at"]).timestamp())
@@ -890,7 +930,7 @@ _alerts_reader = read_gate(_alerts_read_check)
 _alerts_editor = read_gate(_alerts_write_check)
 
 
-def _event_out(r: sqlite3.Row, can_ack: bool) -> dict[str, Any]:
+def _event_out(r: sqlite3.Row, can_ack: bool, places: mp.Reader) -> dict[str, Any]:
     try:
         value = json.loads(r["value_json"] or "{}")
     except ValueError:
@@ -900,7 +940,7 @@ def _event_out(r: sqlite3.Row, can_ack: bool) -> dict[str, Any]:
         value = {**{k: v for k, v in value.items() if k not in ("today_ml", "median_ml")},
                  "today_l": wm.litres(today_ml), "median_l": wm.litres(median_ml), "today": wm.display(today_ml), "median": wm.display(median_ml)}
     return {"id": r["id"], "meter_id": r["meter_id"], "meter_name": r["display_name"], "meter_kind": r["meter_kind"], "area_name": r["area_name"],
-            "floor_name": r["floor_name"], "kind": r["kind"], "severity": r["severity"], "opened_at": r["opened_at"], "closed_at": r["closed_at"],
+            "floor_name": r["floor_name"], **_placed(places, r), "kind": r["kind"], "severity": r["severity"], "opened_at": r["opened_at"], "closed_at": r["closed_at"],
             "close_reason": r["close_reason"], "value": value, "suppressed": r["suppressed"], "ack_at": r["ack_at"], "ack_by_display": r["ack_by_display"],
             "notified": bool(r["notification_id"]), "can_ack": can_ack and r["closed_at"] is None and r["ack_at"] is None,
             "snoozed_until": r["snoozed_until"] if r["closed_at"] is None and r["snoozed_until"] and r["snoozed_until"] > wm.epoch_to_iso(int(wr.clock())) else None,
@@ -946,8 +986,8 @@ def list_events(state: Literal["open", "all"] = Query("open"), kind: Literal["ni
     rows = _visible_events(conn, reach, open_only=state == "open", kind=kind, meter_id=meter_id, before=_event_cursor(before), want=limit + 1)
     more = len(rows) > limit
     rows = rows[:limit]
-    acker = _AckReach(conn, principal)
-    return {"items": [_event_out(r, acker.allows(r)) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
+    acker, places = _AckReach(conn, principal), mp.Reader(conn, principal)
+    return {"items": [_event_out(r, acker.allows(r), places) for r in rows], "summary": wr.summary(conn, reach.sees, wr.clock()),
             "next_cursor": f"{rows[-1]['opened_at']}|{rows[-1]['id']}" if more and rows else None}
 
 
@@ -980,7 +1020,7 @@ def ack_event(event_id: str, request: Request, principal: Principal = Depends(_a
     notify.ack_from_alert(conn, r["notification_id"], principal)
     audit(conn, actor=principal, action="infra.water.event.ack", decision="allowed", resource_type="water_meter", resource_id=r["meter_id"], request_id=_rid(request),
           details={"event_id": event_id, "kind": r["kind"]})
-    return _event_out(wstore.event(conn, event_id), True)
+    return _event_out(wstore.event(conn, event_id), True, mp.Reader(conn, principal))
 
 
 class MuteBody(_Body):
@@ -1052,7 +1092,7 @@ def snooze_event(event_id: str, request: Request, principal: Principal = Depends
     wstore.set_event_snooze(conn, event_id, until=until, by=principal.user_id)
     audit(conn, actor=principal, action="infra.water.event.snooze", decision="allowed", resource_type="water_meter", resource_id=r["meter_id"], request_id=_rid(request),
           details={"event_id": event_id, "minutes": minutes})
-    return _event_out(wstore.event(conn, event_id), True)
+    return _event_out(wstore.event(conn, event_id), True, mp.Reader(conn, principal))
 
 
 @router.delete(f"{API}/events/{{event_id}}/snooze", **wire(W.WaterEvent))
@@ -1062,7 +1102,7 @@ def unsnooze_event(event_id: str, request: Request, principal: Principal = Depen
     wstore.set_event_snooze(conn, event_id, until=None, by=None)
     audit(conn, actor=principal, action="infra.water.event.unsnooze", decision="allowed", resource_type="water_meter", resource_id=r["meter_id"], request_id=_rid(request),
           details={"event_id": event_id})
-    return _event_out(wstore.event(conn, event_id), True)
+    return _event_out(wstore.event(conn, event_id), True, mp.Reader(conn, principal))
 
 
 @router.get(f"{API}/alerts", **wire(W.WaterAlerts))

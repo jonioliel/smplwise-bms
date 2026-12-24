@@ -4,6 +4,7 @@ import { createCatalogue, docLang, fill, registeredCatalogues } from '../src/i18
 import { elt } from '../src/i18n/elevators';
 import { t, tf, uiLang } from '../src/i18n/he';
 import { dwt } from '../src/i18n/door-windows';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-I18N-CORE (code review 07:F10): one language detector, one `{name}` filler and a registry of the tables, with the behaviour the
 // 78 copies had - the language from `<html lang>` at call time, the language's text, else the Hebrew, else the key; an unknown
@@ -135,7 +136,10 @@ test('every catalogue module registers its tables (the missing-keys report reads
     'nav-labels.ts', 'nav-label-bridges.ts', // CR-NAV-LABELS-2436 (from main): the shell's labels - each is a key of its own dictionary, which registers it
     'locale.ts', // CR-I18N-DATES-2442: the formatting locale of the interface language - no texts
     'count-form.ts', 'count-words.ts', 'count-html.ts', // TEXTS-FLAKES-2660: the form of a counted word, its word lists (compared with the server's) and its markup
+    'unit-name.ts', // UNIT-TYPES-2780: joins a unit's name from the words the server sent - no texts of its own
     'lang-packs.ts']); // CR-I18N-LAZY-LANG-2443: the language-pack loader - the tables it fills are registered by their modules
   const missing = readdirSync(dir).filter((f) => f.endsWith('.ts') && !notCatalogues.has(f) && !/registerCatalogue\(/.test(readFileSync(new URL(f, dir), 'utf8')));
   expect(missing).toEqual([]);
 });
+
+leavesNoGlobals();

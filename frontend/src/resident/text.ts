@@ -107,6 +107,11 @@ export const WORDS = {
     he: 'הטלפון הזה מחכה לאישור של הנהלת הבניין. אפשר לבדוק שוב בעוד כמה דקות.',
     en: 'This phone is waiting for the building management to approve it. Check again in a few minutes.',
   },
+  earlyTitle: { he: 'הכניסה עוד לא נפתחה', en: 'Not open yet' },
+  earlyBody: {
+    he: 'הטלפון הזה כבר מחובר. הדף ייפתח ביום הכניסה, {day}.',
+    en: 'This phone is already connected. The page opens on the day you move in, {day}.',
+  },
   checkAgain: { he: 'לבדוק שוב', en: 'Check again' },
   unavailableTitle: { he: 'הדף לא זמין כרגע', en: 'The page is not available right now' },
   unavailableBody: { he: 'נסו שוב מאוחר יותר.', en: 'Try again later.' },
@@ -125,8 +130,6 @@ export const WORDS = {
   tabSettings: { he: 'הגדרות', en: 'Settings' },
   tabs: { he: 'לשוניות', en: 'Tabs' },
   homeHello: { he: 'שלום, {name}', en: 'Hello, {name}' },
-  unitLine: { he: 'דירה {unit}', en: 'Apartment {unit}' },
-  unitLineBusiness: { he: 'יחידה {unit}', en: 'Unit {unit}' },
   // TENANTS-MULTI-UNIT: the unit picker, shown only to a person with more than one unit
   unitPick: { he: 'בחירת יחידה', en: 'Choose a unit' },
   unitAll: { he: 'כל היחידות', en: 'All units' },
@@ -167,7 +170,7 @@ export const WORDS = {
   consentUnset: { he: 'לא נבחר', en: 'Not chosen' },
   consentSwitch: { he: 'לקבל הודעות גם בוואטסאפ', en: 'Also get messages on WhatsApp' },
   consentChoose: { he: 'לקבל הודעות גם בוואטסאפ?', en: 'Also get messages on WhatsApp?' },
-  consentAllUnits: { he: 'הבחירה תחול על כל הדירות שלכם בבניין.', en: 'Your choice applies to all your units.' },
+  consentAllUnits: { he: 'הבחירה תחול על כל היחידות שלכם בבניין.', en: 'Your choice applies to all your units.' },
   consentManaged: { he: 'ההסכמה לוואטסאפ מנוהלת אצל הנהלת הבניין.', en: 'Your WhatsApp consent is handled by the building management.' },
   consentNotSavedNo: {
     he: 'ביטול ההסכמה לא נשמר: הודעות בוואטסאפ עדיין מותרות.',
@@ -195,6 +198,22 @@ export const WORDS = {
 } as const satisfies Record<string, Words>;
 
 export type Key = keyof typeof WORDS;
+
+/** UNIT-TYPES-2780: a unit as the gate names it, in the four languages of the page ("חדר 304", "Room 304"). The page never writes a word of
+ * its own before a unit's number. */
+export interface UnitName { he: string; en: string; ar: string; ru: string }
+/** The unit's name in the page's language; the bare number where there is no name yet (a copy saved before the names, an older gate). */
+export const unitOf = (lang: Lang, name: UnitName | null | undefined, label: string): string => name?.[lang] || name?.he || label;
+/** The names of a card's units: every one of them (the home unit first), or the home unit alone. */
+export const cardUnits = (lang: Lang, c: { unit: string; unit_name?: UnitName | null; units?: { label: string; name?: UnitName | null }[] | null }): string[] =>
+  (c.units?.length ? c.units.map((u) => unitOf(lang, u.name, u.label)) : [unitOf(lang, c.unit_name, c.unit)]);
+/** A name from an answer or a saved copy, rebuilt field by field; undefined when it is not one. */
+export function unitNameOf(v: unknown): UnitName | undefined {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  const word = (l: Lang) => (typeof o[l] === 'string' ? (o[l] as string).slice(0, 120) : '');
+  const he = word('he');
+  return he ? { he, en: word('en') || he, ar: word('ar') || he, ru: word('ru') || he } : undefined;
+}
 
 /** One text in one language; `{name}` places take the given values as plain text (a value is never read again for places). */
 export function text(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {

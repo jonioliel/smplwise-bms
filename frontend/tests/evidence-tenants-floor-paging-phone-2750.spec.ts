@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
 
 // TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750 (docs/changes/TENANTS-STRUCTURE-FLOOR-PAGING-PHONE-2750.md): on a phone the structure
 // screen's floor step lists at most 4 apartments a page (two rows of two), with "previous" and "next" keys, so a floor of 5 to 8
@@ -20,7 +21,8 @@ import { settle } from './helpers/settle';
 // size now, the paging there included, so this spec keeps the taller phones.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-floor-paging-phone-2750.spec.ts --workers=4
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-floor-paging-2750');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -51,7 +53,7 @@ function editor(floors: F[]) {
   return {
     building_id: 'b1', building_name: 'בניין הדקל', site_kind: 'residential', revision: 'r1', can_edit: true, can_manage: true,
     units: floors.reduce((n, f) => n + f.units.length, 0), cards: floors.reduce((n, f) => n + f.units.reduce((m, u) => m + u.cards, 0), 0),
-    floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: false, units: f.units.map((u) => ({ ...u, revision: 1, floor_id: f.id, entrance: '',
+    floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, cards: f.units.reduce((m, u) => m + u.cards, 0), removable: false, units: f.units.map((u) => ({ ...u, revision: 1, floor_id: f.id, entrance: '',
       sort_order: 0, state: u.cards ? 'occupied' : 'empty', area_centi: null })) })),
     limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },
   };
@@ -82,6 +84,7 @@ async function install(page: Page, lang: Lang, data: { n: number }) {
   await page.route('**/api/v1/tenants/**', (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     if (p === 'tenants/summary') return json(route, summary(floors()));
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(floors()));
     if (p === 'tenants/buildings/b1/structure') return json(route, { building_id: 'b1', revision: 'r1', floors: editor(floors()).floors });
     return json(route, NF, 404);

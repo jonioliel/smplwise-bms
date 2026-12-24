@@ -43,6 +43,7 @@ from zoneinfo import ZoneInfo
 from ..count_form import fmt
 from ..recorder_scope import PRIMARY
 from . import insights_common as ic
+from .natural_name import by_name
 
 TOP = 8
 WATER_KINDS = ("night_flow", "abnormal", "burst", "offline", "health")
@@ -230,8 +231,7 @@ def water(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int) 
     days = max(1, (d1 - d0).days)
     meters = []
     per_day: dict[dt.date, float] = {}
-    rows = conn.execute("SELECT id, display_name FROM water_meters WHERE medium = 'water' AND (status <> 'retired' OR retired_at >= ?) "
-                        "ORDER BY display_name", (ic.iso(lo),)).fetchall()
+    rows = by_name(conn.execute("SELECT id, display_name FROM water_meters WHERE medium = 'water' AND (status <> 'retired' OR retired_at >= ?)", (ic.iso(lo),)).fetchall())
     for m in rows:
         cur = store.daily(m["id"], d0, d1)
         litres = sum(r[0] for r in cur.values() if r[1] > 0) / 1000 if cur else None

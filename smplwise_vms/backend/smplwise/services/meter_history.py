@@ -19,9 +19,9 @@ import logging
 import os
 import sqlite3
 import threading
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
 from ..db import Database, now_iso
@@ -42,6 +42,7 @@ SAME_READ_S = 60               # the power and the details of one round of the g
 ROLL_HOURS = 48                # hours summed up in one transaction while catching up
 PRUNE_BATCH = 20_000
 MAX_SPAN_S = 800 * 86400
+ASIDE_MAX = 3                  # damaged files that are kept beside the history; with this many the history waits for somebody to look
 
 # (measurement, slot) -> its column; the scale of a measurement -> its digits
 COLUMNS: dict[tuple[str, str | None], str] = {
@@ -150,23 +151,40 @@ def _need(conn: sqlite3.Connection, ids: dict[str, int], ext: str) -> int:
     return ids[ext]
 
 
+def _damaged(exc: BaseException) -> bool:
+    """The file itself is broken - not busy, not read-only, no full disk."""
+    return isinstance(exc, sqlite3.DatabaseError) and (getattr(exc, "sqlite_errorcode", None) or 0) & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
 _SUM_UP = ", ".join(f"MIN({c}), CAST(ROUND(AVG({c})) AS INTEGER), MAX({c})" for c in COLS)
 
 
 class MeasureStore:
     def __init__(self, path: Path):
         self.path = Path(path)
+        self.damaged = False  # found while it was read or written: store_for puts the file aside
         self.db = MeasureDatabase(self.path)
         self.db.migrate()
+        self._first: dict[int, int] = {}  # METER-SETTINGS-OLDEST-2800: {meter: its first hour}, see _first_hours
+        self._first_lock = threading.Lock()
+        self._changed = 0
+
+    @contextlib.contextmanager
+    def _watched(self) -> Iterator[None]:
+        try:
+            yield
+        except sqlite3.DatabaseError as exc:
+            self.damaged = self.damaged or _damaged(exc)
+            raise
 
     @contextlib.contextmanager
     def _write(self, label: str, durable: bool = False) -> Iterator[sqlite3.Connection]:
-        with self.db.connection(label=f"measure.{label}", durable=durable) as conn:
+        with self._watched(), self.db.connection(label=f"measure.{label}", durable=durable) as conn:
             yield conn
 
     @contextlib.contextmanager
     def _read(self, label: str) -> Iterator[sqlite3.Connection]:
-        with self.db.connection(mode="read", label=f"measure.{label}") as conn:
+        with self._watched(), self.db.connection(mode="read", label=f"measure.{label}") as conn:
             yield conn
 
     # ---------------------------------------------------------------- writing
@@ -209,6 +227,7 @@ class MeasureStore:
                 conn.execute(f"INSERT OR REPLACE INTO hours(m, h, n, {', '.join(HOUR_COLS)}) SELECT m, ts / {HOUR_S} AS h, COUNT(*), {_SUM_UP} FROM detail "
                              "WHERE ts >= ? AND ts < ? GROUP BY m, h", (first * HOUR_S, last * HOUR_S))
                 conn.execute("INSERT INTO meta(key, value) VALUES ('hours_done', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (last,))
+            self._hours_changed(first)
             total += last - first
 
     def prune(self, *, detail_before: int, hours_before: int) -> dict[str, int]:
@@ -224,9 +243,17 @@ class MeasureStore:
                 with self._write(f"prune.{table}") as conn:
                     n = conn.execute(sql, (limit, PRUNE_BATCH)).rowcount
                 removed[table] += max(n, 0)
+                if table == "hours" and n > 0:
+                    self._hours_changed(None)
                 if n < PRUNE_BATCH:
                     break
         return removed
+
+    def _hours_changed(self, since: int | None) -> None:
+        """Hours were deleted or imported (None), or were written from the hour `since` on: a first hour that this can have changed is read again."""
+        with self._first_lock:
+            self._changed += 1
+            self._first = {} if since is None else {m: h for m, h in self._first.items() if h < since}
 
     # ---------------------------------------------------------------- reading (whole numbers, as stored)
 
@@ -284,13 +311,28 @@ class MeasureStore:
                 out.setdefault(names[m], {})[b] = v
         return out
 
+    def _first_hours(self, conn: sqlite3.Connection, meters: Iterable[int], seen: int) -> dict[int, int]:
+        """{meter: the first hour that is kept of it}, without the meters that have none. The old end of the table is read once for each meter, and again
+        after hours were deleted: on a computer that just started every meter costs reads of the disk (METER-SETTINGS-OLDEST-2800). `seen`: `_changed`
+        from before `conn` was opened, because the connection goes on reading the file as it was then."""
+        with self._first_lock:
+            known = self._first
+        wanted = list(meters)
+        found = {m: int(h) for m in wanted if m not in known and (h := conn.execute("SELECT MIN(h) FROM hours WHERE m = ?", (m,)).fetchone()[0]) is not None}
+        if found:
+            with self._first_lock:
+                if seen == self._changed:  # what was read before a deletion is not kept after it
+                    self._first = {**self._first, **found}
+        return {m: h for m in wanted if (h := found.get(m, known.get(m))) is not None}
+
     def first_at(self, exts: Sequence[str]) -> int | None:
         """The oldest thing kept of these meters."""
+        seen = self._changed
         with self._read("first") as conn:
             ids = _ids(conn)
-            hours = [conn.execute("SELECT MIN(h) FROM hours WHERE m = ?", (ids[e],)).fetchone()[0] for e in exts if e in ids]
+            hours = self._first_hours(conn, [ids[e] for e in exts if e in ids], seen).values()
             detail = conn.execute("SELECT MIN(ts) FROM detail").fetchone()[0] if any(e in ids for e in exts) else None
-        found = [h * HOUR_S for h in hours if h is not None] or ([int(detail)] if detail is not None else [])
+        found = [h * HOUR_S for h in hours] or ([int(detail)] if detail is not None else [])
         return min(found) if found else None
 
     # ---------------------------------------------------------------- size
@@ -299,14 +341,22 @@ class MeasureStore:
         with self._read("counts") as conn:
             return {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in ("detail", "hours")}
 
+    def oldest(self) -> dict[str, int | None]:
+        """When the first reading and the first hour that are still kept are from, in seconds; None = there is none (METER-SETTINGS-2790)."""
+        seen = self._changed
+        with self._read("oldest") as conn:
+            hour = min(self._first_hours(conn, _ids(conn).values(), seen).values(), default=None)
+            return {"detail": conn.execute("SELECT MIN(ts) FROM detail").fetchone()[0], "hours": None if hour is None else hour * HOUR_S}
+
     def held(self) -> dict[str, int]:
         """The same for the settings page: counted in a small file, worked out from the first and the last hour of each meter and the size
         in a big one (counting half a gigabyte takes seconds on a small computer)."""
         if self.file_bytes() < COUNT_UP_TO:
             return self.counts()
+        seen = self._changed
         with self._read("held") as conn:
-            hours = int(conn.execute("""SELECT COALESCE(SUM(last - first + 1), 0) FROM (SELECT (SELECT MIN(h) FROM hours WHERE m = meter_id) AS first,
-                                        (SELECT MAX(h) FROM hours WHERE m = meter_id) AS last FROM meter_map)""").fetchone()[0])
+            hours = sum(int(conn.execute("SELECT MAX(h) FROM hours WHERE m = ?", (m,)).fetchone()[0] or first) - first + 1
+                        for m, first in self._first_hours(conn, _ids(conn).values(), seen).items())
             pages, free, size = (int(conn.execute(f"PRAGMA {p}").fetchone()[0]) for p in ("page_count", "freelist_count", "page_size"))
         return {"detail": max(0, ((pages - free) * size - hours * HOUR_ROW_BYTES) // DETAIL_ROW_BYTES), "hours": hours}
 
@@ -343,14 +393,23 @@ class MeasureStore:
                 for table, first, second, cols in (("detail", "ts", "m", COLS), ("hours", "h", "m", ("n", *HOUR_COLS))):
                     if replace:
                         conn.executemany(f"DELETE FROM {table} WHERE m = ?", [(m,) for m in new.values()])
-                    rows = src.execute(f"SELECT {second}, {first}, {', '.join(cols)} FROM {table} ORDER BY {first}, {second}")
+                    rows = _archived(src, f"SELECT {second}, {first}, {', '.join(cols)} FROM {table} ORDER BY {first}, {second}")
                     sql = f"{verb} INTO {table}({second}, {first}, {', '.join(cols)}) VALUES ({', '.join('?' * (2 + len(cols)))})"
                     before = conn.total_changes
                     conn.executemany(sql, ((new[r[0]], *r[1:]) for r in rows if r[0] in new))
                     counts[table] = conn.total_changes - before
                 if done is not None:  # what the archive did not sum up yet is summed up here
                     conn.execute("INSERT INTO meta(key, value) VALUES ('hours_done', ?) ON CONFLICT(key) DO UPDATE SET value = MIN(value, excluded.value)", (int(done[0]),))
+            self._hours_changed(None)
         return counts
+
+
+def _archived(src: sqlite3.Connection, sql: str) -> Iterator[sqlite3.Row]:
+    """The rows of an archived file. What is wrong with it is never taken for a fault of the file they are written to."""
+    try:
+        yield from src.execute(sql)
+    except sqlite3.DatabaseError as exc:
+        raise ValueError("not a measurements file") from exc
 
 
 # ---------------------------------------------------------------- the line of a chart
@@ -447,25 +506,80 @@ def lines(store: MeasureStore, exts: Sequence[str], key: str, slots: Sequence[st
 
 _STORES: dict[str, MeasureStore] = {}
 _STORES_LOCK = threading.Lock()
+_TOLD: set[str] = set()  # the files that could not be opened and were spoken of in the log
+T = TypeVar("T")
 
 
 def _key(path: Path) -> str:
     return os.path.normcase(str(Path(path).resolve()))
 
 
+def _put_aside(path: Path) -> None:
+    """Rename a damaged file, with its log, so a new history can begin. It is never deleted here: at most ASIDE_MAX are kept, and then the
+    damaged file stays where it is and there is no history until somebody removes some."""
+    kept = [p for p in path.parent.glob(f"{path.name}.damaged-*") if not p.name.endswith(("-wal", "-shm"))]
+    if len(kept) >= ASIDE_MAX:
+        raise sqlite3.DatabaseError(f"the file is damaged, and {len(kept)} damaged ones are kept beside it already")
+    name = f"{path.name}.damaged-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S-%f}"
+    for suffix in ("", "-wal", "-shm"):
+        if (part := path.with_name(path.name + suffix)).exists():
+            part.rename(path.with_name(name + suffix))
+    log.warning("the history of the electricity meters was damaged; it was renamed to %s and a new one begins (bills do not use it)", name)
+
+
 def store_for(settings: Any) -> MeasureStore:
-    """The history of an installation (`<data_dir>/measure.db`), made on first use."""
+    """The history of an installation (`<data_dir>/measure.db`), made on first use. A damaged file is put aside and a new one begins."""
     path = Path(settings.data_dir) / FILE_NAME
     with _STORES_LOCK:
         store = _STORES.get(_key(path))
-        if store is None or not path.exists():
-            store = _STORES[_key(path)] = MeasureStore(path)
+        if store is not None and not store.damaged and path.exists():
+            return store
+        if store is not None:
+            store.db.close_pool()
+            if store.damaged and path.exists():
+                _put_aside(path)
+        store = None
+        try:
+            store = MeasureStore(path)
+        except sqlite3.DatabaseError as exc:
+            if not _damaged(exc):
+                raise
+        if store is None:  # here and not above: the exception holds the failed connection until its clause ends
+            _put_aside(path)
+            store = MeasureStore(path)
+        _STORES[_key(path)] = store
         return store
 
 
 def existing(settings: Any) -> MeasureStore | None:
-    """The same, or None while nothing was ever stored: a read never makes the file."""
-    return store_for(settings) if (Path(settings.data_dir) / FILE_NAME).exists() else None
+    """The same, or None while nothing was ever stored (a read never makes the file) or while the file cannot be opened."""
+    return opened(settings) if (Path(settings.data_dir) / FILE_NAME).exists() else None
+
+
+def opened(settings: Any) -> MeasureStore | None:
+    """`store_for`, or None while the file cannot be opened: charts are missing then, and nothing else stops. That is said once in the log."""
+    path = Path(settings.data_dir) / FILE_NAME
+    try:
+        store = store_for(settings)
+    except (sqlite3.Error, OSError):
+        if _key(path) not in _TOLD:
+            _TOLD.add(_key(path))
+            log.warning("the history of the electricity meters cannot be opened; there are no charts until it can", exc_info=True)
+        return None
+    _TOLD.discard(_key(path))
+    return store
+
+
+def asked(settings: Any, read: Callable[[MeasureStore | None], T]) -> T:
+    """`read` with the history of the installation. When the file turns out to be damaged while it is read, it is put aside and `read` is
+    asked once more, with what is there then."""
+    store = existing(settings)
+    try:
+        return read(store)
+    except sqlite3.DatabaseError:
+        if store is None or not store.damaged:
+            raise
+        return read(existing(settings))
 
 
 def forget_store(path: Path) -> None:
@@ -478,6 +592,7 @@ def _reset_for_tests() -> None:
     """Test seam: the module as a freshly started process has it (smplwise.test_reset; product code never calls it)."""
     with _STORES_LOCK:
         _STORES.clear()
+        _TOLD.clear()
 
 
-register_reset(__name__, ("_STORES",), _reset_for_tests)
+register_reset(__name__, ("_STORES", "_TOLD"), _reset_for_tests)

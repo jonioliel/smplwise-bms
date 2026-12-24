@@ -14,7 +14,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { countHtml } from '../i18n/count-html';
 import { fill } from '../i18n/core';
 import {
-  AUTO_LABEL, elec, elecCustomerNumberError, elecErrorText, elecFieldErrors, elecMeters, elecToday, type Account, type AutoMode, type Customer, type ElecMeter, type PriceMode, type Tariff, type VatRates,
+  AUTO_LABEL, elec, elecCustomerNumberError, elecErrorText, elecFieldErrors, elecChoices, elecMeters, elecToday, type Account, type AutoMode, type Customer, type ElecMeter, type PriceMode, type Tariff, type VatRates,
   type BillingSettings,
 } from '../api/electricity-billing';
 import { energyAccess } from './access';
@@ -31,6 +31,7 @@ import { tr } from '../i18n/msg/electricity';
 import { touName } from './elec-tou';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
+import { savingCustomer } from '../customer-card/doors';
 
 const STEPS = [tr('בחירת מונים'), tr('נוסחת החשבון'), tr('מחיר ומע״מ'), tr('תקופת חיוב'), tr('כרטיס לקוח'), tr('סיכום והפקה')];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -50,12 +51,18 @@ const emptyCust = (): NewCust => ({ name: '', customer_number: '', tax_id: '', a
 export class ElecAccountWizard extends ElecBase {
   /** set: edit this account instead of creating one */
   @property() accountId = '';
+  /** CUSTOMER-CARD-2780: a new account for this customer (from his card): chosen in the customer step, as if picked there. */
+  @property() customerId = '';
   @state() private loadSt: 'loading' | 'ready' | 'error' = 'loading';
   @state() private step = 1;
   @state() private reached = 1;
   // data
   @state() private meters: ElecMeter[] = [];
   @state() private tariffs: Tariff[] = [];
+  /** CUSTOMER-ROLE-2800: whether this person has the prices; without them the form shows the names of the tariffs alone. */
+  private get prices(): boolean {
+    return energyAccess().prices;
+  }
   @state() private vat: VatRates | null = null;
   @state() private settings: BillingSettings | null = null;
   @state() private customers: Customer[] = [];
@@ -110,8 +117,10 @@ export class ElecAccountWizard extends ElecBase {
     const perms = energyAccess();
     try {
       const b = elec();
+      const names = perms.view && perms.prices ? { meters: [], tariffs: [] } : await elecChoices();
       const [meters, tariffs, vat, settings, customers, nextNo] = await Promise.all([
-        elecMeters(), b.listTariffs(), b.getVat(), b.getSettings().catch(() => null), perms.view ? b.listCustomers().catch(() => []) : Promise.resolve([] as Customer[]), b.nextCustomerNumber().catch(() => ''),
+        perms.view ? elecMeters() : names.meters, perms.prices ? b.listTariffs() : names.tariffs, perms.prices ? b.getVat() : null, perms.prices ? b.getSettings().catch(() => null) : null,
+        perms.accounts ? b.listCustomers().catch(() => []) : Promise.resolve([] as Customer[]), b.nextCustomerNumber().catch(() => ''),
       ]);
       this.meters = meters;
       this.tariffs = tariffs;
@@ -123,6 +132,10 @@ export class ElecAccountWizard extends ElecBase {
       this.tf = { ...this.tf, mode: settings?.default_price_mode ?? 'ex_vat', from: elecToday() };
       this.firstStart = elecToday();
       if (tariffs.length === 1) this.tariffId = tariffs[0].id;
+      if (customers.some((c) => c.id === this.customerId)) {
+        this.existingId = this.customerId;
+        this.custMode = 'existing';
+      }
       if (this.edit) {
         const a = await b.getAccount(this.accountId);
         this.account = a;
@@ -164,7 +177,7 @@ export class ElecAccountWizard extends ElecBase {
     switch (this.step) {
       case 1: return this.meterIds.length > 0;
       case 2: return this.formulaValid && this.formulaChecked;
-      case 3: return !!this.tariffId && !!this.vat?.current;
+      case 3: return !!this.tariffId && (!!this.vat?.current || !this.prices);
       case 4: return isIsoDate(this.firstStart) && this.anchorDay >= 1 && this.anchorDay <= 28;
       case 5: return true;
       default: return true;
@@ -227,7 +240,9 @@ export class ElecAccountWizard extends ElecBase {
       if (this.custMode === 'new') {
         if (!this.createdCustomerId) {
           try {
-            const c = await b.createCustomer({ name: this.nc.name.trim(), customer_number: this.nc.customer_number, address: this.nc.address, phone: this.nc.phone, email: this.nc.email, tax_id: this.nc.tax_id, notes: this.nc.notes });
+            const nc = { name: this.nc.name.trim(), customer_number: this.nc.customer_number, address: this.nc.address, phone: this.nc.phone, email: this.nc.email, tax_id: this.nc.tax_id, notes: this.nc.notes };
+            const c = await savingCustomer({ name: nc.name, phone: nc.phone, taxId: nc.tax_id }, (customer) => b.createCustomer(customer ? { ...nc, customer } : nc));
+            if (!c) return; // the question "is it the same customer?" was closed: nothing was saved
             this.createdCustomerId = c.id;
           } catch (e) {
             const f = elecFieldErrors(e);
@@ -265,7 +280,7 @@ export class ElecAccountWizard extends ElecBase {
   /** Step 1: the shared meter picker (mode 'choose': the registered meters, with the infrastructure sensors that cannot be meters and why). */
   private renderStep1() {
     const chosen = this.chosen();
-    return html`<elec-meter-picker mode="choose" multi sensors .meters=${this.meters} .selected=${this.meterIds} data-meter-picker
+    return html`<elec-meter-picker mode="choose" multi ?sensors=${energyAccess().manage} .meters=${this.meters} .selected=${this.meterIds} data-meter-picker
         @change=${(e: CustomEvent<{ selected: string[] }>) => (this.meterIds = e.detail.selected)}></elec-meter-picker>
       <div class="row" data-chosen><span class="chip c-acc nodot">${chosen.length === 1 ? tr('נבחרו 1 מונה') : tr('נבחרו {n} מונים', { n: chosen.length })}</span><span class="mut">${chosen.map((m) => meterNames(m).primary).join(', ')}</span></div>`;
   }
@@ -318,11 +333,12 @@ export class ElecAccountWizard extends ElecBase {
   private renderStep3() {
     const t = this.tariff();
     const rate = this.vat?.current;
-    return html`${!rate ? alertBox('err', html`${tr('לא הוגדר שיעור מע״מ.')} <a class="lnk" href=${href.settings('prices')}>${tr('הגדרת שיעור מע״מ')}</a>`) : nothing}
-      ${!this.tariffs.length ? stateBox('empty', 'bolt', tr('אין תעריפים עדיין'), { label: tr('+ תעריף חדש'), primary: true, run: () => (this.tariffOpen = true) }) : html`<div class="list" role="radiogroup" aria-label=${tr('תעריף')} data-tariff-list>
+    const keeps = energyAccess().manage; // the tariffs themselves
+    return html`${!rate && this.prices ? alertBox('err', html`${tr('לא הוגדר שיעור מע״מ.')} <a class="lnk" href=${href.settings('prices')}>${tr('הגדרת שיעור מע״מ')}</a>`) : nothing}
+      ${!this.tariffs.length ? stateBox('empty', 'bolt', tr('אין תעריפים עדיין'), !keeps ? undefined : { label: tr('+ תעריף חדש'), primary: true, run: () => (this.tariffOpen = true) }) : html`<div class="list" role="radiogroup" aria-label=${tr('תעריף')} data-tariff-list>
         ${this.tariffs.map((x) => html`<label class="li ${x.id === this.tariffId ? 'sel' : ''}" data-tariff-row=${x.id}><input type="radio" name="tariff" .checked=${x.id === this.tariffId} @change=${() => (this.tariffId = x.id)} /><span class="ind"></span>
-          <div class="grow"><div class="t1">${x.name}</div><div class="t2">${x.current?.price_mode === 'inc_vat' ? tr('הוזן כולל מע״מ') : tr('הוזן לפני מע״מ')} ${tr('· בתוקף מ-')}${n(fmtDate(x.current?.effective_from ?? ''))}</div></div>${x.kind === 'tou' ? html`<span class="chip c-acc nodot">${tr('לפי שעות')}</span>` : html`<b class="num">${f4(x.current?.price ?? 0)} ₪</b>`}</label>`)}</div>
-        <div class="row"><sw-button variant="ghost" size="sm" data-new-tariff @click=${() => (this.tariffOpen = true)}>${tr('+ תעריף חדש')}</sw-button></div>`}
+          <div class="grow"><div class="t1">${x.name}</div>${!x.current ? nothing : html`<div class="t2">${x.current.price_mode === 'inc_vat' ? tr('הוזן כולל מע״מ') : tr('הוזן לפני מע״מ')} ${tr('· בתוקף מ-')}${n(fmtDate(x.current.effective_from ?? ''))}</div>`}</div>${x.kind === 'tou' ? html`<span class="chip c-acc nodot">${tr('לפי שעות')}</span>` : !x.current ? nothing : html`<b class="num">${f4(x.current?.price ?? 0)} ₪</b>`}</label>`)}</div>
+        ${keeps ? html`<div class="row"><sw-button variant="ghost" size="sm" data-new-tariff @click=${() => (this.tariffOpen = true)}>${tr('+ תעריף חדש')}</sw-button></div>` : nothing}`}
       ${t && rate ? this.priceCard(t) : nothing}`;
   }
   private priceCard(t: Tariff) {
@@ -408,7 +424,7 @@ export class ElecAccountWizard extends ElecBase {
         <dt>${tr('תנאי תשלום')}</dt><dd data-payment>${pt ? (pt.mode === 'net_days' ? html`${countHtml(pt.days, tr('ימים מיום ההפקה'), n)}` : html`${tr('ב-')}${n(pt.day_of_month)} ${tr('בחודש')}`) : '-'} <a class="lnk" href=${href.settings('business')}>${tr('שינוי בהגדרות')}</a></dd></dl>
       ${kwh ? html`<div class="card soft"><div class="hd"><b class="h3">${tr('לפי הנתונים של התקופה האחרונה')}</b></div><div class="row"><span style="font-size:var(--sw-fs-2xl);font-weight:700">${n(f2(kwh))}</span><span class="mut">${tr('קוט״ש')}</span><span class="sp"></span>${t?.kind === 'tou' ? html`<span class="mut">${tr('הסכום לפי שעות הצריכה')}</span>` : html`<span style="font-size:var(--sw-fs-2xl);font-weight:700">${n(f2(total) + ' ₪')}</span>`}</div></div>` : nothing}
       <div class="fld"><span class="lbl">${tr('יצירה אוטומטית בסוף כל תקופה')}</span><div class="list" role="radiogroup" aria-label=${tr('יצירה אוטומטית')}>
-        ${(['draft', 'issue', 'off'] as AutoMode[]).map((a) => opt('auto', a, AUTO_LABEL[a], this.auto === a, () => (this.auto = a)))}</div>
+        ${(['draft', 'issue', 'off'] as AutoMode[]).filter((a) => a !== 'issue' || energyAccess().manage || this.account?.auto_mode === 'issue').map((a) => opt('auto', a, AUTO_LABEL[a], this.auto === a, () => (this.auto = a)))}</div>
         ${this.auto === 'issue' ? alertBox('warn', tr('החיוב יונפק ויקבל מספר בלי בדיקה שלך. אפשר לבטל או לתקן אחר כך.')) : nothing}</div>
       ${this.edit ? nothing : html`<div class="fld"><span class="lbl">${tr('אחרי השמירה')}</span><div class="list" role="radiogroup" aria-label=${tr('אחרי השמירה')}>
         ${opt('after', 'draft', last ? tr('שמירה והפקת טיוטה ל{period}', { period: this.months === 1 ? monthName(last.to) : fmtRange(last.from, last.to) }) : tr('שמירה והפקת טיוטה (אין עדיין תקופה שהסתיימה)'), this.afterSave === 'draft' && !!last, () => (this.afterSave = 'draft'), !last)}
@@ -458,7 +474,7 @@ export class ElecAccountWizard extends ElecBase {
   // ---------------------------------------------------------------- render
   render() {
     const perms = energyAccess();
-    if (!perms.manage) return html`<div class="page" data-elec="wizard" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לניהול חשבונות'))}</div>`;
+    if (!perms.keeps) return html`<div class="page" data-elec="wizard" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לניהול חשבונות'))}</div>`;
     if (this.loadSt === 'loading') return html`<div class="page" data-elec="wizard" data-state="loading">${skeleton(5)}</div>`;
     if (this.loadSt === 'error') return html`<div class="page" data-elec="wizard" data-state="error">${stateBox('error', 'warning', tr('לא ניתן לטעון את האשף'), { label: tr('נסה שוב'), run: () => void this.init() })}</div>`;
     const s = this.step;

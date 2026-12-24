@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named, unitTypes } from './helpers/unit-types';
 
 // TENANTS-STRUCT-2690 (docs/changes/TENANTS-STRUCT-2690.md): the "מבנה הבניין" view of Tenant Relations on the REAL build against a
 // small stateful mock of its routes (fake buildings and names only) - the view is a tab for the structure right only; floors come from
@@ -15,7 +16,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // What it does not prove: the server's rules (tests/test_tenants_structure_2690.py, tests/test_tenants_import_2690.py).
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-structure-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-struct-2690');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2026-12-15T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const COMMITTEE = ['tenants.view', 'tenants.committee', 'notices.view'];
@@ -49,7 +51,7 @@ class Mock {
       building_id: 'b1', building_name: 'בניין הדקל', site_kind: this.kind, revision: `r${this.rev}`,
       can_edit: this.perms.includes('tenants.structure'),
       can_manage: this.perms.includes('tenants.manage'), units: floors.reduce((n, f) => n + f.units.length, 0), cards: floors.reduce((n, f) => n + f.units.reduce((m, u) => m + u.cards, 0), 0),
-      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: !!f.removable && !f.units.length, units: f.units.map((u) => this.unitView(u, f)) })),
+      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, cards: f.units.reduce((m, u) => m + u.cards, 0), removable: !!f.removable && !f.units.length, units: f.units.map((u) => this.unitView(u, f)) })),
       limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },
     };
   }
@@ -69,7 +71,7 @@ class Mock {
     return null;
   }
   /** The wizard: every floor gets `per_floor` units (an exception's count on its floor); surplus units without cards go, with cards stay. */
-  wizard(b: { per_floor: number; numbering: string; exceptions?: { floor_id?: string | null; level?: number | null; count: number; kind?: string | null }[] }, apply: boolean) {
+  wizard(b: { per_floor: number; numbering: string; exceptions?: { floor_id?: string | null; level?: number | null; count: number; type?: string }[] }, apply: boolean) {
     const floors = [...this.floors].sort((a, b2) => a.level - b2.level);
     let n = 0;
     const totals = { floors_added: 0, created: 0, changed: 0, renamed: 0, removed: 0, blocked: 0, units_after: 0 };
@@ -78,10 +80,10 @@ class Mock {
       const want = rule ? rule.count : b.per_floor;
       const units: { id: string | null; label: string; kind: string; cards: number; action: string; from_label: string | null; from_kind: string | null }[] = [];
       f.units.forEach((u, i) => {
-        if (i < want) units.push({ id: u.id, label: u.label, kind: rule?.kind ?? u.kind, cards: u.cards, action: rule?.kind && rule.kind !== u.kind ? 'change' : 'keep', from_label: u.label, from_kind: u.kind });
+        if (i < want) units.push({ id: u.id, label: u.label, kind: rule?.type ?? u.kind, cards: u.cards, action: rule?.type && rule.type !== u.kind ? 'change' : 'keep', from_label: u.label, from_kind: u.kind });
         else units.push({ id: u.id, label: u.label, kind: u.kind, cards: u.cards, action: u.cards ? 'blocked' : 'remove', from_label: u.label, from_kind: u.kind });
       });
-      while (units.filter((u) => u.action !== 'remove').length < want) units.push({ id: null, label: '', kind: rule?.kind ?? 'apartment', cards: 0, action: 'create', from_label: null, from_kind: null });
+      while (units.filter((u) => u.action !== 'remove').length < want) units.push({ id: null, label: '', kind: rule?.type ?? 'apartment', cards: 0, action: 'create', from_label: null, from_kind: null });
       for (const u of units) {
         if (u.action === 'remove') continue;
         n += 1;
@@ -117,6 +119,7 @@ class Mock {
     this.calls.push({ method, path: p, body, query: u.search });
     const b = (body ?? {}) as Record<string, unknown>;
     if (p === 'tenants/summary') return json(route, this.summary());
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, this.editor());
     if (p === 'tenants/buildings/b1/structure/wizard') {
       if (b.apply && (b.revision !== `r${this.rev}` || b.plan !== 'plan-1')) return json(route, { code: 'tenants_structure_moved', user_message: 'השתנה', retryable: false, correlation_id: 'm', details: {} }, 409);
@@ -326,7 +329,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await stepTo(page, info.project.name, 'floor');
     await s.locator('[data-remove]').click();
     const stop = s.locator('[data-blocked="3"]');
-    await expect(stop).toContainText('יש בה 2 כרטיסי דייר');
+    await expect(stop).toContainText('אי אפשר להסיר את דירה 3: יש שם 2 כרטיסי דייר');
     await expect(s.locator('[data-move-remove]')).toHaveAttribute('disabled', '');
     // a vacant unit takes no card: never offered as the place to move them (u6 is vacant, u7 is not)
     await expect(stop.locator('select[data-move-to] option[value="u6"]')).toHaveCount(0);
@@ -341,7 +344,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     // a unit at the end of the floor: the last label with a letter, the neighbours untouched
     await s.locator('[data-stepper="floor"] [data-more]').click();
     await expect(s.locator('[data-unit-list] [data-cell="5א"]')).toBeVisible();
-    expect(mock.calls.find((c) => c.path === 'tenants/units' && c.method === 'POST')!.body).toEqual({ floor_id: 'f1', kind: 'apartment' });
+    expect(mock.calls.find((c) => c.path === 'tenants/units' && c.method === 'POST')!.body).toEqual({ floor_id: 'f1' }); // the type is the floor's or the building's default
     // rename keeps the unit (the same id); merge the next unit into this one after a second press
     await s.locator('[data-unit-list] [data-cell="4"]').click();
     await s.locator('[data-unit-name]').fill('4 גן');
@@ -370,6 +373,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await area.fill('85.5');
     await s.locator('[data-area-save]').click();
     await expect.poll(patches).toEqual([{ revision: 1, area_centi: 8550 }]);
+    await expect(s.locator('[data-unit-type]')).toBeEnabled(); // the save has ended: its answer writes the field again
     await expect(area).toHaveValue('85.5');
     await noScroll(page);
     await area.fill('');
@@ -390,7 +394,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(imp.locator('[data-import-row]')).toHaveCount(4);
     await expect(imp.locator('[data-import-row="4"]')).toContainText('קומה לא מזוהה');
     await expect(imp.locator('[data-import-row="2"]')).toContainText('••••••41');
-    await expect(imp.locator('[data-import-row="2"] [data-import-depends]')).toHaveText('מצורפת ליחידה 32 שנוצרת בשורה 3'); // TENANTS-IMPORT-SAME-FILE-UNITS-2730
+    await expect(imp.locator('[data-import-row="2"] [data-import-depends]')).toHaveText('צירוף אל דירה 32, יצירה בשורה 3'); // TENANTS-IMPORT-SAME-FILE-UNITS-2730
     await expect(imp.locator('[data-import-row="3"] [data-import-depends]')).toHaveCount(0);
     await expect(imp.locator('[data-column=""]')).toContainText('הערה');
     expect(mock.calls.filter((c) => c.path === 'tenants/import/apply')).toEqual([]);

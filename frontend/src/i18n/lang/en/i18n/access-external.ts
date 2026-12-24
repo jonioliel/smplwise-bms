@@ -144,7 +144,7 @@ export const en = {
   dr_removing: 'Waiting for a clean read',
   dr_closed: 'Closed',
   dr_amend: 'In the requested widening',
-  doorN: 'Door {n}',
+  doorN: 'Lock {n}',
   peopleUnavailable: 'The people list from WisKey is not available right now.',
   windowTitle: 'Window and hours',
   dates: 'Dates',

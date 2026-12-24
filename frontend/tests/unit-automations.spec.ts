@@ -13,6 +13,7 @@ import {
 } from '../src/api/automations';
 import { automationsMock, resetAutomationsMock, SHABBAT_SENSOR, type AutomationsMockStore } from '../src/api/automations-mock';
 import { ApiError } from '../src/api/client';
+import { keepGlobals, leavesNoGlobals } from './helpers/page-globals';
 
 // CR-017 S0: the typed client's pure helpers (block model with LOCKED blocks, sentences, validation, scope, traces, scene capture, schedule
 // suggestion, permissions), the MOCK adapter (the fixture house, three users, delegation / conflict knobs), the error mapping and the HTTP
@@ -1393,7 +1394,7 @@ test.describe('automations client: the selector and the HTTP routes', () => {
 
   test('every route: method, path, query and body of the real endpoints (§3.1)', async () => {
     const g = globalThis as unknown as { fetch: unknown; document?: unknown };
-    const saved = { fetch: g.fetch, document: g.document };
+    const back = keepGlobals('fetch', 'document');
     g.document = { baseURI: 'http://127.0.0.1:4611/' };
     const calls: string[] = [];
     let next: { status: number; body: unknown } = { status: 200, body: {} };
@@ -1438,8 +1439,7 @@ test.describe('automations client: the selector and the HTTP routes', () => {
       await h.saveSettings({ ...AUTOMATION_SETTINGS_DEFAULT, sensitive_chip: 'red', trash_days: 40 }, AUTOMATION_SETTINGS_DEFAULT);
       expect(await h.saveSettings(AUTOMATION_SETTINGS_DEFAULT, AUTOMATION_SETTINGS_DEFAULT)).toEqual(AUTOMATION_SETTINGS_DEFAULT); // nothing to send
     } finally {
-      g.fetch = saved.fetch;
-      g.document = saved.document;
+      back();
     }
     expect(calls).toEqual([
       'GET automations/status',
@@ -1478,7 +1478,7 @@ test.describe('automations client: the selector and the HTTP routes', () => {
 
   test('wire envelopes are tolerated (`{items}`, `{runs}`, a bare array) and an error body becomes the contract error', async () => {
     const g = globalThis as unknown as { fetch: unknown; document?: unknown };
-    const saved = { fetch: g.fetch, document: g.document };
+    const back = keepGlobals('fetch', 'document');
     g.document = { baseURI: 'http://127.0.0.1:4611/' };
     let next: { status: number; body: unknown } = { status: 200, body: {} };
     g.fetch = async () => ({ status: next.status, ok: next.status < 400, statusText: 'x', text: async () => JSON.stringify(next.body) }) as unknown as Response;
@@ -1503,8 +1503,9 @@ test.describe('automations client: the selector and the HTTP routes', () => {
       next = { status: 502, body: null };
       expect(mapAutomationError(await fail(httpAutomations.status())).code).toBe('http_502');
     } finally {
-      g.fetch = saved.fetch;
-      g.document = saved.document;
+      back();
     }
   });
 });
+
+leavesNoGlobals();

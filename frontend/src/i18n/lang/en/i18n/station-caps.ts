@@ -14,6 +14,7 @@ export const en = {
     relay_count_unknown: 'The station’s number of relays is unknown',
     relay_missing: 'The station has no such relay',
     phase_not_approved: 'This station is connected read only in this version',
+    actions_not_reported: 'It has not been reported yet which actions the station supports',
   },
   actions: {
     door: 'Door release',
@@ -32,10 +33,11 @@ export const en = {
   unread: {
     fallback: 'The station’s capabilities could not be read. Actions are shown as before.',
     strict: 'The station’s capabilities could not be read. Actions that depend on them are hidden until a read succeeds.',
+    actions: 'It has not been reported yet which actions the station supports, so they are shown as before.',
   },
   setting: {
     label: 'When a station’s capabilities cannot be read, show only what was actually read',
-    text: 'Off (default): when the read fails and nothing was verified before, the door, talk and video buttons stay as before, with a note that the capabilities could not be read. On: actions that depend on the capabilities are hidden until a read succeeds. Capabilities already verified always decide. The switch is saved at once, without the save button. Only a system administrator changes this, and every change is logged.',
+    text: 'Off (default): when the read fails and nothing was verified before, or nothing is reported about the station’s actions, the door, talk and video buttons stay as before, with a note. On: actions that depend on the capabilities are hidden until a read succeeds. Capabilities already verified always decide. The switch is saved at once, without the save button. Only a system administrator changes this, and every change is logged.',
     saved: 'Saved',
     failed: 'The change was not saved',
   },
@@ -62,6 +64,7 @@ export const en = {
     health: 'Health',
     healthFrom: '{state} · from {source}',
     readOnly: 'This station is connected read only. Door release, people and cards, QR codes and calls will be added later.',
+    readOnlyUnread: 'This station is connected read only: its picture, video and events can be seen. Its capabilities have not been read yet.',
   },
   providers: {
     hikvision: 'Hikvision',

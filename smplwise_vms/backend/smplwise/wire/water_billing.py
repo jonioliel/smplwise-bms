@@ -9,8 +9,11 @@ from typing import Any, Literal
 from pydantic import Field
 
 from . import WireModel
-from .energy_billing import (AutoMode, BillState, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor, EnergyBillCounts, EnergyCustomerRef,
-                             EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod, PriceMode)
+from .customers import CustomerDone
+from .energy_billing import (AutoMode, BillState, EnergyAccountCustomerNow, EnergyAccountRef, EnergyAutoSettings, EnergyBillActor,
+                             EnergyBillCounts, EnergyBillingGap, EnergyChangedDetail, EnergyCustomerRef, EnergyDaysGivenUp,
+                             EnergyDraftsRecomputed, EnergyFormula, EnergyNote, EnergyNumbering, EnergyPaymentTerms, EnergyPeriod,
+                             PriceMode)
 
 
 class WaterVatRate(WireModel):
@@ -66,6 +69,8 @@ class WaterBillSummary(WireModel):
     created_at: str
     updated_at: str
     total: str = None
+    waits_for: Literal["billed_days", "meter_reading", "meter_limit", "previous_bill"] | None = None
+    waits_for_period: EnergyPeriod | None = None
 
 
 class WaterCustomer(WireModel):
@@ -87,6 +92,7 @@ class WaterCustomer(WireModel):
     open_balance: str = None
     accounts: list[EnergyAccountRef] = None
     bills: list[WaterBillSummary] = None
+    customer: CustomerDone = None  # CUSTOMER-TWO-DOORS-2780: on the creation only, while the customers are on
 
 
 class WaterCustomerList(WireModel):
@@ -209,8 +215,10 @@ class WaterAccountStatus(WireModel):
     amount_estimate: bool = None
     """UTIL-FOLLOWUPS-2580 (additive, with `amount_so_far`): true - the running amount is an estimate (the open period is not billed yet;
     the bill computes per line with the VAT of each part)."""
-    billing_gaps: list[EnergyPeriod] = []
-    """DATA-RULES-2-2550 (additive): the days between the account's issued bills that no bill covers (`to` inclusive), oldest first."""
+    billing_gaps: list[EnergyBillingGap] = []
+    """DATA-RULES-2-2550 (additive): the days that should be on a bill and are on none (`to` inclusive), oldest first."""
+    days_given_up: list[EnergyDaysGivenUp] = None
+    """BILL-DRAFT-CLEANUP-2800 (additive): the days that get no bill by decision; only for a reader of the bills."""
 
 
 class WaterHistoryPeriod(WireModel):
@@ -263,9 +271,9 @@ class WaterBillVoid(WireModel):
 
 
 class WaterBillPdf(WireModel):
-    """The water bill has no PDF yet (stated, never a wrong document)."""
-    state: Literal["unavailable"]
-    error_code: Literal["pdf_later"]
+    """Drawn at every request, never kept: `ready`, or `unavailable` when this installation has no engine for it."""
+    state: Literal["ready", "unavailable"]
+    error_code: Literal["pdf_unavailable"] | None
 
 
 class WaterBill(WaterBillSummary):
@@ -279,6 +287,10 @@ class WaterBill(WaterBillSummary):
     pdf: WaterBillPdf
     notes: list[EnergyNote]
     """I18N-SYSNOTES-2631: the snapshot's notes for the screens, in the reader's language (outside the sealed snapshot)."""
+    changed_details: list[EnergyChangedDetail] = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft of a correction): the customer's details that differ from the bill it corrects."""
+    account_customer: EnergyAccountCustomerNow = None
+    """BILL-CORRECT-CUSTOMER-2800 (additive, a draft): whose the account is today, when that is not the customer of the draft."""
 
 
 class WaterBillEvent(WireModel):

@@ -110,14 +110,19 @@ export const shown = (m: Values, key: ValueKey, slot: Slot = ''): number | null 
   const r = read(m, key, slot);
   return stands(r) ? r.last : r.value;
 };
-export type AlertKind = 'silent' | 'voltage' | 'spread' | 'pf' | 'gap' | 'never';
+export type AlertKind = 'silent' | 'voltage' | 'spread' | 'pf' | 'gap' | 'limit' | 'never';
 /** In order of weight; the first three groups need a person today, a meter that never counted is a check for the next visit. */
-export const ALERT_KINDS: readonly AlertKind[] = ['silent', 'voltage', 'spread', 'pf', 'gap', 'never'];
+export const ALERT_KINDS: readonly AlertKind[] = ['silent', 'voltage', 'spread', 'pf', 'gap', 'limit', 'never'];
+/** METER-LEVEL-MEMORY-2800: a limit that is too low stands until a person sets it: it has no times and no message, and is in the list only when there is one. */
+export type TimedKind = Exclude<AlertKind, 'limit'>;
+export const TIMED_KINDS = ALERT_KINDS.filter((k): k is TimedKind => k !== 'limit');
 export interface MeterAlert {
   kind: AlertKind;
   meter: ControlMeter;
   /** The measured (or computed) value and the phase it belongs to. */
   value: number | null;
+  /** What it was held against. */
+  limit?: number | null;
   slot: Slot;
   /** Since when (ms); null = since the meter was added. */
   since: number | null;
@@ -272,6 +277,40 @@ export function ticksOf(lo: number, hi: number, want = 4): number[] {
   const out: number[] = [];
   for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Number(v.toFixed(6)));
   return out;
+}
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** The moments a chart names under itself, as many as `plotW` has room for: hours of the clock up to two days, the beginning of days over that. It walks
+ * hour by hour and picks by the clock, so a chart that begins at any hour, or on a day the clock changes, keeps its hours. */
+export function timesOf(from: number, to: number, plotW: number): number[] {
+  const span = to - from;
+  // a chart too narrow for two hours side by side (44 px each) names midnight alone
+  const room = plotW < 88 ? 1 : Math.max(2, Math.floor(plotW / 58));
+  const out: number[] = [];
+  if (span <= 2 * DAY) {
+    const step = [HOUR / 6, HOUR / 2, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR].find((s) => span / s <= room) ?? DAY;
+    const every = Math.max(1, step / HOUR);
+    for (let t = new Date(from).setMinutes(0, 0, 0); t <= to; t += Math.min(step, HOUR)) if (t >= from && new Date(t).getHours() % every === 0) out.push(t);
+    return out;
+  }
+  const step = [1, 2, 3, 5, 7, 10].find((d) => span / (d * DAY) <= room) ?? 10;
+  const d = new Date(to);
+  for (let i = 0; i < span / DAY; i += step) {
+    const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i).getTime();
+    if (t >= from) out.unshift(t);
+  }
+  return out;
+}
+
+/** Which meter feeds a meter, as the tree says: null at the top, undefined when nobody placed it. One that feeds others is a top until it is placed itself. */
+export function feederOf(meters: readonly ControlMeter[]): (id: string) => string | null | undefined {
+  const by = new Map(meters.map((m) => [m.id, m]));
+  const feeds = new Set(meters.map((m) => m.parent));
+  return (id) => {
+    const m = by.get(id);
+    return m && (m.parent ?? (m.placed || feeds.has(id) ? null : undefined));
+  };
 }
 
 /** The point of a line at a moment: the lines of several meters may be read at different moments, so the nearest one within a step stands. */

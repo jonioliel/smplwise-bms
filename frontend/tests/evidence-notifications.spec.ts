@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 // Screenshots: docs/design/evidence/CR-018/s3/ (1440, 820, 390; light and dark). Mockup: docs/design/mockups/notifications/index.html.
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/design/evidence/CR-018/s3');
-type Scenario = { viewer?: 'admin' | 'operator' | 'door' | 'planner'; quietNow?: boolean; push?: string; registered?: number; emailConfigured?: boolean; emailHost?: string; stepUp?: boolean; state?: 'loading' | 'empty' | 'error'; layout?: 'sheet' | 'page'; scheme?: 'light' | 'dark' };
+type Scenario = { viewer?: 'admin' | 'operator' | 'door' | 'planner'; quietNow?: boolean; push?: string; registered?: number; emailConfigured?: boolean; emailHost?: string; mailPeople?: { address: string; names: string[]; active: boolean }[]; stepUp?: boolean; state?: 'loading' | 'empty' | 'error'; layout?: 'sheet' | 'page'; scheme?: 'light' | 'dark' };
 type Info = { project: { name: string } };
 const phone = (info: Info) => info.project.name === 'mobile';
 /** The settings screen switches to its compact form (cards, one section at a time) below 1100 px: the phone and a 1024 px tablet. */
@@ -727,6 +727,11 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     const m = sec(page, 'mail');
     await expect(m.locator('[data-mail-last]')).toContainText('נבדק 09:12 · תקין');
     await expect(m.locator('[data-mail-host]')).toHaveValue('mail.example.net');
+    // the addresses are nobody's: said of each, under their field (BILL-REVIEW-FIXES-2800)
+    const note = m.locator('[data-mail-recipients-note]');
+    await expect(note.locator('div')).toHaveText([/owner@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/, /it@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/]);
+    await expect(m.locator('[data-mail-recipients]')).toHaveAccessibleDescription(/it@example\.net.*לא שייכת למשתמש/);
+    expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0); // a long line goes on below, and never past the side
     await expect(m.locator('[data-mail-linkbase]')).toHaveValue('');
     await expect(m.locator('[data-mail-linkbase]').locator('xpath=..')).toContainText('כתובת Arx לקישור');
     await expect(m.locator('[data-mail-password]')).toHaveValue('••••••••••'); // never the password: only that one is set
@@ -817,6 +822,26 @@ test.describe('הגדרות › התראות (notify.manage)', () => {
     await expect(sys(page).locator('arx-notifications-settings [data-push-cat]')).toHaveCount(0); // no personal categories (owner 4ב)
     await expect(sys(page).locator('arx-notifications-settings [data-push-save]')).toHaveCount(0);
     await shot(page, `settings-user-${vp(info)}-light`);
+  });
+
+  test('MAIL-BY-PERSON-2800: what each address gets, and the switch that turns it off', async ({ page }, info) => {
+    await openSettings(page, { mailPeople: [{ address: 'owner@example.net', names: ['דנה כהן'], active: true }] });
+    await tab(page, 'mail');
+    const m = sec(page, 'mail');
+    const note = m.locator('[data-mail-recipients-note]');
+    const by = m.locator('[data-tog="mail-by-person"]');
+    await expect(by.locator('[role="switch"]')).toBeChecked();
+    await expect(note.locator('div')).toHaveText([/owner@example\.net.*: רק התראות שפתוחות למשתמש דנה כהן/, /it@example\.net.*: לא שייכת למשתמש, ומקבלת את כל ההתראות/]);
+    await by.scrollIntoViewIfNeeded();
+    await shot(page, `settings-mail-person-${vp(info)}-light`);
+    await by.click();
+    await expect(note).toHaveText('מקבלות את כל ההתראות של ההתקנה'); // said at once, before the save
+    expect(await mockState(page, (s) => s.settingsRow.email.by_person)).toBe(true);
+    await m.locator('[data-mail-save]').click();
+    await expect(page.locator('sw-app system-notifications [data-set-toast]')).toContainText('הגדרות הדואר נשמרו');
+    expect(await mockState(page, (s) => s.settingsRow.email.by_person)).toBe(false);
+    await expect(by.locator('[role="switch"]')).not.toBeChecked();
+    expect(await m.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 
   test('mail not configured: "לא מוגדר", an empty form, the test waits for a saved configuration; the channel card says so', async ({ page }) => {

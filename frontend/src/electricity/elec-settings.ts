@@ -2,8 +2,8 @@
  * CR-023 §7 / §15 / owner decisions 4 and 6 (mockup "הגדרות › תשתיות › חשמל"): the two sections of the billing settings this half
  * owns - <elec-settings-prices> (the fixed price per kWh with versions and the before / including-VAT choice, the separate VAT-rate
  * setting with its history, the default entry mode) and <elec-settings-business> (business details, the logo, the accent colour,
- * the fixed note, the bill numbering, the payment terms - days after issue or a fixed day of the month -, and the automatic
- * generation delay), with a live preview of the bill header. Holders of the manage permission edit; others read (bills) or see
+ * the fixed note, the bill numbering, the payment terms - days after issue or a fixed day of the month -, the automatic
+ * generation delay, and how a resident pays (how-to-pay.ts)), with a live preview of the bill header. Holders of the manage permission edit; others read (bills) or see
  * the forbidden state.
  */
 import { html, nothing } from 'lit';
@@ -14,18 +14,25 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, state } from 'lit/decorators.js';
 import { recommendedColors } from '../design/palette';
 import { problemsOf } from '../api/client';
-import { elec, elecErrorText, elecFieldErrors, elecForbidden, elecToday, type BillSnapshot, type BillingSettings, type PaymentTerms, type PriceMode, type Tariff, type TariffKind, type TariffVersion, type TariffVersionPlan, type VatRates } from '../api/electricity-billing';
+import { elec, elecErrorText, elecFieldErrors, elecForbidden, elecToday, type BillSnapshot, type BillingSettings, type PayConfirm, type PaymentTerms, type PriceMode, type Tariff, type TariffKind, type TariffVersion, type TariffVersionPlan, type VatRates } from '../api/electricity-billing';
 import { energyAccess } from './access';
 import { ElecBase, alertBox, n, skeleton, stateBox, type LoadState } from './elec-ui';
 import './elec-bill-paper';
 import './elec-tou-editor';
-import { addDays, f4, fmtDate, isIsoDate } from './elec-format';
+import { addDays, f4, fmtDate, fmtDateTime, isIsoDate } from './elec-format';
+import { residentBillsOn } from '../customer-card/switch';
+import { HOW_FIELDS, howBody, howFormOf, payAsk, payLinkOk, type HowField, type HowForm } from './how-to-pay';
+import { askPayChange } from './pay-change';
+import { payNames } from './pay-change-words';
 import { cloneDef, heOrEn, israelTemplate, type TouDefinition, touName } from './elec-tou';
 import { tariffEditPlan } from './tariff-edit';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/electricity';
 import { confirmDialog } from '../components/confirm-dialog';
 import { vatDeletable, vatRows } from './vat-rows';
+import { toggled } from '../components/sw-toggle';
+import '../components/sw-chip-choice';
+import type { ChipChoiceChange } from '../components/sw-chip-choice';
 import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 
@@ -322,7 +329,7 @@ export class ElecSettingsPrices extends ElecBase {
 }
 
 // ================================================================================================ business
-function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: boolean): BillSnapshot {
+function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: boolean, how: HowForm | null): BillSnapshot {
   const today = elecToday();
   return {
     schema: 'arx.energy.bill_snapshot/1',
@@ -340,8 +347,11 @@ function sample(b: BillingSettings['business'], terms: PaymentTerms, hasLogo: bo
     notes: [],
     history: { current: null, previous: [], same_period_last_year: null },
     meta: { software_version: '', computed_at: '' },
+    ...(how ? { how_to_pay: how } : {}),
   };
 }
+
+const payChoices = () => ([['ask', tr('חלון אישור')], ['ask_and_tell', tr('חלון אישור והודעה למנהלי המערכת')], ['log', tr('רישום ביומן בלבד')]] as const).map(([value, label]) => ({ value, label, attrs: { 'data-pay-confirm': value } }));
 
 @customElement('elec-settings-business')
 export class ElecSettingsBusiness extends ElecBase {
@@ -350,10 +360,17 @@ export class ElecSettingsBusiness extends ElecBase {
   @state() private biz = { name: '', registration_no: '', address: '', phone: '', email: '', accent_color: '#2767ed', footer_note: '' };
   @state() private terms: PaymentTerms = { mode: 'net_days', days: 14, day_of_month: 15 };
   @state() private delay = '6';
+  /** RESIDENT-BILLS-UI-2800: how to pay; null = the server does not know these fields */
+  @state() private how: HowForm | null = null;
   @state() private errs: Record<string, string> = {};
   @state() private busy = false;
   @state() private error = '';
   @state() private ok = false;
+  /** PAY-DETAILS-CONFIRM-2800: what a change of where to pay takes, and that the last one was not confirmed */
+  @state() private ask: PayConfirm | undefined;
+  @state() private unconfirmed = false;
+  /** BILL-PAPER-HOW-TO-PAY-2800: how to pay is printed on the bills; undefined = a server that does not print it */
+  @state() private onPaper: boolean | undefined;
 
   connectedCallback() {
     super.connectedCallback();
@@ -373,6 +390,9 @@ export class ElecSettingsBusiness extends ElecBase {
     this.biz = { ...s.business };
     this.terms = { ...s.payment_terms };
     this.delay = String(s.auto.delay_hours);
+    this.how = howFormOf(s.how_to_pay);
+    this.ask = s.pay_confirm;
+    this.onPaper = s.pay_on_paper;
   }
   /** FIX-UTIL-A-2570 (review CU2-28 c): a logo upload / removal takes the server's new state (logo, revision) but keeps the business
    * fields and payment terms the user typed and has not saved yet - it used to throw them away. */
@@ -388,6 +408,7 @@ export class ElecSettingsBusiness extends ElecBase {
     if (this.terms.mode === 'net_days' && !(Number.isInteger(this.terms.days) && this.terms.days >= 0 && this.terms.days <= 120)) e.days = tr('מספר הימים חייב להיות בין 0 ל-120');
     if (this.terms.mode === 'day_of_month' && !(Number.isInteger(this.terms.day_of_month) && this.terms.day_of_month >= 1 && this.terms.day_of_month <= 31)) e.day_of_month = tr('היום בחודש חייב להיות בין 1 ל-31');
     if (!/^\d+$/.test(this.delay) || Number(this.delay) > 72) e.delay_hours = tr('ההשהיה חייבת להיות בין 0 ל-72 שעות');
+    if (this.how && !payLinkOk(this.how.link.trim())) e['how_to_pay.link'] = tr('הקישור חייב להתחיל ב־https ולהיות כתובת של אתר');
     this.errs = e;
     return !Object.keys(e).length;
   }
@@ -396,15 +417,35 @@ export class ElecSettingsBusiness extends ElecBase {
     this.busy = true;
     this.error = '';
     this.ok = false;
+    this.unconfirmed = false;
     try {
-      this.apply(await elec().saveSettings(this.s.revision, { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) } }));
-      this.ok = true;
+      const saved = await this.put(this.s);
+      if (saved) this.apply(saved);
+      this.ok = !!saved;
+      this.unconfirmed = !saved;
     } catch (e) {
       const fe = elecFieldErrors(e);
       if (Object.keys(fe).length) this.errs = fe;
       else this.error = elecErrorText(e);
     } finally {
       this.busy = false;
+    }
+  }
+  /** The save, asked about when the server asks (another bank account, payment link or free words); null: it was not confirmed, and nothing was saved. */
+  private async put(s: BillingSettings): Promise<BillingSettings | null> {
+    const body = { business: this.biz, payment_terms: this.terms, auto: { delay_hours: Number(this.delay) }, ...howBody(this.how, s.how_to_pay, this.ask, s.pay_confirm), ...(this.onPaper === s.pay_on_paper ? {} : { pay_on_paper: this.onPaper }) };
+    let confirmed: { pay_confirmed?: string } = {};
+    for (;;) {
+      try {
+        return await elec().saveSettings(s.revision, { ...body, ...confirmed });
+      } catch (e) {
+        const q = payAsk(e);
+        if (!q) throw e;
+        this.busy = false; // the focus goes back to the button
+        if (!(await askPayChange(q.changes, { prints: !!this.onPaper, printed: !!s.pay_on_paper, app: residentBillsOn(), told: s.pay_confirm === 'ask_and_tell' }))) return null;
+        this.busy = true;
+        confirmed = { pay_confirmed: q.confirm };
+      }
     }
   }
   private async logo(file: File | undefined) {
@@ -439,6 +480,37 @@ export class ElecSettingsBusiness extends ElecBase {
       ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${k}>${err}</div>` : nothing}</sw-field>`;
   }
 
+  private howFld(k: HowField, label: string, o: { wide?: boolean; ltr?: boolean } = {}) {
+    const how = this.how!;
+    const key = `how_to_pay.${k}`;
+    const err = this.errs[key];
+    const typed = (e: Event) => { this.how = { ...how, [k]: (e.target as HTMLInputElement | HTMLTextAreaElement).value }; this.errs = { ...this.errs, [key]: '' }; };
+    return html`<sw-field class="fld ${o.wide ? 'wide' : ''}" label=${label}>
+      ${k === 'text'
+        ? html`<textarea id="h-text" name="how-text" rows="4" maxlength=${HOW_FIELDS.text} .value=${how.text} @input=${typed}></textarea>`
+        : html`<input id="h-${k}" name="how-${k}" autocomplete="off" maxlength=${HOW_FIELDS[k]} class="${o.ltr ? 'ltr' : ''} ${err ? 'err' : ''}" aria-invalid=${err ? 'true' : 'false'} .value=${how[k]} @input=${typed} />`}
+      ${err ? html`<div class="msg" role="alert" slot="message" data-field-error=${key}>${err}</div>` : nothing}</sw-field>`;
+  }
+  /** What is said about paying, to a resident on a bill that is not paid and on the printed bill; and who changed it last, so that a changed account
+   *  number does not pass unseen. */
+  private howBlock(saved: BillingSettings['how_to_pay'], edit: boolean) {
+    const app = residentBillsOn();
+    if (!this.how || !saved || (!app && this.onPaper === undefined)) return nothing;
+    const when = saved.updated_at ? fmtDateTime(saved.updated_at) : '';
+    const name = payNames();
+    return html`<div class="wide" role="group" aria-labelledby="hp" data-how style="border-block-start:thin solid var(--sw-border);padding-block-start:var(--sw-s-4);margin-block-start:var(--sw-s-1)">
+      <b class="h3" id="hp">${tr('איך משלמים')}</b>
+      <div class="mut" style="margin-block:var(--sw-s-1) var(--sw-s-3)">${app ? tr('הדייר רואה את זה באפליקציה, בכל חשבון חשמל ומים שעוד לא שולם. שדה ריק לא מוצג.') : tr('הפרטים לחשבונות החשמל והמים המודפסים. שדה ריק לא מוצג.')}</div>
+      <div class="form">${this.howFld('payee', name.payee)}${this.howFld('bank', name.bank)}${this.howFld('branch', name.branch, { ltr: true })}${this.howFld('account', name.account, { ltr: true })}
+        ${this.howFld('phone', name.phone, { ltr: true })}${this.howFld('link', name.link, { ltr: true })}${this.howFld('text', name.text, { wide: true })}
+        ${this.onPaper === undefined ? nothing : html`<div class="fld wide" data-pay-paper><sw-toggle label=${tr('להדפיס בחשבון עצמו')} ?checked=${this.onPaper} ?disabled=${!edit} @change=${(e: Event) => (this.onPaper = toggled(e))}></sw-toggle>
+          <div class="mut">${tr('כל חשבון נושא את הפרטים כפי שהיו ביום ההפקה. בחשבון שכבר הופק לא משתנה דבר.')}</div></div>`}
+        ${this.ask ? html`<div class="fld wide"><span class="lbl">${tr('כשמשנים את פרטי התשלום')}</span>
+          <sw-chip-choice label=${tr('כשמשנים את פרטי התשלום')} value=${this.ask} ?disabled=${!edit} .options=${payChoices()} @change=${(e: CustomEvent<ChipChoiceChange<PayConfirm>>) => (this.ask = e.detail.value)}></sw-chip-choice>
+          <div class="mut">${tr('כל שינוי נרשם ביומן, גם שינוי של ההגדרה הזאת.')}</div></div>` : nothing}</div>
+      ${when ? html`<div class="mut" style="margin-block-start:var(--sw-s-3)" data-how-updated>${saved.updated_by ? tr('עודכן ב־{when} על ידי {who}', { when, who: saved.updated_by }) : tr('עודכן ב־{when}', { when })}</div>` : nothing}</div>`;
+  }
+
   render() {
     const perms = energyAccess();
     if (!perms.bills && !perms.manage) return html`<div class="page" data-elec="settings-business" data-state="forbidden">${stateBox('forbidden', 'lock', tr('אין הרשאה לפרטי העסק'))}</div>`;
@@ -470,10 +542,11 @@ export class ElecSettingsBusiness extends ElecBase {
             : html`<sw-field class="terms-n" style="inline-size:132px" unit=${tr('בחודש')}><input class="ltr ${this.errs.day_of_month ? 'err' : ''}" data-day-of-month type="number" min="1" max="31" aria-label=${tr('יום בחודש')} aria-invalid=${this.errs.day_of_month ? 'true' : 'false'} .value=${String(t.day_of_month)} @input=${(e: Event) => (this.terms = { ...t, day_of_month: Number((e.target as HTMLInputElement).value) })} /></sw-field>`}</div>
           ${this.errs.days || this.errs.day_of_month ? html`<div class="msg" role="alert" data-field-error="terms">${this.errs.days || this.errs.day_of_month}</div>` : nothing}</div>
         <sw-field class="fld wide delay" style="max-inline-size:340px" label=${tr('יצירת טיוטה אוטומטית')} unit=${tr('שעות אחרי סוף התקופה')}><input id="dl" class="ltr ${this.errs.delay_hours ? 'err' : ''}" aria-invalid=${this.errs.delay_hours ? 'true' : 'false'} data-delay type="number" min="0" max="72" .value=${this.delay} @input=${(e: Event) => { this.delay = (e.target as HTMLInputElement).value; this.errs = { ...this.errs, delay_hours: '' }; }} />${this.errs.delay_hours ? html`<div class="msg" role="alert" slot="message" data-field-error="delay_hours">${this.errs.delay_hours}</div>` : nothing}</sw-field>
+        ${this.howBlock(s.how_to_pay, edit)}
       </div></fieldset>
-      ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}
+      ${this.error ? alertBox('err', this.error) : nothing}${this.ok ? alertBox('ok', tr('ההגדרות נשמרו')) : nothing}${this.unconfirmed ? alertBox('info', tr('שום שינוי בעמוד הזה לא נשמר, וגם פרטי התשלום נשארו כמו שהיו.')) : nothing}
       ${edit ? html`<div class="row" style="margin-block-start:14px"><sw-button variant="primary" data-save ?disabled=${this.busy} @click=${() => void this.save()}>${tr('שמירה')}</sw-button></div>` : nothing}</div>
-      <div class="card"><div class="hd"><b class="h3">${tr('תצוגה מקדימה')}</b></div><div style="overflow:hidden;max-block-size:320px;border-radius:var(--sw-r-sm)" data-preview><elec-bill-paper .snapshot=${sample(this.biz, t, !!s.logo)} .logo=${logoSrc} hash=""></elec-bill-paper></div></div></div>
+      <div class="card"><div class="hd"><b class="h3">${tr('תצוגה מקדימה')}</b></div><div style="overflow:hidden;max-block-size:320px;border-radius:var(--sw-r-sm)" data-preview><elec-bill-paper .snapshot=${sample(this.biz, t, !!s.logo, this.onPaper ? this.how : null)} .logo=${logoSrc} hash=""></elec-bill-paper></div></div></div>
     </div>`;
   }
 }

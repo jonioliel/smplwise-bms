@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
+import { sizeTold, watchPainted } from './helpers/window-size';
 
 // TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 and TENANTS-STRUCTURE-QUICKSTART-SHORTER-2760
 // (docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md), on the REAL build against a mocked API, Hebrew and English.
@@ -17,7 +19,8 @@ import { settle } from './helpers/settle';
 // The owner's rule: a control screen never scrolls, either way. Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-structure-building-page-2760.spec.ts --workers=1
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-structure-building-page-2760');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
@@ -68,7 +71,7 @@ function editor(d: Data) {
   return {
     building_id: 'b1', building_name: buildingName(d), site_kind: 'residential', revision: 'r1', can_edit: d.edit, can_manage: d.edit,
     units: floors.reduce((n, f) => n + f.units.length, 0), cards: floors.length,
-    floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: !f.units.length, units: f.units.map((u) => ({ ...u, revision: 1, floor_id: f.id,
+    floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, cards: f.units.reduce((m, u) => m + u.cards, 0), removable: !f.units.length, units: f.units.map((u) => ({ ...u, revision: 1, floor_id: f.id,
       entrance: '', sort_order: 0, state: u.cards ? 'occupied' : 'empty', area_centi: null })) })),
     limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },
   };
@@ -107,6 +110,7 @@ async function install(page: Page, lang: Lang, data: Data) {
   await page.route('**/api/v1/tenants/**', (route) => {
     const p = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     if (p === 'tenants/summary') return json(route, summary(data));
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(data));
     if (p === 'tenants/buildings/b1/structure/wizard') return json(route, dryRun(data));
     if (p === 'tenants/buildings/b1/floors' && route.request().method() === 'POST') {
@@ -123,11 +127,12 @@ async function install(page: Page, lang: Lang, data: Data) {
 }
 
 /**
- * The structure screen as drawn, read once its layout has stood still for six frames (a resized window is measured a frame after the
- * browser tells the screen its new size, and a font may still load): how far the page and the shell's scroller overflow, the picture's
+ * The structure screen as drawn, read once the browser has told it the size it has now (on a slow machine that is frames after the window
+ * changed, all of them alike) and its layout has stood still for six frames (a font may still load): how far the page and the shell's scroller overflow, the picture's
  * page (its floors, the height kept for them, the page keys) and the panels' heights. `still`: it did stand still within two seconds.
  */
 async function read(page: Page) {
+  await sizeTold(page);
   await settle(page);
   return page.evaluate(async () => {
     const find = (r: Document | ShadowRoot): HTMLElement | null => {
@@ -629,4 +634,22 @@ test.describe('TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760 the building pictu
       await expect(s.locator('[data-ground] button').nth(1), 'the choice is kept').toHaveAttribute('aria-pressed', 'true');
     });
   }
+
+  // FLAKY-TENANTS-2790: the fit ran a frame after the browser had told the screen its new size, so the layout of the old size was painted in
+  // the new one - 1280x840 scrolled by 16 px and 1280x720 by 5, for some 50 ms, and for over half a second on a slow computer
+  test('a window made lower, then higher: no painted frame scrolls - the new size is fitted before it is painted', async ({ page }, info) => {
+    test.setTimeout(120_000);
+    const width = info.project.name === 'mobile' ? 390 : info.project.name === 'tablet' ? 1024 : 1280;
+    const [low, high] = info.project.name === 'mobile' ? [640, 940] : [600, 900];
+    await page.setViewportSize({ width, height: high });
+    await install(page, 'he', { n: 40, long: true, edit: true });
+    await open(page);
+    const painted = await watchPainted(page);
+    const heights = Array.from({ length: (high - low) / 20 + 1 }, (_, i) => high - 20 * i);
+    for (const height of [...heights, ...heights.slice(0, -1).reverse()]) {
+      await page.setViewportSize({ width, height });
+      expect.soft((await read(page)).overflow, `${width}x${height}: nothing scrolls once the size is told`).toEqual(FITS);
+    }
+    expect(await painted.scrolled(), `${width} px wide, ${low}-${high} px tall: the sizes that were painted scrolling`).toEqual([]);
+  });
 });

@@ -22,9 +22,9 @@ from ..audit import audit
 from ..db import bump_permission_revision, get_setting, new_id, now_iso, permission_revision, unlocked
 from ..errors import ApiError
 from ..i18n import CATALOGUE, t, text
-from ..rbac import Evaluator, INSTALLATION, LEGACY_PERMISSIONS, LOCAL_ID_PREFIX, Principal, ROLES, STATION, STATION_PERMISSIONS, all_roles, authorize, camera_floors, effective_permissions, expand_legacy, permissions_anywhere, admin_count as rbac_admin_count, require, role_name, role_permissions, scope_name
+from ..rbac import Evaluator, INSTALLATION, LEGACY_PERMISSIONS, LOCAL_ID_PREFIX, Principal, ROLES, STATION, STATION_PERMISSIONS, all_roles, authorize, camera_floors, effective_permissions, entry_names, expand_legacy, permissions_anywhere, admin_count as rbac_admin_count, require, role_name, role_permissions, scope_name
 from ..remote_channel import is_remote
-from . import playback as pb, revocation
+from . import customer_rights, playback as pb, revocation
 from .timeutil import parse_utc
 
 
@@ -462,11 +462,16 @@ PERMISSION_LABELS: dict[str, str] = {
     # holds one; the built-in roles tenants_manager / tenants_committee / tenants_treasurer and system_admin do (roles.json). The committee
     # visibility settings are a second condition on top of the permission (services/tenants/access.py). Sensitive: phones, file, export,
     # reveal, urgent, receipts, payments.manage, configure.
-    "tenants.view": "קשרי דיירים: צפייה בדירות ובכרטיסי הדיירים (בלי מספרי טלפון)",
+    # CUSTOMER-ROLE-2800: the customers behind the bills, without the prices, the settings and the meters that energy.manage / water.manage carry, and
+    # without the acts on a bill that stay with energy.bills / water.bills (paid, void, correct). Both SENSITIVE, both for the whole installation only
+    # (services/customer_rights.py); held by the built-in role customers_manager alone.
+    "customers.manage": "לקוחות: הוספה, עריכה, התאמה לדיירים, החלפה, וחשבונות חשמל ומים",
+    "customers.bills": "לקוחות: סכומים, הפקת חיובים וסימון שנשלחו",
+    "tenants.view": "קשרי דיירים: צפייה ביחידות ובכרטיסי הדיירים (בלי מספרי טלפון)",
     "tenants.manage": "קשרי דיירים: ניהול כרטיסי דיירים, ייבוא, שליחת קישור לאפליקציה וניתוק טלפונים",
-    "tenants.structure": "קשרי דיירים: עריכת מבנה הדירות (אשף, קומות, איחוד והסרה)",
+    "tenants.structure": "קשרי דיירים: עריכת מבנה היחידות (אשף, קומות, איחוד והסרה)",
     "tenants.phones": "קשרי דיירים: צפייה במספרי הטלפון של הדיירים (כל חשיפה נרשמת)",
-    "tenants.file": "קשרי דיירים: תיק דייר ותיק דירה מלאים",
+    "tenants.file": "קשרי דיירים: תיק דייר ותיק יחידה מלאים",
     "tenants.file.export": "קשרי דיירים: ייצוא תיק או יומן פעילות (נרשם)",
     "tenants.reveal": "קשרי דיירים: הצגת ערך מוסתר בתיק (נרשמת)",
     "tenants.messages.send": "קשרי דיירים: כתיבה ושליחה של הודעות לדיירים",
@@ -608,6 +613,7 @@ def _users(conn: sqlite3.Connection, principal: Principal) -> list[dict[str, Any
     for entry in ha_user_auth.STORE.chains():
         uid = entry["session"].principal.user_id
         remote_live[uid] = remote_live.get(uid, 0) + 1
+    entries = entry_names(conn, principal)
     groups_of: dict[str, list[dict[str, str]]] = {}
     for r in conn.execute("SELECT m.user_id, g.id, g.name FROM group_members m JOIN groups g ON g.id = m.group_id").fetchall():
         groups_of.setdefault(r["user_id"], []).append({"id": r["id"], "name": r["name"]})
@@ -631,7 +637,7 @@ def _users(conn: sqlite3.Connection, principal: Principal) -> list[dict[str, Any
             "first_seen_at": (v or {}).get("first_seen_at"),
             "last_seen_at": (v or {}).get("last_seen_at"),
             "groups": groups_of.get(uid, []),
-            "bindings": _user_bindings(conn, uid),
+            "bindings": entries(_user_bindings(conn, uid)),
             "is_self": uid == principal.user_id,
             "remote_access": remote_basis is not None,
             "remote_access_basis": remote_basis,  # flag | admin_default | None; the admin default is the setting's, not the user's switch
@@ -794,6 +800,8 @@ def check_delegation(conn: sqlite3.Connection, principal: Principal, role_id: st
     if op == "bind" and effect == "allow" and scope[0] == STATION and set(role_permissions(conn, role_id)) - STATION_PERMISSIONS:
         # SEC-WXD L4: a station binding grants nothing above or beside itself - an ALLOW there carries the door permissions only
         raise ApiError(422, "scope_not_allowed_for_role", t("rbac.station_door_roles_only"), details={"role_id": role_id})
+    if op == "bind":
+        customer_rights.refuse_smaller(role_id, role_permissions(conn, role_id), [scope[0]])
     if full_authority(conn, principal):
         return
     if scope[0] == "camera" and not scope_in_reach(conn, principal, scope):

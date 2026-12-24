@@ -24,9 +24,13 @@ What is here:
   duplicate's values, the duplicate is removed, and the activity row `card.merged` and the audit row `tenants.card.merged` carry both
   card ids (owner answer Q25 of 16.12).
 
+UNIT-TYPES-2780: every plan carries the unit's TYPE beside its kind (what it is called beside what it behaves like -
+services/tenants/unit_types.py): the wizard and its per-floor exceptions take a type, new units without one take the floor's or the
+building's default, and the copy of a floor copies the types.
+
 Rules held for every write: a unit with live cards is never removed (the wizard keeps it and says so - `blocked`); a card never ends up
-on a removed unit; labels stay unique per building among live units (case-insensitive), checked on the FINAL set of a plan, so a
-renumbering never collides with itself; a multi-row write runs inside a SAVEPOINT, so a refusal half-way (a phone number that already
+on a removed unit; a number stands once per building under one type among live units (case-insensitive), checked on the FINAL set of a
+plan, so a renumbering never collides with itself; a multi-row write runs inside a SAVEPOINT, so a refusal half-way (a phone number that already
 sits in the target apartment) leaves nothing behind even though the request's own transaction commits its refusal audit rows. Every
 change writes its activity rows (`activity.record`, content-free details with `via`) and the runs their audit rows."""
 from __future__ import annotations
@@ -38,13 +42,13 @@ import secrets
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from ...audit import audit
 from ...db import new_id, now_iso
 from ...i18n import Msg, register, t
 from .. import catalog_store
-from . import activity, card_units, store
+from . import activity, card_units, store, unit_types
 from .activity import Actor
 from .model import LABEL_MAX, UNIT_KINDS, FieldInvalid, choice, clean_text
 from .store import TenantsError
@@ -72,6 +76,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     # never applied and one card read "ביחידה 1 כרטיסים"; the count stands after the verb now ("ליחידה יש כרטיס אחד")
     "unit_has_cards": ("ליחידה יש {n} כרטיסים. יש להעביר כל כרטיס ליחידה אחרת לפני ההסרה.",
                        "The unit holds {n} cards. Move them to another unit before removing it."),
+    # CUSTOMER-REVIEW-2790: `{who}` is one name or several with commas, so the sentence never bends to it
+    "unit_held": ("{unit}: רשום כאן לקוח ({who}). כדי להסיר צריך לאשר שהרישום שלו מסתיים.",
+                  "{unit} has a customer ({who}). To remove it, confirm that the customer's stay ends."),
+    "merge_customers": ("לא בוצע: שתי היחידות רשומות על לקוחות שונים ({unit_a}: {who_a}, {unit_b}: {who_b}). יש לסיים קודם את הרישום של אחד מהם, או לעשות החלפת לקוח.",
+                        "Not done: the two units belong to different customers ({unit_a}: {who_a}, {unit_b}: {who_b}). End the stay of one of them first, or do a customer turnover."),
     "merge_same": ("אי אפשר לאחד יחידה עם עצמה.", "A unit cannot be merged with itself."),
     "import_stale": ("מבנה הבניין או הכרטיסים השתנו מאז התצוגה המקדימה. יש להעלות את הקובץ שוב.",
                      "The building or its cards changed since the preview. Upload the file again."),
@@ -81,19 +90,20 @@ TEXTS: dict[str, tuple[str, str]] = {
     "import_format": ("אפשר לייבא קובץ CSV או Excel (xlsx) בלבד.", "Only a CSV or an Excel (xlsx) file can be imported."),
     "import_invalid": ("לא ניתן לקרוא את הקובץ.", "The file cannot be read."),
     "import_encoding": ("קידוד הקובץ אינו נתמך. יש לשמור אותו כ-CSV UTF-8.", "The file's encoding is not supported. Save it as CSV UTF-8."),
-    "import_header": ("שורת הכותרת חייבת לכלול עמודת קומה ועמודת דירה, כל עמודה פעם אחת.",
+    "import_header": ("שורת הכותרת חייבת לכלול עמודת קומה ועמודת יחידה, כל עמודה פעם אחת.",
                       "The header row must name a floor column and a unit column, each once."),
     "import_empty": ("אין בקובץ שורות לייבוא.", "The file has no rows to import."),
     "import_busy": ("קובץ אחר נקרא כרגע. יש לנסות שוב בעוד רגע.", "Another file is being read. Try again in a moment."),
     "floor_full": ("בקומה כבר {limit} יחידות, המספר המרבי לקומה.", "The floor already holds {limit} units, the most a floor may hold."),
     "unit_not_empty": ("ביחידה יש כרטיסים, ולכן אי אפשר לסמן אותה כריקה. יש להעביר את הכרטיסים קודם.",
                        "The unit holds cards, so it cannot be marked vacant. Move the cards first."),
-    "unit_vacant": ("היחידה {unit} מסומנת כריקה ואינה מקבלת כרטיסים. יש לשנות את סוגה קודם או לבחור יחידה אחרת.",
-                    "Unit {unit} is marked vacant and takes no cards. Change its kind first or choose another unit."),
-    "move_phone_taken": ("לא בוצע: למספר הטלפון של {who} כבר יש כרטיס ביחידה {unit}. יש למחוק את אחד משני הכרטיסים ואז לנסות שוב.",
-                         "Not done: the phone number of {who} already has a card in unit {unit}. Remove one of the two cards, then try again."),
-    "move_phone_limit": ("לא בוצע: ביחידה {unit} יהיו יותר מ-{limit} מספרי טלפון. יש להסיר כרטיסים או להגדיל את המספר בהגדרות.",
-                         "Not done: unit {unit} would hold more than {limit} phone numbers. Remove cards or raise the number in the settings."),
+    # UNIT-TYPES-2780: `{unit}` is the unit's own name ("חדר 304"), so no sentence writes a word before it or bends to its gender
+    "unit_vacant": ("{unit}: היחידה מסומנת כריקה ולכן לא מקבלת כרטיסים. יש לבטל קודם את הסימון, או לבחור יחידה אחרת.",
+                    "{unit} is marked vacant and takes no cards. Clear the mark first, or choose another one."),
+    "move_phone_taken": ("לא בוצע: ל{who} כבר יש כרטיס עם אותו מספר טלפון במקום היעד ({unit}). יש למחוק את אחד משני הכרטיסים ואז לנסות שוב.",
+                         "Not done: the phone number of {who} already has a card in {unit}. Remove one of the two cards, then try again."),
+    "move_phone_limit": ("לא בוצע: במקום היעד ({unit}) יהיו יותר מ-{limit} מספרי טלפון. יש להסיר כרטיסים או להגדיל את המספר בהגדרות.",
+                         "Not done: {unit} would hold more than {limit} phone numbers. Remove cards or raise the number in the settings."),
     "floor_not_ours": ("אפשר להסיר כאן רק קומה שנוספה במסך הזה. קומה אחרת מוסרים בעץ האתר.",
                        "Only a floor added on this screen can be removed here. Remove other floors in the site tree."),
     "floor_not_empty": ("בקומה יש יחידות. יש להסיר או להעביר אותן קודם.", "The floor holds units. Remove or move them first."),
@@ -127,8 +137,12 @@ def live_floors(conn: sqlite3.Connection, building_id: str) -> list[dict[str, An
 
 def _units(conn: sqlite3.Connection, building_id: str) -> list[dict[str, Any]]:
     """Every live unit of the building (also on a floor the tree removed), with its live card count (the cards that hold it as an extra
-    unit included - TENANTS-MULTI-UNIT: such a unit is never removed by the wizard and needs a target to be removed)."""
-    return [dict(r) for r in conn.execute(
+    unit included - TENANTS-MULTI-UNIT: such a unit is never removed by the wizard and needs a target to be removed). `held`: it has a
+    customer (CUSTOMER-REVIEW-2790)."""
+    from .. import customer_places
+
+    held = customer_places.held_units(conn)
+    return [{**dict(r), "held": r["id"] in held} for r in conn.execute(
         "SELECT u.*, f.building_id AS building_id, f.deleted_at AS floor_deleted_at, "
         "(SELECT COUNT(*) FROM tenant_cards c WHERE c.unit_id = u.id AND c.removed_at IS NULL) "
         "+ (SELECT COUNT(*) FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id WHERE l.unit_id = u.id AND c.removed_at IS NULL) AS cards "
@@ -146,13 +160,15 @@ def units_by_floor(conn: sqlite3.Connection, building_id: str) -> dict[str, list
 
 
 def revision_token(conn: sqlite3.Connection, building_id: str) -> str:
-    """Changes whenever a floor of the building or any of its units changes (a unit write always bumps the unit's revision)."""
+    """Changes whenever a floor of the building or any of its units, or a unit type, changes (a unit write always bumps the unit's revision)."""
     h = hashlib.sha256()
     for f in conn.execute("SELECT id, level, name, sort_order FROM floors WHERE building_id = ? AND deleted_at IS NULL ORDER BY id", (building_id,)):
         h.update(f"f|{f[0]}|{f[1]}|{f[2]}|{f[3]}\n".encode())
     for u in conn.execute("SELECT u.id, u.revision, u.floor_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id "
                           "WHERE f.building_id = ? AND u.deleted_at IS NULL ORDER BY u.id", (building_id,)):
         h.update(f"u|{u[0]}|{u[1]}|{u[2]}\n".encode())
+    for t_ in conn.execute("SELECT key, revision FROM tenant_unit_types ORDER BY key"):  # UNIT-TYPES-2780: a plan names types
+        h.update(f"t|{t_[0]}|{t_[1]}\n".encode())
     return h.hexdigest()[:20]
 
 
@@ -166,11 +182,26 @@ def cards_token(conn: sqlite3.Connection, building_id: str) -> str:
 
 
 def editor_view(conn: sqlite3.Connection, building_id: str) -> dict[str, Any]:
-    """{floors: [{id, name, level, units: [unit rows with `cards`]}], revision, units, cards} - the units in their place order."""
+    """{floors: [{id, name, level, cards, units: [unit rows with `cards`]}], revision, units, cards} - the units in their place order; the
+    `cards` of a floor and of the building count a person once (store.people)."""
+    from .store import held, people
+
     by_floor = units_by_floor(conn, building_id)
-    floors = [{"id": f["id"], "name": f["name"], "level": f["level"], "units": by_floor.get(f["id"], [])} for f in live_floors(conn, building_id)]
+    on_floor, total = people(held(conn, building_id))
+    floors = [{"id": f["id"], "name": f["name"], "level": f["level"], "cards": on_floor.get(f["id"], 0), "units": by_floor.get(f["id"], [])}
+              for f in live_floors(conn, building_id)]
     units = [u for f in floors for u in f["units"]]
-    return {"floors": floors, "revision": revision_token(conn, building_id), "units": len(units), "cards": sum(u["cards"] for u in units)}
+    of_building, of_floor = unit_types.defaults(conn, building_id)
+    for f in floors:
+        f["default_type"] = of_floor.get(f["id"])
+    return {"floors": floors, "revision": revision_token(conn, building_id), "units": len(units), "cards": total, "default_type": of_building}
+
+
+Placed = tuple[str, str | None]  # (a case-folded label, the type it stands under; None = nobody knows, the number is taken for every type)
+
+
+def _placed(types: dict[str, unit_types.UnitType], units: Iterable[dict[str, Any]]) -> set[Placed]:
+    return {(u["label"].casefold(), unit_types.type_key_of(types, u)) for u in units}
 
 
 def taken_labels(conn: sqlite3.Connection, building_id: str, exclude: set[str] | None = None) -> set[str]:
@@ -222,6 +253,13 @@ def _int(value: Any, field_name: str, lo: int, hi: int) -> int:
 
 # ---------------------------------------------------------------- the wizard input
 
+def _choice_of(body: dict[str, Any], name: str, older: str, prefix: str, types: Iterable[str]) -> str | None:
+    """A type of the request (`name`) or the older kind (`older`); None when neither is given."""
+    if body.get(name) is not None:
+        return choice(body[name], prefix + name, tuple(types))
+    return choice(body[older], prefix + older, UNIT_KINDS) if body.get(older) is not None else None
+
+
 @dataclass(frozen=True)
 class FloorAdd:
     level: int
@@ -230,7 +268,8 @@ class FloorAdd:
 
 @dataclass(frozen=True)
 class FloorRule:
-    """A per-floor exception: an existing floor by id, or a floor (existing or added) by level; `count` units, `kind` for all of them."""
+    """A per-floor exception: an existing floor by id, or a floor (existing or added) by level; `count` units, `kind` (a type of
+    UNIT-TYPES-2780 or `vacant`) for all of them."""
     floor_id: str | None
     level: int | None
     count: int
@@ -240,17 +279,18 @@ class FloorRule:
 @dataclass(frozen=True)
 class WizardSpec:
     per_floor: int
-    default_kind: str = "apartment"
+    default_kind: str | None = None  # a type or `vacant`; None = the floor's default, the building's, an apartment (UNIT-TYPES-2780)
     numbering: str = "run"
     start: int = 1
     add_floors: tuple[FloorAdd, ...] = ()
     exceptions: tuple[FloorRule, ...] = field(default=())
 
     @classmethod
-    def parse(cls, body: dict[str, Any]) -> "WizardSpec":
-        """The request body (without apply / revision / plan); FieldInvalid on any bad value."""
+    def parse(cls, body: dict[str, Any], types: Iterable[str] = ()) -> "WizardSpec":
+        """The request body (without apply / revision / plan); FieldInvalid on any bad value. `types`: the types that can be chosen
+        (`default_type`, an exception's `type`); `default_kind` and `kind` are the older names of the same two."""
         per_floor = _int(body.get("per_floor"), "per_floor", 0, PER_FLOOR_MAX)
-        kind = choice(body.get("default_kind", "apartment"), "default_kind", UNIT_KINDS)
+        kind = _choice_of(body, "default_type", "default_kind", "", types)
         numbering = choice(body.get("numbering", "run"), "numbering", NUMBERINGS)
         start = _int(body.get("start", 1), "start", 0, START_MAX)
         raw_adds = body.get("add_floors") or []
@@ -269,7 +309,7 @@ class WizardSpec:
             raise FieldInvalid("exceptions", "too_many")
         rules: list[FloorRule] = []
         for r in raw_rules:
-            if not isinstance(r, dict) or set(r) - {"floor_id", "level", "count", "kind"}:
+            if not isinstance(r, dict) or set(r) - {"floor_id", "level", "count", "kind", "type"}:
                 raise FieldInvalid("exceptions", "shape")
             fid, level = r.get("floor_id"), r.get("level")
             if (fid is None) == (level is None):
@@ -278,9 +318,7 @@ class WizardSpec:
                 raise FieldInvalid("exceptions.floor_id", "type")
             if level is not None:
                 level = _int(level, "exceptions.level", LEVEL_MIN, LEVEL_MAX)
-            rk = r.get("kind")
-            rules.append(FloorRule(fid, level, _int(r.get("count"), "exceptions.count", 0, PER_FLOOR_MAX),
-                                   choice(rk, "exceptions.kind", UNIT_KINDS) if rk is not None else None))
+            rules.append(FloorRule(fid, level, _int(r.get("count"), "exceptions.count", 0, PER_FLOOR_MAX), _choice_of(r, "type", "kind", "exceptions.", types)))
         return cls(per_floor, kind, numbering, start, tuple(adds), tuple(rules))
 
 
@@ -298,6 +336,8 @@ class Slot:
     from_kind: str | None = None
     sort_order: int = 0
     from_sort: int | None = None
+    type: str | None = None  # UNIT-TYPES-2780: what the unit is; None = a vacant unit nobody gave a type
+    from_type: str | None = None
 
 
 @dataclass
@@ -309,17 +349,26 @@ class PlanFloor:
     slots: list[Slot]
 
 
-def _resize(existing: list[dict[str, Any]], want: int, *, kind_all: str | None, new_kinds: list[str]) -> list[Slot]:
-    """Keep the first `want` units, remove the rest - except a unit with cards, which stays (`blocked`); add new units for the gap.
-    `kind_all` (an explicit kind for the floor) applies to every kept unit, but a unit with cards never becomes `vacant`."""
+Kinded = tuple[str, str | None]  # (the kind a unit behaves like, its type)
+
+
+def _kinded(types: dict[str, unit_types.UnitType], choice_: str, was: str | None = None) -> Kinded:
+    """What a chosen type (or `vacant`, which keeps the type the unit had) makes of a unit."""
+    return ("vacant", was) if choice_ == "vacant" else (types[choice_].base, choice_)
+
+
+def _resize(types: dict[str, unit_types.UnitType], existing: list[dict[str, Any]], want: int, *, kind_all: str | None, new_kinds: list[Kinded]) -> list[Slot]:
+    """Keep the first `want` units, remove the rest - except a unit with cards or a customer, which stays (`blocked`); add new units for the gap.
+    `kind_all` (an explicit type for the floor) applies to every kept unit, but a unit with cards never becomes `vacant`."""
     slots: list[Slot] = []
     for i, u in enumerate(existing):
-        kind = kind_all if kind_all and not (kind_all == "vacant" and u["cards"]) else u["kind"]
-        action = "keep" if i < want else ("blocked" if u["cards"] else "remove")
-        slots.append(Slot(u["id"], u["label"], kind if action != "remove" else u["kind"], u["cards"], action, u["label"], u["kind"],
-                          u["sort_order"], u["sort_order"]))
+        was = unit_types.type_key_of(types, u)
+        action = "keep" if i < want else ("blocked" if u["cards"] or u["held"] else "remove")
+        kind, key = (u["kind"], was) if action == "remove" or not kind_all or (kind_all == "vacant" and u["cards"]) else _kinded(types, kind_all, was)
+        slots.append(Slot(u["id"], u["label"], kind, u["cards"], action, u["label"], u["kind"], u["sort_order"], u["sort_order"], key, was))
     for k in range(max(0, want - len(existing))):
-        slots.append(Slot(None, "", new_kinds[len(existing) + k] if len(existing) + k < len(new_kinds) else new_kinds[-1]))
+        kind, key = new_kinds[len(existing) + k] if len(existing) + k < len(new_kinds) else new_kinds[-1]
+        slots.append(Slot(None, "", kind, type=key))
     return slots
 
 
@@ -339,7 +388,7 @@ def _with_letter(base: str, taken: set[str]) -> str:
     return f"{base}-{n}"
 
 
-def _finish(floors: list[PlanFloor], numbering: str, start: int, outside: set[str]) -> None:
+def _finish(floors: list[PlanFloor], numbering: str, start: int, outside: set[Placed]) -> None:
     """Give every live slot its final label (by `numbering`) and place; mark changes; refuse a collision in the final set."""
     live = [(f, s) for f in floors for s in f.slots if s.action != "remove"]
     if numbering == "run":
@@ -352,8 +401,8 @@ def _finish(floors: list[PlanFloor], numbering: str, start: int, outside: set[st
             for k, s in enumerate((s for s in f.slots if s.action != "remove"), start=1):
                 s.label = f"{f.level}{k:0{pad}d}"
     else:  # keep: existing labels stay; new units continue after the building's highest number
-        nxt = max(_max_int(s.label for _f, s in live if s.id), _max_int(outside), start - 1) + 1
-        used = {s.label.casefold() for _f, s in live if s.id} | outside
+        nxt = max(_max_int(s.label for _f, s in live if s.id), _max_int(label for label, _t in outside), start - 1) + 1
+        used = {s.label.casefold() for _f, s in live if s.id} | {label for label, _t in outside}
         for _f, s in live:
             if s.id is None and not s.label:
                 while str(nxt).casefold() in used:
@@ -361,28 +410,31 @@ def _finish(floors: list[PlanFloor], numbering: str, start: int, outside: set[st
                 s.label = str(nxt)
                 used.add(s.label.casefold())
                 nxt += 1
-    seen: set[str] = set()
+    seen: dict[str, set[str | None]] = {}
+    for label, key in outside:
+        seen.setdefault(label, set()).add(key)
     for _f, s in live:
-        key = s.label.casefold()
-        if not s.label or len(s.label) > LABEL_MAX or key in seen or key in outside:
+        there = seen.setdefault(s.label.casefold(), set())
+        if not s.label or len(s.label) > LABEL_MAX or any(unit_types.clashes(s.type, key) for key in there):
             raise TenantsError("tenants_label_taken", 409, {"field": "label"})
-        seen.add(key)
+        there.add(s.type)
     for f in floors:
         for k, s in enumerate((s for s in f.slots if s.action != "remove"), start=1):
             s.sort_order = k * SORT_STEP
-            if s.action == "keep" and (s.label != s.from_label or s.kind != s.from_kind):
+            if s.action == "keep" and (s.label != s.from_label or s.kind != s.from_kind or s.type != s.from_type):
                 s.action = "change"
 
 
 def _plan_answer(conn: sqlite3.Connection, building_id: str, floors: list[PlanFloor]) -> dict[str, Any]:
     out_floors = []
+    namer = unit_types.names(conn)
     totals = {"floors_added": 0, "created": 0, "changed": 0, "renamed": 0, "removed": 0, "blocked": 0, "units_after": 0}
     for f in floors:
         totals["floors_added"] += int(f.new)
         units = []
         for s in f.slots:
             units.append({"id": s.id, "label": s.label, "kind": s.kind, "cards": s.cards, "action": s.action, "from_label": s.from_label,
-                          "from_kind": s.from_kind})
+                          "from_kind": s.from_kind, "type": s.type, "from_type": s.from_type, "unit_name": namer.compose(s.type, s.label)})
             totals["created"] += s.action == "create"
             totals["changed"] += s.action == "change"
             totals["removed"] += s.action == "remove"
@@ -391,7 +443,7 @@ def _plan_answer(conn: sqlite3.Connection, building_id: str, floors: list[PlanFl
             totals["units_after"] += s.action != "remove"
         out_floors.append({"floor_id": f.floor_id, "level": f.level, "name": f.name, "new": f.new, "units": units})
     revision = revision_token(conn, building_id)
-    digest = hashlib.sha256(json.dumps({"r": revision, "f": [[f.floor_id, f.level, f.name, [[s.id, s.label, s.kind, s.action, s.sort_order]
+    digest = hashlib.sha256(json.dumps({"r": revision, "f": [[f.floor_id, f.level, f.name, [[s.id, s.label, s.kind, s.type, s.action, s.sort_order]
                                                                                               for s in f.slots]] for f in floors]},
                                        ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:24]
     return {"revision": revision, "plan": digest, "floors": out_floors, "totals": totals, "_floors": floors}
@@ -426,22 +478,29 @@ def wizard_plan(conn: sqlite3.Connection, building_id: str, spec: WizardSpec) ->
                 raise FieldInvalid("exceptions", "duplicate")
             rule_of[i] = rule
     by_floor = units_by_floor(conn, building_id)
+    types = unit_types.load(conn)
+    of_building, of_floor = unit_types.defaults(conn, building_id)
+    fallback = unit_types.fallback(conn, building_id)
     for i, f in enumerate(floors):
         rule = rule_of.get(i)
         want = rule.count if rule else spec.per_floor
         kind_all = rule.kind if rule else None
-        f.slots = _resize(by_floor.get(f.floor_id or "", []), want, kind_all=kind_all, new_kinds=[kind_all or spec.default_kind])
+        usual = (spec.default_kind if spec.default_kind != "vacant" else None) or of_floor.get(f.floor_id or "") or of_building
+        f.slots = _resize(types, by_floor.get(f.floor_id or "", []), want, kind_all=kind_all,
+                          new_kinds=[_kinded(types, kind_all or spec.default_kind or usual or fallback, usual)])
     _finish(floors, spec.numbering, spec.start, _outside_labels(conn, building_id))
     return _plan_answer(conn, building_id, floors)
 
 
-def _outside_labels(conn: sqlite3.Connection, building_id: str) -> set[str]:
+def _outside_labels(conn: sqlite3.Connection, building_id: str) -> set[Placed]:
     """Labels of live units that sit on a floor the tree removed: still taken, never part of a plan."""
-    return {u["label"].casefold() for u in _units(conn, building_id) if u["floor_deleted_at"] is not None}
+    return _placed(unit_types.load(conn), (u for u in _units(conn, building_id) if u["floor_deleted_at"] is not None))
 
 
 def _execute(conn: sqlite3.Connection, building_id: str, floors: list[PlanFloor], actor: Actor, via: str) -> None:
-    now = now_iso()
+    from .. import customer_places
+
+    now, types = now_iso(), unit_types.load(conn)
     for f in floors:
         if f.new:
             f.floor_id = insert_floor(conn, building_id, f.name, f.level, actor)
@@ -455,21 +514,26 @@ def _execute(conn: sqlite3.Connection, building_id: str, floors: list[PlanFloor]
                                    (now, now, s.id))
                 if cur.rowcount != 1:
                     raise TenantsError("tenants_unit_has_cards", 409)
+                customer_places.unit_removed(conn, {"id": s.id, "floor_id": f.floor_id}, actor)
                 activity.record(conn, action="unit.removed", actor=actor, unit_id=s.id, building_id=building_id, detail={"via": via})
             elif s.id is None:
                 uid = new_id()
-                conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, ?, ?)",
-                             (uid, f.floor_id, s.label, s.kind, s.sort_order, now, now))
+                kind, stored = unit_types.columns(types, s.type, s.kind == "vacant")
+                conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, type_key, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)",
+                             (uid, f.floor_id, s.label, kind, stored, s.sort_order, now, now))
                 s.id = uid
                 activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=building_id, detail={"kind": s.kind, "via": via})
-            elif s.label != s.from_label or s.kind != s.from_kind or s.sort_order != s.from_sort:
-                conn.execute("UPDATE tenant_units SET label = ?, kind = ?, sort_order = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
-                             (s.label, s.kind, s.sort_order, now, s.id))
+            elif s.label != s.from_label or s.kind != s.from_kind or s.type != s.from_type or s.sort_order != s.from_sort:
+                kind, stored = unit_types.columns(types, s.type, s.kind == "vacant")
+                conn.execute("UPDATE tenant_units SET label = ?, kind = ?, type_key = ?, sort_order = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
+                             (s.label, kind, stored, s.sort_order, now, s.id))
                 detail: dict[str, Any] = {}
                 if s.label != s.from_label:
                     detail["label"] = _change(s.from_label, s.label)
                 if s.kind != s.from_kind:
                     detail["kind"] = _change(s.from_kind, s.kind)
+                if s.type != s.from_type:
+                    detail["type"] = _change(s.from_type, s.type)
                 if detail:
                     activity.record(conn, action="unit.updated", actor=actor, unit_id=s.id, building_id=building_id, detail={**detail, "via": via})
 
@@ -597,8 +661,10 @@ def next_label(conn: sqlite3.Connection, building_id: str, floor_id: str) -> str
     return str(n)
 
 
-def add_unit(conn: sqlite3.Connection, *, floor_id: str, label: Any = None, kind: Any = "apartment", entrance: Any = "", actor: Actor) -> dict[str, Any]:
-    """One unit at the end of its floor; with no label it takes the letter rule of `next_label`. Neighbours are never touched."""
+def add_unit(conn: sqlite3.Connection, *, floor_id: str, label: Any = None, kind: Any = None, entrance: Any = "", actor: Actor, type_key: Any = None,
+             vacant: bool = False) -> dict[str, Any]:
+    """One unit at the end of its floor; with no label it takes the letter rule of `next_label`, with no type the floor's or the
+    building's default. Neighbours are never touched."""
     from .access import building_of_floor
 
     building_id = building_of_floor(conn, floor_id)
@@ -609,7 +675,7 @@ def add_unit(conn: sqlite3.Connection, *, floor_id: str, label: Any = None, kind
     units = units_by_floor(conn, building_id).get(floor_id, [])
     check_room(conn, building_id, floor_id, units=units)
     order = max((u["sort_order"] for u in units), default=0) + SORT_STEP
-    return store.create_unit(conn, floor_id=floor_id, label=label, kind=kind if kind is not None else "apartment", entrance=entrance or "",
+    return store.create_unit(conn, floor_id=floor_id, label=label, kind=kind, type_key=type_key, vacant=vacant, entrance=entrance or "",
                              sort_order=order, actor=actor)
 
 
@@ -621,10 +687,10 @@ def check_room(conn: sqlite3.Connection, building_id: str, floor_id: str, units:
         raise TenantsError("tenants_floor_full", 409, {"limit": PER_FLOOR_MAX})
 
 
-def check_not_vacant(target: dict[str, Any]) -> None:
+def check_not_vacant(conn: sqlite3.Connection, target: dict[str, Any]) -> None:
     """Review F-08: a vacant unit takes no card (a move or a merge into it is refused)."""
     if target["kind"] == "vacant":
-        raise TenantsError("tenants_unit_vacant", 409, {"unit": target["label"]})
+        raise TenantsError("tenants_unit_vacant", 409, {"unit": target["label"], "unit_name": unit_types.names(conn).of(target)})
 
 
 MERGE_FILL = ("lives_from", "lives_until", "note")  # blank fields of the surviving card that a merged duplicate fills
@@ -663,7 +729,7 @@ def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], ac
     moved = merged = 0
     cards = store.cards_of_unit(conn, unit_id)
     if cards:
-        check_not_vacant(target)
+        check_not_vacant(conn, target)
     for c in cards:
         if merge_duplicates and _merge_duplicate(conn, c, target, actor):
             merged += 1
@@ -672,9 +738,11 @@ def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], ac
             store.move_card(conn, c["id"], c["revision"], target["id"], actor=actor)
         except TenantsError as e:
             if e.code == "tenants_phone_taken":
-                raise TenantsError("tenants_move_phone_taken", 409, {"card": c["id"], "name": c["name"], "unit": target["label"]}) from e
+                raise TenantsError("tenants_move_phone_taken", 409, {"card": c["id"], "name": c["name"], "unit": target["label"],
+                                                                     "unit_name": unit_types.names(conn).of(target)}) from e
             if e.code == "tenants_phone_limit":
-                raise TenantsError("tenants_move_phone_limit", 409, {"limit": e.details.get("limit"), "unit": target["label"]}) from e
+                raise TenantsError("tenants_move_phone_limit", 409, {"limit": e.details.get("limit"), "unit": target["label"],
+                                                                     "unit_name": unit_types.names(conn).of(target)}) from e
             raise
         moved += 1
     return moved, merged
@@ -683,12 +751,21 @@ def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], ac
 def _relink(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], actor: Actor, via: str) -> int:
     """TENANTS-MULTI-UNIT: the cards that hold `unit_id` as an extra unit follow it to `target` (a vacant target takes none)."""
     if card_units.live_link_count(conn, unit_id):
-        check_not_vacant(target)
+        check_not_vacant(conn, target)
     return card_units.relink_unit(conn, unit_id, target, actor=actor, via=via)
 
 
-def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_to: str | None, actor: Actor) -> int:
-    """Remove a unit; one that holds cards only with `move_to` (every card moves, or nothing happens). Returns the cards moved."""
+def held_refusal(conn: sqlite3.Connection, unit: dict[str, Any], who: list[str]) -> TenantsError:
+    """CUSTOMER-REVIEW-2790: a unit with a customer is removed only after somebody said yes to his name."""
+    return TenantsError("tenants_unit_held", 409, {"unit": unit["label"], "unit_name": unit_types.names(conn).of(unit), "customers": who})
+
+
+def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_to: str | None, actor: Actor,
+                leaves: Callable[[dict[str, Any]], None] | None = None) -> int:
+    """Remove a unit; one that holds cards only with `move_to` (every card moves, or nothing happens). Returns the cards moved. `leaves` is
+    asked about its customer before anything is written; whoever holds it then holds it no more (services/customer_places)."""
+    from .. import customer_places
+
     unit = store.get_unit(conn, unit_id)
     if unit is None:
         raise TenantsError("tenants_unit_gone", 404)
@@ -697,6 +774,8 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_t
     cards = len(store.cards_of_unit(conn, unit_id)) + card_units.live_link_count(conn, unit_id)  # TENANTS-MULTI-UNIT: linked people too
     if cards and not move_to:
         raise TenantsError("tenants_unit_has_cards", 409, {"cards": cards})
+    if leaves:
+        leaves(unit)
     with atomic(conn):
         moved = 0
         if cards:
@@ -708,13 +787,17 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_t
             moved, _merged = _move_all(conn, unit_id, target, actor)
             _relink(conn, unit_id, target, actor, "unit_removed")
         store.remove_unit(conn, unit_id, revision, actor=actor)
+        customer_places.unit_removed(conn, unit, actor)
     return moved
 
 
 def merge(conn: sqlite3.Connection, unit_id: str, revision: int, *, into: str, into_revision: int, label: Any = None,
           actor: Actor, merge_duplicates: bool = False) -> tuple[dict[str, Any], int, int]:
     """Merge `unit_id` into `into`: its cards move (a duplicate number merges into the target's card with `merge_duplicates`), it is
-    closed with `merged_into`, and `into` may take a new label - one transaction. Returns (the surviving unit, cards moved, cards merged)."""
+    closed with `merged_into`, its customer goes on in `into` (services/customer_places; two different customers are refused), and `into` may
+    take a new label - one transaction. Returns (the surviving unit, cards moved, cards merged)."""
+    from .. import customer_places, customers
+
     unit = store.get_unit(conn, unit_id)
     target = store.get_unit(conn, into)
     if unit is None or target is None or target["building_id"] != unit["building_id"]:
@@ -723,12 +806,17 @@ def merge(conn: sqlite3.Connection, unit_id: str, revision: int, *, into: str, i
         raise TenantsError("tenants_merge_same", 422, {"field": "into"})
     if unit["revision"] != revision or target["revision"] != into_revision:
         raise TenantsError("tenants_unit_moved", 409)
+    two = customer_places.two_customers(conn, unit, target) if customers.enabled(conn) else None
+    if two:
+        name = unit_types.names(conn).of
+        raise TenantsError("tenants_merge_customers", 409, {"units": [name(unit), name(target)], "customers": list(two)})
     with atomic(conn):
         moved, merged = _move_all(conn, unit_id, target, actor, merge_duplicates=merge_duplicates)
         _relink(conn, unit_id, target, actor, "unit_merged")
         now = now_iso()
         conn.execute("UPDATE tenant_units SET deleted_at = ?, merged_into = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
                      (now, into, now, unit_id))
+        customer_places.unit_merged(conn, unit, target, actor)
         activity.record(conn, action="unit.merged", actor=actor, unit_id=unit_id, building_id=unit["building_id"],
                         detail={"into": into, "cards": moved, **({"merged": merged} if merged else {})})
         if label is not None and label != target["label"]:
@@ -759,13 +847,15 @@ def copy_floor_plan(conn: sqlite3.Connection, building_id: str, from_floor_id: s
     floor_style = bool(source) and all(re.fullmatch(re.escape(src_level) + r"\d+", u["label"]) for u in source)
     targets = sorted((tree[fid] for fid in to_floor_ids), key=lambda f: (f["level"], f["sort_order"], f["name"], f["id"]))
     taken = taken_labels(conn, building_id)
+    types = unit_types.load(conn)
+    layout: list[Kinded] = [(u["kind"], unit_types.type_key_of(types, u)) for u in source]
     floors: list[PlanFloor] = []
     for f in targets:
         existing = by_floor.get(f["id"], [])
-        slots = _resize(existing, len(source), kind_all=None, new_kinds=[u["kind"] for u in source] or ["apartment"])
+        slots = _resize(types, existing, len(source), kind_all=None, new_kinds=layout or [_kinded(types, unit_types.default_for(conn, building_id, f["id"]))])
         for k, s in enumerate(slots):
-            if s.action in ("keep", "blocked") and k < len(source):
-                s.kind = source[k]["kind"] if not (source[k]["kind"] == "vacant" and s.cards) else s.kind
+            if s.action in ("keep", "blocked") and k < len(source) and not (layout[k][0] == "vacant" and s.cards):
+                s.kind, s.type = layout[k]
         for s in slots:
             if s.action == "remove":
                 taken.discard(s.label.casefold())
@@ -786,9 +876,9 @@ def copy_floor_plan(conn: sqlite3.Connection, building_id: str, from_floor_id: s
     return _plan_answer(conn, building_id, floors)
 
 
-def _labels_outside(conn: sqlite3.Connection, building_id: str, floor_ids: set[Any]) -> set[str]:
+def _labels_outside(conn: sqlite3.Connection, building_id: str, floor_ids: set[Any]) -> set[Placed]:
     """Labels of live units that are not on the floors of a plan (they stay as they are and stay taken)."""
-    return {u["label"].casefold() for u in _units(conn, building_id) if u["floor_id"] not in floor_ids or u["floor_deleted_at"] is not None}
+    return _placed(unit_types.load(conn), (u for u in _units(conn, building_id) if u["floor_id"] not in floor_ids or u["floor_deleted_at"] is not None))
 
 
 def copy_floor_apply(conn: sqlite3.Connection, building_id: str, from_floor_id: str, to_floor_ids: list[str], *, revision: str, plan: str,

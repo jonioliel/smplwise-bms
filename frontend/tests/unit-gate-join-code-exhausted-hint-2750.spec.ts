@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { joinCodeSpent, NO_PAIRING } from '../src/tenants/residents-logic';
 import { deviceSource } from '../src/tenants/residents-api';
 import { en } from '../src/i18n/lang/en/i18n/msg/tenants-residents';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // GATE-JOIN-CODE-EXHAUSTED-HINT-2750: the resident card tells the system administrator that the tries of the number's join code are
 // spent (the review of GATE-JOIN-CODE-EDGES, L2-2, owner answer 3a) - the devices view's closed reason `pairing.join_code = "spent"`,
@@ -52,3 +53,5 @@ test('the devices view passes the reason through, from the existing route, once'
     }
   }
 });
+
+leavesNoGlobals();

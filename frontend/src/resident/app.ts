@@ -10,7 +10,7 @@
  * RESIDENT-SAME-PERSON-2780: every request names the device the page is drawn for, and every answer is checked against the generation it
  * was asked in before it is used; when the gate's session is another device's by now, nothing was sent and the page says so (`changed`).
  */
-import { PERSON_CHANGED, type BuildingFace, type GateClient, type Me, type Result } from './api';
+import { PERSON_CHANGED, type BuildingFace, type Failure, type GateClient, type Me, type Result } from './api';
 import { logoAddress, type Place } from './base';
 import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from './bridge';
 import { h, icon, ICONS, logoImage, noticeLink } from './dom';
@@ -19,7 +19,7 @@ import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, sections, tabsFor, type SectionCtx } from './registry';
 import type { SavedState } from './store';
-import { LANG_SELF, LANGS, RTL, dateText, hasPack, isLang, langLabel, loadPack, pick, preliminaryNote, spoken, text, type Key, type Lang } from './text';
+import { LANG_SELF, LANGS, RTL, cardUnits, dateText, hasPack, isLang, langLabel, loadPack, pick, preliminaryNote, spoken, text, type Key, type Lang } from './text';
 
 interface Env {
   root: HTMLElement;
@@ -32,7 +32,7 @@ interface Env {
   replaceUrl(url: string): void;
 }
 
-type View = 'loading' | 'first' | 'code' | 'approval' | 'needLink' | 'linkDead' | 'unavailable' | 'offline' | 'app' | 'updateRequired' | 'changed';
+type View = 'loading' | 'first' | 'code' | 'approval' | 'early' | 'needLink' | 'linkDead' | 'unavailable' | 'offline' | 'app' | 'updateRequired' | 'changed';
 
 interface CodeState {
   attempt: string;
@@ -71,6 +71,8 @@ export class ResidentApp {
   private readonly offer: UpdateOffer | null;
   /** TENANTS-RESIDENT-LANG-AR-RU-2750: the first screen's pick could not load its pack (offline); a later pick wins over an earlier one */
   private langFailed = false;
+  /** RESIDENT-FIRST-DAY-2800: the day this phone opens, as the gate said it */
+  private firstDay = '';
   private langAsk = 0;
 
   constructor(env: Env) {
@@ -125,6 +127,7 @@ export class ResidentApp {
     const plan = bootPlan({ exchange: outcome, link: this.link, saved: saved.paired && !!saved.me });
     // a gate that answers 404 (switched off, another prefix) will refresh nothing: the person is forgotten, like on a signed-out device
     if (outcome === 'gone') this.env.store.forgetPersonal();
+    if (!s.ok && outcome === 'early') return this.early(s.failure);
     switch (plan) {
       case 'home':
         return this.enter();
@@ -161,12 +164,21 @@ export class ResidentApp {
     const saved = this.env.store.read();
     const outcome = exchangeOutcome(r.failure);
     if (outcome === 'signedOut') return this.gone();
+    if (outcome === 'early') return this.early(r.failure);
     if (saved.me && (outcome === 'offline' || outcome === 'down')) {
       this.here(saved.me);
       this.banner = outcome === 'offline' ? 'offline' : 'updating';
       return this.show('app');
     }
     return this.show(outcome === 'offline' ? 'offline' : 'unavailable');
+  }
+
+  /** RESIDENT-FIRST-DAY-2800: this phone is paired, and the first day of its card has not come. Nothing of the place before is kept. */
+  private early(f: Failure): void {
+    this.newGeneration();
+    this.env.store.forgetPersonal();
+    this.firstDay = f.firstDay ?? '';
+    this.show('early');
   }
 
   /** Who is on the page. Another device than the last one is another person, without a sign-out here too (another tab of this browser
@@ -366,6 +378,7 @@ export class ResidentApp {
         : v === 'app' ? this.appFrame()
           : v === 'loading' ? this.message('loading', null, 'loading', null)
             : v === 'approval' ? this.message('approval', 'approvalTitle', 'approvalBody', { key: 'checkAgain', run: () => void this.retry() }, ICONS.clock)
+              : v === 'early' ? this.message('early', 'earlyTitle', 'earlyBody', { key: 'checkAgain', run: () => void this.retry() }, ICONS.clock, { day: dateText(this.lang, `${this.firstDay}T12:00:00`) })
               : v === 'needLink' ? this.message('need-link', 'needLinkTitle', 'needLinkBody', null, ICONS.building)
                 : v === 'linkDead' ? this.message('link-dead', 'linkDeadTitle', 'linkDead', null, ICONS.alert)
                   : v === 'offline' ? this.message('offline', 'offlineTitle', 'offlineBody', { key: 'retry', run: () => void this.retry() }, ICONS.offline)
@@ -379,11 +392,11 @@ export class ResidentApp {
     else this.env.root.replaceChildren(screen);
   }
 
-  private message(name: string, title: Key | null, body: Key, action: { key: Key; run: () => void } | null, ic: string = ICONS.building): HTMLElement {
+  private message(name: string, title: Key | null, body: Key, action: { key: Key; run: () => void } | null, ic: string = ICONS.building, vars?: Record<string, string>): HTMLElement {
     return h('main', { class: 'screen center', attrs: { 'data-screen': name } },
       h('div', { class: 'mark' }, icon(ic, 'ic big')),
       title ? h('h1', { attrs: { tabindex: -1 } }, this.t(title)) : null,
-      h('p', { class: 'lead' }, this.t(body)),
+      h('p', { class: 'lead' }, this.t(body, vars)),
       action ? h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: action.run } }, this.t(action.key)) : null);
   }
 
@@ -676,7 +689,11 @@ export class ResidentApp {
       this.here(r.value);
       this.env.api.useTimeouts(r.value.timeouts);
       if (!same || this.savedIs(this.who)) this.env.store.patch({ me: r.value }); // never over a person another tab signed in since
-    } else if (exchangeOutcome(r.failure) === 'signedOut') return this.gone();
+    } else {
+      const outcome = exchangeOutcome(r.failure);
+      if (outcome === 'signedOut') return this.gone();
+      if (outcome === 'early') return this.early(r.failure);
+    }
     this.render();
   }
 
@@ -701,14 +718,12 @@ export class ResidentApp {
   }
 
   private unitLines(me: Me, building: string | null = null): string {
-    const business = this.face?.kind === 'commercial';
     // a building named by the drawn section: its own cards' units only (when the number has a card there)
     const there = building ? me.cards.filter((c) => c.building === building) : [];
     const cards = there.length ? there : me.cards;
     const buildings = new Set(cards.map((c) => c.building));
     // TENANTS-MULTI-UNIT: every unit of every card (the home unit first), each once
-    return cards.flatMap((c) => (c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((label) => {
-      const unit = this.t(business ? 'unitLineBusiness' : 'unitLine', { unit: label });
+    return cards.flatMap((c) => cardUnits(this.lang, c).map((unit) => {
       return buildings.size > 1 ? `${c.building} · ${unit}` : unit;
     })).filter((x, i, all) => all.indexOf(x) === i).join(' · ');
   }

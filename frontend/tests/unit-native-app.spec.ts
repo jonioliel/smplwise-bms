@@ -15,6 +15,7 @@ import {
 } from '../src/arx/native-app';
 import { inAndroidApp, resetAndroidAppForTests, shellBridge } from '../src/arx/android-app';
 import { deviceRows, lastEventText, locationAuthText, sensorLabel, sensorState } from '../src/arx/native-device-view';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // MOBILE214: native shell detection (Android and iOS), the sign-in hints, and the device card's data. Node only.
 
@@ -180,3 +181,5 @@ test('device card rows: Hebrew text, no row detail for an unregistered phone, se
   expect(locationAuthText('denied')).toBe('נדחתה');
   expect(lastEventText('garbage')).toBe('garbage');
 });
+
+leavesNoGlobals();

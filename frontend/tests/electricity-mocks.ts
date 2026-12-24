@@ -1,9 +1,13 @@
 import type { Page, Route } from '@playwright/test';
 import { fixtureCandidates, fixtureEpochs, fixtureMeters, fixtureSeries } from '../src/electricity/fixtures';
 import { demoCheck, demoFound, demoPlace } from '../src/electricity/connect-mock';
+import { demoCorrectRatio, demoRatioLog } from '../src/electricity/ratio-mock';
+import { ApiError } from '../src/api/client';
 import type { ConnectItem, FoundMeters, MeterPlace } from '../src/api/electricity-connect';
 import { fixtureReadingLog, type ReadingLog } from '../src/api/electricity-readings';
+import type { Meter } from '../src/api/electricity-meters';
 import { SKINS_UNDER_TEST as SKIN_IDS } from './helpers/frozen-skins';
+import { totalsOf } from '../src/electricity/totals-mock';
 
 // CR-023 electricity UI: the mock layer of the Playwright specs. It speaks the WIRE contract of pilot/elec-server
 // (docs/architecture/ELECTRICITY_INTERFACES.md section 3: `items`, `display_name`, `value_kwh`, `state`, candidates with `ref` / `verdict` / `code`, settings
@@ -56,6 +60,8 @@ interface WireMeterM {
   main?: boolean;
   ratio?: number;
   place?: MeterPlace | null;
+  /** METER-SETTINGS-2790 */
+  stale_after_minutes?: number | null;
 }
 
 export interface ElectricityMock {
@@ -73,6 +79,10 @@ export interface MockOptions {
   meters?: 'ready' | 'empty' | 'error' | 'slow';
   /** the settings answer: ready (default), error */
   settings?: 'ready' | 'error';
+  /** METER-SETTINGS-2790: the server names the times of the measurements, the oldest of each kind and the free space */
+  volume?: { oldest: Record<string, string | null>; free: number | null };
+  /** Days that are split between two customers (TURNOVER-HOUR-AND-CARD-2800); without it the server is one that does not say. */
+  splitDays?: number;
   /** the month-to-date read fails (the screen shows dashes) */
   consumptionFails?: boolean;
   /** the devices tree (the floors of the areas) is refused */
@@ -81,10 +91,26 @@ export interface MockOptions {
   found?: FoundMeters;
   /** METERS-EASY-CONNECT-2780: refs whose save fails once */
   saveFails?: string[];
+  /** METERS-EASY-CONNECT-2780: one meter gets a transformer ratio: its last reading in the system and what its source shows now, both in kWh of energy */
+  ratio?: { id: string; ratio: number; value_kwh: number; shown_kwh: number };
+  /** METERS-RATIO-2790: the readings of this meter already carry the ratio of its device */
+  ratioIncluded?: string;
+  /** METERS-RATIO-2790: what the server knows and the demo does not: a day that stays as it was, an estimate, a calibration in force */
+  ratioSays?: { log?: Record<string, unknown>; preview?: Record<string, unknown> };
+  /** METERS-RATIO-2790: no meter is in an account, so no bill stands in the way of a date */
+  noBills?: boolean;
+  /** METERS-RATIO-2790: the moment the server's transformer ratio answers are given at (the page's clock is set to the same) */
+  now?: string;
+  /** METER-REPLACE-START-2800: the source of this meter shows the number of a new meter already. */
+  shown?: { id: string; kwh: number };
+  /** METER-PLACE-EMPTY-2790: the sites with their buildings and floors (without it the catalogue is refused); the tenants module is on */
+  sites?: unknown[];
+  tenants?: boolean;
 }
 
-function me(perms: string[]) {
+function me(perms: string[], tenants = false) {
   return {
+    ...(tenants ? { modules: { tenants: true, tenants_kind: 'residential' } } : {}),
     user: { id: 'u-elec', username: 'elec', display_name: 'דנה', source: 'ingress' }, channel: 'local', remote: null, bindings: [],
     permissions_installation: perms, permissions_any: perms, has_access: true, permission_revision: 1, bootstrap_state: 'done',
   };
@@ -138,11 +164,14 @@ function wireMeters(): WireMeterM[] {
 }
 
 /** The wire form of a meter: the bookkeeping fields the screens must not see are dropped. */
-const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh, ratio: m.ratio ?? 1, main: m.main ?? false, place: m.place ?? null });
+const out = (m: WireMeterM) => ({ id: m.id, display_name: m.display_name, device_id: m.device_id ?? null, device_name: m.device_name ?? null, entity_name: m.entity_name ?? null, source_ref: m.source_ref, unit: m.unit, area_id: m.area_id, area_name: m.area_name, status: m.status, status_reason: m.status_reason, revision: m.revision, state: m.state, last_report_at: m.last_report_at, value_kwh: m.value_kwh, today_kwh: m.today_kwh, ratio: m.ratio ?? 1, main: m.main ?? false, place: m.place ?? null, stale_after_minutes: m.stale_after_minutes ?? null });
 
 export async function installElectricityMock(page: Page, opts: MockOptions = {}): Promise<ElectricityMock> {
   const perms = opts.perms ?? PERMS.bills;
   const st: ElectricityMock = { meters: opts.meters === 'empty' ? [] : wireMeters(), settings: { 'energy.raw_retention_days': 90, 'energy.interval_retention_months': 26, 'energy.bill_retention_years': 7, 'energy.draft_retention_days': 30 }, calls: [] };
+  if (opts.noBills) for (const m of st.meters) m.used_in = [];
+  if (opts.ratio) Object.assign(st.meters.find((x) => x.id === opts.ratio!.id)!, { ratio: opts.ratio.ratio, value_kwh: opts.ratio.value_kwh });
+  if (opts.volume) Object.assign(st.settings, { 'energy.measure_detail_days': 90, 'energy.measure_summary_months': 26 });
   const found = structuredClone(opts.found ?? demoFound());
   const failing = new Set(opts.saveFails ?? []);
   const epochs = new Map<string, WireEpochM[]>();
@@ -161,7 +190,8 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
     const url = new URL(req.url());
     const p = url.pathname.replace(/^.*\/api\/v1\//, '');
     const method = req.method();
-    if (p === 'me') return json(route, me(perms));
+    if (p === 'me') return json(route, me(perms, opts.tenants));
+    if (p === 'sites' && opts.sites) return json(route, { sites: opts.sites, can_create_site: perms.includes('system.configure') });
     if (p === 'me/prefs') return json(route, { prefs: {}, stored: [] });
     if (p === 'settings') return json(route, { settings: { 'ui.design': 'a' }, can_edit: false });
     if (p.startsWith('notifications')) return json(route, { unread: 0, items: [] });
@@ -187,6 +217,13 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       if (opts.meters === 'error') return err(route, 500, 'internal', 'השרת לא ענה');
       if (opts.meters === 'slow') await new Promise((r) => setTimeout(r, 1500));
       return json(route, { items: st.meters.filter((m) => m.status !== 'retired').map(out), stale_after_minutes: 60 });
+    }
+    // ELEC-ONE-PLACE-2790: the one sum of the meters; nobody placed them in a tree here
+    if (e === 'totals') {
+      if (!perms.includes('energy.view')) return err(route, 403, 'forbidden', 'אין הרשאה');
+      const area = url.searchParams.get('area') ?? '';
+      const all = st.meters.filter((m) => m.status !== 'retired').map((m) => ({ id: m.id, main: !!m.main, place: m.place ?? null, status: m.status === 'paused' ? 'paused' as const : m.state === 'not_reporting' ? 'stale' as const : 'reporting' as const, last_report_at: m.last_report_at, today_kwh: m.today_kwh, month_kwh: opts.consumptionFails ? null : m.month_kwh, area: m.area_id ?? '_none', floor: `floor:${opts.noFloors ? '_none' : m.floor.id}` }));
+      return json(route, { ...totalsOf(all.filter((m) => !area || m.area === area || m.floor === area), all, () => undefined, () => null), area: null, range: null, points: null, areas: [] });
     }
     // METER-CONTROL-2780: this server does not answer for the meter control page yet, so the other pages show nothing of it
     if (e === 'measurements' || e === 'meter-tree' || e.split(/[/?]/)[0] === 'control') return err(route, 501, 'not_ready', 'עוד לא זמין');
@@ -262,7 +299,8 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       }
       if (rd[2] === 'manual-readings') {
         const b = body as { read_at: string; value: string; unit: 'kWh' | 'Wh' | 'MWh'; note?: string; dry_run?: boolean };
-        const kwh = (Number(b.value) * { kWh: 1000, Wh: 1, MWh: 1_000_000 }[b.unit]) / 1000;
+        const ratio = m.ratio ?? 1; // METERS-EASY-CONNECT-2780: typed off the face of the meter
+        const kwh = (Number(b.value) * { kWh: 1000, Wh: 1, MWh: 1_000_000 }[b.unit] * ratio) / 1000;
         if (!Number.isFinite(kwh) || kwh < 0) return err(route, 422, 'validation', 'הערך אינו מספר.', { fields: ['value'] });
         const prev = log.items.filter((x) => !x.voided_at && x.read_at < b.read_at).sort((x, y) => (x.read_at < y.read_at ? 1 : -1))[0];
         if (prev && kwh < prev.value_kwh) return err(route, 422, 'reading_not_monotonic', 'הקריאה נמוכה מקריאה ידנית קודמת של אותו מונה.', { fields: ['value'] });
@@ -273,7 +311,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
           system_kwh: sys, system_exact: sys != null, deviation_kwh: sys == null ? null : Math.round((kwh - sys) * 1000) / 1000, effect: stale ? 'allocation' : 'record', effect_reason: reason,
           message: stale ? 'הקריאה השלימה את הפער מאז הדיווח האחרון. הצריכה עד הקריאה חולקה לפי זמן.' : 'המונה דיווח בזמן הזה. הקריאה נשמרה להשוואה בלבד.', note: b.note ?? null,
           created_at: '2026-10-04T18:49:00Z', created_by_name: 'דנה', voided_at: null, voided_by_name: null, void_reason: null, can_undo: true, undo_until: '2026-10-05T18:49:00Z' } as const;
-        if (b.dry_run) return json(route, { dry_run: true, reading: r });
+        if (b.dry_run) return json(route, { dry_run: true, reading: ratio === 1 ? r : { ...r, ratio } });
         log.items = [r, ...log.items].sort((x, y) => (x.read_at < y.read_at ? 1 : -1)) as typeof log.items;
         return json(route, { dry_run: false, reading: r, log });
       }
@@ -290,6 +328,28 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       log.calibrations = [c, ...log.calibrations];
       return json(route, { dry_run: false, calibration: c, log });
     }
+    // METERS-RATIO-2790: the transformer ratio of a meter that goes on counting, worked out as the demo does it
+    const rt = /^meters\/([^/?]+)\/ratio$/.exec(e);
+    if (rt) {
+      const w = st.meters.find((x) => x.id === decodeURIComponent(rt[1]));
+      if (!w) return err(route, 404, 'not_found', 'המונה לא נמצא');
+      if (!perms.includes('energy.manage')) return err(route, 403, 'forbidden', 'אין הרשאה');
+      const now = opts.now ?? new Date().toISOString();
+      const m = { ...out(w), name: w.display_name, accounts: w.used_in.map((u) => u.name), reading_kwh: w.value_kwh, month_kwh: w.month_kwh, ratio: w.ratio } as unknown as Meter;
+      const included = opts.ratioIncluded === w.id;
+      if (method === 'GET') return json(route, { ...demoRatioLog(m, now), included, ...opts.ratioSays?.log });
+      if (included) return err(route, 409, 'ratio_included', 'הקריאות של המונה הזה כבר כוללות את יחס השנאי.');
+      const b = body as { revision: number; ratio: number; effective_date: string; note?: string; dry_run?: boolean };
+      if (b.revision !== w.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
+      try {
+        const r = demoCorrectRatio(m, b, b.dry_run === true, now);
+        if (!r.dry_run) Object.assign(w, { ratio: m.ratio, value_kwh: m.reading_kwh, month_kwh: m.month_kwh, revision: m.revision });
+        return json(route, { ...r, preview: { ...r.preview, ...opts.ratioSays?.preview } });
+      } catch (e2) {
+        if (e2 instanceof ApiError) return json(route, e2.body, e2.status);
+        throw e2;
+      }
+    }
     const one = /^meters\/([^/?]+)(\/(series|replace\/preview|replace))?/.exec(e);
     if (one) {
       const id = decodeURIComponent(one[1]);
@@ -302,25 +362,40 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
       }
       if (one[3] === 'replace/preview') {
         // RELEASE-2570-TRAIN (FIX-UTIL3-2571 CU3-03): the preview the dialog shows before the replacement; nothing changes
-        const b = body as { revision: number; old_final_reading_kwh: number };
+        const b = body as { revision: number; old_final_reading_kwh: number; new_start_reading_kwh: number; ratio?: number };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
+        const ratio = m.ratio ?? 1;
+        if (ratio !== 1) {
+          const next = b.ratio ?? ratio; // METERS-RATIO-2790: the new meter may have another transformer
+          const [last, shown, start] = [m.value_kwh ?? 0, ((opts.ratio?.shown_kwh ?? 0) / ratio) * next, b.new_start_reading_kwh * next];
+          const jump = Math.abs(shown - start) > next;
+          return json(route, { at: '2026-10-04T18:49:00Z', warnings: jump ? [{ code: 'start_jump', at: null }] : [], needs_confirm: jump, undo_window_hours: 24,
+            final: { effect: 'allocation', reason: 'replacement_final', from: '2026-10-04T18:00:00Z', to: '2026-10-04T18:49:00Z', last_reading_kwh: last,
+              added_kwh: Math.max(0, b.old_final_reading_kwh * ratio - last), typical_daily_kwh: null, expected_kwh: null },
+            start: { ratio: next, reading_kwh: start, shown_kwh: shown, added_kwh: shown - start, old_meter_shown: false } });
+        }
         return json(route, { at: '2026-10-04T18:49:00Z', warnings: [], needs_confirm: false, undo_window_hours: 24,
+          ...(opts.shown?.id === id && Math.abs(opts.shown.kwh - b.new_start_reading_kwh) > 1 ? { warnings: [{ code: 'start_jump', at: null }], needs_confirm: true } : {}),
+          start: opts.shown?.id === id
+            ? { ratio, reading_kwh: b.new_start_reading_kwh, shown_kwh: opts.shown.kwh, added_kwh: opts.shown.kwh - b.new_start_reading_kwh, old_meter_shown: false }
+            : { ratio, reading_kwh: b.new_start_reading_kwh, shown_kwh: null, added_kwh: null, old_meter_shown: true },
           final: { effect: 'allocation', reason: 'replacement_final', from: '2026-10-04T18:00:00Z', to: '2026-10-04T18:49:00Z', last_reading_kwh: 4598,
             added_kwh: Math.max(0, (b.old_final_reading_kwh ?? 0) - 4598), typical_daily_kwh: null, expected_kwh: null } });
       }
       if (one[3] === 'replace') {
-        const b = body as { revision: number; new_start_reading_kwh: number; note?: string };
+        const b = body as { revision: number; new_start_reading_kwh: number; note?: string; ratio?: number };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
         const list = epochsOf(id);
         const open = list.find((x) => !x.ended_at);
         if (open) open.ended_at = '2026-10-04T18:49:00Z';
         list.push({ id: `e${list.length}`, started_at: '2026-10-04T18:49:00Z', ended_at: null, start_reading_wh: b.new_start_reading_kwh * 1000, reason: 'replaced', note: b.note ?? null });
+        if (b.ratio) m.ratio = b.ratio;
         m.revision += 1;
         return json(route, { ...out(m), epochs: list, used_in: m.used_in });
       }
-      if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in });
+      if (method === 'GET') return json(route, { ...out(m), epochs: epochsOf(id), used_in: m.used_in, new_meter_kwh: opts.shown?.id === id ? opts.shown.kwh : null });
       if (method === 'PATCH') {
-        const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string; floor_id?: string | null; unit_id?: string | null; main?: boolean };
+        const b = body as { revision: number; status?: 'active' | 'paused'; display_name?: string; floor_id?: string | null; unit_id?: string | null; main?: boolean; stale_after_minutes?: number | null };
         if (b.revision !== m.revision) return err(route, 409, 'revision_conflict', 'המונה שונה בינתיים');
         if (b.display_name !== undefined) {
           const nm = b.display_name.trim();
@@ -328,6 +403,7 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
           if (nm !== m.display_name && st.meters.some((o) => o.id !== m.id && o.status !== 'retired' && o.display_name.trim().toLowerCase() === nm.toLowerCase())) return err(route, 409, 'meter_name_taken', 'קיים כבר מונה בשם הזה, לא ניתן להקים שני מונים באותו שם');
           m.display_name = nm;
         }
+        if (b.stale_after_minutes !== undefined) m.stale_after_minutes = b.stale_after_minutes;
         if (b.status) {
           m.status = b.status;
           m.state = b.status === 'paused' ? 'paused' : 'reporting';
@@ -347,17 +423,23 @@ export async function installElectricityMock(page: Page, opts: MockOptions = {})
     if (e === 'settings') {
       if (opts.settings === 'error') return err(route, 500, 'internal', 'השרת לא ענה');
       if (method === 'PATCH') {
-        const range: Record<string, [number, number]> = { 'energy.raw_retention_days': [7, 366], 'energy.interval_retention_months': [3, 120], 'energy.bill_retention_years': [1, 15], 'energy.draft_retention_days': [7, 365] };
+        const range: Record<string, [number, number]> = { 'energy.raw_retention_days': [7, 366], 'energy.interval_retention_months': [3, 120], 'energy.bill_retention_years': [1, 15], 'energy.draft_retention_days': [7, 365], 'energy.measure_detail_days': [1, 366], 'energy.measure_summary_months': [1, 120] };
         for (const [k, v] of Object.entries(body as Record<string, number>)) if (!range[k] || v < range[k][0] || v > range[k][1]) return err(route, 422, 'validation', `הערך חייב להיות בין ${range[k]?.[0]} ל-${range[k]?.[1]}`);
         Object.assign(st.settings, body);
       }
       const sys = perms.includes('system.configure');
       const mgr = perms.includes('energy.manage');
+      const vol = opts.volume;
+      const MB = 1_048_576;
       return json(route, {
         values: { ...st.settings, 'energy.stale_after_minutes': 60 },
-        editable: { 'energy.raw_retention_days': sys, 'energy.interval_retention_months': sys, 'energy.bill_retention_years': sys, 'energy.draft_retention_days': mgr },
-        ranges: { 'energy.raw_retention_days': { min: 7, max: 366 }, 'energy.interval_retention_months': { min: 3, max: 120 }, 'energy.bill_retention_years': { min: 1, max: 15 }, 'energy.draft_retention_days': { min: 7, max: 365 } },
-        storage: { energy_db_bytes: 308 * 1_048_576, classes: { raw: { rows: 1, bytes_estimate: 212 * 1_048_576 }, intervals: { rows: 1, bytes_estimate: 96 * 1_048_576 }, daily: { rows: 1, bytes_estimate: 2 * 1_048_576 } }, estimate: { meters: st.meters.length } },
+        editable: { 'energy.raw_retention_days': sys, 'energy.interval_retention_months': sys, 'energy.bill_retention_years': sys, 'energy.draft_retention_days': mgr, 'energy.measure_detail_days': sys, 'energy.measure_summary_months': sys },
+        ranges: { 'energy.raw_retention_days': { min: 7, max: 366 }, 'energy.interval_retention_months': { min: 3, max: 120 }, 'energy.bill_retention_years': { min: 1, max: 15 }, 'energy.draft_retention_days': { min: 7, max: 365 }, 'energy.measure_detail_days': { min: 1, max: 366 }, 'energy.measure_summary_months': { min: 1, max: 120 } },
+        storage: {
+          energy_db_bytes: 308 * MB, ...(opts.splitDays !== undefined && { split_days: opts.splitDays }), ...(vol && { disk_free_bytes: vol.free, state_history: { days: 30, sensors: 26, rows: 1000, bytes: 64_000 } }),
+          classes: Object.fromEntries(Object.entries({ raw: 212, intervals: 96, daily: 2, ...(vol && { drafts: 0, measure_detail: 3, measure_summary: 1 }) }).map(([k, mb]) => [k, { rows: 1, bytes_estimate: mb * MB, ...(vol && { oldest_at: vol.oldest[k] ?? null }) }])),
+          estimate: { meters: st.meters.length },
+        },
       });
     }
     return err(route, 404, 'not_found', 'לא נמצא');

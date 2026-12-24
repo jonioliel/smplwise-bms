@@ -32,7 +32,7 @@ import sqlite3
 from typing import Any
 
 from ..rbac import INSTALLATION, STATION, Principal, authorize
-from . import ha_scope
+from . import ha_scope, notify_shared
 from .access import row_scope
 from .page_sources import Sources
 
@@ -105,7 +105,7 @@ def source_named(conn: sqlite3.Connection, sources: Sources, n: dict[str, Any]) 
     recorder is open to him (a person limited to saved views reaches no recorder's own rows)."""
     camera = n["origin"].get("camera_id") or (n["subject_id"] if n.get("subject_kind") == "camera" else None)
     rid = None if camera else note_recorder(conn, n)
-    return sources.camera_named(camera) and (rid is None or sources.recorder(rid, MANAGE))
+    return sources.camera_named(camera, MANAGE) and (rid is None or sources.recorder(rid, MANAGE))
 
 
 def note_recorder(conn: sqlite3.Connection, n: dict[str, Any]) -> str | None:
@@ -144,13 +144,26 @@ class Reach:
 
     def _recorder(self, n: dict[str, Any], perm: str) -> bool:
         """The recorder this row is about is open to the person (always, for a person without a recorder choice - and then not looked up)."""
-        if "sources" not in self._cache:
-            self._cache["sources"] = Sources(self.conn, self.principal)
-        sources = self._cache["sources"]
+        sources = self._sources()
         if not sources.limited:
             return True
         rid = note_recorder(self.conn, n)
         return rid is None or sources.recorder(rid, perm)
+
+    def _sources(self) -> Sources:
+        if "sources" not in self._cache:
+            self._cache["sources"] = Sources(self.conn, self.principal)
+        return self._cache["sources"]
+
+    def _denied_of(self, n: dict[str, Any]) -> frozenset[str]:
+        """CAMERA-DENY-REST-2790: the cameras a deny takes from this person, for a row about several cameras (nothing is looked up for any other row)."""
+        return self._sources().denied_cameras("system.configure") if notify_shared.cameras_of(n) else frozenset()
+
+    def shown(self, n: dict[str, Any]) -> dict[str, Any]:
+        """The decoded row as this person reads it: the row itself, or - when it is about several cameras and some are closed to him - what it
+        says about the others (services/notify_shared)."""
+        n = note_dict(n) if not isinstance(n.get("origin"), dict) else n
+        return notify_shared.shown(self.conn, n, self._denied_of(n))
 
     def _closed_incidents(self) -> set[str]:
         if "incidents" not in self._cache:
@@ -252,7 +265,7 @@ class Reach:
         if kind == "bulk_job":
             return n.get("initiator_user_id") == uid
         if kind == "system":
-            return self._allowed("system.configure") and self._recorder(n, "system.configure")
+            return self._allowed("system.configure") and self._recorder(n, "system.configure") and notify_shared.left(n, self._denied_of(n))
         if kind == "scenario":  # XSCENARIO109-295: exactly the audience the engine resolved for this row (detailed rows only to full readers)
             return uid in ((origin.get("to") or [])[:200])
         if kind == "ticket":  # CR-038: exactly who may see the ticket (services/tickets/access.visible - module on, place, department)

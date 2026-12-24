@@ -23,7 +23,7 @@ from ..services import plan_zones
 from ..services import recent_requests
 from ..services import shared_spaces
 from ..services import zones_store
-from ..services.page_sources import Sources
+from ..services.page_sources import Sources, refuse_denied
 from ..services.tickets import store_locations
 from ..services.tickets.map_element import generic_name
 from ._common import rid as _rid
@@ -258,7 +258,10 @@ def _share_rights(conn: sqlite3.Connection, principal: Principal, floors: list[s
     if apply and cameras:
         from ..services.access import require_camera_placement
 
+        sources = Sources(conn, principal)
         for cid in cameras:
+            if not sources.camera_named(cid):  # CAMERA-DENY-REST-2790: refused without saying which one, as in the preview
+                refuse_denied(conn, principal, cid, "placement.edit", named=False)
             require_camera_placement(conn, principal, cid)
 
 
@@ -297,10 +300,12 @@ def share_preview(zone_id: str, body: ShareIn, principal: Principal = Depends(cu
     get_floor(conn, body.floor_id)
     _share_rights(conn, principal, _floors_of(conn, z, body.floor_id), apply=False)
     plan = shared_spaces.public(_plan(conn, z, body))
-    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a camera with no right left is listed without its name (sharing it is refused)
-    for a in plan["anchors"]:
+    sources = Sources(conn, principal)  # PAGE-ACCESS-2770-SWEEP: a camera closed to him is listed without its name and its id (sharing it is refused)
+    for a in (*plan["anchors"], *plan["members"]):
         if a["resource_type"] == "camera" and not sources.camera_named(a["resource_id"]):
-            a["name"] = generic_name("camera", lang_of(conn, principal))
+            a["resource_id"] = ""
+            if "name" in a:
+                a["name"] = generic_name("camera", lang_of(conn, principal))
     return plan
 
 

@@ -196,10 +196,6 @@ def test_a_live_only_person_reaches_no_other_area():
 
 # ---------------------------------------------------------------- the catalogue
 
-# asked by shell/nav.ts (TAB_PERMISSIONS) and held by no role of roles.json
-NAV_ONLY = {"analytics.read"}
-
-
 def all_permissions() -> set[str]:
     return {p for r in ROLES["roles"] for p in r["permissions"]} | set(ROLES["sensitive_permissions_not_implied"])
 
@@ -220,7 +216,8 @@ def test_every_permission_is_owned_by_a_page_or_has_a_reason():
     assert lost == [], ("permissions of smplwise/roles.json that no page owns: a closed page cannot withdraw them. Add each to `uses` of the pages whose actions ask for it "
                         f"(smplwise/page_catalogue.json), or to `unowned` with the reason: {lost}")
     assert sorted(set(owners) & set(unowned)) == [], "a permission is both owned by a page and `unowned`"
-    assert sorted((set(owners) | set(unowned)) - all_permissions() - NAV_ONLY) == [], "names that roles.json does not have"
+    # SMALL-FINDINGS-2780: no exception. The catalogue repeats what the menu asks (shell/nav.ts), so a name no role can hold is caught here
+    assert sorted((set(owners) | set(unowned)) - all_permissions()) == [], "names that roles.json does not have"
     assert all(len(str(v).strip()) >= 12 for v in unowned.values()), "every `unowned` permission carries its reason"
 
 
@@ -278,6 +275,7 @@ INCIDENTAL = {
     ("services.page_access_admin._place_of", "events.read"): "where the roles of the person on the card stand, not a check of the caller",
     ("services.page_access_admin._place_of", "video.live"): "where the roles of the person on the card stand, not a check of the caller",
     ("routers.cameras.list_cameras", "video.live"): "the flag `can_view_live` of a camera row",
+    ("routers.energy_billing.formula_check", "energy.view"): "what the meters counted, beside the check of a formula; without it the check alone",
     ("routers.search.search", "alarm.view"): "the hits of the global search are those of the open pages",
     ("routers.search.search", "entity.state.read"): "the hits of the global search are those of the open pages",
     ("routers.search.search", "video.live"): "the hits of the global search are those of the open pages",
@@ -291,6 +289,8 @@ INCIDENTAL = {
     ("services.shared_spaces.station_visible", "access.read"): "an entry station as a member of a shared space",
     ("services.wiskey_camera.camera_access", "video.live"): "whether a station's picture can be asked for: a flag beside the call, the door and the ring",
     ("services.page_access_admin.document", "video.live"): "how many cameras the chosen person's own location lets in, not the reader's",
+    ("services.customers.Reach.__init__", "energy.view"): "the billing part of a customer card, for whoever has the bills",
+    ("services.customer_doors.Door.__init__", "water.view"): "the billing part of a new customer, for whoever has the water's bills",
 }
 
 # (page, permission): a line of another area on the page; without the permission the line is not shown.
@@ -301,6 +301,7 @@ LEFT_OUT = {
     ("#/tenants/inquiries", "devices.read"): "the device of a ticket opened from an inquiry",
     **{(f"#/infra/generator/{tab}", "devices.read"): "the device of a maintenance task" for tab in ("live", "alerts", "charts", "history", "log")},
     ("#/system/wizard", "events.read"): "the recorder's last events beside its cameras",
+    **{(f"#/infra/{medium}/customers", p): "the inquiries on a customer's card" for medium in ("electricity", "water") for p in ("tenants.inbox", "tenants.inbox.committee")},
     ("#/system/security/nvr", "events.read"): "the recorder's last events beside its cameras",
 }
 
@@ -314,6 +315,7 @@ NOT_SEEN = {
     "camera.ptz": "read from the table of services/frigate_control_svc.py",
     "emergency.view": "asked by a method of `Viewer`, services/emergency/access.py",
     "emergency.manage": "asked by a method of `Viewer`, services/emergency/access.py",
+    "customers.manage": "stands instead of energy.manage, water.manage and tenants.manage: the table of services/customer_rights.py",
 }
 
 

@@ -66,6 +66,9 @@ for _s in (
     SettingSpec("energy.alert_start_minutes", 10, "int", MANAGE, 0, 120, label_he="התראה מתחילה אחרי (דקות)"),
     SettingSpec("energy.alert_end_minutes", 10, "int", MANAGE, 0, 120, label_he="התראה מסתיימת אחרי (דקות)"),
     SettingSpec("energy.alert_keep_months", 12, "int", MANAGE, 1, 120, label_he="התראות שהסתיימו (חודשים)"),
+    # METER-SUM-SETTINGS-2800: how a sum is shown (owner, 2026-12-23)
+    SettingSpec("energy.unplaced_mains", "units", "enum", MANAGE, choices=("units", "dash"), label_he="כמה מונים ראשיים שלא סודרו"),
+    SettingSpec("energy.place_sums", "place", "enum", MANAGE, choices=("place", "building"), label_he="המספרים בדף המונים כשנבחר אזור"),
 ):
     register(_s)
 
@@ -140,6 +143,9 @@ def validate_spec(spec: SettingSpec, key: str, raw: Any) -> str:
     if not isinstance(raw, str) or len(raw) > spec.max_length:
         raise bad
     return raw
+
+
+OWN_STALE_RANGE = (15, 14 * 1440)  # METER-SETTINGS-2790: the time of one meter - one that reports once a day, or once a week
 
 
 def stale_after_minutes(conn: sqlite3.Connection) -> int:

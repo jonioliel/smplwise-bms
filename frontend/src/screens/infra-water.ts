@@ -7,8 +7,8 @@ import '../components/sw-button';
 import '../components/sw-page';
 import type { TabItem } from '../components/sw-tabs';
 import type { RouteState } from '../router';
-import { canSettings, onWaterAccess, refreshWaterVisibility, waterAccess, type WaterAccess } from '../water/access';
-import { tabStyleOf, INFRA_SETTINGS_HREF, INFRA_WATER_MANAGE_PAGES, INFRA_WATER_MONEY_PAGES, INFRA_WATER_PAGES, infraPageTabs } from '../shell/nav';
+import { canSettings, onWaterAccess, refreshWaterVisibility, tabOffered, waterAccess, type WaterAccess } from '../water/access';
+import { tabStyleOf, INFRA_SETTINGS_HREF, INFRA_WATER_MANAGE_PAGES, INFRA_WATER_MONEY_PAGES, INFRA_WATER_PAGES, infraPageNeeds, infraPageTabs } from '../shell/nav';
 import { isApi } from '../api/session';
 import { navigate } from '../router';
 import { TabsModeController } from '../shell/tabs-mode';
@@ -19,6 +19,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { wt } from '../water/i18n';
 import { openAlertCount, onOpenAlertCount } from '../api/water';
 import { canOpen } from '../shell/can-open';
+import { customersOn } from '../customer-card/switch';
 
 // Every page file of the module registers itself (`screens/water/page-*.ts`), as the electricity shell does.
 import.meta.glob('./water/page-*.ts', { eager: true });
@@ -45,8 +46,10 @@ function waterPageOf(segments: readonly string[]): WaterPage {
 }
 
 /** Whether this viewer may open a page (the row offers only these; a deep link to another one shows the lock panel). */
-function pageAllowed(p: Pick<PageDef, 'money' | 'manage'>, a: WaterAccess): boolean {
-  return a.view && (!p.money || a.bills) && (!p.manage || canSettings(a));
+function pageAllowed(p: Pick<PageDef, 'id' | 'money' | 'manage'>, a: WaterAccess): boolean {
+  if (!a.accounts || p.id === 'accounts') return a.accounts;
+  if (p.money) return a.bills || (infraPageNeeds('water', p.id).includes('water.manage') && a.keeps);
+  return a.view && (!p.manage || canSettings(a));
 }
 
 /**
@@ -110,6 +113,19 @@ export class InfraWater extends LitElement {
         flex-direction: column;
       }
     }
+    /* CUSTOMER-FIXUPS-2790: a customer's card fits the room it has, as in the electricity; the list beside it stays a document */
+    .body[data-fill] {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .body[data-fill] > * {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+    }
   `, bubbleChrome];
 
   connectedCallback() {
@@ -150,7 +166,7 @@ export class InfraWater extends LitElement {
     const a = this.access;
     const page = waterPageOf(this.route?.segments ?? []);
     const def = WATER_PAGES.find((p) => p.id === page)!;
-    const on = a.loaded && !a.failed && a.enabled && a.view;
+    const on = tabOffered(a);
     // the page row: only while the module is on and the viewer may see it (the off panel stands alone); ui.tabs orders and hides it
     const offered = on ? WATER_PAGES.filter((p) => pageAllowed(p, a)) : [];
     const items: TabItem[] = infraPageTabs('infra.water', offered.map((p) => ({ id: p.id, label: p.label, href: `#/infra/water/${p.id}`, ...(p.id === 'alerts' && this.alerts ? { count: this.alerts } : {}) })), isApi());
@@ -158,7 +174,7 @@ export class InfraWater extends LitElement {
     const asChip = items.length > 0 && infraPagesAsChip(this.tabsMode.value, items.length);
     this.pagesChip = asChip ? infraPagesChip(wt('pageRow'), items, page, (id) => navigate(`/infra/water/${id}`)) : null;
     const row = asChip || !items.length ? nothing : html`<sw-tabs .items=${items} .active=${page} .variant=${tabStyleOf('infra.water')} data-infra-pages></sw-tabs>`;
-    return html`<sw-page heading=${wt('tab')} data-infra-page="water">${row === nothing ? nothing : html`<div class="rows" data-water-shell>${row}</div>`}<div class="body" data-page=${page}>${this.body(page, def)}</div></sw-page>`;
+    return html`<sw-page heading=${wt('tab')} data-infra-page="water">${row === nothing ? nothing : html`<div class="rows" data-water-shell>${row}</div>`}<div class="body" data-page=${page} ?data-fill=${page === 'customers' && customersOn() && !!this.route?.segments[3]}>${this.body(page, def)}</div></sw-page>`;
   }
 
   protected updated() {

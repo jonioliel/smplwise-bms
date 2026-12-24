@@ -57,13 +57,12 @@ def run(db: Database, settings: Settings, now: float | None = None) -> dict[str,
         active = [r for r in rows if r["status"] == "active"]
         limits = ma.Limits.of(es.values(conn))
         states = EnergyProvider(conn, st.store_for(settings), now=t).statuses([r["id"] for r in active])
-        items = mm.of_meters(conn, active, mh.NoPlaces(), states={i: s.state for i, s in states.items()}, stale_s=60 * limits.silent_after, now=t)
+        items = mm.of_meters(conn, active, mh.NoPlaces(), states={i: s.state for i, s in states.items()}, general=limits.silent_after, now=t)
         tree = meter_tree.load(conn, [r["id"] for r in rows])
     out: dict[str, Any] = {"meters": len(active), "stored": 0}
     failed: Exception | None = None
     try:
-        if readings := mh.rows_of(items, t):
-            store = mh.store_for(settings)
+        if (readings := mh.rows_of(items, t)) and (store := mh.opened(settings)) is not None:
             out["stored"] = store.add(readings)
             store.roll(t)
     except (sqlite3.Error, OSError) as exc:  # a full disk costs the chart, never the alerts
@@ -83,9 +82,12 @@ def retention(db: Database, settings: Settings, now: float | None = None) -> dic
     with db.connection(mode="read", label="energy.watch.retention") as conn:
         vals = es.values(conn)
     out: dict[str, Any] = {"alerts": ma.prune(db, t - vals["energy.alert_keep_months"] * es.DAYS_PER_MONTH * 86400)}
-    if (store := mh.existing(settings)) is not None:
-        store.roll(t)
-        out |= store.prune(detail_before=int(t - vals["energy.measure_detail_days"] * 86400), hours_before=int(t - vals["energy.measure_summary_months"] * es.DAYS_PER_MONTH * 86400))
+    try:
+        if (store := mh.existing(settings)) is not None:
+            store.roll(t)
+            out |= store.prune(detail_before=int(t - vals["energy.measure_detail_days"] * 86400), hours_before=int(t - vals["energy.measure_summary_months"] * es.DAYS_PER_MONTH * 86400))
+    except (sqlite3.Error, OSError):  # the alerts were cleaned whatever happens to the file
+        log.warning("the history of the electricity meters could not be cleaned", exc_info=True)
     return out
 
 

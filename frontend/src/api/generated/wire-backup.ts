@@ -36,6 +36,7 @@ export interface BackupBackupManifest {
 export interface BackupBackupManifestEnergy {
   daily: number;
   history: boolean;
+  split_days?: number;
 }
 
 export interface BackupBackupManifestSensitive {
@@ -110,7 +111,7 @@ export interface BackupDrillRun {
 
 export interface BackupDrillSchedule {
   running: boolean;
-  last: BackupDrillStatusLast;
+  last: BackupDrillStatusLast | null;
   last_offbox: unknown;
   history: BackupDrillStatusHistoryItem[];
   schedule: BackupDrillScheduleSchedule;
@@ -118,7 +119,7 @@ export interface BackupDrillSchedule {
 
 export interface BackupDrillScheduleSchedule {
   monthly: boolean;
-  next_due_at: string;
+  next_due_at: string | null;
   due_now: boolean;
 }
 
@@ -232,6 +233,7 @@ export interface BackupRestoreBackup {
   backgrounds_rejected: unknown[];
   capture_lease_settings: BackupRestoreBackupCaptureLeaseSettings;
   dependents_dropped: Record<string, number>;
+  customers_left_out: Record<string, number>;
   settings_invalid: string[];
   sensitive: BackupRestoreBackupSensitive;
   passwords: BackupRestoreBackupPasswords | null;
@@ -252,6 +254,7 @@ export interface BackupRestoreBackupDoorAutomations {
 export interface BackupRestoreBackupEnergy {
   daily: number;
   history: Record<string, unknown>;
+  split_quarters?: number;
 }
 
 export interface BackupRestoreBackupPasswords {

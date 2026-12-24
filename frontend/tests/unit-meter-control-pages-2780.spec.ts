@@ -95,10 +95,35 @@ test.describe('the invented building', () => {
 
   test('the totals of the meters page are the ones of the control page', async ({ page }) => {
     const n = async (sel: string) => (await page.locator(sel).first().innerText()).replace(/[^\d,.]/g, '');
+    await expect(page.locator('[data-today]')).toHaveText(/\d/); // a dash until the answer about the sum came
     const [today, reporting] = [await n('[data-tiles] .v, [data-tiles] .num'), await n('[data-count="reporting"]')];
     await open(page, 'control');
     await expect(page.locator('mc-overview').getByText(today, { exact: true }).first()).toBeVisible();
     await expect(page.locator('mc-overview').getByText(reporting, { exact: true }).first()).toBeVisible();
+  });
+
+  test('several main meters that nobody placed: the sums of the units, the reason and the way to place them, on both pages and in three sizes', async ({ page }) => {
+    for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const [hash, line, total] of [['control', 'mc-overview [data-mc-mains]', 'mc-overview .band [data-mc-today]'], ['meters', '[data-several-mains]', '[data-today]']] as const) {
+        await page.goto('about:blank');
+        await page.goto(`/?mockup=meters&data=notree#/infra/electricity/${hash}`);
+        await expect(page.locator(line), `${hash} ${width}`).toBeVisible({ timeout: 60_000 });
+        await expect(page.locator(line).locator('a[href*="meter-tree"]')).toBeVisible();
+        // ELEC-ONE-PLACE-2790: how much was used, and the load, are the sums of the units, and they say so (the server's rule)
+        await expect(page.locator(total)).toHaveText(/^\d/);
+        if (hash === 'control') await expect(page.locator('mc-overview .band .load .num')).toHaveText(/^\d/);
+        if (hash === 'control') await expect(page.locator('mc-overview .band .load .calc')).toBeVisible();
+        await expect(page.locator(line)).toContainText('הסכום הוא של היחידות');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${hash} ${width}`).toBe(true);
+      }
+    }
+    // a floor whose own meters are ordinary keeps its total
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('about:blank');
+    await page.goto('/?mockup=meters#/infra/electricity/control');
+    await expect(page.locator('mc-overview .band')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('mc-overview [data-mc-mains]')).toHaveCount(0);
   });
 
   test('from every page to the meter and back: the drawer, the account, the customer; the silent tile opens the alerts', async ({ page }) => {
@@ -129,9 +154,10 @@ test.describe('the invented building', () => {
   test('who may only look: no reading, no calibration and no management; the amounts stay with the bills', async ({ page }) => {
     await open(page, 'control?meter=main&part=readings&perm=view');
     await expect(page.locator('elec-meter-page [data-epochs]')).toBeVisible();
+    // the lists come after the epochs: what a viewer must not see is looked for when all of the page is there
+    await expect.poll(async () => (await inside(page, 'elec-meter-page', KEPT)).marks, { timeout: 30_000 }).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list', 'meter-spot']));
     const seen = await inside(page, 'elec-meter-page', KEPT);
     expect(seen.marks.filter((k) => /^(meter-(rename|place|replace|pause|remove)|reading-add|calibrate|suggestion-apply|reading-undo|cal-undo)$/.test(k))).toEqual([]);
-    expect(seen.marks).toEqual(expect.arrayContaining(['readings', 'reading-list', 'cal-list', 'meter-spot']));
   });
 
   test('a control screen never scrolls, and the links between the meters say where they come from', async ({ page }) => {

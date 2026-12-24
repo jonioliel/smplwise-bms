@@ -173,10 +173,16 @@ export class SwStatePanel extends LitElement {
       color: var(--sw-text-3);
     }
     :host([compact]) .icon {
+      /* SMALL-FINDINGS-2780: the tile never gives its width to a long hint (the loading circle was an oval on a phone) */
+      flex: none;
       inline-size: 34px;
       block-size: 34px;
       border-radius: var(--sw-r-sm);
       box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+    }
+    /* TRUE-RESULTS-2780: the row of read-back.ts stands in narrow places (a drawer, a phone): its tile keeps its shape */
+    :host([data-unverified]) .icon {
+      flex: none;
     }
     :host([state='error']) .icon {
       background: var(--sw-danger-soft);
@@ -239,6 +245,10 @@ export class SwStatePanel extends LitElement {
       flex-direction: column;
       gap: var(--sw-s-1);
       align-items: inherit;
+    }
+    /* SMALL-FINDINGS-2780: the row centres its parts on the block axis only; inside it the heading and the hint start together */
+    :host([compact]) .text {
+      align-items: flex-start;
     }
     @keyframes spin {
       to {

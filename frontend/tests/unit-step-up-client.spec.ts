@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ApiError, STEP_UP_INLINE, api, patch, post, setStepUpHandler, type StepUpDetails } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // MFA-STEPUP-TRAIN-2490 slice 2: the client's answer to the server's step-up gate (403 step_up_required with `verify_path`). The handler
 // (the shell's code dialog) is asked once; a true answer re-sends the SAME request exactly once, a false answer or a second refusal is
@@ -124,3 +125,5 @@ test('MFA-TRAIN-2500: a request that confirms in place (My Account passkey chang
   });
   expect(asked).toBe(1);
 });
+
+leavesNoGlobals();

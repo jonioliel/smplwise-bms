@@ -25,6 +25,7 @@ from . import meter_discovery as md
 from . import meter_places as mp
 from . import water_meters as wm
 from . import water_settings as ws
+from .natural_name import by_name
 
 log = logging.getLogger("smplwise.energy")
 
@@ -95,18 +96,19 @@ def offer(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
     found = md.find(conn)
     area_floor = _area_floors(conn, found)
     taken = {m: req.names(m) for m, _t in mp.TABLES}
+    mains = _proposed_mains(req, found, area_floor)
     items = []
     for f in found:
         already = next((req.live[f.medium][r] for r in sorted(f.refs) if r in req.live[f.medium]), None)
         names = [f.name, *f.names[1:]]
-        main = mp.looks_main([f.name])
+        main = mp.looks_main([f.name])  # such a meter is never proposed as the meter of a floor or a unit, also when it is not the main one
         at = None if main else mp.suggest([f.name], req.places.floors, req.places.units) or mp.suggest(names, req.places.floors, req.places.units)
         reason = "name" if at else None
         if at is None and not main and f.area_id in area_floor:
             at, reason = (area_floor[f.area_id], None), "area"
         items.append({
             "medium": f.medium, "name": f.name if already else _free_name(f.name, taken[f.medium]), "device_id": f.device_id, "model": f.model, "area_name": f.area_name,
-            "confidence": f.confidence, "reasons": f.reasons, "ratio_included": f.included, "main": main,
+            "confidence": f.confidence, "reasons": f.reasons, "ratio_included": f.included, "main": f.counter.ref in mains,
             "counter": {**f.counter.out(), "slot": f.counter.slot, "value": f.counter.value, "unit": "m3" if f.medium == "water" else "kWh"},
             "sensors": [s.out() for s in f.sensors if s.role != "tariff"], "tariffs": [s.out() for s in f.sensors if s.role == "tariff"],
             "others": [{"ref": s.ref, "name": s.own, "value": s.value} for s in f.others],
@@ -115,6 +117,28 @@ def offer(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
             "blocked": req.water if f.medium == "water" else None,
         })
     return {"items": items, "truncated": len(found) >= md.MAX_ITEMS, **req.places.offer()}
+
+
+def _proposed_mains(req: Request, found: list[md.Found], area_floor: dict[str, str]) -> set[str]:
+    """The counters to propose as main meters: one for each building and medium, by its name, and none where the building has a main meter
+    already. A meter that says it is the main one goes before one that only says feeder. A meter whose building is not known counts as a
+    meter of every building: a main mark too many takes real consumption out of the total."""
+    floors, units = req.places.places.floors, req.places.places.units
+
+    def building(floor_id: str | None, unit_id: str | None = None) -> str | None:
+        floor = floors.get(units[unit_id].floor_id if unit_id in units else floor_id or "")
+        return None if floor is None else floor.building_id
+
+    have: dict[str, list[str | None]] = {
+        "electricity": [building(r["floor_id"], r["unit_id"]) for r in req.conn.execute("SELECT floor_id, unit_id FROM energy_meters WHERE status <> 'retired' AND is_main = 1")],
+        "water": [building(r["floor_id"], r["unit_id"]) for r in req.conn.execute("SELECT floor_id, unit_id FROM water_meters WHERE status <> 'retired' AND kind = 'main'")]}
+    out: set[str] = set()
+    for f in sorted((f for f in found if mp.looks_main([f.name]) and not any(r in req.live[f.medium] for r in f.refs)), key=lambda f: mp.only_a_feeder(f.name)):
+        b = building(area_floor.get(f.area_id or ""))
+        if not any(h is None or b is None or h == b for h in have[f.medium]):
+            have[f.medium].append(b)
+            out.add(f.counter.ref)
+    return out
 
 
 def _free_name(name: str, taken: set[str]) -> str:
@@ -172,7 +196,7 @@ def judge(req: Request, item: Item, names: set[str]) -> Checked:
         if item.ratio != 1:
             out.problems.append("ratio_not_supported")
     else:
-        if item.ratio != 1 and f is not None and f.included:
+        if item.ratio != 1 and md.included(conn, item.ref, f):
             out.problems.append("ratio_included")  # the readings are primary already: a ratio would multiply every bill
         _judge_sensors(out, item, f, conn)
     if verdict.code in ("warn_total", "warn_no_device_class"):
@@ -241,6 +265,13 @@ def power_limit(power_kw: float | None, ratio: float, main: bool = False) -> flo
     return min(MAX_KW, math.ceil(need / 10) * 10.0)
 
 
+def raised_limit(meter: sqlite3.Row, ratio: float) -> float:
+    """METERS-RATIO-2790: the power limit of a meter whose ratio becomes `ratio`: a larger one needs room for its own transformer, or real power
+    would be held back as implausible. Never lower than it was - a person may have set it."""
+    now = float(meter["max_kw"])
+    return max(now, power_limit(None, ratio, bool(meter["is_main"]))) if ratio > float(meter["ratio"]) else now
+
+
 def _all(req: Request, items: list[Item], each: Callable[[Item, Checked, set[str]], None]) -> None:
     refs = [i.ref for i in items if i.medium == "electricity"]
     req.found = {r: f for r, f in md.find_for(req.conn, refs).items() if f.medium == "electricity"}
@@ -273,6 +304,30 @@ def check(conn: sqlite3.Connection, principal: Principal, items: list[Item]) -> 
 def save_sensors(conn: sqlite3.Connection, meter_id: str, sensors: list[tuple[str, str, str]]) -> None:
     conn.execute("DELETE FROM energy_meter_sensors WHERE meter_id = ?", (meter_id,))
     conn.executemany("INSERT INTO energy_meter_sensors(meter_id, role, slot, source_ref) VALUES (?, ?, ?, ?)", [(meter_id, *s) for s in sensors])
+
+
+def new_ratio(conn: sqlite3.Connection, meter: sqlite3.Row, new_ref: str | None, ratio: float | None) -> float:
+    """The transformer ratio from a replacement on: the one that was sent, else as it was - and 1 when the readings of the new source carry
+    the ratio already (multiplied again they would multiply every bill)."""
+    ref = new_ref or meter["source_ref"]
+    if ref != meter["source_ref"] or (ratio or 1) != 1:
+        if md.included(conn, ref, md.find_for(conn, [ref]).get(ref)):
+            if (ratio or 1) != 1:
+                raise ApiError(422, "ratio_included", "הקריאות של המונה הזה כבר כוללות את יחס השנאי. אין להוסיף יחס.", details={"fields": ["ratio"]})
+            return 1.0
+    return float(ratio or meter["ratio"])
+
+
+def follow_device(conn: sqlite3.Connection, meter_id: str, ref: str) -> None:
+    """The meter moved to another source: the measurements and the reading sensor of the old device go and the ones of the new one come.
+    The old reading sensor would stop the counter as soon as that device is no longer read. A meter that had none stays as it is."""
+    if conn.execute("SELECT 1 FROM energy_meter_sensors WHERE meter_id = ?", (meter_id,)).fetchone() is None:
+        return
+    f = md.find_for(conn, [ref]).get(ref)
+    sensors = [] if f is None or f.counter.ref != ref else [(s.role, s.slot or "", s.ref) for s in f.sensors]
+    if sensors and f is not None and f.diagnostics is not None:
+        sensors.append(("diagnostics", "", f.diagnostics.ref))
+    save_sensors(conn, meter_id, sensors)
 
 
 def _save(conn: sqlite3.Connection, item: Item, c: Checked, principal: Principal, request_id: str | None) -> str:
@@ -328,10 +383,9 @@ def connect(conn: sqlite3.Connection, principal: Principal, items: list[Item], r
 
 def _clockless(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, md.Found, str]]:
     """The connected meters whose device says when it was read, and which do not know it yet: (registry row, its meter, last read)."""
-    rows = conn.execute("""SELECT id, source_ref, display_name, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
+    rows = by_name(conn.execute("""SELECT id, source_ref, display_name, stale_after_minutes, EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id) AS has_sensors
                            FROM energy_meters m WHERE status <> 'retired'
-                           AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')
-                           ORDER BY display_name, id""").fetchall()
+                           AND NOT EXISTS (SELECT 1 FROM energy_meter_sensors s WHERE s.meter_id = m.id AND s.role = 'diagnostics')""").fetchall())
     found = md.find_for(conn, [r["source_ref"] for r in rows]) if rows else {}
     out = []
     for r in rows:
@@ -341,14 +395,15 @@ def _clockless(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, md.Found, st
     return out
 
 
-def clocks(conn: sqlite3.Connection, states: Callable[[list[str]], dict[str, str]], stale_s: int, now: float) -> list[dict[str, Any]]:
-    """The meters `add_clocks` can complete, with the state each has now and the one it will have. Nothing is written."""
+def clocks(conn: sqlite3.Connection, states: Callable[[list[str]], dict[str, str]], general: int, now: float) -> list[dict[str, Any]]:
+    """The meters `add_clocks` can complete, with the state each has now and the one it will have. `general`: the minutes until a meter
+    without a time of its own is not reporting. Nothing is written."""
     open_ = _clockless(conn)
     have = states([r["id"] for r, _f, _at in open_]) if open_ else {}
     out = []
     for r, _f, at in open_:
         state = have[r["id"]]
-        late = state == "reporting" and (md.age_s(at, now) or 0) > stale_s
+        late = state == "reporting" and (md.age_s(at, now) or 0) > 60 * em.silent_minutes(r, general)
         out.append({"meter_id": r["id"], "name": r["display_name"], "read_at": at, "state": state, "state_after": "not_reporting" if late else state})
     return out
 

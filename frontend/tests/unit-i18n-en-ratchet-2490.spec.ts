@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // I18N-EN-2490 (owner O5): the English completeness ratchet. The missing-keys report (scripts/i18n_missing_keys.mjs) is run as it is
 // and compared with docs/i18n/EN_RATCHET.json:
@@ -135,3 +136,5 @@ test.describe('event codes and neutral device labels follow the interface langua
     });
   });
 });
+
+leavesNoGlobals();

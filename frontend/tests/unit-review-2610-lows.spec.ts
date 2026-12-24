@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SETTINGS_GROUPS, searchSettings } from '../src/screens/system-index';
 import { chunkLoader } from '../src/components/chunk-loader';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // REVIEW-2610-LOWS (docs/changes/REVIEW-2610-LOWS.md): the low findings of the 2.61 general review.
 // - L4: the rows that left "מערכת ותשתית" (SETTINGS-NAV-ROOM-2610) are still found by the old group's words.
@@ -102,8 +103,7 @@ test('L2: the failed states retry without a reload, stop retrying by themselves 
   expect(app).toMatch(/toggleAttribute\('data-shell-ready',[^\n]*loadBridgeKeyBanner\.state\(\) !== 'loading' && loadSettingsChrome\.state\(\) !== 'loading'\)/);
   // M2: the service worker keeps one cache entry per hashed file - a `?retry=` answer is stored under the clean address
   const sw = src('pwa/sw.ts');
-  expect(sw).toContain("e.respondWith(cacheFirst(req, url.searchParams.has('retry') ? url.origin + url.pathname : req));");
-  expect(sw).toMatch(/const hit = await cache\.match\(key\);[\s\S]*await cache\.put\(key, res\.clone\(\)\);/);
+  expect(sw).toContain("cacheFirst(shellStore(), req, fetch, later, url.searchParams.has('retry') ? url.origin + url.pathname : req)"); // FLAKY-LOAD-2790: unit-sw-shell-cache-2790 runs the key itself
   // every new word has its English
   const en = src('i18n/lang/en/i18n/msg/components.ts');
   for (const k of ['ייתכן שהחיבור נקטע לרגע', 'בדיקת הודעות האבטחה לא נטענה', 'ייתכן שיש הודעת אבטחה פתוחה על מפתח הגשר', 'נסו שוב', 'רענן את הדף', 'רעננו את הדף ונסו שוב']) expect(en, k).toContain(`'${k}':`);
@@ -155,3 +155,5 @@ test('L2: lazy-tags-check keeps the notice line out of the entry chunk', () => {
   const check = readFileSync(path.join(ROOT, 'frontend/scripts/lazy-tags-check.mjs'), 'utf8');
   expect(check).toContain("'components/sw-bridge-key-banner.ts'");
 });
+
+leavesNoGlobals();

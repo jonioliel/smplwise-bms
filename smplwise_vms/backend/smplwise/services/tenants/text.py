@@ -10,14 +10,14 @@ TEXTS: dict[str, tuple[str, str]] = {
     "invalid": ("ערך לא תקין.", "Invalid value."),
     "settings_moved": ("ההגדרות השתנו בינתיים. יש לרענן ולנסות שוב.", "The settings changed in the meantime. Refresh and try again."),
     "card_moved": ("כרטיס הדייר השתנה בינתיים. יש לרענן ולנסות שוב.", "The resident card changed in the meantime. Refresh and try again."),
-    "unit_moved": ("הדירה השתנתה בינתיים. יש לרענן ולנסות שוב.", "The apartment changed in the meantime. Refresh and try again."),
-    "phone_taken": ("המספר הזה כבר רשום בדירה הזו.", "This number is already registered in this apartment."),
-    "phone_limit": ("בדירה הזו כבר רשום המספר המרבי של מספרי טלפון שהוגדר.", "This apartment already has the maximum number of phone numbers set."),
-    "label_taken": ("כבר יש בבניין יחידה בשם הזה.", "The building already has a unit with this name."),
+    "unit_moved": ("היחידה השתנתה בינתיים. יש לרענן ולנסות שוב.", "The unit changed in the meantime. Refresh and try again."),
+    "phone_taken": ("המספר הזה כבר רשום ביחידה הזו.", "This number is already registered in this unit."),
+    "phone_limit": ("ביחידה הזו כבר רשום המספר המרבי של מספרי טלפון שהוגדר.", "This unit already has the maximum number of phone numbers set."),
+    "label_taken": ("כבר יש בבניין יחידה מאותו סוג עם המספר הזה.", "The building already has a unit of this type with this number."),
     "unit_has_cards": ("יש ביחידה כרטיסי דיירים. יש להעביר אותם לפני ההסרה.", "The unit has resident cards. Move them before removing it."),
     "no_phone": ("לכרטיס הזה אין מספר טלפון.", "This card has no phone number."),
     "card_gone": ("כרטיס הדייר לא נמצא.", "The resident card was not found."),
-    "unit_gone": ("הדירה לא נמצאה.", "The apartment was not found."),
+    "unit_gone": ("היחידה לא נמצאה.", "The unit was not found."),
     "floor_gone": ("הקומה לא נמצאה.", "The floor was not found."),
     "gate_prefix_reserved": ("הנתיב הזה שמור למערכת. יש לבחור נתיב אחר לדף הדיירים.",
                              "This path is reserved by the system. Choose another path for the residents' page."),
@@ -36,6 +36,7 @@ def msg(name: str) -> Msg:
 JOIN_TEXTS: dict[str, tuple[str, str]] = {
     "not_needed": ("קוד חיבור ידני נדרש רק למספר שסירב לקבל וואטסאפ. דייר אחר מקבל את הקוד בוואטסאפ.",
                    "A manual join code is only for a number that refused WhatsApp. Other residents get their code by WhatsApp."),
+    "early": ("הכרטיס הזה נכנס לתוקף ב־{day}. קוד חיבור אפשר ליצור מאותו יום.", "This card starts on {day}. A join code can be made from that day."),
     # GATE-PUBLIC-HARDEN-2730's "paused" refusal was removed by TENANTS-GATE-PAIR-RESUME-2730: a live code now passes the number's hold
 }
 register("tenants_join", JOIN_TEXTS)

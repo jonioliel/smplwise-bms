@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantPrivacyRequest, TenantRetention } from '../src/api/generated/wire-tenants-privacy';
 import type { TenantResidentRow } from '../src/api/generated/wire-tenants-residents';
+import { named } from './helpers/unit-types';
 
 // TENANTS-FORMER-RESIDENT-UI-2730 evidence (docs/changes/TENANTS-FORMER-RESIDENT-UI-2730.md): in the operator's privacy tab the dialog
 // "a request on behalf of a resident" gains a second list - the residents who left (removed cards). A request for one has no wait and
@@ -14,7 +15,8 @@ import type { TenantResidentRow } from '../src/api/generated/wire-tenants-reside
 //   npm run build && npx playwright test tests/evidence-tenants-former-resident-2730.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/design/evidence/TENANTS-FORMER-RESIDENT-UI-2730');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2026-12-19T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.file.export', 'notices.view'];
 
@@ -72,7 +74,7 @@ async function install(page: Page, o: { former?: TenantResidentRow[] } = {}): Pr
       const b = body as { q?: string; status?: string; offset: number; limit: number };
       const pool = b.status === 'former' ? former : CURRENT;
       const hits = pool.filter((r) => !b.q || r.name.includes(b.q) || r.unit_label === b.q);
-      return json(route, { total: hits.length, offset: 0, limit: b.limit, rows: hits.slice(0, b.limit) });
+      return json(route, { total: hits.length, people: hits.length, offset: 0, limit: b.limit, rows: hits.slice(0, b.limit) });
     }
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });

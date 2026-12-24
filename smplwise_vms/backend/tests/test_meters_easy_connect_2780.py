@@ -409,8 +409,10 @@ def test_the_ratio_multiplies_every_reading_also_over_a_gap_and_a_restart(w):
     tick(w, t0 + dt.timedelta(minutes=90))
     state(w, "sensor.a_energy", "0.5")  # the counter restarted
     tick(w, t0 + dt.timedelta(minutes=120))
-    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=120)) == pytest.approx(20 * 3.5, abs=0.01)
-    assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 10.0
+    state(w, "sensor.a_energy", "0.6")  # METER-FALSE-READING-2790: the next reading says that it did, and adds 0.1
+    tick(w, t0 + dt.timedelta(minutes=125))
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=125)) == pytest.approx(20 * 3.6, abs=0.01)
+    assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 12.0
 
 
 def test_a_main_meter_connected_on_a_quiet_night_has_room_for_the_whole_building(w):
@@ -441,9 +443,9 @@ def test_a_replaced_counter_keeps_the_ratio_unless_the_new_meter_has_another(w):
     device(w, "d1", "A", {"a_energy": ("Energy", "1000", KWH)})
     mid = connect(w, [pick("sensor.a_energy", "א", ratio=20)])["items"][0]["meter_id"]
     later = lambda s: (dt.datetime.now(UTC) + dt.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")  # a counter life is longer than nothing
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1, "at": later(5)})
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 1, "at": later(5), "new_start_reading_kwh": 1000})
     assert r.status_code == 200 and r.json()["ratio"] == 20.0, r.text
-    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": later(10)})
+    r = w["c"].post(f"{ENERGY}/meters/{mid}/replace", json={"revision": 2, "ratio": 40, "at": later(10), "new_start_reading_kwh": 1000})
     assert r.status_code == 200 and r.json()["ratio"] == 40.0, r.text
 
 
@@ -778,9 +780,12 @@ def test_the_measurements_are_for_who_may_see_electricity(w):
 
 
 def test_five_minute_readings_are_counted_whole_and_never_called_a_fault(w):
-    """300 kW read every 300 seconds, a limit of 100 kW: the step of a reading is confirmed by the next minute, nothing is lost and the meter
-    is reporting all along."""
-    t0 = dt.datetime.now(UTC).replace(second=0, microsecond=0) - dt.timedelta(minutes=60)
+    """300 kW read every 300 seconds, a limit of 100 kW: nothing is lost and the meter is reporting all along, with the number it shows.
+
+    By hand: 300 kW x 5 minutes = 25 kWh in each reading, 12 readings in the hour = 300 kWh, and 11 of them = 275 a minute before its end.
+    METER-LEVEL-MEMORY-2800: the pace is proven by then, so a reading is counted at once. In 2.79 the reading of minute 55 waited for the next one: 250 in the
+    minutes 56 to 59, and 300 at minute 60."""
+    t0 = dt.datetime.fromtimestamp(int(dt.datetime.now(UTC).timestamp()) // 900 * 900 - 3600, UTC)  # on a quarter hour: a part of one is shared out by time
     ref = modbus(w, 1, "א", energy="1000.0", detail_read=t0.isoformat())
     mid = connect(w, [pick(ref, "א", sensors=[])])["items"][0]["meter_id"]
     assert rows(w, "SELECT max_kw FROM energy_meters")[0]["max_kw"] == 100
@@ -790,10 +795,13 @@ def test_five_minute_readings_are_counted_whole_and_never_called_a_fault(w):
             modbus(w, 1, "א", energy=str(1000.0 + 25 * (i // 5)), detail_read=at.isoformat())
         tick(w, at)
         assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["value_kwh"] == 1000.0 + 25 * (i // 5)
+        if i == 59:
+            assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == 275, "the reading of minute 55 does not wait for the next one"
     assert w["c"].get(f"{ENERGY}/meters/{mid}").json()["state"] == "reporting"
-    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == pytest.approx(300, abs=26), "the last step waits for its next minute"
-    tick(w, t0 + dt.timedelta(minutes=61))
-    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == pytest.approx(300, abs=0.5)
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == 300
+    modbus(w, 1, "א", energy=str(1000.0 + 25 * 13), detail_read=(t0 + dt.timedelta(minutes=65)).isoformat())
+    tick(w, t0 + dt.timedelta(minutes=65))
+    assert used_kwh(w, mid, t0, t0 + dt.timedelta(minutes=60)) == 300, "what was used after the hour is not in it"
 
 
 def test_a_meter_that_is_no_longer_read_stops_reporting_although_its_last_value_stays(w):
@@ -929,7 +937,7 @@ def test_the_migration_keeps_the_existing_meters_as_they_are(tmp_path, monkeypat
         assert conn.execute("SELECT COUNT(*) FROM energy_meter_sensors").fetchone()[0] == 0
 
 
-METER_COLUMNS = (("energy_meters", "ratio"), ("energy_meters", "is_main"), ("energy_meters", "floor_id"), ("energy_meters", "unit_id"),
+METER_COLUMNS = (("energy_meters", "ratio"), ("energy_meter_epochs", "ratio"), ("energy_meters", "is_main"), ("energy_meters", "floor_id"), ("energy_meters", "unit_id"),
                  ("water_meters", "floor_id"), ("water_meters", "unit_id"))
 
 
@@ -963,7 +971,8 @@ def test_the_migration_is_0261_and_guarded_for_other_numberings(settings, tmp_pa
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
     applied = db.migrate()
     assert (261 in applied) == (history == "ran_as_0262") and recorded not in applied
-    created = [x for x in db.ensure_migration_objects() if "energy_meter_feeds" not in x and "energy_meter_alerts" not in x]  # those are of 0262_meter_control.sql
+    # the tables of the meter control page are of 0262_meter_control.sql
+    created = [x for x in db.ensure_migration_objects() if "energy_meter_feeds" not in x and "energy_meter_alerts" not in x]
     assert bool(created) == (history == "261_was_another_file")
     TestClient(create_app(settings)).get(f"{API}/me")  # the start-up: nothing fails
     with db.connection(mode="read") as conn:

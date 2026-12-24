@@ -3,11 +3,12 @@
  * meters page (`GET /energy/meters`); the values of now are `GET /energy/measurements`; what feeds what, whose it is, the differences and the
  * alerts are `GET /energy/control`. Nothing is asked twice and nothing is worked out twice.
  */
-import { listMeters, spotOf, type Meter } from '../api/electricity-meters';
+import { listMeters, type Meter } from '../api/electricity-meters';
 import { controlApi, type MeterControl } from '../api/electricity-control';
+import type { EnergyTotals } from '../api/electricity-totals';
 import { shows, type BuildingFilterMeta } from '../components/building-filter-logic';
 import type * as Wire from '../api/generated/wire-consumption';
-import { kindName } from '../electricity/unit-name';
+import { kindName, spotOf } from '../electricity/unit-name';
 import { mt } from '../i18n/meter-control';
 import { ALERT_KINDS, ms, readingsOf, type ControlMeter, type Limits, type MeterAlert, type Slot } from './model';
 import { setNow } from './time';
@@ -20,6 +21,10 @@ export interface Control {
   limits: Limits;
   /** The whole building now, as the server reads it: from the main meter, or added up from the meters nothing feeds. */
   summary: Wire.ControlSummary;
+  /** ELEC-ONE-PLACE-2790: how much the whole building used, by the one rule of every screen. */
+  totals: EnergyTotals | null;
+  /** The building it was asked for ('' = all). */
+  building: string;
   tree: Wire.ControlTree;
   reason: MeterControl['reason'];
   /** When this was answered (ms). */
@@ -45,7 +50,7 @@ function typeOf(w: Wire.ControlMeter, m: Meter): { type: string; typeName: strin
 
 /** One alert of the server, on the meter of the page. */
 export const alertOn = (meter: ControlMeter, a: Wire.MeterAlert): MeterAlert => ({
-  kind: a.kind, meter, value: a.value, slot: (a.slot ?? '') as Slot, missing: a.missing,
+  kind: a.kind, meter, value: a.value, limit: a.limit, slot: (a.slot ?? '') as Slot, missing: a.missing,
   // a counter that never moved has no beginning: the day the alert was written is not when it stopped
   since: a.kind === 'never' ? null : ms(a.started_at), until: ms(a.ended_at),
 });
@@ -60,7 +65,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
     const spot = spotOf(m);
     const type = typeOf(w, m);
     return {
-      id: m.id, name: m.name, status: m.status, role: w.role, parent: w.parent_id, placed: w.placed, model: w.model ?? '', address: w.address, ...type,
+      id: m.id, name: m.name.trim() || mt('noName'), status: m.status, role: w.role, parent: w.parent_id, placed: w.placed, model: w.model ?? '', address: w.address, ...type,
       floor: m.floor_id ?? m.floor_name ?? '_none', floorName: m.floor_name ?? '', spotId: spot.id ?? '', spot: spot.name ?? '',
       customer: w.customer?.name ?? null, customerId: w.customer?.id ?? null, accounts: w.accounts,
       whose: w.customer?.name ?? (w.accounts.length > 1 ? (w.accounts.length === 2 ? mt('inTwo') : mt('inMany', { n: w.accounts.length })) : w.role === 'unit' && said.customers_visible ? mt('noCustomer') : type.typeName),
@@ -70,7 +75,7 @@ export function controlOf(all: readonly Meter[], said: MeterControl, measured: W
     };
   });
   const alerts = new Map(meters.map((m) => [m.id, said.alerts.filter((a) => a.meter_id === m.id).map((a) => alertOn(m, a)).sort((a, b) => ALERT_KINDS.indexOf(a.kind) - ALERT_KINDS.indexOf(b.kind))]));
-  return { list, meters, alerts, limits: said.limits, summary: said.summary, tree: said.tree, reason: said.reason, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
+  return { list, meters, alerts, limits: said.limits, summary: said.summary, totals: said.summary.totals ?? null, building, tree: said.tree, reason: said.reason, at: ms(said.now) ?? Date.now(), buildings: said.building_filter ?? null };
 }
 
 export async function loadControl(building = '', known: readonly Meter[] | null = null): Promise<Control> {

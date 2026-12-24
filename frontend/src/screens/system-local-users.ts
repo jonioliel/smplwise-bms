@@ -76,6 +76,10 @@ export function localRoles(roles: RoleInfo[]): RoleInfo[] {
   return roles.filter((r) => r.id !== 'system_admin' && !r.system_role);
 }
 
+/** A role with a permission over the customers is given for the whole installation and nothing smaller (customer_rights.refuse_smaller on the server). */
+const WHOLE_ONLY = new Set(['customers.manage', 'customers.bills']);
+const wholeOnly = (role: RoleInfo | undefined): boolean => !!role && role.permissions.some((p) => WHOLE_ONLY.has(p));
+
 /** The full address of a link: the server gives it on the remote channel; under Ingress the public host is not known here. */
 function linkText(link: LinkShown): string {
   return link.url ?? tr('https://<כתובת הגישה מרחוק>{path}', { path: link.path });
@@ -699,6 +703,16 @@ export class SystemLocalUsers extends LitElement {
     return html`<sw-badge kind=${kind} label=${lit(`status_${u.status}` as LocalIdentityKey)}></sw-badge>`;
   }
 
+  /** The scopes this role can be given for: the pickers offer nothing the server refuses. */
+  private scopesOf(roleId: string): ScopeRef[] {
+    return wholeOnly(this.roleOf(roleId)) ? this.scopes.filter((s) => s.type === 'installation') : this.scopes;
+  }
+
+  /** Another role was picked: a scope it cannot be given for does not stay behind. */
+  private withRole<T extends { role_id: string; scope: string }>(f: T, roleId: string): T {
+    return { ...f, role_id: roleId, scope: wholeOnly(this.roleOf(roleId)) ? 'installation:*' : f.scope };
+  }
+
   private renderCreate(): TemplateResult {
     const f = this.form;
     const roles = localRoles(this.roles);
@@ -711,11 +725,11 @@ export class SystemLocalUsers extends LitElement {
         <label>${lit('colUsername')}<sw-field><input class="ltr" .value=${f.username} @input=${up('username')} autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required data-local-username /></sw-field>
           <span class="muted">${lit('usernameHint')}</span></label>
         <label>${lit('displayName')}<sw-field><input .value=${f.display_name} @input=${up('display_name')} maxlength="60" required data-local-display /></sw-field></label>
-        <label>${lit('role')}<sw-field><select .value=${f.role_id} @change=${up('role_id')} data-local-role>
+        <label>${lit('role')}<sw-field><select .value=${f.role_id} @change=${(e: Event) => (this.form = this.withRole(this.form, (e.target as HTMLSelectElement).value))} data-local-role>
           ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === f.role_id} ?disabled=${this.remote && roleIsAdmin(r)}>${r.name}</option>`)}
         </select></sw-field></label>
-        <label>${lit('scope')}<sw-field><select .value=${f.scope} @change=${up('scope')}>
-          ${this.scopes.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === f.scope}>${s.name}</option>`)}
+        <label>${lit('scope')}<sw-field><select .value=${f.scope} @change=${up('scope')} data-local-scope>
+          ${this.scopesOf(f.role_id).map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === f.scope}>${s.name}</option>`)}
         </select></sw-field></label>
         <label>${lit('email')}<sw-field><input class="ltr" type="email" .value=${f.email} @input=${up('email')} maxlength="254" /></sw-field></label>
         <label>${lit('notes')}<sw-field><input .value=${f.notes} @input=${up('notes')} maxlength="200" /></sw-field></label>
@@ -843,11 +857,11 @@ export class SystemLocalUsers extends LitElement {
             ${this.renderWhatsapp(u)}
             ${this.renderPasskeys(u, manage)}
             ${edit
-              ? html`<label>${lit('role')}<sw-field><select .value=${edit.role_id} @change=${(e: Event) => (this.roleEdit = { ...edit, role_id: (e.target as HTMLSelectElement).value })}>
+              ? html`<label>${lit('role')}<sw-field><select .value=${edit.role_id} @change=${(e: Event) => (this.roleEdit = this.withRole(edit, (e.target as HTMLSelectElement).value))}>
                     ${roles.map((r) => html`<option value=${r.id} ?selected=${r.id === edit.role_id} ?disabled=${this.remote && roleIsAdmin(r)}>${r.name}</option>`)}
                   </select></sw-field></label>
                   <label>${lit('scope')}<sw-field><select .value=${edit.scope} @change=${(e: Event) => (this.roleEdit = { ...edit, scope: (e.target as HTMLSelectElement).value })}>
-                    ${this.scopes.map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === edit.scope}>${s.name}</option>`)}
+                    ${this.scopesOf(edit.role_id).map((s) => html`<option value=${`${s.type}:${s.id}`} ?selected=${`${s.type}:${s.id}` === edit.scope}>${s.name}</option>`)}
                   </select></sw-field></label>
                   <div class="actions"><sw-button variant="primary" @click=${() => this.saveRole(u)} ?disabled=${this.busy}>${lit('save')}</sw-button><sw-button variant="ghost" @click=${() => (this.roleEdit = null)}>${lit('cancel')}</sw-button></div>`
               : nothing}`

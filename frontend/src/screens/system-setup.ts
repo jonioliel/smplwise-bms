@@ -461,7 +461,7 @@ export class SystemSetup extends LitElement {
           ${this.wiskeyMsg ? SystemSetup.statusLine(this.wiskeyMsg, this.wiskeyOk, 'data-wiskey-cred-msg') : nothing}`}
       ${c
         ? html`<sw-dialog open heading=${tr('הסרת החשבון של העמדה')} subheading=${c.name || c.station_id} data-wiskey-cred-confirm @close=${() => (this.wiskeyClear = null)}>
-            <div class="dlgtext">${tr('{v} ההסרה נרשמת באודיט.', { v: !c.known ? tr('הרשומה תימחק מבסיס הנתונים של Arx.') : w?.default_configured ? tr('העמדה תחזור לחשבון המשותף, והתמונה מהמצלמה תילקח מחדש איתו.') : tr('לעמדה לא יישאר חשבון, ולא תהיה ממנה תמונה עד שיוגדר אחד.') })}</div>
+            <div class="dlgtext">${tr('{v} ההסרה נרשמת באודיט.', { v: !c.known ? tr('הרשומה תימחק מבסיס הנתונים של Arx.') : w?.default_configured ? tr('העמדה תחזור לחשבון המשותף, והתמונה מהמצלמה תילקח מחדש איתו.') : tr('לעמדה לא יישאר חשבון. אם אין לתמונה שלה דרך אחרת, היא לא תוצג עד שיוגדר חשבון.') })}</div>
             <div slot="footer"><sw-button variant="danger" ?disabled=${this.wiskeyBusy} data-wiskey-cred-confirm-run @click=${() => this.clearWiskey()}>${this.wiskeyBusy ? tr('מסיר…') : tr('הסר')}</sw-button><sw-button variant="ghost" @click=${() => (this.wiskeyClear = null)}>${tr('ביטול')}</sw-button></div>
           </sw-dialog>`
         : nothing}

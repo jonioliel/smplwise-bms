@@ -16,18 +16,21 @@ here (`DELETE /tenants/floors/{id}`); a unit with cards never turns vacant; the 
 Every write answers the stored structure (`structure`) so the screen redraws from one answer."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, settings_of
 from ..audit import audit
 from ..errors import ApiError, field_error, not_found
+from ..i18n import Lit
 from ..rbac import Principal, require
-from ..services import step_up
-from ..services.tenants import activity, import_template, importer, store, structure
+from ..services import customer_places, step_up
+from ..services import customers as customers_svc
+from ..services.tenants import activity, import_template, importer, store, structure, unit_types
 from ..services.tenants import router_store as rstore
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
 from ..services.tenants.access import Viewer, building_of_floor, live_buildings
@@ -40,11 +43,20 @@ from .tenants import module_gate
 
 router = APIRouter(dependencies=[Depends(module_gate)])
 
+
+def _named(d: dict[str, Any]) -> str:
+    """UNIT-TYPES-2780: the unit a refusal names, as the screens call it, in the reader's language ("חדר 304", "Room 304")."""
+    return Lit(d["unit_name"]) if d.get("unit_name") else d.get("unit", "")
+
+
 ERRORS: dict[str, tuple[int, Any]] = {
     "tenants_structure_moved": (409, lambda d: structure.msg("structure_moved")),
     "tenants_plan_changed": (409, lambda d: structure.msg("plan_changed")),
     "tenants_floor_level_taken": (409, lambda d: structure.msg("floor_level_taken")),
     "tenants_unit_has_cards": (409, lambda d: structure.msg("unit_has_cards", n=d.get("cards", 0))),
+    "tenants_unit_held": (409, lambda d: structure.msg("unit_held", unit=_named(d), who=", ".join(d.get("customers", [])))),
+    "tenants_merge_customers": (409, lambda d: structure.msg("merge_customers", unit_a=Lit(d["units"][0]), who_a=", ".join(d["customers"][0]),
+                                                             unit_b=Lit(d["units"][1]), who_b=", ".join(d["customers"][1]))),
     "tenants_merge_same": (422, lambda d: structure.msg("merge_same")),
     "tenants_import_stale": (409, lambda d: structure.msg("import_stale")),
     "tenants_import_gone": (404, lambda d: structure.msg("import_gone")),
@@ -55,12 +67,13 @@ ERRORS: dict[str, tuple[int, Any]] = {
     "tenants_phone_limit": (409, lambda d: core_msg("phone_limit")),
     "tenants_floor_full": (409, lambda d: structure.msg("floor_full", limit=d.get("limit", structure.PER_FLOOR_MAX))),
     "tenants_unit_not_empty": (409, lambda d: structure.msg("unit_not_empty")),
-    "tenants_unit_vacant": (409, lambda d: structure.msg("unit_vacant", unit=d.get("unit", ""))),
-    "tenants_move_phone_taken": (409, lambda d: structure.msg("move_phone_taken", who=d.get("name", ""), unit=d.get("unit", ""))),
-    "tenants_move_phone_limit": (409, lambda d: structure.msg("move_phone_limit", unit=d.get("unit", ""), limit=d.get("limit", ""))),
+    "tenants_unit_vacant": (409, lambda d: structure.msg("unit_vacant", unit=_named(d))),
+    "tenants_move_phone_taken": (409, lambda d: structure.msg("move_phone_taken", who=d.get("name", ""), unit=_named(d))),
+    "tenants_move_phone_limit": (409, lambda d: structure.msg("move_phone_limit", unit=_named(d), limit=d.get("limit", ""))),
     "tenants_floor_not_ours": (409, lambda d: structure.msg("floor_not_ours")),
     "tenants_floor_not_empty": (409, lambda d: structure.msg("floor_not_empty")),
     "tenants_floor_in_use": (409, lambda d: structure.msg("floor_in_use")),
+    **unit_types.ERRORS,  # UNIT-TYPES-2780
 }
 IMPORT_TEXTS = {"tenants_import_too_large": "import_too_large", "tenants_import_too_many_rows": "import_too_many_rows",
                 "tenants_import_format": "import_format", "tenants_import_invalid": "import_invalid", "tenants_import_encoding": "import_encoding",
@@ -86,22 +99,23 @@ def _invalid(e: FieldInvalid) -> ApiError:
 
 # ---------------------------------------------------------------- views
 
-def _unit_view(u: dict[str, Any]) -> dict[str, Any]:
+def _unit_view(u: dict[str, Any], namer: unit_types.UnitNames) -> dict[str, Any]:
     cards = int(u.get("cards") or 0)
     state = "occupied" if cards else ("vacant" if u["kind"] == "vacant" else "empty")  # review F-08: cards always read as occupied
     return {"id": u["id"], "floor_id": u["floor_id"], "label": u["label"], "kind": u["kind"], "entrance": u["entrance"], "sort_order": u["sort_order"],
-            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi")}
+            "cards": cards, "state": state, "revision": u["revision"], "area_centi": u.get("area_centi"), **unit_types.face(namer, u)}
 
 
 def _editor(conn: sqlite3.Connection, v: Viewer, building: sqlite3.Row) -> dict[str, Any]:
     bid = building["id"]
-    view = structure.editor_view(conn, bid)
+    view, namer = structure.editor_view(conn, bid), unit_types.names(conn)
     can_edit = structure.may_edit(v, bid)
     removable = structure.removable_floors(conn, view["floors"]) if can_edit else set()
     return {"building_id": bid, "building_name": building["name"], "site_kind": vocabulary.site_kind(conn, bid, doc=v.doc), "revision": view["revision"],
             "can_edit": can_edit, "can_manage": v.holds(MANAGE, bid), "units": view["units"], "cards": view["cards"],
-            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "removable": f["id"] in removable,
-                        "units": [_unit_view(u) for u in f["units"]]} for f in view["floors"]],
+            "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "cards": f["cards"], "removable": f["id"] in removable,
+                        "default_type": f["default_type"], "units": [_unit_view(u, namer) for u in f["units"]]} for f in view["floors"]],
+            "default_type": view["default_type"], "fallback_type": unit_types.fallback(conn, bid),
             "limits": {"per_floor": structure.PER_FLOOR_MAX, "add_floors": structure.ADD_FLOORS_MAX, "level_min": structure.LEVEL_MIN,
                        "level_max": structure.LEVEL_MAX, "label_max": LABEL_MAX, "import_bytes": importer.MAX_FILE_BYTES,
                        "import_rows": importer.MAX_ROWS}}
@@ -110,7 +124,7 @@ def _editor(conn: sqlite3.Connection, v: Viewer, building: sqlite3.Row) -> dict[
 def _unit_row(conn: sqlite3.Connection, unit_id: str) -> dict[str, Any]:
     u = store.get_unit(conn, unit_id) or {}
     n = rstore.live_card_count(conn, unit_id)
-    return _unit_view({**u, "cards": n})
+    return _unit_view({**u, "cards": n}, unit_types.names(conn))
 
 
 # ---------------------------------------------------------------- lookups (404 outside the caller's buildings) and the edit right
@@ -173,6 +187,7 @@ class FloorRuleIn(BaseModel):
     level: StrictInt | None = None
     count: StrictInt
     kind: StrictStr | None = None
+    type: StrictStr | None = Field(default=None, max_length=40)  # UNIT-TYPES-2780: a unit type; `kind` is the older way (`vacant` too)
 
 
 class WizardIn(BaseModel):
@@ -184,7 +199,8 @@ class WizardIn(BaseModel):
     revision: StrictStr | None = Field(default=None, max_length=64)
     plan: StrictStr | None = Field(default=None, max_length=64)
     per_floor: StrictInt
-    default_kind: StrictStr = "apartment"
+    default_kind: StrictStr | None = None
+    default_type: StrictStr | None = Field(default=None, max_length=40)  # UNIT-TYPES-2780; neither = the floor's or the building's default
     numbering: StrictStr = "run"
     start: StrictInt = 1
     add_floors: list[FloorAddIn] = Field(default_factory=list, max_length=structure.ADD_FLOORS_MAX + 1)
@@ -207,7 +223,7 @@ def wizard(request: Request, building_id: str, body: WizardIn, principal: Princi
     _may_edit(v, principal, building_id)
     raw = body.model_dump(exclude={"apply", "revision", "plan"})
     try:
-        spec = structure.WizardSpec.parse(raw)
+        spec = structure.WizardSpec.parse(raw, unit_types.live_types(conn))
         if not body.apply:
             return _plan_answer(conn, v, b, structure.wizard_plan(conn, building_id, spec), False)
         if not body.revision or not body.plan:
@@ -250,10 +266,12 @@ def add_floor(request: Request, building_id: str, body: NewFloorIn, principal: P
 def remove_floor(request: Request, floor_id: str, principal: Principal = Depends(current_principal),
                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """TENANTS-STRUCT-2690 (review F-03): remove an empty floor this screen added to the site's tree - holding no unit and used by
-    nothing else on the site; any other floor is removed in the tree itself (409)."""
+    nothing else on the site; any other floor is removed in the tree itself (409). A floor somebody holds is refused with the name
+    (409 floor_held), here as in the tree."""
     v = Viewer(conn, principal)
     b = _readable_floor(v, floor_id)
     _may_edit(v, principal, b["id"])
+    customer_places.check_floor(conn, principal, floor_id)
     try:
         structure.check_floor_removable(conn, floor_id)
         _step_up_gate(request, conn, principal)
@@ -270,7 +288,9 @@ class UnitIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     floor_id: StrictStr = Field(max_length=64)
     label: StrictStr | None = Field(default=None, max_length=200)
-    kind: StrictStr = "apartment"
+    kind: StrictStr | None = None  # the older way to say the type (and `vacant`)
+    type: StrictStr | None = Field(default=None, max_length=40)  # UNIT-TYPES-2780: a unit type; without it the floor's or the building's default
+    vacant: StrictBool = False
     entrance: StrictStr = Field(default="", max_length=200)
 
 
@@ -282,7 +302,8 @@ def add_unit(request: Request, body: UnitIn, principal: Principal = Depends(curr
     b = _readable_floor(v, body.floor_id)
     _may_edit(v, principal, b["id"])
     try:
-        u = structure.add_unit(conn, floor_id=body.floor_id, label=body.label, kind=body.kind, entrance=body.entrance, actor=_actor(request, principal))
+        u = structure.add_unit(conn, floor_id=body.floor_id, label=body.label, kind=body.kind, entrance=body.entrance, actor=_actor(request, principal),
+                               type_key=body.type, vacant=body.vacant)
     except FieldInvalid as e:
         raise _invalid(e) from e
     except store.TenantsError as e:
@@ -295,6 +316,8 @@ class UnitPatch(BaseModel):
     revision: StrictInt
     label: StrictStr | None = Field(default=None, max_length=200)
     kind: StrictStr | None = None
+    type: StrictStr | None = Field(default=None, max_length=40)  # UNIT-TYPES-2780: what the unit is; `vacant` its state (it keeps its type)
+    vacant: StrictBool | None = None
     entrance: StrictStr | None = Field(default=None, max_length=200)
     sort_order: StrictInt | None = Field(default=None, ge=0, le=1_000_000)
     floor_id: StrictStr | None = Field(default=None, max_length=64)
@@ -314,7 +337,7 @@ def patch_unit(request: Request, unit_id: str, body: UnitPatch, principal: Princ
     if "area_centi" in body.model_fields_set:
         patch["area_centi"] = body.area_centi  # TENANTS-PAY-BY-SIZE-2730: null is a value here (the area cleared)
     try:
-        if patch.get("kind") == "vacant" and u["kind"] != "vacant" and store.cards_of_unit(conn, unit_id):
+        if (patch.get("kind") == "vacant" or patch.get("vacant")) and u["kind"] != "vacant" and store.cards_of_unit(conn, unit_id):
             raise store.TenantsError("tenants_unit_not_empty", 409, {"field": "kind"})  # review F-08
         if patch.get("floor_id") and patch["floor_id"] != u["floor_id"] and building_of_floor(conn, patch["floor_id"]) == u["building_id"]:
             structure.check_room(conn, u["building_id"], patch["floor_id"])  # review F-07
@@ -328,9 +351,10 @@ def patch_unit(request: Request, unit_id: str, body: UnitPatch, principal: Princ
 
 @router.delete("/tenants/units/{unit_id}", **wire(W.TenantsUnitRemoved))
 def remove_unit(request: Request, unit_id: str, revision: int = Query(..., ge=0), move_to: str | None = Query(None, max_length=64),
-                principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+                customer_leaves: bool = Query(False), principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """TENANTS-STRUCT-2690: remove a unit. One that holds cards is refused (409 tenants_unit_has_cards) unless `move_to` names another
-    unit of the same building: every card moves there first, or nothing happens."""
+    unit of the same building: every card moves there first, or nothing happens. CUSTOMER-REVIEW-2790: one that has a customer is refused
+    with his name (409 tenants_unit_held) until `customer_leaves` says that his stay ends."""
     v = Viewer(conn, principal)
     u = _readable_unit(v, unit_id)
     b = _building(v, u["building_id"])
@@ -342,8 +366,18 @@ def remove_unit(request: Request, unit_id: str, revision: int = Query(..., ge=0)
     if move_to is not None and store.cards_of_unit(conn, unit_id):
         require(conn, principal, MANAGE, ("building", u["building_id"]))
     _step_up_gate(request, conn, principal)
+
+    def leaves(unit: dict[str, Any]) -> None:
+        stays = customer_places.own_stays(conn, unit) if customers_svc.enabled(conn) else []
+        if stays:
+            reach = customers_svc.Reach(conn, principal)
+            reach.place(unit["building_id"])
+            customer_places.check_no_usage(reach, settings_of(request), stays)
+            if not customer_leaves:
+                raise structure.held_refusal(conn, unit, customer_places.names(conn, stays))
+
     try:
-        moved = structure.remove_unit(conn, unit_id, revision, move_to=move_to, actor=_actor(request, principal))
+        moved = structure.remove_unit(conn, unit_id, revision, move_to=move_to, actor=_actor(request, principal), leaves=leaves)
     except FieldInvalid as e:
         raise _invalid(e) from e
     except store.TenantsError as e:
@@ -372,6 +406,8 @@ def merge_unit(request: Request, unit_id: str, body: MergeIn, principal: Princip
     _may_edit(v, principal, u["building_id"])
     if store.cards_of_unit(conn, unit_id):
         require(conn, principal, MANAGE, ("building", u["building_id"]))
+    if customers_svc.enabled(conn) and customer_places.own_stays(conn, u):
+        customers_svc.Reach(conn, principal).place(u["building_id"])  # CUSTOMER-REVIEW-2790: the customer goes with the unit
     _step_up_gate(request, conn, principal)
     try:
         # TENANTS-ANSWERS-B-2690 Q25: a duplicate number merges into the target's card (the setting, on by default) - a card write, so
@@ -422,6 +458,19 @@ def copy_floor(request: Request, body: CopyIn, principal: Principal = Depends(cu
 
 # ---------------------------------------------------------------- the file import
 
+def _kind_map(raw: str) -> dict[str, str] | None:
+    """The caller's answers about unknown type words, as JSON: {word: a type or `vacant`} (the importer checks each)."""
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        value = None
+    if not isinstance(value, dict) or len(value) > importer.KIND_MAP_MAX:
+        raise FieldInvalid("kind_map", "shape")
+    return value
+
+
 def _import_refusal(e: importer.ImportRefused) -> ApiError:
     return ApiError(e.status, e.code, structure.msg(IMPORT_TEXTS.get(e.code, "import_invalid")), details=e.details)
 
@@ -460,14 +509,16 @@ def _can_apply(v: Viewer, building_id: str, needs: dict[str, bool]) -> bool:
 
 @router.post("/tenants/import/preview", **wire(W.TenantsImportPreview))
 def import_preview(gate: tuple[Viewer, sqlite3.Row] = Depends(_import_gate), data: bytes = Depends(_file_body),
-                   floor_word: str = Query("קומה", max_length=importer.FLOOR_WORD_MAX)) -> dict[str, Any]:
+                   floor_word: str = Query("קומה", max_length=importer.FLOOR_WORD_MAX),
+                   kind_map: str = Query("", max_length=16_000)) -> dict[str, Any]:
     """TENANTS-STRUCT-2690: read a CSV or Excel file (the raw body) and answer what it will create and which rows are wrong. Nothing
-    is stored; the plan is kept in memory for its author for a limited time. Numbers are masked."""
+    is stored; the plan is kept in memory for its author for a limited time. Numbers are masked.
+    UNIT-TYPES-2780: `kind_map` answers the type words the file uses and nobody knows (`unknown_kinds` of the answer)."""
     v, b = gate
     mode = _card_mode(v, b["id"])
     try:
         out = importer.preview(v.conn, b["id"], b["name"], data, user_id=v.principal.user_id, floor_word=floor_word,
-                               site_kind=vocabulary.site_kind(v.conn, b["id"], doc=v.doc), cards=mode)
+                               site_kind=vocabulary.site_kind(v.conn, b["id"], doc=v.doc), cards=mode, kind_map=_kind_map(kind_map))
     except importer.ImportRefused as e:
         raise _import_refusal(e) from e
     except FieldInvalid as e:

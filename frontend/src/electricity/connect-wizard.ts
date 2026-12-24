@@ -11,14 +11,20 @@ import '../components/sw-state-panel';
 import '../components/sw-steps';
 import { describeError } from '../api/client';
 import { addClocks, checkConnect, foundMeters, saveConnect, type ClockMeter, type ConnectCheck, type ConnectResults, type FoundMeter, type FoundMeters } from '../api/electricity-connect';
+import { focusIfLost } from '../components/focus-return';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import { SkinController } from '../design/skin';
+import { VISUALLY_HIDDEN_STYLE } from '../design/visually-hidden';
 import { RowFit } from '../incidents/row-fit';
 import { tr } from '../i18n/msg/electricity';
 import { approve, byTrouble, draftOf, failedRefs, inFilter, isPending, itemOf, kindOf, matches, nameErrors, pageRows, pagesOf, ratioOf, type Draft, type FoundFilter } from './connect-logic';
 import { checkText, closedText, doubtText, measuresText, placeGroups, placeKeyText, problemText, type PlaceGroup } from './connect-words';
 import { fmtDateTime, fmtKwh } from './format';
+import './place-gap';
 import { elecCss } from './styles';
+
+/** METER-PLACE-EMPTY-2790: what was chosen and named, kept while the person is away to add floors (place-gap.ts); taken up once, by the next opening. */
+let kept: { picked: ReadonlySet<string>; drafts: ReadonlyMap<string, Draft> } | null = null;
 
 const STEPS = [tr('בחירה'), tr('שם ומיקום'), tr('בדיקה וחיבור')];
 /** The lowest a row can be on each step (wide screen, phone): the page's first guess; RowFit takes rows away when they are taller. */
@@ -89,6 +95,7 @@ export class ElecConnectWizard extends LitElement {
         gap: var(--sw-s-3);
         block-size: min(calc(var(--sw-s-10) * 19), calc(100dvh - var(--sw-s-10) * 4.75));
         min-inline-size: 0;
+        outline: 0;
       }
       .pick {
         display: flex;
@@ -345,7 +352,11 @@ export class ElecConnectWizard extends LitElement {
     super.disconnectedCallback();
   }
 
-  protected updated() {
+  protected updated(changed: Map<string, unknown>) {
+    // the button that was pressed is gone with its step (or waits for the answer): the focus goes to the step, by its name
+    if (changed.has('step') || changed.has('result') || changed.has('checks') || changed.has('approved') || changed.has('clocksOpen') || changed.has('clocksDone')) {
+      if (this.phase === 'ready') void this.updateComplete.then(() => focusIfLost(this.renderRoot.querySelector<HTMLElement>('.cw')));
+    }
     const h = this.renderRoot.querySelector<HTMLElement>('[data-connect-list]')?.clientHeight;
     if (!h || h === this.boxH) return;
     this.boxH = h;
@@ -364,11 +375,23 @@ export class ElecConnectWizard extends LitElement {
       this.data = data;
       this.groups = placeGroups(data);
       this.drafts = new Map(data.items.map((m) => [m.counter.ref, draftOf(m)]));
+      this.resume(data.items);
       this.phase = 'ready';
     } catch (err) {
       this.error = describeError(err);
       this.phase = 'error';
     }
+  }
+
+  /** Back from adding floors: the same meters and names, with the places that can be suggested now. */
+  private resume(items: readonly FoundMeter[]) {
+    const old = kept;
+    kept = null;
+    const here = items.filter((m) => old?.picked.has(m.counter.ref) && kindOf(m) === 'new').map((m) => m.counter.ref);
+    if (!old || !here.length) return;
+    this.picked = new Set(here);
+    this.drafts = new Map([...this.drafts].map(([ref, fresh]) => [ref, { ...fresh, ...old.drafts.get(ref), suggestPlace: fresh.suggestPlace }]));
+    this.step = 1;
   }
 
   // ---------------------------------------------------------------- what the steps work on
@@ -509,11 +532,12 @@ export class ElecConnectWizard extends LitElement {
   }
 
   /** The rows of the page on screen and the pager under them. */
-  private list<T>(cls: string, rows: readonly T[], row: (r: T) => TemplateResult, empty: string, note: TemplateResult | typeof nothing = nothing, ratio = false): TemplateResult {
+  private list<T>(cls: string, rows: readonly T[], row: (r: T) => TemplateResult, empty: string, note: TemplateResult | typeof nothing | ((shown: readonly T[], per: number) => TemplateResult) = nothing, ratio = false): TemplateResult {
     const per = this.fit.take(Math.max(1, Math.floor(this.boxH / ROW_MIN[this.step][this.phone ? 1 : 0])));
     const pages = pagesOf(rows.length, per);
-    return html`<div class="rows ${cls}" data-connect-list ?data-ratio=${ratio}>${rows.length ? pageRows(rows, this.page, per).map(row) : html`<div class="mut" style="margin:auto" data-connect-none>${empty}</div>`}</div>
-      <div class="foot"><div class="grow mut">${note}</div><sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager></div>`;
+    const shown = pageRows(rows, this.page, per);
+    return html`<div class="rows ${cls}" data-connect-list ?data-ratio=${ratio}>${rows.length ? shown.map(row) : html`<div class="mut" style="margin:auto" data-connect-none>${empty}</div>`}</div>
+      <div class="foot"><div class="grow mut">${typeof note === 'function' ? note(shown, per) : note}</div><sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager></div>`;
   }
 
   private filterChip(f: FoundFilter, label: string): TemplateResult | typeof nothing {
@@ -576,6 +600,11 @@ export class ElecConnectWizard extends LitElement {
     const errors = this.errors();
     const bad = all.filter((m) => errors.get(m.counter.ref) || this.ratioBad(m));
     const rows = this.onlyPending && pending.length ? pending : all;
+    // for a reader only: the rows of a page are counted from the room this line leaves, so what it draws must not depend on the page
+    const elsewhere = (shown: readonly FoundMeter[], per: number) => {
+      const at = shown.some((m) => bad.includes(m)) ? -1 : rows.findIndex((m) => bad.includes(m));
+      return at < 0 ? nothing : html`<span style=${VISUALLY_HIDDEN_STYLE} data-connect-bad-page> · ${tr('עמוד {page} ברשימה', { page: Math.floor(at / per) + 1 })}</span>`;
+    };
     const mains = pending.filter((m) => this.draft(m.counter.ref).suggestMain).length;
     const placed = pending.length - mains;
     const parts = [placed ? (placed === 1 ? tr('מיקום למונה אחד') : tr('מיקום ל-{n} מונים', { n: placed })) : '', mains ? (mains === 1 ? tr('מונה ראשי אחד') : tr('{n} מונים ראשיים', { n: mains })) : ''].filter(Boolean);
@@ -586,9 +615,18 @@ export class ElecConnectWizard extends LitElement {
         : this.approved
           ? html`<div class="alert ok" role="status" data-connect-approved><div class="grow">${tr('ההצעות אושרו. אפשר לשנות כל מונה ברשימה.')}</div></div>`
           : nothing}
+      <elec-place-gap .places=${this.data} back=${tr('חזרה לחיבור המונים')} @leave=${() => (kept = { picked: this.picked, drafts: this.drafts })}></elec-place-gap>
       ${this.list('s1', rows, (m) => this.placeRow(m, errors.get(m.counter.ref) ?? ''), '', bad.length
-        ? html`<span class="msg" role="alert" data-connect-bad>${bad.length === 1 ? tr('מונה אחד צריך תיקון: {name}', { name: this.draft(bad[0].counter.ref).name || bad[0].name }) : tr('{n} מונים צריכים תיקון', { n: bad.length })}</span>`
+        // beside its row the fault is said by the row; one that is on another page is said here with its page, since "next" is locked for it
+        ? (shown, per) => html`<span class="msg" role=${shown.some((m) => bad.includes(m)) ? nothing : 'alert'} data-connect-bad>${bad.length === 1 ? tr('מונה אחד צריך תיקון: {name}', { name: this.draft(bad[0].counter.ref).name || bad[0].name }) : tr('{n} מונים צריכים תיקון', { n: bad.length })}${elsewhere(shown, per)}</span>`
         : html`${this.phone ? '' : tr('מונה ראשי מודד גם את המונים שאחריו, ולכן לא נספר בסך הכול. מונה בלי יחידה הוא משותף.')}`, all.some((m) => !m.ratio_included && m.medium === 'electricity'))}`;
+  }
+
+  /** The button goes with the suggestion it took: the focus stays on the row, at the place that was just filled. */
+  private take(ref: string, e: Event) {
+    const row = (e.currentTarget as HTMLElement).closest('.r');
+    this.setDraft(ref, approve(this.draft(ref)));
+    void this.updateComplete.then(() => focusIfLost(row?.querySelector<HTMLElement>('select')));
   }
 
   private ratioBad(m: FoundMeter): boolean {
@@ -601,15 +639,15 @@ export class ElecConnectWizard extends LitElement {
     const suggested = d.suggestPlace ? placeKeyText(d.suggestPlace, this.data as FoundMeters) : '';
     const label = [d.suggestMain ? tr('מונה ראשי') : '', suggested].filter(Boolean).join(' · ');
     const ratio = !m.ratio_included && m.medium === 'electricity';
-    return html`<div class="r" data-connect-row=${ref}>
-      <div class="two name"><input data-connect-name dir="auto" aria-label=${tr('שם המונה')} title=${d.name} maxlength="120" autocomplete="off" class=${error ? 'err' : ''} aria-invalid=${error ? 'true' : 'false'} .value=${d.name}
-        @input=${(e: Event) => this.setDraft(ref, { name: (e.target as HTMLInputElement).value })} />${error ? html`<div class="msg t2" style="color:var(--sw-danger-text)" title=${error} data-connect-name-error>${error}</div>` : nothing}</div>
-      <div class="two"><sw-field><select data-connect-place aria-label=${tr('מיקום של {name}', { name: d.name })} @change=${(e: Event) => this.setDraft(ref, { place: (e.target as HTMLSelectElement).value, suggestPlace: '' })}>
+    return html`<div class="r" role="group" aria-label=${m.name} data-connect-row=${ref}>
+      <div class="two name"><input data-connect-name dir="auto" aria-label=${tr('שם המונה')} aria-describedby=${error ? `why-${ref}` : nothing} title=${d.name} maxlength="120" autocomplete="off" class=${error ? 'err' : ''} aria-invalid=${error ? 'true' : 'false'} .value=${d.name}
+        @input=${(e: Event) => this.setDraft(ref, { name: (e.target as HTMLInputElement).value })} />${error ? html`<div class="msg t2" style="color:var(--sw-danger-text)" title=${error} role="alert" id=${`why-${ref}`} data-connect-name-error>${error}</div>` : nothing}</div>
+      <div class="two"><sw-field><select data-connect-place ?disabled=${!this.groups.length} aria-label=${tr('מיקום של {name}', { name: d.name })} @change=${(e: Event) => this.setDraft(ref, { place: (e.target as HTMLSelectElement).value, suggestPlace: '' })}>
         <option value="" ?selected=${!d.place}>${tr('בלי מיקום')}</option>
         ${this.groups.map((g) => html`<optgroup label=${g.label}>${g.options.map((o) => html`<option value=${o.key} ?selected=${o.key === d.place}>${o.label}</option>`)}</optgroup>`)}</select></sw-field>
-        ${label ? html`<div class="hint"><button type="button" class="take" data-connect-take title=${tr('הצעה: {what}', { what: label })} @click=${() => this.setDraft(ref, approve(d))}><sw-icon name="check" size="14"></sw-icon><span>${tr('הצעה: {what}', { what: label })}</span></button></div>` : nothing}</div>
+        ${label ? html`<div class="hint"><button type="button" class="take" data-connect-take title=${tr('הצעה: {what}', { what: label })} @click=${(e: Event) => this.take(ref, e)}><sw-icon name="check" size="14"></sw-icon><span>${tr('הצעה: {what}', { what: label })}</span></button></div>` : nothing}</div>
       ${ratio
-        ? html`<label class="ratio two"><input data-connect-ratio inputmode="decimal" dir="ltr" placeholder="200/5" class=${this.ratioBad(m) ? 'err' : ''} aria-invalid=${this.ratioBad(m) ? 'true' : 'false'} .value=${d.ratio} @input=${(e: Event) => this.setDraft(ref, { ratio: (e.target as HTMLInputElement).value })} /><span class="t2">${tr('מקדם שנאי')}</span></label>`
+        ? html`<label class="ratio two"><input data-connect-ratio inputmode="decimal" dir="ltr" placeholder="200/5" class=${this.ratioBad(m) ? 'err' : ''} aria-invalid=${this.ratioBad(m) ? 'true' : 'false'} .value=${d.ratio} @input=${(e: Event) => this.setDraft(ref, { ratio: (e.target as HTMLInputElement).value })} /><span class="t2">${tr('יחס שנאי')}</span></label>`
         : nothing}
       <sw-checkbox data-connect-main label=${tr('מונה ראשי')} ?checked=${d.main} @change=${(e: Event) => this.setDraft(ref, { main: checkedOf(e), suggestMain: false })}></sw-checkbox>
     </div>`;
@@ -706,7 +744,7 @@ export class ElecConnectWizard extends LitElement {
   render() {
     const steps = this.phase === 'ready' && !!this.data?.items.length && !this.result && !this.clocksOpen;
     return html`<sw-dialog open xl heading=${this.clocksOpen ? tr('השלמת שעון קריאה') : tr('חיבור מונים')} subheading=${steps && this.phone ? tr('שלב {n} מתוך 3: {name}', { n: this.step + 1, name: STEPS[this.step] }) : ''} ?locked=${this.busy} data-connect-dialog @close=${(e: Event) => { e.stopPropagation(); this.fire('close'); }}>
-      <div class="cw" data-connect-step=${this.clocksOpen ? 'clocks' : this.result ? 'done' : this.step + 1}>
+      <div class="cw" role="group" aria-label=${steps ? tr('שלב {n} מתוך 3: {name}', { n: this.step + 1, name: STEPS[this.step] }) : this.clocksOpen ? tr('השלמת שעון קריאה') : tr('חיבור מונים')} data-connect-step=${this.clocksOpen ? 'clocks' : this.result ? 'done' : this.step + 1}>
         ${steps && !this.phone ? html`<sw-steps .steps=${STEPS} .current=${this.step}></sw-steps>` : nothing}
         ${this.renderBody()}
       </div>

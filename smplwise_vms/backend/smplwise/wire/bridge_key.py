@@ -11,6 +11,11 @@ NO_JSON: frozenset[str] = frozenset()
 # (scripts/wire_ratchet.py) until they are modelled
 UNMODELLED: frozenset[str] = frozenset()
 
+# SMALL-FINDINGS-2780: every answer below is built from the same two rows (services/bridge_keys.status, services/bridge_rotation.public), so
+# a key and a rotation have ONE shape here. Their times come as the rotation goes on: `t0_at` once the new key was offered to the bridge,
+# `switched_at` once Arx signs with it, `retire_at` while the old key still verifies, `ended_at` at the end. A rotation that stopped before
+# a step keeps null for it in the history.
+
 
 class BridgeKeyBridgeKeyKey(ExactModel):
     kid: str
@@ -50,14 +55,14 @@ class BridgeKeyBridgeKeyRotation(ExactModel):
     gen_to: Num
     overlap_s: Num
     started_at: str
-    t0_at: str
-    switched_at: str
+    t0_at: str | None
+    switched_at: str | None
     ended_at: Any
     result_code: Any
     peer_retire_ok: Any
     anchor_eligible: bool
     steps: list[BridgeKeyBridgeKeyRotationStep]
-    retire_at: str
+    retire_at: str | None
 
 
 class BridgeKeyBridgeKeyLastStep(ExactModel):
@@ -77,7 +82,7 @@ class BridgeKeyBridgeKeyLast(ExactModel):
     gen_to: Num
     overlap_s: Num
     started_at: str
-    t0_at: str
+    t0_at: str | None
     switched_at: str | None
     ended_at: str | None
     result_code: str | None
@@ -96,7 +101,7 @@ class BridgeKeyBridgeKeyHistoryItem(ExactModel):
     gen_to: Num
     overlap_s: Num
     started_at: str
-    t0_at: str
+    t0_at: str | None
     switched_at: str | None
     ended_at: str | None
     result_code: str | None
@@ -141,7 +146,7 @@ class BridgeKeyBridgeKeyHandOverLastRotation(ExactModel):
     gen_to: Num
     verified_old_rejected: bool
     anchor_eligible: bool
-    completed_at: str
+    completed_at: str | None
 
 
 class BridgeKeyBridgeKeyHandOver(ExactModel):
@@ -231,56 +236,8 @@ class BridgeKeyBridgeKey(ExactModel):
     direct_transport: BridgeKeyBridgeKeyDirectTransport | None = None
 
 
-class BridgeKeyPutBridgeKeySettingsKey(ExactModel):
-    kid: str
-    generation: Num
-    state: str
-    created_at: str
-    activated_at: str
-    verify_until: str | None
-    ended_at: Any
-
-
-class BridgeKeyPutBridgeKeySettingsLast(ExactModel):
-    id: str
-    mode: str
-    state: str
-    kid_from: str
-    kid_to: str
-    gen_from: Num
-    gen_to: Num
-    overlap_s: Num
-    started_at: str
-    t0_at: str
-    switched_at: str
-    ended_at: Any
-    result_code: Any
-    peer_retire_ok: Any
-    anchor_eligible: bool
-    steps: list[BridgeKeyBridgeKeyRotationStep]
-
-
-class BridgeKeyPutBridgeKeySettingsHistoryItem(ExactModel):
-    id: str
-    mode: str
-    state: str
-    kid_from: str
-    kid_to: str
-    gen_from: Num
-    gen_to: Num
-    overlap_s: Num
-    started_at: str
-    t0_at: str
-    switched_at: str
-    ended_at: Any
-    result_code: Any
-    peer_retire_ok: Any
-    anchor_eligible: bool
-    steps: list[dict[str, Any]]
-
-
 class BridgeKeyPutBridgeKeySettingsHandOver(ExactModel):
-    key_generation: Num
+    key_generation: Num | None
     last_rotation: Any
     anchor_decrease_available: bool
     bridge_generation: Any
@@ -305,15 +262,15 @@ class BridgeKeyPutBridgeKeySettings(ExactModel):
     peer_available: bool
     adopted: bool
     key: BridgeKeyBridgeKeyKey | None
-    keys: list[BridgeKeyPutBridgeKeySettingsKey]
+    keys: list[BridgeKeyBridgeKeyKey2]
     rotation: BridgeKeyBridgeKeyRotation | None
-    last: BridgeKeyPutBridgeKeySettingsLast | None
-    history: list[BridgeKeyPutBridgeKeySettingsHistoryItem]
+    last: BridgeKeyBridgeKeyLast | None
+    history: list[BridgeKeyBridgeKeyHistoryItem]
     reminder_days: Num
     reminder_values: list[Num]
     reminder_due: bool
     can_start: bool
-    blocked_by: str
+    blocked_by: str | None
     automatic: str
     owner_contacts: BridgeKeyBridgeKeyOwnerContacts
     notice_banner: BridgeKeyBridgeKeyNoticeBanner
@@ -326,27 +283,8 @@ class BridgeKeyStartRotation(ExactModel):
     rotation: BridgeKeyBridgeKeyLast
 
 
-class BridgeKeyResumeRotationRotation(ExactModel):
-    id: str
-    mode: str
-    state: str
-    kid_from: str
-    kid_to: str
-    gen_from: Num
-    gen_to: Num
-    overlap_s: Num
-    started_at: str
-    t0_at: str
-    switched_at: str | None
-    ended_at: str
-    result_code: str | None
-    peer_retire_ok: Num
-    anchor_eligible: bool
-    steps: list[BridgeKeyBridgeKeyLastStep]
-
-
 class BridgeKeyResumeRotation(ExactModel):
-    rotation: BridgeKeyResumeRotationRotation
+    rotation: BridgeKeyBridgeKeyLast
 
 
 class BridgeKeyPutOwnerContactsOwnerContactsUser(ExactModel):
@@ -374,7 +312,7 @@ class BridgeKeyPutOwnerContactsRevocation(ExactModel):
     last_reveal_at: Any
     wiskey_present: bool
     announce_path: bool
-    paired_at: str
+    paired_at: str | None
 
 
 class BridgeKeyPutOwnerContacts(ExactModel):
@@ -392,42 +330,13 @@ class BridgeKeyPutOwnerContacts(ExactModel):
     reminder_values: list[Num]
     reminder_due: bool
     can_start: bool
-    blocked_by: str
+    blocked_by: str | None
     automatic: str
     owner_contacts: BridgeKeyPutOwnerContactsOwnerContacts
     notice_banner: BridgeKeyBridgeKeyNoticeBanner
     watchdog: list[Any]
     hand_over: BridgeKeyPutBridgeKeySettingsHandOver
     revocation: BridgeKeyPutOwnerContactsRevocation
-
-
-class BridgeKeyRevokeBridgeKeyStatusKey(ExactModel):
-    kid: str
-    generation: Num
-    state: str
-    created_at: str
-    activated_at: str
-    verify_until: Any
-    ended_at: str
-
-
-class BridgeKeyRevokeBridgeKeyStatusLast(ExactModel):
-    id: str
-    mode: str
-    state: str
-    kid_from: str
-    kid_to: str
-    gen_from: Num
-    gen_to: Num
-    overlap_s: Num
-    started_at: str
-    t0_at: str
-    switched_at: Any
-    ended_at: str
-    result_code: str
-    peer_retire_ok: Any
-    anchor_eligible: bool
-    steps: list[Any]
 
 
 class BridgeKeyRevokeBridgeKeyStatusOwnerContacts(ExactModel):
@@ -466,10 +375,10 @@ class BridgeKeyRevokeBridgeKeyStatus(ExactModel):
     peer_available: bool
     adopted: bool
     key: Any
-    keys: list[BridgeKeyRevokeBridgeKeyStatusKey]
+    keys: list[BridgeKeyBridgeKeyKey2]
     rotation: Any
-    last: BridgeKeyRevokeBridgeKeyStatusLast | None
-    history: list[BridgeKeyRevokeBridgeKeyStatusLast]
+    last: BridgeKeyBridgeKeyLast | None
+    history: list[BridgeKeyBridgeKeyHistoryItem]
     reminder_days: Num
     reminder_values: list[Num]
     reminder_due: bool

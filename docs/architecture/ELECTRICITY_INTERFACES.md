@@ -44,8 +44,9 @@ below. The provider never writes.
 | `status` | TEXT | `'active'`, `'paused'`, `'retired'` |
 | `status_reason` | TEXT NULL | `'manual'`, `'unit_changed'`, `'source_missing'`, null |
 | `max_kw` | REAL | plausibility cap for the jump rule (default 100) |
-| `ratio` | REAL | 0261: the current-transformer ratio every reading is multiplied by when it is taken (default 1). For a meter that counts on the secondary side only |
+| `ratio` | REAL | 0261: the transformer ratio in force now, which every reading is multiplied by (default 1). For a meter that counts on the secondary side only |
 | `is_main` | INTEGER | 0261: 1 = a main or feeder meter; the meters behind it are counted by it too, so a sum never takes both |
+| `stale_after_minutes` | INTEGER NULL | METER-SETTINGS-2790: the meter's own time until it is not reporting, 15-20160; NULL = `energy.stale_after_minutes` |
 | `floor_id`, `unit_id` | TEXT NULL | 0261: the place, `floors.id` and `tenant_units.id`. NULL unit = a shared meter, a normal state |
 | `revision` | INTEGER | optimistic concurrency, starts at 1 |
 | `created_at`, `created_by`, `updated_at`, `retired_at` | TEXT | UTC ISO |
@@ -54,13 +55,32 @@ below. The provider never writes.
 
 One row per counter life: `id`, `meter_id`, `started_at`, `ended_at` (NULL = current), `start_reading_wh`,
 `end_reading_wh`, `reason` (`'first'`, `'replaced'`, `'source_changed'`), `source_ref` (the entity of that epoch), `note`,
-`created_by`. Bills show both segments of a replaced meter from this table (via `EnergyReadingsProvider.epochs`).
+`created_by`, `ratio` (0261: the transformer ratio the readings of the life are counted with; NULL = the meter's. 0266: also of the life that is
+still open, from its first correction on), `counted` (0266: what its readings are multiplied by before they are stored, where that is not `ratio`: a meter
+that replaces a corrected one is counted on the scale of the one before it), `before_quarter_wh`, `before_day_wh`, `before_estimated` (0266: what the
+quarter hour and the local day of `started_at` held when the life began, that is the part of the meters before it; NULL = not known, which is not 0;
+`before_estimated` = 1: worked out later, without the readings of that quarter hour). `start_reading_wh` and `end_reading_wh` are energy: what
+was typed times the ratio. Bills show both segments of a replaced meter from this table (via `EnergyReadingsProvider.epochs`).
 
 ### 1.3 `energy_meter_sensors` (main DB, 0261)
 
 The other measurements of a meter: `(meter_id, role, slot)` -> `source_ref`. `role`: `power`, `reactive_power`, `apparent_power`,
 `power_factor`, `voltage`, `current`, `frequency`, `energy_import`, `energy_export`, `tariff`, `diagnostics` (the sensor that tells when the
 meter was read). `slot`: `''` = the whole meter, `1` `2` `3` `n` = a phase, `12` `23` `31` = between phases, the name of a tariff register.
+
+### 1.4 `energy_meter_ratio_changes` (main DB, 0266)
+
+"From the local midnight of `effective_date` on the transformer ratio is `ratio`", for one counter life (`epoch_id`): `id`, `meter_id`, `epoch_id`,
+`effective_date`, `effective_from` (UTC), `ratio`, `ratio_before`, `note`, `created_by`, `created_at`, `voided_at`, `voided_by`, `void_reason`. A later
+correction from an earlier or the same date voids the ones it takes the place of; a row is never edited or deleted.
+
+Stored readings and intervals are never rewritten: a life goes on being counted with the ratio it began with, and a reading or a consumption is brought to
+the ratio of its own time when it is read (`services/meter_ratio.py`), as a calibration is. `energy_meter_calibrations.ratio` (0266) is the ratio at
+`effective_from` when the calibration was saved, because its offset is energy at that ratio (NULL = the ratio the life is counted with).
+
+A quarter hour or a day in which a meter was replaced holds the energy of both meters. Read it through `energy_calibration.quarter_energy` and `day_energy`
+(or the provider), which divide it by `before_*`; multiplying the whole bucket with one factor is wrong. Where `before_*` is NULL, all of it is read
+with the factor of the meter it began with.
 
 ## 2. Python protocol for billing: `EnergyReadingsProvider`
 
@@ -105,13 +125,14 @@ class MeterStatus:
     state: MeterState
     last_report_at: dt.datetime | None   # last time a valid numeric value was seen (None = never)
     last_value_wh: int | None            # the counter value at last_report_at
-    stale_after_minutes: int             # the setting that decides reporting / not_reporting
+    stale_after_minutes: int             # what decides reporting / not_reporting: the meter's own time, or the setting
 
 @dataclass(frozen=True)
 class MeterEvent:
     at: dt.datetime
-    kind: Literal["reset", "rebase", "spike_dropped", "jump_accepted", "noise_ignored", "replaced", "unit_changed"]
-    detail_wh: int | None       # e.g. the energy counted at a reset (the value after it), the dropped spike size
+    kind: Literal["reset", "rebase", "spike_dropped", "jump_accepted", "noise_ignored", "replaced", "unit_changed", "maybe_reset"]
+    detail_wh: int | None       # e.g. the energy counted at a reset (the value after it), the dropped spike size, the energy a jump added; of a rebase
+                                # what the meter showed above P and was not counted (None after a drop); of maybe_reset what is missing if it was one
 
 @dataclass(frozen=True)
 class Consumption:
@@ -189,7 +210,7 @@ class EnergyReadingsProvider(Protocol):
 3. **Coverage.** `coverage == 'full'` means no unknown time in the range. A meter that started reporting inside the range,
    or has not reported since some instant inside the range, gives `'partial'` and `wh` counts only the covered part (bill
    only what was measured, D7). A long gap between two readings is covered (the counter closes it), so it is `'full'`.
-4. **Not reporting.** `meter_status(...).state == 'not_reporting'` when `now - last_report_at > energy.stale_after_minutes`
+4. **Not reporting.** `meter_status(...).state == 'not_reporting'` when `now - last_report_at >` the meter's own time, or `energy.stale_after_minutes` when it has none
    (default 60) or never reported. Billing allows issuing and prints `last_report_at` (owner round 2, answer 6). Energy after
    the last report lands in a later period when the meter reports again (allocated by time across the gap).
    A meter with a reading sensor of its own (role `diagnostics`) reports as of its last detail read: `last_report_at` is that time (METERS-EASY-CONNECT-2780).
@@ -246,6 +267,8 @@ keeps it; `ui.tabs` accepts any slug section id (`infra`, `infra.electricity`).
   `reading_at`, `daily` / `monthly` / `history_windows` and the status value; it adds `data_until(meter_id)` (the last report or a
   later manual reading - billing bills up to here), `calibrations(...)` and `manual_readings(...)` for bill notes. Providers without
   them (test doubles, `NullReadings`) keep working: billing reads them with `getattr`.
+- The corrections of the transformer ratio (METERS-RATIO-2790) are applied in the same methods, before the calibration. `ratios(meter_id, from, to)` names
+  the corrections inside a period for the notes of a bill; `face_of(meter_id, at, wh)` is the number written on the meter for a reading.
 - History import (backfill): not built (owner round 2, answer 9).
 
 ## 3. REST API of this branch (`/api/v1/energy/...`, router `routers/energy_meters.py`)
@@ -263,7 +286,7 @@ money anywhere in these routes. All routes work on the remote channel with the s
 | POST | `/energy/meters` | energy.manage | `{source_ref, display_name?, area_id?, max_kw?}` | 201 `Meter` |
 | PATCH | `/energy/meters/{id}` | energy.manage | `{revision, display_name?, area_id?, max_kw?, status?: 'active'\|'paused'}` | `Meter` |
 | DELETE | `/energy/meters/{id}?revision=N` | energy.manage | - | `Meter` (status `retired`; data kept) |
-| POST | `/energy/meters/{id}/replace` | energy.manage | `{revision, at?, old_final_reading_kwh?, new_start_reading_kwh?, new_source_ref?, note?}` | `Meter` + `epochs` |
+| POST | `/energy/meters/{id}/replace` | energy.manage | `{revision, at?, old_final_reading_kwh?, new_start_reading_kwh, new_source_ref?, note?}` | `Meter` + `epochs`; without the start reading 422 `start_reading_required` (METER-REPLACE-START-2800) |
 | GET | `/energy/meters/{id}/manual-readings` | energy.view | - | EL6 log: `{items, calibrations, calibration, suggestion, billed_until, first_calibration_date, undo_window_hours, units}` |
 | POST | `/energy/meters/{id}/manual-readings` | energy.manage | `{read_at, value, unit, note?, dry_run?}` | `{dry_run, reading, log?}` |
 | POST | `/energy/meters/{id}/manual-readings/{rid}/undo` | energy.manage | `{reason?}` | the log |
@@ -311,8 +334,28 @@ all; a counter that is a meter already answers `exists`. The models are `wire/en
 in `docs/changes/METERS-EASY-CONNECT-2780.md`.
 
 `Meter` gains `ratio`, `main` and `place` (`{floor_id, floor_name, building_id, building_name, unit_id, unit_label, unit_kind} | null`);
-`PATCH /energy/meters/{id}` gains `main`, `floor_id`, `unit_id`; `POST /energy/meters/{id}/replace` gains `ratio` (the ratio belongs to the
-physical meter, so it changes with it and not on a running one).
+`PATCH /energy/meters/{id}` gains `main`, `floor_id`, `unit_id`; `POST /energy/meters/{id}/replace` gains `ratio`, the ratio of the
+new meter. A larger one also raises `max_kw`, the power a reading is judged by, as connecting a meter does; it is never lowered.
+
+The ratio of a meter that goes on counting is corrected from a date on (METERS-RATIO-2790):
+
+| Method | Path | Permission | Body | Answer |
+|---|---|---|---|---|
+| GET | `/energy/meters/{id}/ratio` | energy.manage | - | `{ratio, included, first_date, bills, changes, stays}`: the first date a correction can start on, the issued bills that stand before it, the corrections (newest first), and the day of the replacement when it cannot be corrected any more |
+| POST | `/energy/meters/{id}/ratio` | energy.manage | `{revision, ratio, effective_date, note?, dry_run?}` | `{dry_run, preview, drafts?}`; the preview has the consumption since the date and of each of its months, before and after, the last reading, `max_kw`, how many drafts are computed again, `estimated` (how the quarter hour of a replacement is divided is an estimate) and `calibration` (one in force after the date, which may stand for the same mistake) |
+
+Refused, and nothing is saved: `ratio_billed` (409, the date is inside an issued bill: the message names the bill, the account and the period, `details.first_date`),
+`ratio_before_counter` (422, before the present counter), `ratio_day_gone` (422, the day of the replacement cannot be divided any more: `details.first_date` is the day after), `ratio_same` (409), `ratio_included` (the readings already carry the ratio), `meter_retired`,
+`revision_conflict`. An issued bill is never changed; drafts are computed again.
+
+In the snapshot of a bill `meters[].start` and `meters[].end` have `face_kwh` and `ratio` beside `reading_kwh`, only for a meter with a transformer ratio:
+the number that is written on the meter. Without a ratio the snapshot, the paper and the PDF are byte for byte what they were.
+
+Every reading a person types (`old_final_reading_kwh`, `new_start_reading_kwh`, `manual-readings` `value`) is the number on the face of the meter;
+the server multiplies it by the ratio of that meter, and every reading it answers is energy. `typed_value` keeps what was typed. The
+preview of a replacement has `start` (`{ratio, reading_kwh, shown_kwh, added_kwh, old_meter_shown}`) and may have the warning `start_jump`, and the
+dry run of a manual reading has `ratio`. `new_meter_kwh` of one meter is a number on the face too: what the source shows once it is not a number of
+the registered meter any more, to be offered as the start reading of the new one (METER-REPLACE-START-2800; water has `new_meter_l`).
 
 Other modules in the server ask `services.meter_places.placed_meters(conn, unit_id=..., floor_id=...)` for the meters of a unit or a floor.
 
@@ -327,27 +370,61 @@ example of every answer is in `docs/changes/METER-CONTROL-SERVER-2780.md`, the m
 | `services/meter_history.py` | the only code that opens `measure.db`: the readings of power, voltage, current and power factor, their hours, the lines of a chart |
 | `services/meter_alerts.py` | the alerts (`energy_meter_alerts`, 0262): when each kind begins and ends, and the messages |
 | `services/meter_watch.py` | the look every five minutes, after the counters of that minute, in the thread of `energy_sampler`; the retention |
-| `services/meter_control.py` | the reads of the page: the part of each meter, its load against the meters it feeds, the load of the building |
+| `services/meter_control.py` | the reads of the page: the part of each meter, its load against the meters it feeds |
+| `services/meter_parts.py`, `services/meter_totals.py` | the rule of a sum of meters, and the sums, section 3.8 |
 
 Rules: `energy.db` and everything a bill is computed from are not touched, and a failure of the look never costs a counter reading. Only a
 current value (`state: ok` of `GET /energy/measurements`) is stored, once, at the time the meter was read. A late, old or missing value is no 0, is in no
 mean and decides no alert. While the infrastructure is disconnected nothing is stored and nothing is judged.
 
+### 3.8 The sum of the meters (METER-TOTALS-2790)
+
+`services/meter_totals.py` is the only code that adds electricity meters together. It answers `summary.totals` in
+`GET /energy/control`, `GET /energy/totals` (a building, a chosen place, a time, by the hour or the day) and the electricity of the monthly report. The
+shapes and every field: `docs/changes/METER-TOTALS-2790.md`, `smplwise/wire/energy_totals.py`. A new screen that shows a sum reads it from there and adds nothing
+itself. Bills are of a meter: `services/energy_billing*.py`, `energy_provider.py` and `energy_store.py` do not know these modules.
+
 ## 4. Counter rules implemented in the store (for reference)
 
 Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap = `max_kw` x hours(t1 - t0) x 1.5 x 1000 + 50 Wh.
 - `0 <= R - P <= cap`: accept, spread over [t0, t1].
-- `R - P > cap`: hold R (flag glitch). Next reading N: continues from R (0 <= N - R <= cap over [tR, tN]) → the jump is real
-  (`jump_accepted`, spread over [t0, tR]); back at the P level (0 <= N - P <= cap over [t0, tN]) → R dropped as a spike
-  (`spike_dropped`); otherwise N becomes the held reading.
-- `R < P`: R <= 10% of P or R <= 1000 Wh → **reset**: the energy since the restart (R) counts, spread over [t0, t1];
-  a drop under 10% of P and under 1000 Wh → **noise**, ignored (P stays the reference); any other drop is held; if the next
-  reading continues from it, the counter is **rebased** with zero energy for that step (never invented).
-- `state_class: total` with a `last_reset` change: treated as a reset.
+- A drop under 10% of P and under 1000 Wh that is no restart: **noise**, ignored (P stays the reference).
+- Any other R is **held** (flag glitch): no energy, no event, and the last accepted reading stands until a **different** reading N decides
+  (METER-FALSE-READING-2790). The same number once more decides nothing, however long it stays; the one exception is a jump of up to 10% of P,
+  accepted when the time since P explains it.
+  - N is back at the level of P (0 <= N - P <= cap over [t0, tN]): R was false, `spike_dropped`. When R can have been a counter that began again (near
+    zero both look alike) nothing is added, and the bill says how much is missing then (`maybe_reset`, METER-LEVEL-MEMORY-2800).
+  - N continues from R: 0 < N - R <= cap over [tR, tN], or N - R is between half and twice the pace of the jump itself (a load above `max_kw`, however
+    far above it; a P that stood still may have jumped at any time since it last moved). A jump to more than a hundred times P that is also more than
+    ten times the cap is **not believable**, and is confirmed by a pace only when R came six hours after t0.
+    A jump is then real (`jump_accepted`, spread over [t0, tR]), up to fifty times the cap since the number last moved, or further when its own pace
+    explains it. Above that, and from P = 0 exactly at more than ten times the pace after it, it is a **rebase**: not counted, and told.
+    A drop to 10% of P or to 1000 Wh is a **reset**: R counts, when it is at most ten times the cap or at most twice the pace after it. Any other
+    drop is a **rebase**: zero energy for that step, never invented, and told with its size (`level_down`).
+  - N is the third reading in a row above P that rises, at paces of one size (within ten times), and the jump before them is at most ten times that pace:
+    `jump_accepted`, whatever the load did meanwhile. The first of the three and the last one before N have to be believable: on a register that has only
+    just begun a thousand times too much rises like a load.
+  - Otherwise N becomes the held reading.
+- **What a meter proved** (METER-LEVEL-MEMORY-2800): a jump that counts because of the pace after it says that the limit is too low. For seven days that pace
+  is the limit of the rules, so the meter does not wait again. It is kept beside the meter (`energy_meters.measured_kw`, `water_meters.measured_lph`) until a
+  person sets the limit, and the alert `limit` stands as long.
+- **The level before**: the level that a reset or a rebase left is remembered for seven days, four of them at most. A reading that is no step from P since
+  that number last moved, and is a step from such a level, brings the counter back to it (`spike_dropped`, flag `returned`): it adds what is missing up to there
+  and was not counted since. What was counted beyond that stays and is told (`overcounted`); the steps in between are not told any more. When the counter can have
+  begun again and come that far since, what is missing then is told too (`maybe_reset`).
+- The store finds the levels, the readings that wait, the proven pace and a clock that went back in its own readings (`EnergyStore._remembered`), so a
+  restart of the server changes nothing. The state on the disk is the one of 2.78.
+- `state_class: total` with a `last_reset` change: a reset at once when R is within the cap over [t0, t1]. Otherwise the field says nothing, and R is judged as above.
+- While a reading is held the meter is known only up to P: `data_until` is t0, a bill whose period ends there says that the meter does not report, and the
+  alert of a silent meter comes after the usual time. `EnergyStore.steps` finds every jump that was counted and every one that was not in the stored
+  readings, at the time of the reading that jumped; the bill tells each of them (`jump_counted`, `jump_not_counted`, `reset_in_doubt`, `overcounted`). A reset has the time of
+  the reading that showed it too, and not of the one that confirmed it. `EnergyStore.odd_steps` gives the same steps to the dialog before a bill is issued, as `jump`, `uncounted`,
+  `reset`, `held`, `level_down` (by how much it fell; it always waits, as a reset), `maybe_reset` and `overcounted`. The last two have no pace to be compared with, so their whole amount counts towards what makes a bill wait for a person.
 - Replacement (`/replace`): closes the epoch; the typed final reading adds `final - P` (if >= 0) over [t0, at]; the new
   epoch starts at the typed start reading (or the first reading seen, contributing nothing).
 - A meter that has a reading sensor (`diagnostics`) and was not read for 20 minutes gives no sample: what the mirror still shows is an old
-  reading. A constant value of a fresh reading is a sample like any other (METERS-EASY-CONNECT-2780).
+  reading. A constant value of a fresh reading is a sample like any other. A reading sensor that was disabled or removed is ignored
+  (METERS-EASY-CONNECT-2780).
 - Readings are stored at most once a minute per meter, when the value changes, and as a 15-minute heartbeat when it does
   not (so boundary readings are never more than 15 minutes apart while the meter reports).
 - A unit change of the entity (e.g. to W) pauses the meter (`status_reason = 'unit_changed'`), nothing converted.
@@ -360,7 +437,7 @@ Per meter, per epoch; P = last accepted reading (t0), R = new reading (t1); cap 
 | `energy.interval_retention_months` | 26 | 3-120 | system.configure |
 | `energy.bill_retention_years` | 7 | 1-15 | system.configure (also the retention of `daily` totals) |
 | `energy.draft_retention_days` | 30 | 7-365 | energy.manage |
-| `energy.stale_after_minutes` | 60 | 15-1440 | energy.manage |
+| `energy.stale_after_minutes` | 60 | 15-1440 | energy.manage (one meter: `energy_meters.stale_after_minutes`) |
 | `energy.include_history_in_backup` | false | bool | backup.manage |
 
 Billing registers its key at import time: `energy.billing` (one JSON document - price mode default, payment terms, business
@@ -374,6 +451,9 @@ nothing to migrate, the module was unreleased). Billing reads `energy.draft_rete
 METER-CONTROL-SERVER-2780 adds the times the measurements are kept (`energy.measure_detail_days` 90, 1-366 and `energy.measure_summary_months` 26,
 1-120, both system.configure) and the limits of the alerts (`energy.alert_*`, energy.manage): the table is in
 `docs/changes/METER-CONTROL-SERVER-2780.md`.
+
+METER-SUM-SETTINGS-2800 adds two words, both energy.manage: `energy.unplaced_mains` (`units`, or `dash`) and `energy.place_sums` (`place`, or `building`). They say how a sum
+is shown and never what is counted: `docs/changes/METER-SUM-SETTINGS-2800.md`. `values` of `/energy/settings` may therefore be text.
 
 ## 6. Storage estimate formula (shown in Settings)
 
@@ -399,12 +479,21 @@ months x HOUR_ROW_BYTES), the two constants measured (`services/meter_history.py
   read-only from a temp copy and must carry the expected schema version; anything else in it is ignored.
 - The tree of the meters and their alerts (`energy_meter_feeds`, `energy_meter_alerts`) are in `MAIN_TABLES`. The history of the measurements
   (`energy/measure.db`) is in the archive with the same setting as `energy.db`, and is restored the same way.
+- An archive written before the tree, the other measurements, the places, the main mark and the ratio (2.77 and older) leaves them as they are now, for every meter it
+  brings; the ratio and the measurements only while the meter reads the same source (METER-RESTORE-KEEP-2790).
 
 ## Change log
+- 2026-12-23 (METER-SUM-SETTINGS-2800): settings `energy.unplaced_mains` and `energy.place_sums`, `unplaced_dash`, `as_set` and `whole_building` of `GET /energy/totals`.
+- 2026-12-23 (METERS-RATIO-2790): migration `0266_meters_ratio_changes.sql`, section 1.4, correcting the transformer ratio of a running meter, the two parts of a day in which a meter was replaced, the number
+  written on the meter in a bill.
+- 2026-12-23 (METER-SETTINGS-2790): migration `meter_own_time`; `stale_after_minutes` on a meter and `not_reporting_after_seconds` on each measured
+  meter; `storage` of the settings adds `oldest_at` per class, `disk_free_bytes` and `state_history`.
+- 2026-12-23 (METER-TOTALS-2790): section 3.8, `GET /energy/totals`, `summary.totals` in `GET /energy/control`.
+- 2026-12-23 (METER-RESTORE-KEEP-2790): section 7, a restore of an archive from before the meter page.
 - 2026-12-22 (METER-CONTROL-SERVER-2780): migration `0262_meter_control.sql`, the file `measure.db`, section 3.7, settings `energy.measure_*` and
   `energy.alert_*`, notification sources `meters.*`.
-- 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio, main meters, the place
-  of a meter, freshness by the meter's own reading time.
+- 2026-12-22 (METERS-EASY-CONNECT-2780): migration `0261_meters_easy_connect.sql`, sections 1.3 and 3.6, transformer ratio (also of every typed reading), main
+  meters, the place of a meter, freshness by the meter's own reading time.
 - 2026-10-05 (EL6, `pilot/EL6-manual-reading`): manual readings and calibration - migration `0058_energy_manual_readings.sql`, the
   routes above, `Meter.calibration`, the provider applies the calibration (2.6), reading flag 512 `manual_reading`, billing bills
   up to `data_until`. Design: `docs/changes/EL6-MANUAL-READING-CALIBRATION.md`.

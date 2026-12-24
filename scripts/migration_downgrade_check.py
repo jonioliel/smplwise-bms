@@ -206,8 +206,23 @@ def read_schema(conn: sqlite3.Connection) -> Schema:
     return s
 
 
-def apply(conn: sqlite3.Connection, sql: str) -> None:
-    conn.executescript(f"BEGIN;\n{sql}\nCOMMIT;")  # what Database.migrate does
+ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
+GUARDED = re.compile(r"^GUARDED_MIGRATIONS = \(([^)]*)\)", re.M)
+
+
+def guarded() -> frozenset[str]:
+    """The numbers of db.GUARDED_MIGRATIONS, read from the text: this script runs without the product's packages."""
+    m = GUARDED.search((Path(__file__).resolve().parents[1] / "smplwise_vms/backend/smplwise/db.py").read_text(encoding="utf-8"))
+    if m is None:
+        raise RuntimeError("smplwise/db.py: GUARDED_MIGRATIONS was not found")
+    return frozenset(re.findall(r'"(\d{4})"', m.group(1)))
+
+
+def apply(conn: sqlite3.Connection, sql: str, name: str = "") -> None:
+    """What Database.migrate does: a guarded migration leaves out a column that is there already (0266 names a column of 0261)."""
+    if name[:4] in guarded():
+        sql = ADD_COLUMN.sub(lambda m: "" if m.group(2) in {r[1] for r in conn.execute(f"PRAGMA table_info({m.group(1)})")} else m.group(0), sql)
+    conn.executescript(f"BEGIN;\n{sql}\nCOMMIT;")
 
 
 # ---------------------------------------------------------------- the verdict per migration
@@ -372,14 +387,14 @@ def check_set(set_name: str, old: dict[str, str], new: dict[str, str], positiona
     conn = sqlite3.connect(":memory:", isolation_level=None)
     try:
         for name in sorted(old):
-            apply(conn, old[name])
+            apply(conn, old[name], name if set_name == "main" else "")
         base = read_schema(conn)
         verdicts = []
         for name in added:
             before = read_schema(conn)
             findings = [judge_statement(s, base, before, positional) for s in statements(new[name])]
             try:
-                apply(conn, new[name])
+                apply(conn, new[name], name if set_name == "main" else "")
             except sqlite3.Error as exc:
                 findings.append(Finding("(apply)", "incompatible", f"does not apply on the older schema: {exc}"))
                 if conn.in_transaction:

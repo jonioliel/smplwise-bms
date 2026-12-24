@@ -277,12 +277,13 @@ class HaAction(ExactModel):
 
 class HaBridgeInstallNow(ExactModel):
     """Copy the integration into Home Assistant's config directory again and re-announce it (system.configure)."""
-    source_version: str
-    config_dir: str
-    installed_version: str
-    installed_at: str
+    # SMALL-FINDINGS-2780: the same state as GET /ha/status; null for a copy that was not made (`last_error` says why)
+    source_version: str | None
+    config_dir: str | None
+    installed_version: str | None
+    installed_at: str | None
     installed_now: bool
-    last_run: str
+    last_run: str | None
     last_error: Any
     discovery_posted_at: Any
     active_version: Any

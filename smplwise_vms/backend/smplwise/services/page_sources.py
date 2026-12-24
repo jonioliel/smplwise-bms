@@ -5,23 +5,31 @@ Three kinds of places need this module:
 - a route that names a recorder (its storage, its clock, its connection) or answers a list of recorders: `Sources.recorder`,
   `Sources.require_recorder`;
 - a reader that holds its permission over the whole installation and lists every camera: `Sources.closed_cameras` (empty for a person
-  without a choice, so he keeps exactly what he had);
+  without a choice and without a deny, so he keeps exactly what he had);
 - a socket that stays open while the choice changes: `SocketGate`.
 
 `guard` is the net under all of them: every request of a limited person whose path or query names a recorder or a camera (`{recorder_id}`,
 `{camera_id}`) is refused when the choice leaves no right on it at all, whatever the route itself asks. It is a second lock, not the
 first one: with roles that differ in their choices only the route knows which permission is used.
 
-Nothing here grants anything, and everything here is a no-op for a person who is not limited (one indexed read)."""
+CAMERA-DENY-REPORTS-2780: a deny on a camera (or on its floor, building or site) counts in such a list like a recorder choice that closes
+it, by the one rule of the product (rbac.camera_denies): it takes the permissions its role carries, and a deny whose role carries the camera
+list's own (LISTED) takes the camera for every permission. A page that asks no camera permission names no camera that is not in the person's
+camera list. A page that is read with any of several permissions keeps the camera while one of those he holds is left on it. A system
+administrator is never narrowed.
+
+Nothing here grants anything, and everything here is a no-op for a person whom nothing narrows (his bindings are read, nothing more)."""
 from __future__ import annotations
 
 import sqlite3
 import threading
 import time
+from functools import cached_property
 from typing import Any, Callable, Iterable
 
-from ..errors import ApiError
+from ..errors import ApiError, forbidden
 from ..i18n import t
+from ..rbac import LISTED
 from . import page_access
 
 STANDALONE = page_access.STANDALONE
@@ -35,12 +43,27 @@ class Sources:
         self.conn = conn
         self.principal = principal
         self.limits = page_access.limits(conn, principal, bindings)
+        self._bindings = bindings
         self._closed: dict[tuple[str, ...], frozenset[str]] = {}
+        self._denied: dict[str, frozenset[str]] = {}
 
     @property
     def limited(self) -> bool:
         """Does the choice narrow recorders or cameras (a choice of pages or of a home page alone does not)?"""
         return self.limits is not None and any(c is not None and c.limits_cameras for c in self.limits.choices())
+
+    @cached_property
+    def _denies(self) -> list[sqlite3.Row]:
+        """The person's active deny bindings, direct and through a group; none count for a system administrator (page_access.limits' rule)."""
+        from ..rbac import _active_bindings, is_system_admin
+
+        rows = [b for b in (_active_bindings(self.conn, self.principal) if self._bindings is None else self._bindings) if b["effect"] == "deny"]
+        return [] if not rows or is_system_admin(self.conn, str(self.principal.user_id or "")) else rows
+
+    @property
+    def narrowed(self) -> bool:
+        """Does anything narrow the cameras or the recorders of this person: his choice, or a deny?"""
+        return self.limited or bool(self._denies)
 
     def recorder(self, recorder_id: str | None, *permissions: str) -> bool:
         """May the person reach something of this recorder with ANY of the permissions? None / STANDALONE = the cameras without a
@@ -57,9 +80,11 @@ class Sources:
         refuse(self.conn, self.principal, "recorder", STANDALONE if recorder_id is None else str(recorder_id), permissions[0] if permissions else "page_access.refused")
 
     def require_camera(self, camera_id: str, *permissions: str) -> None:
-        """403 `recorder_closed`, audited, for a camera closed to a person whose permission is held over the whole installation (the route
-        asks `INSTALLATION`, so an explicit deny on the camera keeps meaning what it meant there)."""
-        if camera_id in self.closed_cameras(*permissions):
+        """The audited 403 for a camera closed to a person whose permission is held over the whole installation (the route asks
+        `INSTALLATION`): `recorder_closed` by his recorder choice, `forbidden` by a deny."""
+        if camera_id in self.denied_cameras(*permissions):
+            refuse_denied(self.conn, self.principal, camera_id, permissions[0])
+        if camera_id in self.closed_by_choice(*permissions):
             refuse(self.conn, self.principal, "camera", camera_id, permissions[0])
 
     def reaches_recorder(self, recorder_id: str) -> bool:
@@ -82,8 +107,35 @@ class Sources:
             return None
         return frozenset(r["id"] for r in self.conn.execute("SELECT id FROM recorders").fetchall() if self.recorder(r["id"], *permissions))
 
+    def denied_cameras(self, *permissions: str) -> frozenset[str]:
+        """The cameras a deny takes away from a page he reads with ANY of the permissions: not in his camera list, or denied for each of the
+        permissions he holds. A camera that was deleted since is included when the deny is on the camera itself."""
+        if not self._denies:
+            return frozenset()
+        from ..rbac import INSTALLATION, authorize
+
+        out = self._denied_for(LISTED)
+        if permissions:
+            held = [p for p in permissions if authorize(self.conn, self.principal, p, INSTALLATION).allowed] if len(permissions) > 1 else []
+            out |= frozenset.intersection(*(self._denied_for(p) for p in held or permissions))
+        return out
+
+    def _denied_for(self, permission: str) -> frozenset[str]:
+        if permission not in self._denied:
+            from ..rbac import camera_denies
+            from .access import camera_scope
+
+            own = {b["scope_id"] for b in camera_denies(self.conn, self.principal, self._denies, permission) if b["scope_type"] == "camera"}
+            self._denied[permission] = camera_scope(self.conn, self.principal, permission, limited=False).denied | own
+        return self._denied[permission]
+
     def closed_cameras(self, *permissions: str) -> frozenset[str]:
-        """The cameras closed to the person in a list he reads with ANY of the permissions; empty when nothing limits him."""
+        """The cameras closed to the person in a list he reads with ANY of the permissions, by his recorder choice or by a deny
+        (`denied_cameras`); empty when nothing narrows him."""
+        return self.closed_by_choice(*permissions) | self.denied_cameras(*permissions)
+
+    def closed_by_choice(self, *permissions: str) -> frozenset[str]:
+        """`closed_cameras` for the recorder choice alone; empty when nothing limits him."""
         if not self.limited:
             return frozenset()
         key = tuple(permissions)
@@ -102,14 +154,23 @@ class Sources:
         return frozenset() if opened is None else frozenset(r["id"] for r in self.conn.execute("SELECT id FROM recorders").fetchall()) - opened
 
     def closed_any(self, *permissions: str) -> frozenset[str]:
-        """The cameras closed to the person for AT LEAST one of the permissions: a manager's list of other people's work (their playback
-        sessions, their exports) needs the page's own permission and the one of the footage."""
-        return frozenset().union(*(self.closed_cameras(p) for p in permissions)) if self.limited else frozenset()
+        """The cameras closed to the person for AT LEAST one of the permissions: a manager's hold on other people's work (their playback
+        sessions) needs the page's own permission and the one of the footage."""
+        return frozenset().union(*(self.closed_cameras(p) for p in permissions))
 
-    def camera_named(self, camera_id: str | None) -> bool:
-        """May the NAME of a camera be shown where no camera permission is asked (a ticket's place, a cost line)? Closed only when no
-        right at all is left on it."""
-        return camera_id is None or not self.limited or _camera_reached(self.conn, self.limits, camera_id)
+    def closed_copies(self, page: str, footage: str) -> frozenset[str]:
+        """The cameras whose copies, made by other people, are left out of a manager's list: closed for the `page`, or by his recorder choice
+        for the `footage`. A deny of the footage alone leaves the line in the list - the file itself asks for the footage (its own route)."""
+        return self.closed_cameras(page) | self.closed_by_choice(footage)
+
+    def camera_named(self, camera_id: str | None, *permissions: str) -> bool:
+        """May the NAME of a camera be shown where no camera permission is asked (a ticket's place, a cost line)? Closed when the choice
+        leaves no right at all on it, or when a deny takes the camera list or the page's own `permissions` away (`denied_cameras`)."""
+        if camera_id is None:
+            return True
+        if self.limited and not _camera_reached(self.conn, self.limits, camera_id):
+            return False
+        return camera_id not in self.denied_cameras(*permissions)
 
 
 def require_recorder(conn: sqlite3.Connection, principal: Any, recorder_id: str | None, *permissions: str) -> None:
@@ -133,6 +194,15 @@ def refuse(conn: sqlite3.Connection, principal: Any, kind: str, resource_id: str
 
     audit(conn, actor=principal, action=action, decision="denied", resource_type=kind, resource_id=resource_id[:200], reason="recorder_closed", request_id=request_id)
     raise ApiError(403, "recorder_closed", t("page_access.recorder_closed"), details={f"{kind}_id": resource_id})
+
+
+def refuse_denied(conn: sqlite3.Connection, principal: Any, camera_id: str, action: str, request_id: str | None = None, *, named: bool = True) -> None:
+    """The audited 403 for a camera a deny takes away, on a page whose permission is held over the whole installation. `named=False`: the person
+    did not name the camera himself (it is one of a room's), so the action log keeps which one and the answer does not say."""
+    from ..audit import audit
+
+    audit(conn, actor=principal, action=action, decision="denied", resource_type="camera", resource_id=camera_id[:200], reason="camera_denied", request_id=request_id)
+    raise forbidden(permission=action, target_type="camera", **({"target_id": camera_id} if named else {}), reason="camera_denied")
 
 
 # ---------------------------------------------------------------- the net: a path or a query that names a closed recorder or camera

@@ -83,6 +83,7 @@ const he = {
   // the meter card
   cardLoadError: 'לא ניתן לטעון את המונה',
   fArea: 'אזור',
+  fPlace: 'מיקום',
   fReading: 'קריאה נוכחית',
   fLast: 'דיווח אחרון',
   fUnit: 'יחידה',
@@ -124,6 +125,7 @@ const he = {
   effAllocation: 'הושלם פער דיווח',
   effRecorded: 'נשמרה להשוואה',
   rename: 'שינוי שם',
+  limit: 'מגבלת ספיקה',
   renameTitle: 'שינוי שם המונה',
   replace: 'החלפת מונה',
   replaceFinal: 'קריאה סופית של המונה הישן',
@@ -136,6 +138,10 @@ const he = {
   replacePreviewBelow: 'הקריאה הסופית נמוכה מהקריאה האחרונה במערכת ({v} מ״ק). היא תישמר להשוואה בלבד ולא תתווסף צריכה.',
   replacePreviewKept: 'הקריאה הסופית תישמר להשוואה בלבד ולא תתווסף צריכה (אין קריאה אחרונה ברורה של המונה במערכת).',
   replaceTypical: 'יום טיפוסי בחודש האחרון: {v} מ״ק. הצפוי לפער הזה: {e} מ״ק.',
+  replaceProposal: 'המונה מראה עכשיו {v} מ״ק, להשתמש במספר הזה',
+  replaceStartAbove: 'המונה מראה עכשיו {shown} מ״ק, פחות מקריאת ההתחלה {start}. בדקו שהקלדתם את המספר שכתוב על המונה.',
+  replaceStartBelow: 'המונה מראה עכשיו {shown} מ״ק, וקריאת ההתחלה היא {start}. ההפרש יתווסף לצריכה: {v} מ״ק.',
+  replaceOldShown: 'כרגע מתקבל עוד המספר של המונה הישן. הספירה תתחיל כשיגיע המספר של המונה החדש.',
   replaceOutlier: 'הצריכה שתתווסף גבוהה בהרבה מהשימוש בימים האחרונים. בדקו את הקריאה.',
   replaceResetSeen: 'המערכת זיהתה איפוס במונה ב-{at} - ייתכן שזו ההחלפה עצמה. קריאה סופית תוסיף את הצריכה פעם שנייה; אפשר להחליף בלי קריאה סופית.',
   replaceConfirm: 'בדקתי את הקריאה, להחליף בכל זאת',
@@ -237,7 +243,6 @@ const he = {
   colCurrentReading: 'קריאה נוכחית',
   colContribution: 'תרומה',
   staleNote: 'המונה {name} לא מדווח: הצריכה שלו לא נספרת עד שידווח שוב.',
-  gapNote: 'פער בחיובים: הימים {from} - {to} נמצאים בין חיובים שהונפקו ואינם כלולים באף חיוב.', // DATA-RULES-2-2550
   customerCard: 'כרטיס לקוח',
   priceCard: 'מחיר',
   waterPrice: 'מים למ״ק',
@@ -302,6 +307,9 @@ const he = {
   bills: 'חיובים',
   billNo: 'חיוב {no}',
   billDraft: 'טיוטת חיוב',
+  docBill: 'חשבון צריכת מים ודרישת תשלום',
+  docFinal: 'חשבון סופי לצריכת מים ודרישת תשלום',
+  docNote: 'אינו חשבונית מס',
   loadBillError: 'לא ניתן לטעון את החיוב',
   pItem: 'פריט',
   pQty: 'כמות',
@@ -316,6 +324,13 @@ const he = {
   pCustomerNo: 'מספר לקוח',
   pIssued: 'תאריך הנפקה',
   pDue: 'לתשלום עד',
+  payHow: 'איך משלמים',
+  payPayee: 'למי משלמים',
+  payBank: 'בנק',
+  payBranch: 'סניף',
+  payAccount: 'חשבון בנק',
+  payLink: 'קישור לתשלום',
+  payPhone: 'טלפון לבירורים',
   pFormula: 'מונים',
   details: 'פרטים',
   log: 'יומן',
@@ -326,8 +341,10 @@ const he = {
   source: 'מקור',
   sentOn: 'נשלח',
   paidOn: 'שולם',
-  pdf: 'PDF',
-  pdfLater: 'הפקת PDF לחיוב מים תתווסף בהמשך',
+  pdfView: 'תצוגת PDF',
+  pdfDownload: 'הורדת PDF',
+  pdfAgain: 'הפקת PDF מחדש',
+  pdfUnavailable: 'יצירת PDF אינה זמינה בהתקנה הזו.',
   aRecalc: 'חישוב מחדש',
   aIssue: 'הנפקה',
   aSent: 'סימון כנשלח',
@@ -337,6 +354,8 @@ const he = {
   aDelete: 'מחיקת טיוטה',
   dIssueTitle: 'הנפקת חיוב',
   dIssueBody: 'החיוב יקבל מספר. אחרי ההנפקה אי אפשר לערוך אותו, רק לבטל או לתקן.',
+  dIssueAnyway: 'הנפקה בכל זאת',
+  dIssueBack: 'חזרה',
   dVoidTitle: 'ביטול חיוב',
   dVoidBody: 'החיוב יישאר ברשימה במצב בוטל. המספר לא ישמש שוב.',
   dVoidReason: 'סיבת הביטול',
@@ -359,8 +378,21 @@ const he = {
   evIssued: 'הונפק',
   evSent: 'סומן כנשלח',
   evPaid: 'סומן כשולם',
+  evReported: 'הדייר דיווח ששילם',
+  evDeclined: 'דיווח הדייר נדחה',
   evVoided: 'בוטל',
   evCorrected: 'נוצר תיקון',
+  evIssueConfirmed: 'הונפק אחרי אישור על מה שהוצג לפני ההנפקה',
+  evUnchecked: 'חלק מהימים לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו',
+  evAutoHeld: 'ההפקה האוטומטית השאירה טיוטה, לאישור',
+  evReadingWaits: 'בתקופה יש קריאה חריגה של מונה, לאישור',
+  evReadingClear: 'אין יותר קריאה חריגה שמחכה לאישור',
+  evReason: '{said}. הסיבה: {reason}',
+  evJumpRemoved: 'הורדו {n} מ״ק מהמונה {meter}, קפיצה של {jump}',
+  evJumpRestored: 'הקפיצה של המונה {meter} הוחזרה לחשבון, {n} מ״ק',
+  evJumpReturned: 'המונה {meter} חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של {n} מ״ק',
+  evJumpReturnedPart: 'המונה {meter} חזר לרמה שלו, וחלק מהקפיצה כבר קוזז. עכשיו יורדים {n} מ״ק',
+  evFromBill: '{said}, כמו בחשבון {no}',
   evDeleted: 'נמחק',
   // customers
   custSearch: 'חיפוש לקוח',
@@ -386,6 +418,7 @@ const he = {
   cRecentBills: 'חיובים אחרונים',
   cDelete: 'מחיקת לקוח',
   cDeleteBody: 'הלקוח יימחק. חיובים שהונפקו שומרים עותק של פרטיו.',
+  cDeletePlaces: 'הרישום שלו ביחידות מסתיים, אלא אם רשומים אצלו דיירים: אז הוא נשאר הלקוח שלהם, בלי חשבונות.',
   cDeleteRefused: 'אי אפשר למחוק לקוח שיש לו חשבונות (מים או חשמל).',
   cShared: 'כרטיס הלקוח משותף עם החשמל',
   errEmail: 'כתובת דוא״ל לא תקינה',
@@ -470,6 +503,12 @@ export function wtLang(): WtLang {
 }
 
 const TABLES: Record<WtLang, Partial<Record<Key, string>>> = { he, en };
+
+/** A sealed Hebrew phrase in the language of the interface; one that is none of these stays as it was sealed. */
+export function wtSealed(text: string, ...keys: Key[]): string {
+  const key = keys.find((k) => he[k] === text);
+  return key ? wt(key) : text;
+}
 
 export function wt(key: Key, vars?: Record<string, string | number>, lang: WtLang = wtLang()): string {
   const raw = TABLES[lang][key] ?? he[key] ?? key;

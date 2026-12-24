@@ -59,15 +59,16 @@ class AccessControlCaptureCardCaptureStartCapture(ExactModel):
 
 
 class AccessControlCaptureCardCaptureStartSync(ExactModel):
+    """The session with the access system as every answer describes it (services/intercom_sync.IntercomState.as_dict)."""
     state: str
     connected: bool
     last_error: Any
     reconnects: Num
-    started_at: str
-    fetched_at: str
+    started_at: str | None
+    fetched_at: str | None
     refreshes: Num
     sequence: Num
-    wiskey_version: str
+    wiskey_version: str | None
 
 
 class AccessControlCaptureCardCaptureStart(ExactModel):
@@ -188,7 +189,7 @@ class AccessControlCaptureCardCaptureConfirmPersonTimingPolicy(ExactModel):
 
 class AccessControlCaptureCardCaptureConfirmPerson(ExactModel):
     id: str
-    employee_no: str
+    employee_no: str | None
     display_name: str
     active: bool
     valid_from: Any
@@ -197,15 +198,15 @@ class AccessControlCaptureCardCaptureConfirmPerson(ExactModel):
     access_category: str
     access_known: bool
     stations_known: bool
-    redacted_fields: list[Any]
+    redacted_fields: list[Any] | None
     operator_editable: Any
     group_ids: list[str]
     stations: list[AccessControlCaptureCardCaptureConfirmPersonStation]
-    phone: str
+    phone: str | None  # SMALL-FINDINGS-2790: null when withheld, as are employee_no, redacted_fields, pin_configured, cards and photo_configured
     identity_locked: bool
     pin_configured: bool | None
     credentials_known: bool
-    cards: list[AccessControlCaptureCardCaptureConfirmPersonCard]
+    cards: list[AccessControlCaptureCardCaptureConfirmPersonCard] | None
     permission_overrides: AccessControlCaptureCardCaptureConfirmPersonPermissionOverrides
     has_timing: bool
     archived: bool

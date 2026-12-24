@@ -199,11 +199,14 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "calendar.configure": ("יומנים: הגדרות המודול", "Calendars: module settings"),
     "calendar.connect": ("יומנים: חיבור יומנים חיצוניים ופידים", "Calendars: connect external calendars and feeds"),
     # TENANTS-CORE-2690: Tenant Relations (CR-TENANTS-2690 section 7.1)
-    "tenants.view": ("קשרי דיירים: צפייה בדירות ובכרטיסי הדיירים (בלי מספרי טלפון)", "Tenant Relations: view apartments and resident cards (without phone numbers)"),
+    "customers.manage": ("לקוחות: הוספה, עריכה, התאמה לדיירים, החלפה, וחשבונות חשמל ומים",
+                         "Customers: add, edit, match with residents, change, and electricity and water accounts"),
+    "customers.bills": ("לקוחות: סכומים, הפקת חיובים וסימון שנשלחו", "Customers: amounts, issuing bills and marking them as sent"),
+    "tenants.view": ("קשרי דיירים: צפייה ביחידות ובכרטיסי הדיירים (בלי מספרי טלפון)", "Tenant Relations: view units and resident cards (without phone numbers)"),
     "tenants.manage": ("קשרי דיירים: ניהול כרטיסי דיירים, ייבוא, שליחת קישור לאפליקציה וניתוק טלפונים", "Tenant Relations: manage resident cards, import, send the app link and disconnect phones"),
-    "tenants.structure": ("קשרי דיירים: עריכת מבנה הדירות (אשף, קומות, איחוד והסרה)", "Tenant Relations: edit the apartment structure (wizard, floors, merge and remove)"),
+    "tenants.structure": ("קשרי דיירים: עריכת מבנה היחידות (אשף, קומות, איחוד והסרה)", "Tenant Relations: edit the unit structure (wizard, floors, merge and remove)"),
     "tenants.phones": ("קשרי דיירים: צפייה במספרי הטלפון של הדיירים (כל חשיפה נרשמת)", "Tenant Relations: see residents' phone numbers (every reveal is logged)"),
-    "tenants.file": ("קשרי דיירים: תיק דייר ותיק דירה מלאים", "Tenant Relations: the full resident file and apartment file"),
+    "tenants.file": ("קשרי דיירים: תיק דייר ותיק יחידה מלאים", "Tenant Relations: the full resident file and unit file"),
     "tenants.file.export": ("קשרי דיירים: ייצוא תיק או יומן פעילות (נרשם)", "Tenant Relations: export a file or the activity log (logged)"),
     "tenants.reveal": ("קשרי דיירים: הצגת ערך מוסתר בתיק (נרשמת)", "Tenant Relations: show a hidden value in the file (logged)"),
     "tenants.messages.send": ("קשרי דיירים: כתיבה ושליחה של הודעות לדיירים", "Tenant Relations: write and send messages to residents"),
@@ -243,6 +246,9 @@ TEXTS: dict[str, tuple[str, str]] = {
                         "A local administrator does not change their own assignments (not through a group they belong to either)."),
     "delegation_group_scope": ("הקבוצה משויכת מחוץ להיקף שבאחריותך (או שאין לה שיוך); רק מנהל המערכת מנהל אותה.",
                                "The group is assigned outside the scope you are responsible for (or has no assignment); only the system administrator manages it."),
+    # SMALL-FINDINGS-2780: POST /identity/sync when the installed bridge does not take the request (it sends the list every minute anyway)
+    "directory_updates_itself": ("הגשר המותקן לא עדכן את הרשימה לפי הבקשה. רשימת המשתמשים מתעדכנת ממנו לבד כל דקה.",
+                                 "The installed bridge did not update the list on request. The user list updates from it by itself every minute."),
     "last_admin": ("השינוי משאיר את ההתקנה בלי מנהל מערכת פעיל; הקצה מנהל אחר קודם.",
                    "The change leaves the installation without an active system administrator; assign another administrator first."),
     "role_unknown": ("תפקיד לא מוכר.", "Unknown role."),
@@ -263,6 +269,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "role_needs_permission": ("תפקיד חייב לכלול לפחות הרשאה אחת.", "A role must include at least one permission."),
     "sensitive_role_not_delegable": ("תפקיד עם הרשאה רגישה או עם שיוך תפקידים אינו ניתן להאצלה למנהל אתר.",
                                      "A role with a sensitive permission or with role assignment cannot be delegated to a site administrator."),
+    "customers_installation_only": ("תפקיד עם ניהול לקוחות אפשר לתת כרגע רק על כל ההתקנה, ולא על אתר, בניין או קומה.",
+                                    "For now a role with customer management can only be given for the whole installation, not for a site, a building or a floor."),
 }
 
 register("perm", PERMISSIONS)

@@ -3,7 +3,8 @@
  * module gate_inquiries). The list of my inquiries with their status ("sent", "read", "answered", "in handling · ticket N", "closed"), a
  * new inquiry (to the committee or the management, as the building allows; the apartment when the resident has more than one), the
  * conversation and a reply. Written while offline, an inquiry or a reply waits in this phone's outbox with its own request id and is sent
- * when the connection returns (inquiries-logic.ts). Answers are signed by the committee or the management, never by a person.
+ * when the connection returns (inquiries-logic.ts). A browser that keeps nothing has no outbox: the text goes straight from its field,
+ * and stays there until the gate has it (TRUE-RESULTS-2780). Answers are signed by the committee or the management, never by a person.
  * Attaching a photo waits for an upload door in the page's section api (the gate route exists: POST inquiries/photo). The tab draws
  * with the page's own classes (styles.css): a section's own stylesheet would need a door in the page's entry (an imported .css breaks
  * the node unit run that imports the sections).
@@ -15,7 +16,7 @@ import {
   type Conversation, type Draft, type InquiryList, type OutboxItem, type WordKey,
 } from './inquiries-logic';
 import { registerSection, type SectionCtx } from './registry';
-import { dateText } from './text';
+import { dateText, unitOf } from './text';
 
 const LIST_KEY = 'inquiries.list';
 const OUTBOX_KEY = 'inquiries.outbox';
@@ -39,6 +40,9 @@ const FRESH_MS = 60_000;
 const RETRY_MS = 15_000;
 let flushTriedAt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+/** TRUE-RESULTS-2780: what was sent straight from its field, and whether its answer is on the way. */
+let direct: OutboxItem | null = null;
+let sending = false;
 
 /** RESIDENT-SAME-PERSON-2780: whom the state above is of - the page's generation and the device: another person, also one who signed in
  * without a sign-out here, starts with none of it. */
@@ -61,7 +65,8 @@ function forgetIfOther(ctx: SectionCtx): void {
   problem = null;
   notice = null;
   loadedAt = flushTriedAt = 0;
-  flushing = false;
+  flushing = sending = false;
+  direct = null;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
 }
@@ -125,7 +130,7 @@ function flush(ctx: SectionCtx, now = false): void {
     }
     void ctx.api.send<unknown>('POST', item.path, sendBody(item)).then((r: Result<unknown>) => {
       if (!live(ctx)) return;
-      const verdict = afterTry(r.ok ? { ok: true } : { ok: false, status: r.failure.status, offline: r.failure.offline });
+      const verdict = afterTry(r.ok ? { ok: true } : { ok: false, ...r.failure });
       if (verdict === 'keep') {
         flushing = false;
         if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; ctx.rerender(); }, RETRY_MS + 250); // the next try draws itself
@@ -141,8 +146,31 @@ function flush(ctx: SectionCtx, now = false): void {
   next(box);
 }
 
+/** TRUE-RESULTS-2780: the browser did not keep the item. It is sent from its field, which keeps the text until the gate has it; the same
+ * text sent again carries the same request id (an answer may have been lost on the way). */
+function sendNow(ctx: SectionCtx, item: OutboxItem, done: () => void): void {
+  const at = view;
+  const text = (x: OutboxItem | null): string => JSON.stringify([x?.path, x?.body]);
+  if (text(direct) !== text(item)) direct = item;
+  sending = true;
+  void ctx.api.send<unknown>('POST', item.path, sendBody(direct!)).then((r) => {
+    if (!live(ctx)) return;
+    sending = false;
+    if (r.ok) {
+      direct = null;
+      if (view === at) done();
+      loadList(ctx);
+      if (view.kind === 'open') loadConversation(ctx, view.id);
+    } else if (view === at) problem = 'notSent';
+    else notice = 'failed';
+    ctx.rerender();
+  });
+  ctx.rerender();
+}
+
 /** A write: it joins the outbox first (so a lost answer never loses it), then the outbox is sent. */
 function submit(ctx: SectionCtx, item: OutboxItem, done: () => void): void {
+  if (sending) return;
   const box = enqueue(outboxOf(ctx.saved.read(OUTBOX_KEY)), item);
   if (!box) {
     problem = 'outboxFull';
@@ -151,7 +179,9 @@ function submit(ctx: SectionCtx, item: OutboxItem, done: () => void): void {
   }
   ctx.saved.write(OUTBOX_KEY, box);
   problem = null;
-  notice = ctx.online ? null : 'queued';
+  notice = null;
+  if (!outboxOf(ctx.saved.read(OUTBOX_KEY)).some((x) => x.id === item.id)) return sendNow(ctx, item, done);
+  if (!ctx.online) notice = 'queued';
   done();
   ctx.rerender();
   flush(ctx, true);
@@ -206,7 +236,7 @@ function listView(ctx: SectionCtx): HTMLElement {
 
 function newView(ctx: SectionCtx): HTMLElement {
   const d = draft ?? (draft = freshDraft(list));
-  const shown: ReturnType<typeof draftProblems> = problem && problem !== 'outboxFull' ? draftProblems(d, list) : {};
+  const shown: ReturnType<typeof draftProblems> = problem === 'subjectMissing' ? draftProblems(d, list) : {};
   const root = h('div', { class: 'section', attrs: { 'data-section': 'inquiries', 'data-view': 'new' } }, header(ctx, say(ctx.lang, 'newInquiry'), true));
   const form = h('form', { class: 'stack', attrs: { novalidate: true }, on: { submit: (e) => {
     e.preventDefault();
@@ -215,7 +245,7 @@ function newView(ctx: SectionCtx): HTMLElement {
       ctx.rerender();
       return;
     }
-    const item: OutboxItem = { id: requestId(), kind: 'create', path: 'inquiries', body: createBody(d, list), at: new Date().toISOString(), subject: d.subject.trim() };
+    const item: OutboxItem = { id: requestId(), kind: 'create', path: 'inquiries', body: createBody(d, list), subject: d.subject.trim() };
     submit(ctx, item, () => { draft = null; view = { kind: 'list' }; });
   } } });
   if ((list?.options.length ?? 0) > 1) {
@@ -223,7 +253,7 @@ function newView(ctx: SectionCtx): HTMLElement {
     const sel = h('select', { class: 'field', attrs: { 'data-field': 'card' }, on: { change: (e) => {
       const o = list?.options.find((x) => optionKey(x) === (e.target as HTMLSelectElement).value);
       d.card_id = o?.card_id ?? ''; d.unit_id = o?.unit_id; d.to = addresseesOf(list, d.card_id)[0] ?? ''; ctx.rerender(); } } },
-      ...(list?.options ?? []).map((o) => h('option', { attrs: { value: optionKey(o), selected: optionKey(o) === optionKey(d) } }, `${o.building} · ${o.unit}`)));
+      ...(list?.options ?? []).map((o) => h('option', { attrs: { value: optionKey(o), selected: optionKey(o) === optionKey(d) } }, `${o.building} · ${unitOf(ctx.lang, o.unit_name, o.unit)}`)));
     form.append(field(say(ctx.lang, 'card'), sel, shown.card_id, ctx));
   }
   const tos = addresseesOf(list, d.card_id);
@@ -231,14 +261,14 @@ function newView(ctx: SectionCtx): HTMLElement {
     ...tos.map((to) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': d.to === to ? 'true' : 'false', 'data-to': to },
       on: { click: () => { d.to = to; ctx.rerender(); } } }, say(ctx.lang, `to.${to}` as WordKey))));
   form.append(h('div', { class: 'stack' }, h('span', { class: 'label' }, say(ctx.lang, 'to')), seg, shown.to ? h('span', { class: 'refusal', attrs: { role: 'alert' } }, say(ctx.lang, shown.to)) : null));
-  const subject = h('input', { class: 'field', attrs: { type: 'text', maxlength: SUBJECT_MAX, autocomplete: 'off', 'data-field': 'subject' }, on: { input: (e) => { d.subject = (e.target as HTMLInputElement).value; } } });
+  const subject = h('input', { class: 'field', attrs: { type: 'text', readonly: sending, maxlength: SUBJECT_MAX, autocomplete: 'off', 'data-field': 'subject' }, on: { input: (e) => { d.subject = (e.target as HTMLInputElement).value; } } });
   subject.value = d.subject;
   form.append(field(say(ctx.lang, 'subject'), subject, shown.subject, ctx));
-  const body = h('textarea', { class: 'field', attrs: { rows: 5, maxlength: TEXT_MAX, 'data-field': 'text' }, on: { input: (e) => { d.text = (e.target as HTMLTextAreaElement).value; } } });
+  const body = h('textarea', { class: 'field', attrs: { rows: 5, readonly: sending, maxlength: TEXT_MAX, 'data-field': 'text' }, on: { input: (e) => { d.text = (e.target as HTMLTextAreaElement).value; } } });
   body.value = d.text;
   form.append(field(say(ctx.lang, 'text'), body, shown.text, ctx));
-  if (problem === 'outboxFull') form.append(h('p', { class: 'refusal', attrs: { role: 'alert' } }, say(ctx.lang, 'outboxFull')));
-  form.append(h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'inquiry-send' } }, say(ctx.lang, 'send')));
+  if (problem && problem !== 'subjectMissing') form.append(h('p', { class: 'refusal', attrs: { role: 'alert' } }, say(ctx.lang, problem)));
+  form.append(h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'inquiry-send', disabled: sending } }, say(ctx.lang, 'send')));
   root.append(form);
   return root;
 }
@@ -275,13 +305,13 @@ function openView(ctx: SectionCtx, id: string): HTMLElement {
       ctx.rerender();
       return;
     }
-    const item: OutboxItem = { id: requestId(), kind: 'reply', path: `inquiries/${id}/reply`, body: { text }, at: new Date().toISOString(), inquiry: id };
+    const item: OutboxItem = { id: requestId(), kind: 'reply', path: `inquiries/${id}/reply`, body: { text }, inquiry: id };
     submit(ctx, item, () => { replyText = ''; });
   } } });
-  const body = h('textarea', { class: 'field', attrs: { rows: 3, maxlength: TEXT_MAX, 'data-field': 'reply' }, on: { input: (e) => { replyText = (e.target as HTMLTextAreaElement).value; } } });
+  const body = h('textarea', { class: 'field', attrs: { rows: 3, readonly: sending, maxlength: TEXT_MAX, 'data-field': 'reply' }, on: { input: (e) => { replyText = (e.target as HTMLTextAreaElement).value; } } });
   body.value = replyText;
-  form.append(field(say(ctx.lang, 'reply'), body, problem === 'textMissing' || problem === 'outboxFull' ? problem : undefined, ctx));
-  form.append(h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'inquiry-reply' } }, say(ctx.lang, 'send')));
+  form.append(field(say(ctx.lang, 'reply'), body, problem ?? undefined, ctx));
+  form.append(h('button', { class: 'btn', attrs: { type: 'submit', 'data-action': 'inquiry-reply', disabled: sending } }, say(ctx.lang, 'send')));
   root.append(form);
   return root;
 }

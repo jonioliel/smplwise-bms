@@ -3,6 +3,7 @@ import type { ReactiveControllerHost } from 'lit';
 import { LONG_PRESS_MS, MOVE_SLOP_PX, PressController, exceedsSlop, type PressStart } from '../src/components/press-controller';
 import { LONG_PRESS_MS as DEVICE_MS, MOVE_SLOP_PX as DEVICE_SLOP, exceedsSlop as deviceSlop } from '../src/components/device-activity-press';
 import { ElevatorHistoryPress } from '../src/elevators/history-press';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-MAP-NUM-PRESS-2440 (code review 08:F15): one long-press controller (components/press-controller.ts); the device
 // activity press and the elevator history press are thin configurations of it. Node only: a fake host records the
@@ -195,3 +196,5 @@ test('the elevator press is a configuration of the shared controller: long press
   expect(host.fire('keydown', { key: 'Enter', ...onCard }).prevented).toBe(false); // a plain Enter is the card's own
   expect(opened.length).toBe(5);
 });
+
+leavesNoGlobals();

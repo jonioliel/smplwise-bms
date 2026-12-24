@@ -14,8 +14,9 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import permission_revision
 from ..errors import ApiError
 from ..i18n import lang_of, localize_for
-from ..rbac import INSTALLATION, Principal, effective_permissions, require, scope_name
+from ..rbac import INSTALLATION, Principal, effective_permissions, entry_names, require, scope_name
 from ..services import access_audit_store as store
+from ..services.closed_names import LogReader
 from ..services.rbac_admin import PERMISSION_LABELS, _scope_exists, _user_bindings, delegated_sees, full_authority, rendered_labels
 from ..wire import access_audit as W
 from ..wire import wire
@@ -44,6 +45,7 @@ def preview(body: PreviewBody, principal: Principal = Depends(current_principal)
     active = bool(u["active"]) if u else True
     allowed = effective_permissions(conn, subject, scope) if active else []
     limited = body.user_id != principal.user_id and not full_authority(conn, principal)
+    entries = entry_names(conn, principal)
     if limited:
         # security review T082: never more than the actor holds there themselves
         allowed = sorted(set(allowed) & set(effective_permissions(conn, principal, scope)))
@@ -51,14 +53,14 @@ def preview(body: PreviewBody, principal: Principal = Depends(current_principal)
         "user_id": body.user_id,
         "scope_type": body.scope_type,
         "scope_id": body.scope_id,
-        "scope_name": scope_name(conn, *scope),
+        "scope_name": entries([{"scope_type": body.scope_type, "scope_id": body.scope_id, "scope_name": scope_name(conn, *scope)}])[0]["scope_name"],
         "active": active,
         "allowed": allowed,
         "denied": [p for p in PERMISSION_LABELS if p not in allowed],
         "limited_to_own": limited,
         "labels": rendered_labels(conn, lang_of(conn, principal)),  # I18N-BACKEND-2490: in the reader's language
         # a delegated administrator previews inside their reach: the bindings listed are the ones there, too
-        "bindings": [b for b in _user_bindings(conn, body.user_id) if not limited or delegated_sees(conn, principal, b)],
+        "bindings": entries([b for b in _user_bindings(conn, body.user_id) if not limited or delegated_sees(conn, principal, b)]),
         "revision": permission_revision(conn),
     })
 
@@ -81,6 +83,9 @@ def list_audit(
     or `remote_refusals` (every denied row of the remote channel - remote_not_allowed, csrf_refused, rate limits, a
     revoked sign-in, the remote live-stream cap)."""
     require(conn, principal, "audit.read", INSTALLATION)
+    reader = LogReader(conn, principal)
+    if resource_id and reader.closed(None, resource_id):
+        return {"rows": []}
     rows = []
     for r in store.audit_rows(conn, view, prefix, channel, actor_kind, actor, resource_id, limit):
         d = dict(r)
@@ -88,5 +93,5 @@ def list_audit(
             d["details"] = json.loads(d.pop("details_json") or "{}")
         except (ValueError, KeyError):
             d["details"] = {}
-        rows.append(d)
+        rows.append(reader.row(d))
     return {"rows": rows}

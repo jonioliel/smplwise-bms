@@ -7,6 +7,8 @@
  * hidden on this device, a ringing call whose station drawer is already open is left to the drawer, the call this user answered
  * keeps its controls, and "answer" talks from here only when the station's media offers talk - otherwise it opens the station.
  */
+import { askedDoor } from '../access-control/door-question';
+import { canDoor, type CapsView } from '../access-control/station-caps-logic';
 import { ApiError } from '../api/client';
 import { actionOutcome } from '../api/intercom';
 import type { ActiveCalls, CallLogRow, IncomingCall } from '../api/intercom-calls';
@@ -71,10 +73,28 @@ export function pollDelay(enabled: boolean, socketUp: boolean, anyCall: boolean)
   return socketUp ? 20_000 : 4_000;
 }
 
-/** The doors a banner offers (named when a station has more than one). */
-export function doorLabel(lock: { physical_index: number; name: string | null }, count: number, t: IncomingCallText): string {
-  return count > 1 ? fill(t.banner.doorNamed, { name: lock.name || String(lock.physical_index) }) : t.banner.door;
+type CallLock = IncomingCall['locks'][number];
+
+/** ANNOUNCE-TARGET-2790: what this call's buttons and questions call one of its doors ('' = the only door, and it has no name). */
+export const callDoor = (locks: readonly CallLock[], index: number, t: IncomingCallText): string => askedDoor(locks, index, (n) => fill(t.banner.doorNumber, { n }));
+
+/** DOOR-NAMES-AND-STALE-2800: the doors a call offers to open, the same on every screen that shows a call: the person may open them, the
+ * station is up, and the station can open them (its reported capabilities). */
+export function offeredDoors<L extends { physical_index: number }>(call: { station_id: string; can_open_door: boolean; online: boolean; locks: readonly L[] }, caps: CapsView): readonly L[] {
+  return call.can_open_door && call.online ? call.locks.filter((l) => canDoor(caps, call.station_id, l.physical_index).allowed) : [];
 }
+
+/** The words on a call's door button (which door, when its station has more than one). */
+export function doorLabel(lock: CallLock, locks: readonly CallLock[], t: IncomingCallText): string {
+  return locks.length > 1 ? fill(t.banner.doorNamed, { name: callDoor(locks, lock.physical_index, t) }) : t.banner.door;
+}
+
+/** The question before a door opens: which door, and at which station when it has more than one. */
+export function doorQuestion(call: Pick<IncomingCall, 'locks' | 'station_name'>, index: number, t: IncomingCallText): string {
+  const door = callDoor(call.locks, index, t);
+  return call.locks.length > 1 ? fill(t.banner.doorAskAt, { door, station: call.station_name }) : fill(t.banner.doorAsk, { name: door || call.station_name });
+}
+
 
 // ---------------------------------------------------------------- the call log
 

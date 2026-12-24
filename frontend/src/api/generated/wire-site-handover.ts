@@ -52,6 +52,7 @@ export interface HandoverSummary {
   can_generate: boolean;
   can_configure: boolean;
   last_report: HandoverLastReport | null;
+  partial?: boolean;
 }
 
 export interface RegisterDevice {

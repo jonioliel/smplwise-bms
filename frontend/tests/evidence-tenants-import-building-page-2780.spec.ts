@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import { settle } from './helpers/settle';
+import { named, unitTypes } from './helpers/unit-types';
+import { sizeTold, watchPainted } from './helpers/window-size';
 
 // SCREEN-FIXES-2780: the building's picture of the tenants file import pages by the height it has, like the structure editor's
 // (TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760, docs/changes/TENANTS-STRUCTURE-BUILDING-PAGE-BY-HEIGHT-2760.md). It paged by a fixed
@@ -15,7 +17,7 @@ import { settle } from './helpers/settle';
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-import-building-page-2780.spec.ts --workers=1
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../test-results/tenants-import-building-page-2780');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) }); // UNIT-TYPES-2780: every unit carries its type and name
 const NOW = '2027-03-01T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 type Lang = 'he' | 'en';
@@ -45,7 +47,7 @@ function editor(d: Data) {
   const floors = Array.from({ length: d.n }, (_, level) => {
     const [kind, count] = level === 0 ? (['parking', tall ? 24 : 3] as const) : tall && level <= 2 ? (['shop', 8] as const) : (['apartment', 4] as const);
     const id = `f${level}`;
-    return { id, name: level === 0 ? 'קרקע' : d.long && level % 3 === 0 ? `קומת מגורים ומשרדים משותפת ${level}` : `קומה ${level}`, level, removable: false,
+    return { id, name: level === 0 ? 'קרקע' : d.long && level % 3 === 0 ? `קומת מגורים ומשרדים משותפת ${level}` : `קומה ${level}`, level, cards: 1, removable: false,
       units: Array.from({ length: count }, (_u, i) => ({ id: `u${level}-${i}`, label: d.long && i === 1 ? `דירת הגן של האגף המזרחי ${level}${i + 1}` : `${level}${i + 1}`, kind,
         cards: i ? 0 : 1, revision: 1, floor_id: id, entrance: '', sort_order: 0, state: i ? 'empty' : 'occupied', area_centi: null })) };
   });
@@ -95,6 +97,7 @@ async function install(page: Page, lang: Lang, data: Data) {
         inbox_committee: false, payments_view: false, payments_manage: false, committee: false, configure: true } });
     }
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, editor(data));
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/import/preview') return json(route, preview(data));
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });
@@ -104,9 +107,10 @@ const importer = (page: Page) => page.locator('sw-app tenants-index tenants-stru
 const down = (page: Page) => importer(page).locator('[data-floors-down]');
 const up = (page: Page) => importer(page).locator('[data-floors-up]');
 
-/** The import as drawn once its layout has stood still for six frames: what overflows, the picture's page, the height kept for its floors,
+/** The import as drawn once the browser has told it its size and its layout has stood still for six frames: what overflows, the picture's page, the height kept for its floors,
  * where its page keys are, and what holds the focus. */
 async function read(page: Page) {
+  await sizeTold(page);
   await settle(page);
   return importer(page).evaluate(async (host) => {
     const doc = document.scrollingElement as HTMLElement;
@@ -270,5 +274,22 @@ test.describe('SCREEN-FIXES-2780 the file import: the building picture pages by 
     expect(back.overflow).toEqual(FITS);
     expect(back.floors, 'and a higher one gives it its floors back').toContain(before.floors[0]);
     expect(back.floors.length).toBe(before.floors.length);
+  });
+
+  // FLAKY-TENANTS-2790, as in evidence-tenants-structure-building-page-2760
+  test('a window made lower, then higher: no painted frame scrolls - the new size is fitted before it is painted', async ({ page }, info) => {
+    test.setTimeout(120_000);
+    const width = info.project.name === 'mobile' ? 390 : info.project.name === 'tablet' ? 1024 : 1280;
+    const [low, high] = info.project.name === 'mobile' ? [640, 940] : [600, 900];
+    await page.setViewportSize({ width, height: high });
+    await install(page, 'he', { n: 40, long: true });
+    await open(page);
+    const painted = await watchPainted(page);
+    const heights = Array.from({ length: (high - low) / 20 + 1 }, (_, i) => high - 20 * i);
+    for (const height of [...heights, ...heights.slice(0, -1).reverse()]) {
+      await page.setViewportSize({ width, height });
+      expect.soft((await read(page)).overflow, `${width}x${height}: nothing scrolls once the size is told`).toEqual(FITS);
+    }
+    expect(await painted.scrolled(), `${width} px wide, ${low}-${high} px tall: the sizes that were painted scrolling`).toEqual([]);
   });
 });

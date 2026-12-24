@@ -382,7 +382,8 @@ def test_rename_keeps_cards_and_pairings_and_a_taken_label_is_refused(w, monkeyp
 
     turn_on(w)
     u = add_unit(w, w["ids"]["floor2"], "5")["unit"]
-    add_unit(w, w["ids"]["floor3"], "9")
+    other = add_unit(w, w["ids"]["floor3"], "9")["unit"]
+    ok(call(w, "patch", f"/tenants/units/{other['id']}", {"revision": other["revision"], "kind": "office"}))  # UNIT-TYPES-2780: one number, one type
     c = card(w, u["id"])
     seen: list[str] = []
     monkeypatch.setattr(registry, "_CARD_HOOKS", [lambda conn, event, before, after: seen.append(event)])

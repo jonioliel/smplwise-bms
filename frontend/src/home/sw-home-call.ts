@@ -5,8 +5,10 @@
 // דלת" with the confirmation step, "התעלם" (hide; the strip then shows "מחכים בדלת"). It never sends the person to another screen.
 import { html, nothing, type CSSResultGroup, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { SwIncomingCall } from '../components/sw-incoming-call';
-import { answerPlan, clockText, elapsedNow, frontCall } from '../components/incoming-call-logic';
+import { answerPlan, callDoor, clockText, doorQuestion, elapsedNow, frontCall, offeredDoors } from '../components/incoming-call-logic';
+import { capsNoteAt } from '../access-control/station-caps-logic';
 import { ict } from '../i18n/incoming-calls';
 import { intercomSnapshotUrl } from '../api/intercom';
 import type { IncomingCall } from '../api/intercom-calls';
@@ -69,6 +71,12 @@ export class SwHomeCall extends SwIncomingCall {
     return html`<div class="cam-off big">${hi('camoff')}<span>${tr('אין תמונה מהכניסה הזו')}</span></div>`;
   }
 
+  /** What the person can do with a ringing call: only what this screen offers for it. */
+  private choices(talk: boolean, door: boolean): string {
+    if (talk) return door ? tr('אפשר לענות, לפתוח או להתעלם.') : tr('אפשר לענות או להתעלם.');
+    return door ? tr('אפשר לפתוח או להתעלם. דיבור עם הכניסה הזו לא זמין מכאן.') : tr('אפשר להתעלם. דיבור עם הכניסה הזו לא זמין מכאן.');
+  }
+
   render() {
     void this.tick;
     const shown = this.shown();
@@ -80,22 +88,26 @@ export class SwHomeCall extends SwIncomingCall {
     const n = this.notes[c.call_id];
     const s = this.sessions.get(c.call_id);
     const ask = this.doorAsk?.startsWith(`${c.call_id}/`) ? Number(this.doorAsk.split('/')[1]) : null;
-    const door = (i: number) => c.locks.find((l) => l.physical_index === i)?.name || c.station_name;
-    const canDoor = c.can_open_door && c.online && c.locks.length > 0;
+    const offered = offeredDoors(c, this.caps); // DOOR-NAMES-AND-STALE-2800: only what the station can open, as in the call banner
+    // the capabilities could not be read, and the installation offers no door until they are: said in a resident's words
+    const unread = c.can_open_door && c.locks.length > 0 && !this.caps.fallback && !!capsNoteAt(this.caps, c.station_id);
     const sec = elapsedNow(c, this.fetchedAt, Date.now());
     let side: TemplateResult;
     if (ask !== null) {
-      side = html`<h1>${tr('לפתוח את')} ${door(ask)}?</h1><p class="sub">${tr('הדלת תינעל שוב מעצמה אחרי כמה שניות.')}</p>
-        <div class="call-acts"><button class="hbtn strong xl" data-call-door-yes ?disabled=${this.doorSending.has(SwIncomingCall.doorKey(c, ask))} @click=${() => { if (this.settled(c)) void this.openDoor(c, ask); }}>${hi('unlock')}${tr('כן, פתח')}</button><button class="hbtn xl" data-call-door-no @click=${() => (this.doorAsk = null)}>${tr('ביטול')}</button></div>`;
+      // the question stays in place (nothing moves under the finger), only its "yes" waits
+      const askOffered = offered.some((l) => l.physical_index === ask);
+      side = html`<h1>${doorQuestion(c, ask, ict())}</h1><p class="sub">${askOffered ? tr('הדלת תינעל שוב מעצמה אחרי כמה שניות.') : tr('אי אפשר לפתוח את הדלת הזו עכשיו.')}</p>
+        <div class="call-acts"><button class="hbtn strong xl" data-call-door-yes ?disabled=${!askOffered || this.doorSending.has(SwIncomingCall.doorKey(c, ask))} @click=${() => { if (this.settled(c)) void this.openDoor(c, ask); }}>${hi('unlock')}${tr('כן, פתח')}</button><button class="hbtn xl" data-call-door-no @click=${() => (this.doorAsk = null)}>${tr('ביטול')}</button></div>`;
     } else {
       // PHYSICAL-CONFIRM-2540 (SCR-12): a door whose release is on its way, or held after an unknown outcome, waits (its own state per door)
-      const doors = canDoor ? c.locks.map((l) => {
+      const doors = repeat(offered, (l) => SwIncomingCall.doorKey(c, l.physical_index), (l) => {
         const key = SwIncomingCall.doorKey(c, l.physical_index);
         const held = !this.doorSending.has(key) && this.isHeld(key);
-        return html`<button class="hbtn xl${mine ? ' strong' : ''}" data-call-door=${l.physical_index} data-call-door-held=${held ? 'true' : 'false'} ?disabled=${!!busy || this.doorSending.has(key) || held} @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${hi('unlock')}${held ? ict().banner.doorHeld : c.locks.length > 1 && l.name ? tr('פתח: {name}', { name: l.name }) : tr('פתח דלת')}</button>`;
-      }) : [];
+        return html`<button class="hbtn xl${mine ? ' strong' : ''}" data-call-door=${l.physical_index} data-call-door-held=${held ? 'true' : 'false'} ?disabled=${!!busy || this.doorSending.has(key) || held} @click=${() => { if (this.settled(c)) this.doorAsk = `${c.call_id}/${l.physical_index}`; }}>${hi('unlock')}${held ? ict().banner.doorHeld : c.locks.length > 1 ? tr('פתח: {name}', { name: callDoor(c.locks, l.physical_index, ict()) }) : tr('פתח דלת')}</button>`;
+      });
       side = html`<p class="ring-line">${hi('bell')}${mine ? tr('בשיחה') : tr('מצלצלים עכשיו')} <span class="num">${clockText(sec)}</span></p><h1>${mine ? tr('מדברים עם ') + c.station_name : tr('מישהו ב') + c.station_name.replace(/^ה/, '')}</h1>
-        <p class="sub">${mine ? (s?.muted ? tr('המיקרופון מושתק.') : tr('שומעים אותך בכניסה. אפשר לדבר.')) : talkable ? tr('אפשר לענות, לפתוח או להתעלם.') : tr('אפשר לפתוח או להתעלם. דיבור עם הכניסה הזו לא זמין מכאן.')}</p>
+        <p class="sub">${mine ? (s?.muted ? tr('המיקרופון מושתק.') : tr('שומעים אותך בכניסה. אפשר לדבר.')) : this.choices(talkable, offered.length > 0)}</p>
+        ${unread ? html`<p class="sub" role="note" data-call-caps-unread="strict">${tr('אי אפשר לפתוח את הדלת מכאן כרגע.')}</p>` : nothing}
         ${n ? html`<p class="sub" role="status" data-call-note=${n.tone} data-door-outcome=${n.door ?? nothing}>${n.text}</p>` : nothing}
         <div class="call-acts">
           ${mine

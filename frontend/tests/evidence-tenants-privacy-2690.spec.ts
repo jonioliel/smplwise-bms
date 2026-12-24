@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
 import type { TenantPrivacyRequest, TenantRetention } from '../src/api/generated/wire-tenants-privacy';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named } from './helpers/unit-types';
 
 // TENANTS-PRIVACY-2690: the operator's privacy tab of Tenant Relations on the REAL build against mocked routes (invented buildings and
 // names only) - the residents' requests (open, then all), "prepare the copy" with the request's revision, the ready copy downloaded as a
@@ -14,7 +15,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // sideways; on desktop and tablet the page does not scroll either; on a phone the retention is its own view.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-privacy-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-privacy-2690');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const notFound = (route: Route) => json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
 const NOW = '2026-12-16T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.file.export', 'notices.view'];
@@ -136,7 +138,7 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     const dialog = s.locator('[data-erase-dialog]');
     await expect(dialog).toContainText('אורי לדוגמה');
     await expect(dialog).toContainText('אי אפשר לבטל');
-    await expect(dialog).toContainText('נשארים: שורות התשלום של הדירה עם הערות הגזבר');
+    await expect(dialog).toContainText('נשארים: שורות התשלום של היחידה עם הערות הגזבר');
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // sw-button reflects it on the host
     await dialog.locator('input[data-erase-confirm]').fill('erase');
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // the exact word only

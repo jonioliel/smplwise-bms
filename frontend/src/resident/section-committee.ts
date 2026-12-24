@@ -13,10 +13,17 @@ interface Part { renderCommittee(ctx: SectionCtx): Node; leaveCommittee(ended: b
 let part: Part | null = null;
 let loading = false;
 let failed = false;
+/** TRUE-RESULTS-2780: whose page waits for the part: the latest drawing of the tab (the person may change while the part is on its way). */
+let waits: SectionCtx | null = null;
 
-function load(ctx: SectionCtx): void {
+function load(): void {
   loading = true;
-  import('./committee-mode').then((m) => { part = m; }, () => { failed = true; }).finally(() => { loading = false; ctx.rerender(); });
+  import('./committee-mode').then((m) => { part = m; }, () => { failed = true; }).finally(() => {
+    const ctx = waits;
+    loading = false;
+    waits = null;
+    ctx?.rerender();
+  });
 }
 
 registerSection({
@@ -32,9 +39,12 @@ registerSection({
   heading: () => part?.committeeHeading() ?? null,
   render(ctx) {
     if (part) return part.renderCommittee(ctx);
-    if (!failed && !loading) load(ctx);
+    if (!failed) {
+      waits = ctx;
+      if (!loading) load();
+    }
     return h('section', { class: 'section', attrs: { 'data-screen': 'committee', 'data-view': 'loading', 'data-key': 'wait' } }, failed
-      ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => { failed = false; load(ctx); } } },
+      ? h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'retry' }, on: { click: () => { failed = false; waits = ctx; load(); } } },
         ctx.t({ he: 'לא נטען. לנסות שוב', en: 'Not loaded. Try again' }))
       : h('p', { class: 'hint' }, ctx.t({ he: 'טוען…', en: 'Loading…' })));
   },

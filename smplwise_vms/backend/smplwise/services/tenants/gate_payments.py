@@ -50,17 +50,18 @@ import re
 import time
 import unicodedata
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from ...audit import audit
-from ...db import get_setting, new_id, now_iso
+from ...db import new_id
 from . import activity, gate_card_units
 from . import gate_payments_store as pstore
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
+from .gate_devices import zone
+from .gate_unit_names import add_names
 from .model import UNIT_KINDS, FieldInvalid, clean_text
 
 MEANS: tuple[str, ...] = ("cash", "cheque", "transfer", "app", "other")
@@ -80,8 +81,6 @@ PERIODS_PER_PASS = 3  # at most this many periods of one demand are opened in on
 RESIDENT_ROWS_MAX = 60  # the settled rows (paid, exempt) a resident is served, the newest first
 RESIDENT_OPEN_MAX = 500  # a safety cap only: every open row is served, the oldest first
 AUDIENCE_MAX = 500
-ZONE_KEY = "time.zone"
-DEFAULT_ZONE = "Asia/Jerusalem"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 
@@ -221,12 +220,9 @@ def _now() -> float:
     return time.time()
 
 
-def zone(conn: Any) -> ZoneInfo:
-    name = get_setting(conn, ZONE_KEY, DEFAULT_ZONE) or DEFAULT_ZONE
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, OSError):
-        return ZoneInfo(DEFAULT_ZONE)
+def now_iso() -> str:
+    """This instant in UTC, as instants are stored."""
+    return dt.datetime.fromtimestamp(_now(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def today(conn: Any) -> str:
@@ -510,14 +506,14 @@ def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -
         return []
     since = move_in_periods(conn, units)
     todo, done = pstore.resident_rows(conn, since, RESIDENT_OPEN_MAX, RESIDENT_ROWS_MAX)
-    return [dict(r) for r in todo] + [dict(r) for r in done]
+    return add_names(conn, [dict(r) for r in todo] + [dict(r) for r in done])
 
 
 def resident_view(row: dict[str, Any], on: str, cfg: dict[str, Any], mode: str) -> dict[str, Any]:
     """One row as the resident sees it: the apartment's state - never who reported, never the treasurer's means or reference."""
     shown = shown_state(row["state"], row["due_date"], on)
     return {"id": row["id"], "title": row["title"], "amount_minor": int(row["amount_minor"]), "currency": row["currency"], "due_date": row["due_date"],
-            "period": row["period"], "state": shown, "notice": notice(shown, row["due_date"], on, cfg), "unit": row["unit_label"],
+            "period": row["period"], "state": shown, "notice": notice(shown, row["due_date"], on, cfg), "unit": row["unit_label"], "unit_name": row.get("unit_name"),
             "building": row["building_name"], "payee": row["payee"], "pay_link": row["pay_link"],
             "can_report": mode != "treasurer_only" and shown in ("unpaid", "late")}
 

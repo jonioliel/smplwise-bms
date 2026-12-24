@@ -30,6 +30,7 @@ import {
   clockText,
   codesSummary,
   doorName,
+  doorOf,
   isActiveCall,
   NO_RIGHTS,
   placeLabelOf,
@@ -55,7 +56,7 @@ import { canAnywhere } from '../api/session';
 import { WISKEY_UI } from '../shell/nav';
 import { pt } from '../i18n/access-parity';
 // STATION-CAPS-2600: only what the station supports is offered (the gate; `not_reported` keeps today's behaviour)
-import { blockedText, can, canDoor, capsRow, explains, isReadOnly, LEGACY_VIEW, type ActionWord, type CapsView, type Gate } from '../access-control/station-caps-logic';
+import { blockedText, can, canDoor, canStill, capsRow, explains, isReadOnly, LEGACY_VIEW, type ActionWord, type CapsView, type Gate } from '../access-control/station-caps-logic';
 import { sct } from '../i18n/station-caps';
 
 export interface Fetch<T> {
@@ -146,7 +147,7 @@ const bustOf = (v: ViewCtx, s: AccessStation): number => v.stillBust?.(s.id) ?? 
 
 function stillStateOf(v: ViewCtx, s: AccessStation): StillState {
   if (!s.camera_entity) return s.has_camera ? 'none' : 'nocam';
-  if (!can(capsOf(v), s.id, 'snapshot').allowed) return 'nocap'; // STATION-CAPS-2600: no picture is asked of a station that does not report one
+  if (!canStill(capsOf(v), s.id).allowed) return 'nocap'; // STATION-CAPS-2600: no picture is asked of a station that does not report one
   if (!v.media) return 'none';
   return v.failed[s.id] === bustOf(v, s) ? 'failed' : 'image';
 }
@@ -156,7 +157,7 @@ const stillSrc = (v: ViewCtx, s: AccessStation): string => intercomSnapshotUrl(s
 function noPicture(v: ViewCtx, s: AccessStation, st: StillState): TemplateResult {
   const t = v.text.still;
   if (st === 'nocap') {
-    const gate = can(capsOf(v), s.id, 'snapshot');
+    const gate = canStill(capsOf(v), s.id);
     return html`<div class="none" role="status" data-wk-cap-blocked="snapshot" data-reason=${gate.reason ?? ''} title=${blockedText('snapshot', gate)}><sw-icon name="camera" size=${20}></sw-icon><span>${t.none}</span></div>`;
   }
   const word = st === 'nocam' ? t.none : st === 'failed' ? t.failed : t.offline;
@@ -193,7 +194,7 @@ function media(v: ViewCtx, s: AccessStation): TemplateResult {
       ? html`<wk-station-picture .stationId=${s.id} .stationName=${s.name} .poster=${st === 'image' ? stillSrc(v, s) : ''} ?on=${pic.show === 'live'} ?button=${pic.button} .mode=${pic.mode} .mark=${pic.mark}></wk-station-picture>`
       : nothing}
     ${callBadge(v, s)}
-    <button type="button" class="open" data-wk-open=${s.id} aria-label=${s.name} @click=${() => v.open(s.id)}></button>
+    <button type="button" class="open" data-wk-open=${s.id} aria-label=${s.name} title=${s.name} @click=${() => v.open(s.id)}></button>
     <div class="scrim"><span class="name">${s.name}</span>${label ? html`<span class="place">${label}</span>` : nothing}</div>
   </div>`;
 }
@@ -262,16 +263,18 @@ function callRow(v: ViewCtx, s: AccessStation, big = false): TemplateResult | ty
 export function doorButtons(v: ViewCtx, s: AccessStation): TemplateResult | typeof nothing {
   if (!v.rights.door) return nothing;
   const t = v.text.door;
-  return html`${offeredDoors(v, s).map((lock) => {
+  // by the door, not by its place in the row: a button never becomes another door's (ANNOUNCE-TARGET-2790)
+  return html`${repeat(offeredDoors(v, s), (lock) => lock.physical_index, (lock) => {
     const key = `${s.id}/${lock.physical_index}`;
     const held = v.actions.isHeld(key);
     const sending = v.actions.releasing.has(key);
     const state = held ? 'held' : sending ? 'sending' : 'idle';
-    const label = held ? t.held : sending ? t.sending : s.locks.length > 1 ? fill(t.openNamed, { name: doorName(lock, v.text) }) : t.open;
+    const label = held ? t.held : sending ? t.sending : s.locks.length > 1 ? fill(t.openNamed, { name: doorOf(s.locks, lock.physical_index, v.text) }) : t.open;
     return html`<wk-action-button
       class="grow"
       icon="unlock"
       data-wk-door=${key}
+      title=${label}
       data-state=${state}
       ?busy=${sending}
       ?disabled=${!v.live || !s.online || sending || held}
@@ -349,7 +352,7 @@ export function row(v0: ViewCtx, s: AccessStation): TemplateResult {
   const sub = [place, s.technical ? syncWord(s.sync_state, t) : ''].filter(Boolean).join(' · ');
   const answer = v.rights.call && s.online && s.call_state === 'ringing' && showCallHint(v.policy, v.rights);
   return html`<div class="row" data-wk-station=${s.id} data-status=${statusOf(s)}>
-    <button type="button" class="rowmain" data-wk-open=${s.id} @click=${() => v.open(s.id)}>
+    <button type="button" class="rowmain" data-wk-open=${s.id} title=${s.name} @click=${() => v.open(s.id)}>
       ${thumb(v, s)}
       <span class="rowtext"><span class="t"><span class="sdot ${s.online ? '' : 'off'}" aria-hidden="true"></span><b>${s.name}</b></span>${sub ? html`<span class="s">${sub}</span>` : nothing}</span>
     </button>
@@ -385,7 +388,7 @@ export function tableColumns(v: ViewCtx, list: readonly AccessStation[]): TableC
   const none = html`<span style="color:var(--sw-text-3)">—</span>`;
   const compact = v.table === 'compact' || v.table === 'none'; // 'none' is never rendered (the list takes over); the narrowest columns anyway
   const cols: TableColumn[] = [
-    { key: 'name', label: t.table.station, render: (r) => html`<wk-action-button tone="quiet" data-wk-open=${as(r).id} @click=${() => v.open(as(r).id)}>${as(r).name}</wk-action-button>` },
+    { key: 'name', label: t.table.station, render: (r) => html`<wk-action-button tone="quiet" data-wk-open=${as(r).id} title=${as(r).name} @click=${() => v.open(as(r).id)}>${as(r).name}</wk-action-button>` },
     {
       key: 'status',
       label: t.table.status,

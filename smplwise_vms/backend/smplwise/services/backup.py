@@ -7,20 +7,24 @@ database, the add-on options or any other path is ignored (CR-022 security revie
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
+import errno
 import io
 import json
 import logging
 import re
 import shutil
 import sqlite3
+import time
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from .. import __version__
 from ..config import Settings
-from ..db import Database, bump_permission_revision, get_setting, set_setting
+from ..db import Database, bump_permission_revision, get_setting, now_iso, set_setting
 from . import backup_sensitive as sens
 from . import safe_paths
 
@@ -189,6 +193,8 @@ if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES[
 FILE_COLUMNS = {"plan_assets": ["storage_path"], "plan_versions": ["image_path", "stylized_path"], "floor_images": ["path"], "plan_bakes": ["path"], **_energy_backup.FILE_COLUMNS}
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.zip$")
 KEEP = {"auto-pre-upgrade": 5, "auto-daily": 7, "auto-pre-restore": 3, "auto-pre-legacy-import": 5}  # OFFBOX-RESTORE-2300: the safety archive written before a restore from an off-box copy
+CLOCK_SLACK_S = 600  # a folder on another machine may be dated a little ahead of the clock here
+PART = ".tmp"  # beside the name of an archive that is being written
 SETTINGS_KEEP = {"permission_revision", "instance_id", "installation_id", "app.version", "bridge.secret", "bridge.pairing_code", "bridge.paired_at",
                  # BRIDGE-STALE-DISCOVERY-2383: which Supervisor discovery messages THIS installation posted - local infrastructure state
                  "bridge.discovery_messages", "bridge.discovery_swept_at",
@@ -407,6 +413,9 @@ SETTINGS_TRAVEL = frozenset({"remote.default_profile", "remote.wall_profile", "r
 # copies - runtime state of THIS installation (an archive's older record would make the next copy late), never exported or restored
 DAILY_STATE_KEY = "backup.daily.state"
 SETTINGS_KEEP = SETTINGS_KEEP | {DAILY_STATE_KEY}
+# PRE-UPGRADE-COPY-2800: {"to", "at", "reason"} of an upgrade that went on without its safety copy; speaks of the files of THIS installation
+PRE_UPGRADE_KEY = "backup.pre_upgrade.failed"
+SETTINGS_KEEP = SETTINGS_KEEP | {PRE_UPGRADE_KEY}
 # REPORT-UPTIME-2650 (review F1): when THIS installation first ran the recorder alerts of 2.64.1 (building_report_extra.UPGRADE_KEY) - it speaks of
 # this installation's notifications, which no archive carries, and a restore does not restart the backend to mark it again: never exported or restored
 SETTINGS_KEEP = SETTINGS_KEEP | {"report.uptime.upgrade"}
@@ -610,8 +619,21 @@ def restorable(rel: str | None) -> bool:
     return _NEVER_RESTORED_NAME.search(parts[-1]) is None
 
 
+@contextlib.contextmanager
+def _whole(out: Path) -> Iterator[Path]:
+    """PRE-UPGRADE-COPY-2800: an archive is written beside its name and takes it only when it is whole. A write that failed leaves nothing."""
+    tmp = out.with_name(out.name + PART)
+    try:
+        yield tmp
+        tmp.replace(out)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
+
+
 def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: str, schema: int, note: str = "", energy_history: bool = False, water_history: bool = False,
-              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS) -> Path:
+              backup_password: str | None = None, min_chars: int = sens.PASSWORD_MIN_CHARS, split: dict[str, Any] | None = None) -> Path:
     """BACKUP-HASH-ENC: the sensitive values (local password hashes, SENSITIVE_SETTINGS) never enter the data files. With a backup
     password they are sealed into `secure/sensitive.bin` (AES-256-GCM, scrypt key; header in the manifest); without one they are
     left out and the manifest says so (`sensitive.state = omitted`)."""
@@ -629,8 +651,7 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
         out = backups_dir(settings) / f"{kind}-{stamp}-{n}.zip"
     files = 0
     missing: list[str] = []
-    tmp = out.with_name(out.name + ".tmp")
-    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    with _whole(out) as tmp, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for table, rows in data.items():
             z.writestr(f"data/{table}.json", json.dumps(rows, ensure_ascii=False))
         for ref in _file_refs(data):
@@ -643,10 +664,10 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
                 missing.append(ref)
         from . import energy_backup  # CR-023: daily totals always, the energy.db copy only when the setting asks for it
 
-        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history)
+        energy = energy_backup.add_to_zip(settings, z, with_history=energy_history, split=(split or {}).get("energy", ()))
         from . import water_backup  # CR-WATER78: daily totals whenever water.db exists, the file only when the setting asks for it
 
-        water = water_backup.add_to_zip(settings, z, with_history=water_history)
+        water = water_backup.add_to_zip(settings, z, with_history=water_history, split=(split or {}).get("water", ()))
         if sealed is not None:
             z.writestr(sens.MEMBER, sealed[1])
         manifest = {
@@ -664,7 +685,6 @@ def write_zip(settings: Settings, data: dict[str, list[dict[str, Any]]], kind: s
             "sensitive": sealed[0] if sealed is not None else sens.omitted_header(payload),
         }
         z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
-    tmp.replace(out)
     return out
 
 
@@ -722,10 +742,12 @@ def list_backups(settings: Settings) -> list[dict[str, Any]]:
 
 
 def prune(settings: Settings) -> list[str]:
-    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here."""
+    """Keep the newest N automatic backups per kind; manual and uploaded ones are never removed here. PRE-UPGRADE-COPY-2800: one that is
+    dated ahead of the clock was written before the clock went back, so it is older than all the others: the copy just made stays."""
     removed: list[str] = []
+    ahead = time.time() + CLOCK_SLACK_S
     for kind, keep in KEEP.items():
-        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: p.stat().st_mtime, reverse=True)
+        rows = sorted((p for p in backups_dir(settings).glob(f"{kind}-*.zip")), key=lambda p: ((m := p.stat().st_mtime) <= ahead, m), reverse=True)
         for p in rows[keep:]:
             try:
                 p.unlink()
@@ -753,14 +775,14 @@ def prepare(conn: sqlite3.Connection, kind: str = "manual", note: str = "", incl
         sens.password_bytes(backup_password, min_chars)  # refuse a weak / oversized password before the snapshot is taken
     return {"data": snapshot(conn, include_access, include_audit, include_events), "kind": kind, "schema": schema_version(conn), "note": note,
             "energy_history": energy_backup.include_history(conn), "water_history": water_backup.include_history(conn),
-            "backup_password": backup_password, "min_chars": min_chars}
+            "backup_password": backup_password, "min_chars": min_chars, "split": energy_backup.split_days(conn)}
 
 
 def write_prepared(settings: Settings, prepared: dict[str, Any]) -> dict[str, Any]:
     """CORE-05: the archive of a `prepare` snapshot - no database connection is used here."""
     p = prepared
     out = write_zip(settings, p["data"], p["kind"], p["schema"], p["note"], energy_history=p["energy_history"], water_history=p["water_history"],
-                    backup_password=p["backup_password"], min_chars=p["min_chars"])
+                    backup_password=p["backup_password"], min_chars=p["min_chars"], split=p["split"])
     return entry(out)
 
 
@@ -823,6 +845,17 @@ def restore_dependents(conn: sqlite3.Connection, tables: list[str]) -> list[str]
                 reach.add(child)
                 changed = True
     return out
+
+
+def _set_aside(conn: sqlite3.Connection, kept: list[str], tables: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """METER-RESTORE-KEEP-2790: the current rows of the kept tables (KEEP_WHEN_ABSENT, not in the archive) that hang off a table a `replace` restore
+    empties. Not emptying them is not enough: deleting the parents takes their rows along (ON DELETE CASCADE). They are put back once the
+    archive's rows are in, and a row whose parent did not come back is settled like a dependent's (`_settle_dependents`)."""
+    edges = [(child, parent) for child, parent, action in _fk_edges(conn) if action == "CASCADE" and child in kept]
+    lost = set(tables) - set(kept)
+    while more := {child for child, parent in edges if parent in lost} - lost:
+        lost |= more
+    return {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t}").fetchall()] for t in kept if t in lost}
 
 
 def _fk_violations(conn: sqlite3.Connection, tables: list[str]) -> set[tuple[Any, ...]]:
@@ -1002,6 +1035,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         raise ValueError(f"backup schema {manifest.get('schema_version')} is newer than this installation ({current_schema}); update the add-on first")
     existing = _tables(conn)
     incidents_were_on = _incidents_on(conn)  # ALARM-STATS-2670 review L4: before the settings move
+    billing_was = _billing_settings(conn)  # PAY-DETAILS-CONFIRM-2800: where the customers pay, before the settings move
     # EXPORT_ONLY_TABLES (the recording evidence, N1): in the archive, never read from it, never emptied - the live rows stay
     tables = [t for t in PROJECT_TABLES + (ACCESS_TABLES if scope == "project+access" else [])
               if t in existing and t not in NEVER_EXPORTED_TABLES and t not in EXPORT_ONLY_TABLES]
@@ -1031,8 +1065,19 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         settings_invalid = _drop_invalid_settings(data)  # CORE-04: before anything is deleted
         _tenants_backup.rekey_cards(settings.data_dir, data)  # TENANTS-CORE-2690: the residents' number hashes under THIS box's key
         kept_current = [t for t in tables if t in KEEP_WHEN_ABSENT and t not in data]
+        aside = _set_aside(conn, kept_current, tables) if mode == "replace" else {}
+        _energy_backup.keep_what_is_not_said(conn, data, aside, merge=mode == "merge")
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
+        from . import customer_restore
+        from .tenants import gate_bills_store
+
+        customers_now = customer_restore.remember(conn, kept_current)  # CUSTOMER-CARD-2780: their details, before the billing customers are replaced
+        marked_now = gate_bills_store.marked_numbers(conn) if "customer_contacts" in kept_current else {}  # RESIDENT-BILLS-2790
+        numbers_now = gate_bills_store.new_numbers(conn) if "tenant_cards" in tables else {}  # RESIDENT-BILLS-PHONE-OK-2800
+        customers_left_out = customer_restore.leave_out(conn, data) if mode == "merge" else {}
+        if mode == "merge" and (erased := _tenants_backup.leave_out_erased(conn, data)):
+            customers_left_out["residents"] = erased
         fk_check: list[str] = []
         fk_dependents: set[str] = set()
         fk_baseline: set[tuple[Any, ...]] = set()
@@ -1042,6 +1087,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             # restore instead of on every statement, and the rows that still point nowhere are settled (_settle_dependents).
             fk_dependents = set(restore_dependents(conn, tables))
             fk_check = [*tables, *sorted(fk_dependents)]
+            fk_dependents |= set(aside)
             fk_baseline = _fk_violations(conn, fk_check)
             conn.execute("PRAGMA defer_foreign_keys = ON")  # this transaction only: SQLite switches it off at COMMIT / ROLLBACK
             for t in reversed(tables):  # children before parents; a table missing from the archive is emptied too
@@ -1053,7 +1099,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
                     # one rule for what stays (_kept_setting: the keep list, its prefixes and the fail-closed policy families) plus the
                     # sensitive settings the archive does not bring
                     sensitive_kept = set(keep_sensitive) | set(settings_invalid)  # CORE-04: an invalid archive value keeps the current one
-                    gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall() if not _kept_setting(r[0]) and r[0] not in sensitive_kept]
+                    with_customers = customer_restore.KEPT_SETTINGS if customers_now is not None else ()  # CUSTOMERS-2790
+                    gone = [r[0] for r in conn.execute("SELECT key FROM settings").fetchall()
+                            if not _kept_setting(r[0]) and r[0] not in sensitive_kept and not r[0].startswith(with_customers)]
                     for i in range(0, len(gone), 400):
                         part = gone[i:i + 400]
                         conn.execute(f"DELETE FROM settings WHERE key IN ({', '.join('?' * len(part))})", part)
@@ -1065,9 +1113,14 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             log.warning("restore skipped %s setting(s) whose archive value a settings write would refuse", len(settings_invalid))
         door_blocks_dropped, door_blocks_sanitised = _sanitise_door_blocks(data)
         counts: dict[str, int] = {}
+        from .tenants import unit_types
+
+        untyped = unit_types.without_types(conn, data.get("tenant_units") or [])
         for t in tables:
             if t in data:
                 counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY))
+            elif t in aside:
+                _insert_rows(conn, t, aside[t], replace=False)
         door_blocks_disarmed = door_blocks_sanitised + (_disarm_restored_blocks(conn) if "door_automations" in tables else 0)
         if door_history is not None:
             _put_back_door_history(conn, *door_history)
@@ -1158,10 +1211,15 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         bridge_rotation.on_restore()
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
     # was made is erased again (the log is merged, never replaced); the counts go into the answer
-    tenants = _tenants_backup.after_restore(conn, settings.data_dir)
+    tenants = _tenants_backup.after_restore(conn, settings.data_dir, marked_now, numbers_now)
+    for more in (customer_restore.settle(conn, customers_now), customer_restore.forget_again(conn, data) if mode == "merge" else {}):
+        customers_left_out = {k: customers_left_out.get(k, 0) + more.get(k, 0) for k in {**customers_left_out, **more}}
+    unit_types.after_restore(conn, untyped)  # CUSTOMER-REVIEW-2790: "unit 5" of a commercial building stays "unit 5"
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
+    if process_hooks:
+        _pay_details_restored(conn, billing_was, actor_user_id)
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
@@ -1179,7 +1237,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords, "tenants": tenants}
+            "passwords": passwords, "tenants": tenants, "customers_left_out": customers_left_out}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:
@@ -1218,6 +1276,22 @@ def _incidents_switch_audit(conn: sqlite3.Connection, were_on: bool, actor_user_
     if now_on != were_on:
         audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action="incident.module.enable" if now_on else "incident.module.disable",
               decision="allowed", resource_type="installation", resource_id="incidents", details={"from": were_on, "to": now_on, "via": "restore"})
+
+
+def _billing_settings(conn: sqlite3.Connection) -> dict[str, Any]:
+    from .energy_billing import read_settings
+
+    return read_settings(conn)
+
+
+def _pay_details_restored(conn: sqlite3.Connection, before: dict[str, Any], actor_user_id: str | None) -> None:
+    """PAY-DETAILS-CONFIRM-2800: the billing settings travel with the project's settings, so a restore can bring another bank account or payment
+    link, or another answer to who is told of it. The restore has its own confirmation; what it changed there is logged, and told by the setting
+    that was there before it, as a save on the settings page is (plus `via: restore`)."""
+    from .energy_notify import pay_details_saved
+
+    row = conn.execute("SELECT COALESCE(NULLIF(display_name, ''), username) FROM users WHERE id = ?", (actor_user_id,)).fetchone()
+    pay_details_saved(conn, before, _billing_settings(conn), str(row[0]) if row else "-", _RestoreActor(actor_user_id) if actor_user_id else None, restored=True)
 
 
 class _RestoreActor:
@@ -1390,9 +1464,8 @@ def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
     while out.exists():
         n += 1
         out = backups_dir(settings) / f"upload-{stamp}-{n}.zip"
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_bytes(content)
-    tmp.replace(out)
+    with _whole(out) as tmp:
+        tmp.write_bytes(content)
     return entry(out)
 
 
@@ -1400,34 +1473,72 @@ def save_upload(settings: Settings, content: bytes) -> dict[str, Any]:
 
 
 def pre_upgrade(settings: Settings) -> Path | None:
+    """The file of `pre_upgrade_copy`, or None when nothing was needed or it could not be written."""
+    return pre_upgrade_copy(settings)[0]
+
+
+def pre_upgrade_copy(settings: Settings) -> tuple[Path | None, dict[str, str] | None]:
     """Before migrations run: if the stored application version differs from this build, write a backup of the
-    existing data so a bad upgrade can be undone (T036). Returns the file, or None when nothing was needed."""
+    existing data so a bad upgrade can be undone (T036). Returns the file, or None when nothing was needed; and, when it was needed and
+    could not be written, what `record_version` keeps of that (PRE-UPGRADE-COPY-2800). Nobody else writes archives yet: a part of one
+    that is here was left by a process that was cut."""
     if not settings.db_path.exists():
-        return None
+        return None, None
     try:
+        for part in backups_dir(settings).glob(f"*.zip{PART}"):
+            with contextlib.suppress(OSError):
+                part.unlink()
         conn = sqlite3.connect(settings.db_path, timeout=10)
         conn.row_factory = sqlite3.Row
         try:
             if "settings" not in _tables(conn):
-                return None
+                return None, None
             stored = get_setting(conn, "app.version")
             if stored == __version__:
-                return None
+                return None, None
             data = snapshot(conn)
-            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}")
+            out = write_zip(settings, data, "auto-pre-upgrade", schema_version(conn), note=f"before upgrade {stored or 'unknown'} -> {__version__}",
+                            split=_energy_backup.split_days(conn))
         finally:
             conn.close()
-        prune(settings)
-        return out
-    except (sqlite3.Error, OSError, ValueError) as exc:  # never block start-up because of the safety copy
+        with contextlib.suppress(OSError):  # the copy is there, whatever becomes of the older ones
+            prune(settings)
+        return out, None
+    except Exception as exc:  # noqa: BLE001 - never block start-up because of the safety copy
         log.warning("pre-upgrade backup skipped: %s", exc)
-        return None
+        return None, {"to": __version__, "at": now_iso(), "reason": _why(exc)}
 
 
-def record_version(db: Database) -> None:
+def _why(exc: Exception) -> str:
+    """The kind of a failed write, for the texts `health.pre_upgrade.<kind>`; the error itself, with its paths, is only in the log."""
+    if getattr(exc, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+        return "no_space"
+    if getattr(exc, "errno", None) in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "denied"
+    return "unread" if isinstance(exc, sqlite3.Error) else "failed"
+
+
+def record_version(db: Database, failed: dict[str, str] | None = None) -> None:
+    """The version that ran, and with it whether its upgrade had a safety copy (`failed` of `pre_upgrade_copy`): one write, so the start
+    that did not get here asks for the copy again."""
     with db.connection() as conn:
         if get_setting(conn, "app.version") != __version__:
             set_setting(conn, "app.version", __version__)
+            if failed:
+                set_setting(conn, PRE_UPGRADE_KEY, json.dumps(failed, sort_keys=True))
+            else:
+                conn.execute("DELETE FROM settings WHERE key = ?", (PRE_UPGRADE_KEY,))
+
+
+def no_pre_upgrade_copy(conn: sqlite3.Connection, backups: list[dict[str, Any]]) -> dict[str, str] | None:
+    """The upgrade that has no safety copy, until a good backup was made here after it (`backups`: list_backups)."""
+    try:
+        r = json.loads(get_setting(conn, PRE_UPGRADE_KEY) or "null")
+        if not r or any(b["created_at"] >= r["at"] and b.get("valid", True) and not b["name"].startswith("upload-") for b in backups):
+            return None
+        return {"to": str(r["to"]), "reason": r["reason"] if r["reason"] in ("no_space", "denied", "unread") else "failed"}
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 DAILY_START_DELAY_S = 600  # CORE-02: the first look after start-up - a restart loop never writes a copy per start

@@ -47,15 +47,26 @@ ROLES: dict[str, tuple[str, str]] = {
     "tenants_manager": ("קשרי דיירים: חברת הניהול", "Tenant Relations: management company"),
     "tenants_committee": ("קשרי דיירים: חבר ועד", "Tenant Relations: committee member"),
     "tenants_treasurer": ("קשרי דיירים: יו״ר וגזבר", "Tenant Relations: chairperson and treasurer"),
+    "customers_manager": ("ניהול לקוחות", "Customer management"),  # CUSTOMER-ROLE-2800
+}
+
+# What the roles screen says under the name of a built-in role; a role that is not here says nothing (`role_about.<role id>`).
+ABOUT: dict[str, tuple[str, str]] = {
+    "customers_manager": ("לקוחות בכל ההתקנה: הוספה ועריכה, התאמה לדיירים, החלפת לקוח ביחידה, חשבונות חשמל ומים והפקת חיובים. "
+                          "מי שכל דפי החשבונות והחיובים סגורים לו רואה דיירים בלבד ולא משנה דבר.",
+                          "Customers of the whole installation: adding and editing them, matching them with residents, changing the customer of a unit, their electricity and "
+                          "water accounts, and issuing bills. Somebody to whom all the pages of accounts and bills are closed only sees the residents, and changes nothing."),
 }
 
 SCOPES: dict[str, tuple[str, str]] = {
     "installation": ("כל ההתקנה", "The whole installation"),
     "camera": ("מצלמה · {name}", "Camera · {name}"),
+    "camera_closed": ("מצלמה שאינה פתוחה לך", "A camera that is not open to you"),
     "channel": ("ערוץ {n}", "Channel {n}"),
     "station": ("עמדה · {name}", "Station · {name}"),
     "station_unavailable": ("עמדת אינטרקום (לא זמינה כרגע)", "Intercom station (not available right now)"),
 }
 
 register("role", ROLES)
+register("role_about", ABOUT)
 register("scope", SCOPES)

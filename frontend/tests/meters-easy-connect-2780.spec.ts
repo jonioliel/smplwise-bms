@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { inPageCheck } from './layout-guard';
 import { installElectricityMock, PERMS, url, type MockOptions } from './electricity-mocks';
 import { demoClocks, demoFound } from '../src/electricity/connect-mock';
+import { settle } from './helpers/settle';
 
 // METERS-EASY-CONNECT-2780: the wizard that connects several meters at once, inside the meters page, against the mock server.
 
@@ -52,7 +53,8 @@ test.describe('connecting several meters', () => {
     await press(page, 'next');
     // nothing is placed before the person says so
     await expect(wiz(page, '[data-connect-place]').nth(2)).toHaveValue('');
-    await expect(wiz(page, '[data-connect-suggest]')).toContainText('מיקום ל-17 מונים, 2 מונים ראשיים');
+    await expect(wiz(page, '[data-connect-suggest]')).toContainText('מיקום ל-17 מונים, מונה ראשי אחד');
+    await expect(wiz(page, '[data-connect-main][checked]')).toHaveCount(0);
     await wiz(page, '[data-connect-approve]').click();
     await expect(wiz(page, '[data-connect-place]').nth(2)).toHaveValue('u:un3');
     await expect(wiz(page, '[data-connect-main]').first()).toHaveAttribute('checked', '');
@@ -195,6 +197,37 @@ test.describe('connecting several meters', () => {
       await page.locator(`${PAGE} [data-meters-search]`).fill(text);
       await expect(rows).toHaveCount(ids.length);
       expect((await rows.evaluateAll((all) => all.map((r) => r.getAttribute('data-meter')))).sort()).toEqual([...ids].sort());
+    }
+  });
+
+  test('with a transformer ratio a reading is typed as the meter shows it, the energy is beside it, and a jump of the start needs a yes', async ({ page }) => {
+    const st = await open(page, { ratio: { id: 'm3', ratio: 40, value_kwh: 40000, shown_kwh: 5000 } }, '/infra/electricity/meters?meter=m3');
+    const card = `${PAGE} elec-meter-card`;
+    await page.locator(`${card} [data-meter-replace]`).click();
+    const dlg = page.locator(`${card} [data-meter-replace-dialog]`);
+    await expect(dlg.locator('[data-replace-final]')).toHaveValue('1000'); // the face of the meter, not 40,000
+    await expect(dlg.locator('sw-field').nth(0)).toContainText('כמו שכתוב על המונה. אחרי יחס שנאי 40: 40,000 קוט״ש');
+    await dlg.locator('[data-replace-final]').fill('1000.2');
+    await dlg.locator('[data-replace-start]').fill('5000');
+    await expect(dlg.locator('sw-field').nth(1)).toContainText('אחרי יחס שנאי 40: 200,000 קוט״ש');
+    await dlg.locator('[data-replace-save]').click();
+    await expect(dlg.locator('[data-replace-warning="start_jump"]')).toContainText('המונה מראה עכשיו 125, פחות מקריאת ההתחלה 5,000');
+    await expect(dlg.locator('[data-replace-save]')).toHaveAttribute('disabled', '');
+    await dlg.locator('[data-replace-start]').fill('125');
+    await dlg.locator('[data-replace-save]').click();
+    await expect(dlg.locator('[data-replace-preview="ok"]')).toContainText('תוסיף 8.00 קוט״ש');
+    await dlg.locator('[data-replace-save]').click();
+    await expect(page.locator(`${card} [data-epochs] .li`)).toHaveCount(2);
+    expect(st.calls.filter((c) => c.path.endsWith('/replace') && c.method === 'POST').map((c) => c.body)).toMatchObject([{ old_final_reading_kwh: 1000.2, new_start_reading_kwh: 125 }]);
+    await page.locator(`${card} [data-reading-add]`).evaluate((el) => (el as HTMLElement).click());
+    const reading = page.locator(`${card} [data-reading-dialog]`);
+    await expect(reading.locator('[data-reading-face]')).toHaveText('כמו שכתוב על המונה');
+    await reading.locator('[data-reading-value]').fill('1001');
+    await expect(reading.locator('[data-reading-primary]')).toHaveText('40,040 קוט״ש');
+    for (const [, width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
     }
   });
 

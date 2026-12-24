@@ -359,8 +359,11 @@ def test_replace_endpoint_new_source(app):
     _tick(settings, t)
     set_state(settings, "sensor.main_energy", "101.000")
     _tick(settings, t + dt.timedelta(minutes=1))
-    r = c.post(f"{API}/meters/{m['id']}/replace", json={"revision": m["revision"], "at": iso(t + dt.timedelta(minutes=2)), "old_final_reading_kwh": 101.5,
-                                                        "new_start_reading_kwh": 0, "new_source_ref": "sensor.site_mwh", "note": "הוחלף מונה"})
+    new = {"revision": m["revision"], "at": iso(t + dt.timedelta(minutes=2)), "old_final_reading_kwh": 101.5, "new_start_reading_kwh": 0,
+           "new_source_ref": "sensor.site_mwh", "note": "הוחלף מונה"}
+    asked = c.post(f"{API}/meters/{m['id']}/replace", json=new)  # the new sensor already shows far more than 0
+    assert (asked.status_code, asked.json()["code"]) == (409, "replacement_needs_confirm"), asked.text
+    r = c.post(f"{API}/meters/{m['id']}/replace", json={**new, "confirm": True})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["source_ref"] == "sensor.site_mwh" and body["unit"] == "MWh" and [e["reason"] for e in body["epochs"]] == ["first", "source_changed"]
@@ -383,7 +386,7 @@ def test_settings_values_ranges_and_estimate(app):
     assert r["values"]["energy.bill_retention_years"] == 7 and r["values"]["energy.include_history_in_backup"] is False
     assert r["storage"]["estimate"]["meters"] == 1 and r["storage"]["estimate"]["total_bytes"] > 0
     assert all(r["editable"].values())  # system_admin
-    assert r["storage"]["classes"]["drafts"] == {"rows": 0, "bytes_estimate": 0}  # the billing branch's drafts, before its table exists
+    assert r["storage"]["classes"]["drafts"] == {"rows": 0, "bytes_estimate": 0, "oldest_at": None}  # none yet (`oldest_at`: METER-SETTINGS-2790)
     assert c.patch(f"{API}/settings", json={"energy.raw_retention_days": 3}).status_code == 422
     assert c.patch(f"{API}/settings", json={"energy.raw_retention_days": "30"}).status_code == 422
     assert c.patch(f"{API}/settings", json={"energy.nope": 1}).status_code == 422

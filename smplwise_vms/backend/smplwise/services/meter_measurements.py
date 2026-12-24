@@ -4,7 +4,8 @@ show, why. Reads the state mirror only.
 The rule of the whole module: a number is a number, also when it is 0 (a flat with nobody in it); what is missing, unavailable or old is
 never a 0 but `value: null` with a reason. How old a reading is comes from the meter's own reading sensor when it has one (the power from
 its power read, everything else from its detail read), never from the moment a value last changed: a constant value of a fresh reading is
-a reading. A meter without such a sensor carries the time of its last update and is not judged by age.
+a reading. A meter without such a sensor, or whose reading sensor was disabled or removed,
+carries the time of its last update and is not judged by age.
 
 One time rule for every page: up to 20 minutes a reading is current; from there to the setting "a meter does not report after" (60 minutes
 unless changed) it is `late`, which is no fault; after that it is `stale` and the meter is not reporting (energy_provider.statuses, counted
@@ -58,10 +59,10 @@ def value_of(role: str, slot: str | None, row: Any, link: dict[str, Any], ratio:
     return out
 
 
-def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Reader, *, states: Mapping[str, str], stale_s: int, now: float | None = None) -> list[dict[str, Any]]:
+def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Reader, *, states: Mapping[str, str], general: int, now: float | None = None) -> list[dict[str, Any]]:
     """The measurements of registry rows (energy_meters.list_rows): one query for the counters, one for the measurements; a meter saved
     without its measurements (before this row, or by hand) gets the ones found on its device. `states`: the meters' reporting states as the
-    meters page shows them (energy_provider.statuses)."""
+    meters page shows them (energy_provider.statuses). `general`: the minutes until a meter without a time of its own is not reporting."""
     now = time.time() if now is None else now
     ids = {r["id"] for r in rows}
     sensors: dict[str, list[sqlite3.Row]] = {}
@@ -74,12 +75,12 @@ def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Rea
     found = md.find_for(conn, bare) if bare else {}
     out = []
     for m in rows:
-        ratio = float(m["ratio"])
+        ratio, stale_s = float(m["ratio"]), 60 * em.silent_minutes(m, general)
         mine: list[tuple[str, str | None, Any]] = [("energy_import", None, counters.get(m["source_ref"]))]
         diag = None
         for s in sensors.get(m["id"], []):
             if s["role"] == "diagnostics":
-                diag = s if s["entity_id"] is not None and s["removed_at"] is None else None
+                diag = s if s["entity_id"] is not None and s["removed_at"] is None and not s["disabled"] else None
             else:
                 mine.append((s["role"], s["slot"] or None, s))
         if (f := found.get(m["source_ref"])) is not None:
@@ -90,7 +91,8 @@ def of_meters(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row], reader: Rea
         values = [value_of(role, slot, r, link, ratio, now, stale_s, export_off=export_off) for role, slot, r in mine]
         values.sort(key=lambda v: (md._ORDER[v["key"]], v["slot"] or ""))
         out.append({"meter_id": m["id"], "name": m["display_name"], "status": m["status"], "state": states[m["id"]], "main": bool(m["is_main"]),
-                    "place": reader.out(m["place_floor_id"], m["place_unit_id"]), "link": link, "values": values})
+                    "place": reader.out(m["place_floor_id"], m["place_unit_id"]), "link": link,
+                    "not_reporting_after_seconds": stale_s, "values": values})
     return out
 
 
@@ -98,7 +100,7 @@ def last_reads(conn: sqlite3.Connection) -> dict[str, float]:
     """{meter id: when its counter was last read} for the meters that have a reading sensor of their own; the others are not in it."""
     out: dict[str, float] = {}
     for r in conn.execute("""SELECT s.meter_id, e.attributes_json FROM energy_meter_sensors s JOIN ha_entities e ON e.entity_id = s.source_ref
-                             WHERE s.role = 'diagnostics' AND e.removed_at IS NULL""").fetchall():
+                             WHERE s.role = 'diagnostics' AND e.removed_at IS NULL AND e.disabled = 0""").fetchall():
         at = md._iso(em._attrs(r).get("last_detail_read"))
         if at is not None:
             out[r["meter_id"]] = -md.age_s(at, 0)

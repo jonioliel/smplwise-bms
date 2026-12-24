@@ -39,7 +39,12 @@ The file:
   time of the import (the manual path records no notice version, so neither does the import). The note is plain text (the card's
   own rule; an empty cell never clears a note). These are card fields: a caller without card rights is refused them like a name
   (`cards_not_allowed`) and still imports floors and units; a row with them and no name is `name_missing`. The preview says which
-  fields a row sets (`sets`), never their values."""
+  fields a row sets (`sets`), never their values.
+* UNIT-TYPES-2780: the type column takes the name of any unit type of the installation (services/tenants/unit_types.py, every
+  language), and the unit cell may carry it before the number ("חנות 12א"). A word that is no type is a question, not a refusal: its
+  rows say `kind_unknown`, `unknown_kinds` lists each word once with the type it looks like, and the same file read again with
+  `kind_map` ({word: a type or `vacant`}) takes the answer. A row without a type takes the floor's or the building's default. One number
+  under two types in one file makes two units; a number that several units have and a row without a type is `unit_ambiguous`."""
 from __future__ import annotations
 
 import csv
@@ -53,13 +58,14 @@ import time
 import unicodedata
 import zipfile
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 from xml.parsers import expat
 
 from ...audit import audit
 from ...db import new_id, now_iso
-from . import activity, card_units, store, structure
+from . import activity, card_units, store, structure, unit_types
 from . import settings_doc as sd
 from .activity import Actor
 from .model import ENTRANCE_MAX, LABEL_MAX, NAME_MAX, NOTE_MAX, FieldInvalid, clean_text, mask_phone, normalise_phone
@@ -84,6 +90,8 @@ ANSWER_ROWS_OK = 300
 ANSWER_ROWS_BAD = 1000
 ANSWER_UNITS = 300
 FLOOR_WORD_MAX = 30
+KIND_MAP_MAX = 200  # the answers one preview takes
+UNKNOWN_KINDS_MAX = 40  # the unknown type words one answer asks about; the rows of the others only say so
 
 # The columns the import reads and the header names of each (Hebrew and English, compared case-folded). TENANTS-IMPORT-TEMPLATE-2740:
 # the ONE table of names - `map_columns` reads it through `ALIASES`, the downloadable template (import_template.py) writes each column's
@@ -137,6 +145,9 @@ for _kind, _names in {
 }.items():
     for _n in (*_names, _kind):
         KIND_WORDS[_n.casefold()] = _kind
+# UNIT-TYPES-2780: more names of the two built-in types that are no kind (the names of every type are read from unit_types)
+TYPE_WORDS: dict[str, str] = {"חדר מלון": "room", "חדר אירוח": "room", "hotel room": "room", "guest room": "room",
+                              "קומה שלמה": "floor", "קומה מושכרת": "floor", "whole floor": "floor", "full floor": "floor"}
 CONSENT_WORDS: dict[str, str] = {}
 for _answer, _names in {
     "yes": ("כן", "מאשר", "מאשרת", "מסכים", "מסכימה", "yes", "y", "true", "1"),
@@ -485,14 +496,37 @@ def _word(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip()).casefold()
 
 
-def _extra_labels(cell: str, own: str) -> list[str]:
-    """The labels an extra-units cell names (case-folded, in order, never the row's own unit, never twice)."""
-    out: list[str] = []
+Named = tuple[str | None, str]  # what a cell says about a unit: its type when it names one, its label
+
+
+def _extra_labels(cell: str, own: Named, read: Callable[[str], Named]) -> list[Named]:
+    """The units an extra-units cell names (a case-folded label and its type when the cell says one, in order, never the row's own
+    unit, never twice). "חניה 5" beside apartment 5 is another unit, "5" is its own."""
+    out: list[Named] = []
     for part in re.split(r"[,;،]", cell) if cell else []:
-        lab = _clean(part).casefold()
-        if lab and lab != own and lab not in out:
-            out.append(lab)
+        kind, lab = read(part)
+        one = (kind, lab.casefold())
+        if lab and not (one[1] == own[1].casefold() and unit_types.clashes(kind, own[0])) and one not in out:
+            out.append(one)
     return out
+
+
+def _words(conn: sqlite3.Connection, kind_map: dict[str, str] | None) -> dict[str, str | None]:
+    """{a word of the type column: a type, `vacant`, or None for the neutral word} - the file's own answers first, then the names of
+    the installation's types, then the words the import always knew."""
+    types = unit_types.live_types(conn)
+    chosen: dict[str, str | None] = {}
+    for word, key in (kind_map or {}).items():
+        if not isinstance(word, str) or not isinstance(key, str) or (key != "vacant" and key not in types):
+            raise FieldInvalid("kind_map", "choice")
+        chosen[_word(word)] = key
+    return {**KIND_WORDS, **TYPE_WORDS, **unit_types.names(conn).word_types(), **chosen}
+
+
+def _looks_like(word: str, words: dict[str, str | None]) -> str | None:
+    """The type an unknown word starts with or ends with ("מחסן גדול" -> storage), for the question's first choice."""
+    parts = word.split(" ")
+    return next((words[p] for p in (parts[0], parts[-1]) if len(parts) > 1 and words.get(p) not in (None, "vacant")), None)
 
 
 def _order_rows(deps: list[set[int]]) -> tuple[list[int], set[int]]:
@@ -521,12 +555,13 @@ def _order_rows(deps: list[set[int]]) -> tuple[list[int], set[int]]:
 
 @dataclass
 class _Unit:
-    key: str  # an existing unit's id, or "new:<level>:<label>"
+    key: str  # an existing unit's id, or "new:<type>:<label>"
     id: str | None
     level: int
     floor_id: str | None
     label: str
     kind: str
+    type: str | None = None  # UNIT-TYPES-2780; None = a vacant unit nobody gave a type
     entrance: str = ""
     revision: int = 0  # an existing unit's revision (the area update checks it)
     area: int | None = None  # the area the unit holds now, in hundredths of a square metre
@@ -613,21 +648,24 @@ def take(plan_id: str, user_id: str) -> Plan | None:
 
 
 def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data: bytes, *, user_id: str, floor_word: str = "קומה",
-            site_kind: str = "residential", cards: str = "full") -> dict[str, Any]:
+            site_kind: str = "residential", cards: str = "full", kind_map: dict[str, str] | None = None) -> dict[str, Any]:
     """Read and check the file against the building; keep the plan; answer the preview (masked numbers only). `cards` is the caller's
-    card right (`CARD_MODES`); only one preview runs at a time (429 `tenants_import_busy` for the next)."""
+    card right (`CARD_MODES`); only one preview runs at a time (429 `tenants_import_busy` for the next). `kind_map`: the caller's
+    answers about type words nobody knows ({word: a type or `vacant`})."""
+    words = _words(conn, kind_map)
     if cards not in CARD_MODES:
         raise ValueError(cards)
     if not _BUSY.acquire(blocking=False):
         raise ImportRefused("tenants_import_busy", 429)
     try:
-        return _preview(conn, building_id, building_name, data, user_id=user_id, floor_word=floor_word, site_kind=site_kind, cards=cards)
+        return _preview(conn, building_id, building_name, data, user_id=user_id, floor_word=floor_word, site_kind=site_kind, cards=cards, words=words,
+                        chosen={_word(k): v for k, v in (kind_map or {}).items()})
     finally:
         _BUSY.release()
 
 
 def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, data: bytes, *, user_id: str, floor_word: str,
-             site_kind: str, cards: str) -> dict[str, Any]:
+             site_kind: str, cards: str, words: dict[str, str | None], chosen: dict[str, str]) -> dict[str, Any]:
     file_kind, table, sheet = read_table(data)
     while table and not any(c.strip() for c in table[0]):
         table.pop(0)
@@ -650,17 +688,21 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         by_level.setdefault(f["level"], []).append(f)
         by_name.setdefault(_word(f["name"]), f)
     level_of_floor = {f["id"]: f["level"] for f in tree}
-    units: dict[str, _Unit] = {}  # by case-folded label
+    namer = unit_types.names(conn)
+    default_building, default_floors = unit_types.defaults(conn, building_id)
+    by_label: dict[str, list[_Unit]] = {}  # by case-folded label: one number may stand under several types (UNIT-TYPES-2780)
+    by_id: dict[str, _Unit] = {}
     per_level: dict[int, int] = {}  # live and planned units per floor level (the units-per-floor cap)
     for u in structure._units(conn, building_id):
         unit = _Unit(u["id"], u["id"], level_of_floor.get(u["floor_id"], -10**6), u["floor_id"], u["label"], u["kind"], entrance=u["entrance"],
-                     revision=u["revision"], area=u.get("area_centi"))
-        units[u["label"].casefold()] = unit
+                     type=unit_types.type_key_of(namer.types, u), revision=u["revision"], area=u.get("area_centi"))
+        by_label.setdefault(u["label"].casefold(), []).append(unit)
+        by_id[u["id"]] = unit
         if u["floor_id"] in level_of_floor:
             per_level[level_of_floor[u["floor_id"]]] = per_level.get(level_of_floor[u["floor_id"]], 0) + 1
     for c in conn.execute("SELECT c.id, c.unit_id, c.name, c.role, c.lang, c.phone_key, c.revision, c.wa_consent, c.marketing_consent, c.note FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
                           "JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND c.removed_at IS NULL AND u.deleted_at IS NULL", (building_id,)):
-        unit = next((x for x in units.values() if x.id == c["unit_id"]), None)
+        unit = by_id.get(c["unit_id"])
         if unit is not None:
             unit.cards.append(dict(c))
             if c["phone_key"]:
@@ -681,7 +723,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
                           "JOIN tenant_units u ON u.id = l.unit_id JOIN floors f ON f.id = u.floor_id "
                           "WHERE f.building_id = ? AND c.removed_at IS NULL AND u.deleted_at IS NULL", (building_id,)):
         linked.setdefault(r["card_id"], set()).add(r["unit_id"])
-        target = next((x for x in units.values() if x.id == r["unit_id"]), None)
+        target = by_id.get(r["unit_id"])
         if target is not None and r["phone_key"]:
             target.keys.add(r["phone_key"])
     bname = _word(building_name)
@@ -690,17 +732,59 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
     # rows that name that apartment in their unit cell; rows that wait for each other in a circle are refused (per row)
     unit_col = fields.index("unit") if "unit" in fields else -1
     extra_col = fields.index("extra_units") if "extra_units" in fields else -1
+    kind_col = fields.index("kind") if "kind" in fields else -1
     cell_of = lambda cells, col: cells[col] if 0 <= col < len(cells) else ""  # noqa: E731
+
+    def read(cell: str) -> Named:
+        """The type and the label of a unit cell; a label the building already has is taken as it is written."""
+        raw = _clean(cell)
+        return (None, raw) if raw.casefold() in by_label else unit_types.split_label(namer, raw)
+
+    # UNIT-TYPES-2780: what each row says its unit is (the type column before the unit cell), and the types the file gives each number
+    said: list[Named] = []
+    said_vacant: list[bool] = []
+    file_types: dict[str, set[str]] = {}
+    unknown: dict[str, dict[str, Any]] = {}  # a type word nobody knows, or one the caller answered: the rows that say it
+    for cells in body:
+        kind_cell = _clean(cell_of(cells, kind_col))
+        w = _word(kind_cell)
+        named, label = read(cell_of(cells, unit_col))
+        of_cell = words.get(w) if w else None
+        if w and (w in chosen or w not in words) and len(kind_cell) <= MAX_CELL:
+            unknown.setdefault(w, {"word": kind_cell, "rows": 0, "type": chosen.get(w), "suggestion": _looks_like(w, words)})["rows"] += 1
+        said_vacant.append(of_cell == "vacant")
+        if of_cell and of_cell != "vacant" and of_cell != named:
+            named, label = of_cell, _clean(cell_of(cells, unit_col)) if named else label
+        said.append((named, label))
+        if named and label:
+            file_types.setdefault(label.casefold(), set()).add(named)
+
+    def find(kind: str | None, label: str, level: int | None = None) -> tuple[_Unit | None, bool]:
+        """(the unit a cell means, whether several could be meant). A type finds its own unit; another type's unit answers for it only
+        when the file never gives the number two types and the unit stands on the row's own floor (the row then changes nothing in it)."""
+        there = by_label.get(label.casefold(), [])
+        of_file = file_types.get(label.casefold(), set())
+        if kind is not None:
+            same = next((u for u in there if u.type == kind), None) or next((u for u in there if u.type is None), None)
+            if same is not None or level is None or len(there) != 1 or len(of_file) > 1 or there[0].level != level:
+                return same, False
+            return there[0], False
+        if len(there) == 1 and len(of_file | {u.type for u in there if u.type}) <= 1:
+            return there[0], False
+        here = [u for u in there if u.level == level] if level is not None else []
+        if len(of_file) <= 1 and (len(there) <= 1 or len(here) == 1):
+            return (here or there or [None])[0], False
+        return None, bool(there) or len(of_file) > 1
+
     defined: dict[str, list[int]] = {}  # label of a unit that is not in the building yet -> the rows of the file naming it
-    for n, cells in enumerate(body):
-        lab = _clean(cell_of(cells, unit_col)).casefold()
-        if lab and lab not in units:
-            defined.setdefault(lab, []).append(n)
+    for n, (kind, lab) in enumerate(said):
+        if lab and find(kind, lab)[0] is None:
+            defined.setdefault(lab.casefold(), []).append(n)
     deps: list[set[int]] = []
     for n, cells in enumerate(body):
         need: set[int] = set()
-        for lab in _extra_labels(cell_of(cells, extra_col).strip(), _clean(cell_of(cells, unit_col)).casefold()):
-            need.update(m for m in defined.get(lab, ()) if m != n)
+        for kind, lab in _extra_labels(cell_of(cells, extra_col).strip(), said[n], read):
+            need.update(m for m in defined.get(lab, ()) if m != n and unit_types.clashes(kind, said[m][0]))
         deps.append(need)
     order, cyclic = _order_rows(deps)
     cyclic_labels = {lab for lab, rs in defined.items() if any(m in cyclic for m in rs)}
@@ -711,7 +795,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         get = {f: (cells[i] if i < len(cells) else "") for i, f in enumerate(fields) if f is not None}
         res: dict[str, Any] = {"row": line, "floor": get.get("floor", "").strip()[:MAX_CELL], "unit": get.get("unit", "").strip()[:MAX_CELL],
                                "name": "", "phone_masked": None, "role": None, "action": "error", "creates": [], "errors": [], "warnings": [], "sets": [],
-                               "depends_on": []}
+                               "depends_on": [], "unit_name": None}
         results.append(res)
 
         def bad(code: str) -> None:
@@ -736,8 +820,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
                 bad("floor_ambiguous")
                 continue
             floor = matches[0] if matches else None
-        raw_label = get.get("unit", "")
-        label = _clean(raw_label)
+        named, label = said[n]
         area_raw = get.get("area", "").strip()
         area = parse_area(area_raw) if area_raw else None
         if area_raw and area is None:  # TENANTS-IMPORT-AREA-COLUMN-2730: reported for this row; the rest of the file goes on
@@ -752,10 +835,12 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             continue
         res["unit"] = label
         kind_cell = _word(get.get("kind", ""))
-        kind = KIND_WORDS.get(kind_cell) if kind_cell else None
-        if kind_cell and kind is None:
-            bad("kind_invalid")
+        if kind_cell and kind_cell not in words:  # UNIT-TYPES-2780: a question (`unknown_kinds`), not a refusal of the file
+            bad("kind_unknown")
             continue
+        vacant = said_vacant[n]
+        if named is None and not by_label.get(label.casefold()) and len(file_types.get(label.casefold(), ())) == 1:
+            named = next(iter(file_types[label.casefold()]))  # another row of the file says what this number is
         entrance = _clean(get.get("entrance", ""))
         if len(entrance) > ENTRANCE_MAX:
             bad("entrance_too_long")
@@ -810,22 +895,27 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         if lang_cell and lang is None:
             bad("lang_invalid")
             continue
-        unit = units.get(label.casefold())
+        unit, several = find(named, label, level)
+        if several:
+            bad("unit_ambiguous")
+            continue
         if unit is not None and (unit.level != level or (floor is not None and unit.floor_id is not None and unit.floor_id != floor["id"])):
             bad("unit_other_floor")
             continue
         if area is not None and unit is not None and unit.area_file is not None and unit.area_file != area:
             bad("area_conflict")  # another good row of this file gave the same apartment another area
             continue
-        if name and ((unit is None and kind == "vacant") or (unit is not None and unit.kind == "vacant")):
+        if name and ((unit is None and vacant) or (unit is not None and unit.kind == "vacant")):
             bad("vacant_with_card")  # review F-08: a vacant unit holds no card
             continue
         # TENANTS-MULTI-UNIT: the extra units - existing units of this building, not vacant, never the row's own unit
         extra_targets: list[_Unit] = []
         extra_problem = ""
-        for lab in _extra_labels(extra_units_raw, label.casefold()):
-            target = units.get(lab)
-            if target is None:  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: a unit a refused row would have created, or one in a circle
+        for extra_kind, lab in _extra_labels(extra_units_raw, (unit.type if unit is not None else named, label), read):
+            target, several = find(extra_kind, lab)
+            if several:
+                extra_problem = "unit_ambiguous"
+            elif target is None:  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: a unit a refused row would have created, or one in a circle
                 extra_problem = "extra_unit_cycle" if lab in cyclic_labels else "extra_unit_unknown"
             elif target.kind == "vacant":
                 extra_problem = extra_problem or "extra_unit_vacant"
@@ -844,7 +934,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             continue
         creates: list[str] = []
         warnings: list[str] = []
-        if unit is not None and kind and kind != unit.kind and unit.id is not None:
+        if unit is not None and unit.id is not None and ((named and named != unit.type) or (vacant and unit.kind != "vacant")):
             warnings.append("kind_ignored")
         if unit is not None and unit.id is not None and entrance and entrance != unit.entrance:
             warnings.append("entrance_ignored")
@@ -898,8 +988,11 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             new_floors[level] = {"level": level, "name": f"{floor_word} {level}"}
             creates.append("floor")
         if unit is None:
-            unit = _Unit(f"new:{label.casefold()}", None, level, floor["id"] if floor else None, label, kind or "apartment", entrance=entrance)
-            units[label.casefold()] = unit
+            usual = default_floors.get(floor["id"] if floor else "") or default_building
+            of_type = named or (usual if vacant else usual or ("unit" if site_kind == "commercial" else "apartment"))
+            unit = _Unit(f"new:{of_type or ''}:{label.casefold()}", None, level, floor["id"] if floor else None, label,
+                         unit_types.columns(namer.types, of_type, vacant)[0], entrance=entrance, type=of_type)
+            by_label.setdefault(label.casefold(), []).append(unit)
             creator[unit.key] = line
             new_units.append(unit)
             per_level[level] = per_level.get(level, 0) + 1
@@ -926,10 +1019,11 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             if card_id and not card_id.startswith("new:"):
                 linked.setdefault(card_id, set()).add(t.key)
             if t.id is None:  # TENANTS-IMPORT-SAME-FILE-UNITS-2730: an apartment this file creates - the preview names the row that does
-                res["depends_on"].append({"unit": t.label, "row": creator[t.key]})
+                res["depends_on"].append({"unit": t.label, "unit_name": namer.compose(t.type, t.label), "row": creator[t.key]})
         res["role"] = (card_op["new"]["role"] if card_op and "new" in card_op else (role or (card_op["update"]["role"] if card_op else None)))
         res["creates"] = creates
         res["warnings"] = warnings
+        res["unit_name"] = namer.compose(unit.type, unit.label)
         if card_op and "new" in card_op:
             res["sets"] = [k for k in CARD_EXTRA if k in extra]
         elif card_op and "update" in card_op:
@@ -956,14 +1050,15 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         totals["links"] = len(links)
         if any(link["unit_id"] is None for link in links):  # TENANTS-IMPORT-SAME-FILE-UNITS-2730
             totals["same_file_links"] = sum(1 for link in links if link["unit_id"] is None)
-    area_updates = [{"unit_id": u.id, "revision": u.revision, "area_centi": u.area_file} for u in units.values()
+    area_updates = [{"unit_id": u.id, "revision": u.revision, "area_centi": u.area_file} for u in by_id.values()
                     if u.id is not None and u.area_file is not None and u.area_file != u.area]
     if area_updates or any(u.area_file is not None for u in new_units):  # TENANTS-IMPORT-AREA-COLUMN-2730: only when the file sets an area
         totals["areas"] = len(area_updates) + sum(1 for u in new_units if u.area_file is not None)
     needs = {"structure": bool(new_floors or new_units or area_updates), "manage": bool(cards_new or cards_update or links)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
-                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "entrance": u.entrance, "area_centi": u.area_file} for u in new_units],
+                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "type_key": unit_types.columns(namer.types, u.type, u.kind == "vacant")[1],
+                  "unit_name": namer.compose(u.type, u.label), "type": u.type, "entrance": u.entrance, "area_centi": u.area_file} for u in new_units],
                 cards_new, cards_update, totals, needs, links, area_updates)
     if totals["rows"] > totals["errors"]:
         _keep(plan)
@@ -973,7 +1068,8 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             "file": {"kind": file_kind, "rows": len(results), "sheet": sheet},
             "columns": [{"index": i, "header": _clean(h)[:MAX_CELL], "field": f} for i, f, h in zip(range(len(fields)), fields, header)],
             "totals": totals, "needs": needs, "floors_new": plan.floors,
-            "units_new": [{"level": u["level"], "label": u["label"], "kind": u["kind"]} for u in plan.units[:ANSWER_UNITS]],
+            "units_new": [{k: u[k] for k in ("level", "label", "kind", "type", "unit_name")} for u in plan.units[:ANSWER_UNITS]],
+            "unknown_kinds": sorted(unknown.values(), key=lambda u: -u["rows"])[:UNKNOWN_KINDS_MAX],
             "rows": sorted(bad_rows + good_rows, key=lambda r: r["row"]), "rows_shown": len(bad_rows) + len(good_rows)}
 
 
@@ -1021,9 +1117,9 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
             fid = u["floor_id"] or floor_of_level[u["level"]]
             order[fid] = order.get(fid, 0) + structure.SORT_STEP
             uid = new_id()
-            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, area_centi, created_at, updated_at) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                         (uid, fid, u["label"], u["kind"], u.get("entrance", ""), order[fid], u.get("area_centi"), now, now))
+            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, type_key, entrance, sort_order, area_centi, created_at, updated_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (uid, fid, u["label"], u["kind"], u.get("type_key"), u.get("entrance", ""), order[fid], u.get("area_centi"), now, now))
             activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=bid, detail={"kind": u["kind"], "via": "import"})
             unit_ids[u["key"]] = uid
         for a in plan.areas:  # TENANTS-IMPORT-AREA-COLUMN-2730: the same write as a hand edit (one `unit.updated` line each)

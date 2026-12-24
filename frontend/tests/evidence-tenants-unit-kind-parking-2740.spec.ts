@@ -6,6 +6,7 @@ import { installGeneratorMock, url } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 import { settle } from './helpers/settle';
 import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
+import { named, unitTypes } from './helpers/unit-types';
 
 // TENANTS-UNIT-KIND-PARKING-2740 (docs/changes/TENANTS-UNIT-KIND-PARKING-2740.md): parking ("חניה") as a unit kind on the REAL build,
 // every project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API: the structure picture tells a parking space
@@ -14,7 +15,8 @@ import { expectNoSidewaysScroll } from './helpers/no-sideways-scroll';
 // in Hebrew and in English; the control screens never scroll. Invented data only.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-unit-kind-parking-2740.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-unit-kind-parking-2740');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+// UNIT-TYPES-2780: every unit of an answer carries its type and its name, as the server sends them
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(named(body)) });
 const NOW = '2027-03-01T08:00:00Z';
 const DUE = '2027-03-10';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
@@ -48,7 +50,7 @@ class Mock {
     return {
       building_id: 'b1', building_name: 'בניין הדקל', site_kind: 'residential', revision: `r${this.rev}`, can_edit: true, can_manage: true,
       units: this.floors.reduce((n, f) => n + f.units.length, 0), cards: this.floors.reduce((n, f) => n + f.units.reduce((m, u) => m + u.cards, 0), 0),
-      floors: this.floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: false, units: f.units.map((u) => this.unitView(u, f)) })),
+      floors: this.floors.map((f) => ({ id: f.id, name: f.name, level: f.level, cards: f.units.reduce((m, u) => m + u.cards, 0), removable: false, units: f.units.map((u) => this.unitView(u, f)) })),
       limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },
     };
   }
@@ -89,6 +91,7 @@ class Mock {
     const body = (method === 'GET' || method === 'DELETE' ? null : (() => { try { return req.postDataJSON(); } catch { return null; } })()) as Record<string, unknown> | null;
     this.calls.push({ method, path: p, body });
     if (p === 'tenants/summary') return json(route, this.summary(perms));
+    if (p === 'tenants/unit-types') return json(route, unitTypes());
     if (p === 'tenants/buildings/b1/structure/editor') return json(route, this.editor());
     if (p === 'tenants/buildings/b1/structure') {
       const e = this.editor();
@@ -99,7 +102,7 @@ class Mock {
       for (const f of this.floors) {
         const u = f.units.find((x) => x.id === m[1]);
         if (!u) continue;
-        Object.assign(u, { kind: body?.kind ?? u.kind, label: body?.label ?? u.label, revision: u.revision + 1 });
+        Object.assign(u, { kind: body?.type ?? body?.kind ?? u.kind, label: body?.label ?? u.label, revision: u.revision + 1 });
         this.rev++;
         return json(route, { unit: this.unitView(u, f), structure: this.editor() });
       }
@@ -204,14 +207,16 @@ test.describe('TENANTS-UNIT-KIND-PARKING-2740 parking as a unit kind', () => {
     await shot(page, `picture-${info.project.name}`);
     await pic.locator('[data-unit="u3"]').click();
     await stepTo(page, info.project.name, 'floor');
-    const pills = s.locator('[data-cell-edit="3"] .tags button[data-kind]');
-    await expect(pills).toHaveCount(6);
-    await expect(s.locator('[data-cell-edit="3"] button[data-kind="parking"]')).toHaveText('חניה');
+    // UNIT-TYPES-2780: the unit's type is a list (every type of the installation), and "vacant" a state beside it
+    const type = s.locator('[data-cell-edit="3"] select[data-unit-type]');
+    await expect(type.locator('option')).toHaveCount(8);
+    await expect(type.locator('option[value="parking"]')).toHaveText('חניה');
+    await expect(s.locator('[data-cell-edit="3"] [data-vacant]')).toHaveAttribute('aria-pressed', 'false');
     await noScroll(page);
     await shot(page, `floor-editor-${info.project.name}`);
-    await s.locator('[data-cell-edit="3"] button[data-kind="parking"]').click();
-    await expect.poll(() => mock.calls.filter((c) => c.method === 'PATCH').map((c) => [c.path, c.body])).toEqual([['tenants/units/u3', { revision: 1, kind: 'parking' }]]);
-    await expect(s.locator('[data-cell-edit="3"] button[data-kind="parking"]')).toHaveAttribute('aria-pressed', 'true');
+    await type.selectOption('parking');
+    await expect.poll(() => mock.calls.filter((c) => c.method === 'PATCH').map((c) => [c.path, c.body])).toEqual([['tenants/units/u3', { revision: 1, type: 'parking' }]]);
+    await expect(type).toHaveValue('parking');
     await noScroll(page);
   });
 
@@ -222,10 +227,10 @@ test.describe('TENANTS-UNIT-KIND-PARKING-2740 parking as a unit kind', () => {
     const pic = s.locator('[data-structure-picture]');
     await expect(pic.locator('[data-unit="p1"]')).toHaveAttribute('title', /Parking/);
     await expect(pic.locator('.legend')).toContainText('Parking');
-    await expect(pic.locator('.legend')).toContainText('Storage');
+    await expect(pic.locator('.legend')).toContainText('Storeroom');
     await pic.locator('[data-unit="u3"]').click();
     await stepTo(page, info.project.name, 'floor');
-    await expect(s.locator('[data-cell-edit="3"] button[data-kind="parking"]')).toHaveText('Parking');
+    await expect(s.locator('[data-cell-edit="3"] select[data-unit-type] option[value="parking"]')).toHaveText('Parking');
     // TENANTS-EN-LAYOUT-PHONE-2750 removed the English phone's overflow this test used to step around (the screen's English lead
     // squeezed beside the mode switch; 102 px here, with floor 1 picked, on the PC and on the runner alike), so the phone keeps the
     // full no-scroll rule too

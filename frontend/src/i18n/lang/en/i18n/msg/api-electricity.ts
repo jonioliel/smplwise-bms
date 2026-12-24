@@ -54,6 +54,8 @@ export const en = {
   'סומן כנשלח {v}': 'Marked as sent {v}',
   'סומן כשולם, אסמכתה {reference}': 'Marked as paid, reference {reference}',
   'סומן כשולם': 'Marked as paid',
+  'הדייר דיווח ששילם': 'The resident reported a payment',
+  'דיווח הדייר נדחה': 'The resident\'s report was declined',
   'נוצרה טיוטה מתוקנת': 'A corrected draft was created',
   'בוטל: {reason}': 'Cancelled: {reason}',
   'קובץ ה-PDF נוצר': 'The PDF file was created',
@@ -110,6 +112,20 @@ export const en = {
   'קריאה סופית': 'Final reading',
   // FIX-CU5-2573 (CU5-01): a reading older than the raw readings still kept - the measured consumption of that time stands
   'הצריכה של הזמן הזה כבר נמדדה ונשמרה במערכת (הקריאות הגולמיות שלו כבר לא נשמרות). הקריאה נשמרת להשוואה בלבד ולא מוסיפה צריכה.': 'The consumption of that time is already measured and stored (its raw readings are no longer kept). The reading is kept for comparison only and adds no consumption.',
-  // METERS-EASY-CONNECT-2780
-  'משותף': 'Shared',
+  // BILL-SAME-DAYS-WARN-2800
+  'הונפק אחרי אישור על ימים שכבר חויבו ({numbers}), {name}': 'Issued after confirming days that were already billed ({numbers}), {name}',
+  'הונפק אחרי אישור על קריאה חריגה של מונה, {name}': 'Issued after confirming an unusual reading of a meter, {name}',
+  'הונפק אחרי אישור על ימים שכבר חויבו ({numbers}) ועל קריאה חריגה של מונה, {name}': 'Issued after confirming days that were already billed ({numbers}) and an unusual reading of a meter, {name}',
+  'הימים עד {date} לא נבדקו לקריאות חריגות, כי הקריאות כבר נמחקו': 'The days until {date} were not checked for unusual readings, because the readings were already deleted',
+  'ההפקה האוטומטית השאירה טיוטה, לאישור': 'The automatic run left a draft, for approval',
+  '. הסיבה: {reason}': '. Reason: {reason}',
+  'בתקופה יש קריאה חריגה של מונה, לאישור': 'The period has an unusual reading of a meter, for approval',
+  'אין יותר קריאה חריגה שמחכה לאישור': 'No unusual reading waits for approval any more',
+  // BILL-JUMP-REMOVE-2800
+  'הורדו {n} קוט״ש מהמונה {meter}, קפיצה של {jump}, {name}': '{n} kWh were taken off meter {meter}, a jump of {jump}, {name}',
+  'תוקן היחס או הכיול של המונה {meter}, ולכן גם מה שהורד בגלל הקפיצה: עכשיו {n} קוט״ש': 'The ratio or the calibration of meter {meter} was corrected, and what was taken off for the jump with it: now {n} kWh',
+  'המונה {meter} חזר לרמה שלו, וחלק מהקפיצה כבר קוזז. עכשיו יורדים {n} קוט״ש': 'The meter {meter} was back at its level, which took part of the jump into account. {n} kWh are taken off now',
+  'המונה {meter} חזר לרמה שלו, והקפיצה כבר קוזזה. לכן בוטלה ההורדה של {n} קוט״ש': 'The meter {meter} was back at its level, which took the jump into account. The {n} kWh are not taken off any more',
+  'הקפיצה של המונה {meter} הוחזרה לחשבון, {n} קוט״ש, {name}': 'The jump of meter {meter} was put back in the bill, {n} kWh, {name}',
+  ', כמו בחשבון {no}': ', as in bill {no}',
 };

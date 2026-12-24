@@ -15,7 +15,10 @@ import {
 } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
+import '../customer-card/new-number';
+import type { NewNumberSaid } from '../customer-card/new-number';
 import { tr } from '../i18n/msg/tenants-residents';
+import { unitName } from '../i18n/unit-name';
 
 const DEVICES_PER_PAGE = 2;
 
@@ -37,7 +40,6 @@ export class TenantsResidentCard extends LitElement {
   @property({ type: Boolean }) canManage = false;
   /** TENANTS-MULTI-UNIT: the unit the screen shows the card in (its home unit or one of its extra units) and the word for a unit. */
   @property() contextUnitId = '';
-  @property() unitWord = '';
   /** TENANTS-FILE-2690: the address of this resident's file (empty: no file key - the caller may not open one, or the card is in the file). */
   @property() fileHref = '';
   @state() private shown = '';
@@ -56,6 +58,11 @@ export class TenantsResidentCard extends LitElement {
   @state() private joinBusy = false;
   @state() private sameBusy = false;
   @state() private sameError = '';
+  /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills is drawn, or not known yet: the word is there, after its question, and not on this
+   *  card's row of the watch week */
+  @state() private wordBelow = false;
+  /** RESIDENT-BILLS-PHONE-OK-2800: the row of the earlier bills is drawn: the lines of the card stand closer, so its last one is still seen. */
+  @state() private numberRow = false;
   /** TENANTS-GATE-PAIR-RESUME-2730: "resume pairing" - busy, its refusal, and the card it lifted (hidden until the card is read again) */
   @state() private resumeBusy = false;
   @state() private resumeError = '';
@@ -68,6 +75,12 @@ export class TenantsResidentCard extends LitElement {
   static styles = [residentsCss, css`
     :host { display: flex; padding: 0; gap: 0; block-size: auto; flex: 1; min-block-size: 0; overflow: hidden; }
     .rcard { display: flex; flex-direction: column; gap: var(--sw-s-1); padding: var(--sw-s-3) var(--sw-s-3h); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; flex: 1; min-block-size: 0; overflow: hidden; }
+    .rcard.close { gap: 0; padding-block: var(--sw-s-2); }
+    .rcard.close h3 { margin: 0; }
+    .rcard.close .kv:not(:has(button)) { min-block-size: calc(var(--sw-ctl-h-lg) * 2 / 3); }
+    .rcard.close new-number-bills { display: block; flex: none; } /* with a height that the line of the customer above counts */
+    .rcard.close [data-watch-row] { grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr); }
+    .rcard.close [data-watch-row] > span:empty { display: none; }
     h3 { margin: 0 0 var(--sw-s-1); display: flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-lg); color: var(--sw-heading); min-inline-size: 0; flex: none; }
     h3 .nm { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .kv { display: grid; grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr) auto; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-lg); font-size: var(--sw-fs-sm); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); flex: none; }
@@ -93,6 +106,11 @@ export class TenantsResidentCard extends LitElement {
     .units .tag { display: inline-flex; align-items: center; gap: calc(var(--sw-s-1) / 2); flex: none; }
     .units .tag button { all: unset; cursor: pointer; display: inline-flex; border-radius: var(--sw-r-pill); color: var(--sw-text-2); }
     .units .tag button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); }
+    @media (max-width: 45em), (max-height: 50em) { .rcard.close .dev { padding-block: 0; } }
+    @media (max-width: 45em) {
+      .rcard.close [data-watch-row] { grid-template-columns: auto minmax(0, 1fr); }
+      .rcard.close [data-watch-row] .v { white-space: normal; line-height: 1.2; }
+    }
   `];
 
   disconnectedCallback(): void {
@@ -167,11 +185,19 @@ export class TenantsResidentCard extends LitElement {
     const value = st === 'same'
       ? html`<span class="v muted" data-number-watch="same">${tr('אושר שזה אותו דייר')}</span>`
       : html`<span class="v muted" data-number-watch="open">${tr('השגחה על בקשות פרטיות עד {d}', { d: instantDay(w.until) })}</span>`;
-    const action = st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
+    const action = this.wordBelow ? html`<span></span>` : st === 'mine' ? html`<span class="muted" data-same-other>${tr('מנהל אחר מאשר')}</span>`
       : st === 'confirm' ? html`<button type="button" class="pill mini" data-same-person ?disabled=${this.sameBusy} @click=${() => void this.samePerson(c)}>${tr('זה אותו דייר')}</button>`
         : html`<span></span>`;
     return html`<div class="kv" data-watch-row><span class="k">${tr('המספר שונה')}</span>${value}${action}</div>
       ${this.sameError ? html`<div class="err" role="alert">${this.sameError}</div>` : nothing}`;
+  }
+
+  private numberSaid({ reading, read, shown, written }: NewNumberSaid) {
+    this.wordBelow = reading || shown;
+    if (reading) return;
+    this.numberRow = shown;
+    // written here, or on another screen since this card was read
+    if (written || (read && read.revision !== this.card?.revision)) this.fire('card-changed');
   }
 
   private async samePerson(c: TenantCardDetail) {
@@ -455,11 +481,10 @@ export class TenantsResidentCard extends LitElement {
     // only when the card holds one (the add is the header's link button: a card without extra units stays as short as before)
     const extras = c.extra_units ?? [];
     if (!extras.length) return nothing;
-    const word = this.unitWord || tr('דירה');
     return html`<div class="kv" data-extra-units><span class="k">${tr('יחידות נוספות')}</span>
-      <span class="v units">${extras.map((u) => html`<span class="tag acc" data-extra-unit=${u.unit_id}>${tr('{unit} {label}', { unit: word, label: u.label })}
-        ${this.canManage ? html`<button type="button" data-remove-unit=${u.unit_id} aria-label=${tr('הסרת {unit} {label} מהכרטיס', { unit: word, label: u.label })}
-          @click=${() => this.dispatchEvent(new CustomEvent('card-unit-remove', { detail: { card: c, unitId: u.unit_id, label: u.label }, bubbles: true, composed: true }))}><sw-icon name="close" size="12"></sw-icon></button>` : nothing}</span>`)}</span>
+      <span class="v units">${extras.map((u) => html`<span class="tag acc" data-extra-unit=${u.unit_id}>${unitName(u)}
+        ${this.canManage ? html`<button type="button" data-remove-unit=${u.unit_id} aria-label=${tr('הסרת {unit} מהכרטיס', { unit: unitName(u) })}
+          @click=${() => this.dispatchEvent(new CustomEvent('card-unit-remove', { detail: { card: c, unitId: u.unit_id, unit: unitName(u) }, bubbles: true, composed: true }))}><sw-icon name="close" size="12"></sw-icon></button>` : nothing}</span>`)}</span>
       <span></span></div>`;
   }
 
@@ -478,7 +503,7 @@ export class TenantsResidentCard extends LitElement {
     if (!c) return nothing;
     const status = statusOf(c, isoToday());
     const dates = c.lives_from || c.lives_until;
-    return html`<div class="rcard" data-tenants-card=${c.id}>
+    return html`<div class="rcard ${this.numberRow ? 'close' : ''}" data-tenants-card=${c.id}>
       <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
         ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
         ${this.contextUnitId && this.contextUnitId !== c.unit_id ? html`<span class="tag" data-extra-here>${tr('יחידה נוספת')}</span>` : nothing}
@@ -491,6 +516,7 @@ export class TenantsResidentCard extends LitElement {
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}
       ${this.watchRow(c)}
+      ${this.canManage ? html`<new-number-bills card-id=${c.id} .revision=${c.revision} @new-number=${(e: CustomEvent<NewNumberSaid>) => this.numberSaid(e.detail)}></new-number-bills>` : nothing}
       ${c.wa_consent ? html`<div class="kv"><span class="k">${tr('וואטסאפ')}</span>
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
         <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}

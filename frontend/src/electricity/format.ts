@@ -33,9 +33,21 @@ export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return '-';
   return `${fmtDate(iso)} ${fmtTime(iso)}`;
 }
+/** Since when: the hour of today, or the day and the hour of another day. */
+export function fmtSince(iso: string): string {
+  const day = fmtDate(iso);
+  return day === fmtDate(new Date().toISOString()) ? fmtTime(iso) : `${day.slice(0, 5)} ${fmtTime(iso)}`;
+}
 
 /** EL6: meter readings carry up to three decimals (Wh); kWh elsewhere on the screens carry two. */
 const R3 = nf(0, 3);
 export const fmtReading = (v: number | null | undefined): string => (v == null ? '-' : R3.format(v));
 /** EL6: a signed kWh difference (the sign before the digits; render it in an LTR-isolated span inside RTL text). */
 export const fmtSigned = (v: number): string => `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}${R3.format(Math.abs(v))}`;
+
+/** METERS-EASY-CONNECT-2780: a meter with a transformer ratio: the number on its face times the ratio is the energy. `typed` = what was
+ * typed off the face; null = not a number yet. */
+export function afterRatio(typed: string, ratio: number): number | null {
+  const v = Number(typed.trim().replace(',', '.'));
+  return typed.trim() === '' || !Number.isFinite(v) || v < 0 ? null : Math.round(v * ratio * 1000) / 1000;
+}

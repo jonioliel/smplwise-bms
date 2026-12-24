@@ -323,7 +323,7 @@ test('FE4-04: undoing a manual reading re-reads the meter ("current reading" fol
       value = 4000;
       return { body: { ...reading, voided_at: '2026-11-29T10:00:00Z' } };
     }
-    if (s.method === 'POST' && /meters\/A\/replace\/preview$/.test(s.path)) return { body: { at: null, final: null, warnings: [], needs_confirm: false, undo_window_hours: 24 } };
+    if (s.method === 'POST' && /meters\/A\/replace\/preview$/.test(s.path)) return { body: { at: null, final: null, warnings: [], needs_confirm: false, undo_window_hours: 24, start: { reading_l: 0, shown_l: null, added_l: null, old_meter_shown: true } } };
     if (s.method === 'POST' && /meters\/A\/replace$/.test(s.path)) return { body: meter('A', 0) };
     if (/\/series\?/.test(s.path)) return { body: { items: [] } };
     return undefined;

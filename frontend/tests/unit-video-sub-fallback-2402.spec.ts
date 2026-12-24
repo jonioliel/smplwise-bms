@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mainFirst, noteSubDown, planSteps, playerPlan, subDown, subFallbackStep, SUB_DOWN_KEY, SUB_DOWN_TTL_MS, type VideoStep } from '../src/api/video-policy';
 import { liveWsUrl } from '../src/api/media';
 import type { Me } from '../src/api/types';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // VIDEO-SUB-FALLBACK-2402 (owner round 20, Q3 = a): with the automatic quality a sub stream that gives nothing moves the tile to the main
 // stream on the SAME transport; an explicit quality never switches; the fallback is remembered per camera for the tab (10 minutes).
@@ -81,3 +82,5 @@ test('the main socket names why (closed values, for the session audit rows)', ()
     else g.document = before;
   }
 });
+
+leavesNoGlobals();

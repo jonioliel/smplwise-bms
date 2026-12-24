@@ -9,17 +9,17 @@
  */
 export const COUNT_WORDS = {
   /** Hebrew nouns, masculine, plural + ים */
-  heM: 'אזור דף אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דייר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טלפון טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
+  heM: 'תעריף אזור דף אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דייר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טלפון טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
     + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עסק עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
-    + 'תפקיד תריס תשלום ארגומנט זיהוי',
+    + 'תפקיד תריס תשלום ארגומנט זיהוי עובד משרד',
   /** Hebrew nouns, feminine in ה, plural ות */
-  heF: 'אזהרה תצוגה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
-    + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה התנעה',
+  heF: 'מדידה פאזה אזהרה תצוגה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
+    + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה התנעה קפיצה',
   /** Hebrew nouns, feminine in ית, plural יות */
   heIt: 'מעלית שקופית תבנית תגית תוכנית',
   /** Hebrew nouns written out: singular, gender, plural, and the dual where the language has one (two days = יומיים) */
   heOther: 'יום:m:ימים:יומיים שעה:f:שעות:שעתיים שבוע:m:שבועות:שבועיים חודש:m:חודשים:חודשיים שנה:f:שנים:שנתיים פעם:f:פעמים:פעמיים שנייה:f:שניות מילישנייה:f:מילישניות אדם:m:אנשים אור:m:אורות גרסה:f:גרסאות דלת:f:דלתות '
-    + 'זוג:m:זוגות חלון:m:חלונות חשבון:m:חשבונות טבלה:f:טבלאות ישות:f:ישויות כתובת:f:כתובות לוח:m:לוחות לילה:m:לילות מבנה:m:מבנים מונה:m:מונים מזהה:m:מזהים מעלה:f:מעלות מקום:m:מקומות מקור:m:מקורות מקרה:m:מקרים '
+    + 'זוג:m:זוגות לקוח:m:לקוחות חלון:m:חלונות חשבון:m:חשבונות טבלה:f:טבלאות ישות:f:ישויות כתובת:f:כתובות לוח:m:לוחות לילה:m:לילות מבנה:m:מבנים מונה:m:מונים מזהה:m:מזהים מעלה:f:מעלות מקום:m:מקומות מקור:m:מקורות מקרה:m:מקרים '
     + 'משבצת:f:משבצות ניסיון:m:ניסיונות סימנייה:f:סימניות עדיפות:f:עדיפויות פנייה:f:פניות קו:m:קווים קובץ:m:קבצים קיר:m:קירות רשת:f:רשתות שדה:m:שדות שם:m:שמות תו:m:תווים סיסמה:f:סיסמאות מפתח:m:מפתחות תזכורת:f:תזכורות תנאי:m:תנאים',
   /** Hebrew constructs: the number goes after the word that follows ("איש קשר אחד"): singular, gender, plural - or the whole pair, with _ for
    * the space, where the plural alone does not tell ("שעות" / "שעות צפייה") */
@@ -37,7 +37,7 @@ export const COUNT_WORDS = {
   heAdjY: 'אוטומטי אופציונלי אישי ידני מקומי מקורי פנימי קריטי ראשי',
   /** Hebrew past verbs: + ה / ו */
   hePast: 'אוחד אומת אושר ביקש בוטל דולג הגיע הוגן הוזז הוחזר הוחל הוחלט הוחלף הוסר הועבר הועתק הופעל הוצב הוקלט הורץ הושלם הושמט הסתיים הצליח התחמם התיישן התקבל התקרר חזר טופל יצא ירד נבדק נבחר נגזר נגע נדחק נוסף נוצר נותק נותר נזרק נחסם נכלל נכנס נכשל נכתב '
-    + 'נמדד נמחק נמצא נסגר נעצר נפתח נקלט נקרא נרשם נשאר נשלח נשמר סומן סונן עבר עודכן קיבל שוחזר שויך תאם תוקן נפל',
+    + 'נמדד נמחק נמצא נסגר נעצר נפתח נקלט נקרא נרשם נשאר נשלח נשמר סומן סונן עבר עודכן קיבל שוחזר שויך תאם תוקן נפל קושר',
   /** in ה: תה / ו */
   hePastH: 'השתנה זוהה כובה נענה נראה עלה ענה שונה נדחה',
   /** Hebrew future verbs: ת... / + ו */
@@ -55,17 +55,17 @@ export const COUNT_WORDS = {
   heNamed: 'אזור בניין דירה דלת חדר יחידה כרטיס מסך מעלית מצלמה מקליט משבצת עמדה עמוד ערוץ קומה תא',
   enNamed: 'apartment area building camera card channel door elevator floor page recorder room screen slot station unit',
   /** English nouns, the singular only (the plural by the usual rules) */
-  en: 'view account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building business byte calendar call camera camera-day card case battery beacon board digit nvr song status '
+  en: 'phase tariff measurement view account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building business byte calendar call camera camera-day card case battery beacon board digit nvr song status '
     + 'category cell change channel character check checkpoint claim class code colour column component condition conditioner connection connector contact copy corner crash date day decision degree department detection device '
     + 'disconnection disk document door download draft duplicate elevator entry error event excursion export failure fault field file fire fix floor gap generator grant group holiday hour id image incident instalment item '
-    + 'iteration job key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification number object opening outage package page pair panel part password '
+    + 'iteration job jump key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification number object opening outage package page pair panel part password '
     + 'permission phone photo phrase picture pixel place plan player point position priority problem profile question quote range read reading recipient reconnect reconnection record recorder recording region registration '
     + 'reminder repeat request resident reset restart result role room row rule run sample scene schedule screen search season seat second section segment send sensor server session set setting shade sign-in site slide slot source '
     + 'station step still stop stream suggestion switch tab table tag task test thing ticket tile time track tribune trigger type unit update user value valve variable vendor version visit wall warning week window word '
-    + 'year zone',
+    + 'year zone bill customer employee invitation office',
   /** English nouns written out: singular:plural */
   enOther: "person:people person's:people's entity:entities child:children half:halves one:ones",
   /** English verbs after the noun: singular:plural */
-  enVerbs: "is:are was:were has:have does:do isn't:aren't wasn't:weren't hasn't:haven't doesn't:don't needs:need waits:wait matches:match supports:support lies:lie plays:play starts:start belongs:belong differs:differ remains:remain passes:pass says:say sees:see carries:carry prevents:prevent points:point",
+  enVerbs: "is:are was:were has:have does:do isn't:aren't wasn't:weren't hasn't:haven't doesn't:don't needs:need waits:wait matches:match supports:support lies:lie plays:play starts:start belongs:belong differs:differ remains:remain passes:pass says:say sees:see carries:carry prevents:prevent points:point shows:show",
 } as const;
 // i18n-keep-end

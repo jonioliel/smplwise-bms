@@ -5,6 +5,7 @@ import {
 } from '../src/api/media-players';
 import { resetPlayersMock } from '../src/api/media-players-mock';
 import { ApiError } from '../src/api/client';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // CR-016 phase 2b (docs/changes/CR-016-MEDIA-PLAYERS.md section 17): the client's queue / library-tab helpers, the HTTP routes it calls and the
 // MOCK adapter's queue, browse and connection behaviour. No browser page.
@@ -225,3 +226,5 @@ test.describe('the new queue actions (play now, move to top, several rows, two c
     expect(seen[0]).toMatchObject({ op: 'delete_many', items: ['a'.repeat(24), 'b'.repeat(24)] });
   });
 });
+
+leavesNoGlobals();

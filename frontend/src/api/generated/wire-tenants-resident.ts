@@ -4,6 +4,108 @@
 /* eslint-disable */
 
 /**
+ * `GET /<prefix>/api/bills/{kind}/{bill_id}`: the row and the lines it adds up from (amounts before VAT, and VAT beside them).
+ * `readings`: one for each meter of the bill, without its name. `how_to_pay`: only on a bill that is to pay, and null while the
+ * management wrote nothing.
+ */
+export interface ResidentBill {
+  bill: ResidentBillRow;
+  lines: ResidentBillLine[];
+  readings: ResidentMeterReading[];
+  amount: string;
+  vat: string;
+  how_to_pay: ResidentHowToPay | null;
+}
+
+/** What was paid on the bill that this one replaced, and on which day. */
+export interface ResidentBillCorrected {
+  paid_total: string;
+  paid_on: string;
+}
+
+/** The id of the newest bill of each kind (null: none). */
+export interface ResidentBillLatest {
+  electricity: string | null;
+  water: string | null;
+}
+
+/**
+ * One line of the bill as it was issued: days, quantity, price without VAT, and the money. `label`: the name the tariff gives the
+ * hours of the line (a time-of-use line; null on every other line).
+ */
+export interface ResidentBillLine {
+  what: "energy" | "sewage" | "water";
+  label: string | null;
+  period: ResidentPeriod;
+  quantity: string;
+  unit_price: string;
+  amount: string;
+  vat: string;
+  total: string;
+}
+
+/**
+ * RESIDENT-BILLS-2790: the payment as the management confirmed it. Never sent before that, whatever the resident reported. `name`: whom
+ * the bill was issued to; `means`: what the confirmed report said, null when nobody reported (the page leaves the line out).
+ */
+export interface ResidentBillReceipt {
+  paid_on: string;
+  total: string;
+  name: string;
+  means: "app" | "cash" | "cheque" | "other" | "transfer" | null;
+}
+
+/** The last "I paid" on the bill: `waiting` for the management, or `declined` (then it may be reported again). Not who reported. */
+export interface ResidentBillReport {
+  state: "declined" | "waiting";
+  on: string;
+}
+
+/** `POST /<prefix>/api/bills/{kind}/{bill_id}/report`: the bill after the report - a report changes no `state`. */
+export interface ResidentBillReported {
+  bill: ResidentBillRow;
+}
+
+/**
+ * One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
+ * issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
+ * `state` "corrected_after_payment": this bill replaced one that was already paid, and nobody said yet whether a difference is left. The
+ * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this state only.
+ */
+export interface ResidentBillRow {
+  kind: "electricity" | "water";
+  id: string;
+  number: string;
+  places: ResidentPlace[];
+  period: ResidentPeriod;
+  issued_on: string;
+  due_on: string | null;
+  quantity: string;
+  unit: "kwh" | "m3";
+  total: string;
+  state: "corrected_after_payment" | "paid" | "to_pay";
+  corrected: ResidentBillCorrected | null;
+  receipt: ResidentBillReceipt | null;
+  report: ResidentBillReport | null;
+  can_report: boolean;
+  file: boolean;
+}
+
+/**
+ * `GET /<prefix>/api/bills`: the bills of this person's stay, the newest period first. `since`: the first day of the stay - what the
+ * page says the bills begin with. `more`: older ones exist and are not sent. `unbilled`: empty once the days are billed.
+ * `until`: the last day of a stay that is over; null while the person lives there.
+ */
+export interface ResidentBills {
+  since: string;
+  until: string | null;
+  items: ResidentBillRow[];
+  latest: ResidentBillLatest;
+  more: boolean;
+  unbilled: ResidentUnbilled[];
+}
+
+/**
  * `GET /<prefix>/api/building` (the link's public face, first screen): the building's public name, the organisation shown above it
  * ('' when `show_site_name` is off), the site kind and language; TENANTS-ANSWERS-A-2690: the page's name ('' = the page's own "My
  * building"), the logos and the timeouts; TENANTS-PRIVACY-NOTICE-LINK-2730: `privacy_notice_url`, the management's https link to its
@@ -31,6 +133,7 @@ export interface ResidentCard {
   role: "business" | "committee" | "committee_chair" | "committee_treasurer" | "other" | "owner" | "tenant";
   building: string;
   unit: string;
+  unit_name?: UnitName | null;
   lang: "en" | "he";
   units?: ResidentCardUnit[];
 }
@@ -39,6 +142,7 @@ export interface ResidentCard {
 export interface ResidentCardUnit {
   id: string;
   label: string;
+  name?: UnitName | null;
   extra: boolean;
 }
 
@@ -90,6 +194,17 @@ export interface ResidentDevice {
   paired_at: string;
 }
 
+/** How to pay, as the management wrote it, always the newest text; an empty field is `""`. `link`: https only. `text` keeps its lines. */
+export interface ResidentHowToPay {
+  text: string;
+  payee: string;
+  bank: string;
+  branch: string;
+  account: string;
+  link: string;
+  phone: string;
+}
+
 /**
  * TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's logos - ours (drawn by the page itself) on or off, and the developer's
  * company logo as a file name under the gate's `/logo/` route (null: none, or switched off).
@@ -119,6 +234,34 @@ export interface ResidentMe {
   committee?: ResidentCommittee | null;
 }
 
+/** What one meter of the bill showed at the first and at the last moment of its period, in the bill's `unit`; null: not captured. */
+export interface ResidentMeterReading {
+  start: string | null;
+  end: string | null;
+}
+
+/**
+ * Local calendar days, both included. `start_time` / `end_time` (HH:MM): only when the person came, or left, inside that day
+ * (RESIDENT-BILLS-TURNOVER-HOUR-2810); a period of whole days has neither key.
+ */
+export interface ResidentPeriod {
+  start: string;
+  end: string;
+  start_time?: string | null;
+  end_time?: string | null;
+}
+
+/**
+ * A unit a bill or a consumption is of, always one of this person's own card (`id` as in `ResidentCardUnit`). `kind`: what the unit
+ * behaves like; null for a unit without a type. A list of `places` is never empty, the home unit first: what the server cannot say the
+ * unit of is not sent at all. More than one: a single account counts the meters of all of them.
+ */
+export interface ResidentPlace {
+  id: string;
+  name: UnitName;
+  kind: "apartment" | "office" | "parking" | "shop" | "storage" | null;
+}
+
 /**
  * TENANTS-ANSWERS-A-2690 (owner Q57): how long the gate waits for a request's body - a JSON body (`request_ms`), a JSON body of a
  * network that sends slowly (`slow_ms`), a photo upload (`upload_ms`). The page waits a little longer than these for an answer, then
@@ -128,4 +271,47 @@ export interface ResidentTimeouts {
   request_ms: number;
   slow_ms: number;
   upload_ms: number;
+}
+
+/** The first days of a new resident that are on no bill yet; a bill of them is made separately. Only his own days. */
+export interface ResidentUnbilled {
+  kind: "electricity" | "water";
+  places: ResidentPlace[];
+  period: ResidentPeriod;
+}
+
+/** `GET /<prefix>/api/bills/usage`: consumption by month from the entry to the exit, the newest month last. */
+export interface ResidentUsage {
+  items: ResidentUsageKind[];
+}
+
+/** The consumption of one kind in one place (or in the places one account counts together). */
+export interface ResidentUsageKind {
+  kind: "electricity" | "water";
+  places: ResidentPlace[];
+  unit: "kwh" | "m3";
+  months: ResidentUsageMonth[];
+}
+
+/**
+ * One calendar month (`2026-11`) of the stay. `period`: the days counted - fewer than the month in the month of the entry, of the
+ * exit, and in the current one. `quantity` null: nothing was measured (never zero). `complete`: every day of `period` was measured.
+ */
+export interface ResidentUsageMonth {
+  month: string;
+  period: ResidentPeriod;
+  quantity: string | null;
+  complete: boolean;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }

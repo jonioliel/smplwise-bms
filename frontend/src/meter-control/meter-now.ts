@@ -324,6 +324,24 @@ export class McMeterNow extends LitElement {
       .read {
         margin-inline-start: auto;
       }
+      /* a low window with an alert over the cards: the rows come closer, and the frequency and the counters under them stay in the card */
+      @media (max-height: 53.75rem) {
+        :host([layout='wide']) .grid {
+          min-block-size: auto;
+          grid-template-rows: minmax(min-content, 1fr);
+        }
+        :host([layout='wide']) .mx {
+          grid-template-rows: auto repeat(6, minmax(1.5rem, 1fr));
+        }
+        :host([layout='wide']) .mxs {
+          gap: var(--sw-s-1h);
+        }
+        /* "imbalance" on one line: on two, its row makes all the rows taller */
+        :host([layout='wide']) .mx .sum.nil {
+          font-size: var(--sw-fs-sm);
+          white-space: nowrap;
+        }
+      }
       /* ---- tablet, phone */
       :host([layout='mid']) .grid {
         grid-template-columns: 17rem minmax(0, 1fr);
@@ -362,10 +380,80 @@ export class McMeterNow extends LitElement {
         grid-template-columns: minmax(0, 1.05fr) repeat(3, minmax(0, 0.76fr)) minmax(0, 1.3fr);
         grid-template-rows: auto repeat(6, minmax(1.9rem, 1fr));
       }
+      /* a phone, and a tablet held upright: by the width of the card */
+      :host(:not([layout='wide'])) .mxs {
+        container-type: inline-size;
+      }
+      @container (max-width: 29rem) {
+        /* "imbalance" in its own column, not over the third phase */
+        :host([layout='mid']) .mx:not(.big) span.sum.nil {
+          padding-inline: 0.2rem;
+          font-size: var(--sw-fs-xs);
+          line-height: 1.2;
+          text-align: end;
+        }
+        :host(:not([layout='wide'])) .mx.big {
+          grid-template-columns: auto repeat(3, minmax(max-content, 1fr)) auto;
+        }
+        :host(:not([layout='wide'])) .mx.big span[role] {
+          padding-inline: 0.2rem;
+          font-size: var(--sw-fs-sm);
+          line-height: 1.15;
+        }
+        /* a long word and its unit take two lines before a number leaves the card */
+        :host(:not([layout='wide'])) .mx.big span[role='rowheader'] {
+          flex-wrap: wrap;
+          align-content: center;
+          gap: 0 var(--sw-s-1);
+          font-size: var(--sw-fs-xs);
+        }
+        :host(:not([layout='wide'])) .mx.big span.sum {
+          font-size: var(--sw-fs-sm);
+        }
+        :host(:not([layout='wide'])) .mx.big span[role='cell']:not(.sum) {
+          padding-inline: 0.1rem;
+          font-size: var(--sw-fs-xs);
+        }
+        /* one line, or its row makes all the rows taller and the page moves */
+        :host(:not([layout='wide'])) .mx.big .sum.nil {
+          font-size: var(--sw-fs-xs);
+        }
+        /* a counter of eight figures takes the room its neighbours leave */
+        :host(:not([layout='wide'])) .whole {
+          grid-template-columns: repeat(3, minmax(max-content, 1fr));
+          column-gap: var(--sw-s-2);
+        }
+        :host(:not([layout='wide'])) .whole.big small {
+          font-size: var(--sw-fs-xs);
+        }
+        :host(:not([layout='wide'])) .whole.big b {
+          font-size: var(--sw-fs-md);
+        }
+      }
       :host([layout='phone']) .mx .nil {
         font-size: var(--sw-fs-xs);
         line-height: 1.2;
         text-align: end;
+      }
+      /* the same on a phone: only the two rows of the imbalance are higher where the word takes two lines */
+      @media (max-height: 53.75rem) {
+        :host([layout='phone']) .grid {
+          min-block-size: auto;
+          grid-template-rows: auto minmax(min-content, 1fr);
+        }
+        :host([layout='phone']) section {
+          padding-block: var(--sw-s-2);
+        }
+        :host([layout='phone']) .mxs,
+        :host([layout='phone']) .powerline {
+          row-gap: var(--sw-s-1);
+        }
+        :host([layout='phone']) .whole {
+          padding-block-start: var(--sw-s-1);
+        }
+        :host([layout='phone']) .mx {
+          grid-template-rows: auto repeat(6, minmax(1.35rem, auto));
+        }
       }
       :host([layout='phone']) .mx span[role='rowheader'],
       :host([layout='phone']) .mx span[role='columnheader'] {
@@ -426,8 +514,14 @@ export class McMeterNow extends LitElement {
     const p = shown(m, 'power') ?? 0;
     const q = shown(m, 'reactive_power') ?? 0;
     const s = shown(m, 'apparent_power') ?? 1;
-    const W = 160;
-    const x = (p / s) * W + 14;
+    // thousands of kvar are written beside the triangle, so it leaves them the room (240 is the whole drawing; a letter takes 7)
+    const beside = `${showLoad(q)} kvar`;
+    const W = Math.min(160, 240 - 22 - beside.length * 7);
+    // a word under or over a short side does not start outside the drawing
+    const mid = (at: number, text: string) => Math.max(at, text.length * 3.5);
+    const [over, under] = [`${showLoad(s)} kVA`, `${showLoad(p)} kW`];
+    // power that is given back has the same triangle; its number says the minus
+    const x = (Math.abs(p) / s) * W + 14;
     // a small reactive part keeps its true angle: the drawing is to scale
     const h = (Math.abs(q) / s) * W;
     const up = q >= 0;
@@ -436,9 +530,9 @@ export class McMeterNow extends LitElement {
     const H = h + 48;
     return html`<svg class="tri" viewBox="0 0 240 ${H}" role="img" aria-label=${mt('triSay', { p: show('power', p), q: show('reactive_power', q), s: show('apparent_power', s) })}>
       ${svg`<path d=${`M14 ${y0}H${x}V${y1}Z`}></path><line x1="14" y1=${y0} x2=${x} y2=${y1}></line><line x1=${x} y1=${y0} x2=${x} y2=${y1}></line><line class="p" x1="14" y1=${y0} x2=${x} y2=${y0}></line>
-      <text x=${x + 8} y=${(y0 + y1) / 2 + 4}>${showLoad(q)} kvar</text>
-      <text x=${x / 2} y=${up ? Math.max(14, y1 + (y0 - y1) / 2 - 12) : y1 - h / 2 + 24} text-anchor="middle">${showLoad(s)} kVA</text>
-      <text x=${x / 2 + 7} y=${up ? y0 + 18 : y0 - 9} text-anchor="middle">${showLoad(p)} kW</text>`}</svg>`;
+      <text x=${x + 8} y=${(y0 + y1) / 2 + 4}>${beside}</text>
+      <text x=${mid(x / 2, over)} y=${up ? Math.max(14, y1 + (y0 - y1) / 2 - 12) : y1 - h / 2 + 24} text-anchor="middle">${over}</text>
+      <text x=${mid(x / 2 + 7, under)} y=${up ? y0 + 18 : y0 - 9} text-anchor="middle">${under}</text>`}</svg>`;
   }
 
   // ---- the 25 values
@@ -453,16 +547,20 @@ export class McMeterNow extends LitElement {
     const cell = (key: ValueKey, slot: Slot) => {
       const r = read(m, key, slot);
       const noLoad = key === 'power_factor' && shown(m, key, slot) !== null && shown(m, 'apparent_power', slot) === 0;
-      return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
+      return html`<span role="cell" class="${slot ? '' : 'sum'} ${key === 'voltage' && outV(shown(m, key, slot)) ? 'warn' : ''}">${noLoad ? html`<span class="mut" title=${mt('pfNoLoad')} role="img" aria-label=${mt('pfNoLoad')}>–</span>` : val(r, key)}</span>`;
     };
+    // "1,325.41" and "−761.32" beside each other: in a narrow card long numbers are written smaller, with all their digits
+    const big = this.layout !== 'wide' && phases.length > 1 && rows.some((key) => key !== 'current' && phases.some((s) => show(key, shown(m, key, s)).length > 6));
+    const counters = (['frequency', 'energy_import', 'energy_export'] as const).filter((key) => m.values[`${key}:`]);
+    const far = this.layout !== 'wide' && counters.some((key) => show(key, shown(m, key)).length > 10);
     const title = mt(phases.length ? 'byPhase' : 'allNow');
     return html`<section class="mxs"><h3>${title}</h3>
-      <div class="mx" role="table" aria-label=${title} data-mc-matrix style=${phases.length < 3 ? `grid-template-columns:minmax(0,1.25fr) repeat(${phases.length + 1},minmax(0,1fr));grid-template-rows:auto repeat(${rows.length},minmax(2.1rem,3.4rem))` : nothing}>
+      <div class="mx ${big ? 'big' : ''}" role="table" aria-label=${title} data-mc-matrix style=${phases.length < 3 ? `grid-template-columns:minmax(0,1.25fr) repeat(${phases.length + 1},minmax(0,1fr));grid-template-rows:auto repeat(${rows.length},minmax(2.1rem,3.4rem))` : nothing}>
         <div role="row"><span role="columnheader"></span>${phases.map((s) => html`<span role="columnheader"><i class="key t${s}"></i>L${s}</span>`)}<span role="columnheader" class="sum">${mt('whole')}</span></div>
         ${rows.map((key) => html`<div role="row"><span role="rowheader">${this.layout === 'phone' ? mt(`s_${key}` as MeterControlKey) : vname(key)}${UNITS[key] ? html`<span class="u">${unitOf(key)}</span>` : nothing}</span>
           ${phases.map((s) => cell(key, s))}${(key === 'voltage' || key === 'current') && phases.length === 3 ? html`<span role="cell" class="sum nil">${this.sp(m, key) === '–' || (key === 'current' && !num(m, 'power')) ? '–' : mt('spreadShort', { v: this.sp(m, key) })}</span>` : cell(key, '')}</div>`)}
       </div>
-      <div class="whole">${(['frequency', 'energy_import', 'energy_export'] as const).filter((key) => m.values[`${key}:`]).map((key) => html`<div><small>${vname(key)}</small><b>${val(read(m, key), key, true)}</b></div>`)}</div></section>`;
+      <div class="whole ${far ? 'big' : ''}">${counters.map((key) => html`<div><small>${vname(key)}</small><b>${val(read(m, key), key, true)}</b></div>`)}</div></section>`;
   }
   private sp(m: ControlMeter, key: 'voltage' | 'current'): string {
     const v = spread(m, key);
@@ -503,7 +601,7 @@ export class McMeterNow extends LitElement {
     const st = h.series.map((s) => ({ l: { id: s.slot || 'p', name: s.slot ? `L${s.slot}` : vname(metric), tone: (Number(s.slot) || 1) as 1 | 2 | 3, points: s.points } satisfies ChartLine, s: s.stats }));
     const lines = st.map((x) => x.l);
     const unit = UNITS[metric];
-    const digits = metric === 'power_factor' || (metric === 'power' && (st[0]?.s?.max.v ?? 0) < 10) ? 2 : 1;
+    const digits = metric === 'power_factor' || (metric === 'power' && Math.max(Math.abs(st[0]?.s?.max.v ?? 0), Math.abs(st[0]?.s?.min.v ?? 0)) < 10) ? 2 : 1;
     const F = (v: number) => fixed(v, digits);
     const all = st.flatMap((x) => (x.s ? [x.s.min.v, x.s.max.v] : []));
     const volts = limits ? [limits.voltage_low, limits.voltage_high] : [];

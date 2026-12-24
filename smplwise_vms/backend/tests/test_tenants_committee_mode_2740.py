@@ -483,7 +483,7 @@ def test_approve_and_reset_a_report_never_the_members_own_unit(g):
     rows = {r["id"]: r for r in page["rows"]}
     assert rows[eli_row["id"]]["state"] == "reported" and rows[eli_row["id"]]["means"] == "cash" and rows[eli_row["id"]]["own"] is False
     assert rows[own_row["id"]]["own"] is True and rows[own_row["id"]]["unit"] == "5"
-    assert set(rows[eli_row["id"]]) == {"id", "unit", "state", "means", "reported_at", "own", "revision"}, "no reporter, no note"
+    assert set(rows[eli_row["id"]]) == {"id", "unit", "unit_name", "state", "means", "reported_at", "own", "revision"}, "no reporter, no note"
     rev = rows[eli_row["id"]]["revision"]
 
     path = f"/api/c/charges/rows/{eli_row['id']}"

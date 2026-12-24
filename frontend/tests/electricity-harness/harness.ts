@@ -7,9 +7,17 @@ import '../../src/design/boot';
 import '../../src/styles/focus-policy';
 import '../../src/electricity/elec-pages';
 import '../../src/electricity/elec-settings-calendar';
+import { applyCustomers } from '../../src/customer-card/switch';
 import { parseRoute } from '../../src/router';
+import { applyTenants } from '../../src/tenants/shell';
 
 const SETTINGS: Record<string, string> = { business: 'elec-settings-business', calendar: 'elec-settings-calendar' };
+
+// RESIDENT-BILLS-UI-2800: what the shell tells the screens from the session (sw-app.ts)
+if (localStorage.getItem('sw.demo.electricity')?.includes('"resident_bills":true')) {
+  applyTenants(true);
+  applyCustomers(true);
+}
 
 const root = document.getElementById('root') as HTMLElement;
 root.style.cssText = 'display:block;min-height:100vh;background:var(--sw-bg);color:var(--sw-text);font-family:var(--sw-font)';

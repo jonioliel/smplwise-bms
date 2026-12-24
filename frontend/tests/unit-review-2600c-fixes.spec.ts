@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CamTrim } from '../src/screens/area-cam-pages';
 import { chunkLoader } from '../src/components/chunk-loader';
+import { leavesNoGlobals } from './helpers/page-globals';
 
 // REVIEW-2600C-FIXES (docs/changes/REVIEW-2600C-FIXES.md; review private/planning/review_2600c.md): pure logic in node, plus source checks
 // of the wiring (the screens and components load Lit decorators). The browser side is in evidence-recorder-push-help-2600.spec.ts
@@ -189,3 +190,5 @@ test('L7: the small capsule draws a real outline on focus in forced colours (box
   const field = src('components/sw-field.ts');
   expect(field).toMatch(/@media \(forced-colors: active\) \{\s*:host\(\[capsule\]\[dd-size='sm'\]\) \.box:focus-within::before \{\s*outline: var\(--sw-focus-w\) solid Highlight;/);
 });
+
+leavesNoGlobals();

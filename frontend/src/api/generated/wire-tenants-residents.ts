@@ -17,6 +17,7 @@ export interface TenantCardApp {
 export interface TenantCardExtraUnit {
   unit_id: string;
   label: string;
+  unit_name?: UnitName | null;
   floor_id: string;
   lives_from: string | null;
 }
@@ -43,6 +44,7 @@ export interface TenantResidentRow {
   extra_units?: TenantCardExtraUnit[];
   extra_unit?: boolean;
   unit_label: string;
+  unit_name?: UnitName | null;
   floor_id: string;
   floor_name: string;
   floor_level: number;
@@ -66,6 +68,12 @@ export interface TenantsResidentsCounts {
   former: number;
 }
 
+/** One floor of the picture: its current residents, each once however many of its units he holds (TENANT-COUNT-2800). */
+export interface TenantsResidentsFloor {
+  id: string;
+  cards: number;
+}
+
 /** The building's effective limits: X phone numbers per apartment (the core refuses the card over it) and Y devices per number. */
 export interface TenantsResidentsLimits {
   phones_per_unit: number;
@@ -80,12 +88,17 @@ export interface TenantsResidentsOverview {
   can_manage: boolean;
   committee: boolean;
   counts: TenantsResidentsCounts;
+  floors: TenantsResidentsFloor[];
   units: TenantsResidentsUnit[];
 }
 
-/** POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all. */
+/**
+ * POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all: `total` rows
+ * (a person has one for each of his units), `people` cards.
+ */
 export interface TenantsResidentsPage {
   total: number;
+  people: number;
   offset: number;
   limit: number;
   rows: TenantResidentRow[];
@@ -101,6 +114,18 @@ export interface TenantsResidentsUnit {
   cards: number;
   phones: number;
   former: number;
+}
+
+/**
+ * UNIT-TYPES-2780: a unit as every screen, message and page calls it ("חדר 304", "Room 304") - its type's word and its label; a
+ * language the administrator did not translate holds the Hebrew name. The screen picks by its language (frontend/src/i18n/unit-name.ts)
+ * and never writes a word of its own before a label.
+ */
+export interface UnitName {
+  he: string;
+  en: string;
+  ar: string;
+  ru: string;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
