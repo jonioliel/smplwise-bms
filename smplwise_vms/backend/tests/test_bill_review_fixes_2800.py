@@ -148,8 +148,11 @@ def test_the_periods_of_the_account_and_the_chart_of_the_next_bill_follow(w):  #
 
 
 def test_water_that_was_taken_off_is_not_counted_in_a_part_of_the_bill(app):  # noqa: F811
-    """50 L an hour, and 3 m3 on the 5th that were never there."""
-    c, d = _water(app, 20.0, {local(10, 5, 8): 3_000_000})
+    """50 L an hour, and 1 m3 on the 5th that was never there.
+
+    By hand: 6 days x 24 h x 50 L = 7.200 m3 and 4 days are 4.800; with the false one 8.200. Not 3 m3: a step above fifty times the limit is not counted
+    since METER-LEVEL-MEMORY-2800, and that is 50 x (20 x 1.5 + 20) L = 2.5 m3."""
+    c, d = _water(app, 20.0, {local(10, 5, 8): 1_000_000})
     settings = app[1]
 
     def counted(first: str, last: str) -> str:
@@ -157,9 +160,9 @@ def test_water_that_was_taken_off_is_not_counted_in_a_part_of_the_bill(app):  # 
             provider, acc = wb.provider_for(conn, settings), wb.get_account(conn, d["account_id"])
             return wb.period_m3(conn, provider, acc, _days(first, last), fx.compile_formula(json.loads(acc["formula_json"]), known=eb.meter_names(provider).keys()))["m3"]
 
-    assert (counted("2026-10-01", "2026-10-06"), counted("2026-10-07", "2026-10-10")) == ("10.200", "4.800")
+    assert (counted("2026-10-01", "2026-10-06"), counted("2026-10-07", "2026-10-10")) == ("8.200", "4.800")
     [line] = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["readings"]
-    body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": "3.000", "reason": FALSE}
+    body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": "1.000", "reason": FALSE}
     assert _water_issue(c, c.post(f"{WAPI}/bills/{d['id']}/jumps", json=body).json()).status_code == 200
     assert (counted("2026-10-01", "2026-10-06"), counted("2026-10-07", "2026-10-10")) == ("7.200", "4.800")
 
@@ -279,9 +282,9 @@ def test_the_paper_says_what_the_consumption_is_when_something_was_taken_off(w, 
 
 
 def test_the_paper_of_water_says_it_too(app, monkeypatch):  # noqa: F811
-    c, d = _water(app, 20.0, {local(10, 5, 8): 3_000_000})
+    c, d = _water(app, 20.0, {local(10, 5, 8): 1_000_000})
     [line] = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["readings"]
-    body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": "3.000", "reason": FALSE}
+    body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": "1.000", "reason": FALSE}
     off = c.post(f"{WAPI}/bills/{d['id']}/jumps", json=body).json()
     for text in _papers(d["snapshot"], monkeypatch):
         assert USUAL in text and LESS not in text
@@ -320,10 +323,10 @@ def test_the_other_notes_make_place_and_keep_their_order(jumps):
 
 
 def test_water_keeps_the_note_too_and_the_paper_takes_more_than_forty_of_them(app, monkeypatch):  # noqa: F811
-    c, d = _water(app, 20.0, {local(10, 5, 8): 3_000_000})
+    c, d = _water(app, 20.0, {local(10, 5, 8): 1_000_000})
     monkeypatch.setattr(wb, "MAX_NOTES", 0)
     [line] = c.get(f"{WAPI}/bills/{d['id']}/before-issue").json()["readings"]
-    body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": "3.000", "reason": FALSE}
+    body = {"row_version": d["row_version"], "meter_id": line["meter"]["id"], "at": line["at"], "amount": "1.000", "reason": FALSE}
     off = c.post(f"{WAPI}/bills/{d['id']}/jumps", json=body).json()
     assert _codes(off) == ["jump_removed"]
     many = {**off["snapshot"], "notes": off["snapshot"]["notes"] * 60}
