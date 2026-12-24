@@ -327,13 +327,39 @@ def _too_long() -> ApiError:
     return ApiError(422, "range_too_large", "טווח הזמן ארוך מדי לרזולוציה הזו.")
 
 
+def _silent(p: EnergyProvider, ids: Sequence[str]) -> set[str]:
+    """The meters that do not report now: what is known of the step that still runs is not all of it."""
+    return {m for m, s in p.statuses(ids).items()
+            if s.state in ("paused", "retired") or s.last_report_at is None or p.now() - s.last_report_at.timestamp() > 60 * s.stale_after_minutes}
+
+
+def _began(p: EnergyProvider, ids: Sequence[str], day: dt.date) -> bool:
+    """Whether none of the meters was read before this day. What it lacks is not held against anybody: they were being connected."""
+    return all((first := p.store.first_daily(m)) is None or first >= day for m in ids)
+
+
 def _hours(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
     start = start // mh.HOUR_S * mh.HOUR_S
     t = list(range(start, end, mh.HOUR_S))
     if len(t) > HOURS_MAX + 1:  # ten days back from the middle of an hour touch one hour more
         raise _too_long()
-    got = p.hours(ids, start, until(end))
-    return Line(start, mh.HOUR_S, t, [{m: wh / 1000 for m in ids if (wh := got[m].get(x)) is not None} for x in t], [set() for _ in t], [x + mh.HOUR_S for x in t], t[-1] + mh.HOUR_S > p.now())
+    got, last, runs = p.hours(ids, start, until(end)), t[-1], t[-1] + mh.HOUR_S > p.now()
+    before, after = (p.hours(ids, x, x + mh.HOUR_S) for x in (start - mh.HOUR_S, last + mh.HOUR_S))
+    known = {x: {m for m in ids if x in got[m]} for x in t} | {start - mh.HOUR_S: {m for m in ids if before[m]}, last + mh.HOUR_S: {m for m in ids if after[m]}}
+    first = next((x for x in t if known[x]), None)
+    began = first is not None and not known[start - mh.HOUR_S] and _began(p, ids, local_date(first, p.tz))
+    silent = _silent(p, ids) if runs else set()
+
+    def partly(m: str, x: int) -> bool:
+        """It was read in a part of the hour only. That is asked of the hours in which its line begins or ends."""
+        if x == last and runs:
+            return m in silent
+        if m in known[x + mh.HOUR_S] and (m in known[x - mh.HOUR_S] or (began and x == first)):
+            return False
+        till = min(x + mh.HOUR_S, until(end))
+        return sum(covered for _at, _wh, covered, _q in p.store.intervals(m, x, till)) < till - x - BUCKET_S
+
+    return Line(start, mh.HOUR_S, t, [{m: got[m][x] / 1000 for m in ids if x in got[m]} for x in t], [{m for m in known[x] if partly(m, x)} for x in t], [x + mh.HOUR_S for x in t], runs)
 
 
 def _days(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
@@ -344,17 +370,15 @@ def _days(p: EnergyProvider, ids: Sequence[str], start: int, end: int) -> Line:
     at = {d: day_bounds(d, p.tz) for d in days}
     rows = {m: {d: r for d, r in p.daily_rows(m, d0, d1).items() if r[1] > 0} for m in ids}
     first = min((d for r in rows.values() for d in r), default=None)
-    told = p.statuses(ids)
+    began = first is not None and _began(p, ids, first)
     today = local_date(p.now(), p.tz)
+    silent = _silent(p, ids) if today in at else set()
 
     def partly(m: str, d: dt.date) -> bool:
-        """What is known of the day is not all of it. The day everything began is not held against anybody."""
-        if d not in rows[m] or d == first:
+        """What is known of the day is not all of it."""
+        if d not in rows[m]:
             return False
-        if d == today:
-            s = told[m]
-            return s.state in ("paused", "retired") or s.last_report_at is None or p.now() - s.last_report_at.timestamp() > 60 * s.stale_after_minutes
-        return rows[m][d][1] < rows[m][d][2] - BUCKET_S
+        return m in silent if d == today else not (began and d == first) and rows[m][d][1] < rows[m][d][2] - BUCKET_S
 
     return Line(at[d0][0], 86400, [at[d][0] for d in days], [{m: rows[m][d][0] / 1000 for m in ids if d in rows[m]} for d in days], [{m for m in ids if partly(m, d)} for d in days],
                 [at[d][1] for d in days], at[days[-1]][1] > p.now())

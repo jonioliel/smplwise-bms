@@ -247,7 +247,8 @@ def test_a_replaced_meter_goes_on_in_the_sum(world):
     run(world, 3, USE)
     v = make(world)
     row = next(m for m in world.get(f"{ENERGY}/meters")["items"] if m["id"] == world.meter[2])
-    r = world.c.post(f"{ENERGY}/meters/{world.meter[2]}/replace", json={"revision": row["revision"], "at": iso(world.at + dt.timedelta(minutes=1))})
+    r = world.c.post(f"{ENERGY}/meters/{world.meter[2]}/replace", json={"revision": row["revision"], "at": iso(world.at + dt.timedelta(minutes=1)),
+                                                                               "new_start_reading_kwh": float(world.shown[2]["energy"])})
     assert r.status_code == 200, r.text
     got = one(world, v)
     assert (got["today"], got["add"], got["revision"]) == (v["today"], v["add"], v["revision"])
@@ -255,14 +256,18 @@ def test_a_replaced_meter_goes_on_in_the_sum(world):
 
 # ---------------------------------------------------------------- counted twice
 
+def counted_twice(world: World, add, sub=()) -> list[tuple]:
+    r = world.c.post(f"{VIRTUAL}/check", json={"add": ids_of(world, *add), "subtract": ids_of(world, *sub)})
+    assert r.status_code == 200, r.text
+    back = {i: n for n, i in world.meter.items()}
+    return [(back[o["meter_id"]], back[o["above_id"]], o["side"], o["sure"]) for o in r.json()["overlaps"]]
+
+
 def test_a_board_and_a_meter_under_it_on_the_same_side_are_named(world):
     built(world)
 
     def twice(add, sub=()) -> list[tuple]:
-        r = world.c.post(f"{VIRTUAL}/check", json={"add": ids_of(world, *add), "subtract": ids_of(world, *sub)})
-        assert r.status_code == 200, r.text
-        back = {i: n for n, i in world.meter.items()}
-        return [(back[o["meter_id"]], back[o["above_id"]], o["side"], o["sure"]) for o in r.json()["overlaps"]]
+        return counted_twice(world, add, sub)
 
     assert twice((1, 2)) == [(2, 1, "add", False)], "nobody placed it, but it stands behind the main"
     assert twice((1,), (2, 3)) == [] == twice((2, 3, 4))
@@ -272,6 +277,25 @@ def test_a_board_and_a_meter_under_it_on_the_same_side_are_named(world):
     assert twice((1, 3), (2,)) == [], "taken out with the one above it and put back"
     assert twice((1,), (2, 3)) == [(3, 2, "subtract", True)]
     assert make(world, "כפול", (1, 2))["overlaps"][0]["above_name"] == "ראשי", "it is a warning: it can be saved"
+
+
+def test_a_board_nobody_joined_to_the_main_meter_stands_behind_it_with_all_it_feeds(world):
+    ids = built(world)
+    world.put(5, "לוח קומתי", total_power="18000", place={"floor_id": ids["f2"]})
+    world.tree({2: 5, 3: 5})
+    assert counted_twice(world, (1, 2)) == [(2, 1, "add", False)], "through the board, that is not in the sum"
+    assert counted_twice(world, (1, 5)) == [(5, 1, "add", False)], "the board itself"
+    assert counted_twice(world, (1, 5, 2)) == [(5, 1, "add", False), (2, 5, "add", True)]
+    assert counted_twice(world, (1, 2), (5,)) == [] == counted_twice(world, (1,), (5,)) == counted_twice(world, (5, 4))
+    world.tree({1: None, 5: None})
+    assert counted_twice(world, (1, 5)) == [] == counted_twice(world, (1, 2)), "somebody said that nothing feeds the board"
+
+
+def test_a_meter_behind_one_of_two_main_meters_is_named_when_both_are_in_the_sum(world):
+    ids = built(world)
+    world.put(6, "ראשי ב", main=True, total_power="9000", place={"floor_id": ids["f2"]})
+    assert counted_twice(world, (1, 6, 2)) == [(2, 1, "add", False)], "one of them feeds it"
+    assert counted_twice(world, (1, 2)) == [], "nobody knows which"
 
 
 # ---------------------------------------------------------------- the offers, and a meter that came later
@@ -558,6 +582,31 @@ def test_a_silent_day_is_a_gap_in_the_energy(world):
     quiet(world, 5, 2)
     days = world.get(f"{VIRTUAL}/{v['id']}/history", key="energy", by="day", **{"from": "2026-12-20T00:00:00Z", "to": iso(world.at)})
     assert [m["meter_id"] for m in days["meters"]] == [world.meter[3]] and [g["who"] for g in days["gaps"]] == [[0]] and days["gaps"][0]["start"] == days["t"][-1]
+
+
+def test_a_chart_that_begins_where_a_meter_stopped_says_it(world):
+    """What a meter measured until it stopped is in the number, and the hour and the day in which it stopped are not whole, wherever the chart begins."""
+    built(world)
+    run(world, 30, USE)
+    run(world, 2, USE, minutes=15)
+    v, stopped = make(world), int(world.at.timestamp()) // 3600 * 3600
+    path = f"{VIRTUAL}/{v['id']}/history"
+    for _ in range(3):
+        quiet(world, 1, 2)
+    now, hour = iso(world.at), dt.timedelta(hours=1)
+    at = dt.datetime.fromtimestamp(stopped, dt.UTC)
+    hours = world.get(path, key="energy")
+    assert dict(zip(hours["t"], hours["v"], strict=True))[stopped] == pytest.approx(4.5, abs=0.01)
+    assert [(g["start"], g["who"]) for g in hours["gaps"]] == [(stopped, [0])] and hours["meters"][0]["meter_id"] == world.meter[3]
+    for since, till in ((iso(at), now), (iso(at - 3 * hour), iso(at + hour))):
+        part = world.get(path, key="energy", by="hour", **{"from": since, "to": till})
+        assert [g["start"] for g in part["gaps"]] == [stopped], (since, till)
+    whole = world.get(path, key="energy", by="hour", **{"from": iso(at - 3 * hour), "to": iso(at)})
+    assert whole["gaps"] == [], "until then nobody was missing"
+    second = world.get(path, key="energy", by="day", **{"from": "2026-12-22T22:00:00Z", "to": now})
+    assert len(second["t"]) == 2 and second["gaps"][0]["start"] == second["t"][0], "the first day of the chart is not the first day of the meters"
+    first = world.get(path, key="energy", by="day", **{"from": "2026-12-21T22:00:00Z", "to": now})
+    assert len(first["t"]) == 3 and [g["start"] for g in first["gaps"]] == [first["t"][1]], "the day everything was connected is not held against anybody"
 
 
 # ---------------------------------------------------------------- several buildings, and many of them

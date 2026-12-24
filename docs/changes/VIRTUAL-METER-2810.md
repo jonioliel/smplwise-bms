@@ -3,9 +3,19 @@
 Row `VIRTUAL-METER-2810`, version 2.81. Branch `pilot/VIRTUAL-METER-2810` on 2.79.0 (`274dab673`). Migration `0269` (provisional: 0266 to 0268 are of 2.80).
 
 ## State and next step
-- **State:** the server is built: the table, the routes, the backup and the tests. The contract below is what the routes answer.
-- **Next step:** read the wide run (section "Tests"), then the merge into 2.81 after 2.80 (section "After `pilot/METERS-RATIO-2790` is merged"), with the final number of the
-  migration. New target of the code: 2026-12-28 12:00.
+- **State (2026-12-24, resting until 2.80 is published, at the latest 2026-12-27 14:00):** the server is built. `10e3a23ac4` passed the tests of its own that are listed under "Tests". The commit above it
+  answers a review and its code has **NOT_RUN**.
+- **What the review found (at `312a883cc6`), and where it stands:**
+  1. A board nobody joined to the main meter, or a meter under it, was counted twice without a warning. Fixed in `virtual_meters.overlaps` with two tests - NOT_RUN.
+  2. A chart by the day did not mark the day in which a meter stopped when it was the first day of the chart. Fixed in `virtual_meter_sums._days` with a test - NOT_RUN.
+  3. The same for the hour in which a meter stopped, in a chart by the hour. Fixed in `_hours`, same test - NOT_RUN.
+  4. `test_a_replaced_meter_goes_on_in_the_sum` is red on 2.80, where a replacement asks for the start reading. The test sends it now - NOT_RUN on either version.
+  5. `test_customer_role_2800` and the conflicts with the train: written in "The merge with 2.80", to be done at the merge.
+- **In the queue of the test server:** `wide-aa`, `wide-ab`, `wide-ac` (the 180 files) on the code of `10e3a23ac4`, and `merged` (that code with `2b901cd75d`, older than the train). Each writes
+  `~/work/vm2810-out/<name>.log`, and the last line is `exit N`.
+- **Next step:** 1. read these four logs. 2. Run the new tests on the services of `10e3a23ac4` (they must be red) and then on this head. 3. Build the merge with the train and run there
+  `test_virtual_meters_2810`, `test_customer_role_2800`, the ratio and the bill tests. 4. Send the head to the reviewer, who reads only the difference. 5. Remove `~/work/vm2810` and `~/work/vm2810-out`.
+  Target of the code: 2026-12-28 12:00.
 
 ## What it is
 A name, a place (a building or a floor), the meters that are added and the meters that are subtracted. The owner approved the pictures of `VIRTUAL-METER-2800` on 2026-12-23,
@@ -173,7 +183,8 @@ The body has the meters as in the create, and `id` when an existing one is being
 ```
 
 `overlaps` is a warning and refuses nothing. The nearest meter above it that is in the sum decides: on the same side the meter is counted twice, on the other side it is right (a board less a
-meter under it). `sure: false` = the diagram does not have the meter, and it stands behind a main meter of its building.
+meter under it). `sure: false` = the diagram does not say it, and the meter stands behind a main meter of its building. So does a board that nobody joined to the main meter, with all
+it feeds. A meter that stands behind one of several main meters is named only when all of them are in the sum; `above` is then the first of them.
 
 ### `GET /energy/virtual-meters/offers`
 
@@ -242,6 +253,9 @@ first time anything is known there are no gaps. The whole past is computed by th
  "meters": [], "gaps": [], "reason": null}
 ```
 
+In the energy the hour and the day in which a meter stopped or came back belong to its gap: what it did measure is in `v`, and the step is not whole. It is the same wherever the chart begins or
+ends. Only the hour and the day in which the first of the meters was connected are not held against anybody.
+
 `reason`: `not_measured` = none of its meters measures power, `no_history` = nothing is known of this time. Then `t` and `v` are empty.
 
 ### Refusals
@@ -272,16 +286,22 @@ row of the screen adds it to `page_catalogue.json` and here.
 ### An example of the texts for a screen
 `counted` and `of`: "נספרו 7 מתוך 8". `missing` + `actual`: "חנות 3 לא מדווחת מאז 07:40. בפועל המספר גבוה יותר". `part`: "מה שנמדד עד אז נכלל".
 
-## After `pilot/METERS-RATIO-2790` is merged (2.80)
-Read at `2b901cd75d`. It changes how a counter is turned into energy, below the calls this row uses, so nothing here computes a ratio. What has to be done at the merge:
+## The merge with 2.80
+Read at `8f565f55d3` of `pilot/TRAIN-2800`, which holds `METERS-RATIO-2790`. That branch changes how a counter is turned into energy, below the calls this row uses, so nothing here computes a ratio.
 
-1. `db.GUARDED_MIGRATIONS`: both add a number at the end of the one line, and git reports a conflict. Keep both ("0266" and the number of this row).
-2. `services/energy_backup.MAIN_TABLES`: both add a table to the one list. Git merges it by itself; see that both are there.
-3. The number of the migration: 0269, or the first free one. The file is `CREATE TABLE IF NOT EXISTS`, so a rename is safe on a database that ran it under the old number.
-4. `EnergyProvider`: this row calls `consumption_live_many`, `hours`, `daily_rows` and `statuses`. Their signatures are the same there; their numbers follow a corrected ratio, and so does every virtual meter.
-   It must not call `_calibrated_by`, `segments` or `physical_at`, whose meaning changes there.
-5. `ELECTRICITY_INTERFACES.md`: a conflict in the change log, keep both entries. `error_text_en.json` and `wire-consumption.ts`: additions side by side; the last one is generated
-   again (`python scripts/gen_wire_types.py`).
+Conflicts, all of them "keep both":
+1. `db.GUARDED_MIGRATIONS`: both add numbers at the end of the one line.
+2. `services/energy_formula.py`: keep `listed(...)` of the train and `compile_formula(ast, known, limits=...)` of this row.
+3. `docs/architecture/ELECTRICITY_INTERFACES.md`: the change log.
+4. `contracts/API_INVENTORY.md`: generate it again (`python scripts/api_inventory.py`), and `wire-consumption.ts` as well (`python scripts/gen_wire_types.py`).
+
+What git does not say:
+5. `tests/test_customer_role_2800.py::test_every_route_is_decided_here`: the nine routes of `/energy/virtual-meters` go to the list of closed routes (`SHUT`). They need `energy.view` or `energy.manage`,
+   so the role gets 403 already.
+6. `services/energy_backup.MAIN_TABLES`: git merges it by itself; see that both new tables are there.
+7. The number of the migration: 0266 to 0268 are of the train and 0269 is free. The file is `CREATE TABLE IF NOT EXISTS`, so a rename is safe on a database that ran it under the old number.
+8. `EnergyProvider`: this row calls `consumption_live_many`, `hours`, `daily_rows` and `statuses`, and of its store `intervals` (only for how much of an hour was read) and `first_daily`. Their
+   signatures are the same there; the numbers follow a corrected ratio, and so does every virtual meter. It must not call `_calibrated_by`, `segments` or `physical_at`, whose meaning changes there.
 
 The history of the load (`measure.db`) is what was measured at the time in both, so a corrected ratio changes the energy of the past and not the load of the past, for a meter and for a virtual meter alike.
 
@@ -315,6 +335,7 @@ All on the test server on 2026-12-23, with `SW_WIRE_STRICT=1`.
 | Time of an answer with 12 virtual meters over 121 meters (median of five) | the list 149 ms, one 113 ms, the lines 62 ms, the offers 26 ms, a month by the day 115 ms; `GET /energy/control` beside them 115 ms |
 | The electricity, the water, the backups and every test of `gate_always_run.json` (180 files) | NOT_RUN: in the queue of the server |
 | This branch merged in memory with `METERS-RATIO-2790` (`2b901cd75d`), with the tests of both | NOT_RUN: in the queue of the server |
+| The answer to the review (the four tests of the double count, the charts and the replaced meter) | NOT_RUN |
 | TypeScript, a browser | NOT_RUN: there is no screen here |
 
 The code was written before its tests, except the examples of the contract; the second and the third row show that the tests see what they are for.
