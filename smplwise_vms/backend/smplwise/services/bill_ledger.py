@@ -317,10 +317,11 @@ def with_difference(marked: Mapping[str, str], total: str) -> dict[str, str]:
     return {**marked, "difference": str(Decimal(total) - Decimal(marked["total"]))}
 
 
-def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str) -> dict[str, dict[str, str]]:
-    """The section `paid_before` of a bill of `total` that replaces this one; nothing when no bill of the line was marked as paid."""
+def paid_before(kind: BillKind, conn: sqlite3.Connection, replaces: sqlite3.Row | None, total: str, to_pay: bool) -> dict[str, dict[str, Any]]:
+    """The section `paid_before` of a bill of `total` that replaces this one; nothing when no bill of the line was marked as paid.
+    `to_pay` (the setting on the day of issue): it asks for its whole sum by its day as any bill, and still says the difference."""
     marked = marked_paid(kind, conn, [replaces["id"]]) if replaces is not None else {}
-    return {"paid_before": with_difference(m, total) for m in marked.values()}
+    return {"paid_before": {**with_difference(m, total), **({"to_pay": True} if to_pay else {})} for m in marked.values()}
 
 
 def insert_draft(kind: BillKind, conn: sqlite3.Connection, account: sqlite3.Row, p: per.Period, comp: Any, *, actor: Any | None, origin: str,

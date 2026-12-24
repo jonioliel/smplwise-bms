@@ -40,6 +40,19 @@ says "to refund 283.20" in the next line contradicts itself. How to pay is left 
 The residents' answer (`corrected`) has two more fields, `number` and `difference`. For a corrected bill that was issued before this version the page works
 them out as it did, so its words are new there too; the paper of that bill stays as it was issued.
 
+## The setting: the same bill as one to pay (the owner, 24.12)
+
+The form above is the default. In the business details, after the payment terms: "A corrected bill, when the previous one was already marked as paid" -
+"Bill total, without a due date" (default) or "Total to pay, with a due date". Beside it stands the risk: when the whole sum is asked for by a date, the
+customer may pay twice.
+
+* With the second form the bill is an ordinary bill to pay: "total to pay", the day to pay by, and how to pay. A resident may say "I paid" of it.
+* The line of the marked bill and the difference stay in both forms, on the file in both languages and both layouts, on the office screens, in the question
+  before the issue and on the residents' page.
+* It is one setting for electricity and water, `paid_correction_to_pay` in the billing settings. No migration.
+* It rules the bills that are issued from then on. The choice is sealed into the bill (`paid_before.to_pay`), and the residents' page reads it from there, so
+  an issued bill keeps its form whatever the setting becomes. A draft takes the setting of the day it is issued.
+
 ## Limits
 
 1. A corrected bill keeps its day to pay by in the lists of the office. Until somebody marks it as paid it is counted there with its whole sum, as waiting for
@@ -53,6 +66,8 @@ them out as it did, so its words are new there too; the paper of that bill stays
    English (BILL-PDF-ENGLISH-2810) says the same line in English.
 
 ## Merging into the 2.81 train
+
+The setting is built on `pilot/TRIAL-2810` at `be60348f4`, which holds the three rows; that commit is merged into this branch. Before that:
 
 Tried on 24.12: with 2.80.0 (`962b3f9180`; again on the published `647109dc5`, the same) one conflict, the import of `bills-logic` in `resident/bills.ts` (the names of both sides). With
 BILL-NOTE-OK-2810 none. With BILL-PDF-ENGLISH-2810 the lines of the marked bill in both layouts, which then need their English words: see

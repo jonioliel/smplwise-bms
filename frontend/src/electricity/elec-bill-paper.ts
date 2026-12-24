@@ -13,7 +13,7 @@ import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText } from './elec-format';
 import { factorLabel } from './elec-formula';
 import { type HowField, paperPay } from './how-to-pay';
-import { paidBefore } from './paid-before';
+import { asksToPay, paidBefore } from './paid-before';
 import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
@@ -298,7 +298,8 @@ export class ElecBillPaper extends LitElement {
     const pay = paperPay(s.how_to_pay);
     const before = paidBefore(s.paid_before);
     // i18n-keep-start: the bill document is issued in Hebrew (a server-issued Hebrew document; the PDF is the same)
-    const sumName = before ? 'סה״כ החשבון' : 'סה״כ לתשלום';
+    const asks = asksToPay(s.paid_before);
+    const sumName = asks ? 'סה״כ לתשלום' : 'סה״כ החשבון';
     // METERS-RATIO-2790: a meter with a transformer ratio also says the number that is written on it (the PDF: services/bill_pdf_html.py)
     const faceLine = (side: SnapshotMeter['start']) => (side.face_kwh ? html`<div class="face" data-face>על המונה: ${n(readingText(side.face_kwh))}</div>` : nothing);
     const ratioLine = (m: SnapshotMeter) => {
@@ -330,7 +331,7 @@ export class ElecBillPaper extends LitElement {
           <div class="two">
             <div class="bx"><b>לכבוד</b><br />${typed(s.customer.name)}<br />${typed(s.customer.address)}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />קבוצת מונים: ${typed(s.account.name)}</div>
             <div class="bx">
-              <b>תקופת החשבון</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}${before ? nothing : html`<br />לתשלום עד: ${n(fmtDate(due ?? ''))}`}
+              <b>תקופת החשבון</b><br />מתאריך ${n(fmtDate(s.period.from))}${hour(s.period.from_time)} עד תאריך ${n(fmtDate(s.period.to))}${hour(s.period.to_time)} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}${!asks ? nothing : html`<br />לתשלום עד: ${n(fmtDate(due ?? ''))}`}
             </div>
           </div>
           <div class="big"><span>${sumName}</span><b class="n">${f2(total)} ₪</b></div>

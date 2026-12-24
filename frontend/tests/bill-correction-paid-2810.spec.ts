@@ -132,7 +132,7 @@ test('the setting: off by default, says its risk, and rules what is issued from 
   await screen(page, 'settings-business');
   const all = page.locator(choice);
   await expect(all.locator('[data-paid-correction-as="total"]')).toHaveAttribute('aria-checked', 'true');
-  await expect(all).toContainText('הדייר עלול לשלם פעמיים');
+  await expect(all).toContainText('הלקוח עלול לשלם פעמיים');
   await expect(all).toContainText('בחשבון שכבר הופק לא משתנה דבר');
   await noOverflow(page);
   await all.scrollIntoViewIfNeeded();

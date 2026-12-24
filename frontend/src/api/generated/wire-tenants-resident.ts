@@ -75,7 +75,8 @@ export interface ResidentBillReported {
  * One issued bill (never a draft, never a cancelled one). `quantity` is in `unit`; money is in shekels, VAT included, as it was
  * issued. `receipt`: only once the management confirmed the payment. `file`: this installation can give the bill as a PDF.
  * `state` "corrected_after_payment": this bill replaced one that was already paid, and the difference is between him and the management. The
- * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this state only.
+ * page says so instead of asking for the money: there is no `due_on`, and nothing to report. `corrected`: in this
+ * state, and beside "to_pay" on a bill that the management's setting issued as an ordinary bill to pay.
  */
 export interface ResidentBillRow {
   kind: "electricity" | "water";

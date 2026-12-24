@@ -21,7 +21,7 @@ import { billCustomerNotes } from '../../electricity/bill-customer-note';
 import { dayText } from '../../electricity/before-issue-text';
 import { fmtDate, fmtDateTime } from '../../electricity/format';
 import { type HowField, paperPay } from '../../electricity/how-to-pay';
-import { paidBefore } from '../../electricity/paid-before';
+import { asksToPay, paidBefore } from '../../electricity/paid-before';
 import { billSum, difference, marked, paidBeforeAsked, paidBeforeRows } from '../../electricity/paid-before-rows';
 import { wt, type WtKey } from '../../water/i18n';
 import { SkinController } from '../../design/skin';
@@ -307,7 +307,7 @@ export class WaterBillsPage extends LitElement {
     const s = b.snapshot as Bill['snapshot'] & { doc?: { title_he?: string; subtitle_he?: string } };
     const parts = linesByComponent(s.lines ?? []);
     const head = billHead(b, s.doc);
-    const before = paidBefore(s.paid_before);
+    const before = paidBefore(s.paid_before), asks = asksToPay(s.paid_before);
     const row = (l: BillLine, label: string) => html`<tr data-line=${l.component}><td>${label}${(s.lines ?? []).filter((x) => x.component === l.component).length > 1 ? html` <span class="mut num">${range(l)}</span>` : nothing}</td>
       <td class="n"><span class="num">${fmtM3(l.m3)}</span> ${wt('m3')}</td><td class="n"><span class="num">${fmtIls(l.unit_price_ex_vat)}</span></td><td class="n"><span class="num">${fmtIls(l.amount_ex_vat)}</span></td></tr>`;
     const vats = [...new Set((s.lines ?? []).map((l) => l.vat_rate_percent))];
@@ -322,7 +322,7 @@ export class WaterBillsPage extends LitElement {
         <dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd>
         <dt>${wt('pFormula')}</dt><dd>${s.account?.formula?.sentence_he ?? ''}</dd>
         ${b.issue_date ? html`<dt>${wt('pIssued')}</dt><dd class="num">${fmtDate(b.issue_date)}</dd>` : nothing}
-        ${before ? nothing : html`<dt>${wt('pDue')}</dt><dd class="num">${fmtDate(b.due_date ?? s.bill?.expected_due_date ?? null)}</dd>`}
+        ${!asks ? nothing : html`<dt>${wt('pDue')}</dt><dd class="num">${fmtDate(b.due_date ?? s.bill?.expected_due_date ?? null)}</dd>`}
       </dl>
       ${before ? html`<div class="pay" data-paper-paid-before><div>${marked}: <bdi class="num">${fmtIls(before.total)}</bdi> <small class="mut num">${before.number}${before.on ? ` · ${fmtDate(before.on)}` : ''}</small></div><b>${difference(before)}</b></div>` : nothing}
       ${this.payOn(paperPay(s.how_to_pay))}
@@ -331,7 +331,7 @@ export class WaterBillsPage extends LitElement {
         <tfoot>
           <tr><td colspan="3">${wt('pSubtotal')}</td><td class="n"><span class="num" data-subtotal>${fmtIls(s.totals?.amount_ex_vat)}</span></td></tr>
           <tr><td colspan="3">${wt('pVat', { p: vats.join(' / ') })}</td><td class="n"><span class="num" data-vat>${fmtIls(s.totals?.vat_amount)}</span></td></tr>
-          <tr class="tot"><td colspan="3">${before ? billSum : wt('pTotal')}</td><td class="n"><span class="num" data-total>${fmtIls(s.totals?.total)}</span></td></tr>
+          <tr class="tot"><td colspan="3">${asks ? wt('pTotal') : billSum}</td><td class="n"><span class="num" data-total>${fmtIls(s.totals?.total)}</span></td></tr>
         </tfoot></table>
       ${notes.map((x) => html`<div class="mut">${x.text ?? x.text_he}</div>`)}
     </div>`;
@@ -389,7 +389,7 @@ export class WaterBillsPage extends LitElement {
     const empty = !this.reason.trim();
     return html`
       <elec-dialog heading=${wt('dIssueTitle')} row ?open=${this.dlg === 'issue' && !this.jump.open} data-dialog="issue" @close=${() => (this.dlg = '')}>
-        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${paidBefore(b.snapshot.paid_before) ? billSum : wt('pTotal')}</dt>${paidBeforeAsked(html`<bdi class="num">${fmtIls(b.total)}</bdi>`, b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
+        <div>${wt('dIssueBody')}</div><dl class="kv"><dt>${wt('colAccount')}</dt><dd>${b.account_name}</dd><dt>${wt('pPeriod')}</dt><dd class="num" data-period>${billed(b)}</dd><dt>${asksToPay(b.snapshot.paid_before) ? wt('pTotal') : billSum}</dt>${paidBeforeAsked(html`<bdi class="num">${fmtIls(b.total)}</bdi>`, b.snapshot.paid_before, ask)}</dl>${beforeIssueNotice(this.told, 'water', this.jump, (c) => this.openCorrection(c))}${reasonField(this.told, this.reason, (text) => (this.reason = text))}${err}
         <sw-button variant="primary" slot="actions" data-confirm ?disabled=${this.busy || lacksReason(this.told, this.reason)} @click=${(e: MouseEvent) => (e.detail > 1 ? undefined : this.issue(b))}>${ask ? wt('dIssueAnyway') : wt('aIssue')}</sw-button>${ask ? html`<sw-button slot="actions" data-cancel @click=${() => (this.dlg = '')}>${wt('dIssueBack')}</sw-button>` : cancel}
       </elec-dialog>
       <elec-dialog heading=${wt('dIssued')} row ?open=${this.dlg === 'also'} data-dialog="also" @close=${() => (this.dlg = '')}>
