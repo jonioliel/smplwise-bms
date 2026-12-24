@@ -446,11 +446,11 @@ export function withShiftArea<T extends string>(order: readonly T[]): T[] {
 /** SHIFT-NAV-2820: the shift was a tab of the live pages. Who hid it there keeps it hidden: the area is hidden instead, and the old entry goes,
  * so that showing the area again (the editor saves the whole value) is final. Idempotent. */
 function migrateShiftTab(out: TabsConfig): void {
-  const live = out.live;
+  const live = out['security.live'];
   if (live && [...live.order, ...live.hidden].includes('shift')) {
     const rest = { ...live, order: live.order.filter((id) => id !== 'shift'), hidden: live.hidden.filter((id) => id !== 'shift') };
-    if (rest.order.length || rest.hidden.length || rest.style) out.live = rest;
-    else delete out.live;
+    if (rest.order.length || rest.hidden.length || rest.style) out['security.live'] = rest;
+    else delete out['security.live'];
     const areas = out.areas ?? { order: [], hidden: [] };
     if (live.hidden.includes('shift') && !areas.hidden.includes('shift')) out.areas = { ...areas, hidden: [...areas.hidden, 'shift'] };
   }

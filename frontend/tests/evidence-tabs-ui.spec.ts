@@ -309,7 +309,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
       await page.mouse.move(h!.x + h!.width / 2, first!.y + 4, { steps: 8 });
       await page.mouse.up();
     }
-    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תצוגות שמורות', 'תמונת מצב', 'כל המצלמות', 'משמרת']);
+    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תצוגות שמורות', 'תמונת מצב', 'כל המצלמות']);
 
     // hide: the map's tabs - the last visible one cannot be hidden
     const sitesToggle = ed.locator('li[data-sec="explore"][data-tab="sites"] sw-toggle');
@@ -331,7 +331,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
       'ui.tabs': {
         explore: { order: ['floors', 'sites', 'presence'], hidden: ['sites', 'presence'] },
         security: { order: ['investigate', 'live', 'alarm'], hidden: [] },
-        'security.live': { order: ['views', 'overview', 'wall', 'shift'], hidden: [] },
+        'security.live': { order: ['views', 'overview', 'wall'], hidden: [] },
         'security.investigate': { order: [], hidden: ['cases'] },
       },
     });
@@ -352,7 +352,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
     await ed2.locator('[data-tabs-reset="explore"]').click();
     await ed2.locator('[data-tabs-save]').click();
     await expect.poll(() => st.patches.length).toBe(2);
-    expect(st.patches[1]).toEqual({ 'ui.tabs': { 'security.live': { order: ['views', 'overview', 'wall', 'shift'], hidden: [] }, 'security.investigate': { order: [], hidden: ['cases'] } } });
+    expect(st.patches[1]).toEqual({ 'ui.tabs': { 'security.live': { order: ['views', 'overview', 'wall'], hidden: [] }, 'security.investigate': { order: [], hidden: ['cases'] } } });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 

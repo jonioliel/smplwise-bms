@@ -19,7 +19,7 @@ def test_defaults_then_save_normalize_and_reset(client: TestClient):
 
     r = client.put("/api/v1/me/prefs", json={"nav.order": ["wiskey", "security"]})
     assert r.status_code == 200
-    assert r.json()["prefs"]["nav.order"] == ["wiskey", "security", "devices", "shift", "explore", "multimedia", "infra", "tickets"]  # missing appended in default order
+    assert r.json()["prefs"]["nav.order"] == ["wiskey", "security", "shift", "devices", "explore", "multimedia", "infra", "tickets"]  # missing appended in default order
     assert r.json()["stored"] == ["nav.order"] and r.json()["updated_at"]
 
     # unknown ids and duplicates are dropped, never stored
@@ -50,7 +50,7 @@ def test_per_user_isolation_and_no_role_user(settings):
     # dana still has the default; her own change does not touch joni's
     assert c.get("/api/v1/me/prefs", headers=as_user("dana")).json()["prefs"]["nav.order"] == DEFAULT
     assert c.put("/api/v1/me/prefs", headers=as_user("dana"), json={"nav.order": ["wiskey"]}).status_code == 200
-    assert c.get("/api/v1/me/prefs").json()["prefs"]["nav.order"] == ["security", "explore", "devices", "shift", "multimedia", "wiskey", "infra", "tickets"]
+    assert c.get("/api/v1/me/prefs").json()["prefs"]["nav.order"] == ["security", "shift", "explore", "devices", "multimedia", "wiskey", "infra", "tickets"]
     assert c.get("/api/v1/me/prefs", headers=as_user("dana")).json()["prefs"]["nav.order"] == ["wiskey", "devices", "security", "shift", "explore", "multimedia", "infra", "tickets"]
     # a signed-in user without any role (the shell's "no access" gate) may keep their own order; it grants nothing
     r = c.put("/api/v1/me/prefs", headers=as_user("guest"), json={"nav.order": ["explore"]})
